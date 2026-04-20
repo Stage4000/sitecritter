@@ -123,9 +123,10 @@ final class PlatformService
             $orderStmt->execute([$customerId, $planId, $invoiceId, $serviceId, 'provisioning', $now]);
             $orderId = (int) $this->db->lastInsertId();
 
-            $jobStmt = $this->db->prepare('INSERT INTO jobs (type, status, payload_json, attempts, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)');
+            $jobStmt = $this->db->prepare('INSERT INTO jobs (type, service_id, status, payload_json, attempts, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)');
             $jobStmt->execute([
                 'service_provisioning',
+                $serviceId,
                 'queued',
                 json_encode(['order_id' => $orderId, 'service_id' => $serviceId], JSON_THROW_ON_ERROR),
                 $now,
@@ -198,13 +199,11 @@ final class PlatformService
 
     public function dashboard(int $customerId): array
     {
-        $serviceLookup = $this->db->prepare('SELECT status, domain, ssl_status, email_status FROM services WHERE customer_id = ? ORDER BY id DESC LIMIT 1');
+        $serviceLookup = $this->db->prepare('SELECT id, status, domain, ssl_status, email_status FROM services WHERE customer_id = ? ORDER BY id DESC LIMIT 1');
         $serviceLookup->execute([$customerId]);
         $service = $serviceLookup->fetch();
-        $serviceIdLookup = $this->db->prepare('SELECT id FROM services WHERE customer_id = ? ORDER BY id DESC LIMIT 1');
-        $serviceIdLookup->execute([$customerId]);
-        $serviceId = $serviceIdLookup->fetchColumn();
-        $job = is_numeric($serviceId) ? $this->latestProvisioningJobForService((int) $serviceId) : null;
+        $serviceId = isset($service['id']) ? (int) $service['id'] : 0;
+        $job = $serviceId > 0 ? $this->latestProvisioningJobForService($serviceId) : null;
 
         $invoiceLookup = $this->db->prepare('SELECT COUNT(*) AS unpaid_count FROM invoices WHERE status = ? AND customer_id = ?');
         $invoiceLookup->execute(['unpaid', $customerId]);
@@ -214,22 +213,27 @@ final class PlatformService
         $provisioningEta = '—';
         $provisioningMessage = 'Choose a plan and start your website setup.';
 
-        if (($service['status'] ?? null) === 'provisioning') {
-            $provisioningStatus = 'Provisioning in progress';
-            $provisioningEta = 'Usually completes in 1-3 minutes';
-            $provisioningMessage = 'We are preparing hosting, SSL, and email for your service.';
-        }
-
-        if (($service['status'] ?? null) === 'active') {
-            $provisioningStatus = 'Provisioning complete';
-            $provisioningEta = 'Completed';
-            $provisioningMessage = 'Your service is ready.';
-        }
-
-        if (($job['status'] ?? null) === 'failed') {
+        $jobStatus = (string) ($job['status'] ?? '');
+        if ($jobStatus === 'failed') {
             $provisioningStatus = 'Provisioning failed';
             $provisioningEta = 'Retry required';
             $provisioningMessage = 'Provisioning failed. Please retry from support/admin tools.';
+        } elseif ($jobStatus === 'queued') {
+            $provisioningStatus = 'Provisioning in progress';
+            $provisioningEta = 'Starting soon';
+            $provisioningMessage = 'Your request is queued and will start shortly.';
+        } elseif ($jobStatus === 'running') {
+            $provisioningStatus = 'Provisioning in progress';
+            $provisioningEta = 'Usually completes in 1-3 minutes';
+            $provisioningMessage = 'We are preparing hosting, SSL, and email for your service.';
+        } elseif (($service['status'] ?? null) === 'provisioning') {
+            $provisioningStatus = 'Provisioning in progress';
+            $provisioningEta = 'Usually completes in 1-3 minutes';
+            $provisioningMessage = 'We are preparing hosting, SSL, and email for your service.';
+        } elseif (($service['status'] ?? null) === 'active') {
+            $provisioningStatus = 'Provisioning complete';
+            $provisioningEta = 'Completed';
+            $provisioningMessage = 'Your service is ready.';
         }
 
         return [
@@ -284,20 +288,16 @@ final class PlatformService
 
     private function latestProvisioningJobForService(int $serviceId): ?array
     {
-        $stmt = $this->db->prepare('SELECT id, status, payload_json FROM jobs WHERE type = ? ORDER BY id DESC LIMIT 50');
-        $stmt->execute(['service_provisioning']);
-        $jobs = $stmt->fetchAll();
-
-        foreach ($jobs as $job) {
-            $payload = json_decode((string) ($job['payload_json'] ?? '{}'), true);
-            if (is_array($payload) && (int) ($payload['service_id'] ?? 0) === $serviceId) {
-                return [
-                    'id' => (int) $job['id'],
-                    'status' => (string) $job['status'],
-                ];
-            }
+        $stmt = $this->db->prepare('SELECT id, status FROM jobs WHERE type = ? AND service_id = ? ORDER BY id DESC LIMIT 1');
+        $stmt->execute(['service_provisioning', $serviceId]);
+        $job = $stmt->fetch();
+        if (!$job) {
+            return null;
         }
 
-        return null;
+        return [
+            'id' => (int) $job['id'],
+            'status' => (string) $job['status'],
+        ];
     }
 }

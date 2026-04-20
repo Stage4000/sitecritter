@@ -219,7 +219,7 @@ try {
         <td><?= htmlspecialchars((string) $job['type'], ENT_QUOTES, 'UTF-8') ?></td>
         <td><?= htmlspecialchars((string) $job['status'], ENT_QUOTES, 'UTF-8') ?></td>
         <td><?= (int) $job['attempts'] ?></td>
-        <td><pre><?= htmlspecialchars(json_encode($job['payload'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?></pre></td>
+        <td><pre><?= htmlspecialchars(json_encode($job['payload'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?></pre></td>
         <td class="error"><?= htmlspecialchars((string) ($job['last_error'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
       </tr>
       <?php endforeach; ?>

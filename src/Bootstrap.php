@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Sitecritter;
 
 use PDO;
+use RuntimeException;
 
 final class Bootstrap
 {
+    private static bool $schemaAdjusted = false;
+
     public static function db(): PDO
     {
         $dsn = getenv('SITECRITTER_DB_DSN') ?: 'sqlite:' . dirname(__DIR__) . '/var/sitecritter.sqlite';
@@ -18,7 +21,9 @@ final class Bootstrap
             $sqliteFile = substr($dsn, 7);
             $sqliteDir = is_string($sqliteFile) ? dirname($sqliteFile) : null;
             if (is_string($sqliteDir) && $sqliteDir !== '' && !is_dir($sqliteDir)) {
-                mkdir($sqliteDir, 0775, true);
+                if (!mkdir($sqliteDir, 0755, true) && !is_dir($sqliteDir)) {
+                    throw new RuntimeException('Unable to initialize SQLite storage directory.');
+                }
             }
         }
 
@@ -99,6 +104,7 @@ final class Bootstrap
         $pdo->exec('CREATE TABLE IF NOT EXISTS jobs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             type VARCHAR(64) NOT NULL,
+            service_id INTEGER DEFAULT NULL,
             status VARCHAR(32) NOT NULL,
             payload_json TEXT NOT NULL,
             attempts INTEGER NOT NULL DEFAULT 0,
@@ -106,5 +112,20 @@ final class Bootstrap
             created_at DATETIME NOT NULL,
             updated_at DATETIME NOT NULL
         )');
+
+        if (!self::$schemaAdjusted && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            $jobColumns = $pdo->query('PRAGMA table_info(jobs)')->fetchAll();
+            $hasServiceId = false;
+            foreach ($jobColumns as $column) {
+                if (($column['name'] ?? null) === 'service_id') {
+                    $hasServiceId = true;
+                    break;
+                }
+            }
+            if (!$hasServiceId) {
+                $pdo->exec('ALTER TABLE jobs ADD COLUMN service_id INTEGER DEFAULT NULL');
+            }
+            self::$schemaAdjusted = true;
+        }
     }
 }
