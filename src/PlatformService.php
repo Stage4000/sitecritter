@@ -278,9 +278,6 @@ final class PlatformService
 
     public function listInvoices(int $customerId, int $limit = 25): array
     {
-        if ($customerId <= 0) {
-            throw new RuntimeException('Customer ID is required.');
-        }
         $this->ensureCustomerExists($customerId);
 
         $stmt = $this->db->prepare('SELECT id, status, total_cents, created_at FROM invoices WHERE customer_id = ? ORDER BY created_at DESC, id DESC LIMIT ?');
@@ -299,8 +296,8 @@ final class PlatformService
 
     public function payInvoice(int $customerId, int $invoiceId): array
     {
-        if ($customerId <= 0 || $invoiceId <= 0) {
-            throw new RuntimeException('Customer and invoice IDs are required.');
+        if ($invoiceId <= 0) {
+            throw new RuntimeException('Invoice ID is required.');
         }
         $this->ensureCustomerExists($customerId);
 
@@ -416,6 +413,10 @@ final class PlatformService
 
     private function ensureCustomerExists(int $customerId): void
     {
+        if ($customerId <= 0) {
+            throw new RuntimeException('Customer ID is required.');
+        }
+
         $lookup = $this->db->prepare('SELECT id FROM customers WHERE id = ? LIMIT 1');
         $lookup->execute([$customerId]);
         if (!$lookup->fetch()) {

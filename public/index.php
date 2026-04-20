@@ -68,7 +68,7 @@ $requireRole = static function (string $requiredRole) use ($sendJson, $requireAu
 
 $resolveCustomerId = static function (array $auth, ?int $requestedCustomerId = null): int {
     if (($auth['role'] ?? '') === 'admin') {
-        $resolved = (int) ($requestedCustomerId ?? (int) ($auth['customer_id'] ?? 0));
+        $resolved = (int) ($requestedCustomerId ?? $auth['customer_id'] ?? 0);
         return $resolved > 0 ? $resolved : 0;
     }
 
