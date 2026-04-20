@@ -10,8 +10,15 @@ use RuntimeException;
 
 final class PlatformService
 {
+    private bool $hasJobServiceIdColumn;
+    private static ?bool $jobServiceIdColumnDetected = null;
+
     public function __construct(private PDO $db)
     {
+        if (self::$jobServiceIdColumnDetected === null) {
+            self::$jobServiceIdColumnDetected = $this->detectJobServiceIdColumn();
+        }
+        $this->hasJobServiceIdColumn = self::$jobServiceIdColumnDetected;
     }
 
     public function registerCustomer(string $email, string $password, string $companyName): array
@@ -123,15 +130,26 @@ final class PlatformService
             $orderStmt->execute([$customerId, $planId, $invoiceId, $serviceId, 'provisioning', $now]);
             $orderId = (int) $this->db->lastInsertId();
 
-            $jobStmt = $this->db->prepare('INSERT INTO jobs (type, service_id, status, payload_json, attempts, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)');
-            $jobStmt->execute([
-                'service_provisioning',
-                $serviceId,
-                'queued',
-                json_encode(['order_id' => $orderId, 'service_id' => $serviceId], JSON_THROW_ON_ERROR),
-                $now,
-                $now,
-            ]);
+            if ($this->hasJobServiceIdColumn) {
+                $jobStmt = $this->db->prepare('INSERT INTO jobs (type, service_id, status, payload_json, attempts, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?)');
+                $jobStmt->execute([
+                    'service_provisioning',
+                    $serviceId,
+                    'queued',
+                    json_encode(['order_id' => $orderId, 'service_id' => $serviceId], JSON_THROW_ON_ERROR),
+                    $now,
+                    $now,
+                ]);
+            } else {
+                $jobStmt = $this->db->prepare('INSERT INTO jobs (type, status, payload_json, attempts, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)');
+                $jobStmt->execute([
+                    'service_provisioning',
+                    'queued',
+                    json_encode(['order_id' => $orderId, 'service_id' => $serviceId], JSON_THROW_ON_ERROR),
+                    $now,
+                    $now,
+                ]);
+            }
             $jobId = (int) $this->db->lastInsertId();
 
             $this->db->commit();
@@ -288,16 +306,43 @@ final class PlatformService
 
     private function latestProvisioningJobForService(int $serviceId): ?array
     {
-        $stmt = $this->db->prepare('SELECT id, status FROM jobs WHERE type = ? AND service_id = ? ORDER BY id DESC LIMIT 1');
-        $stmt->execute(['service_provisioning', $serviceId]);
-        $job = $stmt->fetch();
-        if (!$job) {
-            return null;
+        if ($this->hasJobServiceIdColumn) {
+            $stmt = $this->db->prepare('SELECT id, status FROM jobs WHERE type = ? AND service_id = ? ORDER BY id DESC LIMIT 1');
+            $stmt->execute(['service_provisioning', $serviceId]);
+            $job = $stmt->fetch();
+            if (!$job) {
+                return null;
+            }
+
+            return [
+                'id' => (int) $job['id'],
+                'status' => (string) $job['status'],
+            ];
         }
 
-        return [
-            'id' => (int) $job['id'],
-            'status' => (string) $job['status'],
-        ];
+        $stmt = $this->db->prepare('SELECT id, status, payload_json FROM jobs WHERE type = ? ORDER BY id DESC LIMIT 50');
+        $stmt->execute(['service_provisioning']);
+        $jobs = $stmt->fetchAll();
+        foreach ($jobs as $job) {
+            $payload = json_decode((string) ($job['payload_json'] ?? '{}'), true);
+            if (is_array($payload) && (int) ($payload['service_id'] ?? 0) === $serviceId) {
+                return [
+                    'id' => (int) $job['id'],
+                    'status' => (string) $job['status'],
+                ];
+            }
+        }
+
+        return null;
+    }
+
+    private function detectJobServiceIdColumn(): bool
+    {
+        try {
+            $this->db->query('SELECT service_id FROM jobs LIMIT 1');
+            return true;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 }

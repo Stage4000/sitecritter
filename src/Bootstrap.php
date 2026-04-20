@@ -123,7 +123,13 @@ final class Bootstrap
                 }
             }
             if (!$hasServiceId) {
-                $pdo->exec('ALTER TABLE jobs ADD COLUMN service_id INTEGER DEFAULT NULL');
+                try {
+                    $pdo->exec('ALTER TABLE jobs ADD COLUMN service_id INTEGER DEFAULT NULL');
+                } catch (\Throwable $e) {
+                    if (stripos($e->getMessage(), 'duplicate column') === false) {
+                        throw $e;
+                    }
+                }
             }
             self::$schemaAdjusted = true;
         }
