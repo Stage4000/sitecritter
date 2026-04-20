@@ -15,6 +15,7 @@ This repository now includes a minimal PHP implementation of Phase 1 foundations
 - authentication basics (`/api/register`, `/api/login`)
 - customer/plan/order/invoice/service records
 - asynchronous provisioning queue simulation (`/api/jobs/run-next`)
+- admin queue visibility (`/api/admin/jobs`, `/admin/queue`)
 - customer dashboard focused on plain-language outcomes (`/`)
 
 Run locally:

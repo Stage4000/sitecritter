@@ -201,10 +201,36 @@ final class PlatformService
         $serviceLookup = $this->db->prepare('SELECT status, domain, ssl_status, email_status FROM services WHERE customer_id = ? ORDER BY id DESC LIMIT 1');
         $serviceLookup->execute([$customerId]);
         $service = $serviceLookup->fetch();
+        $serviceIdLookup = $this->db->prepare('SELECT id FROM services WHERE customer_id = ? ORDER BY id DESC LIMIT 1');
+        $serviceIdLookup->execute([$customerId]);
+        $serviceId = $serviceIdLookup->fetchColumn();
+        $job = is_numeric($serviceId) ? $this->latestProvisioningJobForService((int) $serviceId) : null;
 
         $invoiceLookup = $this->db->prepare('SELECT COUNT(*) AS unpaid_count FROM invoices WHERE status = ? AND customer_id = ?');
         $invoiceLookup->execute(['unpaid', $customerId]);
         $invoice = $invoiceLookup->fetch();
+
+        $provisioningStatus = 'Not started';
+        $provisioningEta = '—';
+        $provisioningMessage = 'Choose a plan and start your website setup.';
+
+        if (($service['status'] ?? null) === 'provisioning') {
+            $provisioningStatus = 'Provisioning in progress';
+            $provisioningEta = 'Usually completes in 1-3 minutes';
+            $provisioningMessage = 'We are preparing hosting, SSL, and email for your service.';
+        }
+
+        if (($service['status'] ?? null) === 'active') {
+            $provisioningStatus = 'Provisioning complete';
+            $provisioningEta = 'Completed';
+            $provisioningMessage = 'Your service is ready.';
+        }
+
+        if (($job['status'] ?? null) === 'failed') {
+            $provisioningStatus = 'Provisioning failed';
+            $provisioningEta = 'Retry required';
+            $provisioningMessage = 'Provisioning failed. Please retry from support/admin tools.';
+        }
 
         return [
             'website_live' => $this->toBooleanText(($service['status'] ?? null) === 'active'),
@@ -213,7 +239,33 @@ final class PlatformService
             'unpaid_invoices' => (int) ($invoice['unpaid_count'] ?? 0),
             'business_email_ready' => $this->toBooleanText(($service['email_status'] ?? null) === 'ready'),
             'next_step' => (($service['status'] ?? null) === 'active') ? 'Edit and publish your website' : 'Start your website setup',
+            'provisioning_status' => $provisioningStatus,
+            'provisioning_eta' => $provisioningEta,
+            'provisioning_message' => $provisioningMessage,
         ];
+    }
+
+    public function adminQueueJobs(int $limit = 25): array
+    {
+        $stmt = $this->db->prepare('SELECT id, type, status, attempts, last_error, created_at, updated_at, payload_json FROM jobs ORDER BY id DESC LIMIT ?');
+        $stmt->bindValue(1, max(1, min(100, $limit)), PDO::PARAM_INT);
+        $stmt->execute();
+        $rows = $stmt->fetchAll();
+
+        return array_map(static function (array $job): array {
+            $payload = json_decode((string) ($job['payload_json'] ?? '{}'), true);
+
+            return [
+                'id' => (int) $job['id'],
+                'type' => (string) $job['type'],
+                'status' => (string) $job['status'],
+                'attempts' => (int) $job['attempts'],
+                'last_error' => $job['last_error'] !== null ? (string) $job['last_error'] : null,
+                'created_at' => (string) $job['created_at'],
+                'updated_at' => (string) $job['updated_at'],
+                'payload' => is_array($payload) ? $payload : [],
+            ];
+        }, $rows);
     }
 
     private function toBooleanText(bool $condition): string
@@ -228,5 +280,24 @@ final class PlatformService
         $result = $stmt->fetchColumn();
 
         return $result === false ? null : (int) $result;
+    }
+
+    private function latestProvisioningJobForService(int $serviceId): ?array
+    {
+        $stmt = $this->db->prepare('SELECT id, status, payload_json FROM jobs WHERE type = ? ORDER BY id DESC LIMIT 50');
+        $stmt->execute(['service_provisioning']);
+        $jobs = $stmt->fetchAll();
+
+        foreach ($jobs as $job) {
+            $payload = json_decode((string) ($job['payload_json'] ?? '{}'), true);
+            if (is_array($payload) && (int) ($payload['service_id'] ?? 0) === $serviceId) {
+                return [
+                    'id' => (int) $job['id'],
+                    'status' => (string) $job['status'],
+                ];
+            }
+        }
+
+        return null;
     }
 }

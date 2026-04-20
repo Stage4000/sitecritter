@@ -14,6 +14,14 @@ final class Bootstrap
         $user = getenv('SITECRITTER_DB_USER') ?: null;
         $pass = getenv('SITECRITTER_DB_PASS') ?: null;
 
+        if (str_starts_with($dsn, 'sqlite:')) {
+            $sqliteFile = substr($dsn, 7);
+            $sqliteDir = is_string($sqliteFile) ? dirname($sqliteFile) : null;
+            if (is_string($sqliteDir) && $sqliteDir !== '' && !is_dir($sqliteDir)) {
+                mkdir($sqliteDir, 0775, true);
+            }
+        }
+
         $pdo = new PDO($dsn, $user, $pass, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,

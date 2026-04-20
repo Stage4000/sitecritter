@@ -126,6 +126,12 @@ try {
         exit;
     }
 
+    if ($method === 'GET' && $path === '/api/admin/jobs') {
+        $requireRole('admin');
+        $sendJson(['jobs' => $service->adminQueueJobs()]);
+        exit;
+    }
+
     if ($method === 'GET' && $path === '/login') {
         header('Content-Type: text/html; charset=utf-8');
         echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Login</title></head><body><h1>Login required</h1><p>Use <code>POST /api/login</code> to authenticate.</p></body></html>';
@@ -154,6 +160,7 @@ try {
     .card{background:#fff;border-radius:8px;padding:14px;border:1px solid #e2e8f0}
     .label{font-size:13px;color:#475569}
     .value{font-size:22px;font-weight:700;margin-top:4px}
+    .hint{margin-top:6px;font-size:13px;color:#334155;line-height:1.35}
     .next{margin-top:16px;background:#0f172a;color:#fff;border-radius:8px;padding:12px}
   </style>
 </head>
@@ -165,8 +172,59 @@ try {
     <div class="card"><div class="label">Is SSL working?</div><div class="value"><?= htmlspecialchars($dashboard['ssl_working'], ENT_QUOTES, 'UTF-8') ?></div></div>
     <div class="card"><div class="label">Do I have unpaid invoices?</div><div class="value"><?= (int) $dashboard['unpaid_invoices'] ?></div></div>
     <div class="card"><div class="label">Are my business emails set up?</div><div class="value"><?= htmlspecialchars($dashboard['business_email_ready'], ENT_QUOTES, 'UTF-8') ?></div></div>
+    <div class="card">
+      <div class="label">Provisioning status</div>
+      <div class="value"><?= htmlspecialchars($dashboard['provisioning_status'], ENT_QUOTES, 'UTF-8') ?></div>
+      <div class="hint"><?= htmlspecialchars($dashboard['provisioning_eta'], ENT_QUOTES, 'UTF-8') ?></div>
+      <div class="hint"><?= htmlspecialchars($dashboard['provisioning_message'], ENT_QUOTES, 'UTF-8') ?></div>
+    </div>
   </div>
   <div class="next"><strong>What should I do next?</strong> <?= htmlspecialchars($dashboard['next_step'], ENT_QUOTES, 'UTF-8') ?></div>
+</body>
+</html>
+<?php
+        exit;
+    }
+
+    if ($method === 'GET' && $path === '/admin/queue') {
+        $requireRole('admin');
+        $jobs = $service->adminQueueJobs();
+        header('Content-Type: text/html; charset=utf-8');
+        ?>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Admin Queue</title>
+  <style>
+    body{font-family:Arial,sans-serif;background:#f8fafc;margin:0;padding:24px;color:#0f172a}
+    h1{margin:0 0 16px}
+    table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e2e8f0}
+    th,td{padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:14px;vertical-align:top}
+    th{background:#f1f5f9}
+    .error{color:#b91c1c}
+  </style>
+</head>
+<body>
+  <h1>Provisioning queue</h1>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>Type</th><th>Status</th><th>Attempts</th><th>Payload</th><th>Last error</th></tr>
+    </thead>
+    <tbody>
+      <?php foreach ($jobs as $job): ?>
+      <tr>
+        <td><?= (int) $job['id'] ?></td>
+        <td><?= htmlspecialchars((string) $job['type'], ENT_QUOTES, 'UTF-8') ?></td>
+        <td><?= htmlspecialchars((string) $job['status'], ENT_QUOTES, 'UTF-8') ?></td>
+        <td><?= (int) $job['attempts'] ?></td>
+        <td><pre><?= htmlspecialchars(json_encode($job['payload'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?></pre></td>
+        <td class="error"><?= htmlspecialchars((string) ($job['last_error'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+      </tr>
+      <?php endforeach; ?>
+    </tbody>
+  </table>
 </body>
 </html>
 <?php
