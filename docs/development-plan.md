@@ -130,6 +130,8 @@ Preferred language examples:
 9. Publish
 10. Post-launch maintenance prompts
 
+During step 4, users must see live progress states (for example: "Provisioning in progress", "Usually completes in 1-3 minutes", and clear retry/failure messaging).
+
 ### Staff/admin UX priorities
 
 - Fast service/account search and management
