@@ -283,7 +283,7 @@ final class PlatformService
         }
         $this->ensureCustomerExists($customerId);
 
-        $stmt = $this->db->prepare('SELECT id, status, total_cents, created_at FROM invoices WHERE customer_id = ? ORDER BY id DESC LIMIT ?');
+        $stmt = $this->db->prepare('SELECT id, status, total_cents, created_at FROM invoices WHERE customer_id = ? ORDER BY created_at DESC, id DESC LIMIT ?');
         $stmt->bindValue(1, $customerId, PDO::PARAM_INT);
         $stmt->bindValue(2, max(1, min(100, $limit)), PDO::PARAM_INT);
         $stmt->execute();
@@ -317,10 +317,13 @@ final class PlatformService
                 $this->db->commit();
                 return ['invoice_id' => $invoiceId, 'status' => 'paid'];
             }
+            if ((string) $invoice['status'] !== 'unpaid') {
+                throw new RuntimeException('Invoice is not payable in its current state.');
+            }
 
             $update = $this->db->prepare('UPDATE invoices SET status = ? WHERE id = ? AND customer_id = ? AND status = ?');
             $update->execute(['paid', $invoiceId, $customerId, 'unpaid']);
-            if ($update->rowCount() !== 1 && (string) $invoice['status'] !== 'paid') {
+            if ($update->rowCount() !== 1) {
                 throw new RuntimeException('Invoice payment could not be applied.');
             }
 
