@@ -302,24 +302,32 @@ final class PlatformService
             throw new RuntimeException('Customer and invoice IDs are required.');
         }
 
-        $lookup = $this->db->prepare('SELECT id, status FROM invoices WHERE id = ? AND customer_id = ? LIMIT 1');
-        $lookup->execute([$invoiceId, $customerId]);
-        $invoice = $lookup->fetch();
-        if (!$invoice) {
-            throw new RuntimeException('Invoice not found.');
-        }
+        $this->db->beginTransaction();
+        try {
+            $lookup = $this->db->prepare('SELECT id, status FROM invoices WHERE id = ? AND customer_id = ? LIMIT 1');
+            $lookup->execute([$invoiceId, $customerId]);
+            $invoice = $lookup->fetch();
+            if (!$invoice) {
+                throw new RuntimeException('Invoice not found.');
+            }
 
-        if ((string) $invoice['status'] === 'paid') {
+            if ((string) $invoice['status'] === 'paid') {
+                $this->db->commit();
+                return ['invoice_id' => $invoiceId, 'status' => 'paid'];
+            }
+
+            $update = $this->db->prepare('UPDATE invoices SET status = ? WHERE id = ? AND customer_id = ?');
+            $update->execute(['paid', $invoiceId, $customerId]);
+            if ($update->rowCount() !== 1) {
+                throw new RuntimeException('Invoice payment could not be applied.');
+            }
+
+            $this->db->commit();
             return ['invoice_id' => $invoiceId, 'status' => 'paid'];
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
         }
-
-        $update = $this->db->prepare('UPDATE invoices SET status = ? WHERE id = ? AND customer_id = ?');
-        $update->execute(['paid', $invoiceId, $customerId]);
-        if ($update->rowCount() !== 1) {
-            throw new RuntimeException('Invoice payment could not be applied.');
-        }
-
-        return ['invoice_id' => $invoiceId, 'status' => 'paid'];
     }
 
     public function adminQueueJobs(int $limit = 25): array
