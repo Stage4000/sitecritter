@@ -113,6 +113,21 @@ try {
         exit;
     }
 
+    if ($method === 'GET' && $path === '/api/invoices') {
+        $auth = $requireAuth();
+        $customerId = $auth['role'] === 'admin' ? (int) ($_GET['customer_id'] ?? ($auth['customer_id'] ?? 0)) : $auth['customer_id'];
+        $sendJson(['invoices' => $service->listInvoices($customerId)]);
+        exit;
+    }
+
+    if ($method === 'POST' && $path === '/api/invoices/pay') {
+        $auth = $requireAuth();
+        $in = $body();
+        $customerId = $auth['role'] === 'admin' ? (int) ($in['customer_id'] ?? ($auth['customer_id'] ?? 0)) : $auth['customer_id'];
+        $sendJson($service->payInvoice($customerId, (int) ($in['invoice_id'] ?? 0)));
+        exit;
+    }
+
     if ($method === 'POST' && $path === '/api/jobs/run-next') {
         $requireRole('admin');
         $result = $service->runNextJob();
@@ -171,6 +186,11 @@ try {
     <div class="card"><div class="label">Is my domain connected?</div><div class="value"><?= htmlspecialchars($dashboard['domain_connected'], ENT_QUOTES, 'UTF-8') ?></div></div>
     <div class="card"><div class="label">Is SSL working?</div><div class="value"><?= htmlspecialchars($dashboard['ssl_working'], ENT_QUOTES, 'UTF-8') ?></div></div>
     <div class="card"><div class="label">Do I have unpaid invoices?</div><div class="value"><?= (int) $dashboard['unpaid_invoices'] ?></div></div>
+    <div class="card">
+      <div class="label">Billing status</div>
+      <div class="value"><?= htmlspecialchars($dashboard['billing_status'], ENT_QUOTES, 'UTF-8') ?></div>
+      <div class="hint"><?= htmlspecialchars($dashboard['billing_message'], ENT_QUOTES, 'UTF-8') ?></div>
+    </div>
     <div class="card"><div class="label">Are my business emails set up?</div><div class="value"><?= htmlspecialchars($dashboard['business_email_ready'], ENT_QUOTES, 'UTF-8') ?></div></div>
     <div class="card">
       <div class="label">Provisioning status</div>

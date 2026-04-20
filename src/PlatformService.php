@@ -254,17 +254,69 @@ final class PlatformService
             $provisioningMessage = 'Your service is ready.';
         }
 
+        $unpaidInvoices = (int) ($invoice['unpaid_count'] ?? 0);
+        $billingStatus = $unpaidInvoices > 0 ? 'Payment needed' : 'Paid up';
+        $billingMessage = $unpaidInvoices > 0 ? 'Pay your open invoice to keep your service setup on track.' : 'No action needed right now.';
+        $nextStep = $unpaidInvoices > 0
+            ? 'Pay your invoice to keep setup moving'
+            : ((($service['status'] ?? null) === 'active') ? 'Edit and publish your website' : 'Start your website setup');
+
         return [
             'website_live' => $this->toBooleanText(($service['status'] ?? null) === 'active'),
             'domain_connected' => $this->toBooleanText(!empty($service['domain'])),
             'ssl_working' => $this->toBooleanText(($service['ssl_status'] ?? null) === 'active'),
-            'unpaid_invoices' => (int) ($invoice['unpaid_count'] ?? 0),
+            'unpaid_invoices' => $unpaidInvoices,
+            'billing_status' => $billingStatus,
+            'billing_message' => $billingMessage,
             'business_email_ready' => $this->toBooleanText(($service['email_status'] ?? null) === 'ready'),
-            'next_step' => (($service['status'] ?? null) === 'active') ? 'Edit and publish your website' : 'Start your website setup',
+            'next_step' => $nextStep,
             'provisioning_status' => $provisioningStatus,
             'provisioning_eta' => $provisioningEta,
             'provisioning_message' => $provisioningMessage,
         ];
+    }
+
+    public function listInvoices(int $customerId, int $limit = 25): array
+    {
+        if ($customerId <= 0) {
+            throw new RuntimeException('Customer ID is required.');
+        }
+
+        $stmt = $this->db->prepare('SELECT id, status, total_cents, created_at FROM invoices WHERE customer_id = ? ORDER BY id DESC LIMIT ?');
+        $stmt->bindValue(1, $customerId, PDO::PARAM_INT);
+        $stmt->bindValue(2, max(1, min(100, $limit)), PDO::PARAM_INT);
+        $stmt->execute();
+        $rows = $stmt->fetchAll();
+
+        return array_map(static fn (array $invoice): array => [
+            'id' => (int) $invoice['id'],
+            'status' => (string) $invoice['status'],
+            'total_cents' => (int) $invoice['total_cents'],
+            'created_at' => (string) $invoice['created_at'],
+        ], $rows);
+    }
+
+    public function payInvoice(int $customerId, int $invoiceId): array
+    {
+        if ($customerId <= 0 || $invoiceId <= 0) {
+            throw new RuntimeException('Customer and invoice IDs are required.');
+        }
+
+        $lookup = $this->db->prepare('SELECT id, status FROM invoices WHERE id = ? AND customer_id = ? LIMIT 1');
+        $lookup->execute([$invoiceId, $customerId]);
+        $invoice = $lookup->fetch();
+        if (!$invoice) {
+            throw new RuntimeException('Invoice not found.');
+        }
+
+        if ((string) $invoice['status'] === 'paid') {
+            return ['invoice_id' => $invoiceId, 'status' => 'paid'];
+        }
+
+        $update = $this->db->prepare('UPDATE invoices SET status = ? WHERE id = ? AND customer_id = ?');
+        $update->execute(['paid', $invoiceId, $customerId]);
+
+        return ['invoice_id' => $invoiceId, 'status' => 'paid'];
     }
 
     public function adminQueueJobs(int $limit = 25): array
