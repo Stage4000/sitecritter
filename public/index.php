@@ -42,6 +42,19 @@ $body = static function (): array {
     return is_array($decoded) ? $decoded : [];
 };
 
+$queryInt = static function (string $key): ?int {
+    if (!isset($_GET[$key])) {
+        return null;
+    }
+
+    $value = filter_input(INPUT_GET, $key, FILTER_VALIDATE_INT);
+    if ($value === false || $value === null) {
+        return null;
+    }
+
+    return (int) $value;
+};
+
 $requireAuth = static function () use ($sendJson): array {
     $userId = $_SESSION['user_id'] ?? null;
     if (!is_int($userId) && !(is_string($userId) && ctype_digit($userId))) {
@@ -69,10 +82,18 @@ $requireRole = static function (string $requiredRole) use ($sendJson, $requireAu
 $resolveCustomerId = static function (array $auth, ?int $requestedCustomerId = null): int {
     if (($auth['role'] ?? '') === 'admin') {
         $resolved = (int) ($requestedCustomerId ?? $auth['customer_id'] ?? 0);
-        return $resolved > 0 ? $resolved : 0;
+        if ($resolved <= 0) {
+            throw new RuntimeException('Customer ID is required.');
+        }
+        return $resolved;
     }
 
-    return (int) ($auth['customer_id'] ?? 0);
+    $resolved = (int) ($auth['customer_id'] ?? 0);
+    if ($resolved <= 0) {
+        throw new RuntimeException('Customer ID is required.');
+    }
+
+    return $resolved;
 };
 
 try {
@@ -124,7 +145,7 @@ try {
 
     if ($method === 'GET' && $path === '/api/invoices') {
         $auth = $requireAuth();
-        $customerId = $resolveCustomerId($auth, isset($_GET['customer_id']) ? (int) $_GET['customer_id'] : null);
+        $customerId = $resolveCustomerId($auth, $queryInt('customer_id'));
         $sendJson(['invoices' => $service->listInvoices($customerId)]);
         exit;
     }
