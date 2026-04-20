@@ -27,11 +27,13 @@ final class PlatformService
         }
 
         $now = (new DateTimeImmutable())->format('Y-m-d H:i:s');
+        $isFirstUser = (int) $this->db->query('SELECT COUNT(*) FROM users')->fetchColumn() === 0;
+        $role = $isFirstUser ? 'admin' : 'customer';
 
         $this->db->beginTransaction();
         try {
             $stmt = $this->db->prepare('INSERT INTO users (email, password_hash, role, created_at) VALUES (?, ?, ?, ?)');
-            $stmt->execute([$email, password_hash($password, PASSWORD_DEFAULT), 'customer', $now]);
+            $stmt->execute([$email, password_hash($password, PASSWORD_DEFAULT), $role, $now]);
             $userId = (int) $this->db->lastInsertId();
 
             $stmt = $this->db->prepare('INSERT INTO customers (user_id, company_name, status, created_at) VALUES (?, ?, ?, ?)');
@@ -40,7 +42,7 @@ final class PlatformService
 
             $this->db->commit();
 
-            return ['user_id' => $userId, 'customer_id' => $customerId];
+            return ['user_id' => $userId, 'customer_id' => $customerId, 'role' => $role];
         } catch (\Throwable $e) {
             $this->db->rollBack();
             throw $e;
@@ -60,6 +62,7 @@ final class PlatformService
         return [
             'user_id' => (int) $row['id'],
             'role' => (string) $row['role'],
+            'customer_id' => $this->customerIdForUser((int) $row['id']),
         ];
     }
 
@@ -146,15 +149,31 @@ final class PlatformService
 
     public function runNextJob(): array
     {
-        $job = $this->db->query("SELECT * FROM jobs WHERE status = 'queued' ORDER BY id ASC LIMIT 1")->fetch();
-        if (!$job) {
-            return ['message' => 'No queued jobs'];
-        }
-
         $now = (new DateTimeImmutable())->format('Y-m-d H:i:s');
+        $job = null;
 
-        $updateJob = $this->db->prepare('UPDATE jobs SET status = ?, attempts = attempts + 1, updated_at = ? WHERE id = ?');
-        $updateJob->execute(['running', $now, (int) $job['id']]);
+        $this->db->beginTransaction();
+        try {
+            $jobLookup = $this->db->prepare('SELECT id, payload_json FROM jobs WHERE status = ? ORDER BY id ASC LIMIT 1');
+            $jobLookup->execute(['queued']);
+            $job = $jobLookup->fetch();
+            if (!$job) {
+                $this->db->commit();
+                return ['message' => 'No queued jobs'];
+            }
+
+            $claim = $this->db->prepare('UPDATE jobs SET status = ?, attempts = attempts + 1, updated_at = ? WHERE id = ? AND status = ?');
+            $claim->execute(['running', $now, (int) $job['id'], 'queued']);
+            if ($claim->rowCount() !== 1) {
+                $this->db->commit();
+                return ['message' => 'No queued jobs'];
+            }
+
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
 
         try {
             $payload = json_decode((string) $job['payload_json'], true, 512, JSON_THROW_ON_ERROR);
@@ -177,18 +196,37 @@ final class PlatformService
         }
     }
 
-    public function dashboard(): array
+    public function dashboard(int $customerId): array
     {
-        $service = $this->db->query('SELECT status, domain, ssl_status, email_status FROM services ORDER BY id DESC LIMIT 1')->fetch();
-        $invoice = $this->db->query("SELECT COUNT(*) AS unpaid_count FROM invoices WHERE status = 'unpaid'")->fetch();
+        $serviceLookup = $this->db->prepare('SELECT status, domain, ssl_status, email_status FROM services WHERE customer_id = ? ORDER BY id DESC LIMIT 1');
+        $serviceLookup->execute([$customerId]);
+        $service = $serviceLookup->fetch();
+
+        $invoiceLookup = $this->db->prepare('SELECT COUNT(*) AS unpaid_count FROM invoices WHERE status = ? AND customer_id = ?');
+        $invoiceLookup->execute(['unpaid', $customerId]);
+        $invoice = $invoiceLookup->fetch();
 
         return [
-            'website_live' => (($service['status'] ?? null) === 'active') ? 'Yes' : 'No',
-            'domain_connected' => !empty($service['domain']) ? 'Yes' : 'No',
-            'ssl_working' => (($service['ssl_status'] ?? null) === 'active') ? 'Yes' : 'No',
+            'website_live' => $this->toBooleanText(($service['status'] ?? null) === 'active'),
+            'domain_connected' => $this->toBooleanText(!empty($service['domain'])),
+            'ssl_working' => $this->toBooleanText(($service['ssl_status'] ?? null) === 'active'),
             'unpaid_invoices' => (int) ($invoice['unpaid_count'] ?? 0),
-            'business_email_ready' => (($service['email_status'] ?? null) === 'ready') ? 'Yes' : 'No',
+            'business_email_ready' => $this->toBooleanText(($service['email_status'] ?? null) === 'ready'),
             'next_step' => (($service['status'] ?? null) === 'active') ? 'Edit and publish your website' : 'Start your website setup',
         ];
+    }
+
+    private function toBooleanText(bool $condition): string
+    {
+        return $condition ? 'Yes' : 'No';
+    }
+
+    private function customerIdForUser(int $userId): ?int
+    {
+        $stmt = $this->db->prepare('SELECT id FROM customers WHERE user_id = ? LIMIT 1');
+        $stmt->execute([$userId]);
+        $result = $stmt->fetchColumn();
+
+        return $result === false ? null : (int) $result;
     }
 }

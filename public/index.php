@@ -8,9 +8,17 @@ use Sitecritter\PlatformService;
 require_once dirname(__DIR__) . '/src/Bootstrap.php';
 require_once dirname(__DIR__) . '/src/PlatformService.php';
 
+session_set_cookie_params([
+    'httponly' => true,
+    'samesite' => 'Lax',
+    'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+]);
+session_start();
+
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
+header("Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
 
 $db = Bootstrap::db();
 $service = new PlatformService($db);
@@ -34,6 +42,30 @@ $body = static function (): array {
     return is_array($decoded) ? $decoded : [];
 };
 
+$requireAuth = static function () use ($sendJson): array {
+    $userId = $_SESSION['user_id'] ?? null;
+    if (!is_int($userId) && !(is_string($userId) && ctype_digit($userId))) {
+        $sendJson(['error' => 'Authentication required.'], 401);
+        exit;
+    }
+
+    return [
+        'user_id' => (int) $userId,
+        'role' => (string) ($_SESSION['role'] ?? ''),
+        'customer_id' => isset($_SESSION['customer_id']) ? (int) $_SESSION['customer_id'] : 0,
+    ];
+};
+
+$requireRole = static function (string $requiredRole) use ($sendJson, $requireAuth): array {
+    $auth = $requireAuth();
+    if ($auth['role'] !== $requiredRole) {
+        $sendJson(['error' => 'Forbidden.'], 403);
+        exit;
+    }
+
+    return $auth;
+};
+
 try {
     if ($method === 'GET' && $path === '/health') {
         $sendJson(['status' => 'ok']);
@@ -50,11 +82,22 @@ try {
     if ($method === 'POST' && $path === '/api/login') {
         $in = $body();
         $result = $service->login((string) ($in['email'] ?? ''), (string) ($in['password'] ?? ''));
+        $_SESSION['user_id'] = (int) $result['user_id'];
+        $_SESSION['role'] = (string) $result['role'];
+        $_SESSION['customer_id'] = (int) ($result['customer_id'] ?? 0);
         $sendJson($result);
         exit;
     }
 
+    if ($method === 'POST' && $path === '/api/logout') {
+        $_SESSION = [];
+        session_destroy();
+        $sendJson(['status' => 'logged_out']);
+        exit;
+    }
+
     if ($method === 'POST' && $path === '/api/plans') {
+        $requireRole('admin');
         $in = $body();
         $result = $service->createPlan((string) ($in['code'] ?? ''), (string) ($in['name'] ?? ''), (int) ($in['monthly_price_cents'] ?? 0));
         $sendJson($result, 201);
@@ -62,25 +105,40 @@ try {
     }
 
     if ($method === 'POST' && $path === '/api/orders') {
+        $auth = $requireAuth();
         $in = $body();
-        $result = $service->createOrder((int) ($in['customer_id'] ?? 0), (int) ($in['plan_id'] ?? 0), isset($in['domain']) ? (string) $in['domain'] : null);
+        $customerId = $auth['role'] === 'admin' ? (int) ($in['customer_id'] ?? 0) : $auth['customer_id'];
+        $result = $service->createOrder($customerId, (int) ($in['plan_id'] ?? 0), isset($in['domain']) ? (string) $in['domain'] : null);
         $sendJson($result, 201);
         exit;
     }
 
     if ($method === 'POST' && $path === '/api/jobs/run-next') {
+        $requireRole('admin');
         $result = $service->runNextJob();
         $sendJson($result);
         exit;
     }
 
     if ($method === 'GET' && $path === '/api/dashboard') {
-        $sendJson($service->dashboard());
+        $auth = $requireAuth();
+        $sendJson($service->dashboard($auth['customer_id']));
+        exit;
+    }
+
+    if ($method === 'GET' && $path === '/login') {
+        header('Content-Type: text/html; charset=utf-8');
+        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Login</title></head><body><h1>Login required</h1><p>Use <code>POST /api/login</code> to authenticate.</p></body></html>';
         exit;
     }
 
     if ($method === 'GET' && $path === '/') {
-        $dashboard = $service->dashboard();
+        $auth = $requireAuth();
+        if ($auth['customer_id'] <= 0) {
+            header('Location: /login', true, 302);
+            exit;
+        }
+        $dashboard = $service->dashboard($auth['customer_id']);
         header('Content-Type: text/html; charset=utf-8');
         ?>
 <!doctype html>
@@ -119,5 +177,6 @@ try {
     header('Content-Type: text/plain; charset=utf-8');
     echo 'Not Found';
 } catch (Throwable $e) {
-    $sendJson(['error' => $e->getMessage()], 422);
+    error_log('Sitecritter request error: ' . $e->getMessage());
+    $sendJson(['error' => 'Request could not be processed.'], 422);
 }
