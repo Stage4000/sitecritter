@@ -49,7 +49,7 @@ $queryInt = static function (string $key): ?int {
 
     $value = filter_input(INPUT_GET, $key, FILTER_VALIDATE_INT);
     if ($value === false || $value === null) {
-        return null;
+        throw new RuntimeException(sprintf('Invalid integer query parameter: %s', $key));
     }
 
     return (int) $value;
