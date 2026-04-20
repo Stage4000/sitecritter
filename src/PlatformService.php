@@ -281,6 +281,7 @@ final class PlatformService
         if ($customerId <= 0) {
             throw new RuntimeException('Customer ID is required.');
         }
+        $this->ensureCustomerExists($customerId);
 
         $stmt = $this->db->prepare('SELECT id, status, total_cents, created_at FROM invoices WHERE customer_id = ? ORDER BY id DESC LIMIT ?');
         $stmt->bindValue(1, $customerId, PDO::PARAM_INT);
@@ -301,6 +302,7 @@ final class PlatformService
         if ($customerId <= 0 || $invoiceId <= 0) {
             throw new RuntimeException('Customer and invoice IDs are required.');
         }
+        $this->ensureCustomerExists($customerId);
 
         $this->db->beginTransaction();
         try {
@@ -316,9 +318,9 @@ final class PlatformService
                 return ['invoice_id' => $invoiceId, 'status' => 'paid'];
             }
 
-            $update = $this->db->prepare('UPDATE invoices SET status = ? WHERE id = ? AND customer_id = ?');
-            $update->execute(['paid', $invoiceId, $customerId]);
-            if ($update->rowCount() !== 1) {
+            $update = $this->db->prepare('UPDATE invoices SET status = ? WHERE id = ? AND customer_id = ? AND status = ?');
+            $update->execute(['paid', $invoiceId, $customerId, 'unpaid']);
+            if ($update->rowCount() !== 1 && (string) $invoice['status'] !== 'paid') {
                 throw new RuntimeException('Invoice payment could not be applied.');
             }
 
@@ -406,6 +408,15 @@ final class PlatformService
             return true;
         } catch (\Throwable) {
             return false;
+        }
+    }
+
+    private function ensureCustomerExists(int $customerId): void
+    {
+        $lookup = $this->db->prepare('SELECT id FROM customers WHERE id = ? LIMIT 1');
+        $lookup->execute([$customerId]);
+        if (!$lookup->fetch()) {
+            throw new RuntimeException('Customer not found.');
         }
     }
 }
