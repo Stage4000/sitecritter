@@ -315,6 +315,9 @@ final class PlatformService
 
         $update = $this->db->prepare('UPDATE invoices SET status = ? WHERE id = ? AND customer_id = ?');
         $update->execute(['paid', $invoiceId, $customerId]);
+        if ($update->rowCount() !== 1) {
+            throw new RuntimeException('Invoice payment could not be applied.');
+        }
 
         return ['invoice_id' => $invoiceId, 'status' => 'paid'];
     }

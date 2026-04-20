@@ -66,6 +66,15 @@ $requireRole = static function (string $requiredRole) use ($sendJson, $requireAu
     return $auth;
 };
 
+$resolvedCustomerId = static function (array $auth, ?int $requestedCustomerId = null): int {
+    if (($auth['role'] ?? '') === 'admin') {
+        $candidate = $requestedCustomerId ?? (int) ($auth['customer_id'] ?? 0);
+        return (int) $candidate;
+    }
+
+    return (int) ($auth['customer_id'] ?? 0);
+};
+
 try {
     if ($method === 'GET' && $path === '/health') {
         $sendJson(['status' => 'ok']);
@@ -115,7 +124,7 @@ try {
 
     if ($method === 'GET' && $path === '/api/invoices') {
         $auth = $requireAuth();
-        $customerId = $auth['role'] === 'admin' ? (int) ($_GET['customer_id'] ?? ($auth['customer_id'] ?? 0)) : $auth['customer_id'];
+        $customerId = $resolvedCustomerId($auth, isset($_GET['customer_id']) ? (int) $_GET['customer_id'] : null);
         $sendJson(['invoices' => $service->listInvoices($customerId)]);
         exit;
     }
@@ -123,7 +132,7 @@ try {
     if ($method === 'POST' && $path === '/api/invoices/pay') {
         $auth = $requireAuth();
         $in = $body();
-        $customerId = $auth['role'] === 'admin' ? (int) ($in['customer_id'] ?? ($auth['customer_id'] ?? 0)) : $auth['customer_id'];
+        $customerId = $resolvedCustomerId($auth, isset($in['customer_id']) ? (int) $in['customer_id'] : null);
         $sendJson($service->payInvoice($customerId, (int) ($in['invoice_id'] ?? 0)));
         exit;
     }
