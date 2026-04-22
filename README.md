@@ -1,6 +1,6 @@
 # Unified Hosting Platform
 
-This repository contains the first executable foundation for the unified hosting, billing, provisioning, and website builder platform described in [platform-development-plan.md](C:\Users\admin\OneDrive\Documents\2026%20SC\platform-development-plan.md).
+This repository contains the first executable foundation for the unified hosting, billing, provisioning, and website builder platform described in [platform-development-plan.md](platform-development-plan.md).
 
 ## Included in this implementation
 
@@ -82,7 +82,7 @@ php bin/lint.php
 
 ## Ubuntu 24.04 appliance installer
 
-The repository now includes an interactive full-host bootstrap at [install/ubuntu-24.04/bootstrap.sh](C:\Users\admin\OneDrive\Documents\2026%20SC\install\ubuntu-24.04\bootstrap.sh). It targets a fresh Ubuntu 24.04 LTS server, installs the Apache/PHP/MariaDB/DNS/mail runtime packages, downloads the application directly from a GitHub `main` branch tarball, renders the `.env`, Apache vhost, and systemd units, then runs migrations, seeds, and a post-install health check.
+The repository now includes an interactive full-host bootstrap at [install/ubuntu-24.04/bootstrap.sh](install/ubuntu-24.04/bootstrap.sh). It targets a fresh Ubuntu 24.04 LTS server, installs the Apache/PHP/MariaDB/DNS/mail runtime packages, downloads the application directly from a GitHub `main` branch tarball, renders the `.env`, Apache vhost, and systemd units, then runs migrations, seeds, and a post-install health check.
 
 ## Default seeded users
 
