@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Support\CodebaseLinter;
+
+return [
+    'codebase linter discovers php and shell files across the repository' => static function (): void {
+        test_assert_true(class_exists(CodebaseLinter::class), 'CodebaseLinter class is missing.');
+
+        $linter = new CodebaseLinter(dirname(__DIR__, 2));
+        $targets = $linter->discoverTargets();
+        $paths = array_column($targets, 'relative_path');
+
+        test_assert_true(in_array('bin/test.php', $paths, true), 'Expected bin/test.php to be linted.');
+        test_assert_true(in_array('src/Application.php', $paths, true), 'Expected src/Application.php to be linted.');
+        test_assert_true(
+            in_array('install/ubuntu-24.04/bootstrap.sh', $paths, true),
+            'Expected install bootstrap script to be linted.'
+        );
+
+        foreach ($paths as $path) {
+            test_assert_true(!str_starts_with($path, '.git/'), 'Git internals should not be lint targets.');
+        }
+    },
+    'codebase linter can syntax check representative repository files' => static function (): void {
+        test_assert_true(class_exists(CodebaseLinter::class), 'CodebaseLinter class is missing.');
+
+        $rootPath = dirname(__DIR__, 2);
+        $linter = new CodebaseLinter($rootPath);
+
+        $phpResult = $linter->lintTarget([
+            'type' => 'php',
+            'path' => $rootPath . '/bin/test.php',
+            'relative_path' => 'bin/test.php',
+        ]);
+        test_assert_true($phpResult['success'], 'Expected PHP lint to pass for bin/test.php. ' . $phpResult['output']);
+
+        $shellResult = $linter->lintTarget([
+            'type' => 'shell',
+            'path' => $rootPath . '/install/ubuntu-24.04/bootstrap.sh',
+            'relative_path' => 'install/ubuntu-24.04/bootstrap.sh',
+        ]);
+        test_assert_true(
+            $shellResult['success'],
+            'Expected shell lint to pass for install/ubuntu-24.04/bootstrap.sh. ' . $shellResult['output']
+        );
+    },
+];
