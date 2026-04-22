@@ -28,6 +28,7 @@ class BuilderService
 
         $website = $service['website'];
         $website['theme'] = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
+        $website['social_links_text'] = $this->siteSettings()->socialLinksToText($website['theme']);
 
         $website['pages'] = $this->listPages((int) $website['id']);
         $website['available_templates'] = $this->app->templates()->activeTemplates();

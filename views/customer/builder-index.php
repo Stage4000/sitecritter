@@ -103,7 +103,7 @@
                         </div>
                         <div class="mb-4">
                             <label class="form-label">Social links</label>
-                            <textarea class="form-control" name="social_links" rows="4" placeholder="Facebook | https://facebook.com/example&#10;Instagram | https://instagram.com/example"><?= e((new \App\Services\BuilderSiteSettings())->socialLinksToText($website['theme'] ?? [])) ?></textarea>
+                            <textarea class="form-control" name="social_links" rows="4" placeholder="Facebook | https://facebook.com/example&#10;Instagram | https://instagram.com/example"><?= e((string) ($website['social_links_text'] ?? '')) ?></textarea>
                             <div class="form-text">Use one link per line in the format <code>Label | URL</code>. If you only enter a URL, the platform will derive the label.</div>
                         </div>
                         <button class="btn btn-primary" type="submit">Save settings</button>
