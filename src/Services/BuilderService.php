@@ -27,9 +27,7 @@ class BuilderService
         }
 
         $website = $service['website'];
-        $website['theme'] = $website['theme_json']
-            ? json_decode((string) $website['theme_json'], true) ?: $this->defaultTheme()
-            : $this->defaultTheme();
+        $website['theme'] = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
 
         $website['pages'] = $this->listPages((int) $website['id']);
         $website['available_templates'] = $this->app->templates()->activeTemplates();
@@ -326,10 +324,7 @@ class BuilderService
             throw new RuntimeException('Website name is required.');
         }
 
-        $theme = [
-            'accent' => trim((string) ($input['accent_color'] ?? '#0d6efd')) ?: '#0d6efd',
-            'footer_text' => trim((string) ($input['footer_text'] ?? '')) ?: 'Published from the unified hosting platform.',
-        ];
+        $theme = $this->siteSettings()->fromInput($input, $website['theme']);
 
         $statement = $this->app->db()->pdo()->prepare(
             'UPDATE websites
@@ -578,7 +573,7 @@ class BuilderService
         $navPages = $this->listPages((int) $context['website']['id']);
 
         return $this->renderPageHtml(
-            $context['service']['customer_name'],
+            $this->renderSiteName($context['website'], $context['service']),
             $context['website'],
             $page,
             $page['current_content'],
@@ -942,10 +937,7 @@ class BuilderService
 
     private function defaultTheme(): array
     {
-        return [
-            'accent' => '#0d6efd',
-            'footer_text' => 'Published from the unified hosting platform.',
-        ];
+        return $this->siteSettings()->defaults();
     }
 
     private function renderPublishedSite(array $service, array $website, array $pages): void
@@ -958,7 +950,7 @@ class BuilderService
 
         foreach ($pages as $page) {
             $html = $this->renderPageHtml(
-                (string) $service['customer_name'],
+                $this->renderSiteName($website, $service),
                 $website,
                 $page,
                 $page['published_content'],
@@ -986,12 +978,11 @@ class BuilderService
 
     private function renderPageHtml(string $siteName, array $website, array $page, array $schema, array $navPages, bool $preview): string
     {
-        $websiteTheme = $website['theme_json']
-            ? json_decode((string) $website['theme_json'], true) ?: $this->defaultTheme()
-            : $this->defaultTheme();
+        $websiteTheme = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
+        $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
         $accent = htmlspecialchars((string) ($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? '#0d6efd'), ENT_QUOTES, 'UTF-8');
-        $title = htmlspecialchars((string) ($page['seo_title'] ?: $page['title']), ENT_QUOTES, 'UTF-8');
-        $description = htmlspecialchars((string) ($page['seo_description'] ?: ''), ENT_QUOTES, 'UTF-8');
+        $title = htmlspecialchars((string) ($metadata['title'] ?: $page['title']), ENT_QUOTES, 'UTF-8');
+        $description = htmlspecialchars((string) ($metadata['description'] ?? ''), ENT_QUOTES, 'UTF-8');
         $hero = $this->sectionByType($schema, 'hero');
         $content = $this->sectionByType($schema, 'content');
         $features = $this->sectionByType($schema, 'features');
@@ -1029,8 +1020,37 @@ class BuilderService
         $contentHeading = htmlspecialchars((string) ($content['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
         $contentBody = nl2br(htmlspecialchars((string) ($content['body'] ?? ''), ENT_QUOTES, 'UTF-8'));
         $featuresHeading = htmlspecialchars((string) ($features['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
-        $siteName = htmlspecialchars($siteName, ENT_QUOTES, 'UTF-8');
+        $siteNameText = $siteName;
+        $siteName = htmlspecialchars($siteNameText, ENT_QUOTES, 'UTF-8');
         $footerText = htmlspecialchars((string) ($websiteTheme['footer_text'] ?? 'Published from the unified hosting platform.'), ENT_QUOTES, 'UTF-8');
+        $businessName = htmlspecialchars((string) (($websiteTheme['business_name'] ?: $siteNameText)), ENT_QUOTES, 'UTF-8');
+        $businessPhone = trim((string) ($websiteTheme['business_phone'] ?? ''));
+        $businessEmail = trim((string) ($websiteTheme['business_email'] ?? ''));
+        $businessAddress = trim((string) ($websiteTheme['business_address'] ?? ''));
+        $businessInfoHtml = '';
+
+        if ($businessPhone !== '' || $businessEmail !== '' || $businessAddress !== '') {
+            $businessInfoItems = '';
+
+            if ($businessPhone !== '') {
+                $businessInfoItems .= '<li><strong>Phone:</strong> ' . htmlspecialchars($businessPhone, ENT_QUOTES, 'UTF-8') . '</li>';
+            }
+
+            if ($businessEmail !== '') {
+                $businessInfoItems .= '<li><strong>Email:</strong> ' . htmlspecialchars($businessEmail, ENT_QUOTES, 'UTF-8') . '</li>';
+            }
+
+            if ($businessAddress !== '') {
+                $businessInfoItems .= '<li><strong>Address:</strong><br>' . nl2br(htmlspecialchars($businessAddress, ENT_QUOTES, 'UTF-8')) . '</li>';
+            }
+
+            $businessInfoHtml = <<<HTML
+            <div class="business-card">
+                <div class="business-card-title">{$businessName}</div>
+                <ul class="business-list">{$businessInfoItems}</ul>
+            </div>
+HTML;
+        }
         $previewBanner = $preview ? '<div class="preview-banner">Preview mode</div>' : '';
         $formHeading = htmlspecialchars((string) ($form['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
         $formIntro = nl2br(htmlspecialchars((string) ($form['intro'] ?? ''), ENT_QUOTES, 'UTF-8'));
@@ -1112,6 +1132,11 @@ HTML : '';
         .contact-form button { border: 0; border-radius: 0.75rem; padding: 0.9rem 1.15rem; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
         .small-note { color: var(--muted); font-size: 0.9rem; }
         footer { border-top: 1px solid #e2e8f0; color: var(--muted); padding: 2rem 0 3rem; }
+        .footer-shell { display: flex; gap: 1.5rem; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+        .business-card { background: #fff; padding: 1rem 1.15rem; border-radius: 1rem; box-shadow: 0 18px 48px rgba(15, 23, 42, 0.08); min-width: min(100%, 22rem); }
+        .business-card-title { color: var(--ink); font-weight: 700; margin-bottom: 0.75rem; }
+        .business-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+        .business-list li { color: var(--muted); line-height: 1.6; }
     </style>
 </head>
 <body>
@@ -1155,11 +1180,24 @@ HTML : '';
         {$formHtml}
     </main>
     <footer>
-        <div class="shell">{$footerText}</div>
+        <div class="shell footer-shell">
+            <div>{$footerText}</div>
+            {$businessInfoHtml}
+        </div>
     </footer>
 </body>
 </html>
 HTML;
+    }
+
+    private function renderSiteName(array $website, array $service): string
+    {
+        return trim((string) ($website['name'] ?? '')) ?: (string) ($service['customer_name'] ?? 'Website');
+    }
+
+    private function siteSettings(): BuilderSiteSettings
+    {
+        return new BuilderSiteSettings();
     }
 
     private function assetUrl(string $path): string
