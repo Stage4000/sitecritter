@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= e($app->config('name')) ?></title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/assets/app.css" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg bg-white border-bottom">
+        <div class="container">
+            <a class="navbar-brand" href="/">Unified Hosting</a>
+            <div class="collapse navbar-collapse show">
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                    <?php if ($authUser): ?>
+                        <?php if (in_array('admin', $authUser['roles'], true)): ?>
+                            <li class="nav-item"><a class="nav-link" href="/admin">Admin</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/admin/customers">Customers</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/admin/products">Products</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/admin/templates">Templates</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/admin/services">Services</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/admin/jobs">Jobs</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/admin/audit">Audit</a></li>
+                        <?php else: ?>
+                            <li class="nav-item"><a class="nav-link" href="/dashboard">Dashboard</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/catalog">Plans</a></li>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                </ul>
+                <div class="d-flex align-items-center gap-3">
+                    <?php if ($authUser): ?>
+                        <span class="text-muted small"><?= e($authUser['name']) ?></span>
+                        <form method="post" action="/logout" class="m-0">
+                            <?= csrf_input() ?>
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Sign out</button>
+                        </form>
+                    <?php else: ?>
+                        <a class="btn btn-outline-primary btn-sm" href="/login">Sign in</a>
+                        <a class="btn btn-primary btn-sm" href="/register">Create account</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="py-4">
+        <div class="container">
+            <?php foreach ($flashes as $flash): ?>
+                <div class="alert alert-<?= e($flash['type']) ?>"><?= e($flash['message']) ?></div>
+            <?php endforeach; ?>
+        </div>
+        <?= $content ?>
+    </main>
+</body>
+</html>

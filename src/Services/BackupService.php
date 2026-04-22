@@ -1,0 +1,689 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Application;
+use PDO;
+use RuntimeException;
+
+class BackupService
+{
+    public function __construct(private readonly Application $app)
+    {
+    }
+
+    public function queueManualBackup(int $serviceId, ?int $actorUserId): int
+    {
+        $service = $this->app->services()->forAdmin($serviceId);
+
+        if (!$service) {
+            throw new RuntimeException('Service not found.');
+        }
+
+        $insert = $this->app->db()->pdo()->prepare(
+            'INSERT INTO backups (service_id, backup_type, status, created_at)
+             VALUES (:service_id, :backup_type, :status, NOW())'
+        );
+        $insert->execute([
+            'service_id' => $serviceId,
+            'backup_type' => 'manual',
+            'status' => 'queued',
+        ]);
+
+        $backupId = (int) $this->app->db()->pdo()->lastInsertId();
+
+        $event = $this->app->db()->pdo()->prepare(
+            'INSERT INTO service_events (service_id, event_type, message, created_at)
+             VALUES (:service_id, :event_type, :message, NOW())'
+        );
+        $event->execute([
+            'service_id' => $serviceId,
+            'event_type' => 'backup_queued',
+            'message' => 'Manual backup queued.',
+        ]);
+
+        $this->app->notifications()->notifyService(
+            $serviceId,
+            'backup.queued',
+            'Backup queued',
+            'A manual backup has been queued for this service.',
+            ['backup_id' => $backupId]
+        );
+        $this->app->audit()->log($actorUserId, 'backup.queued', 'backup', $backupId, [
+            'service_id' => $serviceId,
+        ]);
+
+        return $this->app->queue()->dispatch('backup.create', [
+            'service_id' => $serviceId,
+            'backup_id' => $backupId,
+        ], $actorUserId);
+    }
+
+    public function queueRestore(int $serviceId, int $backupId, ?int $actorUserId): int
+    {
+        $service = $this->app->services()->forAdmin($serviceId);
+
+        if (!$service) {
+            throw new RuntimeException('Service not found.');
+        }
+
+        $backup = $this->findBackup($backupId);
+
+        if (!$backup || (int) $backup['service_id'] !== $serviceId) {
+            throw new RuntimeException('Backup not found for this service.');
+        }
+
+        if ((string) $backup['status'] !== 'completed') {
+            throw new RuntimeException('Only completed backups can be restored.');
+        }
+
+        $summary = $backup['content_summary_json']
+            ? json_decode((string) $backup['content_summary_json'], true) ?: []
+            : [];
+
+        if (empty($summary['has_website'])) {
+            throw new RuntimeException('This backup does not include restorable website data.');
+        }
+
+        $runningStatement = $this->app->db()->pdo()->prepare(
+            'SELECT COUNT(*)
+             FROM backup_restores
+             WHERE service_id = :service_id AND status IN (\'queued\', \'running\')'
+        );
+        $runningStatement->execute(['service_id' => $serviceId]);
+
+        if ((int) $runningStatement->fetchColumn() > 0) {
+            throw new RuntimeException('A backup restore is already queued or running for this service.');
+        }
+
+        $insert = $this->app->db()->pdo()->prepare(
+            'INSERT INTO backup_restores
+                (service_id, backup_id, status, notes, requested_by_user_id, created_at)
+             VALUES
+                (:service_id, :backup_id, :status, :notes, :requested_by_user_id, NOW())'
+        );
+        $insert->execute([
+            'service_id' => $serviceId,
+            'backup_id' => $backupId,
+            'status' => 'queued',
+            'notes' => 'Restore queued from backup #' . $backupId . '.',
+            'requested_by_user_id' => $actorUserId,
+        ]);
+
+        $restoreId = (int) $this->app->db()->pdo()->lastInsertId();
+
+        $event = $this->app->db()->pdo()->prepare(
+            'INSERT INTO service_events (service_id, event_type, message, created_at)
+             VALUES (:service_id, :event_type, :message, NOW())'
+        );
+        $event->execute([
+            'service_id' => $serviceId,
+            'event_type' => 'backup_restore_queued',
+            'message' => 'Backup restore queued from backup #' . $backupId . '.',
+        ]);
+
+        $this->app->notifications()->notifyService(
+            $serviceId,
+            'backup.restore_queued',
+            'Backup restore queued',
+            'A backup restore has been queued for this service.',
+            [
+                'backup_id' => $backupId,
+                'backup_restore_id' => $restoreId,
+            ]
+        );
+        $this->app->audit()->log($actorUserId, 'backup.restore_queued', 'backup_restore', $restoreId, [
+            'service_id' => $serviceId,
+            'backup_id' => $backupId,
+        ]);
+
+        return $this->app->queue()->dispatch('backup.restore', [
+            'service_id' => $serviceId,
+            'backup_id' => $backupId,
+            'backup_restore_id' => $restoreId,
+        ], $actorUserId);
+    }
+
+    public function handle(array $job): void
+    {
+        $payload = $job['payload'] ?? [];
+        $backupId = (int) ($payload['backup_id'] ?? 0);
+
+        if ($backupId < 1) {
+            throw new RuntimeException('Backup job is missing a backup_id.');
+        }
+
+        $backup = $this->findBackup($backupId);
+
+        if (!$backup) {
+            throw new RuntimeException('Backup record not found.');
+        }
+
+        $dir = $this->app->config('paths.backups') . '/service-' . $backup['service_id'];
+
+        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+            throw new RuntimeException('Failed to create backup directory.');
+        }
+
+        $snapshot = $this->buildSnapshot($backup);
+        $summary = $this->buildSummary($snapshot);
+        $file = $dir . '/backup-' . $backupId . '.json';
+        $bytes = file_put_contents($file, json_encode($snapshot, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+
+        if ($bytes === false) {
+            throw new RuntimeException('Failed to write backup snapshot.');
+        }
+
+        $pdo = $this->app->db()->pdo();
+        $pdo->beginTransaction();
+
+        try {
+            $update = $pdo->prepare(
+                'UPDATE backups
+                 SET status = :status,
+                     storage_path = :storage_path,
+                     content_summary_json = :content_summary_json,
+                     size_bytes = :size_bytes,
+                     completed_at = NOW(),
+                     last_error = NULL
+                 WHERE id = :id'
+            );
+            $update->execute([
+                'status' => 'completed',
+                'storage_path' => $file,
+                'content_summary_json' => json_encode($summary, JSON_THROW_ON_ERROR),
+                'size_bytes' => $bytes,
+                'id' => $backupId,
+            ]);
+
+            $event = $pdo->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $backup['service_id'],
+                'event_type' => 'backup_completed',
+                'message' => 'Backup created at ' . $file,
+            ]);
+
+            $this->app->notifications()->notifyService(
+                (int) $backup['service_id'],
+                'backup.completed',
+                'Backup completed',
+                'A service backup was completed successfully.',
+                [
+                    'backup_id' => $backupId,
+                    'page_count' => $summary['page_count'] ?? 0,
+                ]
+            );
+            $this->app->audit()->log(null, 'backup.completed', 'backup', $backupId, [
+                'service_id' => $backup['service_id'],
+                'storage_path' => $file,
+                'summary' => $summary,
+            ]);
+
+            $pdo->commit();
+        } catch (\Throwable $throwable) {
+            $pdo->rollBack();
+
+            $error = $pdo->prepare(
+                'UPDATE backups SET status = :status, last_error = :last_error WHERE id = :id'
+            );
+            $error->execute([
+                'status' => 'failed',
+                'last_error' => $throwable->getMessage(),
+                'id' => $backupId,
+            ]);
+
+            $this->app->notifications()->notifyService(
+                (int) $backup['service_id'],
+                'backup.failed',
+                'Backup failed',
+                'A service backup failed: ' . $throwable->getMessage(),
+                ['backup_id' => $backupId]
+            );
+
+            throw $throwable;
+        }
+    }
+
+    public function handleRestore(array $job): void
+    {
+        $payload = $job['payload'] ?? [];
+        $restoreId = (int) ($payload['backup_restore_id'] ?? 0);
+        $backupId = (int) ($payload['backup_id'] ?? 0);
+
+        if ($restoreId < 1 || $backupId < 1) {
+            throw new RuntimeException('Backup restore job is missing required identifiers.');
+        }
+
+        $restore = $this->findRestore($restoreId);
+
+        if (!$restore || (int) $restore['backup_id'] !== $backupId) {
+            throw new RuntimeException('Backup restore record not found.');
+        }
+
+        $backup = $this->findBackup($backupId);
+
+        if (!$backup || (string) $backup['status'] !== 'completed' || !$backup['storage_path']) {
+            throw new RuntimeException('Backup file is not available for restore.');
+        }
+
+        if (!is_file((string) $backup['storage_path'])) {
+            throw new RuntimeException('Backup snapshot file could not be found.');
+        }
+
+        $start = $this->app->db()->pdo()->prepare(
+            'UPDATE backup_restores
+             SET status = :status,
+                 started_at = NOW(),
+                 last_error = NULL
+             WHERE id = :id'
+        );
+        $start->execute([
+            'status' => 'running',
+            'id' => $restoreId,
+        ]);
+
+        try {
+            $snapshot = json_decode((string) file_get_contents((string) $backup['storage_path']), true, 512, JSON_THROW_ON_ERROR);
+
+            if (!is_array($snapshot)) {
+                throw new RuntimeException('Backup snapshot payload is invalid.');
+            }
+
+            $this->restoreSnapshot((int) $backup['service_id'], $snapshot);
+
+            $complete = $this->app->db()->pdo()->prepare(
+                'UPDATE backup_restores
+                 SET status = :status,
+                     notes = :notes,
+                     completed_at = NOW(),
+                     last_error = NULL
+                 WHERE id = :id'
+            );
+            $complete->execute([
+                'status' => 'completed',
+                'notes' => 'Backup restored from snapshot file.',
+                'id' => $restoreId,
+            ]);
+
+            $event = $this->app->db()->pdo()->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $backup['service_id'],
+                'event_type' => 'backup_restore_completed',
+                'message' => 'Backup #' . $backupId . ' restored successfully.',
+            ]);
+
+            $this->app->notifications()->notifyService(
+                (int) $backup['service_id'],
+                'backup.restore_completed',
+                'Backup restored',
+                'A backup restore completed successfully for this service.',
+                [
+                    'backup_id' => $backupId,
+                    'backup_restore_id' => $restoreId,
+                ]
+            );
+            $this->app->audit()->log(
+                $restore['requested_by_user_id'] ? (int) $restore['requested_by_user_id'] : null,
+                'backup.restore_completed',
+                'backup_restore',
+                $restoreId,
+                [
+                    'service_id' => $backup['service_id'],
+                    'backup_id' => $backupId,
+                ]
+            );
+        } catch (\Throwable $throwable) {
+            $fail = $this->app->db()->pdo()->prepare(
+                'UPDATE backup_restores
+                 SET status = :status,
+                     last_error = :last_error
+                 WHERE id = :id'
+            );
+            $fail->execute([
+                'status' => 'failed',
+                'last_error' => $throwable->getMessage(),
+                'id' => $restoreId,
+            ]);
+
+            $event = $this->app->db()->pdo()->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $backup['service_id'],
+                'event_type' => 'backup_restore_failed',
+                'message' => 'Backup restore failed: ' . $throwable->getMessage(),
+            ]);
+
+            $this->app->notifications()->notifyService(
+                (int) $backup['service_id'],
+                'backup.restore_failed',
+                'Backup restore failed',
+                'A backup restore failed: ' . $throwable->getMessage(),
+                [
+                    'backup_id' => $backupId,
+                    'backup_restore_id' => $restoreId,
+                ]
+            );
+
+            throw $throwable;
+        }
+    }
+
+    private function buildSnapshot(array $backup): array
+    {
+        $serviceId = (int) $backup['service_id'];
+        $service = $this->app->services()->forAdmin($serviceId);
+
+        if (!$service) {
+            throw new RuntimeException('Service not found for backup snapshot.');
+        }
+
+        return [
+            'version' => 1,
+            'created_at' => date('c'),
+            'service' => [
+                'id' => $serviceId,
+                'name' => $service['name'],
+                'service_type' => $service['service_type'],
+                'customer_name' => $service['customer_name'],
+            ],
+            'website' => $this->snapshotWebsite($service),
+        ];
+    }
+
+    private function snapshotWebsite(array $service): ?array
+    {
+        if (empty($service['website'])) {
+            return null;
+        }
+
+        $website = $service['website'];
+        $pages = $this->fetchWebsitePages((int) $website['id']);
+
+        return [
+            'name' => $website['name'],
+            'site_path' => $website['site_path'],
+            'publish_status' => $website['publish_status'],
+            'published_at' => $website['published_at'] ?? null,
+            'theme' => $website['theme_json']
+                ? json_decode((string) $website['theme_json'], true) ?: []
+                : [],
+            'pages' => $pages,
+        ];
+    }
+
+    private function fetchWebsitePages(int $websiteId): array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT wp.*,
+                    current_rev.content_json AS current_content_json,
+                    published_rev.content_json AS published_content_json
+             FROM website_pages wp
+             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id
+             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id
+             WHERE wp.website_id = :website_id
+             ORDER BY wp.is_homepage DESC, wp.id ASC'
+        );
+        $statement->execute(['website_id' => $websiteId]);
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($rows as &$row) {
+            $row = [
+                'title' => $row['title'],
+                'slug' => $row['slug'],
+                'seo_title' => $row['seo_title'],
+                'seo_description' => $row['seo_description'],
+                'is_homepage' => (int) $row['is_homepage'],
+                'is_published' => (int) $row['is_published'],
+                'current_content' => $row['current_content_json']
+                    ? json_decode((string) $row['current_content_json'], true) ?: null
+                    : null,
+                'published_content' => $row['published_content_json']
+                    ? json_decode((string) $row['published_content_json'], true) ?: null
+                    : null,
+            ];
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    private function buildSummary(array $snapshot): array
+    {
+        $website = $snapshot['website'] ?? null;
+        $pages = is_array($website['pages'] ?? null) ? $website['pages'] : [];
+
+        return [
+            'version' => $snapshot['version'] ?? 1,
+            'service_type' => $snapshot['service']['service_type'] ?? 'unknown',
+            'has_website' => is_array($website),
+            'page_count' => count($pages),
+            'publish_status' => $website['publish_status'] ?? null,
+        ];
+    }
+
+    private function restoreSnapshot(int $serviceId, array $snapshot): void
+    {
+        $website = $snapshot['website'] ?? null;
+
+        if (!is_array($website)) {
+            throw new RuntimeException('This backup does not include website data.');
+        }
+
+        $this->restoreWebsiteSnapshot($serviceId, $website);
+        $this->app->builder()->syncPublishedOutputForService($serviceId);
+    }
+
+    private function restoreWebsiteSnapshot(int $serviceId, array $website): void
+    {
+        $serviceStatement = $this->app->db()->pdo()->prepare(
+            'SELECT s.id, c.name AS customer_name
+             FROM services s
+             INNER JOIN customers c ON c.id = s.customer_id
+             WHERE s.id = :id
+             LIMIT 1'
+        );
+        $serviceStatement->execute(['id' => $serviceId]);
+        $service = $serviceStatement->fetch(PDO::FETCH_ASSOC);
+
+        if (!$service) {
+            throw new RuntimeException('Service not found for backup restore.');
+        }
+
+        $sitePath = (string) ($website['site_path'] ?? '');
+
+        if ($sitePath === '') {
+            throw new RuntimeException('Backup snapshot is missing a website path.');
+        }
+
+        if (!is_dir($sitePath) && !mkdir($sitePath, 0775, true) && !is_dir($sitePath)) {
+            throw new RuntimeException('Failed to create website path for restore.');
+        }
+
+        $pdo = $this->app->db()->pdo();
+        $pdo->beginTransaction();
+
+        try {
+            $currentWebsite = $pdo->prepare(
+                'SELECT * FROM websites WHERE service_id = :service_id LIMIT 1'
+            );
+            $currentWebsite->execute(['service_id' => $serviceId]);
+            $existingWebsite = $currentWebsite->fetch(PDO::FETCH_ASSOC) ?: null;
+
+            if ($existingWebsite) {
+                $websiteId = (int) $existingWebsite['id'];
+
+                $updateWebsite = $pdo->prepare(
+                    'UPDATE websites
+                     SET name = :name,
+                         site_path = :site_path,
+                         publish_status = :publish_status,
+                         theme_json = :theme_json,
+                         published_at = :published_at,
+                         updated_at = NOW()
+                     WHERE id = :id'
+                );
+                $updateWebsite->execute([
+                    'name' => (string) ($website['name'] ?? $service['customer_name']),
+                    'site_path' => $sitePath,
+                    'publish_status' => (string) ($website['publish_status'] ?? 'draft'),
+                    'theme_json' => json_encode($website['theme'] ?? [], JSON_THROW_ON_ERROR),
+                    'published_at' => $website['published_at'] ?: null,
+                    'id' => $websiteId,
+                ]);
+
+                $deletePages = $pdo->prepare('DELETE FROM website_pages WHERE website_id = :website_id');
+                $deletePages->execute(['website_id' => $websiteId]);
+            } else {
+                $insertWebsite = $pdo->prepare(
+                    'INSERT INTO websites
+                        (service_id, name, site_path, publish_status, theme_json, published_at, created_at, updated_at)
+                     VALUES
+                        (:service_id, :name, :site_path, :publish_status, :theme_json, :published_at, NOW(), NOW())'
+                );
+                $insertWebsite->execute([
+                    'service_id' => $serviceId,
+                    'name' => (string) ($website['name'] ?? $service['customer_name']),
+                    'site_path' => $sitePath,
+                    'publish_status' => (string) ($website['publish_status'] ?? 'draft'),
+                    'theme_json' => json_encode($website['theme'] ?? [], JSON_THROW_ON_ERROR),
+                    'published_at' => $website['published_at'] ?: null,
+                ]);
+
+                $websiteId = (int) $pdo->lastInsertId();
+            }
+
+            $insertPage = $pdo->prepare(
+                'INSERT INTO website_pages
+                    (website_id, title, slug, seo_title, seo_description, is_homepage, is_published, created_at, updated_at)
+                 VALUES
+                    (:website_id, :title, :slug, :seo_title, :seo_description, :is_homepage, :is_published, NOW(), NOW())'
+            );
+            $insertRevision = $pdo->prepare(
+                'INSERT INTO website_page_revisions (page_id, revision_number, content_json, created_at)
+                 VALUES (:page_id, :revision_number, :content_json, NOW())'
+            );
+            $updatePage = $pdo->prepare(
+                'UPDATE website_pages
+                 SET current_revision_id = :current_revision_id,
+                     published_revision_id = :published_revision_id,
+                     updated_at = NOW()
+                 WHERE id = :id'
+            );
+
+            foreach (($website['pages'] ?? []) as $page) {
+                $insertPage->execute([
+                    'website_id' => $websiteId,
+                    'title' => (string) ($page['title'] ?? 'Untitled Page'),
+                    'slug' => (string) ($page['slug'] ?? '/'),
+                    'seo_title' => $page['seo_title'] ?? null,
+                    'seo_description' => $page['seo_description'] ?? null,
+                    'is_homepage' => !empty($page['is_homepage']) ? 1 : 0,
+                    'is_published' => !empty($page['is_published']) ? 1 : 0,
+                ]);
+
+                $pageId = (int) $pdo->lastInsertId();
+                $currentContent = $page['current_content'] ?? $page['published_content'] ?? $this->fallbackPageSchema((string) ($page['title'] ?? 'Untitled Page'));
+                $publishedContent = $page['published_content'] ?? null;
+                $currentRevisionId = null;
+                $publishedRevisionId = null;
+
+                if (is_array($currentContent)) {
+                    $insertRevision->execute([
+                        'page_id' => $pageId,
+                        'revision_number' => 1,
+                        'content_json' => json_encode($currentContent, JSON_THROW_ON_ERROR),
+                    ]);
+                    $currentRevisionId = (int) $pdo->lastInsertId();
+                }
+
+                if (is_array($publishedContent)) {
+                    if ($currentRevisionId !== null && $publishedContent === $currentContent) {
+                        $publishedRevisionId = $currentRevisionId;
+                    } else {
+                        $insertRevision->execute([
+                            'page_id' => $pageId,
+                            'revision_number' => $currentRevisionId === null ? 1 : 2,
+                            'content_json' => json_encode($publishedContent, JSON_THROW_ON_ERROR),
+                        ]);
+                        $publishedRevisionId = (int) $pdo->lastInsertId();
+                    }
+                }
+
+                $updatePage->execute([
+                    'current_revision_id' => $currentRevisionId,
+                    'published_revision_id' => $publishedRevisionId,
+                    'id' => $pageId,
+                ]);
+            }
+
+            $event = $pdo->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'website_restore_applied',
+                'message' => 'Website state restored from backup snapshot.',
+            ]);
+
+            $pdo->commit();
+        } catch (\Throwable $throwable) {
+            $pdo->rollBack();
+            throw $throwable;
+        }
+    }
+
+    private function fallbackPageSchema(string $title): array
+    {
+        return [
+            'theme' => [
+                'accent' => '#0d6efd',
+            ],
+            'sections' => [
+                [
+                    'type' => 'hero',
+                    'heading' => $title,
+                    'subheading' => 'Restored from backup.',
+                    'body' => 'Review this page in the builder and republish if needed.',
+                    'image_url' => '',
+                    'button' => [
+                        'label' => 'Contact us',
+                        'url' => '#contact',
+                    ],
+                ],
+            ],
+        ];
+    }
+
+    private function findBackup(int $backupId): ?array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT * FROM backups WHERE id = :id LIMIT 1'
+        );
+        $statement->execute(['id' => $backupId]);
+        $backup = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $backup ?: null;
+    }
+
+    private function findRestore(int $restoreId): ?array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT * FROM backup_restores WHERE id = :id LIMIT 1'
+        );
+        $statement->execute(['id' => $restoreId]);
+        $restore = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $restore ?: null;
+    }
+}

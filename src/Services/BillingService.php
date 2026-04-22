@@ -1,0 +1,733 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Application;
+use DateTimeImmutable;
+use PDO;
+use RuntimeException;
+
+class BillingService
+{
+    public function __construct(private readonly Application $app)
+    {
+    }
+
+    public function createOrderFromPlan(int $customerId, int $planId, ?int $actorUserId, ?int $parentServiceId = null): int
+    {
+        $pdo = $this->app->db()->pdo();
+
+        $planStatement = $pdo->prepare(
+            'SELECT pl.*, p.name AS product_name, p.service_type
+             FROM plans pl
+             INNER JOIN products p ON p.id = pl.product_id
+             WHERE pl.id = :id AND pl.is_active = 1'
+        );
+        $planStatement->execute(['id' => $planId]);
+        $plan = $planStatement->fetch(PDO::FETCH_ASSOC);
+
+        if (!$plan) {
+            throw new RuntimeException('The selected plan is not available.');
+        }
+
+        $parentService = $this->resolveOrderParentService(
+            $customerId,
+            (string) $plan['service_type'],
+            $parentServiceId
+        );
+
+        $pdo->beginTransaction();
+
+        try {
+            $orderStatement = $pdo->prepare(
+                'INSERT INTO orders (customer_id, order_type, status, total_amount, currency, created_at, updated_at)
+                 VALUES (:customer_id, :order_type, :status, :total_amount, :currency, NOW(), NOW())'
+            );
+            $orderStatement->execute([
+                'customer_id' => $customerId,
+                'order_type' => 'initial',
+                'status' => 'pending',
+                'total_amount' => $plan['price_monthly'],
+                'currency' => $plan['currency'],
+            ]);
+
+            $orderId = (int) $pdo->lastInsertId();
+
+            $serviceStatement = $pdo->prepare(
+                'INSERT INTO services
+                    (customer_id, plan_id, name, service_type, status, billing_status, parent_service_id, created_at, updated_at)
+                 VALUES
+                    (:customer_id, :plan_id, :name, :service_type, :status, :billing_status, :parent_service_id, NOW(), NOW())'
+            );
+            $serviceStatement->execute([
+                'customer_id' => $customerId,
+                'plan_id' => $planId,
+                'name' => $parentService
+                    ? $parentService['name'] . ' - ' . $plan['product_name']
+                    : $plan['product_name'] . ' - ' . $plan['name'],
+                'service_type' => $plan['service_type'],
+                'status' => 'awaiting_payment',
+                'billing_status' => 'unpaid',
+                'parent_service_id' => $parentService['id'] ?? null,
+            ]);
+
+            $serviceId = (int) $pdo->lastInsertId();
+
+            $orderItemStatement = $pdo->prepare(
+                'INSERT INTO order_items (order_id, service_id, description, unit_amount, quantity, total_amount, created_at)
+                 VALUES (:order_id, :service_id, :description, :unit_amount, 1, :total_amount, NOW())'
+            );
+            $orderItemStatement->execute([
+                'order_id' => $orderId,
+                'service_id' => $serviceId,
+                'description' => $plan['product_name'] . ' / ' . $plan['name'],
+                'unit_amount' => $plan['price_monthly'],
+                'total_amount' => $plan['price_monthly'],
+            ]);
+
+            $invoiceId = $this->insertInvoice(
+                $pdo,
+                $customerId,
+                $orderId,
+                (string) $plan['product_name'] . ' / ' . $plan['name'],
+                (string) $plan['currency'],
+                (float) $plan['price_monthly'],
+                $this->invoiceDueAt()
+            );
+
+            $subscriptionStatement = $pdo->prepare(
+                'INSERT INTO subscriptions
+                    (customer_id, service_id, status, billing_interval, interval_count, current_amount, currency, created_at, updated_at)
+                 VALUES
+                    (:customer_id, :service_id, :status, :billing_interval, :interval_count, :current_amount, :currency, NOW(), NOW())'
+            );
+            $subscriptionStatement->execute([
+                'customer_id' => $customerId,
+                'service_id' => $serviceId,
+                'status' => 'pending_activation',
+                'billing_interval' => 'month',
+                'interval_count' => 1,
+                'current_amount' => $plan['price_monthly'],
+                'currency' => $plan['currency'],
+            ]);
+
+            $serviceEventStatement = $pdo->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $serviceEventStatement->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'created',
+                'message' => 'Service created and awaiting payment.',
+            ]);
+
+            $this->app->audit()->log($actorUserId, 'billing.order_created', 'order', $orderId, [
+                'invoice_id' => $invoiceId,
+                'service_id' => $serviceId,
+                'plan_id' => $planId,
+            ]);
+
+            $this->app->notifications()->notifyCustomer(
+                $customerId,
+                'billing.invoice_created',
+                'New invoice created',
+                'A new invoice is ready for payment so service setup can begin.',
+                [
+                    'invoice_id' => $invoiceId,
+                    'service_id' => $serviceId,
+                    'order_type' => 'initial',
+                ]
+            );
+
+            $pdo->commit();
+        } catch (\Throwable $throwable) {
+            $pdo->rollBack();
+            throw $throwable;
+        }
+
+        return $invoiceId;
+    }
+
+    private function resolveOrderParentService(int $customerId, string $serviceType, ?int $parentServiceId): ?array
+    {
+        $parentService = null;
+
+        if ($parentServiceId !== null && $parentServiceId > 0) {
+            $statement = $this->app->db()->pdo()->prepare(
+                'SELECT id, customer_id, name, service_type, status
+                 FROM services
+                 WHERE id = :id AND customer_id = :customer_id
+                 LIMIT 1'
+            );
+            $statement->execute([
+                'id' => $parentServiceId,
+                'customer_id' => $customerId,
+            ]);
+            $parentService = $statement->fetch(PDO::FETCH_ASSOC) ?: null;
+        }
+
+        (new ServiceHierarchyPolicy())->validateOrderParent($serviceType, $parentService);
+
+        return $parentService;
+    }
+
+    public function payInvoiceForCustomer(int $customerId, int $invoiceId, ?int $actorUserId): void
+    {
+        $this->payInvoiceInternal($invoiceId, $actorUserId, $customerId);
+    }
+
+    public function payInvoice(int $invoiceId, ?int $actorUserId): void
+    {
+        $this->payInvoiceInternal($invoiceId, $actorUserId, null);
+    }
+
+    public function listSubscriptionsForCustomer(int $customerId): array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT sub.*, s.name AS service_name, s.status AS service_status, s.billing_status,
+                    p.name AS product_name, pl.name AS plan_name
+             FROM subscriptions sub
+             INNER JOIN services s ON s.id = sub.service_id
+             INNER JOIN plans pl ON pl.id = s.plan_id
+             INNER JOIN products p ON p.id = pl.product_id
+             WHERE sub.customer_id = :customer_id
+             ORDER BY sub.id DESC'
+        );
+        $statement->execute(['customer_id' => $customerId]);
+
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function queueRenewalSweep(?int $actorUserId): int
+    {
+        return $this->app->queue()->dispatch('billing.renewal_sweep', [], $actorUserId);
+    }
+
+    public function queueCollectionsSweep(?int $actorUserId): int
+    {
+        return $this->app->queue()->dispatch('billing.collections_sweep', [], $actorUserId);
+    }
+
+    public function handleRenewalSweep(array $job): void
+    {
+        $statement = $this->app->db()->pdo()->query(
+            "SELECT sub.*, s.name AS service_name, s.status AS service_status,
+                    p.name AS product_name, pl.name AS plan_name
+             FROM subscriptions sub
+             INNER JOIN services s ON s.id = sub.service_id
+             INNER JOIN plans pl ON pl.id = s.plan_id
+             INNER JOIN products p ON p.id = pl.product_id
+             WHERE sub.status = 'active'
+               AND sub.next_invoice_at IS NOT NULL
+               AND sub.next_invoice_at <= NOW()
+               AND s.status <> 'terminated'
+               AND NOT EXISTS (
+                    SELECT 1
+                    FROM order_items oi
+                    INNER JOIN orders o ON o.id = oi.order_id
+                    INNER JOIN invoices i ON i.order_id = o.id
+                    WHERE oi.service_id = sub.service_id
+                      AND i.status IN ('unpaid', 'overdue')
+               )"
+        );
+        $subscriptions = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($subscriptions as $subscription) {
+            $this->createRenewalInvoice($subscription);
+        }
+    }
+
+    public function handleCollectionsSweep(array $job): void
+    {
+        $this->markInvoicesOverdue();
+        $this->queueBillingSuspensions();
+    }
+
+    private function payInvoiceInternal(int $invoiceId, ?int $actorUserId, ?int $expectedCustomerId): void
+    {
+        $pdo = $this->app->db()->pdo();
+
+        $invoiceStatement = $pdo->prepare(
+            'SELECT i.*, o.customer_id, o.id AS order_id, o.order_type
+             FROM invoices i
+             INNER JOIN orders o ON o.id = i.order_id
+             WHERE i.id = :id
+             LIMIT 1'
+        );
+        $invoiceStatement->execute(['id' => $invoiceId]);
+        $invoice = $invoiceStatement->fetch(PDO::FETCH_ASSOC);
+
+        if (!$invoice) {
+            throw new RuntimeException('Invoice not found.');
+        }
+
+        if ($expectedCustomerId !== null && (int) $invoice['customer_id'] !== $expectedCustomerId) {
+            throw new RuntimeException('Invoice not found.');
+        }
+
+        if ($invoice['status'] === 'paid') {
+            return;
+        }
+
+        $serviceStatement = $pdo->prepare(
+            'SELECT oi.service_id, s.status AS service_status, s.suspension_reason
+             FROM order_items oi
+             INNER JOIN services s ON s.id = oi.service_id
+             WHERE oi.order_id = :order_id'
+        );
+        $serviceStatement->execute(['order_id' => $invoice['order_id']]);
+        $services = $serviceStatement->fetchAll(PDO::FETCH_ASSOC);
+
+        if (!$services) {
+            throw new RuntimeException('Invoice is not linked to a service.');
+        }
+
+        $reactivationServiceIds = [];
+
+        $pdo->beginTransaction();
+
+        try {
+            $paymentStatement = $pdo->prepare(
+                'INSERT INTO payments (invoice_id, amount, gateway, reference, paid_at, created_at)
+                 VALUES (:invoice_id, :amount, :gateway, :reference, NOW(), NOW())'
+            );
+            $paymentStatement->execute([
+                'invoice_id' => $invoiceId,
+                'amount' => $invoice['total_amount'],
+                'gateway' => 'manual',
+                'reference' => 'MANUAL-' . $invoiceId . '-' . time(),
+            ]);
+
+            $updateInvoice = $pdo->prepare(
+                'UPDATE invoices SET status = :status, paid_at = NOW(), updated_at = NOW() WHERE id = :id'
+            );
+            $updateInvoice->execute([
+                'status' => 'paid',
+                'id' => $invoiceId,
+            ]);
+
+            $updateOrder = $pdo->prepare(
+                'UPDATE orders SET status = :status, paid_at = NOW(), updated_at = NOW() WHERE id = :id'
+            );
+            $updateOrder->execute([
+                'status' => 'paid',
+                'id' => $invoice['order_id'],
+            ]);
+
+            foreach ($services as $service) {
+                $serviceId = (int) $service['service_id'];
+
+                if ($invoice['order_type'] === 'initial') {
+                    $this->app->serviceLifecycle()->queueProvisioning($serviceId, $actorUserId);
+                    $this->activateSubscription($pdo, $serviceId, $invoiceId);
+                    continue;
+                }
+
+                if ($invoice['order_type'] === 'renewal') {
+                    $shouldReactivate = $this->settleRenewalPayment($pdo, $serviceId, $invoiceId);
+
+                    if ($shouldReactivate) {
+                        $reactivationServiceIds[] = $serviceId;
+                    }
+                }
+            }
+
+            $this->app->audit()->log($actorUserId, 'billing.invoice_paid', 'invoice', $invoiceId, [
+                'order_id' => $invoice['order_id'],
+                'order_type' => $invoice['order_type'],
+                'service_ids' => array_map(static fn (array $service): int => (int) $service['service_id'], $services),
+            ]);
+
+            $this->app->notifications()->notifyCustomer(
+                (int) $invoice['customer_id'],
+                'billing.invoice_paid',
+                'Payment received',
+                $invoice['order_type'] === 'renewal'
+                    ? 'We received your renewal payment and updated your subscription.'
+                    : 'We received your payment and started service provisioning.',
+                [
+                    'invoice_id' => $invoiceId,
+                    'order_id' => $invoice['order_id'],
+                    'order_type' => $invoice['order_type'],
+                    'service_ids' => array_map(static fn (array $service): int => (int) $service['service_id'], $services),
+                ]
+            );
+
+            $pdo->commit();
+        } catch (\Throwable $throwable) {
+            $pdo->rollBack();
+            throw $throwable;
+        }
+
+        foreach (array_unique($reactivationServiceIds) as $serviceId) {
+            $this->app->operations()->queueReactivate((int) $serviceId, $actorUserId);
+        }
+    }
+
+    private function activateSubscription(PDO $pdo, int $serviceId, int $invoiceId): void
+    {
+        $subscription = $this->requireSubscription($pdo, $serviceId);
+        $periodStart = new DateTimeImmutable();
+        $periodEnd = $this->addBillingInterval($periodStart, (string) $subscription['billing_interval'], (int) $subscription['interval_count']);
+
+        $update = $pdo->prepare(
+            'UPDATE subscriptions
+             SET status = :status,
+                 activated_at = COALESCE(activated_at, NOW()),
+                 current_period_starts_at = :current_period_starts_at,
+                 current_period_ends_at = :current_period_ends_at,
+                 next_invoice_at = :next_invoice_at,
+                 last_invoice_id = :last_invoice_id,
+                 updated_at = NOW()
+             WHERE id = :id'
+        );
+        $update->execute([
+            'status' => 'active',
+            'current_period_starts_at' => $this->formatDate($periodStart),
+            'current_period_ends_at' => $this->formatDate($periodEnd),
+            'next_invoice_at' => $this->formatDate($periodEnd),
+            'last_invoice_id' => $invoiceId,
+            'id' => $subscription['id'],
+        ]);
+
+        $serviceUpdate = $pdo->prepare(
+            'UPDATE services SET billing_status = :billing_status, updated_at = NOW() WHERE id = :id'
+        );
+        $serviceUpdate->execute([
+            'billing_status' => 'current',
+            'id' => $serviceId,
+        ]);
+
+        $event = $pdo->prepare(
+            'INSERT INTO service_events (service_id, event_type, message, created_at)
+             VALUES (:service_id, :event_type, :message, NOW())'
+        );
+        $event->execute([
+            'service_id' => $serviceId,
+            'event_type' => 'subscription_activated',
+            'message' => 'Subscription activated and billing cycle started.',
+        ]);
+    }
+
+    private function settleRenewalPayment(PDO $pdo, int $serviceId, int $invoiceId): bool
+    {
+        $statement = $pdo->prepare(
+            'SELECT sub.*, s.status AS service_status, s.suspension_reason
+             FROM subscriptions sub
+             INNER JOIN services s ON s.id = sub.service_id
+             WHERE sub.service_id = :service_id
+             LIMIT 1'
+        );
+        $statement->execute(['service_id' => $serviceId]);
+        $subscription = $statement->fetch(PDO::FETCH_ASSOC);
+
+        if (!$subscription) {
+            throw new RuntimeException('Subscription not found for service.');
+        }
+
+        $periodStart = $subscription['current_period_ends_at']
+            ? new DateTimeImmutable((string) $subscription['current_period_ends_at'])
+            : new DateTimeImmutable();
+        $now = new DateTimeImmutable();
+
+        if ($periodStart < $now) {
+            $periodStart = $now;
+        }
+
+        $periodEnd = $this->addBillingInterval($periodStart, (string) $subscription['billing_interval'], (int) $subscription['interval_count']);
+
+        $update = $pdo->prepare(
+            'UPDATE subscriptions
+             SET status = :status,
+                 current_period_starts_at = :current_period_starts_at,
+                 current_period_ends_at = :current_period_ends_at,
+                 next_invoice_at = :next_invoice_at,
+                 last_invoice_id = :last_invoice_id,
+                 updated_at = NOW()
+             WHERE id = :id'
+        );
+        $update->execute([
+            'status' => 'active',
+            'current_period_starts_at' => $this->formatDate($periodStart),
+            'current_period_ends_at' => $this->formatDate($periodEnd),
+            'next_invoice_at' => $this->formatDate($periodEnd),
+            'last_invoice_id' => $invoiceId,
+            'id' => $subscription['id'],
+        ]);
+
+        $serviceUpdate = $pdo->prepare(
+            'UPDATE services SET billing_status = :billing_status, updated_at = NOW() WHERE id = :id'
+        );
+        $serviceUpdate->execute([
+            'billing_status' => 'current',
+            'id' => $serviceId,
+        ]);
+
+        $event = $pdo->prepare(
+            'INSERT INTO service_events (service_id, event_type, message, created_at)
+             VALUES (:service_id, :event_type, :message, NOW())'
+        );
+        $event->execute([
+            'service_id' => $serviceId,
+            'event_type' => 'renewal_paid',
+            'message' => 'Renewal payment received and subscription period advanced.',
+        ]);
+
+        return $subscription['service_status'] === 'suspended'
+            && str_contains((string) ($subscription['suspension_reason'] ?? ''), 'Automatic billing suspension');
+    }
+
+    private function createRenewalInvoice(array $subscription): void
+    {
+        $pdo = $this->app->db()->pdo();
+        $pdo->beginTransaction();
+
+        try {
+            $orderStatement = $pdo->prepare(
+                'INSERT INTO orders (customer_id, order_type, status, total_amount, currency, created_at, updated_at)
+                 VALUES (:customer_id, :order_type, :status, :total_amount, :currency, NOW(), NOW())'
+            );
+            $orderStatement->execute([
+                'customer_id' => $subscription['customer_id'],
+                'order_type' => 'renewal',
+                'status' => 'pending',
+                'total_amount' => $subscription['current_amount'],
+                'currency' => $subscription['currency'],
+            ]);
+            $orderId = (int) $pdo->lastInsertId();
+
+            $description = 'Renewal - ' . $subscription['product_name'] . ' / ' . $subscription['plan_name'];
+            $orderItem = $pdo->prepare(
+                'INSERT INTO order_items (order_id, service_id, description, unit_amount, quantity, total_amount, created_at)
+                 VALUES (:order_id, :service_id, :description, :unit_amount, 1, :total_amount, NOW())'
+            );
+            $orderItem->execute([
+                'order_id' => $orderId,
+                'service_id' => $subscription['service_id'],
+                'description' => $description,
+                'unit_amount' => $subscription['current_amount'],
+                'total_amount' => $subscription['current_amount'],
+            ]);
+
+            $invoiceId = $this->insertInvoice(
+                $pdo,
+                (int) $subscription['customer_id'],
+                $orderId,
+                $description,
+                (string) $subscription['currency'],
+                (float) $subscription['current_amount'],
+                $this->invoiceDueAt()
+            );
+
+            $serviceUpdate = $pdo->prepare(
+                'UPDATE services SET billing_status = :billing_status, updated_at = NOW() WHERE id = :id'
+            );
+            $serviceUpdate->execute([
+                'billing_status' => 'unpaid',
+                'id' => $subscription['service_id'],
+            ]);
+
+            $event = $pdo->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $subscription['service_id'],
+                'event_type' => 'renewal_invoice_created',
+                'message' => 'Renewal invoice #' . $invoiceId . ' created for the next billing period.',
+            ]);
+
+            $this->app->notifications()->notifyCustomer(
+                (int) $subscription['customer_id'],
+                'billing.renewal_invoice_created',
+                'Renewal invoice created',
+                'A renewal invoice is ready for your active subscription.',
+                [
+                    'invoice_id' => $invoiceId,
+                    'service_id' => (int) $subscription['service_id'],
+                    'subscription_id' => (int) $subscription['id'],
+                ]
+            );
+
+            $pdo->commit();
+        } catch (\Throwable $throwable) {
+            $pdo->rollBack();
+            throw $throwable;
+        }
+    }
+
+    private function markInvoicesOverdue(): void
+    {
+        $statement = $this->app->db()->pdo()->query(
+            "SELECT i.id AS invoice_id, i.customer_id, i.order_id, oi.service_id
+             FROM invoices i
+             INNER JOIN orders o ON o.id = i.order_id
+             INNER JOIN order_items oi ON oi.order_id = o.id
+             WHERE i.status = 'unpaid' AND i.due_at < NOW()"
+        );
+        $items = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($items as $item) {
+            $pdo = $this->app->db()->pdo();
+            $pdo->beginTransaction();
+
+            try {
+                $updateInvoice = $pdo->prepare(
+                    'UPDATE invoices SET status = :status, updated_at = NOW() WHERE id = :id'
+                );
+                $updateInvoice->execute([
+                    'status' => 'overdue',
+                    'id' => $item['invoice_id'],
+                ]);
+
+                $updateOrder = $pdo->prepare(
+                    'UPDATE orders SET status = :status, updated_at = NOW() WHERE id = :id'
+                );
+                $updateOrder->execute([
+                    'status' => 'overdue',
+                    'id' => $item['order_id'],
+                ]);
+
+                $updateService = $pdo->prepare(
+                    'UPDATE services SET billing_status = :billing_status, updated_at = NOW() WHERE id = :id'
+                );
+                $updateService->execute([
+                    'billing_status' => 'overdue',
+                    'id' => $item['service_id'],
+                ]);
+
+                $event = $pdo->prepare(
+                    'INSERT INTO service_events (service_id, event_type, message, created_at)
+                     VALUES (:service_id, :event_type, :message, NOW())'
+                );
+                $event->execute([
+                    'service_id' => $item['service_id'],
+                    'event_type' => 'invoice_overdue',
+                    'message' => 'Invoice #' . $item['invoice_id'] . ' is overdue.',
+                ]);
+
+                $this->app->notifications()->notifyCustomer(
+                    (int) $item['customer_id'],
+                    'billing.invoice_overdue',
+                    'Invoice overdue',
+                    'An invoice is overdue and may lead to service suspension if it remains unpaid.',
+                    [
+                        'invoice_id' => (int) $item['invoice_id'],
+                        'service_id' => (int) $item['service_id'],
+                    ]
+                );
+
+                $pdo->commit();
+            } catch (\Throwable $throwable) {
+                $pdo->rollBack();
+                throw $throwable;
+            }
+        }
+    }
+
+    private function queueBillingSuspensions(): void
+    {
+        $graceDays = max(0, (int) $this->app->config('billing.suspension_grace_days', 7));
+        $statement = $this->app->db()->pdo()->query(
+            "SELECT DISTINCT i.id AS invoice_id, oi.service_id, s.status
+             FROM invoices i
+             INNER JOIN orders o ON o.id = i.order_id
+             INNER JOIN order_items oi ON oi.order_id = o.id
+             INNER JOIN services s ON s.id = oi.service_id
+             WHERE i.status = 'overdue'
+               AND i.due_at <= DATE_SUB(NOW(), INTERVAL {$graceDays} DAY)
+               AND s.status = 'active'"
+        );
+        $services = $statement->fetchAll(PDO::FETCH_ASSOC);
+        $queuedServiceIds = [];
+
+        foreach ($services as $service) {
+            $serviceId = (int) $service['service_id'];
+
+            if (in_array($serviceId, $queuedServiceIds, true)) {
+                continue;
+            }
+
+            $reason = 'Automatic billing suspension for overdue invoice #' . $service['invoice_id'] . '.';
+            $this->app->operations()->queueSuspend($serviceId, $reason, null);
+            $queuedServiceIds[] = $serviceId;
+        }
+    }
+
+    private function insertInvoice(
+        PDO $pdo,
+        int $customerId,
+        int $orderId,
+        string $description,
+        string $currency,
+        float $amount,
+        string $dueAt
+    ): int {
+        $invoiceStatement = $pdo->prepare(
+            'INSERT INTO invoices (customer_id, order_id, status, total_amount, currency, due_at, created_at, updated_at)
+             VALUES (:customer_id, :order_id, :status, :total_amount, :currency, :due_at, NOW(), NOW())'
+        );
+        $invoiceStatement->execute([
+            'customer_id' => $customerId,
+            'order_id' => $orderId,
+            'status' => 'unpaid',
+            'total_amount' => $amount,
+            'currency' => $currency,
+            'due_at' => $dueAt,
+        ]);
+
+        $invoiceId = (int) $pdo->lastInsertId();
+
+        $invoiceItemStatement = $pdo->prepare(
+            'INSERT INTO invoice_items (invoice_id, description, amount, created_at)
+             VALUES (:invoice_id, :description, :amount, NOW())'
+        );
+        $invoiceItemStatement->execute([
+            'invoice_id' => $invoiceId,
+            'description' => $description,
+            'amount' => $amount,
+        ]);
+
+        return $invoiceId;
+    }
+
+    private function requireSubscription(PDO $pdo, int $serviceId): array
+    {
+        $statement = $pdo->prepare(
+            'SELECT * FROM subscriptions WHERE service_id = :service_id LIMIT 1'
+        );
+        $statement->execute(['service_id' => $serviceId]);
+        $subscription = $statement->fetch(PDO::FETCH_ASSOC);
+
+        if (!$subscription) {
+            throw new RuntimeException('Subscription not found for service.');
+        }
+
+        return $subscription;
+    }
+
+    private function invoiceDueAt(): string
+    {
+        $days = max(0, (int) $this->app->config('billing.invoice_due_days', 1));
+
+        return (new DateTimeImmutable())->modify('+' . $days . ' day')->format('Y-m-d H:i:s');
+    }
+
+    private function addBillingInterval(DateTimeImmutable $date, string $interval, int $count): DateTimeImmutable
+    {
+        $count = max(1, $count);
+
+        return match ($interval) {
+            'month', 'monthly' => $date->modify('+' . $count . ' month'),
+            'year', 'yearly' => $date->modify('+' . $count . ' year'),
+            default => $date->modify('+' . $count . ' month'),
+        };
+    }
+
+    private function formatDate(DateTimeImmutable $date): string
+    {
+        return $date->format('Y-m-d H:i:s');
+    }
+}

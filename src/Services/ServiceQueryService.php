@@ -1,0 +1,315 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Application;
+use PDO;
+
+class ServiceQueryService
+{
+    public function __construct(private readonly Application $app)
+    {
+    }
+
+    public function forCustomer(int $customerId, int $serviceId): ?array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT s.*, c.name AS customer_name, p.name AS product_name, pl.name AS plan_name,
+                    pl.storage_gb, pl.email_accounts, pl.builder_enabled
+             FROM services s
+             INNER JOIN customers c ON c.id = s.customer_id
+             INNER JOIN plans pl ON pl.id = s.plan_id
+             INNER JOIN products p ON p.id = pl.product_id
+             WHERE s.id = :service_id AND s.customer_id = :customer_id
+             LIMIT 1'
+        );
+        $statement->execute([
+            'service_id' => $serviceId,
+            'customer_id' => $customerId,
+        ]);
+
+        $service = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $service ? $this->hydrateDetail($service) : null;
+    }
+
+    public function forAdmin(int $serviceId): ?array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT s.*, c.name AS customer_name, p.name AS product_name, pl.name AS plan_name,
+                    pl.storage_gb, pl.email_accounts, pl.builder_enabled
+             FROM services s
+             INNER JOIN customers c ON c.id = s.customer_id
+             INNER JOIN plans pl ON pl.id = s.plan_id
+             INNER JOIN products p ON p.id = pl.product_id
+             WHERE s.id = :service_id
+             LIMIT 1'
+        );
+        $statement->execute(['service_id' => $serviceId]);
+
+        $service = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $service ? $this->hydrateDetail($service) : null;
+    }
+
+    public function listActiveHostingParentsForCustomer(int $customerId): array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            "SELECT s.id, s.name, s.status, p.name AS product_name, pl.name AS plan_name
+             FROM services s
+             INNER JOIN plans pl ON pl.id = s.plan_id
+             INNER JOIN products p ON p.id = pl.product_id
+             WHERE s.customer_id = :customer_id
+               AND s.service_type = 'website_hosting'
+               AND s.status = 'active'
+             ORDER BY s.id DESC"
+        );
+        $statement->execute(['customer_id' => $customerId]);
+
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function childrenForParent(int $parentServiceId, ?string $serviceType = null): array
+    {
+        $sql = 'SELECT s.id, s.customer_id, s.parent_service_id, s.name, s.service_type, s.status, s.billing_status,
+                       c.name AS customer_name, p.name AS product_name, pl.name AS plan_name
+                FROM services s
+                INNER JOIN customers c ON c.id = s.customer_id
+                INNER JOIN plans pl ON pl.id = s.plan_id
+                INNER JOIN products p ON p.id = pl.product_id
+                WHERE s.parent_service_id = :parent_service_id';
+        $params = ['parent_service_id' => $parentServiceId];
+
+        if ($serviceType !== null) {
+            $sql .= ' AND s.service_type = :service_type';
+            $params['service_type'] = $serviceType;
+        }
+
+        $sql .= ' ORDER BY s.id DESC';
+
+        $statement = $this->app->db()->pdo()->prepare($sql);
+        $statement->execute($params);
+
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function customerDetail(int $customerId): ?array
+    {
+        $customerStatement = $this->app->db()->pdo()->prepare(
+            'SELECT * FROM customers WHERE id = :id LIMIT 1'
+        );
+        $customerStatement->execute(['id' => $customerId]);
+        $customer = $customerStatement->fetch(PDO::FETCH_ASSOC);
+
+        if (!$customer) {
+            return null;
+        }
+
+        $serviceStatement = $this->app->db()->pdo()->prepare(
+            'SELECT s.id, s.name, s.status, s.billing_status, p.name AS product_name, pl.name AS plan_name
+             FROM services s
+             INNER JOIN plans pl ON pl.id = s.plan_id
+             INNER JOIN products p ON p.id = pl.product_id
+             WHERE s.customer_id = :customer_id
+             ORDER BY s.id DESC'
+        );
+        $serviceStatement->execute(['customer_id' => $customerId]);
+
+        $invoiceStatement = $this->app->db()->pdo()->prepare(
+            'SELECT i.id, i.status, i.total_amount, i.due_at, i.paid_at, o.order_type
+             FROM invoices i
+             INNER JOIN orders o ON o.id = i.order_id
+             WHERE i.customer_id = :customer_id
+             ORDER BY i.id DESC'
+        );
+        $invoiceStatement->execute(['customer_id' => $customerId]);
+
+        $subscriptionStatement = $this->app->db()->pdo()->prepare(
+            'SELECT sub.*, s.name AS service_name, s.status AS service_status, s.billing_status,
+                    p.name AS product_name, pl.name AS plan_name
+             FROM subscriptions sub
+             INNER JOIN services s ON s.id = sub.service_id
+             INNER JOIN plans pl ON pl.id = s.plan_id
+             INNER JOIN products p ON p.id = pl.product_id
+             WHERE sub.customer_id = :customer_id
+             ORDER BY sub.id DESC'
+        );
+        $subscriptionStatement->execute(['customer_id' => $customerId]);
+
+        $domainStatement = $this->app->db()->pdo()->prepare(
+            'SELECT id, service_id, domain_name, status, is_primary, dns_target
+             FROM domains
+             WHERE customer_id = :customer_id
+             ORDER BY id DESC'
+        );
+        $domainStatement->execute(['customer_id' => $customerId]);
+
+        $customer['services'] = $serviceStatement->fetchAll(PDO::FETCH_ASSOC);
+        $customer['invoices'] = $invoiceStatement->fetchAll(PDO::FETCH_ASSOC);
+        $customer['subscriptions'] = $subscriptionStatement->fetchAll(PDO::FETCH_ASSOC);
+        $customer['domains'] = $domainStatement->fetchAll(PDO::FETCH_ASSOC);
+
+        return $customer;
+    }
+
+    public function jobDetail(int $jobId): ?array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT * FROM jobs WHERE id = :id LIMIT 1'
+        );
+        $statement->execute(['id' => $jobId]);
+        $job = $statement->fetch(PDO::FETCH_ASSOC);
+
+        if (!$job) {
+            return null;
+        }
+
+        $attemptStatement = $this->app->db()->pdo()->prepare(
+            'SELECT * FROM job_attempts WHERE job_id = :job_id ORDER BY id DESC'
+        );
+        $attemptStatement->execute(['job_id' => $jobId]);
+
+        $job['attempts_log'] = $attemptStatement->fetchAll(PDO::FETCH_ASSOC);
+        $job['payload'] = json_decode((string) $job['payload_json'], true) ?: [];
+
+        return $job;
+    }
+
+    private function hydrateDetail(array $service): array
+    {
+        $hierarchy = new ServiceHierarchyPolicy();
+        $domainAuthorityServiceId = $hierarchy->domainAuthorityServiceId($service);
+
+        $eventStatement = $this->app->db()->pdo()->prepare(
+            'SELECT * FROM service_events WHERE service_id = :service_id ORDER BY id DESC'
+        );
+        $eventStatement->execute(['service_id' => $service['id']]);
+
+        $domainStatement = $this->app->db()->pdo()->prepare(
+            'SELECT * FROM domains WHERE service_id = :service_id ORDER BY id DESC'
+        );
+        $domainStatement->execute(['service_id' => $domainAuthorityServiceId]);
+
+        $dnsStatement = $this->app->db()->pdo()->prepare(
+            'SELECT z.id AS zone_id, z.zone_name, z.status AS zone_status,
+                    r.id, r.type, r.host, r.value, r.ttl, r.priority, r.is_system_managed
+             FROM dns_zones z
+             INNER JOIN dns_records r ON r.zone_id = z.id
+             WHERE z.service_id = :service_id
+             ORDER BY z.id DESC, r.id ASC'
+        );
+        $dnsStatement->execute(['service_id' => $domainAuthorityServiceId]);
+
+        $certificateStatement = $this->app->db()->pdo()->prepare(
+            'SELECT cert.*, d.domain_name
+             FROM certificates cert
+             INNER JOIN domains d ON d.id = cert.domain_id
+             WHERE cert.service_id = :service_id
+             ORDER BY cert.id DESC'
+        );
+        $certificateStatement->execute(['service_id' => $domainAuthorityServiceId]);
+
+        $backupStatement = $this->app->db()->pdo()->prepare(
+            'SELECT * FROM backups WHERE service_id = :service_id ORDER BY id DESC'
+        );
+        $backupStatement->execute(['service_id' => $service['id']]);
+
+        $restoreStatement = $this->app->db()->pdo()->prepare(
+            'SELECT br.*, u.name AS requested_by_name
+             FROM backup_restores br
+             LEFT JOIN users u ON u.id = br.requested_by_user_id
+             WHERE br.service_id = :service_id
+             ORDER BY br.id DESC'
+        );
+        $restoreStatement->execute(['service_id' => $service['id']]);
+
+        $mailboxStatement = $this->app->db()->pdo()->prepare(
+            'SELECT m.*, d.domain_name
+             FROM mailboxes m
+             INNER JOIN domains d ON d.id = m.domain_id
+             WHERE m.service_id = :service_id
+             ORDER BY m.id DESC'
+        );
+        $mailboxStatement->execute(['service_id' => $service['id']]);
+
+        $forwarderStatement = $this->app->db()->pdo()->prepare(
+            'SELECT f.*, d.domain_name
+             FROM mail_forwarders f
+             INNER JOIN domains d ON d.id = f.domain_id
+             WHERE f.service_id = :service_id
+             ORDER BY f.id DESC'
+        );
+        $forwarderStatement->execute(['service_id' => $service['id']]);
+
+        $websiteStatement = $this->app->db()->pdo()->prepare(
+            'SELECT * FROM websites WHERE service_id = :service_id LIMIT 1'
+        );
+        $websiteStatement->execute(['service_id' => $service['id']]);
+        $website = $websiteStatement->fetch(PDO::FETCH_ASSOC) ?: null;
+
+        if ($website) {
+            $pageStatement = $this->app->db()->pdo()->prepare(
+                'SELECT id, title, slug, is_homepage, updated_at
+                 FROM website_pages
+                 WHERE website_id = :website_id
+                 ORDER BY is_homepage DESC, id ASC'
+            );
+            $pageStatement->execute(['website_id' => $website['id']]);
+            $website['pages'] = $pageStatement->fetchAll(PDO::FETCH_ASSOC);
+
+            $submissionStatement = $this->app->db()->pdo()->prepare(
+                'SELECT s.*, p.title AS page_title
+                 FROM website_form_submissions s
+                 INNER JOIN website_pages p ON p.id = s.page_id
+                 WHERE s.website_id = :website_id
+                 ORDER BY s.id DESC
+                 LIMIT 10'
+            );
+            $submissionStatement->execute(['website_id' => $website['id']]);
+            $website['recent_submissions'] = $submissionStatement->fetchAll(PDO::FETCH_ASSOC);
+
+            $importStatement = $this->app->db()->pdo()->prepare(
+                'SELECT *
+                 FROM import_jobs
+                 WHERE website_id = :website_id
+                 ORDER BY id DESC
+                 LIMIT 10'
+            );
+            $importStatement->execute(['website_id' => $website['id']]);
+            $website['import_jobs'] = $importStatement->fetchAll(PDO::FETCH_ASSOC);
+
+            foreach ($website['import_jobs'] as &$importJob) {
+                $importJob['report'] = $importJob['report_json']
+                    ? json_decode((string) $importJob['report_json'], true) ?: []
+                    : [];
+            }
+            unset($importJob);
+        }
+
+        $service['events'] = $eventStatement->fetchAll(PDO::FETCH_ASSOC);
+        $service['domains'] = $domainStatement->fetchAll(PDO::FETCH_ASSOC);
+        $service['dns_records'] = $dnsStatement->fetchAll(PDO::FETCH_ASSOC);
+        $service['certificates'] = $certificateStatement->fetchAll(PDO::FETCH_ASSOC);
+        $service['backups'] = $backupStatement->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($service['backups'] as &$backup) {
+            $backup['content_summary'] = $backup['content_summary_json']
+                ? json_decode((string) $backup['content_summary_json'], true) ?: []
+                : [];
+        }
+        unset($backup);
+        $service['backup_restores'] = $restoreStatement->fetchAll(PDO::FETCH_ASSOC);
+        $service['mailboxes'] = $mailboxStatement->fetchAll(PDO::FETCH_ASSOC);
+        $service['mail_forwarders'] = $forwarderStatement->fetchAll(PDO::FETCH_ASSOC);
+        $service['mail_settings'] = $this->app->email()->connectionSettings();
+        $service['website'] = $website;
+        $service['domain_authority_service_id'] = $domainAuthorityServiceId;
+        $service['parent_service'] = $service['parent_service_id']
+            ? $this->forAdmin((int) $service['parent_service_id'])
+            : null;
+        $service['child_services'] = $this->childrenForParent((int) $service['id']);
+
+        return $service;
+    }
+}

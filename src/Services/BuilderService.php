@@ -1,0 +1,1259 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Application;
+use PDO;
+use RuntimeException;
+
+class BuilderService
+{
+    public function __construct(private readonly Application $app)
+    {
+    }
+
+    public function websiteForCustomerService(int $customerId, int $serviceId): array
+    {
+        $service = $this->app->services()->forCustomer($customerId, $serviceId);
+
+        if (!$service) {
+            throw new RuntimeException('Service not found.');
+        }
+
+        if (!$service['website']) {
+            throw new RuntimeException('This service does not have a website yet.');
+        }
+
+        $website = $service['website'];
+        $website['theme'] = $website['theme_json']
+            ? json_decode((string) $website['theme_json'], true) ?: $this->defaultTheme()
+            : $this->defaultTheme();
+
+        $website['pages'] = $this->listPages((int) $website['id']);
+        $website['available_templates'] = $this->app->templates()->activeTemplates();
+        $website['assets'] = $this->listAssets((int) $website['id']);
+        $website['recent_submissions'] = $this->app->forms()->recentForWebsite((int) $website['id']);
+        $website['import_jobs'] = $this->app->imports()->recentForWebsite((int) $website['id']);
+
+        return [
+            'service' => $service,
+            'website' => $website,
+        ];
+    }
+
+    public function pageForCustomerService(int $customerId, int $serviceId, int $pageId): array
+    {
+        $context = $this->websiteForCustomerService($customerId, $serviceId);
+        $page = $this->fetchPage((int) $context['website']['id'], $pageId);
+
+        if (!$page) {
+            throw new RuntimeException('Page not found.');
+        }
+
+        $page['current_content'] = $page['current_content_json']
+            ? json_decode((string) $page['current_content_json'], true) ?: $this->blankSchema($page['title'])
+            : $this->blankSchema($page['title']);
+
+        $page['published_content'] = $page['published_content_json']
+            ? json_decode((string) $page['published_content_json'], true)
+            : null;
+
+        $page['revisions'] = $this->fetchRevisions($pageId);
+
+        return [
+            'service' => $context['service'],
+            'website' => $context['website'],
+            'page' => $page,
+            'editor' => $this->schemaToEditorFields($page['current_content']),
+        ];
+    }
+
+    public function createPage(int $customerId, int $serviceId, array $input, ?int $actorUserId): int
+    {
+        $context = $this->websiteForCustomerService($customerId, $serviceId);
+        $websiteId = (int) $context['website']['id'];
+        $title = trim((string) ($input['title'] ?? ''));
+        $slug = $this->normalizeSlug((string) ($input['slug'] ?? ''));
+
+        if ($title === '' || $slug === '') {
+            throw new RuntimeException('Title and slug are required.');
+        }
+
+        $pdo = $this->app->db()->pdo();
+        $exists = $pdo->prepare(
+            'SELECT id FROM website_pages WHERE website_id = :website_id AND slug = :slug LIMIT 1'
+        );
+        $exists->execute([
+            'website_id' => $websiteId,
+            'slug' => $slug,
+        ]);
+
+        if ($exists->fetchColumn()) {
+            throw new RuntimeException('Another page already uses that slug.');
+        }
+
+        $pdo->beginTransaction();
+
+        try {
+            $isHomepage = !empty($input['is_homepage']) ? 1 : 0;
+
+            if ($isHomepage === 1) {
+                $reset = $pdo->prepare(
+                    'UPDATE website_pages SET is_homepage = 0 WHERE website_id = :website_id'
+                );
+                $reset->execute(['website_id' => $websiteId]);
+            }
+
+            $insertPage = $pdo->prepare(
+                'INSERT INTO website_pages
+                    (website_id, title, slug, seo_title, seo_description, is_homepage, is_published, created_at, updated_at)
+                 VALUES
+                    (:website_id, :title, :slug, :seo_title, :seo_description, :is_homepage, 0, NOW(), NOW())'
+            );
+            $insertPage->execute([
+                'website_id' => $websiteId,
+                'title' => $title,
+                'slug' => $slug,
+                'seo_title' => $title,
+                'seo_description' => null,
+                'is_homepage' => $isHomepage,
+            ]);
+
+            $pageId = (int) $pdo->lastInsertId();
+
+            $schema = $this->blankSchema($title);
+            $revisionId = $this->insertRevision($pageId, 1, $schema);
+
+            $updatePage = $pdo->prepare(
+                'UPDATE website_pages
+                 SET current_revision_id = :current_revision_id, updated_at = NOW()
+                 WHERE id = :id'
+            );
+            $updatePage->execute([
+                'current_revision_id' => $revisionId,
+                'id' => $pageId,
+            ]);
+
+            $event = $pdo->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'page_created',
+                'message' => 'Builder page created: ' . $title,
+            ]);
+
+            $this->app->audit()->log($actorUserId, 'builder.page_created', 'website_page', $pageId, [
+                'service_id' => $serviceId,
+                'slug' => $slug,
+            ]);
+
+            $pdo->commit();
+        } catch (\Throwable $throwable) {
+            $pdo->rollBack();
+            throw $throwable;
+        }
+
+        return $pageId;
+    }
+
+    public function saveDraft(int $customerId, int $serviceId, int $pageId, array $input, ?int $actorUserId): void
+    {
+        $context = $this->websiteForCustomerService($customerId, $serviceId);
+        $websiteId = (int) $context['website']['id'];
+        $page = $this->fetchPage($websiteId, $pageId);
+
+        if (!$page) {
+            throw new RuntimeException('Page not found.');
+        }
+
+        $title = trim((string) ($input['title'] ?? ''));
+        $slug = $this->normalizeSlug((string) ($input['slug'] ?? ''));
+
+        if ($title === '' || $slug === '') {
+            throw new RuntimeException('Title and slug are required.');
+        }
+
+        $pdo = $this->app->db()->pdo();
+        $check = $pdo->prepare(
+            'SELECT id FROM website_pages
+             WHERE website_id = :website_id AND slug = :slug AND id != :page_id
+             LIMIT 1'
+        );
+        $check->execute([
+            'website_id' => $websiteId,
+            'slug' => $slug,
+            'page_id' => $pageId,
+        ]);
+
+        if ($check->fetchColumn()) {
+            throw new RuntimeException('Another page already uses that slug.');
+        }
+
+        $schema = $this->editorFieldsToSchema($input);
+        $revisionNumber = ((int) $page['latest_revision_number']) + 1;
+
+        $pdo->beginTransaction();
+
+        try {
+            $isHomepage = !empty($input['is_homepage']) ? 1 : 0;
+
+            if ($isHomepage === 1) {
+                $reset = $pdo->prepare(
+                    'UPDATE website_pages SET is_homepage = 0 WHERE website_id = :website_id'
+                );
+                $reset->execute(['website_id' => $websiteId]);
+            }
+
+            $revisionId = $this->insertRevision($pageId, $revisionNumber, $schema);
+
+            $updatePage = $pdo->prepare(
+                'UPDATE website_pages
+                 SET title = :title,
+                     slug = :slug,
+                     seo_title = :seo_title,
+                     seo_description = :seo_description,
+                     is_homepage = :is_homepage,
+                     current_revision_id = :current_revision_id,
+                     updated_at = NOW()
+                 WHERE id = :id'
+            );
+            $updatePage->execute([
+                'title' => $title,
+                'slug' => $slug,
+                'seo_title' => trim((string) ($input['seo_title'] ?? $title)) ?: $title,
+                'seo_description' => trim((string) ($input['seo_description'] ?? '')) ?: null,
+                'is_homepage' => $isHomepage,
+                'current_revision_id' => $revisionId,
+                'id' => $pageId,
+            ]);
+
+            $event = $pdo->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'page_saved',
+                'message' => 'Draft saved for page: ' . $title,
+            ]);
+
+            $this->app->audit()->log($actorUserId, 'builder.page_saved', 'website_page', $pageId, [
+                'service_id' => $serviceId,
+                'revision_id' => $revisionId,
+            ]);
+
+            $pdo->commit();
+        } catch (\Throwable $throwable) {
+            $pdo->rollBack();
+            throw $throwable;
+        }
+    }
+
+    public function publishWebsite(int $customerId, int $serviceId, ?int $actorUserId): void
+    {
+        $context = $this->websiteForCustomerService($customerId, $serviceId);
+        $website = $context['website'];
+        $pages = $this->listPages((int) $website['id']);
+
+        if (!$pages) {
+            throw new RuntimeException('Create at least one page before publishing.');
+        }
+
+        $pdo = $this->app->db()->pdo();
+        $pdo->beginTransaction();
+
+        try {
+            foreach ($pages as $page) {
+                if (!$page['current_revision_id']) {
+                    continue;
+                }
+
+                $update = $pdo->prepare(
+                    'UPDATE website_pages
+                     SET published_revision_id = current_revision_id,
+                         is_published = 1,
+                         updated_at = NOW()
+                     WHERE id = :id'
+                );
+                $update->execute(['id' => $page['id']]);
+            }
+
+            $websiteUpdate = $pdo->prepare(
+                'UPDATE websites
+                 SET publish_status = :publish_status, published_at = NOW(), updated_at = NOW()
+                 WHERE id = :id'
+            );
+            $websiteUpdate->execute([
+                'publish_status' => 'published',
+                'id' => $website['id'],
+            ]);
+
+            $event = $pdo->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'website_published',
+                'message' => 'Website content published.',
+            ]);
+
+            $this->app->audit()->log($actorUserId, 'builder.website_published', 'website', (int) $website['id'], [
+                'service_id' => $serviceId,
+            ]);
+
+            $pdo->commit();
+        } catch (\Throwable $throwable) {
+            $pdo->rollBack();
+            throw $throwable;
+        }
+
+        $freshPages = $this->publishedPages((int) $website['id']);
+        $this->renderPublishedSite($context['service'], $website, $freshPages);
+    }
+
+    public function updateWebsiteSettings(int $customerId, int $serviceId, array $input, ?int $actorUserId): void
+    {
+        $context = $this->websiteForCustomerService($customerId, $serviceId);
+        $website = $context['website'];
+        $name = trim((string) ($input['website_name'] ?? ''));
+
+        if ($name === '') {
+            throw new RuntimeException('Website name is required.');
+        }
+
+        $theme = [
+            'accent' => trim((string) ($input['accent_color'] ?? '#0d6efd')) ?: '#0d6efd',
+            'footer_text' => trim((string) ($input['footer_text'] ?? '')) ?: 'Published from the unified hosting platform.',
+        ];
+
+        $statement = $this->app->db()->pdo()->prepare(
+            'UPDATE websites
+             SET name = :name, theme_json = :theme_json, updated_at = NOW()
+             WHERE id = :id'
+        );
+        $statement->execute([
+            'name' => $name,
+            'theme_json' => json_encode($theme, JSON_THROW_ON_ERROR),
+            'id' => $website['id'],
+        ]);
+
+        $event = $this->app->db()->pdo()->prepare(
+            'INSERT INTO service_events (service_id, event_type, message, created_at)
+             VALUES (:service_id, :event_type, :message, NOW())'
+        );
+        $event->execute([
+            'service_id' => $serviceId,
+            'event_type' => 'website_settings_updated',
+            'message' => 'Website settings updated.',
+        ]);
+
+        $this->app->audit()->log($actorUserId, 'builder.website_settings_updated', 'website', (int) $website['id'], [
+            'service_id' => $serviceId,
+        ]);
+    }
+
+    public function uploadAsset(int $customerId, int $serviceId, array $file, string $altText, ?int $actorUserId): int
+    {
+        $context = $this->websiteForCustomerService($customerId, $serviceId);
+        $website = $context['website'];
+
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            throw new RuntimeException('Upload failed. Select an image file and try again.');
+        }
+
+        $originalName = (string) ($file['name'] ?? 'asset');
+        $tmpName = (string) ($file['tmp_name'] ?? '');
+        $mimeType = (string) ($file['type'] ?? 'application/octet-stream');
+        $sizeBytes = (int) ($file['size'] ?? 0);
+
+        if ($tmpName === '' || !is_file($tmpName)) {
+            throw new RuntimeException('Uploaded file is not available.');
+        }
+
+        $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        $allowedExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+        $allowedMimeTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+
+        if (!in_array($extension, $allowedExtensions, true) || !in_array($mimeType, $allowedMimeTypes, true)) {
+            throw new RuntimeException('Only JPG, PNG, GIF, and WebP images are supported.');
+        }
+
+        $serviceUploadDir = rtrim((string) $this->app->config('paths.uploads'), '/\\') . '/service-' . $serviceId;
+
+        if (!is_dir($serviceUploadDir) && !mkdir($serviceUploadDir, 0775, true) && !is_dir($serviceUploadDir)) {
+            throw new RuntimeException('Failed to create upload directory.');
+        }
+
+        $storedName = date('YmdHis') . '-' . bin2hex(random_bytes(4)) . '.' . $extension;
+        $destination = $serviceUploadDir . '/' . $storedName;
+
+        $moved = is_uploaded_file($tmpName)
+            ? move_uploaded_file($tmpName, $destination)
+            : rename($tmpName, $destination);
+
+        if (!$moved) {
+            throw new RuntimeException('Failed to store uploaded image.');
+        }
+
+        $publicPath = '/uploads/service-' . $serviceId . '/' . $storedName;
+
+        $statement = $this->app->db()->pdo()->prepare(
+            'INSERT INTO website_assets
+                (website_id, original_name, stored_name, mime_type, size_bytes, public_path, alt_text, created_at, updated_at)
+             VALUES
+                (:website_id, :original_name, :stored_name, :mime_type, :size_bytes, :public_path, :alt_text, NOW(), NOW())'
+        );
+        $statement->execute([
+            'website_id' => $website['id'],
+            'original_name' => $originalName,
+            'stored_name' => $storedName,
+            'mime_type' => $mimeType,
+            'size_bytes' => $sizeBytes,
+            'public_path' => $publicPath,
+            'alt_text' => trim($altText) ?: null,
+        ]);
+
+        $assetId = (int) $this->app->db()->pdo()->lastInsertId();
+
+        $event = $this->app->db()->pdo()->prepare(
+            'INSERT INTO service_events (service_id, event_type, message, created_at)
+             VALUES (:service_id, :event_type, :message, NOW())'
+        );
+        $event->execute([
+            'service_id' => $serviceId,
+            'event_type' => 'asset_uploaded',
+            'message' => 'Image uploaded: ' . $originalName,
+        ]);
+
+        $this->app->audit()->log($actorUserId, 'builder.asset_uploaded', 'website_asset', $assetId, [
+            'service_id' => $serviceId,
+            'website_id' => $website['id'],
+        ]);
+
+        return $assetId;
+    }
+
+    public function applyTemplate(int $customerId, int $serviceId, int $templateId, ?int $actorUserId): void
+    {
+        $context = $this->websiteForCustomerService($customerId, $serviceId);
+        $website = $context['website'];
+        $template = $this->app->templates()->templateWithPages($templateId);
+
+        if (!$template || !(int) $template['is_active']) {
+            throw new RuntimeException('Template not found.');
+        }
+
+        $pdo = $this->app->db()->pdo();
+        $pdo->beginTransaction();
+
+        try {
+            $deletePages = $pdo->prepare(
+                'DELETE FROM website_pages WHERE website_id = :website_id'
+            );
+            $deletePages->execute(['website_id' => $website['id']]);
+
+            $updateWebsite = $pdo->prepare(
+                'UPDATE websites
+                 SET theme_json = :theme_json, updated_at = NOW()
+                 WHERE id = :id'
+            );
+            $updateWebsite->execute([
+                'theme_json' => json_encode(array_merge($this->defaultTheme(), $template['theme']), JSON_THROW_ON_ERROR),
+                'id' => $website['id'],
+            ]);
+
+            $insertPage = $pdo->prepare(
+                'INSERT INTO website_pages
+                    (website_id, title, slug, seo_title, seo_description, is_homepage, is_published, created_at, updated_at)
+                 VALUES
+                    (:website_id, :title, :slug, :seo_title, :seo_description, :is_homepage, 0, NOW(), NOW())'
+            );
+            $updatePage = $pdo->prepare(
+                'UPDATE website_pages
+                 SET current_revision_id = :current_revision_id, updated_at = NOW()
+                 WHERE id = :id'
+            );
+
+            foreach ($template['pages'] as $page) {
+                $insertPage->execute([
+                    'website_id' => $website['id'],
+                    'title' => $page['title'],
+                    'slug' => $page['slug'],
+                    'seo_title' => $page['seo_title'] ?? $page['title'],
+                    'seo_description' => $page['seo_description'] ?? null,
+                    'is_homepage' => (int) $page['is_homepage'],
+                ]);
+
+                $pageId = (int) $pdo->lastInsertId();
+                $revisionId = $this->insertRevision($pageId, 1, $page['content']);
+                $updatePage->execute([
+                    'current_revision_id' => $revisionId,
+                    'id' => $pageId,
+                ]);
+            }
+
+            $event = $pdo->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'template_applied',
+                'message' => 'Template applied: ' . $template['name'],
+            ]);
+
+            $this->app->audit()->log($actorUserId, 'builder.template_applied', 'template', $templateId, [
+                'service_id' => $serviceId,
+                'website_id' => $website['id'],
+            ]);
+
+            $pdo->commit();
+        } catch (\Throwable $throwable) {
+            $pdo->rollBack();
+            throw $throwable;
+        }
+    }
+
+    public function unpublishWebsite(int $customerId, int $serviceId, ?int $actorUserId): void
+    {
+        $context = $this->websiteForCustomerService($customerId, $serviceId);
+        $website = $context['website'];
+
+        $pdo = $this->app->db()->pdo();
+        $pdo->beginTransaction();
+
+        try {
+            $updatePages = $pdo->prepare(
+                'UPDATE website_pages
+                 SET is_published = 0, updated_at = NOW()
+                 WHERE website_id = :website_id'
+            );
+            $updatePages->execute(['website_id' => $website['id']]);
+
+            $updateWebsite = $pdo->prepare(
+                'UPDATE websites
+                 SET publish_status = :publish_status, updated_at = NOW()
+                 WHERE id = :id'
+            );
+            $updateWebsite->execute([
+                'publish_status' => 'draft',
+                'id' => $website['id'],
+            ]);
+
+            $event = $pdo->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'website_unpublished',
+                'message' => 'Website unpublished.',
+            ]);
+
+            $this->app->audit()->log($actorUserId, 'builder.website_unpublished', 'website', (int) $website['id'], [
+                'service_id' => $serviceId,
+            ]);
+
+            $pdo->commit();
+        } catch (\Throwable $throwable) {
+            $pdo->rollBack();
+            throw $throwable;
+        }
+
+        file_put_contents(
+            rtrim((string) $website['site_path'], '/\\') . '/index.html',
+            $this->renderUnpublishedPlaceholder($context['service']['customer_name'])
+        );
+    }
+
+    public function previewHtml(int $customerId, int $serviceId, int $pageId): string
+    {
+        $context = $this->pageForCustomerService($customerId, $serviceId, $pageId);
+        $page = $context['page'];
+        $navPages = $this->listPages((int) $context['website']['id']);
+
+        return $this->renderPageHtml(
+            $context['service']['customer_name'],
+            $context['website'],
+            $page,
+            $page['current_content'],
+            $navPages,
+            true
+        );
+    }
+
+    public function suspendPublishedSiteForService(int $serviceId, string $reason): void
+    {
+        $context = $this->websiteContextForService($serviceId);
+
+        if (!$context || !$context['website']) {
+            return;
+        }
+
+        $website = $context['website'];
+        $pages = $this->publishedPages((int) $website['id']);
+
+        if (!$pages) {
+            file_put_contents(
+                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+                $this->renderServiceSuspendedPlaceholder((string) $context['service']['customer_name'], $reason)
+            );
+
+            return;
+        }
+
+        $sitePath = rtrim((string) $website['site_path'], '/\\');
+        $html = $this->renderServiceSuspendedPlaceholder((string) $context['service']['customer_name'], $reason);
+
+        foreach ($pages as $page) {
+            $slug = (string) $page['slug'];
+
+            if ($slug === '/') {
+                file_put_contents($sitePath . '/index.html', $html);
+                continue;
+            }
+
+            $relative = trim($slug, '/');
+            $dir = $sitePath . '/' . $relative;
+
+            if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+                throw new RuntimeException('Failed to create suspended page directory.');
+            }
+
+            file_put_contents($dir . '/index.html', $html);
+        }
+    }
+
+    public function restorePublishedSiteForService(int $serviceId): void
+    {
+        $context = $this->websiteContextForService($serviceId);
+
+        if (!$context || !$context['website']) {
+            return;
+        }
+
+        $website = $context['website'];
+        $publishedPages = $this->publishedPages((int) $website['id']);
+
+        if (!$publishedPages) {
+            file_put_contents(
+                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+                $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
+            );
+
+            return;
+        }
+
+        $this->renderPublishedSite($context['service'], $website, $publishedPages);
+    }
+
+    public function syncPublishedOutputForService(int $serviceId): void
+    {
+        $context = $this->websiteContextForService($serviceId);
+
+        if (!$context || !$context['website']) {
+            return;
+        }
+
+        $status = (string) ($context['service']['status'] ?? '');
+
+        if (in_array($status, ['suspended', 'suspending'], true)) {
+            $this->suspendPublishedSiteForService(
+                $serviceId,
+                (string) ($context['service']['suspension_reason'] ?: 'Service is currently suspended.')
+            );
+
+            return;
+        }
+
+        $website = $context['website'];
+
+        if ((string) ($website['publish_status'] ?? 'draft') !== 'published') {
+            file_put_contents(
+                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+                $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
+            );
+
+            return;
+        }
+
+        $publishedPages = $this->publishedPages((int) $website['id']);
+
+        if (!$publishedPages) {
+            file_put_contents(
+                rtrim((string) $website['site_path'], '/\\') . '/index.html',
+                $this->renderUnpublishedPlaceholder((string) $context['service']['customer_name'])
+            );
+
+            return;
+        }
+
+        $this->renderPublishedSite($context['service'], $website, $publishedPages);
+    }
+
+    private function listPages(int $websiteId): array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT wp.*,
+                    current_rev.content_json AS current_content_json,
+                    published_rev.content_json AS published_content_json,
+                    COALESCE(latest.latest_revision_number, 0) AS latest_revision_number
+             FROM website_pages wp
+             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id
+             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id
+             LEFT JOIN (
+                 SELECT page_id, MAX(revision_number) AS latest_revision_number
+                 FROM website_page_revisions
+                 GROUP BY page_id
+             ) latest ON latest.page_id = wp.id
+             WHERE wp.website_id = :website_id
+             ORDER BY wp.is_homepage DESC, wp.id ASC'
+        );
+        $statement->execute(['website_id' => $websiteId]);
+
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    private function listAssets(int $websiteId): array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT *
+             FROM website_assets
+             WHERE website_id = :website_id
+             ORDER BY id DESC'
+        );
+        $statement->execute(['website_id' => $websiteId]);
+
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    private function fetchPage(int $websiteId, int $pageId): ?array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT wp.*,
+                    current_rev.content_json AS current_content_json,
+                    published_rev.content_json AS published_content_json,
+                    COALESCE(latest.latest_revision_number, 0) AS latest_revision_number
+             FROM website_pages wp
+             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id
+             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id
+             LEFT JOIN (
+                 SELECT page_id, MAX(revision_number) AS latest_revision_number
+                 FROM website_page_revisions
+                 GROUP BY page_id
+             ) latest ON latest.page_id = wp.id
+             WHERE wp.website_id = :website_id AND wp.id = :page_id
+             LIMIT 1'
+        );
+        $statement->execute([
+            'website_id' => $websiteId,
+            'page_id' => $pageId,
+        ]);
+
+        $page = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $page ?: null;
+    }
+
+    private function fetchRevisions(int $pageId): array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT id, revision_number, created_at
+             FROM website_page_revisions
+             WHERE page_id = :page_id
+             ORDER BY revision_number DESC'
+        );
+        $statement->execute(['page_id' => $pageId]);
+
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    private function publishedPages(int $websiteId): array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT wp.*, published_rev.content_json AS published_content_json
+             FROM website_pages wp
+             INNER JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id
+             WHERE wp.website_id = :website_id AND wp.is_published = 1
+             ORDER BY wp.is_homepage DESC, wp.id ASC'
+        );
+        $statement->execute(['website_id' => $websiteId]);
+        $pages = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($pages as &$page) {
+            $page['published_content'] = json_decode((string) $page['published_content_json'], true) ?: $this->blankSchema($page['title']);
+        }
+        unset($page);
+
+        return $pages;
+    }
+
+    private function insertRevision(int $pageId, int $revisionNumber, array $schema): int
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'INSERT INTO website_page_revisions (page_id, revision_number, content_json, created_at)
+             VALUES (:page_id, :revision_number, :content_json, NOW())'
+        );
+        $statement->execute([
+            'page_id' => $pageId,
+            'revision_number' => $revisionNumber,
+            'content_json' => json_encode($schema, JSON_THROW_ON_ERROR),
+        ]);
+
+        return (int) $this->app->db()->pdo()->lastInsertId();
+    }
+
+    private function normalizeSlug(string $slug): string
+    {
+        $slug = strtolower(trim($slug));
+        $slug = preg_replace('/[^a-z0-9\/-]+/', '-', $slug) ?? '';
+        $slug = preg_replace('#/+#', '/', $slug) ?? '';
+        $slug = trim($slug, '-/');
+
+        return $slug === '' ? '/' : '/' . $slug;
+    }
+
+    private function editorFieldsToSchema(array $input): array
+    {
+        $features = array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', (string) ($input['features_items'] ?? '')) ?: [])));
+
+        return [
+            'version' => 1,
+            'theme' => [
+                'accent' => trim((string) ($input['accent_color'] ?? '#0d6efd')) ?: '#0d6efd',
+            ],
+            'sections' => [
+                [
+                    'type' => 'hero',
+                    'heading' => trim((string) ($input['hero_heading'] ?? '')),
+                    'subheading' => trim((string) ($input['hero_subheading'] ?? '')),
+                    'body' => trim((string) ($input['hero_body'] ?? '')),
+                    'image_url' => trim((string) ($input['hero_image_url'] ?? '')),
+                    'button' => [
+                        'label' => trim((string) ($input['button_label'] ?? '')),
+                        'url' => trim((string) ($input['button_url'] ?? '')),
+                    ],
+                ],
+                [
+                    'type' => 'content',
+                    'heading' => trim((string) ($input['content_heading'] ?? '')),
+                    'body' => trim((string) ($input['content_body'] ?? '')),
+                ],
+                [
+                    'type' => 'features',
+                    'heading' => trim((string) ($input['features_heading'] ?? '')),
+                    'items' => $features,
+                ],
+                [
+                    'type' => 'gallery',
+                    'heading' => trim((string) ($input['gallery_heading'] ?? '')),
+                    'items' => array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', (string) ($input['gallery_images'] ?? '')) ?: []))),
+                ],
+                [
+                    'type' => 'form',
+                    'enabled' => !empty($input['form_enabled']),
+                    'heading' => trim((string) ($input['form_heading'] ?? '')),
+                    'intro' => trim((string) ($input['form_intro'] ?? '')),
+                    'submit_label' => trim((string) ($input['form_submit_label'] ?? '')) ?: 'Send message',
+                    'success_message' => trim((string) ($input['form_success_message'] ?? '')) ?: 'Thanks. Your submission was received.',
+                ],
+            ],
+        ];
+    }
+
+    private function schemaToEditorFields(array $schema): array
+    {
+        $hero = $this->sectionByType($schema, 'hero');
+        $content = $this->sectionByType($schema, 'content');
+        $features = $this->sectionByType($schema, 'features');
+        $gallery = $this->sectionByType($schema, 'gallery');
+        $form = $this->sectionByType($schema, 'form');
+
+        return [
+            'accent_color' => $schema['theme']['accent'] ?? '#0d6efd',
+            'hero_heading' => $hero['heading'] ?? '',
+            'hero_subheading' => $hero['subheading'] ?? '',
+            'hero_body' => $hero['body'] ?? '',
+            'hero_image_url' => $hero['image_url'] ?? '',
+            'button_label' => $hero['button']['label'] ?? '',
+            'button_url' => $hero['button']['url'] ?? '',
+            'content_heading' => $content['heading'] ?? '',
+            'content_body' => $content['body'] ?? '',
+            'features_heading' => $features['heading'] ?? '',
+            'features_items' => implode(PHP_EOL, $features['items'] ?? []),
+            'gallery_heading' => $gallery['heading'] ?? '',
+            'gallery_images' => implode(PHP_EOL, $gallery['items'] ?? []),
+            'form_enabled' => !empty($form['enabled']) ? '1' : '',
+            'form_heading' => $form['heading'] ?? '',
+            'form_intro' => $form['intro'] ?? '',
+            'form_submit_label' => $form['submit_label'] ?? 'Send message',
+            'form_success_message' => $form['success_message'] ?? 'Thanks. Your submission was received.',
+        ];
+    }
+
+    private function blankSchema(string $title): array
+    {
+        return [
+            'version' => 1,
+            'theme' => $this->defaultTheme(),
+            'sections' => [
+                [
+                    'type' => 'hero',
+                    'heading' => $title,
+                    'subheading' => 'A simple page built inside the platform editor.',
+                    'body' => 'Start with the core business message, then publish when you are ready.',
+                    'image_url' => '',
+                    'button' => [
+                        'label' => 'Contact us',
+                        'url' => '#contact',
+                    ],
+                ],
+                [
+                    'type' => 'content',
+                    'heading' => 'About this page',
+                    'body' => 'Use the editor to refine text, navigation, and calls to action.',
+                ],
+                [
+                    'type' => 'features',
+                    'heading' => 'Highlights',
+                    'items' => ['Clear messaging', 'Simple editing', 'Fast publishing'],
+                ],
+                [
+                    'type' => 'gallery',
+                    'heading' => 'Photo gallery',
+                    'items' => [],
+                ],
+                [
+                    'type' => 'form',
+                    'enabled' => true,
+                    'heading' => 'Request a quote',
+                    'intro' => 'Use this form to collect simple lead details directly from the live site.',
+                    'submit_label' => 'Send message',
+                    'success_message' => 'Thanks. Your submission was received.',
+                ],
+            ],
+        ];
+    }
+
+    private function defaultTheme(): array
+    {
+        return [
+            'accent' => '#0d6efd',
+            'footer_text' => 'Published from the unified hosting platform.',
+        ];
+    }
+
+    private function renderPublishedSite(array $service, array $website, array $pages): void
+    {
+        if (!$pages) {
+            return;
+        }
+
+        $sitePath = rtrim((string) $website['site_path'], '/\\');
+
+        foreach ($pages as $page) {
+            $html = $this->renderPageHtml(
+                (string) $service['customer_name'],
+                $website,
+                $page,
+                $page['published_content'],
+                $pages,
+                false
+            );
+
+            $slug = (string) $page['slug'];
+
+            if ($slug === '/') {
+                file_put_contents($sitePath . '/index.html', $html);
+                continue;
+            }
+
+            $relative = trim($slug, '/');
+            $dir = $sitePath . '/' . $relative;
+
+            if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+                throw new RuntimeException('Failed to create page publish directory.');
+            }
+
+            file_put_contents($dir . '/index.html', $html);
+        }
+    }
+
+    private function renderPageHtml(string $siteName, array $website, array $page, array $schema, array $navPages, bool $preview): string
+    {
+        $websiteTheme = $website['theme_json']
+            ? json_decode((string) $website['theme_json'], true) ?: $this->defaultTheme()
+            : $this->defaultTheme();
+        $accent = htmlspecialchars((string) ($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? '#0d6efd'), ENT_QUOTES, 'UTF-8');
+        $title = htmlspecialchars((string) ($page['seo_title'] ?: $page['title']), ENT_QUOTES, 'UTF-8');
+        $description = htmlspecialchars((string) ($page['seo_description'] ?: ''), ENT_QUOTES, 'UTF-8');
+        $hero = $this->sectionByType($schema, 'hero');
+        $content = $this->sectionByType($schema, 'content');
+        $features = $this->sectionByType($schema, 'features');
+        $gallery = $this->sectionByType($schema, 'gallery');
+        $form = $this->sectionByType($schema, 'form');
+
+        $navHtml = '';
+        foreach ($navPages as $navPage) {
+            $href = (string) $navPage['slug'];
+            $navTitle = htmlspecialchars((string) $navPage['title'], ENT_QUOTES, 'UTF-8');
+            $navHref = htmlspecialchars($href, ENT_QUOTES, 'UTF-8');
+            $navHtml .= "<a href=\"{$navHref}\">{$navTitle}</a>";
+        }
+
+        $featureItems = '';
+        foreach (($features['items'] ?? []) as $item) {
+            $featureItems .= '<li>' . htmlspecialchars((string) $item, ENT_QUOTES, 'UTF-8') . '</li>';
+        }
+        $galleryHeading = htmlspecialchars((string) ($gallery['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $galleryItems = '';
+        foreach (($gallery['items'] ?? []) as $image) {
+            $src = $this->assetUrl((string) $image);
+            $galleryItems .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt=""></div>';
+        }
+
+        $heroHeading = htmlspecialchars((string) ($hero['heading'] ?? $page['title']), ENT_QUOTES, 'UTF-8');
+        $heroSubheading = htmlspecialchars((string) ($hero['subheading'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $heroBody = nl2br(htmlspecialchars((string) ($hero['body'] ?? ''), ENT_QUOTES, 'UTF-8'));
+        $heroImage = trim((string) ($hero['image_url'] ?? ''));
+        $heroImageHtml = $heroImage !== ''
+            ? '<div class="hero-image"><img src="' . htmlspecialchars($this->assetUrl($heroImage), ENT_QUOTES, 'UTF-8') . '" alt=""></div>'
+            : '';
+        $buttonLabel = htmlspecialchars((string) ($hero['button']['label'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $buttonUrl = htmlspecialchars((string) ($hero['button']['url'] ?? '#'), ENT_QUOTES, 'UTF-8');
+        $contentHeading = htmlspecialchars((string) ($content['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $contentBody = nl2br(htmlspecialchars((string) ($content['body'] ?? ''), ENT_QUOTES, 'UTF-8'));
+        $featuresHeading = htmlspecialchars((string) ($features['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $siteName = htmlspecialchars($siteName, ENT_QUOTES, 'UTF-8');
+        $footerText = htmlspecialchars((string) ($websiteTheme['footer_text'] ?? 'Published from the unified hosting platform.'), ENT_QUOTES, 'UTF-8');
+        $previewBanner = $preview ? '<div class="preview-banner">Preview mode</div>' : '';
+        $formHeading = htmlspecialchars((string) ($form['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $formIntro = nl2br(htmlspecialchars((string) ($form['intro'] ?? ''), ENT_QUOTES, 'UTF-8'));
+        $formSubmitLabel = htmlspecialchars((string) ($form['submit_label'] ?? 'Send message'), ENT_QUOTES, 'UTF-8');
+        $formSuccessMessage = htmlspecialchars((string) ($form['success_message'] ?? 'Thanks. Your submission was received.'), ENT_QUOTES, 'UTF-8');
+        $formAction = htmlspecialchars(
+            rtrim((string) $this->app->config('url'), '/') . '/forms/submit/' . $website['id'] . '/' . $page['id'],
+            ENT_QUOTES,
+            'UTF-8'
+        );
+        $formHtml = !empty($form['enabled']) ? <<<HTML
+        <section id="contact">
+            <div class="shell">
+                <div class="contact-shell">
+                    <div>
+                        <h2>{$formHeading}</h2>
+                        <div class="content-copy">{$formIntro}</div>
+                        <p class="small-note">Successful submissions return: {$formSuccessMessage}</p>
+                    </div>
+                    <form method="post" action="{$formAction}" class="contact-form">
+                        <label>
+                            <span>Name</span>
+                            <input type="text" name="name" required>
+                        </label>
+                        <label>
+                            <span>Email</span>
+                            <input type="email" name="email" required>
+                        </label>
+                        <label>
+                            <span>Phone</span>
+                            <input type="text" name="phone">
+                        </label>
+                        <label>
+                            <span>Message</span>
+                            <textarea name="message" rows="5" required></textarea>
+                        </label>
+                        <button type="submit">{$formSubmitLabel}</button>
+                    </form>
+                </div>
+            </div>
+        </section>
+HTML : '';
+
+        return <<<HTML
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{$title}</title>
+    <meta name="description" content="{$description}">
+    <style>
+        :root { --accent: {$accent}; --bg: #f8fafc; --ink: #0f172a; --muted: #475569; }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: Arial, sans-serif; background: var(--bg); color: var(--ink); }
+        .preview-banner { background: #111827; color: #fff; text-align: center; padding: 0.5rem 1rem; font-size: 0.9rem; }
+        header { background: #fff; border-bottom: 1px solid #e2e8f0; }
+        .shell { max-width: 1080px; margin: 0 auto; padding: 0 1.25rem; }
+        nav { display: flex; justify-content: space-between; align-items: center; padding: 1rem 0; gap: 1rem; flex-wrap: wrap; }
+        nav .brand { font-weight: 700; text-decoration: none; color: var(--ink); }
+        nav .links { display: flex; gap: 1rem; flex-wrap: wrap; }
+        nav .links a { text-decoration: none; color: var(--muted); }
+        .hero { padding: 5rem 0 3rem; background: linear-gradient(180deg, #fff, #eef4ff); }
+        .hero h1 { font-size: clamp(2rem, 5vw, 4rem); margin: 0 0 0.75rem; }
+        .hero p.lead { color: var(--muted); font-size: 1.1rem; max-width: 48rem; }
+        .hero .button { display: inline-block; margin-top: 1.5rem; background: var(--accent); color: #fff; padding: 0.85rem 1.2rem; border-radius: 0.75rem; text-decoration: none; font-weight: 700; }
+        .hero-image { margin-top: 2rem; }
+        .hero-image img { width: 100%; max-width: 720px; border-radius: 1rem; display: block; box-shadow: 0 18px 48px rgba(15, 23, 42, 0.14); }
+        section { padding: 3rem 0; }
+        section h2 { margin-top: 0; font-size: 1.8rem; }
+        .content-copy, .feature-list { color: var(--muted); line-height: 1.7; }
+        .feature-list { display: grid; gap: 0.75rem; padding-left: 1.2rem; }
+        .gallery-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+        .gallery-card img { width: 100%; display: block; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 1rem; }
+        .contact-shell { display: grid; gap: 2rem; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; }
+        .contact-form { display: grid; gap: 1rem; background: #fff; padding: 1.5rem; border-radius: 1rem; box-shadow: 0 18px 48px rgba(15, 23, 42, 0.08); }
+        .contact-form label { display: grid; gap: 0.35rem; color: var(--muted); font-size: 0.95rem; }
+        .contact-form input, .contact-form textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 0.75rem; padding: 0.85rem 0.95rem; font: inherit; }
+        .contact-form button { border: 0; border-radius: 0.75rem; padding: 0.9rem 1.15rem; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
+        .small-note { color: var(--muted); font-size: 0.9rem; }
+        footer { border-top: 1px solid #e2e8f0; color: var(--muted); padding: 2rem 0 3rem; }
+    </style>
+</head>
+<body>
+    {$previewBanner}
+    <header>
+        <div class="shell">
+            <nav>
+                <a class="brand" href="/">{$siteName}</a>
+                <div class="links">{$navHtml}</div>
+            </nav>
+        </div>
+    </header>
+    <main>
+        <section class="hero">
+            <div class="shell">
+                <h1>{$heroHeading}</h1>
+                <p class="lead">{$heroSubheading}</p>
+                <div class="content-copy">{$heroBody}</div>
+                <a class="button" href="{$buttonUrl}">{$buttonLabel}</a>
+                {$heroImageHtml}
+            </div>
+        </section>
+        <section>
+            <div class="shell">
+                <h2>{$contentHeading}</h2>
+                <div class="content-copy">{$contentBody}</div>
+            </div>
+        </section>
+        <section>
+            <div class="shell">
+                <h2>{$featuresHeading}</h2>
+                <ul class="feature-list">{$featureItems}</ul>
+            </div>
+        </section>
+        <section>
+            <div class="shell">
+                <h2>{$galleryHeading}</h2>
+                <div class="gallery-grid">{$galleryItems}</div>
+            </div>
+        </section>
+        {$formHtml}
+    </main>
+    <footer>
+        <div class="shell">{$footerText}</div>
+    </footer>
+</body>
+</html>
+HTML;
+    }
+
+    private function assetUrl(string $path): string
+    {
+        if ($path === '') {
+            return '';
+        }
+
+        if (preg_match('#^https?://#i', $path) === 1) {
+            return $path;
+        }
+
+        return rtrim((string) $this->app->config('url'), '/') . '/' . ltrim($path, '/');
+    }
+
+    private function sectionByType(array $schema, string $type): array
+    {
+        foreach (($schema['sections'] ?? []) as $section) {
+            if (($section['type'] ?? null) === $type) {
+                return is_array($section) ? $section : [];
+            }
+        }
+
+        return [];
+    }
+
+    private function renderUnpublishedPlaceholder(string $siteName): string
+    {
+        $siteName = htmlspecialchars($siteName, ENT_QUOTES, 'UTF-8');
+
+        return <<<HTML
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{$siteName}</title>
+    <style>
+        body { margin: 0; font-family: Arial, sans-serif; display: grid; place-items: center; min-height: 100vh; background: #0f172a; color: #e2e8f0; }
+        article { padding: 2rem; max-width: 40rem; text-align: center; }
+    </style>
+</head>
+<body>
+    <article>
+        <h1>{$siteName}</h1>
+        <p>This website is currently unpublished. Return to the builder to publish the latest changes.</p>
+    </article>
+</body>
+</html>
+HTML;
+    }
+
+    private function renderServiceSuspendedPlaceholder(string $siteName, string $reason): string
+    {
+        $siteName = htmlspecialchars($siteName, ENT_QUOTES, 'UTF-8');
+        $reason = htmlspecialchars($reason, ENT_QUOTES, 'UTF-8');
+
+        return <<<HTML
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{$siteName}</title>
+    <style>
+        body { margin: 0; font-family: Arial, sans-serif; display: grid; place-items: center; min-height: 100vh; background: #111827; color: #f8fafc; }
+        article { padding: 2rem; max-width: 42rem; text-align: center; }
+        p { color: #cbd5e1; line-height: 1.7; }
+    </style>
+</head>
+<body>
+    <article>
+        <h1>{$siteName}</h1>
+        <p>This service is temporarily unavailable.</p>
+        <p>{$reason}</p>
+    </article>
+</body>
+</html>
+HTML;
+    }
+
+    private function websiteContextForService(int $serviceId): ?array
+    {
+        $service = $this->app->services()->forAdmin($serviceId);
+
+        if (!$service || !$service['website']) {
+            return null;
+        }
+
+        $website = $service['website'];
+
+        return [
+            'service' => $service,
+            'website' => $website,
+        ];
+    }
+}

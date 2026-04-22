@@ -1,0 +1,51 @@
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3 mb-1">Job #<?= e((string) $job['id']) ?></h1>
+            <p class="text-muted mb-0"><?= e($job['type']) ?></p>
+        </div>
+        <a class="btn btn-outline-secondary" href="/admin/jobs">Back to jobs</a>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Status</div><div class="<?= e(status_class($job['status'])) ?> mt-2"><?= e($job['status']) ?></div></div></div></div>
+        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Attempts</div><div class="h4 mt-2 mb-0"><?= e((string) $job['attempts']) ?>/<?= e((string) $job['max_attempts']) ?></div></div></div></div>
+        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Worker</div><div class="h6 mt-2 mb-0"><?= e((string) $job['reserved_by']) ?: 'Unassigned' ?></div></div></div></div>
+        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Updated</div><div class="h6 mt-2 mb-0"><?= e((string) $job['updated_at']) ?></div></div></div></div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="card table-card">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Payload</h2>
+                    <pre class="small mb-0"><?= e(json_encode($job['payload'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) ?: '{}') ?></pre>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="card table-card">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Attempt log</h2>
+                    <div class="vstack gap-3">
+                        <?php foreach ($job['attempts_log'] as $attempt): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <div>
+                                        <div class="fw-semibold">Attempt <?= e((string) $attempt['attempt_number']) ?></div>
+                                        <div class="small text-muted"><?= e((string) $attempt['worker_name']) ?></div>
+                                    </div>
+                                    <span class="<?= e(status_class($attempt['status'])) ?>"><?= e($attempt['status']) ?></span>
+                                </div>
+                                <div class="small text-muted mb-2">Started <?= e((string) $attempt['started_at']) ?><?php if ($attempt['finished_at']): ?>, finished <?= e((string) $attempt['finished_at']) ?><?php endif; ?></div>
+                                <?php if ($attempt['error_message']): ?>
+                                    <div class="small text-danger"><?= e($attempt['error_message']) ?></div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

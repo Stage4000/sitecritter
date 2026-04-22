@@ -1,0 +1,700 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Application;
+use PDO;
+use RuntimeException;
+
+class EmailService
+{
+    public function __construct(private readonly Application $app)
+    {
+    }
+
+    public function createMailbox(int $customerId, int $serviceId, array $input, ?int $actorUserId): int
+    {
+        $service = $this->serviceContext($customerId, $serviceId);
+        $domain = $this->selectedDomain($service, (int) ($input['domain_id'] ?? 0));
+        $localPart = $this->normalizeLocalPart((string) ($input['local_part'] ?? ''));
+        $password = (string) ($input['password'] ?? '');
+
+        if ($localPart === '') {
+            throw new RuntimeException('Mailbox name is required.');
+        }
+
+        if (strlen($password) < 10) {
+            throw new RuntimeException('Mailbox passwords must be at least 10 characters long.');
+        }
+
+        if ((int) $service['email_accounts'] < 1) {
+            throw new RuntimeException('This plan does not include business email accounts.');
+        }
+
+        if ($service['status'] !== 'active') {
+            throw new RuntimeException('Wait until the service is active before creating mailboxes.');
+        }
+
+        $pdo = $this->app->db()->pdo();
+        $count = $pdo->prepare(
+            'SELECT COUNT(*) FROM mailboxes WHERE service_id = :service_id'
+        );
+        $count->execute(['service_id' => $serviceId]);
+
+        if ((int) $count->fetchColumn() >= (int) $service['email_accounts']) {
+            throw new RuntimeException('This plan has reached its mailbox limit.');
+        }
+
+        $emailAddress = $localPart . '@' . $domain['domain_name'];
+        $exists = $pdo->prepare(
+            'SELECT id FROM mailboxes WHERE email_address = :email_address LIMIT 1'
+        );
+        $exists->execute(['email_address' => $emailAddress]);
+
+        if ($exists->fetchColumn()) {
+            throw new RuntimeException('That mailbox already exists.');
+        }
+
+        $pdo->beginTransaction();
+
+        try {
+            $insert = $pdo->prepare(
+                'INSERT INTO mailboxes
+                    (service_id, domain_id, local_part, email_address, display_name, password_hash, quota_mb, status,
+                     responder_enabled, responder_subject, responder_message, created_at, updated_at)
+                 VALUES
+                    (:service_id, :domain_id, :local_part, :email_address, :display_name, :password_hash, :quota_mb, :status,
+                     :responder_enabled, :responder_subject, :responder_message, NOW(), NOW())'
+            );
+            $insert->execute([
+                'service_id' => $serviceId,
+                'domain_id' => $domain['id'],
+                'local_part' => $localPart,
+                'email_address' => $emailAddress,
+                'display_name' => trim((string) ($input['display_name'] ?? '')) ?: null,
+                'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                'quota_mb' => max(256, (int) ($input['quota_mb'] ?? 1024)),
+                'status' => 'queued',
+                'responder_enabled' => !empty($input['responder_enabled']) ? 1 : 0,
+                'responder_subject' => trim((string) ($input['responder_subject'] ?? '')) ?: null,
+                'responder_message' => trim((string) ($input['responder_message'] ?? '')) ?: null,
+            ]);
+
+            $mailboxId = (int) $pdo->lastInsertId();
+
+            $this->app->dns()->provisionMailRecordsForDomain(
+                $customerId,
+                $this->domainAuthorityServiceId($service),
+                (int) $domain['id'],
+                (string) $domain['domain_name']
+            );
+
+            $jobId = $this->app->queue()->dispatch('email.mailbox_provision', [
+                'mailbox_id' => $mailboxId,
+            ], $actorUserId);
+
+            $event = $pdo->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'mailbox_created',
+                'message' => 'Mailbox queued: ' . $emailAddress,
+            ]);
+
+            $this->app->notifications()->notifyService(
+                $serviceId,
+                'email.mailbox_queued',
+                'Mailbox setup queued',
+                'Mailbox setup has been queued for ' . $emailAddress . '.',
+                ['email_address' => $emailAddress]
+            );
+
+            $this->app->audit()->log($actorUserId, 'email.mailbox_created', 'mailbox', $mailboxId, [
+                'service_id' => $serviceId,
+                'job_id' => $jobId,
+                'email_address' => $emailAddress,
+            ]);
+
+            $pdo->commit();
+        } catch (\Throwable $throwable) {
+            $pdo->rollBack();
+            throw $throwable;
+        }
+
+        return $mailboxId;
+    }
+
+    public function updateMailboxPassword(int $customerId, int $serviceId, int $mailboxId, string $password, ?int $actorUserId): void
+    {
+        if (strlen($password) < 10) {
+            throw new RuntimeException('Mailbox passwords must be at least 10 characters long.');
+        }
+
+        $service = $this->serviceContext($customerId, $serviceId);
+        $mailbox = $this->mailboxForService($serviceId, $mailboxId);
+
+        $statement = $this->app->db()->pdo()->prepare(
+            'UPDATE mailboxes
+             SET password_hash = :password_hash, updated_at = NOW()
+             WHERE id = :id'
+        );
+        $statement->execute([
+            'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+            'id' => $mailboxId,
+        ]);
+
+        $this->persistMailboxState($mailboxId);
+
+        $event = $this->app->db()->pdo()->prepare(
+            'INSERT INTO service_events (service_id, event_type, message, created_at)
+             VALUES (:service_id, :event_type, :message, NOW())'
+        );
+        $event->execute([
+            'service_id' => $serviceId,
+            'event_type' => 'mailbox_password_updated',
+            'message' => 'Mailbox password updated for ' . $mailbox['email_address'],
+        ]);
+
+        $this->app->audit()->log($actorUserId, 'email.mailbox_password_updated', 'mailbox', $mailboxId, [
+            'service_id' => $serviceId,
+            'customer_id' => $service['customer_id'],
+        ]);
+    }
+
+    public function updateMailboxStatus(int $customerId, int $serviceId, int $mailboxId, string $status, ?int $actorUserId): void
+    {
+        $allowed = ['active', 'suspended'];
+
+        if (!in_array($status, $allowed, true)) {
+            throw new RuntimeException('Unsupported mailbox status change.');
+        }
+
+        $this->serviceContext($customerId, $serviceId);
+        $mailbox = $this->mailboxForService($serviceId, $mailboxId);
+
+        $statement = $this->app->db()->pdo()->prepare(
+            'UPDATE mailboxes
+             SET status = :status, updated_at = NOW(), last_error = NULL
+             WHERE id = :id'
+        );
+        $statement->execute([
+            'status' => $status,
+            'id' => $mailboxId,
+        ]);
+
+        $this->persistMailboxState($mailboxId);
+
+        $event = $this->app->db()->pdo()->prepare(
+            'INSERT INTO service_events (service_id, event_type, message, created_at)
+             VALUES (:service_id, :event_type, :message, NOW())'
+        );
+        $event->execute([
+            'service_id' => $serviceId,
+            'event_type' => 'mailbox_' . $status,
+            'message' => 'Mailbox ' . $status . ': ' . $mailbox['email_address'],
+        ]);
+
+        $this->app->audit()->log($actorUserId, 'email.mailbox_status_updated', 'mailbox', $mailboxId, [
+            'service_id' => $serviceId,
+            'status' => $status,
+        ]);
+    }
+
+    public function updateAutoresponder(int $customerId, int $serviceId, int $mailboxId, array $input, ?int $actorUserId): void
+    {
+        $this->serviceContext($customerId, $serviceId);
+        $mailbox = $this->mailboxForService($serviceId, $mailboxId);
+        $enabled = !empty($input['responder_enabled']) ? 1 : 0;
+        $subject = trim((string) ($input['responder_subject'] ?? ''));
+        $message = trim((string) ($input['responder_message'] ?? ''));
+
+        if ($enabled === 1 && ($subject === '' || $message === '')) {
+            throw new RuntimeException('Autoresponder subject and message are required when autoresponder is enabled.');
+        }
+
+        $statement = $this->app->db()->pdo()->prepare(
+            'UPDATE mailboxes
+             SET responder_enabled = :responder_enabled,
+                 responder_subject = :responder_subject,
+                 responder_message = :responder_message,
+                 updated_at = NOW()
+             WHERE id = :id'
+        );
+        $statement->execute([
+            'responder_enabled' => $enabled,
+            'responder_subject' => $subject ?: null,
+            'responder_message' => $message ?: null,
+            'id' => $mailboxId,
+        ]);
+
+        $this->persistMailboxState($mailboxId);
+
+        $event = $this->app->db()->pdo()->prepare(
+            'INSERT INTO service_events (service_id, event_type, message, created_at)
+             VALUES (:service_id, :event_type, :message, NOW())'
+        );
+        $event->execute([
+            'service_id' => $serviceId,
+            'event_type' => 'mailbox_responder_updated',
+            'message' => 'Autoresponder updated for ' . $mailbox['email_address'],
+        ]);
+
+        $this->app->audit()->log($actorUserId, 'email.mailbox_responder_updated', 'mailbox', $mailboxId, [
+            'service_id' => $serviceId,
+            'enabled' => $enabled === 1,
+        ]);
+    }
+
+    public function createForwarder(int $customerId, int $serviceId, array $input, ?int $actorUserId): int
+    {
+        $service = $this->serviceContext($customerId, $serviceId);
+        $domain = $this->selectedDomain($service, (int) ($input['domain_id'] ?? 0));
+        $sourceLocalPart = $this->normalizeLocalPart((string) ($input['source_local_part'] ?? ''));
+        $destination = strtolower(trim((string) ($input['destination_address'] ?? '')));
+
+        if ($service['status'] !== 'active') {
+            throw new RuntimeException('Wait until the service is active before creating forwarders.');
+        }
+
+        if ($sourceLocalPart === '') {
+            throw new RuntimeException('Forwarder mailbox name is required.');
+        }
+
+        if (!filter_var($destination, FILTER_VALIDATE_EMAIL)) {
+            throw new RuntimeException('Enter a valid destination email address.');
+        }
+
+        $sourceAddress = $sourceLocalPart . '@' . $domain['domain_name'];
+
+        $exists = $this->app->db()->pdo()->prepare(
+            'SELECT id FROM mail_forwarders WHERE source_address = :source_address LIMIT 1'
+        );
+        $exists->execute(['source_address' => $sourceAddress]);
+
+        if ($exists->fetchColumn()) {
+            throw new RuntimeException('That forwarder already exists.');
+        }
+
+        $insert = $this->app->db()->pdo()->prepare(
+            'INSERT INTO mail_forwarders
+                (service_id, domain_id, source_address, destination_address, status, created_at, updated_at)
+             VALUES
+                (:service_id, :domain_id, :source_address, :destination_address, :status, NOW(), NOW())'
+        );
+        $insert->execute([
+            'service_id' => $serviceId,
+            'domain_id' => $domain['id'],
+            'source_address' => $sourceAddress,
+            'destination_address' => $destination,
+            'status' => 'active',
+        ]);
+
+        $forwarderId = (int) $this->app->db()->pdo()->lastInsertId();
+
+        $this->app->dns()->provisionMailRecordsForDomain(
+            $customerId,
+            $this->domainAuthorityServiceId($service),
+            (int) $domain['id'],
+            (string) $domain['domain_name']
+        );
+
+        $event = $this->app->db()->pdo()->prepare(
+            'INSERT INTO service_events (service_id, event_type, message, created_at)
+             VALUES (:service_id, :event_type, :message, NOW())'
+        );
+            $event->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'mail_forwarder_created',
+                'message' => 'Forwarder created: ' . $sourceAddress . ' -> ' . $destination,
+            ]);
+
+        $this->app->notifications()->notifyService(
+            $serviceId,
+            'email.forwarder_created',
+            'Forwarder created',
+            'Forwarder created from ' . $sourceAddress . ' to ' . $destination . '.',
+            [
+                'source_address' => $sourceAddress,
+                'destination_address' => $destination,
+            ]
+        );
+
+        $this->app->audit()->log($actorUserId, 'email.forwarder_created', 'mail_forwarder', $forwarderId, [
+            'service_id' => $serviceId,
+            'source_address' => $sourceAddress,
+            'destination_address' => $destination,
+        ]);
+
+        return $forwarderId;
+    }
+
+    public function handleMailboxProvision(array $job): void
+    {
+        $mailboxId = (int) (($job['payload']['mailbox_id'] ?? 0));
+
+        if ($mailboxId < 1) {
+            throw new RuntimeException('Mailbox provisioning job is missing a valid mailbox_id.');
+        }
+
+        $mailbox = $this->mailboxDetail($mailboxId);
+
+        if (!$mailbox) {
+            throw new RuntimeException('Mailbox not found for provisioning.');
+        }
+
+        $mailRoot = rtrim((string) $this->app->config('paths.mail'), '/\\');
+        $domainPath = $mailRoot . '/service-' . $mailbox['service_id'] . '/domains/' . $mailbox['domain_name'];
+        $mailboxPath = $domainPath . '/mailboxes/' . $mailbox['local_part'];
+        $maildir = $mailboxPath . '/Maildir';
+
+        try {
+            foreach ([$maildir . '/cur', $maildir . '/new', $maildir . '/tmp'] as $path) {
+                if (!is_dir($path) && !mkdir($path, 0775, true) && !is_dir($path)) {
+                    throw new RuntimeException('Failed to create mailbox directory structure.');
+                }
+            }
+
+            $update = $this->app->db()->pdo()->prepare(
+                'UPDATE mailboxes
+                 SET mailbox_path = :mailbox_path,
+                     status = :status,
+                     provisioned_at = NOW(),
+                     last_error = NULL,
+                     updated_at = NOW()
+                 WHERE id = :id'
+            );
+            $update->execute([
+                'mailbox_path' => $mailboxPath,
+                'status' => (int) $mailbox['service_hold'] === 1 ? 'suspended' : 'active',
+                'id' => $mailboxId,
+            ]);
+
+            $this->persistMailboxState($mailboxId);
+
+            $event = $this->app->db()->pdo()->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $mailbox['service_id'],
+                'event_type' => 'mailbox_provisioned',
+                'message' => 'Mailbox provisioned: ' . $mailbox['email_address'],
+            ]);
+
+            $this->app->notifications()->notifyService(
+                (int) $mailbox['service_id'],
+                'email.mailbox_provisioned',
+                'Mailbox ready',
+                'Mailbox provisioning completed for ' . $mailbox['email_address'] . '.',
+                ['email_address' => $mailbox['email_address']]
+            );
+
+            $this->app->audit()->log(null, 'email.mailbox_provisioned', 'mailbox', $mailboxId, [
+                'service_id' => $mailbox['service_id'],
+                'mailbox_path' => $mailboxPath,
+            ]);
+        } catch (\Throwable $throwable) {
+            $failed = $this->app->db()->pdo()->prepare(
+                'UPDATE mailboxes
+                 SET status = :status, last_error = :last_error, updated_at = NOW()
+                 WHERE id = :id'
+            );
+            $failed->execute([
+                'status' => 'failed',
+                'last_error' => $throwable->getMessage(),
+                'id' => $mailboxId,
+            ]);
+
+            $event = $this->app->db()->pdo()->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $mailbox['service_id'],
+                'event_type' => 'mailbox_failed',
+                'message' => 'Mailbox provisioning failed for ' . $mailbox['email_address'] . ': ' . $throwable->getMessage(),
+            ]);
+
+            $this->app->notifications()->notifyService(
+                (int) $mailbox['service_id'],
+                'email.mailbox_failed',
+                'Mailbox setup failed',
+                'Mailbox provisioning failed for ' . $mailbox['email_address'] . '.',
+                [
+                    'email_address' => $mailbox['email_address'],
+                    'error' => $throwable->getMessage(),
+                ]
+            );
+
+            throw $throwable;
+        }
+    }
+
+    public function applyServiceHold(int $serviceId, bool $held): void
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            $held
+                ? 'UPDATE mailboxes
+                   SET service_hold = 1,
+                       status = CASE WHEN status = \'active\' THEN \'suspended\' ELSE status END,
+                       updated_at = NOW()
+                   WHERE service_id = :service_id AND status != \'failed\''
+                : 'UPDATE mailboxes
+                   SET service_hold = 0,
+                       status = CASE WHEN service_hold = 1 AND status = \'suspended\' THEN \'active\' ELSE status END,
+                       updated_at = NOW()
+                   WHERE service_id = :service_id'
+        );
+        $statement->execute(['service_id' => $serviceId]);
+
+        $mailboxIds = $this->app->db()->pdo()->prepare(
+            'SELECT id FROM mailboxes WHERE service_id = :service_id'
+        );
+        $mailboxIds->execute(['service_id' => $serviceId]);
+
+        foreach ($mailboxIds->fetchAll(PDO::FETCH_COLUMN) as $mailboxId) {
+            $this->persistMailboxState((int) $mailboxId);
+        }
+    }
+
+    public function connectionSettings(): array
+    {
+        return [
+            'hostname' => (string) $this->app->config('mail.host'),
+            'imap_port' => (int) $this->app->config('mail.imap_port', 993),
+            'pop_port' => (int) $this->app->config('mail.pop_port', 995),
+            'smtp_port' => (int) $this->app->config('mail.smtp_port', 465),
+            'security' => (string) $this->app->config('mail.security', 'SSL/TLS'),
+        ];
+    }
+
+    public function queueMailboxReconciliationSweep(?int $actorUserId): int
+    {
+        return $this->app->queue()->dispatch('email.mailbox_reconcile_sweep', [], $actorUserId);
+    }
+
+    public function handleMailboxReconciliationSweep(array $job): void
+    {
+        $statement = $this->app->db()->pdo()->query(
+            'SELECT m.*, d.domain_name
+             FROM mailboxes m
+             INNER JOIN domains d ON d.id = m.domain_id
+             ORDER BY m.id ASC'
+        );
+        $mailboxes = $statement->fetchAll(PDO::FETCH_ASSOC);
+        $policy = new MailboxReconciliationPolicy();
+
+        foreach ($mailboxes as $mailbox) {
+            $mailboxPath = (string) ($mailbox['mailbox_path'] ?? '');
+            $pathExists = $mailboxPath !== '' && is_dir($mailboxPath);
+            $metadataExists = $pathExists && is_file(rtrim($mailboxPath, '/\\') . '/mailbox.json');
+            $decision = $policy->classify($mailbox, $pathExists, $metadataExists);
+
+            if ($decision['should_fail']) {
+                $this->markMailboxDrifted((int) $mailbox['id'], (int) $mailbox['service_id'], (string) $mailbox['email_address'], (string) $decision['message']);
+                continue;
+            }
+
+            if ($pathExists) {
+                $this->clearMailboxDrift((int) $mailbox['id']);
+            }
+
+            if ($decision['should_rewrite_metadata'] || $pathExists) {
+                $this->persistMailboxState((int) $mailbox['id']);
+            }
+        }
+    }
+
+    private function serviceContext(int $customerId, int $serviceId): array
+    {
+        $service = $this->app->services()->forCustomer($customerId, $serviceId);
+
+        if (!$service) {
+            throw new RuntimeException('Service not found.');
+        }
+
+        if (($service['service_type'] ?? null) !== 'email_service') {
+            throw new RuntimeException('Business email is managed through email add-on services.');
+        }
+
+        return $service;
+    }
+
+    private function selectedDomain(array $service, int $domainId): array
+    {
+        $selected = null;
+        $domains = $this->effectiveDomains($service);
+
+        foreach ($domains as $domain) {
+            if ($domainId > 0 && (int) $domain['id'] === $domainId) {
+                $selected = $domain;
+                break;
+            }
+
+            if ($domainId < 1 && (int) $domain['is_primary'] === 1) {
+                $selected = $domain;
+            }
+        }
+
+        if (!$selected) {
+            throw new RuntimeException('Attach a primary domain before setting up business email.');
+        }
+
+        return $selected;
+    }
+
+    private function effectiveDomains(array $service): array
+    {
+        $authorityServiceId = $this->domainAuthorityServiceId($service);
+
+        if ($authorityServiceId === (int) $service['id']) {
+            return $service['domains'];
+        }
+
+        $parentService = $this->app->services()->forCustomer((int) $service['customer_id'], $authorityServiceId);
+
+        if (!$parentService) {
+            throw new RuntimeException('The parent hosting service could not be found for this email add-on.');
+        }
+
+        return $parentService['domains'];
+    }
+
+    private function domainAuthorityServiceId(array $service): int
+    {
+        return (new ServiceHierarchyPolicy())->domainAuthorityServiceId($service);
+    }
+
+    private function normalizeLocalPart(string $value): string
+    {
+        $value = strtolower(trim($value));
+        $value = preg_replace('/[^a-z0-9._-]+/', '', $value) ?? '';
+
+        return trim($value, '.-_');
+    }
+
+    private function mailboxForService(int $serviceId, int $mailboxId): array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT m.*, d.domain_name
+             FROM mailboxes m
+             INNER JOIN domains d ON d.id = m.domain_id
+             WHERE m.service_id = :service_id AND m.id = :id
+             LIMIT 1'
+        );
+        $statement->execute([
+            'service_id' => $serviceId,
+            'id' => $mailboxId,
+        ]);
+
+        $mailbox = $statement->fetch(PDO::FETCH_ASSOC);
+
+        if (!$mailbox) {
+            throw new RuntimeException('Mailbox not found.');
+        }
+
+        return $mailbox;
+    }
+
+    private function mailboxDetail(int $mailboxId): ?array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT m.*, d.domain_name
+             FROM mailboxes m
+             INNER JOIN domains d ON d.id = m.domain_id
+             WHERE m.id = :id
+             LIMIT 1'
+        );
+        $statement->execute(['id' => $mailboxId]);
+
+        $mailbox = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $mailbox ?: null;
+    }
+
+    private function persistMailboxState(int $mailboxId): void
+    {
+        $mailbox = $this->mailboxDetail($mailboxId);
+
+        if (!$mailbox || empty($mailbox['mailbox_path'])) {
+            return;
+        }
+
+        $mailboxPath = rtrim((string) $mailbox['mailbox_path'], '/\\');
+
+        if (!is_dir($mailboxPath)) {
+            return;
+        }
+
+        $metadata = [
+            'email_address' => $mailbox['email_address'],
+            'display_name' => $mailbox['display_name'],
+            'quota_mb' => (int) $mailbox['quota_mb'],
+            'status' => $mailbox['status'],
+            'responder_enabled' => (int) $mailbox['responder_enabled'] === 1,
+            'responder_subject' => $mailbox['responder_subject'],
+            'responder_message' => $mailbox['responder_message'],
+            'provisioned_at' => $mailbox['provisioned_at'],
+        ];
+
+        file_put_contents(
+            $mailboxPath . '/mailbox.json',
+            json_encode($metadata, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)
+        );
+    }
+
+    private function markMailboxDrifted(int $mailboxId, int $serviceId, string $emailAddress, string $message): void
+    {
+        $update = $this->app->db()->pdo()->prepare(
+            'UPDATE mailboxes
+             SET status = :status, last_error = :last_error, updated_at = NOW()
+             WHERE id = :id'
+        );
+        $update->execute([
+            'status' => 'failed',
+            'last_error' => $message,
+            'id' => $mailboxId,
+        ]);
+
+        $event = $this->app->db()->pdo()->prepare(
+            'INSERT INTO service_events (service_id, event_type, message, created_at)
+             VALUES (:service_id, :event_type, :message, NOW())'
+        );
+        $event->execute([
+            'service_id' => $serviceId,
+            'event_type' => 'mailbox_reconciled_failed',
+            'message' => 'Mailbox reconciliation detected drift for ' . $emailAddress . ': ' . $message,
+        ]);
+
+        $this->app->notifications()->notifyService(
+            $serviceId,
+            'email.mailbox_reconciliation_failed',
+            'Mailbox reconciliation detected drift',
+            'Mailbox storage drift was detected for ' . $emailAddress . '.',
+            [
+                'email_address' => $emailAddress,
+                'error' => $message,
+            ]
+        );
+
+        $this->app->audit()->log(null, 'email.mailbox_reconciled_failed', 'mailbox', $mailboxId, [
+            'service_id' => $serviceId,
+            'email_address' => $emailAddress,
+            'error' => $message,
+        ]);
+    }
+
+    private function clearMailboxDrift(int $mailboxId): void
+    {
+        $update = $this->app->db()->pdo()->prepare(
+            'UPDATE mailboxes
+             SET last_error = NULL, updated_at = NOW()
+             WHERE id = :id AND last_error IS NOT NULL'
+        );
+        $update->execute(['id' => $mailboxId]);
+    }
+}

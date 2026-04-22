@@ -1,0 +1,490 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Application;
+use App\Http\Request;
+use App\Http\Response;
+use PDO;
+use RuntimeException;
+
+class CustomerController
+{
+    public function __construct(private readonly Application $app)
+    {
+    }
+
+    public function dashboard(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        $pdo = $this->app->db()->pdo();
+
+        $serviceStatement = $pdo->prepare(
+            'SELECT s.*, p.name AS product_name, pl.name AS plan_name
+             FROM services s
+             INNER JOIN plans pl ON pl.id = s.plan_id
+             INNER JOIN products p ON p.id = pl.product_id
+             WHERE s.customer_id = :customer_id
+             ORDER BY s.id DESC'
+        );
+        $serviceStatement->execute(['customer_id' => $user['customer_id']]);
+
+        $invoiceStatement = $pdo->prepare(
+            'SELECT i.*, o.order_type
+             FROM invoices i
+             INNER JOIN orders o ON o.id = i.order_id
+             WHERE i.customer_id = :customer_id
+             ORDER BY i.id DESC'
+        );
+        $invoiceStatement->execute(['customer_id' => $user['customer_id']]);
+
+        $mailboxStatement = $pdo->prepare(
+            'SELECT COUNT(*) AS total_mailboxes,
+                    SUM(CASE WHEN m.status = \'active\' THEN 1 ELSE 0 END) AS active_mailboxes
+             FROM mailboxes m
+             INNER JOIN services s ON s.id = m.service_id
+             WHERE s.customer_id = :customer_id'
+        );
+        $mailboxStatement->execute(['customer_id' => $user['customer_id']]);
+        $mailboxMetrics = $mailboxStatement->fetch(PDO::FETCH_ASSOC) ?: ['total_mailboxes' => 0, 'active_mailboxes' => 0];
+
+        return $this->app->render('customer/dashboard', [
+            'services' => $serviceStatement->fetchAll(PDO::FETCH_ASSOC),
+            'invoices' => $invoiceStatement->fetchAll(PDO::FETCH_ASSOC),
+            'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
+            'mailbox_metrics' => $mailboxMetrics,
+            'notifications' => $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
+        ]);
+    }
+
+    public function catalog(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        return $this->app->render('customer/catalog', [
+            'plans' => $this->app->catalog()->listPlans(),
+            'email_parent_services' => $this->app->services()->listActiveHostingParentsForCustomer((int) $user['customer_id']),
+        ]);
+    }
+
+    public function createOrder(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/catalog');
+        }
+
+        try {
+            $this->app->billing()->createOrderFromPlan(
+                (int) $user['customer_id'],
+                (int) $request->input('plan_id'),
+                (int) $user['id'],
+                $request->input('parent_service_id') !== null ? (int) $request->input('parent_service_id') : null
+            );
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+
+            return $this->app->redirect('/catalog');
+        }
+
+        flash('success', 'Order created. Pay the invoice to start provisioning.');
+
+        return $this->app->redirect('/dashboard');
+    }
+
+    public function payInvoice(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/dashboard');
+        }
+
+        try {
+            $this->app->billing()->payInvoiceForCustomer(
+                (int) $user['customer_id'],
+                (int) $request->input('invoice_id'),
+                (int) $user['id']
+            );
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+
+            return $this->app->redirect('/dashboard');
+        }
+
+        flash('success', 'Invoice paid. Provisioning has been queued.');
+
+        return $this->app->redirect('/dashboard');
+    }
+
+    public function serviceDetail(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
+
+        if (!$service) {
+            flash('danger', 'Service not found.');
+
+            return $this->app->redirect('/dashboard');
+        }
+
+        return $this->app->render('customer/service-detail', [
+            'service' => $service,
+        ]);
+    }
+
+    public function attachDomain(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        try {
+            $this->app->domains()->attachPrimaryDomain(
+                (int) $user['customer_id'],
+                (int) $request->route('id'),
+                (string) $request->input('domain_name'),
+                (int) $user['id']
+            );
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        flash('success', 'Primary domain attached. DNS guidance is now available on the service page.');
+
+        return $this->app->redirect('/services/' . $request->route('id'));
+    }
+
+    public function verifyDomain(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        try {
+            $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
+
+            if (!$service) {
+                throw new RuntimeException('Service not found.');
+            }
+
+            $domainId = (int) $request->route('domainId');
+            $domain = null;
+
+            foreach ($service['domains'] as $item) {
+                if ((int) $item['id'] === $domainId) {
+                    $domain = $item;
+                    break;
+                }
+            }
+
+            if (!$domain) {
+                throw new RuntimeException('Domain not found.');
+            }
+
+            $this->app->domains()->queueDelegationCheck((int) $service['id'], $domainId, (int) $user['id']);
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        flash('success', 'Delegation check queued. The domain will become DNS-ready once platform nameservers are detected.');
+
+        return $this->app->redirect('/services/' . $request->route('id'));
+    }
+
+    public function requestSsl(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        try {
+            $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
+
+            if (!$service) {
+                throw new RuntimeException('Service not found.');
+            }
+
+            $domainId = (int) $request->input('domain_id');
+
+            if ($domainId < 1) {
+                foreach ($service['domains'] as $domain) {
+                    if ((int) $domain['is_primary'] === 1) {
+                        $domainId = (int) $domain['id'];
+                        break;
+                    }
+                }
+            }
+
+            if ($domainId < 1) {
+                throw new RuntimeException('Attach a primary domain before requesting SSL.');
+            }
+
+            $this->app->ssl()->queueCertificateRequest((int) $service['id'], $domainId, (int) $user['id']);
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        flash('success', 'SSL issuance has been queued.');
+
+        return $this->app->redirect('/services/' . $request->route('id'));
+    }
+
+    public function createBackup(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        try {
+            $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
+
+            if (!$service) {
+                throw new RuntimeException('Service not found.');
+            }
+
+            $this->app->backups()->queueManualBackup((int) $service['id'], (int) $user['id']);
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        flash('success', 'Backup job has been queued.');
+
+        return $this->app->redirect('/services/' . $request->route('id'));
+    }
+
+    public function createMailbox(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        try {
+            $this->app->email()->createMailbox(
+                (int) $user['customer_id'],
+                (int) $request->route('id'),
+                $request->all(),
+                (int) $user['id']
+            );
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        flash('success', 'Mailbox queued for provisioning.');
+
+        return $this->app->redirect('/services/' . $request->route('id'));
+    }
+
+    public function updateMailboxPassword(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        try {
+            $this->app->email()->updateMailboxPassword(
+                (int) $user['customer_id'],
+                (int) $request->route('id'),
+                (int) $request->route('mailboxId'),
+                (string) $request->input('password'),
+                (int) $user['id']
+            );
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        flash('success', 'Mailbox password updated.');
+
+        return $this->app->redirect('/services/' . $request->route('id'));
+    }
+
+    public function updateMailboxStatus(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        try {
+            $this->app->email()->updateMailboxStatus(
+                (int) $user['customer_id'],
+                (int) $request->route('id'),
+                (int) $request->route('mailboxId'),
+                (string) $request->input('status'),
+                (int) $user['id']
+            );
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        flash('success', 'Mailbox status updated.');
+
+        return $this->app->redirect('/services/' . $request->route('id'));
+    }
+
+    public function updateMailboxResponder(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        try {
+            $this->app->email()->updateAutoresponder(
+                (int) $user['customer_id'],
+                (int) $request->route('id'),
+                (int) $request->route('mailboxId'),
+                $request->all(),
+                (int) $user['id']
+            );
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        flash('success', 'Autoresponder settings updated.');
+
+        return $this->app->redirect('/services/' . $request->route('id'));
+    }
+
+    public function createForwarder(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        try {
+            $this->app->email()->createForwarder(
+                (int) $user['customer_id'],
+                (int) $request->route('id'),
+                $request->all(),
+                (int) $user['id']
+            );
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        flash('success', 'Forwarder created.');
+
+        return $this->app->redirect('/services/' . $request->route('id'));
+    }
+
+    private function requireCustomer(): array|Response
+    {
+        $user = $this->app->auth()->user();
+
+        if (!$user) {
+            flash('warning', 'Sign in to continue.');
+
+            return $this->app->redirect('/login');
+        }
+
+        if ($this->app->auth()->hasRole('admin')) {
+            return $this->app->redirect('/admin');
+        }
+
+        return $user;
+    }
+}

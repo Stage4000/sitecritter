@@ -1,0 +1,336 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App;
+
+use App\Controllers\AdminController;
+use App\Controllers\AuthController;
+use App\Controllers\BuilderController;
+use App\Controllers\CustomerController;
+use App\Controllers\HomeController;
+use App\Controllers\PublicFormController;
+use App\Database\Database;
+use App\Http\Request;
+use App\Http\Response;
+use App\Http\Router;
+use App\Services\AuthService;
+use App\Services\AuditService;
+use App\Services\BillingService;
+use App\Services\CatalogService;
+use App\Services\BuilderService;
+use App\Services\DnsService;
+use App\Services\DomainService;
+use App\Services\EmailService;
+use App\Services\FormService;
+use App\Services\ImportService;
+use App\Services\JobQueue;
+use App\Services\NotificationService;
+use App\Services\ProvisioningService;
+use App\Services\BackupService;
+use App\Services\ServiceQueryService;
+use App\Services\ServiceLifecycleService;
+use App\Services\ServiceOperationsService;
+use App\Services\SslService;
+use App\Services\TemplateService;
+use App\View\View;
+use RuntimeException;
+
+class Application
+{
+    private Router $router;
+
+    private ?Database $database = null;
+
+    private ?View $view = null;
+
+    private ?AuthService $auth = null;
+
+    private ?AuditService $audit = null;
+
+    private ?CatalogService $catalog = null;
+
+    private ?JobQueue $queue = null;
+
+    private ?ServiceLifecycleService $serviceLifecycle = null;
+
+    private ?BillingService $billing = null;
+
+    private ?ProvisioningService $provisioning = null;
+
+    private ?ServiceQueryService $services = null;
+
+    private ?DomainService $domains = null;
+
+    private ?DnsService $dns = null;
+
+    private ?SslService $ssl = null;
+
+    private ?BackupService $backups = null;
+
+    private ?BuilderService $builder = null;
+
+    private ?TemplateService $templates = null;
+
+    private ?FormService $forms = null;
+
+    private ?EmailService $email = null;
+
+    private ?NotificationService $notifications = null;
+
+    private ?ServiceOperationsService $operations = null;
+
+    private ?ImportService $imports = null;
+
+    public function __construct(private readonly array $config)
+    {
+        $this->router = new Router();
+    }
+
+    public function run(): void
+    {
+        $response = $this->router->dispatch(Request::capture(), $this);
+        $response->send();
+    }
+
+    public function config(string $key = null, mixed $default = null): mixed
+    {
+        if ($key === null) {
+            return $this->config;
+        }
+
+        $segments = explode('.', $key);
+        $value = $this->config;
+
+        foreach ($segments as $segment) {
+            if (!is_array($value) || !array_key_exists($segment, $value)) {
+                return $default;
+            }
+
+            $value = $value[$segment];
+        }
+
+        return $value;
+    }
+
+    public function router(): Router
+    {
+        return $this->router;
+    }
+
+    public function db(): Database
+    {
+        if ($this->database === null) {
+            $this->database = new Database($this->config('db'));
+        }
+
+        return $this->database;
+    }
+
+    public function view(): View
+    {
+        if ($this->view === null) {
+            $this->view = new View($this->config('paths.views'), $this);
+        }
+
+        return $this->view;
+    }
+
+    public function auth(): AuthService
+    {
+        if ($this->auth === null) {
+            $this->auth = new AuthService($this);
+        }
+
+        return $this->auth;
+    }
+
+    public function audit(): AuditService
+    {
+        if ($this->audit === null) {
+            $this->audit = new AuditService($this);
+        }
+
+        return $this->audit;
+    }
+
+    public function catalog(): CatalogService
+    {
+        if ($this->catalog === null) {
+            $this->catalog = new CatalogService($this);
+        }
+
+        return $this->catalog;
+    }
+
+    public function queue(): JobQueue
+    {
+        if ($this->queue === null) {
+            $this->queue = new JobQueue($this);
+        }
+
+        return $this->queue;
+    }
+
+    public function serviceLifecycle(): ServiceLifecycleService
+    {
+        if ($this->serviceLifecycle === null) {
+            $this->serviceLifecycle = new ServiceLifecycleService($this);
+        }
+
+        return $this->serviceLifecycle;
+    }
+
+    public function billing(): BillingService
+    {
+        if ($this->billing === null) {
+            $this->billing = new BillingService($this);
+        }
+
+        return $this->billing;
+    }
+
+    public function provisioning(): ProvisioningService
+    {
+        if ($this->provisioning === null) {
+            $this->provisioning = new ProvisioningService($this);
+        }
+
+        return $this->provisioning;
+    }
+
+    public function services(): ServiceQueryService
+    {
+        if ($this->services === null) {
+            $this->services = new ServiceQueryService($this);
+        }
+
+        return $this->services;
+    }
+
+    public function domains(): DomainService
+    {
+        if ($this->domains === null) {
+            $this->domains = new DomainService($this);
+        }
+
+        return $this->domains;
+    }
+
+    public function dns(): DnsService
+    {
+        if ($this->dns === null) {
+            $this->dns = new DnsService($this);
+        }
+
+        return $this->dns;
+    }
+
+    public function ssl(): SslService
+    {
+        if ($this->ssl === null) {
+            $this->ssl = new SslService($this);
+        }
+
+        return $this->ssl;
+    }
+
+    public function backups(): BackupService
+    {
+        if ($this->backups === null) {
+            $this->backups = new BackupService($this);
+        }
+
+        return $this->backups;
+    }
+
+    public function builder(): BuilderService
+    {
+        if ($this->builder === null) {
+            $this->builder = new BuilderService($this);
+        }
+
+        return $this->builder;
+    }
+
+    public function templates(): TemplateService
+    {
+        if ($this->templates === null) {
+            $this->templates = new TemplateService($this);
+        }
+
+        return $this->templates;
+    }
+
+    public function forms(): FormService
+    {
+        if ($this->forms === null) {
+            $this->forms = new FormService($this);
+        }
+
+        return $this->forms;
+    }
+
+    public function email(): EmailService
+    {
+        if ($this->email === null) {
+            $this->email = new EmailService($this);
+        }
+
+        return $this->email;
+    }
+
+    public function notifications(): NotificationService
+    {
+        if ($this->notifications === null) {
+            $this->notifications = new NotificationService($this);
+        }
+
+        return $this->notifications;
+    }
+
+    public function operations(): ServiceOperationsService
+    {
+        if ($this->operations === null) {
+            $this->operations = new ServiceOperationsService($this);
+        }
+
+        return $this->operations;
+    }
+
+    public function imports(): ImportService
+    {
+        if ($this->imports === null) {
+            $this->imports = new ImportService($this);
+        }
+
+        return $this->imports;
+    }
+
+    public function resolve(string $class): object
+    {
+        return match ($class) {
+            HomeController::class => new HomeController($this),
+            AuthController::class => new AuthController($this),
+            CustomerController::class => new CustomerController($this),
+            BuilderController::class => new BuilderController($this),
+            AdminController::class => new AdminController($this),
+            PublicFormController::class => new PublicFormController($this),
+            default => throw new RuntimeException('Unable to resolve class: ' . $class),
+        };
+    }
+
+    public function render(string $template, array $data = [], int $status = 200): Response
+    {
+        return new Response(
+            $this->view()->render($template, $data),
+            $status,
+            ['Content-Type' => 'text/html; charset=utf-8']
+        );
+    }
+
+    public function redirect(string $location, int $status = 302): Response
+    {
+        return new Response('', $status, ['Location' => $location]);
+    }
+}

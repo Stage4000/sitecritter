@@ -1,0 +1,22 @@
+CREATE TABLE IF NOT EXISTS import_jobs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    service_id BIGINT UNSIGNED NOT NULL,
+    website_id BIGINT UNSIGNED NOT NULL,
+    source_type VARCHAR(100) NOT NULL DEFAULT 'site.pro',
+    original_filename VARCHAR(255) NOT NULL,
+    storage_path VARCHAR(500) NOT NULL,
+    mime_type VARCHAR(150) NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'queued',
+    stage VARCHAR(100) NOT NULL DEFAULT 'uploaded',
+    imported_pages INT UNSIGNED NOT NULL DEFAULT 0,
+    imported_assets INT UNSIGNED NOT NULL DEFAULT 0,
+    parsed_summary_json LONGTEXT NULL,
+    report_json LONGTEXT NULL,
+    last_error TEXT NULL,
+    started_at DATETIME NULL,
+    completed_at DATETIME NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    CONSTRAINT fk_import_jobs_service FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE CASCADE,
+    CONSTRAINT fk_import_jobs_website FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE
+);

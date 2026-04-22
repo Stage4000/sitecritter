@@ -1,0 +1,85 @@
+<?php
+
+declare(strict_types=1);
+
+$rootPath = dirname(__DIR__);
+
+require_once $rootPath . '/src/Support/helpers.php';
+
+spl_autoload_register(static function (string $class) use ($rootPath): void {
+    $prefix = 'App\\';
+
+    if (!str_starts_with($class, $prefix)) {
+        return;
+    }
+
+    $relative = substr($class, strlen($prefix));
+    $path = $rootPath . '/src/' . str_replace('\\', '/', $relative) . '.php';
+
+    if (is_file($path)) {
+        require_once $path;
+    }
+});
+
+$config = require $rootPath . '/config/app.php';
+
+$app = new App\Application($config);
+
+$app->router()->get('/', [App\Controllers\HomeController::class, 'index']);
+$app->router()->get('/login', [App\Controllers\AuthController::class, 'showLogin']);
+$app->router()->post('/login', [App\Controllers\AuthController::class, 'login']);
+$app->router()->get('/register', [App\Controllers\AuthController::class, 'showRegister']);
+$app->router()->post('/register', [App\Controllers\AuthController::class, 'register']);
+$app->router()->post('/logout', [App\Controllers\AuthController::class, 'logout']);
+
+$app->router()->get('/dashboard', [App\Controllers\CustomerController::class, 'dashboard']);
+$app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'catalog']);
+$app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
+$app->router()->post('/billing/pay', [App\Controllers\CustomerController::class, 'payInvoice']);
+$app->router()->get('/services/{id}', [App\Controllers\CustomerController::class, 'serviceDetail']);
+$app->router()->post('/services/{id}/domains', [App\Controllers\CustomerController::class, 'attachDomain']);
+$app->router()->post('/services/{id}/domains/{domainId}/verify', [App\Controllers\CustomerController::class, 'verifyDomain']);
+$app->router()->post('/services/{id}/ssl/request', [App\Controllers\CustomerController::class, 'requestSsl']);
+$app->router()->post('/services/{id}/backups', [App\Controllers\CustomerController::class, 'createBackup']);
+$app->router()->post('/services/{id}/mailboxes', [App\Controllers\CustomerController::class, 'createMailbox']);
+$app->router()->post('/services/{id}/mailboxes/{mailboxId}/password', [App\Controllers\CustomerController::class, 'updateMailboxPassword']);
+$app->router()->post('/services/{id}/mailboxes/{mailboxId}/status', [App\Controllers\CustomerController::class, 'updateMailboxStatus']);
+$app->router()->post('/services/{id}/mailboxes/{mailboxId}/responder', [App\Controllers\CustomerController::class, 'updateMailboxResponder']);
+$app->router()->post('/services/{id}/forwarders', [App\Controllers\CustomerController::class, 'createForwarder']);
+$app->router()->get('/services/{id}/builder', [App\Controllers\BuilderController::class, 'index']);
+$app->router()->post('/services/{id}/builder/assets', [App\Controllers\BuilderController::class, 'uploadAsset']);
+$app->router()->post('/services/{id}/builder/imports', [App\Controllers\BuilderController::class, 'uploadImport']);
+$app->router()->get('/services/{id}/builder/pages/create', [App\Controllers\BuilderController::class, 'createPage']);
+$app->router()->post('/services/{id}/builder/pages', [App\Controllers\BuilderController::class, 'storePage']);
+$app->router()->get('/services/{id}/builder/pages/{pageId}', [App\Controllers\BuilderController::class, 'editPage']);
+$app->router()->post('/services/{id}/builder/pages/{pageId}', [App\Controllers\BuilderController::class, 'updatePage']);
+$app->router()->get('/services/{id}/builder/pages/{pageId}/preview', [App\Controllers\BuilderController::class, 'previewPage']);
+$app->router()->post('/services/{id}/builder/templates/apply', [App\Controllers\BuilderController::class, 'applyTemplate']);
+$app->router()->post('/services/{id}/builder/settings', [App\Controllers\BuilderController::class, 'updateSettings']);
+$app->router()->post('/services/{id}/builder/publish', [App\Controllers\BuilderController::class, 'publish']);
+$app->router()->post('/services/{id}/builder/unpublish', [App\Controllers\BuilderController::class, 'unpublish']);
+$app->router()->post('/forms/submit/{websiteId}/{pageId}', [App\Controllers\PublicFormController::class, 'submit']);
+
+$app->router()->get('/admin', [App\Controllers\AdminController::class, 'dashboard']);
+$app->router()->post('/admin/billing/renewals/run', [App\Controllers\AdminController::class, 'runRenewalSweep']);
+$app->router()->post('/admin/billing/collections/run', [App\Controllers\AdminController::class, 'runCollectionsSweep']);
+$app->router()->post('/admin/domains/delegation/run', [App\Controllers\AdminController::class, 'runDelegationSweep']);
+$app->router()->post('/admin/ssl/renewals/run', [App\Controllers\AdminController::class, 'runSslRenewalSweep']);
+$app->router()->post('/admin/dns/reconcile/run', [App\Controllers\AdminController::class, 'runDnsReconciliationSweep']);
+$app->router()->post('/admin/mail/reconcile/run', [App\Controllers\AdminController::class, 'runMailboxReconciliationSweep']);
+$app->router()->get('/admin/customers', [App\Controllers\AdminController::class, 'customers']);
+$app->router()->get('/admin/customers/{id}', [App\Controllers\AdminController::class, 'customerDetail']);
+$app->router()->get('/admin/products', [App\Controllers\AdminController::class, 'products']);
+$app->router()->post('/admin/products', [App\Controllers\AdminController::class, 'storeProduct']);
+$app->router()->get('/admin/templates', [App\Controllers\AdminController::class, 'templates']);
+$app->router()->post('/admin/templates', [App\Controllers\AdminController::class, 'storeTemplate']);
+$app->router()->get('/admin/services', [App\Controllers\AdminController::class, 'services']);
+$app->router()->get('/admin/services/{id}', [App\Controllers\AdminController::class, 'serviceDetail']);
+$app->router()->post('/admin/services/{id}/suspend', [App\Controllers\AdminController::class, 'suspendService']);
+$app->router()->post('/admin/services/{id}/reactivate', [App\Controllers\AdminController::class, 'reactivateService']);
+$app->router()->post('/admin/services/{id}/backups/{backupId}/restore', [App\Controllers\AdminController::class, 'restoreBackup']);
+$app->router()->get('/admin/jobs', [App\Controllers\AdminController::class, 'jobs']);
+$app->router()->get('/admin/jobs/{id}', [App\Controllers\AdminController::class, 'jobDetail']);
+$app->router()->get('/admin/audit', [App\Controllers\AdminController::class, 'audit']);
+
+return $app;

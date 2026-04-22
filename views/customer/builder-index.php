@@ -1,0 +1,216 @@
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <p class="text-muted small mb-1"><?= e($service['product_name']) ?></p>
+            <h1 class="h3 mb-1">Website Builder</h1>
+            <p class="text-muted mb-0"><?= e($website['name']) ?></p>
+        </div>
+        <div class="d-flex gap-2">
+            <a class="btn btn-outline-secondary" href="/services/<?= e((string) $service['id']) ?>">Back to service</a>
+            <a class="btn btn-primary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create page</a>
+        </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Publish status</div><div class="<?= e(status_class($website['publish_status'])) ?> mt-2"><?= e($website['publish_status']) ?></div></div></div></div>
+        <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Pages</div><div class="display-6 fw-bold"><?= e((string) count($website['pages'])) ?></div></div></div></div>
+        <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Last published</div><div class="h5 mt-2 mb-0"><?= e((string) ($website['published_at'] ?: 'Not published yet')) ?></div></div></div></div>
+    </div>
+
+    <div class="card table-card mb-4">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0">Pages</h2>
+                <div class="d-flex gap-2">
+                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/unpublish" class="m-0">
+                        <?= csrf_input() ?>
+                        <button class="btn btn-outline-secondary btn-sm" type="submit">Unpublish</button>
+                    </form>
+                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/publish" class="m-0">
+                        <?= csrf_input() ?>
+                        <button class="btn btn-primary btn-sm" type="submit">Publish website</button>
+                    </form>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead><tr><th>Page</th><th>Slug</th><th>Homepage</th><th>Published</th><th>Updated</th><th></th></tr></thead>
+                    <tbody>
+                        <?php if (!$website['pages']): ?>
+                            <tr><td colspan="6" class="text-muted">No pages yet.</td></tr>
+                        <?php endif; ?>
+                        <?php foreach ($website['pages'] as $page): ?>
+                            <tr>
+                                <td><?= e($page['title']) ?></td>
+                                <td><code><?= e($page['slug']) ?></code></td>
+                                <td><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
+                                <td><?= (int) $page['is_published'] === 1 ? 'Yes' : 'No' ?></td>
+                                <td><?= e((string) $page['updated_at']) ?></td>
+                                <td class="text-end">
+                                    <a class="btn btn-sm btn-outline-primary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>">Edit</a>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-5">
+            <div class="card table-card mb-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Site settings</h2>
+                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/settings">
+                        <?= csrf_input() ?>
+                        <div class="mb-3">
+                            <label class="form-label">Website name</label>
+                            <input class="form-control" type="text" name="website_name" value="<?= e((string) $website['name']) ?>" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Accent color</label>
+                            <input class="form-control form-control-color" type="color" name="accent_color" value="<?= e((string) ($website['theme']['accent'] ?? '#0d6efd')) ?>">
+                        </div>
+                        <div class="mb-4">
+                            <label class="form-label">Footer text</label>
+                            <textarea class="form-control" name="footer_text" rows="3"><?= e((string) ($website['theme']['footer_text'] ?? 'Published from the unified hosting platform.')) ?></textarea>
+                        </div>
+                        <button class="btn btn-primary" type="submit">Save settings</button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card table-card">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Media library</h2>
+                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/assets" enctype="multipart/form-data" class="mb-4">
+                        <?= csrf_input() ?>
+                        <div class="mb-3">
+                            <label class="form-label">Image file</label>
+                            <input class="form-control" type="file" name="asset" accept=".jpg,.jpeg,.png,.gif,.webp,image/*" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Alt text</label>
+                            <input class="form-control" type="text" name="alt_text" placeholder="Describe the image">
+                        </div>
+                        <button class="btn btn-primary" type="submit">Upload image</button>
+                    </form>
+                    <div class="vstack gap-3">
+                        <?php if (!$website['assets']): ?>
+                            <p class="text-muted mb-0">No uploaded assets yet.</p>
+                        <?php endif; ?>
+                        <?php foreach ($website['assets'] as $asset): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="fw-semibold"><?= e($asset['original_name']) ?></div>
+                                <div class="small text-muted"><code><?= e($asset['public_path']) ?></code></div>
+                                <?php if ($asset['alt_text']): ?>
+                                    <div class="small text-muted"><?= e($asset['alt_text']) ?></div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card mt-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Site import</h2>
+                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/imports" enctype="multipart/form-data" class="mb-4">
+                        <?= csrf_input() ?>
+                        <div class="mb-3">
+                            <label class="form-label">Upload site export</label>
+                            <input class="form-control" type="file" name="import_file" accept=".json,.html,.htm,.zip" required>
+                            <div class="form-text">Best-effort support for Site.pro-style JSON, HTML, or ZIP exports. Imported pages open directly in the builder for cleanup.</div>
+                        </div>
+                        <button class="btn btn-outline-primary" type="submit">Queue import</button>
+                    </form>
+                    <div class="vstack gap-3">
+                        <?php if (!$website['import_jobs']): ?>
+                            <p class="text-muted mb-0">No imports uploaded yet.</p>
+                        <?php endif; ?>
+                        <?php foreach ($website['import_jobs'] as $job): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <div>
+                                        <div class="fw-semibold"><?= e($job['original_filename']) ?></div>
+                                        <div class="small text-muted">Stage <?= e($job['stage']) ?></div>
+                                    </div>
+                                    <span class="<?= e(status_class($job['status'])) ?>"><?= e($job['status']) ?></span>
+                                </div>
+                                <div class="small text-muted mb-2">Pages imported: <?= e((string) $job['imported_pages']) ?></div>
+                                <?php if (!empty($job['report']['unsupported_or_missing'])): ?>
+                                    <div class="small text-muted mb-2">Unsupported: <?= e(implode('; ', $job['report']['unsupported_or_missing'])) ?></div>
+                                <?php endif; ?>
+                                <?php if ($job['last_error']): ?>
+                                    <div class="small text-danger"><?= e($job['last_error']) ?></div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card mt-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Recent form submissions</h2>
+                    <div class="vstack gap-3">
+                        <?php if (!$website['recent_submissions']): ?>
+                            <p class="text-muted mb-0">No submissions received yet.</p>
+                        <?php endif; ?>
+                        <?php foreach ($website['recent_submissions'] as $submission): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <div>
+                                        <div class="fw-semibold"><?= e($submission['submitted_name']) ?></div>
+                                        <div class="small text-muted"><?= e($submission['submitted_email']) ?><?php if ($submission['submitted_phone']): ?> / <?= e($submission['submitted_phone']) ?><?php endif; ?></div>
+                                    </div>
+                                    <div class="small text-muted"><?= e((string) $submission['created_at']) ?></div>
+                                </div>
+                                <div class="small text-muted mb-2">From page <?= e($submission['page_title']) ?></div>
+                                <div class="small"><?= nl2br(e($submission['submitted_message'])) ?></div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="card table-card mb-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Starter templates</h2>
+                    <div class="vstack gap-3">
+                        <?php if (!$website['available_templates']): ?>
+                            <p class="text-muted mb-0">No templates available yet.</p>
+                        <?php endif; ?>
+                        <?php foreach ($website['available_templates'] as $template): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <div>
+                                        <div class="fw-semibold"><?= e($template['name']) ?></div>
+                                        <div class="small text-muted"><?= e($template['category']) ?></div>
+                                    </div>
+                                    <span class="badge text-bg-light"><?= e((string) ($template['theme']['accent'] ?? '#0d6efd')) ?></span>
+                                </div>
+                                <p class="small text-muted mb-3"><?= e((string) $template['description']) ?></p>
+                                <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/templates/apply" class="m-0">
+                                    <?= csrf_input() ?>
+                                    <input type="hidden" name="template_id" value="<?= e((string) $template['id']) ?>">
+                                    <button class="btn btn-outline-primary btn-sm" type="submit">Apply template</button>
+                                </form>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Builder model</h2>
+                    <p class="text-muted mb-0">This MVP stores structured page content and revisions, then renders published HTML directly into the hosting environment. It now includes reusable starter templates, media-backed sections, and contact form capture so onboarding can begin from guided starting points instead of a blank slate.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

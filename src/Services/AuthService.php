@@ -1,0 +1,166 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Application;
+use PDO;
+use RuntimeException;
+
+class AuthService
+{
+    private ?array $user = null;
+
+    public function __construct(private readonly Application $app)
+    {
+    }
+
+    public function user(): ?array
+    {
+        if ($this->user !== null) {
+            return $this->user;
+        }
+
+        $userId = $_SESSION['auth_user_id'] ?? null;
+
+        if (!$userId) {
+            return null;
+        }
+
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT u.id, u.customer_id, u.name, u.email, u.is_active, c.name AS customer_name,
+                    GROUP_CONCAT(r.name ORDER BY r.name SEPARATOR ",") AS role_names
+             FROM users u
+             LEFT JOIN customers c ON c.id = u.customer_id
+             LEFT JOIN user_roles ur ON ur.user_id = u.id
+             LEFT JOIN roles r ON r.id = ur.role_id
+             WHERE u.id = :id
+             GROUP BY u.id, u.customer_id, u.name, u.email, u.is_active, c.name'
+        );
+        $statement->execute(['id' => $userId]);
+        $user = $statement->fetch(PDO::FETCH_ASSOC);
+
+        if (!$user || !(bool) $user['is_active']) {
+            unset($_SESSION['auth_user_id']);
+
+            return null;
+        }
+
+        $user['roles'] = $user['role_names'] !== null ? explode(',', (string) $user['role_names']) : [];
+        unset($user['role_names']);
+
+        $this->user = $user;
+
+        return $this->user;
+    }
+
+    public function check(): bool
+    {
+        return $this->user() !== null;
+    }
+
+    public function hasRole(string $role): bool
+    {
+        return in_array($role, $this->user()['roles'] ?? [], true);
+    }
+
+    public function attempt(string $email, string $password): bool
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT id, password_hash, is_active FROM users WHERE email = :email LIMIT 1'
+        );
+        $statement->execute(['email' => strtolower(trim($email))]);
+        $user = $statement->fetch(PDO::FETCH_ASSOC);
+
+        if (!$user || !(bool) $user['is_active']) {
+            return false;
+        }
+
+        if (!password_verify($password, (string) $user['password_hash'])) {
+            return false;
+        }
+
+        $_SESSION['auth_user_id'] = (int) $user['id'];
+        $this->user = null;
+
+        return true;
+    }
+
+    public function logout(): void
+    {
+        unset($_SESSION['auth_user_id']);
+        $this->user = null;
+    }
+
+    public function registerCustomer(string $companyName, string $fullName, string $email, string $password): array
+    {
+        $pdo = $this->app->db()->pdo();
+
+        $check = $pdo->prepare('SELECT id FROM users WHERE email = :email LIMIT 1');
+        $check->execute(['email' => strtolower(trim($email))]);
+
+        if ($check->fetchColumn()) {
+            throw new RuntimeException('An account with that email already exists.');
+        }
+
+        $pdo->beginTransaction();
+
+        try {
+            $customerStatement = $pdo->prepare(
+                'INSERT INTO customers (name, billing_email, status, created_at, updated_at)
+                 VALUES (:name, :billing_email, :status, NOW(), NOW())'
+            );
+            $customerStatement->execute([
+                'name' => trim($companyName),
+                'billing_email' => strtolower(trim($email)),
+                'status' => 'active',
+            ]);
+
+            $customerId = (int) $pdo->lastInsertId();
+
+            $userStatement = $pdo->prepare(
+                'INSERT INTO users (customer_id, name, email, password_hash, is_active, created_at, updated_at)
+                 VALUES (:customer_id, :name, :email, :password_hash, 1, NOW(), NOW())'
+            );
+            $userStatement->execute([
+                'customer_id' => $customerId,
+                'name' => trim($fullName),
+                'email' => strtolower(trim($email)),
+                'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+            ]);
+
+            $userId = (int) $pdo->lastInsertId();
+
+            $roleStatement = $pdo->prepare('SELECT id FROM roles WHERE name = :name LIMIT 1');
+            $roleStatement->execute(['name' => 'customer']);
+            $customerRoleId = (int) $roleStatement->fetchColumn();
+
+            $assignStatement = $pdo->prepare(
+                'INSERT INTO user_roles (user_id, role_id, created_at) VALUES (:user_id, :role_id, NOW())'
+            );
+            $assignStatement->execute([
+                'user_id' => $userId,
+                'role_id' => $customerRoleId,
+            ]);
+
+            $this->app->audit()->log(
+                null,
+                'customer.registered',
+                'customer',
+                $customerId,
+                ['user_id' => $userId, 'email' => strtolower(trim($email))]
+            );
+
+            $pdo->commit();
+        } catch (\Throwable $throwable) {
+            $pdo->rollBack();
+            throw $throwable;
+        }
+
+        $_SESSION['auth_user_id'] = $userId;
+        $this->user = null;
+
+        return $this->user() ?? [];
+    }
+}

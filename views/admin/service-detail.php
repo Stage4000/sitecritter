@@ -1,0 +1,358 @@
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <p class="text-muted small mb-1"><?= e($service['customer_name']) ?></p>
+            <h1 class="h3 mb-1"><?= e($service['name']) ?></h1>
+            <p class="text-muted mb-0"><?= e($service['product_name']) ?> / <?= e($service['plan_name']) ?></p>
+        </div>
+        <a class="btn btn-outline-secondary" href="/admin/services">Back to services</a>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Status</div><div class="<?= e(status_class($service['status'])) ?> mt-2"><?= e($service['status']) ?></div></div></div></div>
+        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Billing</div><div class="<?= e(status_class($service['billing_status'])) ?> mt-2"><?= e($service['billing_status']) ?></div></div></div></div>
+        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Builder</div><div class="h4 mt-2 mb-0"><?= (int) $service['builder_enabled'] === 1 ? 'Enabled' : 'Off' ?></div></div></div></div>
+        <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Customer</div><div class="h4 mt-2 mb-0"><?= e($service['customer_name']) ?></div></div></div></div>
+    </div>
+
+    <div class="card table-card mb-4">
+        <div class="card-body">
+            <div class="row g-4 align-items-end">
+                <div class="col-lg-7">
+                    <h2 class="h5 mb-2">Service operations</h2>
+                    <?php if ($service['suspension_reason']): ?>
+                        <div class="small text-muted mb-2">Suspension reason: <?= e($service['suspension_reason']) ?></div>
+                    <?php endif; ?>
+                    <?php if ($service['suspended_at']): ?>
+                        <div class="small text-muted">Suspended at <?= e((string) $service['suspended_at']) ?></div>
+                    <?php endif; ?>
+                </div>
+                <div class="col-lg-5">
+                    <?php if (!in_array($service['status'], ['suspended', 'suspending'], true)): ?>
+                        <form method="post" action="/admin/services/<?= e((string) $service['id']) ?>/suspend">
+                            <?= csrf_input() ?>
+                            <label class="form-label">Suspend reason</label>
+                            <input class="form-control mb-2" type="text" name="reason" placeholder="Manual non-payment hold">
+                            <button class="btn btn-outline-danger w-100" type="submit">Queue suspension</button>
+                        </form>
+                    <?php else: ?>
+                        <form method="post" action="/admin/services/<?= e((string) $service['id']) ?>/reactivate">
+                            <?= csrf_input() ?>
+                            <button class="btn btn-outline-success w-100" type="submit">Queue reactivation</button>
+                        </form>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card table-card mb-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Website</h2>
+                    <?php if ($service['website']): ?>
+                        <p class="mb-2"><strong>Publish status:</strong> <?= e($service['website']['publish_status']) ?></p>
+                        <p class="mb-3"><strong>Site path:</strong> <code><?= e($service['website']['site_path']) ?></code></p>
+                        <div class="table-responsive">
+                            <table class="table align-middle mb-0">
+                                <thead><tr><th>Page</th><th>Slug</th><th>Homepage</th></tr></thead>
+                                <tbody>
+                                    <?php foreach ($service['website']['pages'] as $page): ?>
+                                        <tr>
+                                            <td><?= e($page['title']) ?></td>
+                                            <td><code><?= e($page['slug']) ?></code></td>
+                                            <td><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    <?php else: ?>
+                        <p class="text-muted mb-0">No website output has been provisioned yet.</p>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <div class="card table-card">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Domains</h2>
+                    <div class="vstack gap-3">
+                        <?php if (!$service['domains']): ?>
+                            <p class="text-muted mb-0">No domains attached.</p>
+                        <?php endif; ?>
+                        <?php foreach ($service['domains'] as $domain): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <div class="fw-semibold"><?= e($domain['domain_name']) ?></div>
+                                        <div class="small text-muted">DNS target: <code><?= e((string) $domain['dns_target']) ?></code></div>
+                                    </div>
+                                    <span class="<?= e(status_class($domain['status'])) ?>"><?= e($domain['status']) ?></span>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card mt-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">DNS records</h2>
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead><tr><th>Zone</th><th>Type</th><th>Host</th><th>Value</th></tr></thead>
+                            <tbody>
+                                <?php if (!$service['dns_records']): ?>
+                                    <tr><td colspan="4" class="text-muted">No DNS records generated yet.</td></tr>
+                                <?php endif; ?>
+                                <?php foreach ($service['dns_records'] as $record): ?>
+                                    <tr>
+                                        <td><?= e($record['zone_name']) ?></td>
+                                        <td><?= e($record['type']) ?></td>
+                                        <td><code><?= e($record['host']) ?></code></td>
+                                        <td><code><?= e($record['value']) ?></code></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card table-card">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Service events</h2>
+                    <div class="vstack gap-3">
+                        <?php foreach ($service['events'] as $event): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <div class="fw-semibold"><?= e($event['event_type']) ?></div>
+                                        <div class="small text-muted"><?= e($event['message']) ?></div>
+                                    </div>
+                                    <div class="small text-muted"><?= e((string) $event['created_at']) ?></div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card mt-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">SSL certificates</h2>
+                    <div class="vstack gap-3">
+                        <?php if (!$service['certificates']): ?>
+                            <p class="text-muted mb-0">No certificates requested.</p>
+                        <?php endif; ?>
+                        <?php foreach ($service['certificates'] as $certificate): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <div>
+                                        <div class="fw-semibold"><?= e($certificate['common_name']) ?></div>
+                                        <div class="small text-muted"><?= e($certificate['provider']) ?></div>
+                                    </div>
+                                    <span class="<?= e(status_class($certificate['status'])) ?>"><?= e($certificate['status']) ?></span>
+                                </div>
+                                <?php if ($certificate['issued_at']): ?>
+                                    <div class="small text-muted">Issued <?= e((string) $certificate['issued_at']) ?>, expires <?= e((string) $certificate['expires_at']) ?></div>
+                                <?php endif; ?>
+                                <?php if ($certificate['last_error']): ?>
+                                    <div class="small text-danger"><?= e($certificate['last_error']) ?></div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card mt-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Backups</h2>
+                    <div class="vstack gap-3">
+                        <?php if (!$service['backups']): ?>
+                            <p class="text-muted mb-0">No backups created.</p>
+                        <?php endif; ?>
+                        <?php foreach ($service['backups'] as $backup): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <div>
+                                        <div class="fw-semibold"><?= e($backup['backup_type']) ?> backup</div>
+                                        <div class="small text-muted"><?= e((string) $backup['created_at']) ?></div>
+                                    </div>
+                                    <span class="<?= e(status_class($backup['status'])) ?>"><?= e($backup['status']) ?></span>
+                                </div>
+                                <?php if (!empty($backup['content_summary'])): ?>
+                                    <div class="small text-muted mb-2">
+                                        <?= !empty($backup['content_summary']['has_website']) ? 'Website snapshot' : 'Metadata-only snapshot' ?>
+                                        <?php if (isset($backup['content_summary']['page_count'])): ?>
+                                            / <?= e((string) $backup['content_summary']['page_count']) ?> pages
+                                        <?php endif; ?>
+                                        <?php if (!empty($backup['content_summary']['publish_status'])): ?>
+                                            / <?= e((string) $backup['content_summary']['publish_status']) ?>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endif; ?>
+                                <?php if ($backup['storage_path']): ?>
+                                    <div class="small text-muted"><code><?= e($backup['storage_path']) ?></code></div>
+                                <?php endif; ?>
+                                <?php if ($backup['last_error']): ?>
+                                    <div class="small text-danger"><?= e($backup['last_error']) ?></div>
+                                <?php endif; ?>
+                                <?php if ($backup['status'] === 'completed' && !empty($backup['content_summary']['has_website'])): ?>
+                                    <form class="mt-3" method="post" action="/admin/services/<?= e((string) $service['id']) ?>/backups/<?= e((string) $backup['id']) ?>/restore">
+                                        <?= csrf_input() ?>
+                                        <button class="btn btn-outline-primary btn-sm" type="submit">Queue restore from this backup</button>
+                                    </form>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card mt-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Restore history</h2>
+                    <div class="vstack gap-3">
+                        <?php if (empty($service['backup_restores'])): ?>
+                            <p class="text-muted mb-0">No restore activity recorded.</p>
+                        <?php endif; ?>
+                        <?php foreach (($service['backup_restores'] ?? []) as $restore): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <div>
+                                        <div class="fw-semibold">Restore from backup #<?= e((string) $restore['backup_id']) ?></div>
+                                        <div class="small text-muted">
+                                            Requested <?= e((string) $restore['created_at']) ?>
+                                            <?php if ($restore['requested_by_name']): ?>
+                                                by <?= e((string) $restore['requested_by_name']) ?>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                    <span class="<?= e(status_class($restore['status'])) ?>"><?= e($restore['status']) ?></span>
+                                </div>
+                                <?php if ($restore['started_at']): ?>
+                                    <div class="small text-muted">Started <?= e((string) $restore['started_at']) ?></div>
+                                <?php endif; ?>
+                                <?php if ($restore['completed_at']): ?>
+                                    <div class="small text-muted">Completed <?= e((string) $restore['completed_at']) ?></div>
+                                <?php endif; ?>
+                                <?php if ($restore['notes']): ?>
+                                    <div class="small text-muted mt-2"><?= e((string) $restore['notes']) ?></div>
+                                <?php endif; ?>
+                                <?php if ($restore['last_error']): ?>
+                                    <div class="small text-danger mt-2"><?= e((string) $restore['last_error']) ?></div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card mt-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Recent form submissions</h2>
+                    <div class="vstack gap-3">
+                        <?php if (empty($service['website']) || empty($service['website']['recent_submissions'])): ?>
+                            <p class="text-muted mb-0">No form submissions recorded.</p>
+                        <?php endif; ?>
+                        <?php foreach (($service['website']['recent_submissions'] ?? []) as $submission): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <div>
+                                        <div class="fw-semibold"><?= e($submission['submitted_name']) ?></div>
+                                        <div class="small text-muted"><?= e($submission['submitted_email']) ?><?php if ($submission['submitted_phone']): ?> / <?= e($submission['submitted_phone']) ?><?php endif; ?></div>
+                                    </div>
+                                    <div class="small text-muted"><?= e((string) $submission['created_at']) ?></div>
+                                </div>
+                                <div class="small text-muted mb-2">Page <?= e($submission['page_title']) ?></div>
+                                <div class="small"><?= nl2br(e($submission['submitted_message'])) ?></div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card mt-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Business email</h2>
+                    <div class="small text-muted mb-3"><?= e((string) count($service['mailboxes'])) ?> / <?= e((string) $service['email_accounts']) ?> mailboxes used</div>
+                    <div class="small text-muted mb-3">IMAP/SMTP host <code><?= e($service['mail_settings']['hostname']) ?></code> using <?= e($service['mail_settings']['security']) ?></div>
+                    <div class="vstack gap-3">
+                        <?php if (!$service['mailboxes']): ?>
+                            <p class="text-muted mb-0">No mailboxes provisioned.</p>
+                        <?php endif; ?>
+                        <?php foreach ($service['mailboxes'] as $mailbox): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <div>
+                                        <div class="fw-semibold"><?= e($mailbox['email_address']) ?></div>
+                                        <div class="small text-muted"><?= e((string) ($mailbox['display_name'] ?: 'No display name')) ?></div>
+                                    </div>
+                                    <span class="<?= e(status_class($mailbox['status'])) ?>"><?= e($mailbox['status']) ?></span>
+                                </div>
+                                <div class="small text-muted">Quota <?= e((string) $mailbox['quota_mb']) ?> MB<?php if ($mailbox['provisioned_at']): ?> / provisioned <?= e((string) $mailbox['provisioned_at']) ?><?php endif; ?></div>
+                                <?php if ((int) $mailbox['responder_enabled'] === 1): ?>
+                                    <div class="small text-muted mt-2">Autoresponder: <?= e((string) $mailbox['responder_subject']) ?></div>
+                                <?php endif; ?>
+                                <?php if ($mailbox['last_error']): ?>
+                                    <div class="small text-danger mt-2"><?= e($mailbox['last_error']) ?></div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card mt-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Forwarders</h2>
+                    <div class="vstack gap-3">
+                        <?php if (!$service['mail_forwarders']): ?>
+                            <p class="text-muted mb-0">No forwarders configured.</p>
+                        <?php endif; ?>
+                        <?php foreach ($service['mail_forwarders'] as $forwarder): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="fw-semibold"><?= e($forwarder['source_address']) ?></div>
+                                <div class="small text-muted">Destination <?= e($forwarder['destination_address']) ?></div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card mt-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Import jobs</h2>
+                    <div class="vstack gap-3">
+                        <?php if (empty($service['website']) || empty($service['website']['import_jobs'])): ?>
+                            <p class="text-muted mb-0">No import jobs recorded.</p>
+                        <?php endif; ?>
+                        <?php foreach (($service['website']['import_jobs'] ?? []) as $job): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <div>
+                                        <div class="fw-semibold"><?= e($job['original_filename']) ?></div>
+                                        <div class="small text-muted">Stage <?= e($job['stage']) ?></div>
+                                    </div>
+                                    <span class="<?= e(status_class($job['status'])) ?>"><?= e($job['status']) ?></span>
+                                </div>
+                                <div class="small text-muted mb-2">Imported pages <?= e((string) $job['imported_pages']) ?></div>
+                                <?php if (!empty($job['report']['unsupported_or_missing'])): ?>
+                                    <div class="small text-muted mb-2">Unsupported: <?= e(implode('; ', $job['report']['unsupported_or_missing'])) ?></div>
+                                <?php endif; ?>
+                                <?php if ($job['last_error']): ?>
+                                    <div class="small text-danger"><?= e($job['last_error']) ?></div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
