@@ -93,5 +93,5 @@ The repository now includes an interactive full-host bootstrap at [install/ubunt
 
 - Configure `MAIL_HOST`, `MAIL_IP`, and related `MAIL_*` values in `.env` so generated DNS guidance and connection settings match your deployment.
 - This environment does not currently expose a PDO driver, so local runtime verification here is limited to static PHP syntax checks.
-- GitHub Actions runs `php bin/lint.php` and `php bin/test.php` for pull requests and pushes to protected development branches.
+- GitHub Actions runs a single CI workflow for pull requests and pushes to protected development branches, covering `php bin/lint.php`, `php bin/test.php`, PHPStan level 7, ShellCheck, and actionlint.
 - The code targets MySQL/MariaDB for deployment, in line with the project plan.

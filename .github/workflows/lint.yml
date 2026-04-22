@@ -1,4 +1,4 @@
-name: Lint and test
+name: CI
 
 on:
   pull_request:
@@ -12,8 +12,9 @@ permissions:
   contents: read
 
 jobs:
-  lint:
+  ci:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Check out repository
@@ -23,21 +24,22 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
+          tools: phpstan:2.1.51
 
       - name: Run repository lint checks
         run: php bin/lint.php
 
-  tests:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up PHP
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.2'
-
       - name: Run unit tests
         run: php bin/test.php
+
+      - name: Run PHPStan level 7
+        run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
+
+      - name: Run ShellCheck
+        run: shellcheck install/ubuntu-24.04/bootstrap.sh
+
+      - name: Run actionlint
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          GOBIN="$HOME/.local/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.6.27
+          "$HOME/.local/bin/actionlint"
