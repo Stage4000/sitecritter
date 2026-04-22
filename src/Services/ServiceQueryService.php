@@ -303,6 +303,7 @@ class ServiceQueryService
         $service['mailboxes'] = $mailboxStatement->fetchAll(PDO::FETCH_ASSOC);
         $service['mail_forwarders'] = $forwarderStatement->fetchAll(PDO::FETCH_ASSOC);
         $service['mail_settings'] = $this->app->email()->connectionSettings();
+        $service['dns_nameservers'] = (array) $this->app->config('dns.nameservers', []);
         $service['website'] = $website;
         $service['domain_authority_service_id'] = $domainAuthorityServiceId;
         $service['parent_service'] = $service['parent_service_id']

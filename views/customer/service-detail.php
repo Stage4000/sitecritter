@@ -168,6 +168,18 @@
                             </div>
                             <button class="btn btn-primary w-100" type="submit">Attach domain</button>
                         </form>
+                        <?php if (!empty($service['dns_nameservers'])): ?>
+                            <div class="border rounded p-3 bg-white mt-3">
+                                <div class="fw-semibold mb-2">Delegation instructions</div>
+                                <p class="small text-muted mb-2">Update your registrar to use the platform's authoritative nameservers:</p>
+                                <ul class="small mb-3">
+                                    <?php foreach ($service['dns_nameservers'] as $nameserver): ?>
+                                        <li><code><?= e((string) $nameserver) ?></code></li>
+                                    <?php endforeach; ?>
+                                </ul>
+                                <div class="small text-muted">Once delegation propagates, run the delegation check below. The platform will mark the domain DNS-ready and unlock SSL issuance automatically.</div>
+                            </div>
+                        <?php endif; ?>
                     <?php else: ?>
                         <p class="text-muted mb-0">Primary domains are attached on the parent website hosting service. This email add-on consumes that same domain authority.</p>
                     <?php endif; ?>
