@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'customer service detail shows platform nameserver delegation guidance' => static function (): void {
+        $_SESSION = [];
+
+        $service = [
+            'id' => 10,
+            'product_name' => 'Website Hosting',
+            'name' => 'Starter Site',
+            'service_type' => 'website_hosting',
+            'status' => 'active',
+            'billing_status' => 'paid',
+            'storage_gb' => 5,
+            'email_accounts' => 0,
+            'suspension_reason' => null,
+            'suspended_at' => null,
+            'parent_service' => null,
+            'website' => null,
+            'backups' => [],
+            'events' => [],
+            'domains' => [],
+            'dns_records' => [],
+            'certificates' => [],
+            'child_services' => [],
+            'mailboxes' => [],
+            'mail_forwarders' => [],
+            'mail_settings' => [
+                'hostname' => 'mail.example.test',
+                'imap_port' => 993,
+                'pop_port' => 995,
+                'smtp_port' => 465,
+                'security' => 'SSL/TLS',
+            ],
+            'dns_nameservers' => ['ns1.platform.test', 'ns2.platform.test'],
+        ];
+
+        ob_start();
+        require dirname(__DIR__, 2) . '/views/customer/service-detail.php';
+        $output = (string) ob_get_clean();
+
+        test_assert_true(str_contains($output, 'Delegation instructions'));
+        test_assert_true(str_contains($output, 'ns1.platform.test'));
+        test_assert_true(str_contains($output, 'ns2.platform.test'));
+        test_assert_true(str_contains($output, 'unlock SSL issuance automatically'));
+    },
+];
