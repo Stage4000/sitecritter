@@ -1,6 +1,6 @@
 # Unified Hosting Platform
 
-This repository contains the first executable foundation for the unified hosting, billing, provisioning, and website builder platform described in [platform-development-plan.md](C:\Users\admin\OneDrive\Documents\2026%20SC\platform-development-plan.md).
+This repository contains the first executable foundation for the unified hosting, billing, provisioning, and website builder platform described in [platform-development-plan.md](platform-development-plan.md).
 
 ## Included in this implementation
 
@@ -74,9 +74,15 @@ php bin/worker.php --once
 php bin/schedule.php
 ```
 
+8. Run the repository lint checks:
+
+```powershell
+php bin/lint.php
+```
+
 ## Ubuntu 24.04 appliance installer
 
-The repository now includes an interactive full-host bootstrap at [install/ubuntu-24.04/bootstrap.sh](C:\Users\admin\OneDrive\Documents\2026%20SC\install\ubuntu-24.04\bootstrap.sh). It targets a fresh Ubuntu 24.04 LTS server, installs the Apache/PHP/MariaDB/DNS/mail runtime packages, downloads the application directly from a GitHub `main` branch tarball, renders the `.env`, Apache vhost, and systemd units, then runs migrations, seeds, and a post-install health check.
+The repository now includes an interactive full-host bootstrap at [install/ubuntu-24.04/bootstrap.sh](install/ubuntu-24.04/bootstrap.sh). It targets a fresh Ubuntu 24.04 LTS server, installs the Apache/PHP/MariaDB/DNS/mail runtime packages, downloads the application directly from a GitHub `main` branch tarball, renders the `.env`, Apache vhost, and systemd units, then runs migrations, seeds, and a post-install health check.
 
 ## Default seeded users
 
@@ -87,4 +93,5 @@ The repository now includes an interactive full-host bootstrap at [install/ubunt
 
 - Configure `MAIL_HOST`, `MAIL_IP`, and related `MAIL_*` values in `.env` so generated DNS guidance and connection settings match your deployment.
 - This environment does not currently expose a PDO driver, so local runtime verification here is limited to static PHP syntax checks.
+- GitHub Actions runs `php bin/lint.php` and `php bin/test.php` for pull requests and pushes to protected development branches.
 - The code targets MySQL/MariaDB for deployment, in line with the project plan.
