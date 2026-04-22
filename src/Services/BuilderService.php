@@ -1069,7 +1069,7 @@ HTML;
                     continue;
                 }
 
-                $socialItems .= '<li><a href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noreferrer noopener">' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</a></li>';
+                $socialItems .= '<li><a href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer">' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</a></li>';
             }
 
             if ($socialItems !== '') {

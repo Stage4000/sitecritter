@@ -211,7 +211,7 @@ class BuilderSiteSettings
             'youtube.com', 'youtu.be' => 'YouTube',
             'x.com', 'twitter.com' => 'X',
             'tiktok.com' => 'TikTok',
-            default => ucfirst(explode('.', $host)[0] ?? $host),
+            default => ucfirst(($host !== '' ? explode('.', $host)[0] : $host) ?: $host),
         };
     }
 }
