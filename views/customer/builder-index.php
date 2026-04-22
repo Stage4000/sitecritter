@@ -76,6 +76,31 @@
                             <label class="form-label">Footer text</label>
                             <textarea class="form-control" name="footer_text" rows="3"><?= e((string) ($website['theme']['footer_text'] ?? 'Published from the unified hosting platform.')) ?></textarea>
                         </div>
+                        <div class="mb-3">
+                            <label class="form-label">Default SEO title</label>
+                            <input class="form-control" type="text" name="default_seo_title" value="<?= e((string) ($website['theme']['default_seo_title'] ?? '')) ?>" placeholder="Used as a fallback suffix for page titles">
+                        </div>
+                        <div class="mb-4">
+                            <label class="form-label">Default SEO description</label>
+                            <textarea class="form-control" name="default_seo_description" rows="3" placeholder="Used when a page does not define its own description"><?= e((string) ($website['theme']['default_seo_description'] ?? '')) ?></textarea>
+                        </div>
+                        <h3 class="h6 text-uppercase text-muted mb-3">Business info</h3>
+                        <div class="mb-3">
+                            <label class="form-label">Business name</label>
+                            <input class="form-control" type="text" name="business_name" value="<?= e((string) (($website['theme']['business_name'] ?: $website['name']))) ?>" placeholder="Displayed in the published footer">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Phone</label>
+                            <input class="form-control" type="text" name="business_phone" value="<?= e((string) ($website['theme']['business_phone'] ?? '')) ?>" placeholder="(555) 010-0000">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Email</label>
+                            <input class="form-control" type="email" name="business_email" value="<?= e((string) ($website['theme']['business_email'] ?? '')) ?>" placeholder="hello@example.com">
+                        </div>
+                        <div class="mb-4">
+                            <label class="form-label">Address</label>
+                            <textarea class="form-control" name="business_address" rows="3" placeholder="123 Main Street&#10;Suite 200"><?= e((string) ($website['theme']['business_address'] ?? '')) ?></textarea>
+                        </div>
                         <button class="btn btn-primary" type="submit">Save settings</button>
                     </form>
                 </div>
