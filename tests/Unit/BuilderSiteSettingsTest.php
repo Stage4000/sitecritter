@@ -18,6 +18,7 @@ return [
             'business_phone' => '(555) 010-2000',
             'business_email' => 'hello@example.test',
             'business_address' => "123 Main Street\nSuite 200",
+            'social_links' => "Facebook | https://facebook.com/brightoak\ninstagram.com/brightoak",
         ]);
 
         test_assert_same('#198754', $normalized['accent']);
@@ -28,6 +29,10 @@ return [
         test_assert_same('(555) 010-2000', $normalized['business_phone']);
         test_assert_same('hello@example.test', $normalized['business_email']);
         test_assert_same("123 Main Street\nSuite 200", $normalized['business_address']);
+        test_assert_same([
+            ['label' => 'Facebook', 'url' => 'https://facebook.com/brightoak'],
+            ['label' => 'Instagram', 'url' => 'https://instagram.com/brightoak'],
+        ], $normalized['social_links']);
     },
     'builder site settings fall back to website seo defaults when a page is missing metadata' => static function (): void {
         test_assert_true(class_exists(BuilderSiteSettings::class), 'BuilderSiteSettings class is missing.');
@@ -60,5 +65,21 @@ return [
 
         test_assert_same('Emergency Plumber Contact', $metadata['title']);
         test_assert_same('Reach Bright Oak Plumbing for urgent repairs.', $metadata['description']);
+    },
+    'builder site settings can convert social links back into textarea text' => static function (): void {
+        test_assert_true(class_exists(BuilderSiteSettings::class), 'BuilderSiteSettings class is missing.');
+
+        $settings = new BuilderSiteSettings();
+        $text = $settings->socialLinksToText([
+            'social_links' => [
+                ['label' => 'Facebook', 'url' => 'https://facebook.com/brightoak'],
+                ['label' => 'Instagram', 'url' => 'https://instagram.com/brightoak'],
+            ],
+        ]);
+
+        test_assert_same(
+            "Facebook | https://facebook.com/brightoak\nInstagram | https://instagram.com/brightoak",
+            str_replace(PHP_EOL, "\n", $text)
+        );
     },
 ];

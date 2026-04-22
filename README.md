@@ -20,7 +20,7 @@ This repository contains the first executable foundation for the unified hosting
 - manual backup jobs with restorable website snapshots and admin restore history
 - builder MVP foundation with page CRUD, structured draft revisions, preview, and publish/unpublish
 - starter template management for admins and template application for customer sites
-- website-level builder settings for theme accent, footer text, SEO defaults, and business info
+- website-level builder settings for theme accent, footer text, SEO defaults, business info, and social links
 - media library basics for image uploads and image-backed builder sections
 - contact form widgets with stored website submissions
 - business email management with mailbox provisioning, forwarders, autoresponders, and mail DNS presets
