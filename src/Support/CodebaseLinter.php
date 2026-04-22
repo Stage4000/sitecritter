@@ -114,6 +114,7 @@ class CodebaseLinter
         $process = proc_open(
             $command,
             [
+                0 => ['pipe', 'r'],
                 1 => ['pipe', 'w'],
                 2 => ['pipe', 'w'],
             ],
@@ -124,10 +125,18 @@ class CodebaseLinter
             throw new RuntimeException('Unable to start lint command for ' . $relativePath . '.');
         }
 
+        fclose($pipes[0]);
+
         $stdout = stream_get_contents($pipes[1]);
+        if ($stdout === false) {
+            $stdout = 'Unable to read standard output from lint command.';
+        }
         fclose($pipes[1]);
 
         $stderr = stream_get_contents($pipes[2]);
+        if ($stderr === false) {
+            $stderr = 'Unable to read standard error from lint command.';
+        }
         fclose($pipes[2]);
 
         $status = proc_close($process);
