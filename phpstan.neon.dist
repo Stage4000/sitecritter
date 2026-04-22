@@ -1,0 +1,13 @@
+includes:
+    - phpstan-baseline.neon
+
+parameters:
+    level: 7
+    paths:
+        - bin
+        - bootstrap
+        - config
+        - public
+        - src
+    bootstrapFiles:
+        - phpstan-bootstrap.php

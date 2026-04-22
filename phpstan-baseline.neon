@@ -1,0 +1,1297 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Method App\\Application\:\:__construct\(\) has parameter \$config with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Application.php
+
+		-
+			message: '#^Method App\\Application\:\:render\(\) has parameter \$data with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Application.php
+
+		-
+			message: '#^Cannot call method fetchAll\(\) on PDOStatement\|false\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: src/Controllers/AdminController.php
+
+		-
+			message: '#^Cannot call method fetchColumn\(\) on PDOStatement\|false\.$#'
+			identifier: method.nonObject
+			count: 10
+			path: src/Controllers/AdminController.php
+
+		-
+			message: '#^Method App\\Controllers\\AdminController\:\:requireAdmin\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Controllers/AdminController.php
+
+		-
+			message: '#^Method App\\Controllers\\BuilderController\:\:requireCustomer\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Controllers/BuilderController.php
+
+		-
+			message: '#^Method App\\Controllers\\CustomerController\:\:requireCustomer\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Controllers/CustomerController.php
+
+		-
+			message: '#^Method App\\Database\\Database\:\:__construct\(\) has parameter \$config with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Database/Database.php
+
+		-
+			message: '#^Method App\\Http\\Request\:\:__construct\(\) has parameter \$body with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Http/Request.php
+
+		-
+			message: '#^Method App\\Http\\Request\:\:__construct\(\) has parameter \$files with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Http/Request.php
+
+		-
+			message: '#^Method App\\Http\\Request\:\:__construct\(\) has parameter \$query with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Http/Request.php
+
+		-
+			message: '#^Method App\\Http\\Request\:\:__construct\(\) has parameter \$routeParams with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Http/Request.php
+
+		-
+			message: '#^Method App\\Http\\Request\:\:__construct\(\) has parameter \$server with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Http/Request.php
+
+		-
+			message: '#^Method App\\Http\\Request\:\:all\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Http/Request.php
+
+		-
+			message: '#^Method App\\Http\\Request\:\:file\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Http/Request.php
+
+		-
+			message: '#^Method App\\Http\\Request\:\:only\(\) has parameter \$keys with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Http/Request.php
+
+		-
+			message: '#^Method App\\Http\\Request\:\:only\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Http/Request.php
+
+		-
+			message: '#^Method App\\Http\\Request\:\:routeParams\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Http/Request.php
+
+		-
+			message: '#^Method App\\Http\\Request\:\:setRouteParams\(\) has parameter \$params with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Http/Request.php
+
+		-
+			message: '#^Property App\\Http\\Request\:\:\$server is never read, only written\.$#'
+			identifier: property.onlyWritten
+			count: 1
+			path: src/Http/Request.php
+
+		-
+			message: '#^Method App\\Http\\Response\:\:__construct\(\) has parameter \$headers with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Http/Response.php
+
+		-
+			message: '#^Property App\\Http\\Router\:\:\$routes type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Http/Router.php
+
+		-
+			message: '#^Method App\\Installer\\InstallerConfig\:\:fromEnvironment\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Installer/InstallerConfig.php
+
+		-
+			message: '#^Method App\\Installer\\InstallerConfig\:\:normalize\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Installer/InstallerConfig.php
+
+		-
+			message: '#^Method App\\Installer\\InstallerConfig\:\:normalize\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Installer/InstallerConfig.php
+
+		-
+			message: '#^Method App\\Installer\\InstallerConfig\:\:required\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Installer/InstallerConfig.php
+
+		-
+			message: '#^Method App\\Installer\\InstallerConfig\:\:string\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Installer/InstallerConfig.php
+
+		-
+			message: '#^Method App\\Installer\\InstallerRenderer\:\:renderApacheVhost\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Installer/InstallerRenderer.php
+
+		-
+			message: '#^Method App\\Installer\\InstallerRenderer\:\:renderEnv\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Installer/InstallerRenderer.php
+
+		-
+			message: '#^Method App\\Installer\\InstallerRenderer\:\:renderSchedulerService\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Installer/InstallerRenderer.php
+
+		-
+			message: '#^Method App\\Installer\\InstallerRenderer\:\:renderSchedulerTimer\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Installer/InstallerRenderer.php
+
+		-
+			message: '#^Method App\\Installer\\InstallerRenderer\:\:renderWorkerService\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Installer/InstallerRenderer.php
+
+		-
+			message: '#^Method App\\Services\\AuditService\:\:log\(\) has parameter \$context with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/AuditService.php
+
+		-
+			message: '#^Method App\\Services\\AuditService\:\:recent\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/AuditService.php
+
+		-
+			message: '#^Method App\\Services\\AuthService\:\:registerCustomer\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/AuthService.php
+
+		-
+			message: '#^Method App\\Services\\AuthService\:\:user\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/AuthService.php
+
+		-
+			message: '#^Property App\\Services\\AuthService\:\:\$user type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/AuthService.php
+
+		-
+			message: '#^Method App\\Services\\AutomationSchedulePolicy\:\:definitions\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/AutomationSchedulePolicy.php
+
+		-
+			message: '#^Method App\\Services\\AutomationSchedulePolicy\:\:definitionsToQueue\(\) has parameter \$pendingTypes with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/AutomationSchedulePolicy.php
+
+		-
+			message: '#^Method App\\Services\\AutomationSchedulePolicy\:\:definitionsToQueue\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/AutomationSchedulePolicy.php
+
+		-
+			message: '#^Method App\\Services\\AutomationSchedulePolicy\:\:jobTypes\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/AutomationSchedulePolicy.php
+
+		-
+			message: '#^Method App\\Services\\BackupService\:\:buildSnapshot\(\) has parameter \$backup with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BackupService.php
+
+		-
+			message: '#^Method App\\Services\\BackupService\:\:buildSnapshot\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BackupService.php
+
+		-
+			message: '#^Method App\\Services\\BackupService\:\:buildSummary\(\) has parameter \$snapshot with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BackupService.php
+
+		-
+			message: '#^Method App\\Services\\BackupService\:\:buildSummary\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BackupService.php
+
+		-
+			message: '#^Method App\\Services\\BackupService\:\:fallbackPageSchema\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BackupService.php
+
+		-
+			message: '#^Method App\\Services\\BackupService\:\:fetchWebsitePages\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BackupService.php
+
+		-
+			message: '#^Method App\\Services\\BackupService\:\:findBackup\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BackupService.php
+
+		-
+			message: '#^Method App\\Services\\BackupService\:\:findRestore\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BackupService.php
+
+		-
+			message: '#^Method App\\Services\\BackupService\:\:handle\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BackupService.php
+
+		-
+			message: '#^Method App\\Services\\BackupService\:\:handleRestore\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BackupService.php
+
+		-
+			message: '#^Method App\\Services\\BackupService\:\:restoreSnapshot\(\) has parameter \$snapshot with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BackupService.php
+
+		-
+			message: '#^Method App\\Services\\BackupService\:\:restoreWebsiteSnapshot\(\) has parameter \$website with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BackupService.php
+
+		-
+			message: '#^Method App\\Services\\BackupService\:\:snapshotWebsite\(\) has parameter \$service with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BackupService.php
+
+		-
+			message: '#^Method App\\Services\\BackupService\:\:snapshotWebsite\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BackupService.php
+
+		-
+			message: '#^Cannot call method fetchAll\(\) on PDOStatement\|false\.$#'
+			identifier: method.nonObject
+			count: 3
+			path: src/Services/BillingService.php
+
+		-
+			message: '#^Method App\\Services\\BillingService\:\:createRenewalInvoice\(\) has parameter \$subscription with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BillingService.php
+
+		-
+			message: '#^Method App\\Services\\BillingService\:\:handleCollectionsSweep\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BillingService.php
+
+		-
+			message: '#^Method App\\Services\\BillingService\:\:handleRenewalSweep\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BillingService.php
+
+		-
+			message: '#^Method App\\Services\\BillingService\:\:listSubscriptionsForCustomer\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BillingService.php
+
+		-
+			message: '#^Method App\\Services\\BillingService\:\:requireSubscription\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BillingService.php
+
+		-
+			message: '#^Method App\\Services\\BillingService\:\:resolveOrderParentService\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BillingService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:blankSchema\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:createPage\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:defaultTheme\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:editorFieldsToSchema\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:editorFieldsToSchema\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:fetchPage\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:fetchRevisions\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:insertRevision\(\) has parameter \$schema with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:listAssets\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:listPages\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:pageForCustomerService\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:publishedPages\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:renderPageHtml\(\) has parameter \$navPages with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:renderPageHtml\(\) has parameter \$page with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:renderPageHtml\(\) has parameter \$schema with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:renderPageHtml\(\) has parameter \$website with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:renderPublishedSite\(\) has parameter \$pages with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:renderPublishedSite\(\) has parameter \$service with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:renderPublishedSite\(\) has parameter \$website with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:renderSiteName\(\) has parameter \$service with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:renderSiteName\(\) has parameter \$website with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:saveDraft\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:schemaToEditorFields\(\) has parameter \$schema with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:schemaToEditorFields\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:sectionByType\(\) has parameter \$schema with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:sectionByType\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:updateWebsiteSettings\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:uploadAsset\(\) has parameter \$file with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:websiteContextForService\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderService\:\:websiteForCustomerService\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderService.php
+
+		-
+			message: '#^Method App\\Services\\BuilderSiteSettings\:\:defaults\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderSiteSettings.php
+
+		-
+			message: '#^Method App\\Services\\BuilderSiteSettings\:\:fromInput\(\) has parameter \$existing with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderSiteSettings.php
+
+		-
+			message: '#^Method App\\Services\\BuilderSiteSettings\:\:fromInput\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderSiteSettings.php
+
+		-
+			message: '#^Method App\\Services\\BuilderSiteSettings\:\:fromInput\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderSiteSettings.php
+
+		-
+			message: '#^Method App\\Services\\BuilderSiteSettings\:\:hydrate\(\) has parameter \$source with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderSiteSettings.php
+
+		-
+			message: '#^Method App\\Services\\BuilderSiteSettings\:\:hydrate\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderSiteSettings.php
+
+		-
+			message: '#^Method App\\Services\\BuilderSiteSettings\:\:pageMetadata\(\) has parameter \$page with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderSiteSettings.php
+
+		-
+			message: '#^Method App\\Services\\BuilderSiteSettings\:\:pageMetadata\(\) has parameter \$settings with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderSiteSettings.php
+
+		-
+			message: '#^Method App\\Services\\BuilderSiteSettings\:\:pageMetadata\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/BuilderSiteSettings.php
+
+		-
+			message: '#^Cannot call method fetchAll\(\) on PDOStatement\|false\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: src/Services/CatalogService.php
+
+		-
+			message: '#^Method App\\Services\\CatalogService\:\:createProductWithPlan\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/CatalogService.php
+
+		-
+			message: '#^Method App\\Services\\CatalogService\:\:listPlans\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/CatalogService.php
+
+		-
+			message: '#^Method App\\Services\\CertificateRenewalPolicy\:\:shouldQueueRenewal\(\) has parameter \$certificate with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/CertificateRenewalPolicy.php
+
+		-
+			message: '#^Method App\\Services\\DnsRecordTemplatePolicy\:\:missingRecords\(\) has parameter \$existingRecords with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DnsRecordTemplatePolicy.php
+
+		-
+			message: '#^Method App\\Services\\DnsRecordTemplatePolicy\:\:missingRecords\(\) has parameter \$requiredRecords with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DnsRecordTemplatePolicy.php
+
+		-
+			message: '#^Method App\\Services\\DnsRecordTemplatePolicy\:\:missingRecords\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DnsRecordTemplatePolicy.php
+
+		-
+			message: '#^Method App\\Services\\DnsRecordTemplatePolicy\:\:requiredMailRecords\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DnsRecordTemplatePolicy.php
+
+		-
+			message: '#^Method App\\Services\\DnsRecordTemplatePolicy\:\:requiredWebRecords\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DnsRecordTemplatePolicy.php
+
+		-
+			message: '#^Cannot call method fetchAll\(\) on PDOStatement\|false\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: src/Services/DnsService.php
+
+		-
+			message: '#^Method App\\Services\\DnsService\:\:existingRecords\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DnsService.php
+
+		-
+			message: '#^Method App\\Services\\DnsService\:\:handleReconciliationSweep\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DnsService.php
+
+		-
+			message: '#^Method App\\Services\\DnsService\:\:mailRecordTemplate\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DnsService.php
+
+		-
+			message: '#^Method App\\Services\\DnsService\:\:reconcileDomainRecords\(\) has parameter \$domain with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DnsService.php
+
+		-
+			message: '#^Method App\\Services\\DnsService\:\:upsertRecordSet\(\) has parameter \$records with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DnsService.php
+
+		-
+			message: '#^Method App\\Services\\DomainDelegationPolicy\:\:matchesExpectedNameservers\(\) has parameter \$expected with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DomainDelegationPolicy.php
+
+		-
+			message: '#^Method App\\Services\\DomainDelegationPolicy\:\:matchesExpectedNameservers\(\) has parameter \$observed with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DomainDelegationPolicy.php
+
+		-
+			message: '#^Method App\\Services\\DomainDelegationPolicy\:\:normalizeNameservers\(\) has parameter \$nameservers with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DomainDelegationPolicy.php
+
+		-
+			message: '#^Method App\\Services\\DomainDelegationPolicy\:\:normalizeNameservers\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DomainDelegationPolicy.php
+
+		-
+			message: '#^Cannot call method fetchAll\(\) on PDOStatement\|false\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: src/Services/DomainService.php
+
+		-
+			message: '#^Method App\\Services\\DomainService\:\:expectedNameservers\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DomainService.php
+
+		-
+			message: '#^Method App\\Services\\DomainService\:\:handleDelegationCheck\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DomainService.php
+
+		-
+			message: '#^Method App\\Services\\DomainService\:\:handleDelegationSweep\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DomainService.php
+
+		-
+			message: '#^Method App\\Services\\DomainService\:\:lookupNameservers\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DomainService.php
+
+		-
+			message: '#^Method App\\Services\\DomainService\:\:markDelegationPending\(\) has parameter \$expectedNameservers with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DomainService.php
+
+		-
+			message: '#^Method App\\Services\\DomainService\:\:markDelegationPending\(\) has parameter \$observedNameservers with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DomainService.php
+
+		-
+			message: '#^Method App\\Services\\DomainService\:\:markDelegationReady\(\) has parameter \$expectedNameservers with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/DomainService.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between ''website_hosting'' and ''website_hosting'' will always evaluate to true\.$#'
+			identifier: identical.alwaysTrue
+			count: 1
+			path: src/Services/DomainService.php
+
+		-
+			message: '#^Cannot call method fetchAll\(\) on PDOStatement\|false\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: src/Services/EmailService.php
+
+		-
+			message: '#^Method App\\Services\\EmailService\:\:connectionSettings\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/EmailService.php
+
+		-
+			message: '#^Method App\\Services\\EmailService\:\:createForwarder\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/EmailService.php
+
+		-
+			message: '#^Method App\\Services\\EmailService\:\:createMailbox\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/EmailService.php
+
+		-
+			message: '#^Method App\\Services\\EmailService\:\:domainAuthorityServiceId\(\) has parameter \$service with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/EmailService.php
+
+		-
+			message: '#^Method App\\Services\\EmailService\:\:effectiveDomains\(\) has parameter \$service with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/EmailService.php
+
+		-
+			message: '#^Method App\\Services\\EmailService\:\:effectiveDomains\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/EmailService.php
+
+		-
+			message: '#^Method App\\Services\\EmailService\:\:handleMailboxProvision\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/EmailService.php
+
+		-
+			message: '#^Method App\\Services\\EmailService\:\:handleMailboxReconciliationSweep\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/EmailService.php
+
+		-
+			message: '#^Method App\\Services\\EmailService\:\:mailboxDetail\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/EmailService.php
+
+		-
+			message: '#^Method App\\Services\\EmailService\:\:mailboxForService\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/EmailService.php
+
+		-
+			message: '#^Method App\\Services\\EmailService\:\:selectedDomain\(\) has parameter \$service with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/EmailService.php
+
+		-
+			message: '#^Method App\\Services\\EmailService\:\:selectedDomain\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/EmailService.php
+
+		-
+			message: '#^Method App\\Services\\EmailService\:\:serviceContext\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/EmailService.php
+
+		-
+			message: '#^Method App\\Services\\EmailService\:\:updateAutoresponder\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/EmailService.php
+
+		-
+			message: '#^Method App\\Services\\FormService\:\:recentForWebsite\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/FormService.php
+
+		-
+			message: '#^If condition is always true\.$#'
+			identifier: if.alwaysTrue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:applyImport\(\) has parameter \$parsed with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:applyImport\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:buildImportedSchema\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:deduplicatePages\(\) has parameter \$pages with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:deduplicatePages\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:extractPagesFromData\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:findJob\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:handle\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:mapPageNode\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:parseHtmlImport\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:parseImport\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:parseJsonImport\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:parseZipImport\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:queueSiteImport\(\) has parameter \$file with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:recentForWebsite\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Method App\\Services\\ImportService\:\:websiteContext\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ImportService.php
+
+		-
+			message: '#^Cannot call method fetch\(\) on PDOStatement\|false\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: src/Services/JobQueue.php
+
+		-
+			message: '#^Method App\\Services\\JobQueue\:\:claimNext\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/JobQueue.php
+
+		-
+			message: '#^Method App\\Services\\JobQueue\:\:dispatch\(\) has parameter \$payload with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/JobQueue.php
+
+		-
+			message: '#^Method App\\Services\\JobQueue\:\:pendingTypes\(\) has parameter \$types with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/JobQueue.php
+
+		-
+			message: '#^Method App\\Services\\JobQueue\:\:pendingTypes\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/JobQueue.php
+
+		-
+			message: '#^Method App\\Services\\JobQueue\:\:recent\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/JobQueue.php
+
+		-
+			message: '#^Method App\\Services\\MailboxReconciliationPolicy\:\:classify\(\) has parameter \$mailbox with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/MailboxReconciliationPolicy.php
+
+		-
+			message: '#^Method App\\Services\\MailboxReconciliationPolicy\:\:classify\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/MailboxReconciliationPolicy.php
+
+		-
+			message: '#^Method App\\Services\\NotificationService\:\:notifyCustomer\(\) has parameter \$context with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/NotificationService.php
+
+		-
+			message: '#^Method App\\Services\\NotificationService\:\:notifyService\(\) has parameter \$context with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/NotificationService.php
+
+		-
+			message: '#^Method App\\Services\\NotificationService\:\:recentForCustomer\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/NotificationService.php
+
+		-
+			message: '#^Method App\\Services\\ProvisioningService\:\:fetchService\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\ProvisioningService\:\:handle\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ProvisioningService.php
+
+		-
+			message: '#^Method App\\Services\\ServiceHierarchyPolicy\:\:cascadedChildServices\(\) has parameter \$children with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceHierarchyPolicy.php
+
+		-
+			message: '#^Method App\\Services\\ServiceHierarchyPolicy\:\:cascadedChildServices\(\) has parameter \$parentService with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceHierarchyPolicy.php
+
+		-
+			message: '#^Method App\\Services\\ServiceHierarchyPolicy\:\:cascadedChildServices\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceHierarchyPolicy.php
+
+		-
+			message: '#^Method App\\Services\\ServiceHierarchyPolicy\:\:domainAuthorityServiceId\(\) has parameter \$service with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceHierarchyPolicy.php
+
+		-
+			message: '#^Method App\\Services\\ServiceHierarchyPolicy\:\:validateOrderParent\(\) has parameter \$parentService with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceHierarchyPolicy.php
+
+		-
+			message: '#^Method App\\Services\\ServiceOperationsService\:\:cascadeChildReactivation\(\) has parameter \$service with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceOperationsService.php
+
+		-
+			message: '#^Method App\\Services\\ServiceOperationsService\:\:cascadeChildSuspension\(\) has parameter \$service with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceOperationsService.php
+
+		-
+			message: '#^Method App\\Services\\ServiceOperationsService\:\:handleReactivate\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceOperationsService.php
+
+		-
+			message: '#^Method App\\Services\\ServiceOperationsService\:\:handleSuspend\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceOperationsService.php
+
+		-
+			message: '#^Method App\\Services\\ServiceOperationsService\:\:requireService\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceOperationsService.php
+
+		-
+			message: '#^Method App\\Services\\ServiceQueryService\:\:childrenForParent\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceQueryService.php
+
+		-
+			message: '#^Method App\\Services\\ServiceQueryService\:\:customerDetail\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceQueryService.php
+
+		-
+			message: '#^Method App\\Services\\ServiceQueryService\:\:forAdmin\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceQueryService.php
+
+		-
+			message: '#^Method App\\Services\\ServiceQueryService\:\:forCustomer\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceQueryService.php
+
+		-
+			message: '#^Method App\\Services\\ServiceQueryService\:\:hydrateDetail\(\) has parameter \$service with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceQueryService.php
+
+		-
+			message: '#^Method App\\Services\\ServiceQueryService\:\:hydrateDetail\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceQueryService.php
+
+		-
+			message: '#^Method App\\Services\\ServiceQueryService\:\:jobDetail\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceQueryService.php
+
+		-
+			message: '#^Method App\\Services\\ServiceQueryService\:\:listActiveHostingParentsForCustomer\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/ServiceQueryService.php
+
+		-
+			message: '#^Cannot call method fetchAll\(\) on PDOStatement\|false\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: src/Services/SslService.php
+
+		-
+			message: '#^Method App\\Services\\SslService\:\:activateCertificate\(\) has parameter \$certificate with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/SslService.php
+
+		-
+			message: '#^Method App\\Services\\SslService\:\:handle\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/SslService.php
+
+		-
+			message: '#^Method App\\Services\\SslService\:\:handleRenewCertificate\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/SslService.php
+
+		-
+			message: '#^Method App\\Services\\SslService\:\:handleRenewalSweep\(\) has parameter \$job with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/SslService.php
+
+		-
+			message: '#^Cannot call method fetchAll\(\) on PDOStatement\|false\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: src/Services/TemplateService.php
+
+		-
+			message: '#^Cannot call method fetchColumn\(\) on PDOStatement\|false\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: src/Services/TemplateService.php
+
+		-
+			message: '#^Method App\\Services\\TemplateService\:\:activeTemplates\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/TemplateService.php
+
+		-
+			message: '#^Method App\\Services\\TemplateService\:\:adminTemplates\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/TemplateService.php
+
+		-
+			message: '#^Method App\\Services\\TemplateService\:\:createTemplate\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/TemplateService.php
+
+		-
+			message: '#^Method App\\Services\\TemplateService\:\:parseTemplatePages\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/TemplateService.php
+
+		-
+			message: '#^Method App\\Services\\TemplateService\:\:templateWithPages\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Services/TemplateService.php
+
+		-
+			message: '#^Method App\\Support\\CodebaseLinter\:\:discoverTargets\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Support/CodebaseLinter.php
+
+		-
+			message: '#^Method App\\Support\\CodebaseLinter\:\:lintTarget\(\) has parameter \$target with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Support/CodebaseLinter.php
+
+		-
+			message: '#^Method App\\Support\\CodebaseLinter\:\:lintTarget\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Support/CodebaseLinter.php
+
+		-
+			message: '#^Method App\\Support\\CodebaseLinter\:\:run\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Support/CodebaseLinter.php
+
+		-
+			message: '#^Method App\\Support\\CodebaseLinter\:\:runLintCommand\(\) has parameter \$command with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Support/CodebaseLinter.php
+
+		-
+			message: '#^Method App\\Support\\CodebaseLinter\:\:runLintCommand\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Support/CodebaseLinter.php
+
+		-
+			message: '#^Parameter \#1 \$command of function proc_open expects list\<string\>\|string, array given\.$#'
+			identifier: argument.type
+			count: 1
+			path: src/Support/CodebaseLinter.php
+
+		-
+			message: '#^Function consume_flashes\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Support/helpers.php
+
+		-
+			message: '#^Function remember_input\(\) has parameter \$input with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/Support/helpers.php
+
+		-
+			message: '#^Method App\\View\\View\:\:render\(\) has parameter \$data with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/View/View.php
+
+		-
+			message: '#^Method App\\View\\View\:\:renderFile\(\) has parameter \$data with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/View/View.php
