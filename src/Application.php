@@ -29,6 +29,7 @@ use App\Services\JobQueue;
 use App\Services\NotificationService;
 use App\Services\OnboardingService;
 use App\Services\OperatorAlertService;
+use App\Services\PixabayService;
 use App\Services\ProvisioningService;
 use App\Services\ProvisioningStepService;
 use App\Services\RateLimiterService;
@@ -94,6 +95,8 @@ class Application
     private ?RateLimiterService $rateLimiter = null;
 
     private ?ProvisioningStepService $provisioningSteps = null;
+
+    private ?PixabayService $pixabay = null;
 
     /**
      * @param array<string, mixed> $config
@@ -357,6 +360,15 @@ class Application
         }
 
         return $this->rateLimiter;
+    }
+
+    public function pixabay(): PixabayService
+    {
+        if ($this->pixabay === null) {
+            $this->pixabay = PixabayService::fromConfig((array) $this->config('pixabay', []));
+        }
+
+        return $this->pixabay;
     }
 
     public function resolve(string $class): object

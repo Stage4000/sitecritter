@@ -49,6 +49,11 @@ return [
         'secret_key' => env('STRIPE_SECRET_KEY', ''),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET', ''),
     ],
+    'pixabay' => [
+        'api_key' => env('PIXABAY_API_KEY', ''),
+        'base_url' => env('PIXABAY_API_URL', 'https://pixabay.com/api/'),
+        'default_per_page' => max(3, (int) env('PIXABAY_DEFAULT_PER_PAGE', '12')),
+    ],
     'registrar' => [
         'provider' => env('REGISTRAR_PROVIDER', 'simulated'),
         'api_key' => env('REGISTRAR_API_KEY', ''),

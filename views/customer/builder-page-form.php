@@ -17,6 +17,19 @@
         $templatePageOptions = array_values((array) ($website['template_page_options'] ?? []));
         $selectedTemplatePageId = (int) ($selected_template_page_id ?? 0);
         $selectedTemplatePage = is_array($selected_template_page ?? null) ? $selected_template_page : null;
+        $pixabayContext = is_array($pixabay ?? null) ? $pixabay : [
+            'enabled' => false,
+            'query' => '',
+            'error' => null,
+            'results' => [],
+        ];
+        $pixabayQuery = trim((string) ($pixabayContext['query'] ?? ''));
+        $pixabayError = is_string($pixabayContext['error'] ?? null) ? $pixabayContext['error'] : null;
+        $pixabayResults = array_values((array) ($pixabayContext['results'] ?? []));
+        $pixabayEnabled = !empty($pixabayContext['enabled']);
+        $pixabayAction = $mode === 'create'
+            ? '/services/' . (string) $service['id'] . '/builder/pages/create'
+            : '/services/' . (string) $service['id'] . '/builder/pages/' . (string) $page['id'];
     ?>
 
     <?php if ($mode === 'create'): ?>
@@ -421,6 +434,64 @@
                                 </div>
                             <?php endforeach; ?>
                         </div>
+
+                        <div class="border rounded p-3 bg-white">
+                            <h3 class="h6 mb-2">Pixabay image search</h3>
+                            <form method="get" action="<?= e($pixabayAction) ?>" class="row g-2 align-items-end mb-3">
+                                <?php if ($mode === 'create' && $selectedTemplatePageId > 0): ?>
+                                    <input type="hidden" name="template_page_id" value="<?= e((string) $selectedTemplatePageId) ?>">
+                                <?php endif; ?>
+                                <div class="col-md-9">
+                                    <label class="form-label form-label-sm" for="pixabay_q">Search query</label>
+                                    <input class="form-control form-control-sm" id="pixabay_q" name="pixabay_q" type="search" value="<?= e($pixabayQuery) ?>" placeholder="e.g. office desk, bakery storefront">
+                                </div>
+                                <div class="col-md-3">
+                                    <button class="btn btn-sm btn-outline-primary w-100" type="submit">Search</button>
+                                </div>
+                            </form>
+
+                            <?php if (!$pixabayEnabled): ?>
+                                <div class="small text-muted mb-0">
+                                    Pixabay search is disabled. Set <code>PIXABAY_API_KEY</code> in your environment to enable third-party image discovery.
+                                </div>
+                            <?php endif; ?>
+
+                            <?php if ($pixabayError): ?>
+                                <div class="alert alert-warning small py-2 mb-3"><?= e($pixabayError) ?></div>
+                            <?php endif; ?>
+
+                            <?php if ($pixabayResults !== []): ?>
+                                <div class="row g-3">
+                                    <?php foreach ($pixabayResults as $result): ?>
+                                        <?php
+                                            $resultUrl = (string) ($result['url'] ?? '');
+                                            $previewUrl = trim((string) ($result['preview_url'] ?? '')) ?: $resultUrl;
+                                        ?>
+                                        <?php if ($resultUrl === ''): ?>
+                                            <?php continue; ?>
+                                        <?php endif; ?>
+                                        <div class="col-md-6">
+                                            <div class="border rounded p-2 h-100 d-flex flex-column gap-2">
+                                                <?php if ($previewUrl !== ''): ?>
+                                                    <img src="<?= e($previewUrl) ?>" alt="<?= e((string) ($result['tags'] ?? 'Pixabay image')) ?>" class="img-fluid rounded pixabay-preview-image">
+                                                <?php endif; ?>
+                                                <div class="small text-muted">
+                                                    <div class="fw-semibold text-body"><?= e((string) ($result['tags'] ?? 'Pixabay image')) ?></div>
+                                                    <div>By <?= e((string) ($result['user'] ?? 'Pixabay contributor')) ?></div>
+                                                </div>
+                                                <div class="btn-group btn-group-sm mt-auto" role="group" aria-label="Pixabay image quick actions">
+                                                    <button type="button" class="btn btn-outline-secondary builder-asset-btn" data-asset-action="hero" data-asset-path="<?= e($resultUrl) ?>">Use as hero</button>
+                                                    <button type="button" class="btn btn-outline-secondary builder-asset-btn" data-asset-action="gallery" data-asset-path="<?= e($resultUrl) ?>">Add to gallery</button>
+                                                    <a class="btn btn-outline-secondary" href="<?= e((string) ($result['page_url'] ?? 'https://pixabay.com')) ?>" target="_blank" rel="noreferrer">Open</a>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+                            <?php elseif ($pixabayEnabled && $pixabayQuery !== '' && !$pixabayError): ?>
+                                <div class="small text-muted">No Pixabay images found for this query. Try broader search terms.</div>
+                            <?php endif; ?>
+                        </div>
                     </div>
                 </div>
 
@@ -518,6 +589,11 @@
     #features_items_counter.is-over {
         color: #b45309;
         font-weight: 600;
+    }
+    .pixabay-preview-image {
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
     }
     @media (max-width: 991.98px) {
         .builder-action-bar,

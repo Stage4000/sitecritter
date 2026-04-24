@@ -32,8 +32,10 @@ This repository contains the first executable foundation for the unified hosting
 - drag-and-drop page section ordering in the builder editor with order-aware preview and publish rendering
 - responsive builder quality guardrails with edit-time warnings and publish-time blocking checks for high-risk layout issues
 - starter template management for admins and template application for customer sites
+- expanded default starter template catalog for restaurants, freelancers, real estate, and fitness workflows
 - website-level builder settings for theme accent, footer text, SEO defaults, and business info
 - media library basics for image uploads and image-backed builder sections
+- Pixabay image search support inside the builder editor for fast third-party photo sourcing
 - contact form widgets with stored website submissions
 - business email management with mailbox provisioning, forwarders, autoresponders, and mail DNS presets
 - service suspend/reactivate operations with queue-backed website and mailbox holds

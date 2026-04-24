@@ -408,6 +408,389 @@ class TemplateService
                 ],
             ], JSON_THROW_ON_ERROR),
         ], null);
+
+        $this->createTemplate([
+            'name' => 'Restaurant and Cafe Launch',
+            'category' => 'restaurants and cafes',
+            'description' => 'Launch-ready template for restaurants, cafes, and food concepts.',
+            'accent_color' => '#dc6b24',
+            'is_active' => 1,
+            'template_pages_json' => json_encode([
+                [
+                    'title' => 'Home',
+                    'slug' => '/',
+                    'is_homepage' => true,
+                    'content' => [
+                        'version' => 1,
+                        'theme' => ['accent' => '#dc6b24'],
+                        'sections' => [
+                            [
+                                'type' => 'hero',
+                                'heading' => 'Neighborhood dining with seasonal flavors',
+                                'subheading' => 'Welcome guests with a clear promise and fast booking path.',
+                                'body' => 'Use this homepage to spotlight your cuisine, hours, and what makes your dining experience memorable.',
+                                'button' => ['label' => 'Book a table', 'url' => '/reservations'],
+                            ],
+                            [
+                                'type' => 'content',
+                                'heading' => 'Chef-driven menu',
+                                'body' => 'Highlight your signature dishes, sourcing, and dining atmosphere in a simple narrative.',
+                            ],
+                            [
+                                'type' => 'features',
+                                'heading' => 'Guest favorites',
+                                'items' => ['Seasonal menu', 'Weekend brunch', 'Private dining options'],
+                            ],
+                        ],
+                    ],
+                ],
+                [
+                    'title' => 'Menu',
+                    'slug' => '/menu',
+                    'is_homepage' => false,
+                    'content' => [
+                        'version' => 1,
+                        'theme' => ['accent' => '#dc6b24'],
+                        'sections' => [
+                            [
+                                'type' => 'hero',
+                                'heading' => 'Today\'s menu',
+                                'subheading' => 'Share the current offerings in an easy-to-scan layout.',
+                                'body' => 'Organize starters, mains, and desserts so guests can choose quickly on mobile.',
+                                'button' => ['label' => 'Reserve now', 'url' => '/reservations'],
+                            ],
+                            [
+                                'type' => 'features',
+                                'heading' => 'Menu sections',
+                                'items' => ['Small plates', 'Chef specials', 'Desserts and drinks'],
+                            ],
+                            [
+                                'type' => 'content',
+                                'heading' => 'Dietary options',
+                                'body' => 'Call out vegetarian, vegan, and gluten-aware dishes with clear labels.',
+                            ],
+                        ],
+                    ],
+                ],
+                [
+                    'title' => 'Reservations',
+                    'slug' => '/reservations',
+                    'is_homepage' => false,
+                    'content' => [
+                        'version' => 1,
+                        'theme' => ['accent' => '#dc6b24'],
+                        'sections' => [
+                            [
+                                'type' => 'hero',
+                                'heading' => 'Reserve your table',
+                                'subheading' => 'Collect booking requests with minimal friction.',
+                                'body' => 'Provide reservation policies, availability windows, and group booking details.',
+                                'button' => ['label' => 'Call host stand', 'url' => 'tel:+15555550101'],
+                            ],
+                            [
+                                'type' => 'form',
+                                'enabled' => true,
+                                'heading' => 'Reservation request',
+                                'intro' => 'Share your preferred date, party size, and timing.',
+                                'submit_label' => 'Send request',
+                                'success_message' => 'Thanks. We will confirm your reservation shortly.',
+                            ],
+                            [
+                                'type' => 'content',
+                                'heading' => 'Visit details',
+                                'body' => 'Include parking info, dress expectations, and any special service notes.',
+                            ],
+                        ],
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ], null);
+
+        $this->createTemplate([
+            'name' => 'Freelancer Portfolio Pro',
+            'category' => 'consultants and freelancers',
+            'description' => 'Focused portfolio template for solo professionals and small studios.',
+            'accent_color' => '#2563eb',
+            'is_active' => 1,
+            'template_pages_json' => json_encode([
+                [
+                    'title' => 'Home',
+                    'slug' => '/',
+                    'is_homepage' => true,
+                    'content' => [
+                        'version' => 1,
+                        'theme' => ['accent' => '#2563eb'],
+                        'sections' => [
+                            [
+                                'type' => 'hero',
+                                'heading' => 'Design and strategy for growth-stage teams',
+                                'subheading' => 'Clarify your specialty and outcomes in one glance.',
+                                'body' => 'Position your practice with clear services, proven results, and a focused call to action.',
+                                'button' => ['label' => 'View services', 'url' => '/services'],
+                            ],
+                            [
+                                'type' => 'features',
+                                'heading' => 'What clients hire me for',
+                                'items' => ['Brand strategy', 'Website design', 'Conversion copy'],
+                            ],
+                            [
+                                'type' => 'gallery',
+                                'heading' => 'Selected work',
+                                'items' => [],
+                            ],
+                        ],
+                    ],
+                ],
+                [
+                    'title' => 'Services',
+                    'slug' => '/services',
+                    'is_homepage' => false,
+                    'content' => [
+                        'version' => 1,
+                        'theme' => ['accent' => '#2563eb'],
+                        'sections' => [
+                            [
+                                'type' => 'hero',
+                                'heading' => 'Services and engagement options',
+                                'subheading' => 'Set expectations for scope, timeline, and communication.',
+                                'body' => 'Break down offers so potential clients can self-select the right path.',
+                                'button' => ['label' => 'Start a project', 'url' => '/contact'],
+                            ],
+                            [
+                                'type' => 'content',
+                                'heading' => 'Typical engagement',
+                                'body' => 'Describe discovery, delivery phases, and what each milestone includes.',
+                            ],
+                            [
+                                'type' => 'features',
+                                'heading' => 'Service tiers',
+                                'items' => ['Audit sprint', 'Launch package', 'Ongoing advisory'],
+                            ],
+                        ],
+                    ],
+                ],
+                [
+                    'title' => 'Contact',
+                    'slug' => '/contact',
+                    'is_homepage' => false,
+                    'content' => [
+                        'version' => 1,
+                        'theme' => ['accent' => '#2563eb'],
+                        'sections' => [
+                            [
+                                'type' => 'hero',
+                                'heading' => 'Let\'s discuss your project',
+                                'subheading' => 'Make project intake easy on desktop and mobile.',
+                                'body' => 'Invite leads to share goals, timeline, and budget in a short form.',
+                                'button' => ['label' => 'Email directly', 'url' => 'mailto:hello@example.com'],
+                            ],
+                            [
+                                'type' => 'form',
+                                'enabled' => true,
+                                'heading' => 'Project inquiry',
+                                'intro' => 'Share your goals and I will follow up within one business day.',
+                                'submit_label' => 'Send inquiry',
+                                'success_message' => 'Thanks. Your project details were received.',
+                            ],
+                        ],
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ], null);
+
+        $this->createTemplate([
+            'name' => 'Real Estate Listing Starter',
+            'category' => 'real estate',
+            'description' => 'Template for brokerages and agents featuring listings and inquiry flow.',
+            'accent_color' => '#0ea5a4',
+            'is_active' => 1,
+            'template_pages_json' => json_encode([
+                [
+                    'title' => 'Home',
+                    'slug' => '/',
+                    'is_homepage' => true,
+                    'content' => [
+                        'version' => 1,
+                        'theme' => ['accent' => '#0ea5a4'],
+                        'sections' => [
+                            [
+                                'type' => 'hero',
+                                'heading' => 'Find your next home with local market experts',
+                                'subheading' => 'Lead with trust, neighborhood knowledge, and active listings.',
+                                'body' => 'Introduce your team, coverage area, and client outcomes with clear next steps.',
+                                'button' => ['label' => 'Browse listings', 'url' => '/properties'],
+                            ],
+                            [
+                                'type' => 'features',
+                                'heading' => 'Why buyers choose us',
+                                'items' => ['Neighborhood expertise', 'Data-backed pricing', 'Negotiation support'],
+                            ],
+                        ],
+                    ],
+                ],
+                [
+                    'title' => 'Properties',
+                    'slug' => '/properties',
+                    'is_homepage' => false,
+                    'content' => [
+                        'version' => 1,
+                        'theme' => ['accent' => '#0ea5a4'],
+                        'sections' => [
+                            [
+                                'type' => 'hero',
+                                'heading' => 'Featured properties',
+                                'subheading' => 'Display active listings and simplify property inquiries.',
+                                'body' => 'Use gallery slots for listing photos and summarize key property details.',
+                                'button' => ['label' => 'Schedule showing', 'url' => '/contact'],
+                            ],
+                            [
+                                'type' => 'gallery',
+                                'heading' => 'Listing gallery',
+                                'items' => [],
+                            ],
+                            [
+                                'type' => 'content',
+                                'heading' => 'Property details',
+                                'body' => 'Highlight price ranges, neighborhoods, and buyer timelines.',
+                            ],
+                        ],
+                    ],
+                ],
+                [
+                    'title' => 'Agents',
+                    'slug' => '/agents',
+                    'is_homepage' => false,
+                    'content' => [
+                        'version' => 1,
+                        'theme' => ['accent' => '#0ea5a4'],
+                        'sections' => [
+                            [
+                                'type' => 'hero',
+                                'heading' => 'Meet the agents',
+                                'subheading' => 'Share credentials, specialties, and market coverage.',
+                                'body' => 'Build trust with bios, certifications, and recent closing highlights.',
+                                'button' => ['label' => 'Contact an agent', 'url' => '/contact'],
+                            ],
+                            [
+                                'type' => 'features',
+                                'heading' => 'Team strengths',
+                                'items' => ['Buyer representation', 'Seller marketing', 'Relocation services'],
+                            ],
+                        ],
+                    ],
+                ],
+                [
+                    'title' => 'Contact',
+                    'slug' => '/contact',
+                    'is_homepage' => false,
+                    'content' => [
+                        'version' => 1,
+                        'theme' => ['accent' => '#0ea5a4'],
+                        'sections' => [
+                            [
+                                'type' => 'hero',
+                                'heading' => 'Start your home search',
+                                'subheading' => 'Capture contact details and preferences quickly.',
+                                'body' => 'Collect location interests, budget range, and preferred move timeline.',
+                                'button' => ['label' => 'Call office', 'url' => 'tel:+15555550123'],
+                            ],
+                            [
+                                'type' => 'form',
+                                'enabled' => true,
+                                'heading' => 'Buyer inquiry form',
+                                'intro' => 'Tell us what you are looking for and we will send matching options.',
+                                'submit_label' => 'Request callback',
+                                'success_message' => 'Thanks. An agent will reach out shortly.',
+                            ],
+                        ],
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ], null);
+
+        $this->createTemplate([
+            'name' => 'Fitness Studio Membership',
+            'category' => 'fitness and wellness',
+            'description' => 'Conversion-focused template for coaches, gyms, and training studios.',
+            'accent_color' => '#16a34a',
+            'is_active' => 1,
+            'template_pages_json' => json_encode([
+                [
+                    'title' => 'Home',
+                    'slug' => '/',
+                    'is_homepage' => true,
+                    'content' => [
+                        'version' => 1,
+                        'theme' => ['accent' => '#16a34a'],
+                        'sections' => [
+                            [
+                                'type' => 'hero',
+                                'heading' => 'Train with coaches who keep you accountable',
+                                'subheading' => 'Position your studio around clear outcomes and schedule flexibility.',
+                                'body' => 'Use this page to introduce your coaching style and membership options.',
+                                'button' => ['label' => 'View classes', 'url' => '/classes'],
+                            ],
+                            [
+                                'type' => 'features',
+                                'heading' => 'Member benefits',
+                                'items' => ['Small-group training', 'Progress tracking', 'Nutrition guidance'],
+                            ],
+                        ],
+                    ],
+                ],
+                [
+                    'title' => 'Classes',
+                    'slug' => '/classes',
+                    'is_homepage' => false,
+                    'content' => [
+                        'version' => 1,
+                        'theme' => ['accent' => '#16a34a'],
+                        'sections' => [
+                            [
+                                'type' => 'hero',
+                                'heading' => 'Class lineup and schedule',
+                                'subheading' => 'Make class types and intensity levels easy to understand.',
+                                'body' => 'Summarize each program, session duration, and beginner recommendations.',
+                                'button' => ['label' => 'Start membership', 'url' => '/membership'],
+                            ],
+                            [
+                                'type' => 'content',
+                                'heading' => 'Weekly schedule',
+                                'body' => 'Share key time blocks and any booking requirements for peak hours.',
+                            ],
+                            [
+                                'type' => 'features',
+                                'heading' => 'Popular classes',
+                                'items' => ['Strength fundamentals', 'Conditioning circuit', 'Mobility recovery'],
+                            ],
+                        ],
+                    ],
+                ],
+                [
+                    'title' => 'Membership',
+                    'slug' => '/membership',
+                    'is_homepage' => false,
+                    'content' => [
+                        'version' => 1,
+                        'theme' => ['accent' => '#16a34a'],
+                        'sections' => [
+                            [
+                                'type' => 'hero',
+                                'heading' => 'Choose your membership plan',
+                                'subheading' => 'Guide prospects to the right plan with simple comparisons.',
+                                'body' => 'Explain monthly pricing, session limits, and onboarding options.',
+                                'button' => ['label' => 'Book intro call', 'url' => '/contact'],
+                            ],
+                            [
+                                'type' => 'features',
+                                'heading' => 'Plan options',
+                                'items' => ['Starter access', 'Unlimited training', 'Hybrid coaching'],
+                            ],
+                        ],
+                    ],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ], null);
     }
 
     /**

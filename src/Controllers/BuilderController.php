@@ -129,7 +129,11 @@ class BuilderController
             return $this->app->redirect('/services/' . $request->route('id'));
         }
 
-        return $this->app->render('customer/builder-page-form', array_merge($context, ['mode' => 'create']));
+        return $this->app->render('customer/builder-page-form', array_merge(
+            $context,
+            ['mode' => 'create'],
+            $this->pixabayContext($request)
+        ));
     }
 
     public function storePage(Request $request): Response
@@ -182,9 +186,11 @@ class BuilderController
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
 
-        return $this->app->render('customer/builder-page-form', array_merge($context, [
-            'mode' => 'edit',
-        ]));
+        return $this->app->render('customer/builder-page-form', array_merge(
+            $context,
+            ['mode' => 'edit'],
+            $this->pixabayContext($request)
+        ));
     }
 
     public function updatePage(Request $request): Response
@@ -379,5 +385,28 @@ class BuilderController
         }
 
         return $user;
+    }
+
+    /**
+     * @return array{pixabay: array{enabled: bool, query: string, error: ?string, results: array<mixed>}}
+     */
+    private function pixabayContext(Request $request): array
+    {
+        $query = trim((string) $request->input('pixabay_q'));
+        $pixabay = $this->app->pixabay();
+        $context = [
+            'enabled' => $pixabay->enabled(),
+            'query' => $query,
+            'error' => null,
+            'results' => [],
+        ];
+
+        if ($query !== '') {
+            $search = $pixabay->search($query, (int) $this->app->config('pixabay.default_per_page', 12));
+            $context['error'] = $search['error'];
+            $context['results'] = $search['results'];
+        }
+
+        return ['pixabay' => $context];
     }
 }
