@@ -6,6 +6,10 @@ namespace App\Services;
 
 class MailboxReconciliationPolicy
 {
+    /**
+     * @param array<mixed> $mailbox
+     * @return array<mixed>
+     */
     public function classify(array $mailbox, bool $mailboxPathExists, bool $metadataExists): array
     {
         $status = (string) ($mailbox['status'] ?? '');

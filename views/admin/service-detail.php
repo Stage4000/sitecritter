@@ -87,6 +87,15 @@
                                     <div>
                                         <div class="fw-semibold"><?= e($domain['domain_name']) ?></div>
                                         <div class="small text-muted">DNS target: <code><?= e((string) $domain['dns_target']) ?></code></div>
+                                        <?php if (!empty($domain['registrar_provider'])): ?>
+                                            <div class="small text-muted">Registrar: <?= e((string) $domain['registrar_provider']) ?> / <?= e((string) ($domain['registrar_status'] ?? 'pending')) ?></div>
+                                        <?php endif; ?>
+                                        <?php if (!empty($domain['expires_at'])): ?>
+                                            <div class="small text-muted">Registrar expiry: <?= e((string) $domain['expires_at']) ?></div>
+                                        <?php endif; ?>
+                                        <?php if (!empty($domain['registrar_last_error'])): ?>
+                                            <div class="small text-danger mt-1"><?= e((string) $domain['registrar_last_error']) ?></div>
+                                        <?php endif; ?>
                                     </div>
                                     <span class="<?= e(status_class($domain['status'])) ?>"><?= e($domain['status']) ?></span>
                                 </div>
@@ -134,6 +143,36 @@
                                         <div class="small text-muted"><?= e($event['message']) ?></div>
                                     </div>
                                     <div class="small text-muted"><?= e((string) $event['created_at']) ?></div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card table-card mt-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Provisioning steps</h2>
+                    <div class="vstack gap-3">
+                        <?php if (empty($service['provisioning_steps'])): ?>
+                            <p class="text-muted mb-0">No provisioning step telemetry recorded yet.</p>
+                        <?php endif; ?>
+                        <?php foreach (($service['provisioning_steps'] ?? []) as $step): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <div>
+                                        <div class="fw-semibold"><?= e((string) $step['step_key']) ?></div>
+                                        <?php if (!empty($step['message'])): ?>
+                                            <div class="small text-muted"><?= e((string) $step['message']) ?></div>
+                                        <?php endif; ?>
+                                    </div>
+                                    <span class="<?= e(status_class((string) $step['status'])) ?>"><?= e((string) $step['status']) ?></span>
+                                </div>
+                                <div class="small text-muted">
+                                    Started <?= e((string) $step['started_at']) ?>
+                                    <?php if (!empty($step['completed_at'])): ?>
+                                        / completed <?= e((string) $step['completed_at']) ?>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         <?php endforeach; ?>

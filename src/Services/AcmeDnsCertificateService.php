@@ -1,0 +1,329 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use DateTimeImmutable;
+use RuntimeException;
+
+class AcmeDnsCertificateService
+{
+    /**
+     * @var (callable(string): mixed)|null
+     */
+    private $commandRunner;
+
+    /**
+     * @param array<string, mixed> $config
+     */
+    public function __construct(
+        private readonly array $config = [],
+        ?callable $commandRunner = null
+    ) {
+        $this->commandRunner = $commandRunner;
+    }
+
+    public function providerName(): string
+    {
+        return 'acme-dns01-certbot';
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    public function issue(string $domainName, bool $includeWildcard): array
+    {
+        $commonName = $this->normalizeDomain($domainName);
+        $domains = [$commonName];
+
+        if ($includeWildcard) {
+            $domains[] = '*.' . $commonName;
+        }
+
+        return $this->runCertbot($commonName, $domains, false);
+    }
+
+    /**
+     * @param list<string> $domains
+     * @return array<mixed>
+     */
+    public function renew(string $commonName, array $domains): array
+    {
+        $commonName = $this->normalizeDomain($commonName);
+        $domains = $this->normalizeDomainList($domains);
+
+        if ($domains === []) {
+            $domains[] = $commonName;
+
+            if ($this->wildcardEnabled()) {
+                $domains[] = '*.' . $commonName;
+            }
+        }
+
+        return $this->runCertbot($commonName, $domains, true);
+    }
+
+    private function wildcardEnabled(): bool
+    {
+        $value = $this->config['wildcard_enabled'] ?? true;
+
+        return $value !== false && $value !== '0' && $value !== 0;
+    }
+
+    /**
+     * @param list<string> $domains
+     * @return array<mixed>
+     */
+    private function runCertbot(string $commonName, array $domains, bool $renewal): array
+    {
+        $email = trim((string) ($this->config['acme_email'] ?? $this->config['email'] ?? ''));
+        $credentialsFile = trim((string) ($this->config['dns_credentials_file'] ?? ''));
+
+        if ($email === '') {
+            throw new RuntimeException('SSL ACME email is required for DNS-01 certificate operations.');
+        }
+
+        if ($credentialsFile === '') {
+            throw new RuntimeException('SSL DNS credentials file is required for DNS-01 certificate operations.');
+        }
+
+        $certbotBin = trim((string) ($this->config['certbot_bin'] ?? 'certbot'));
+        if ($certbotBin === '') {
+            $certbotBin = 'certbot';
+        }
+
+        $propagationSeconds = max(1, (int) ($this->config['dns_propagation_seconds'] ?? 30));
+        $args = [
+            $certbotBin,
+            'certonly',
+            '--non-interactive',
+            '--agree-tos',
+            '--dns-rfc2136',
+            '--dns-rfc2136-credentials',
+            $credentialsFile,
+            '--dns-rfc2136-propagation-seconds',
+            (string) $propagationSeconds,
+            '--cert-name',
+            $commonName,
+            '--email',
+            $email,
+        ];
+
+        $acmeServer = trim((string) ($this->config['acme_server'] ?? ''));
+        if ($acmeServer !== '') {
+            $args[] = '--server';
+            $args[] = $acmeServer;
+        }
+
+        $forceRenewal = $renewal || (($this->config['force_renewal'] ?? false) === true);
+        if ($forceRenewal) {
+            $args[] = '--force-renewal';
+        }
+
+        foreach ($domains as $domain) {
+            $args[] = '-d';
+            $args[] = $domain;
+        }
+
+        $result = $this->executeCommand($this->buildCommand($args));
+
+        if ($result['exit_code'] !== 0) {
+            $message = trim($result['stderr']);
+            if ($message === '') {
+                $message = trim($result['stdout']);
+            }
+
+            if ($message === '') {
+                $message = 'Certbot command failed.';
+            }
+
+            throw new RuntimeException($message);
+        }
+
+        $paths = $this->extractPathMetadata($result['stdout'], $result['stderr'], $commonName);
+        $expiresAt = $this->detectCertificateExpiry((string) $paths['fullchain_path']);
+
+        return [
+            'provider' => $this->providerName(),
+            'common_name' => $commonName,
+            'domains' => $domains,
+            'issued_at' => (new DateTimeImmutable('now'))->format('Y-m-d H:i:s'),
+            'expires_at' => $expiresAt,
+            'certificate_path' => $paths['certificate_path'],
+            'fullchain_path' => $paths['fullchain_path'],
+            'private_key_path' => $paths['private_key_path'],
+            'command' => $result['command'],
+        ];
+    }
+
+    /**
+     * @param list<string> $parts
+     */
+    private function buildCommand(array $parts): string
+    {
+        return implode(' ', array_map(static fn (string $part): string => escapeshellarg($part), $parts));
+    }
+
+    /**
+     * @return array{exit_code: int, stdout: string, stderr: string, command: string}
+     */
+    private function executeCommand(string $command): array
+    {
+        if ($this->commandRunner !== null) {
+            $result = ($this->commandRunner)($command);
+
+            if (!is_array($result)) {
+                throw new RuntimeException('ACME command runner must return an array result.');
+            }
+
+            return [
+                'exit_code' => (int) ($result['exit_code'] ?? 1),
+                'stdout' => (string) ($result['stdout'] ?? ''),
+                'stderr' => (string) ($result['stderr'] ?? ''),
+                'command' => $command,
+            ];
+        }
+
+        if (!function_exists('proc_open')) {
+            $stdout = [];
+            $exitCode = 1;
+            @exec($command . ' 2>&1', $stdout, $exitCode);
+
+            return [
+                'exit_code' => $exitCode,
+                'stdout' => implode("\n", $stdout),
+                'stderr' => '',
+                'command' => $command,
+            ];
+        }
+
+        $descriptors = [
+            1 => ['pipe', 'w'],
+            2 => ['pipe', 'w'],
+        ];
+        $process = @proc_open($command, $descriptors, $pipes);
+
+        if (!is_resource($process)) {
+            throw new RuntimeException('Failed to execute ACME command.');
+        }
+
+        $stdout = stream_get_contents($pipes[1]) ?: '';
+        fclose($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]) ?: '';
+        fclose($pipes[2]);
+        $exitCode = proc_close($process);
+
+        return [
+            'exit_code' => $exitCode,
+            'stdout' => $stdout,
+            'stderr' => $stderr,
+            'command' => $command,
+        ];
+    }
+
+    /**
+     * @return array{certificate_path: string, fullchain_path: string, private_key_path: string}
+     */
+    private function extractPathMetadata(string $stdout, string $stderr, string $commonName): array
+    {
+        $output = $stdout . "\n" . $stderr;
+        $certificatePath = $this->matchOutputPath($output, '/Certificate is saved at:\s*(\S+)/i');
+        $privateKeyPath = $this->matchOutputPath($output, '/Key is saved at:\s*(\S+)/i');
+        $basePath = '/etc/letsencrypt/live/' . $commonName;
+
+        if ($certificatePath === '') {
+            $certificatePath = $basePath . '/cert.pem';
+        }
+
+        if ($privateKeyPath === '') {
+            $privateKeyPath = $basePath . '/privkey.pem';
+        }
+
+        $fullchainPath = dirname($certificatePath) . '/fullchain.pem';
+
+        return [
+            'certificate_path' => $certificatePath,
+            'fullchain_path' => $fullchainPath,
+            'private_key_path' => $privateKeyPath,
+        ];
+    }
+
+    private function matchOutputPath(string $output, string $pattern): string
+    {
+        if (!preg_match($pattern, $output, $matches)) {
+            return '';
+        }
+
+        return trim((string) ($matches[1] ?? ''));
+    }
+
+    private function detectCertificateExpiry(string $fullchainPath): string
+    {
+        $default = (new DateTimeImmutable('+90 days'))->format('Y-m-d H:i:s');
+
+        if (!is_file($fullchainPath)) {
+            return $default;
+        }
+
+        $content = @file_get_contents($fullchainPath);
+        if (!is_string($content) || trim($content) === '') {
+            return $default;
+        }
+
+        if (!function_exists('openssl_x509_parse')) {
+            return $default;
+        }
+
+        $parsed = @openssl_x509_parse($content);
+        if (!is_array($parsed)) {
+            return $default;
+        }
+
+        $validTo = $parsed['validTo_time_t'] ?? null;
+        if (!is_int($validTo)) {
+            return $default;
+        }
+
+        return gmdate('Y-m-d H:i:s', $validTo);
+    }
+
+    private function normalizeDomain(string $domainName): string
+    {
+        $domainName = strtolower(trim($domainName));
+
+        if (str_starts_with($domainName, '*.')) {
+            $domainName = substr($domainName, 2);
+        }
+
+        return rtrim($domainName, '.');
+    }
+
+    /**
+     * @param list<string> $domains
+     * @return list<string>
+     */
+    private function normalizeDomainList(array $domains): array
+    {
+        $normalized = [];
+
+        foreach ($domains as $domain) {
+            $domain = trim(strtolower($domain));
+            if ($domain === '') {
+                continue;
+            }
+
+            $isWildcard = str_starts_with($domain, '*.');
+            $base = $this->normalizeDomain($domain);
+            $value = $isWildcard ? '*.' . $base : $base;
+
+            if (in_array($value, $normalized, true)) {
+                continue;
+            }
+
+            $normalized[] = $value;
+        }
+
+        return $normalized;
+    }
+}

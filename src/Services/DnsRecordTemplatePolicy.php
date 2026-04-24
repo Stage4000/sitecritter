@@ -6,6 +6,9 @@ namespace App\Services;
 
 class DnsRecordTemplatePolicy
 {
+    /**
+     * @return array<mixed>
+     */
     public function requiredWebRecords(string $domainName, string $target): array
     {
         return [
@@ -14,6 +17,9 @@ class DnsRecordTemplatePolicy
         ];
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function requiredMailRecords(string $domainName, string $mailHost, string $mailIp, string $dkimKey): array
     {
         return [
@@ -26,6 +32,11 @@ class DnsRecordTemplatePolicy
         ];
     }
 
+    /**
+     * @param array<mixed> $existingRecords
+     * @param array<mixed> $requiredRecords
+     * @return array<mixed>
+     */
     public function missingRecords(array $existingRecords, array $requiredRecords): array
     {
         $missing = [];

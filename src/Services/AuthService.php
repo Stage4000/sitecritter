@@ -10,12 +10,16 @@ use RuntimeException;
 
 class AuthService
 {
+    /** @var array<mixed> */
     private ?array $user = null;
 
     public function __construct(private readonly Application $app)
     {
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function user(): ?array
     {
         if ($this->user !== null) {
@@ -93,6 +97,9 @@ class AuthService
         $this->user = null;
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function registerCustomer(string $companyName, string $fullName, string $email, string $password): array
     {
         $pdo = $this->app->db()->pdo();

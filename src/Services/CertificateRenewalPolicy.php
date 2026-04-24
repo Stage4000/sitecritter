@@ -9,6 +9,9 @@ use Throwable;
 
 class CertificateRenewalPolicy
 {
+    /**
+     * @param array<mixed> $certificate
+     */
     public function shouldQueueRenewal(array $certificate, DateTimeImmutable $now, int $windowDays = 30): bool
     {
         if (($certificate['status'] ?? null) !== 'active') {

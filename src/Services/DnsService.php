@@ -8,14 +8,18 @@ use App\Application;
 
 class DnsService
 {
-    public function __construct(private readonly Application $app)
+    private ?BindAuthoritativeDnsService $authoritativeDns = null;
+
+    public function __construct(private readonly Application $app, ?BindAuthoritativeDnsService $authoritativeDns = null)
     {
+        $this->authoritativeDns = $authoritativeDns;
     }
 
     public function provisionZoneForDomain(int $customerId, int $serviceId, int $domainId, string $domainName, string $target): int
     {
         $zoneId = $this->ensureZone($customerId, $serviceId, $domainId, $domainName);
         $this->upsertRecordSet($zoneId, (new DnsRecordTemplatePolicy())->requiredWebRecords($domainName, $target));
+        $this->syncAuthoritativeZone($zoneId, $serviceId, $domainId, $domainName, true);
 
         return $zoneId;
     }
@@ -24,6 +28,7 @@ class DnsService
     {
         $zoneId = $this->ensureZone($customerId, $serviceId, $domainId, $domainName);
         $this->upsertRecordSet($zoneId, $this->mailRecordTemplate($domainName));
+        $this->syncAuthoritativeZone($zoneId, $serviceId, $domainId, $domainName, true);
 
         return $zoneId;
     }
@@ -33,10 +38,12 @@ class DnsService
         return $this->app->queue()->dispatch('dns.reconcile_sweep', [], $actorUserId);
     }
 
+    /**
+     * @param array<mixed> $job
+     */
     public function handleReconciliationSweep(array $job): void
     {
-        $pdo = $this->app->db()->pdo();
-        $statement = $pdo->query(
+        $statement = $this->app->db()->query(
             "SELECT d.id AS domain_id, d.customer_id, d.service_id, d.domain_name, d.dns_target,
                     z.id AS zone_id, s.service_type
              FROM domains d
@@ -140,6 +147,9 @@ class DnsService
         ]);
     }
 
+    /**
+     * @param array<mixed> $records
+     */
     private function upsertRecordSet(int $zoneId, array $records): void
     {
         foreach ($records as $record) {
@@ -182,6 +192,9 @@ class DnsService
         return (int) $pdo->lastInsertId();
     }
 
+    /**
+     * @param array<mixed> $domain
+     */
     private function reconcileDomainRecords(int $zoneId, array $domain): void
     {
         $policy = new DnsRecordTemplatePolicy();
@@ -201,28 +214,40 @@ class DnsService
 
         $missing = $policy->missingRecords($existingRecords, $required);
 
-        if ($missing === []) {
-            return;
+        $restored = 0;
+
+        if ($missing !== []) {
+            $this->upsertRecordSet($zoneId, $missing);
+            $restored = count($missing);
+
+            $event = $this->app->db()->pdo()->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $domain['service_id'],
+                'event_type' => 'dns_reconciled',
+                'message' => 'DNS reconciliation restored ' . $restored . ' managed record(s) for ' . $domain['domain_name'] . '.',
+            ]);
+
+            $this->app->audit()->log(null, 'dns.reconciled', 'domain', (int) $domain['domain_id'], [
+                'service_id' => (int) $domain['service_id'],
+                'restored_records' => $restored,
+            ]);
         }
 
-        $this->upsertRecordSet($zoneId, $missing);
-
-        $event = $this->app->db()->pdo()->prepare(
-            'INSERT INTO service_events (service_id, event_type, message, created_at)
-             VALUES (:service_id, :event_type, :message, NOW())'
+        $this->syncAuthoritativeZone(
+            $zoneId,
+            (int) $domain['service_id'],
+            (int) $domain['domain_id'],
+            (string) $domain['domain_name'],
+            $restored > 0
         );
-        $event->execute([
-            'service_id' => $domain['service_id'],
-            'event_type' => 'dns_reconciled',
-            'message' => 'DNS reconciliation restored ' . count($missing) . ' managed record(s) for ' . $domain['domain_name'] . '.',
-        ]);
-
-        $this->app->audit()->log(null, 'dns.reconciled', 'domain', (int) $domain['domain_id'], [
-            'service_id' => (int) $domain['service_id'],
-            'restored_records' => count($missing),
-        ]);
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function existingRecords(int $zoneId): array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -235,6 +260,9 @@ class DnsService
         return $statement->fetchAll(\PDO::FETCH_ASSOC);
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function mailRecordTemplate(string $domainName): array
     {
         return (new DnsRecordTemplatePolicy())->requiredMailRecords(
@@ -257,5 +285,59 @@ class DnsService
         $statement->execute(['service_id' => $serviceId]);
 
         return (bool) $statement->fetchColumn();
+    }
+
+    private function authoritativeDns(): BindAuthoritativeDnsService
+    {
+        if ($this->authoritativeDns === null) {
+            $this->authoritativeDns = new BindAuthoritativeDnsService(
+                (array) $this->app->config('dns', [])
+            );
+        }
+
+        return $this->authoritativeDns;
+    }
+
+    private function syncAuthoritativeZone(
+        int $zoneId,
+        int $serviceId,
+        int $domainId,
+        string $domainName,
+        bool $emitEvent
+    ): void {
+        $records = $this->existingRecords($zoneId);
+
+        $zoneStatement = $this->app->db()->pdo()->prepare(
+            'SELECT zone_name FROM dns_zones WHERE id = :id LIMIT 1'
+        );
+        $zoneStatement->execute(['id' => $zoneId]);
+        $zoneName = (string) ($zoneStatement->fetchColumn() ?: $domainName);
+
+        $result = $this->authoritativeDns()->syncZone($zoneName, $records);
+
+        if (!($result['enabled'] ?? false)) {
+            return;
+        }
+
+        if (!$emitEvent) {
+            return;
+        }
+
+        $event = $this->app->db()->pdo()->prepare(
+            'INSERT INTO service_events (service_id, event_type, message, created_at)
+             VALUES (:service_id, :event_type, :message, NOW())'
+        );
+        $event->execute([
+            'service_id' => $serviceId,
+            'event_type' => 'dns_authoritative_synced',
+            'message' => 'Authoritative DNS zone synced for ' . $domainName . '.',
+        ]);
+
+        $this->app->audit()->log(null, 'dns.authoritative_synced', 'domain', $domainId, [
+            'service_id' => $serviceId,
+            'zone' => $zoneName,
+            'zone_file' => (string) ($result['zone_file'] ?? ''),
+            'reload_command' => (string) ($result['reload_command'] ?? ''),
+        ]);
     }
 }

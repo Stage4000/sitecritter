@@ -1,0 +1,236 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+class BuilderQualityPolicy
+{
+    /**
+     * @param array<mixed> $page
+     * @param array<mixed> $schema
+     * @return array{errors: list<string>, warnings: list<string>, publish_blocked: bool}
+     */
+    public function evaluatePage(array $page, array $schema, string $uploadsRoot = ''): array
+    {
+        $errors = [];
+        $warnings = [];
+
+        $hero = $this->sectionByType($schema, 'hero');
+        $content = $this->sectionByType($schema, 'content');
+        $features = $this->sectionByType($schema, 'features');
+        $gallery = $this->sectionByType($schema, 'gallery');
+        $form = $this->sectionByType($schema, 'form');
+
+        $heroHeading = trim((string) ($hero['heading'] ?? ''));
+        $heroSubheading = trim((string) ($hero['subheading'] ?? ''));
+        $heroBody = trim((string) ($hero['body'] ?? ''));
+        $contentBody = trim((string) ($content['body'] ?? ''));
+
+        if ($heroHeading === '') {
+            $errors[] = 'Hero headline is required for a stable mobile and desktop layout.';
+        }
+
+        if (strlen($heroHeading) > 96) {
+            $errors[] = 'Hero headline is too long and likely to wrap poorly on phones. Keep it under 96 characters.';
+        } elseif (strlen($heroHeading) > 72) {
+            $warnings[] = 'Hero headline is long. Keep it under 72 characters for cleaner mobile wrapping.';
+        }
+
+        if (strlen($heroSubheading) > 220) {
+            $errors[] = 'Hero subheading is too long for responsive hero spacing. Keep it under 220 characters.';
+        } elseif (strlen($heroSubheading) > 160) {
+            $warnings[] = 'Hero subheading is long and may reduce above-the-fold clarity on phones.';
+        }
+
+        $buttonLabel = trim((string) (($hero['button']['label'] ?? '')));
+        if ($buttonLabel !== '' && strlen($buttonLabel) > 26) {
+            $warnings[] = 'Call-to-action button label is long and may overflow narrow buttons on mobile.';
+        }
+
+        $featureItems = array_values(array_filter(array_map(
+            static fn (mixed $item): string => trim((string) $item),
+            (array) ($features['items'] ?? [])
+        )));
+        if (count($featureItems) > 6) {
+            $warnings[] = 'Feature list has more than 6 items. Large lists tend to look crowded on mobile.';
+        }
+        if (count($featureItems) === 0) {
+            $warnings[] = 'Feature section is empty. Consider adding at least 2-3 highlights.';
+        }
+
+        foreach ($featureItems as $item) {
+            if (strlen($item) > 68) {
+                $warnings[] = 'A feature bullet is long and may create awkward wrapping on small screens.';
+                break;
+            }
+        }
+
+        $galleryItems = array_values(array_filter(array_map(
+            static fn (mixed $item): string => trim((string) $item),
+            (array) ($gallery['items'] ?? [])
+        )));
+        if (count($galleryItems) > 8) {
+            $warnings[] = 'Gallery has more than 8 images. Large galleries can make mobile pages feel heavy.';
+        }
+
+        $textBlocks = [
+            $heroHeading,
+            $heroSubheading,
+            $heroBody,
+            trim((string) ($content['heading'] ?? '')),
+            $contentBody,
+            trim((string) ($features['heading'] ?? '')),
+            trim((string) ($gallery['heading'] ?? '')),
+            trim((string) ($form['heading'] ?? '')),
+            trim((string) ($form['intro'] ?? '')),
+        ];
+
+        foreach ($featureItems as $item) {
+            $textBlocks[] = $item;
+        }
+
+        foreach ($textBlocks as $text) {
+            $maxToken = $this->longestTokenLength($text);
+
+            if ($maxToken > 80) {
+                $errors[] = 'Very long unbroken text was detected. Add spaces or shorter words to prevent mobile overflow.';
+                break;
+            }
+
+            if ($maxToken > 46) {
+                $warnings[] = 'Long unbroken text may overflow on smaller screens.';
+                break;
+            }
+        }
+
+        if ($heroBody === '' && $contentBody === '' && $featureItems === []) {
+            $errors[] = 'Page needs meaningful content beyond headings before publishing.';
+        }
+
+        $this->evaluateImageQuality($hero['image_url'] ?? null, 'Hero image', $warnings, $uploadsRoot, true);
+
+        foreach ($galleryItems as $galleryImage) {
+            $this->evaluateImageQuality($galleryImage, 'Gallery image', $warnings, $uploadsRoot, false);
+        }
+
+        return [
+            'errors' => array_values(array_unique($errors)),
+            'warnings' => array_values(array_unique($warnings)),
+            'publish_blocked' => $errors !== [],
+        ];
+    }
+
+    private function longestTokenLength(string $text): int
+    {
+        $tokens = preg_split('/\s+/', $text) ?: [];
+        $maxLength = 0;
+
+        foreach ($tokens as $token) {
+            $clean = preg_replace('/[^\p{L}\p{N}_-]/u', '', $token) ?? '';
+            $length = strlen($clean);
+            if ($length > $maxLength) {
+                $maxLength = $length;
+            }
+        }
+
+        return $maxLength;
+    }
+
+    /**
+     * @param list<string> $warnings
+     */
+    private function evaluateImageQuality(
+        mixed $value,
+        string $label,
+        array &$warnings,
+        string $uploadsRoot,
+        bool $heroImage
+    ): void {
+        $path = trim((string) $value);
+        if ($path === '') {
+            return;
+        }
+
+        $localPath = $this->resolveLocalUploadPath($path, $uploadsRoot);
+        if ($localPath === null) {
+            return;
+        }
+
+        if (!is_file($localPath)) {
+            $warnings[] = $label . ' points to a missing upload path.';
+            return;
+        }
+
+        $dimensions = @getimagesize($localPath);
+        if ($dimensions === false) {
+            $warnings[] = $label . ' could not be inspected. Use JPG/PNG/WebP images for predictable rendering.';
+            return;
+        }
+
+        $width = (int) $dimensions[0];
+        $height = (int) $dimensions[1];
+        if ($height < 1) {
+            return;
+        }
+
+        $ratio = $width / $height;
+
+        if ($heroImage) {
+            if ($width < 1200) {
+                $warnings[] = 'Hero image resolution is low for desktop displays. Use at least 1200px width.';
+            }
+            if ($ratio < 1.2 || $ratio > 2.4) {
+                $warnings[] = 'Hero image aspect ratio is unusual and may crop awkwardly across devices.';
+            }
+
+            return;
+        }
+
+        if ($width < 640) {
+            $warnings[] = 'A gallery image is low resolution and may appear blurry on larger screens.';
+        }
+        if ($ratio < 0.75 || $ratio > 2.0) {
+            $warnings[] = 'A gallery image has an extreme aspect ratio and may look inconsistent in responsive grids.';
+        }
+    }
+
+    private function resolveLocalUploadPath(string $path, string $uploadsRoot): ?string
+    {
+        if ($uploadsRoot === '' || preg_match('#^https?://#i', $path) === 1) {
+            return null;
+        }
+
+        $normalized = ltrim(str_replace('\\', '/', trim($path)), '/');
+        if (!str_starts_with($normalized, 'uploads/')) {
+            return null;
+        }
+
+        $relative = substr($normalized, strlen('uploads/'));
+
+        if ($relative === '' || str_contains($relative, '..')) {
+            return null;
+        }
+
+        return rtrim($uploadsRoot, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
+    }
+
+    /**
+     * @param array<mixed> $schema
+     * @return array<mixed>
+     */
+    private function sectionByType(array $schema, string $type): array
+    {
+        foreach ((array) ($schema['sections'] ?? []) as $section) {
+            if (!is_array($section)) {
+                continue;
+            }
+
+            if (($section['type'] ?? null) === $type) {
+                return $section;
+            }
+        }
+
+        return [];
+    }
+}

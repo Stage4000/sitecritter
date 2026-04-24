@@ -13,6 +13,9 @@ class NotificationService
     {
     }
 
+    /**
+     * @param array<mixed> $context
+     */
     public function notifyCustomer(
         int $customerId,
         string $eventType,
@@ -21,6 +24,9 @@ class NotificationService
         array $context = [],
         string $channel = 'email'
     ): int {
+        $policy = new NotificationDeliveryPolicy();
+        $status = $policy->statusOnCreate($channel);
+
         $statement = $this->app->db()->pdo()->prepare(
             'INSERT INTO notifications
                 (customer_id, channel, event_type, subject, message, status, context_json, created_at)
@@ -33,13 +39,24 @@ class NotificationService
             'event_type' => $eventType,
             'subject' => $subject,
             'message' => $message,
-            'status' => 'logged',
+            'status' => $status,
             'context_json' => json_encode($context, JSON_THROW_ON_ERROR),
         ]);
 
-        return (int) $this->app->db()->pdo()->lastInsertId();
+        $notificationId = (int) $this->app->db()->pdo()->lastInsertId();
+
+        if ($policy->shouldQueueDelivery($channel)) {
+            $this->app->queue()->dispatch('notification.deliver', [
+                'notification_id' => $notificationId,
+            ], null);
+        }
+
+        return $notificationId;
     }
 
+    /**
+     * @param array<mixed> $context
+     */
     public function notifyService(
         int $serviceId,
         string $eventType,
@@ -63,6 +80,94 @@ class NotificationService
         return $this->notifyCustomer($customerId, $eventType, $subject, $message, $context, $channel);
     }
 
+    /**
+     * @param array<mixed> $job
+     */
+    public function handleDelivery(array $job): void
+    {
+        $payload = (array) ($job['payload'] ?? []);
+        $notificationId = (int) ($payload['notification_id'] ?? 0);
+
+        if ($notificationId < 1) {
+            throw new \RuntimeException('Notification delivery job is missing a notification_id.');
+        }
+
+        $notification = $this->findNotification($notificationId);
+
+        if (!$notification) {
+            throw new \RuntimeException('Notification not found.');
+        }
+
+        if ((string) $notification['status'] === 'delivered') {
+            return;
+        }
+
+        $customer = $this->findCustomer((int) $notification['customer_id']);
+        if (!$customer || trim((string) ($customer['billing_email'] ?? '')) === '') {
+            throw new \RuntimeException('Notification delivery requires a customer billing email.');
+        }
+
+        $attempts = (int) ($job['attempts'] ?? 1);
+        $maxAttempts = (int) ($job['max_attempts'] ?? 5);
+        $policy = new NotificationDeliveryPolicy();
+        $email = TransactionalEmailService::fromConfig(
+            (array) $this->app->config('notifications', []),
+            (array) $this->app->config('paths', [])
+        );
+
+        try {
+            $result = $email->send(
+                (string) $customer['billing_email'],
+                (string) $notification['subject'],
+                (string) $notification['message']
+            );
+
+            $update = $this->app->db()->pdo()->prepare(
+                'UPDATE notifications
+                 SET status = :status, delivered_at = NOW()
+                 WHERE id = :id'
+            );
+            $update->execute([
+                'status' => 'delivered',
+                'id' => $notificationId,
+            ]);
+
+            $this->insertDeliveryAttempt(
+                $notificationId,
+                (string) $notification['channel'],
+                'delivered',
+                (string) ($result['provider'] ?? ''),
+                (string) ($result['reference'] ?? ''),
+                null
+            );
+        } catch (\Throwable $throwable) {
+            $status = $policy->statusOnDeliveryFailure($attempts, $maxAttempts);
+            $update = $this->app->db()->pdo()->prepare(
+                'UPDATE notifications
+                 SET status = :status
+                 WHERE id = :id'
+            );
+            $update->execute([
+                'status' => $status,
+                'id' => $notificationId,
+            ]);
+
+            $this->insertDeliveryAttempt(
+                $notificationId,
+                (string) $notification['channel'],
+                'failed',
+                null,
+                null,
+                $throwable->getMessage()
+            );
+
+            throw $throwable;
+        }
+    }
+
+    /**
+     * @return array<mixed>
+     */
     public function recentForCustomer(int $customerId, int $limit = 10): array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -77,5 +182,57 @@ class NotificationService
         $statement->execute();
 
         return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function findNotification(int $notificationId): ?array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT * FROM notifications WHERE id = :id LIMIT 1'
+        );
+        $statement->execute(['id' => $notificationId]);
+        $notification = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $notification ?: null;
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function findCustomer(int $customerId): ?array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT id, billing_email FROM customers WHERE id = :id LIMIT 1'
+        );
+        $statement->execute(['id' => $customerId]);
+        $customer = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $customer ?: null;
+    }
+
+    private function insertDeliveryAttempt(
+        int $notificationId,
+        string $channel,
+        string $status,
+        ?string $provider,
+        ?string $providerReference,
+        ?string $error
+    ): void {
+        $statement = $this->app->db()->pdo()->prepare(
+            'INSERT INTO notification_deliveries
+                (notification_id, channel, status, provider, provider_reference, error_message, attempted_at)
+             VALUES
+                (:notification_id, :channel, :status, :provider, :provider_reference, :error_message, NOW())'
+        );
+        $statement->execute([
+            'notification_id' => $notificationId,
+            'channel' => $channel,
+            'status' => $status,
+            'provider' => $provider,
+            'provider_reference' => $providerReference,
+            'error_message' => $error,
+        ]);
     }
 }

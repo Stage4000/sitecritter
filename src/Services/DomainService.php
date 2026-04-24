@@ -13,15 +13,9 @@ class DomainService
     {
     }
 
-    public function attachPrimaryDomain(int $customerId, int $serviceId, string $domainName, ?int $actorUserId): void
+    public function attachPrimaryDomain(int $customerId, int $serviceId, string $domainName, ?int $actorUserId): int
     {
-        $domainName = strtolower(trim($domainName));
-        $domainName = preg_replace('/^https?:\/\//', '', $domainName) ?? $domainName;
-        $domainName = trim($domainName, "/ \t\n\r\0\x0B");
-
-        if (!$this->isValidDomain($domainName)) {
-            throw new RuntimeException('Enter a valid domain name, for example example.com.');
-        }
+        $domainName = $this->domainPolicy()->assertValidDomain($domainName);
 
         $service = $this->app->services()->forCustomer($customerId, $serviceId);
 
@@ -34,6 +28,7 @@ class DomainService
         }
 
         $pdo = $this->app->db()->pdo();
+        $domainId = 0;
         $pdo->beginTransaction();
 
         try {
@@ -69,15 +64,13 @@ class DomainService
 
             $domainId = (int) $pdo->lastInsertId();
 
-            if ($service['service_type'] === 'website_hosting') {
-                $this->app->dns()->provisionZoneForDomain(
-                    $customerId,
-                    $serviceId,
-                    $domainId,
-                    $domainName,
-                    $this->defaultDnsTarget()
-                );
-            }
+            $this->app->dns()->provisionZoneForDomain(
+                $customerId,
+                $serviceId,
+                $domainId,
+                $domainName,
+                $this->defaultDnsTarget()
+            );
 
             if ($this->hasLinkedEmailAddOn($serviceId) || (int) $service['email_accounts'] > 0) {
                 $this->app->dns()->provisionMailRecordsForDomain(
@@ -109,6 +102,133 @@ class DomainService
         }
 
         $this->queueDelegationCheck($serviceId, $domainId, $actorUserId);
+
+        return $domainId;
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    public function searchAvailability(int $customerId, int $serviceId, string $domainName): array
+    {
+        $service = $this->app->services()->forCustomer($customerId, $serviceId);
+
+        if (!$service) {
+            throw new RuntimeException('Service not found.');
+        }
+
+        if (($service['service_type'] ?? null) !== 'website_hosting') {
+            throw new RuntimeException('Domain registration is only available on website hosting services.');
+        }
+
+        $domainName = $this->domainPolicy()->assertValidDomain($domainName);
+        $result = $this->registrar()->search($domainName);
+
+        $existing = $this->findDomainByName($domainName);
+        $result['already_attached'] = $existing !== null;
+        $result['already_attached_to_service'] = $existing !== null && (int) $existing['service_id'] === (int) $service['id'];
+
+        return $result;
+    }
+
+    public function queueRegistration(
+        int $customerId,
+        int $serviceId,
+        string $domainName,
+        int $years,
+        ?int $actorUserId
+    ): int {
+        $service = $this->app->services()->forCustomer($customerId, $serviceId);
+
+        if (!$service) {
+            throw new RuntimeException('Service not found.');
+        }
+
+        if (($service['service_type'] ?? null) !== 'website_hosting') {
+            throw new RuntimeException('Domain registration is only available on website hosting services.');
+        }
+
+        $domainName = $this->domainPolicy()->assertValidDomain($domainName);
+        $years = $this->domainPolicy()->normalizeRegistrationYears($years);
+
+        $existing = $this->findDomainByName($domainName);
+        if ($existing && (int) $existing['service_id'] !== (int) $service['id']) {
+            throw new RuntimeException('That domain is already attached in this system.');
+        }
+
+        $availability = $this->registrar()->search($domainName);
+        if (empty($availability['available'])) {
+            throw new RuntimeException('That domain is not available for registration.');
+        }
+
+        return $this->app->queue()->dispatch('domain.register', [
+            'service_id' => (int) $service['id'],
+            'domain_name' => $domainName,
+            'years' => $years,
+        ], $actorUserId);
+    }
+
+    public function queueRenewal(
+        int $customerId,
+        int $serviceId,
+        int $domainId,
+        int $years,
+        ?int $actorUserId
+    ): int {
+        $service = $this->app->services()->forCustomer($customerId, $serviceId);
+
+        if (!$service) {
+            throw new RuntimeException('Service not found.');
+        }
+
+        $domain = $this->findDomainForService($serviceId, $domainId);
+        if (!$domain) {
+            throw new RuntimeException('Domain not found.');
+        }
+
+        if (($domain['registrar_provider'] ?? null) === null || trim((string) $domain['registrar_provider']) === '') {
+            throw new RuntimeException('Renewal is only available for domains managed by the integrated registrar.');
+        }
+
+        $years = $this->domainPolicy()->normalizeRegistrationYears($years);
+
+        return $this->app->queue()->dispatch('domain.renew', [
+            'service_id' => (int) $service['id'],
+            'domain_id' => $domainId,
+            'years' => $years,
+        ], $actorUserId);
+    }
+
+    public function queueSync(
+        int $customerId,
+        int $serviceId,
+        int $domainId,
+        ?int $actorUserId
+    ): int {
+        $service = $this->app->services()->forCustomer($customerId, $serviceId);
+
+        if (!$service) {
+            throw new RuntimeException('Service not found.');
+        }
+
+        $domain = $this->findDomainForService($serviceId, $domainId);
+        if (!$domain) {
+            throw new RuntimeException('Domain not found.');
+        }
+
+        if (($domain['registrar_provider'] ?? null) === null || trim((string) $domain['registrar_provider']) === '') {
+            throw new RuntimeException('Registrar sync is only available for domains managed by the integrated registrar.');
+        }
+
+        return $this->app->queue()->dispatch('domain.sync', [
+            'service_id' => (int) $service['id'],
+            'domain_id' => $domainId,
+        ], $actorUserId);
+    }
+
+    public function queueRegistrarSyncSweep(?int $actorUserId): int
+    {
+        return $this->app->queue()->dispatch('domain.registrar_sync_sweep', [], $actorUserId);
     }
 
     public function queueDelegationSweep(?int $actorUserId): int
@@ -124,9 +244,12 @@ class DomainService
         ], $actorUserId);
     }
 
+    /**
+     * @param array<mixed> $job
+     */
     public function handleDelegationSweep(array $job): void
     {
-        $statement = $this->app->db()->pdo()->query(
+        $statement = $this->app->db()->query(
             "SELECT id, service_id
              FROM domains
              WHERE status = 'pending_dns'
@@ -143,6 +266,9 @@ class DomainService
         }
     }
 
+    /**
+     * @param array<mixed> $job
+     */
     public function handleDelegationCheck(array $job): void
     {
         $payload = $job['payload'] ?? [];
@@ -179,13 +305,312 @@ class DomainService
         $this->markDelegationPending($serviceId, $domainId, $expectedNameservers, $observedNameservers);
     }
 
-    private function isValidDomain(string $domain): bool
+    /**
+     * @param array<mixed> $job
+     */
+    public function handleRegistrarSyncSweep(array $job): void
     {
-        if (strlen($domain) > 253 || !str_contains($domain, '.')) {
-            return false;
+        $statement = $this->app->db()->query(
+            "SELECT id, service_id
+             FROM domains
+             WHERE registrar_provider IS NOT NULL
+               AND registrar_provider <> ''
+             ORDER BY id ASC"
+        );
+        $domains = $statement->fetchAll(\PDO::FETCH_ASSOC);
+
+        foreach ($domains as $domain) {
+            $domainId = (int) $domain['id'];
+
+            if ($this->hasQueuedDomainOperation($domainId, 'domain.sync')) {
+                continue;
+            }
+
+            $this->app->queue()->dispatch('domain.sync', [
+                'service_id' => (int) $domain['service_id'],
+                'domain_id' => $domainId,
+            ], null);
+        }
+    }
+
+    /**
+     * @param array<mixed> $job
+     */
+    public function handleDomainRegistration(array $job): void
+    {
+        $payload = (array) ($job['payload'] ?? []);
+        $serviceId = (int) ($payload['service_id'] ?? 0);
+        $domainName = $this->domainPolicy()->assertValidDomain((string) ($payload['domain_name'] ?? ''));
+        $years = $this->domainPolicy()->normalizeRegistrationYears((int) ($payload['years'] ?? 1));
+
+        if ($serviceId < 1) {
+            throw new RuntimeException('Domain registration job is missing a service_id.');
         }
 
-        return (bool) preg_match('/^(?=.{1,253}$)(?!-)(?:[a-z0-9-]{1,63}\.)+[a-z]{2,63}$/i', $domain);
+        $service = $this->app->services()->forAdmin($serviceId);
+        if (!$service || ($service['service_type'] ?? null) !== 'website_hosting') {
+            throw new RuntimeException('Domain registration requires a valid website hosting service.');
+        }
+
+        $existing = $this->findDomainByName($domainName);
+        if ($existing && (int) $existing['service_id'] !== $serviceId) {
+            throw new RuntimeException('That domain is already attached in this system.');
+        }
+
+        if (
+            $existing
+            && trim((string) ($existing['registrar_domain_id'] ?? '')) !== ''
+            && $this->domainPolicy()->normalizeRegistrarStatus((string) ($existing['registrar_status'] ?? '')) === 'active'
+        ) {
+            return;
+        }
+
+        $nameservers = $this->expectedNameservers();
+        $domainId = $existing ? (int) $existing['id'] : 0;
+
+        try {
+            $result = $this->registrar()->purchase($domainName, $years, $nameservers);
+
+            if ($domainId < 1) {
+                $domainId = $this->attachPrimaryDomain((int) $service['customer_id'], $serviceId, $domainName, null);
+            }
+
+            $this->updateDomainRegistrarState($domainId, [
+                'registrar_provider' => (string) ($result['provider'] ?? $this->registrar()->provider()),
+                'registrar_domain_id' => (string) ($result['provider_reference'] ?? ''),
+                'registrar_status' => $this->domainPolicy()->normalizeRegistrarStatus((string) ($result['status'] ?? 'active')),
+                'registered_at' => (string) ($result['registered_at'] ?? date('Y-m-d H:i:s')),
+                'expires_at' => (string) ($result['expires_at'] ?? ''),
+                'registrar_auto_renew' => (bool) ($result['auto_renew'] ?? true),
+                'registrar_last_error' => null,
+            ]);
+
+            $this->recordRegistrarEvent(
+                $domainId,
+                'purchase',
+                'succeeded',
+                (string) ($result['provider'] ?? $this->registrar()->provider()),
+                (string) ($result['provider_reference'] ?? ''),
+                $result,
+                null
+            );
+
+            $event = $this->app->db()->pdo()->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'domain_registered',
+                'message' => 'Domain registered through integrated registrar: ' . $domainName . '.',
+            ]);
+
+            $this->app->notifications()->notifyService(
+                $serviceId,
+                'domain.registered',
+                'Domain registered',
+                'Your domain was registered successfully and attached as the primary domain.',
+                ['domain_id' => $domainId]
+            );
+
+            $this->app->audit()->log(null, 'domain.registered', 'domain', $domainId, [
+                'service_id' => $serviceId,
+                'domain_name' => $domainName,
+                'years' => $years,
+            ]);
+        } catch (\Throwable $throwable) {
+            if ($domainId > 0) {
+                $this->updateDomainRegistrarState($domainId, [
+                    'registrar_status' => 'failed',
+                    'registrar_last_error' => $throwable->getMessage(),
+                ]);
+
+                $this->recordRegistrarEvent(
+                    $domainId,
+                    'purchase',
+                    'failed',
+                    $this->registrar()->provider(),
+                    null,
+                    ['domain_name' => $domainName, 'years' => $years],
+                    $throwable->getMessage()
+                );
+            }
+
+            throw $throwable;
+        }
+    }
+
+    /**
+     * @param array<mixed> $job
+     */
+    public function handleDomainRenewal(array $job): void
+    {
+        $payload = (array) ($job['payload'] ?? []);
+        $serviceId = (int) ($payload['service_id'] ?? 0);
+        $domainId = (int) ($payload['domain_id'] ?? 0);
+        $years = $this->domainPolicy()->normalizeRegistrationYears((int) ($payload['years'] ?? 1));
+
+        if ($serviceId < 1 || $domainId < 1) {
+            throw new RuntimeException('Domain renewal job is missing a valid service or domain reference.');
+        }
+
+        $domain = $this->findDomainForService($serviceId, $domainId);
+        if (!$domain) {
+            throw new RuntimeException('Domain not found for renewal.');
+        }
+
+        if (($domain['registrar_provider'] ?? null) === null || trim((string) $domain['registrar_provider']) === '') {
+            throw new RuntimeException('Domain renewal is only available for registrar-managed domains.');
+        }
+
+        try {
+            $result = $this->registrar()->renew(
+                (string) $domain['domain_name'],
+                $years,
+                (string) ($domain['expires_at'] ?? '')
+            );
+
+            $this->updateDomainRegistrarState($domainId, [
+                'registrar_status' => $this->domainPolicy()->normalizeRegistrarStatus((string) ($result['status'] ?? 'active')),
+                'expires_at' => (string) ($result['expires_at'] ?? ''),
+                'registrar_auto_renew' => (bool) ($result['auto_renew'] ?? true),
+                'registrar_last_error' => null,
+            ]);
+
+            $this->recordRegistrarEvent(
+                $domainId,
+                'renew',
+                'succeeded',
+                (string) ($result['provider'] ?? $this->registrar()->provider()),
+                (string) ($result['provider_reference'] ?? ''),
+                $result,
+                null
+            );
+
+            $event = $this->app->db()->pdo()->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'domain_renewed',
+                'message' => 'Domain renewal completed for ' . $domain['domain_name'] . '.',
+            ]);
+
+            $this->app->notifications()->notifyService(
+                $serviceId,
+                'domain.renewed',
+                'Domain renewal completed',
+                'Your domain renewal completed successfully.',
+                ['domain_id' => $domainId, 'years' => $years]
+            );
+
+            $this->app->audit()->log(null, 'domain.renewed', 'domain', $domainId, [
+                'service_id' => $serviceId,
+                'years' => $years,
+            ]);
+        } catch (\Throwable $throwable) {
+            $this->updateDomainRegistrarState($domainId, [
+                'registrar_status' => 'failed',
+                'registrar_last_error' => $throwable->getMessage(),
+            ]);
+
+            $this->recordRegistrarEvent(
+                $domainId,
+                'renew',
+                'failed',
+                $this->registrar()->provider(),
+                null,
+                ['years' => $years],
+                $throwable->getMessage()
+            );
+
+            throw $throwable;
+        }
+    }
+
+    /**
+     * @param array<mixed> $job
+     */
+    public function handleDomainSync(array $job): void
+    {
+        $payload = (array) ($job['payload'] ?? []);
+        $serviceId = (int) ($payload['service_id'] ?? 0);
+        $domainId = (int) ($payload['domain_id'] ?? 0);
+
+        if ($serviceId < 1 || $domainId < 1) {
+            throw new RuntimeException('Domain sync job is missing a valid service or domain reference.');
+        }
+
+        $domain = $this->findDomainForService($serviceId, $domainId);
+        if (!$domain) {
+            throw new RuntimeException('Domain not found for registrar synchronization.');
+        }
+
+        if (($domain['registrar_provider'] ?? null) === null || trim((string) $domain['registrar_provider']) === '') {
+            return;
+        }
+
+        try {
+            $result = $this->registrar()->sync(
+                (string) $domain['domain_name'],
+                (string) ($domain['expires_at'] ?? '')
+            );
+
+            $status = $this->domainPolicy()->normalizeRegistrarStatus((string) ($result['status'] ?? 'active'));
+            $this->updateDomainRegistrarState($domainId, [
+                'registrar_status' => $status,
+                'expires_at' => (string) ($result['expires_at'] ?? ''),
+                'registrar_auto_renew' => (bool) ($result['auto_renew'] ?? true),
+                'registrar_last_error' => null,
+            ]);
+
+            $this->recordRegistrarEvent(
+                $domainId,
+                'sync',
+                'succeeded',
+                (string) ($result['provider'] ?? $this->registrar()->provider()),
+                (string) ($result['provider_reference'] ?? ''),
+                $result,
+                null
+            );
+
+            if ($status === 'expired') {
+                $this->app->notifications()->notifyService(
+                    $serviceId,
+                    'domain.expired',
+                    'Domain expired',
+                    'Your registered domain appears expired at the registrar and may require immediate renewal.',
+                    ['domain_id' => $domainId]
+                );
+            }
+        } catch (\Throwable $throwable) {
+            $this->updateDomainRegistrarState($domainId, [
+                'registrar_last_error' => $throwable->getMessage(),
+            ]);
+
+            $this->recordRegistrarEvent(
+                $domainId,
+                'sync',
+                'failed',
+                $this->registrar()->provider(),
+                null,
+                [],
+                $throwable->getMessage()
+            );
+
+            throw $throwable;
+        }
+    }
+
+    private function domainPolicy(): RegistrarDomainPolicy
+    {
+        return new RegistrarDomainPolicy();
+    }
+
+    private function registrar(): RegistrarService
+    {
+        return RegistrarService::fromConfig((array) $this->app->config('registrar', []));
     }
 
     private function defaultDnsTarget(): string
@@ -209,13 +634,24 @@ class DomainService
         return (bool) $statement->fetchColumn();
     }
 
+    /**
+     * @return list<string>
+     */
     private function expectedNameservers(): array
     {
-        return (new DomainDelegationPolicy())->normalizeNameservers(
+        $configuredNameservers = array_values(array_map(
+            static fn (mixed $nameserver): string => (string) $nameserver,
             (array) $this->app->config('dns.nameservers', [])
+        ));
+
+        return (new DomainDelegationPolicy())->normalizeNameservers(
+            $configuredNameservers
         );
     }
 
+    /**
+     * @return list<string>
+     */
     private function lookupNameservers(string $domainName): array
     {
         $records = @dns_get_record($domainName, DNS_NS);
@@ -237,6 +673,9 @@ class DomainService
         return (new DomainDelegationPolicy())->normalizeNameservers($nameservers);
     }
 
+    /**
+     * @param list<string> $expectedNameservers
+     */
     private function markDelegationReady(int $serviceId, int $domainId, array $expectedNameservers): void
     {
         $pdo = $this->app->db()->pdo();
@@ -294,6 +733,10 @@ class DomainService
         }
     }
 
+    /**
+     * @param list<string> $expectedNameservers
+     * @param list<string> $observedNameservers
+     */
     private function markDelegationPending(int $serviceId, int $domainId, array $expectedNameservers, array $observedNameservers): void
     {
         $message = 'Expected nameservers: ' . implode(', ', $expectedNameservers)
@@ -328,6 +771,99 @@ class DomainService
         ]);
     }
 
+    /**
+     * @return array<mixed>
+     */
+    private function findDomainByName(string $domainName): ?array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT * FROM domains WHERE domain_name = :domain_name LIMIT 1'
+        );
+        $statement->execute(['domain_name' => $domainName]);
+        $domain = $statement->fetch(\PDO::FETCH_ASSOC);
+
+        return $domain ?: null;
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function findDomainForService(int $serviceId, int $domainId): ?array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT * FROM domains WHERE id = :id AND service_id = :service_id LIMIT 1'
+        );
+        $statement->execute([
+            'id' => $domainId,
+            'service_id' => $serviceId,
+        ]);
+        $domain = $statement->fetch(\PDO::FETCH_ASSOC);
+
+        return $domain ?: null;
+    }
+
+    /**
+     * @param array<mixed> $state
+     */
+    private function updateDomainRegistrarState(int $domainId, array $state): void
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'UPDATE domains
+             SET registrar_provider = COALESCE(:registrar_provider, registrar_provider),
+                 registrar_domain_id = COALESCE(:registrar_domain_id, registrar_domain_id),
+                 registrar_status = COALESCE(:registrar_status, registrar_status),
+                 registrar_auto_renew = COALESCE(:registrar_auto_renew, registrar_auto_renew),
+                 registered_at = COALESCE(:registered_at, registered_at),
+                 expires_at = COALESCE(:expires_at, expires_at),
+                 registrar_last_synced_at = NOW(),
+                 registrar_last_error = :registrar_last_error,
+                 updated_at = NOW()
+             WHERE id = :id'
+        );
+
+        $statement->execute([
+            'registrar_provider' => $state['registrar_provider'] ?? null,
+            'registrar_domain_id' => $state['registrar_domain_id'] ?? null,
+            'registrar_status' => $state['registrar_status'] ?? null,
+            'registrar_auto_renew' => array_key_exists('registrar_auto_renew', $state)
+                ? (int) ((bool) $state['registrar_auto_renew'])
+                : null,
+            'registered_at' => $state['registered_at'] ?? null,
+            'expires_at' => $state['expires_at'] ?? null,
+            'registrar_last_error' => $state['registrar_last_error'] ?? null,
+            'id' => $domainId,
+        ]);
+    }
+
+    /**
+     * @param array<mixed> $payload
+     */
+    private function recordRegistrarEvent(
+        int $domainId,
+        string $operation,
+        string $status,
+        ?string $provider,
+        ?string $providerReference,
+        ?array $payload,
+        ?string $error
+    ): void {
+        $statement = $this->app->db()->pdo()->prepare(
+            'INSERT INTO domain_registrar_events
+                (domain_id, operation, status, provider, provider_reference, payload_json, error_message, created_at)
+             VALUES
+                (:domain_id, :operation, :status, :provider, :provider_reference, :payload_json, :error_message, NOW())'
+        );
+        $statement->execute([
+            'domain_id' => $domainId,
+            'operation' => $operation,
+            'status' => $status,
+            'provider' => $provider,
+            'provider_reference' => $providerReference,
+            'payload_json' => $payload !== null ? json_encode($payload, JSON_THROW_ON_ERROR) : null,
+            'error_message' => $error,
+        ]);
+    }
+
     private function hasQueuedDelegationCheck(int $domainId): bool
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -339,6 +875,24 @@ class DomainService
              LIMIT 1"
         );
         $statement->execute(['domain_id' => $domainId]);
+
+        return (bool) $statement->fetchColumn();
+    }
+
+    private function hasQueuedDomainOperation(int $domainId, string $type): bool
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            "SELECT id
+             FROM jobs
+             WHERE type = :type
+               AND status IN ('queued', 'running')
+               AND JSON_EXTRACT(payload_json, '$.domain_id') = :domain_id
+             LIMIT 1"
+        );
+        $statement->execute([
+            'type' => $type,
+            'domain_id' => $domainId,
+        ]);
 
         return (bool) $statement->fetchColumn();
     }

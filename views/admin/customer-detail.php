@@ -92,6 +92,12 @@
                             <div class="border rounded p-3 bg-white">
                                 <div class="fw-semibold"><?= e($domain['domain_name']) ?></div>
                                 <div class="small text-muted">Service #<?= e((string) $domain['service_id']) ?></div>
+                                <?php if (!empty($domain['registrar_provider'])): ?>
+                                    <div class="small text-muted">Registrar: <?= e((string) $domain['registrar_provider']) ?> / <?= e((string) ($domain['registrar_status'] ?? 'pending')) ?></div>
+                                <?php endif; ?>
+                                <?php if (!empty($domain['expires_at'])): ?>
+                                    <div class="small text-muted">Expires: <?= e((string) $domain['expires_at']) ?></div>
+                                <?php endif; ?>
                                 <div class="mt-2"><span class="<?= e(status_class($domain['status'])) ?>"><?= e($domain['status']) ?></span></div>
                             </div>
                         <?php endforeach; ?>

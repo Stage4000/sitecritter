@@ -13,6 +13,9 @@ class ServiceQueryService
     {
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function forCustomer(int $customerId, int $serviceId): ?array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -35,6 +38,9 @@ class ServiceQueryService
         return $service ? $this->hydrateDetail($service) : null;
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function forAdmin(int $serviceId): ?array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -54,6 +60,9 @@ class ServiceQueryService
         return $service ? $this->hydrateDetail($service) : null;
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function listActiveHostingParentsForCustomer(int $customerId): array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -71,9 +80,13 @@ class ServiceQueryService
         return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function childrenForParent(int $parentServiceId, ?string $serviceType = null): array
     {
         $sql = 'SELECT s.id, s.customer_id, s.parent_service_id, s.name, s.service_type, s.status, s.billing_status,
+                       (SELECT COUNT(*) FROM mailboxes m WHERE m.service_id = s.id) AS mailbox_count,
                        c.name AS customer_name, p.name AS product_name, pl.name AS plan_name
                 FROM services s
                 INNER JOIN customers c ON c.id = s.customer_id
@@ -95,6 +108,9 @@ class ServiceQueryService
         return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function customerDetail(int $customerId): ?array
     {
         $customerStatement = $this->app->db()->pdo()->prepare(
@@ -139,7 +155,8 @@ class ServiceQueryService
         $subscriptionStatement->execute(['customer_id' => $customerId]);
 
         $domainStatement = $this->app->db()->pdo()->prepare(
-            'SELECT id, service_id, domain_name, status, is_primary, dns_target
+            'SELECT id, service_id, domain_name, status, is_primary, dns_target,
+                    registrar_provider, registrar_status, expires_at
              FROM domains
              WHERE customer_id = :customer_id
              ORDER BY id DESC'
@@ -154,6 +171,9 @@ class ServiceQueryService
         return $customer;
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function jobDetail(int $jobId): ?array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -172,11 +192,88 @@ class ServiceQueryService
         $attemptStatement->execute(['job_id' => $jobId]);
 
         $job['attempts_log'] = $attemptStatement->fetchAll(PDO::FETCH_ASSOC);
+        $job['provisioning_steps'] = $this->provisioningStepsByJob($jobId);
         $job['payload'] = json_decode((string) $job['payload_json'], true) ?: [];
 
         return $job;
     }
 
+    /**
+     * @return array<mixed>
+     */
+    private function provisioningStepsByJob(int $jobId, int $limit = 50): array
+    {
+        if ($jobId < 1) {
+            return [];
+        }
+
+        try {
+            $statement = $this->app->db()->pdo()->prepare(
+                'SELECT id, service_id, job_id, step_key, status, message, context_json, started_at, completed_at, created_at
+                 FROM provisioning_steps
+                 WHERE job_id = :job_id
+                 ORDER BY id DESC
+                 LIMIT :limit'
+            );
+            $statement->bindValue('job_id', $jobId, PDO::PARAM_INT);
+            $statement->bindValue('limit', $limit, PDO::PARAM_INT);
+            $statement->execute();
+
+            $steps = $statement->fetchAll(PDO::FETCH_ASSOC);
+        } catch (\Throwable) {
+            return [];
+        }
+
+        foreach ($steps as &$step) {
+            $step['context'] = $step['context_json']
+                ? json_decode((string) $step['context_json'], true) ?: []
+                : [];
+        }
+        unset($step);
+
+        return $steps;
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function provisioningStepsByService(int $serviceId, int $limit = 50): array
+    {
+        if ($serviceId < 1) {
+            return [];
+        }
+
+        try {
+            $statement = $this->app->db()->pdo()->prepare(
+                'SELECT id, service_id, job_id, step_key, status, message, context_json, started_at, completed_at, created_at
+                 FROM provisioning_steps
+                 WHERE service_id = :service_id
+                 ORDER BY id DESC
+                 LIMIT :limit'
+            );
+            $statement->bindValue('service_id', $serviceId, PDO::PARAM_INT);
+            $statement->bindValue('limit', $limit, PDO::PARAM_INT);
+            $statement->execute();
+
+            $steps = $statement->fetchAll(PDO::FETCH_ASSOC);
+        } catch (\Throwable) {
+            return [];
+        }
+
+        foreach ($steps as &$step) {
+            $step['context'] = $step['context_json']
+                ? json_decode((string) $step['context_json'], true) ?: []
+                : [];
+        }
+        unset($step);
+
+        return $steps;
+    }
+
+    /**
+     * @param array<mixed> $service
+     * @return array<mixed>
+     */
     private function hydrateDetail(array $service): array
     {
         $hierarchy = new ServiceHierarchyPolicy();
@@ -289,6 +386,7 @@ class ServiceQueryService
         }
 
         $service['events'] = $eventStatement->fetchAll(PDO::FETCH_ASSOC);
+        $service['provisioning_steps'] = $this->provisioningStepsByService((int) $service['id']);
         $service['domains'] = $domainStatement->fetchAll(PDO::FETCH_ASSOC);
         $service['dns_records'] = $dnsStatement->fetchAll(PDO::FETCH_ASSOC);
         $service['certificates'] = $certificateStatement->fetchAll(PDO::FETCH_ASSOC);

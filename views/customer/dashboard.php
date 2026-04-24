@@ -22,14 +22,12 @@
             <div class="card metric-card h-100">
                 <div class="card-body">
                     <p class="text-muted small mb-1">Next action</p>
-                    <?php if (!empty($subscriptions)): ?>
-                        <?php $nextSubscription = $subscriptions[0]; ?>
-                        <h2 class="h5 mb-2"><?= e((string) ucfirst(str_replace('_', ' ', $nextSubscription['status']))) ?></h2>
-                        <p class="mb-0 text-muted">Next renewal <?= e((string) ($nextSubscription['next_invoice_at'] ?: 'not scheduled yet')) ?></p>
-                    <?php else: ?>
-                        <h2 class="h5 mb-2">Choose or pay for a plan</h2>
-                        <a class="btn btn-primary btn-sm" href="/catalog">Browse plans</a>
+                    <h2 class="h5 mb-2"><?= e((string) ($dashboard_onboarding['title'] ?? 'Choose or pay for a plan')) ?></h2>
+                    <?php if (!empty($dashboard_onboarding['service_name'])): ?>
+                        <p class="small text-muted mb-2"><?= e((string) $dashboard_onboarding['service_name']) ?></p>
                     <?php endif; ?>
+                    <p class="mb-3 text-muted"><?= e((string) ($dashboard_onboarding['description'] ?? 'Start with a plan, then follow the guided launch steps.')) ?></p>
+                    <a class="btn btn-primary btn-sm" href="<?= e((string) ($dashboard_onboarding['action_url'] ?? '/catalog')) ?>"><?= e((string) ($dashboard_onboarding['action_label'] ?? 'Browse plans')) ?></a>
                 </div>
             </div>
         </div>
@@ -50,11 +48,12 @@
                                     <th>Service</th>
                                     <th>Status</th>
                                     <th>Billing</th>
+                                    <th>Next step</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <?php if (!$services): ?>
-                                    <tr><td colspan="3" class="text-muted">No services yet.</td></tr>
+                                    <tr><td colspan="4" class="text-muted">No services yet.</td></tr>
                                 <?php endif; ?>
                                 <?php foreach ($services as $service): ?>
                                     <tr>
@@ -68,6 +67,18 @@
                                         </td>
                                         <td><span class="<?= e(status_class($service['status'])) ?>"><?= e($service['status']) ?></span></td>
                                         <td><span class="<?= e(status_class($service['billing_status'])) ?>"><?= e($service['billing_status']) ?></span></td>
+                                        <td>
+                                            <?php if (!empty($service['onboarding']['next_step'])): ?>
+                                                <?php $nextStep = $service['onboarding']['next_step']; ?>
+                                                <div class="fw-semibold small"><?= e((string) $nextStep['title']) ?></div>
+                                                <div class="small text-muted mb-1"><?= e((string) $nextStep['description']) ?></div>
+                                                <?php if (!empty($nextStep['action_url']) && !empty($nextStep['action_label'])): ?>
+                                                    <a class="small" href="<?= e((string) $nextStep['action_url']) ?>"><?= e((string) $nextStep['action_label']) ?></a>
+                                                <?php endif; ?>
+                                            <?php else: ?>
+                                                <span class="small text-muted">Launch checklist complete.</span>
+                                            <?php endif; ?>
+                                        </td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>
@@ -116,11 +127,17 @@
                                 </div>
                                 <div class="fw-bold mb-3"><?= format_money($invoice['total_amount']) ?></div>
                                 <?php if ($invoice['status'] !== 'paid'): ?>
-                                    <form method="post" action="/billing/pay" class="m-0">
-                                        <?= csrf_input() ?>
-                                        <input type="hidden" name="invoice_id" value="<?= e((string) $invoice['id']) ?>">
-                                        <button class="btn btn-primary btn-sm w-100" type="submit">Simulate payment</button>
-                                    </form>
+                                    <?php if (!empty($stripe_checkout_enabled)): ?>
+                                        <form method="post" action="/billing/checkout" class="m-0">
+                                            <?= csrf_input() ?>
+                                            <input type="hidden" name="invoice_id" value="<?= e((string) $invoice['id']) ?>">
+                                            <button class="btn btn-primary btn-sm w-100" type="submit">Pay with Stripe</button>
+                                        </form>
+                                    <?php else: ?>
+                                        <div class="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded p-2">
+                                            Stripe checkout is temporarily unavailable. Contact support to complete payment setup.
+                                        </div>
+                                    <?php endif; ?>
                                 <?php else: ?>
                                     <div class="small text-muted">Paid <?= e((string) $invoice['paid_at']) ?></div>
                                 <?php endif; ?>

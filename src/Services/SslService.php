@@ -11,8 +11,11 @@ use RuntimeException;
 
 class SslService
 {
-    public function __construct(private readonly Application $app)
+    private ?AcmeDnsCertificateService $acme = null;
+
+    public function __construct(private readonly Application $app, ?AcmeDnsCertificateService $acme = null)
     {
+        $this->acme = $acme;
     }
 
     public function queueCertificateRequest(int $serviceId, int $domainId, ?int $actorUserId): int
@@ -69,7 +72,7 @@ class SslService
             'domain_id' => $domainId,
             'common_name' => $domain['domain_name'],
             'status' => 'pending',
-            'provider' => 'internal-simulated',
+            'provider' => $this->certificateProvider(),
         ]);
 
         $certificateId = (int) $pdo->lastInsertId();
@@ -101,6 +104,9 @@ class SslService
         return $this->app->queue()->dispatch('ssl.renewal_sweep', [], $actorUserId);
     }
 
+    /**
+     * @param array<mixed> $job
+     */
     public function handle(array $job): void
     {
         $payload = $job['payload'] ?? [];
@@ -128,10 +134,12 @@ class SslService
         $this->activateCertificate($certificate, false);
     }
 
+    /**
+     * @param array<mixed> $job
+     */
     public function handleRenewalSweep(array $job): void
     {
-        $pdo = $this->app->db()->pdo();
-        $statement = $pdo->query(
+        $statement = $this->app->db()->query(
             "SELECT cert.*, d.domain_name, d.status AS domain_status
              FROM certificates cert
              INNER JOIN domains d ON d.id = cert.domain_id
@@ -159,6 +167,9 @@ class SslService
         }
     }
 
+    /**
+     * @param array<mixed> $job
+     */
     public function handleRenewCertificate(array $job): void
     {
         $payload = $job['payload'] ?? [];
@@ -186,11 +197,18 @@ class SslService
         $this->activateCertificate($certificate, true);
     }
 
+    /**
+     * @param array<mixed> $certificate
+     */
     private function activateCertificate(array $certificate, bool $renewal): void
     {
         $certificateId = (int) $certificate['id'];
         $pdo = $this->app->db()->pdo();
         $policy = new CertificateRenewalPolicy();
+        $material = $this->issueCertificateMaterial($certificate, $renewal);
+        $issuedAt = (string) ($material['issued_at'] ?? date('Y-m-d H:i:s'));
+        $expiresAt = (string) ($material['expires_at'] ?? date('Y-m-d H:i:s', strtotime('+90 days')));
+        $provider = (string) ($material['provider'] ?? $this->certificateProvider());
 
         $pdo->beginTransaction();
 
@@ -198,14 +216,18 @@ class SslService
             $updateCertificate = $pdo->prepare(
                 'UPDATE certificates
                  SET status = :status,
-                     issued_at = NOW(),
-                     expires_at = DATE_ADD(NOW(), INTERVAL 90 DAY),
+                     provider = :provider,
+                     issued_at = :issued_at,
+                     expires_at = :expires_at,
                      last_error = NULL,
                      updated_at = NOW()
                  WHERE id = :id'
             );
             $updateCertificate->execute([
                 'status' => 'active',
+                'provider' => $provider,
+                'issued_at' => $issuedAt,
+                'expires_at' => $expiresAt,
                 'id' => $certificateId,
             ]);
 
@@ -230,6 +252,7 @@ class SslService
             $this->app->audit()->log(null, $renewal ? 'ssl.renewed' : 'ssl.issued', 'certificate', $certificateId, [
                 'service_id' => $certificate['service_id'],
                 'domain_id' => $certificate['domain_id'],
+                'provider' => $provider,
             ]);
 
             $pdo->commit();
@@ -280,5 +303,63 @@ class SslService
             'service_id' => $serviceId,
             'domain_name' => $domainName,
         ]);
+    }
+
+    private function certificateProvider(): string
+    {
+        $provider = strtolower(trim((string) $this->app->config('ssl.provider', 'simulated')));
+
+        return match ($provider) {
+            'acme_dns01', 'acme-dns01', 'certbot', 'certbot_dns01', 'certbot-dns01' => 'acme-dns01-certbot',
+            default => 'internal-simulated',
+        };
+    }
+
+    /**
+     * @param array<mixed> $certificate
+     * @return array<mixed>
+     */
+    private function issueCertificateMaterial(array $certificate, bool $renewal): array
+    {
+        $provider = $this->certificateProvider();
+
+        if ($provider === 'internal-simulated') {
+            $now = new DateTimeImmutable('now');
+
+            return [
+                'provider' => $provider,
+                'issued_at' => $now->format('Y-m-d H:i:s'),
+                'expires_at' => $now->modify('+90 days')->format('Y-m-d H:i:s'),
+            ];
+        }
+
+        $domainName = strtolower(trim((string) ($certificate['domain_name'] ?? $certificate['common_name'] ?? '')));
+        $commonName = strtolower(trim((string) ($certificate['common_name'] ?? $domainName)));
+
+        if ($domainName === '') {
+            throw new RuntimeException('Certificate domain is missing from the SSL record.');
+        }
+
+        $domains = [$domainName];
+        if ($this->app->config('ssl.wildcard_enabled', true)) {
+            $domains[] = '*.' . $domainName;
+        }
+
+        if ($renewal) {
+            return $this->acme()->renew($commonName, $domains);
+        }
+
+        return $this->acme()->issue($domainName, (bool) $this->app->config('ssl.wildcard_enabled', true));
+    }
+
+    private function acme(): AcmeDnsCertificateService
+    {
+        if ($this->acme === null) {
+            $this->acme = new AcmeDnsCertificateService(
+                (array) $this->app->config('ssl', [])
+            );
+        }
+
+        return $this->acme;
     }
 }

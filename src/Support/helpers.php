@@ -70,6 +70,9 @@ function flash(string $type, string $message): void
     ];
 }
 
+/**
+ * @return list<array{type: string, message: string}>
+ */
 function consume_flashes(): array
 {
     $flashes = $_SESSION['_flashes'] ?? [];
@@ -78,6 +81,9 @@ function consume_flashes(): array
     return $flashes;
 }
 
+/**
+ * @param array<string, mixed> $input
+ */
 function remember_input(array $input): void
 {
     unset($input['_csrf']);

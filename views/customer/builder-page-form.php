@@ -13,10 +13,126 @@
         </div>
     </div>
 
-    <form method="post" action="<?= $mode === 'create'
+    <?php
+        $templatePageOptions = array_values((array) ($website['template_page_options'] ?? []));
+        $selectedTemplatePageId = (int) ($selected_template_page_id ?? 0);
+        $selectedTemplatePage = is_array($selected_template_page ?? null) ? $selected_template_page : null;
+    ?>
+
+    <?php if ($mode === 'create'): ?>
+        <div class="card table-card mb-4">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Start From A Template Page</h2>
+                <form method="get" action="/services/<?= e((string) $service['id']) ?>/builder/pages/create" class="row g-3 align-items-end">
+                    <div class="col-md-8">
+                        <label class="form-label">Template page</label>
+                        <select class="form-select" name="template_page_id">
+                            <option value="">Blank page</option>
+                            <?php foreach ($templatePageOptions as $option): ?>
+                                <option value="<?= e((string) $option['page_id']) ?>" <?= $selectedTemplatePageId === (int) $option['page_id'] ? 'selected' : '' ?>>
+                                    <?= e((string) $option['template_name']) ?> - <?= e((string) $option['page_title']) ?> (<?= e((string) $option['page_slug']) ?>)
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="col-md-4 d-flex gap-2">
+                        <button class="btn btn-outline-primary w-100" type="submit">Load starter</button>
+                        <?php if ($selectedTemplatePageId > 0): ?>
+                            <a class="btn btn-outline-secondary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Blank</a>
+                        <?php endif; ?>
+                    </div>
+                </form>
+                <?php if ($selectedTemplatePage !== null): ?>
+                    <div class="alert alert-info small mt-3 mb-0">
+                        Loaded <strong><?= e((string) ($selectedTemplatePage['template_name'] ?? 'Template')) ?></strong>
+                        starter page <strong><?= e((string) ($selectedTemplatePage['page_title'] ?? 'Page')) ?></strong>.
+                        Review the slug and homepage setting before saving.
+                    </div>
+                <?php endif; ?>
+            </div>
+        </div>
+    <?php endif; ?>
+
+    <form
+        id="builder-editor-form"
+        method="post"
+        action="<?= $mode === 'create'
         ? '/services/' . e((string) $service['id']) . '/builder/pages'
         : '/services/' . e((string) $service['id']) . '/builder/pages/' . e((string) $page['id']) ?>">
         <?= csrf_input() ?>
+        <?php
+            $defaultOrder = ['hero', 'content', 'features', 'gallery', 'form'];
+            $orderTokens = array_values(array_filter(array_map(
+                static fn (string $token): string => trim($token),
+                explode(',', (string) ($editor['section_order'] ?? ''))
+            )));
+            if ($orderTokens === []) {
+                $orderTokens = $defaultOrder;
+            }
+            $orderedTypes = [];
+            foreach ($orderTokens as $type) {
+                if (!in_array($type, $defaultOrder, true) || in_array($type, $orderedTypes, true)) {
+                    continue;
+                }
+                $orderedTypes[] = $type;
+            }
+            foreach ($defaultOrder as $type) {
+                if (!in_array($type, $orderedTypes, true)) {
+                    $orderedTypes[] = $type;
+                }
+            }
+            $sectionLabels = [
+                'hero' => 'Hero',
+                'content' => 'Content',
+                'features' => 'Features',
+                'gallery' => 'Gallery',
+                'form' => 'Contact Form',
+            ];
+            $qualityReport = (array) ($quality_report ?? ['errors' => [], 'warnings' => [], 'publish_blocked' => false]);
+            $qualityErrors = array_values((array) ($qualityReport['errors'] ?? []));
+            $qualityWarnings = array_values((array) ($qualityReport['warnings'] ?? []));
+            $qualityErrorCount = count($qualityErrors);
+            $qualityWarningCount = count($qualityWarnings);
+            $qualityScore = max(0, 100 - ($qualityErrorCount * 30) - ($qualityWarningCount * 8));
+            $qualityScoreClass = $qualityScore >= 85 ? 'bg-success' : ($qualityScore >= 65 ? 'bg-warning' : 'bg-danger');
+            $previewViewports = array_values(array_filter(
+                (array) ($preview_viewports ?? []),
+                static function (mixed $preset): bool {
+                    return is_array($preset)
+                        && array_key_exists('id', $preset)
+                        && array_key_exists('label', $preset)
+                        && array_key_exists('width', $preset)
+                        && array_key_exists('height', $preset);
+                }
+            ));
+            $defaultPreviewViewport = trim((string) ($default_preview_viewport ?? 'desktop'));
+            $initialPreviewPreset = null;
+            foreach ($previewViewports as $preset) {
+                if ((string) $preset['id'] === $defaultPreviewViewport) {
+                    $initialPreviewPreset = $preset;
+                    break;
+                }
+            }
+            if ($initialPreviewPreset === null && $previewViewports !== []) {
+                $initialPreviewPreset = $previewViewports[0];
+            }
+        ?>
+        <input type="hidden" name="section_order" id="section_order" value="<?= e(implode(',', $orderedTypes)) ?>">
+
+        <div class="card table-card mb-4 builder-action-bar">
+            <div class="card-body py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2 small">
+                    <span class="badge text-bg-secondary" id="builder-save-status">All changes saved</span>
+                    <span class="text-muted">Tip: Press Ctrl/Cmd+S to save quickly.</span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <?php if ($mode === 'edit'): ?>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="builder-preview-refresh">Refresh preview</button>
+                    <?php endif; ?>
+                    <button class="btn btn-primary btn-sm" type="submit" id="builder-save-button"><?= $mode === 'create' ? 'Create page' : 'Save draft' ?></button>
+                </div>
+            </div>
+        </div>
 
         <div class="row g-4">
             <div class="col-lg-4">
@@ -47,6 +163,74 @@
                     </div>
                 </div>
 
+                <div class="card table-card mb-4 builder-shortcuts">
+                    <div class="card-body">
+                        <h2 class="h6 text-uppercase text-muted mb-3">Editor shortcuts</h2>
+                        <div class="d-grid gap-2">
+                            <?php if ($mode === 'edit' && $initialPreviewPreset !== null): ?>
+                                <a class="btn btn-sm btn-outline-secondary text-start" href="#section-preview">Jump to responsive preview</a>
+                            <?php endif; ?>
+                            <a class="btn btn-sm btn-outline-secondary text-start" href="#section-hero">Jump to hero</a>
+                            <a class="btn btn-sm btn-outline-secondary text-start" href="#section-content">Jump to content</a>
+                            <a class="btn btn-sm btn-outline-secondary text-start" href="#section-features">Jump to features and gallery</a>
+                            <a class="btn btn-sm btn-outline-secondary text-start" href="#section-form">Jump to contact form</a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card table-card mb-4">
+                    <div class="card-body">
+                        <h2 class="h5 mb-3">Visual Section Layout</h2>
+                        <p class="text-muted small mb-3">Drag blocks to reorder how this page renders in preview and publish output.</p>
+                        <div class="list-group" id="section-layout-list">
+                            <?php foreach ($orderedTypes as $type): ?>
+                                <div class="list-group-item d-flex align-items-center justify-content-between section-layout-item" draggable="true" data-section-type="<?= e($type) ?>">
+                                    <span><?= e($sectionLabels[$type] ?? ucfirst($type)) ?></span>
+                                    <span class="text-muted small">Drag</span>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card table-card mb-4">
+                    <div class="card-body">
+                        <h2 class="h5 mb-3">Responsive Guardrails</h2>
+                        <div class="mb-3">
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="text-muted">Draft quality score</span>
+                                <strong><?= e((string) $qualityScore) ?>/100</strong>
+                            </div>
+                            <div class="progress" role="progressbar" aria-label="Draft quality score" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= e((string) $qualityScore) ?>">
+                                <div class="progress-bar <?= e($qualityScoreClass) ?>" style="width: <?= e((string) $qualityScore) ?>%;"></div>
+                            </div>
+                        </div>
+                        <?php if ($qualityErrors === [] && $qualityWarnings === []): ?>
+                            <p class="text-success small mb-0">No responsive risks detected in the current draft.</p>
+                        <?php endif; ?>
+                        <?php if ($qualityErrors !== []): ?>
+                            <div class="alert alert-danger py-2 small mb-3">
+                                <div class="fw-semibold mb-1">Publishing is currently blocked:</div>
+                                <ul class="mb-0 ps-3">
+                                    <?php foreach ($qualityErrors as $message): ?>
+                                        <li><?= e((string) $message) ?></li>
+                                    <?php endforeach; ?>
+                                </ul>
+                            </div>
+                        <?php endif; ?>
+                        <?php if ($qualityWarnings !== []): ?>
+                            <div class="alert alert-warning py-2 small mb-0">
+                                <div class="fw-semibold mb-1">Recommended improvements:</div>
+                                <ul class="mb-0 ps-3">
+                                    <?php foreach ($qualityWarnings as $message): ?>
+                                        <li><?= e((string) $message) ?></li>
+                                    <?php endforeach; ?>
+                                </ul>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
                 <?php if ($mode === 'edit'): ?>
                     <div class="card table-card">
                         <div class="card-body">
@@ -65,7 +249,52 @@
             </div>
 
             <div class="col-lg-8">
-                <div class="card table-card mb-4">
+                <?php if ($mode === 'edit' && $initialPreviewPreset !== null): ?>
+                    <div class="card table-card mb-4" id="section-preview">
+                        <div class="card-body">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                <h2 class="h5 mb-0">Responsive preview</h2>
+                                <div class="btn-group" role="group" aria-label="Preview viewport">
+                                    <?php foreach ($previewViewports as $preset): ?>
+                                        <?php
+                                            $isActivePreset = (string) $preset['id'] === (string) $initialPreviewPreset['id'];
+                                        ?>
+                                        <button
+                                            type="button"
+                                            class="btn btn-outline-secondary btn-sm preview-viewport-btn<?= $isActivePreset ? ' active' : '' ?>"
+                                            data-preview-id="<?= e((string) $preset['id']) ?>"
+                                            data-preview-width="<?= e((string) $preset['width']) ?>"
+                                            data-preview-height="<?= e((string) $preset['height']) ?>"
+                                        ><?= e((string) $preset['label']) ?></button>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                            <p class="text-muted small mb-3">Switch between device sizes to check spacing, text wrapping, and image crops before publishing.</p>
+                            <div class="builder-preview-shell">
+                                <div class="builder-preview-stage" id="builder-preview-stage" style="width: <?= e((string) $initialPreviewPreset['width']) ?>px;">
+                                    <iframe
+                                        class="builder-preview-frame"
+                                        src="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/preview"
+                                        loading="lazy"
+                                        title="Page preview"
+                                    ></iframe>
+                                </div>
+                            </div>
+                            <div class="small text-muted mt-2 mb-0" id="builder-preview-meta">
+                                Viewport: <?= e((string) $initialPreviewPreset['width']) ?>px x <?= e((string) $initialPreviewPreset['height']) ?>px
+                            </div>
+                        </div>
+                    </div>
+                <?php elseif ($mode === 'create'): ?>
+                    <div class="card table-card mb-4" id="section-preview">
+                        <div class="card-body">
+                            <h2 class="h5 mb-2">Responsive preview</h2>
+                            <p class="text-muted small mb-0">Save this page first, then use device-mode preview to validate mobile, tablet, and desktop rendering.</p>
+                        </div>
+                    </div>
+                <?php endif; ?>
+
+                <div class="card table-card mb-4" id="section-hero">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Hero section</h2>
                         <div class="mb-3">
@@ -73,26 +302,62 @@
                             <input class="form-control form-control-color" type="color" name="accent_color" value="<?= e((string) $editor['accent_color']) ?>">
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Headline</label>
-                            <input class="form-control" type="text" name="hero_heading" value="<?= e((string) $editor['hero_heading']) ?>">
+                            <label class="form-label" for="hero_heading">Headline</label>
+                            <input
+                                class="form-control"
+                                type="text"
+                                id="hero_heading"
+                                name="hero_heading"
+                                value="<?= e((string) $editor['hero_heading']) ?>"
+                                data-soft-limit="72"
+                                data-hard-limit="96"
+                            >
+                            <div class="form-text d-flex justify-content-between">
+                                <span>Best under 72 characters for mobile wrapping.</span>
+                                <span class="field-counter" data-counter-for="hero_heading"></span>
+                            </div>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Subheading</label>
-                            <input class="form-control" type="text" name="hero_subheading" value="<?= e((string) $editor['hero_subheading']) ?>">
+                            <label class="form-label" for="hero_subheading">Subheading</label>
+                            <input
+                                class="form-control"
+                                type="text"
+                                id="hero_subheading"
+                                name="hero_subheading"
+                                value="<?= e((string) $editor['hero_subheading']) ?>"
+                                data-soft-limit="160"
+                                data-hard-limit="220"
+                            >
+                            <div class="form-text d-flex justify-content-between">
+                                <span>Best under 160 characters for above-the-fold clarity.</span>
+                                <span class="field-counter" data-counter-for="hero_subheading"></span>
+                            </div>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Body</label>
                             <textarea class="form-control" name="hero_body" rows="4"><?= e((string) $editor['hero_body']) ?></textarea>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Hero image URL</label>
-                            <input class="form-control" type="text" name="hero_image_url" value="<?= e((string) $editor['hero_image_url']) ?>">
+                            <label class="form-label" for="hero_image_url">Hero image URL</label>
+                            <input class="form-control" type="text" id="hero_image_url" name="hero_image_url" value="<?= e((string) $editor['hero_image_url']) ?>">
                             <div class="form-text">Paste a media-library path like <code>/uploads/service-1/example.jpg</code> or a full URL.</div>
                         </div>
                         <div class="row g-3">
                             <div class="col-md-6">
-                                <label class="form-label">Button label</label>
-                                <input class="form-control" type="text" name="button_label" value="<?= e((string) $editor['button_label']) ?>">
+                                <label class="form-label" for="button_label">Button label</label>
+                                <input
+                                    class="form-control"
+                                    type="text"
+                                    id="button_label"
+                                    name="button_label"
+                                    value="<?= e((string) $editor['button_label']) ?>"
+                                    data-soft-limit="22"
+                                    data-hard-limit="26"
+                                >
+                                <div class="form-text d-flex justify-content-between">
+                                    <span>Keep CTA labels short for narrow buttons.</span>
+                                    <span class="field-counter" data-counter-for="button_label"></span>
+                                </div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label">Button URL</label>
@@ -102,7 +367,7 @@
                     </div>
                 </div>
 
-                <div class="card table-card mb-4">
+                <div class="card table-card mb-4" id="section-content">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Content section</h2>
                         <div class="mb-3">
@@ -116,7 +381,7 @@
                     </div>
                 </div>
 
-                <div class="card table-card">
+                <div class="card table-card" id="section-features">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Features and gallery</h2>
                         <div class="mb-3">
@@ -125,8 +390,11 @@
                         </div>
                         <div class="mb-4">
                             <label class="form-label">Feature items</label>
-                            <textarea class="form-control" name="features_items" rows="6"><?= e((string) $editor['features_items']) ?></textarea>
-                            <div class="form-text">One item per line.</div>
+                            <textarea class="form-control" id="features_items" name="features_items" rows="6"><?= e((string) $editor['features_items']) ?></textarea>
+                            <div class="form-text d-flex justify-content-between">
+                                <span>One item per line. Best between 2 and 6 items.</span>
+                                <span id="features_items_counter"></span>
+                            </div>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Gallery heading</label>
@@ -134,7 +402,7 @@
                         </div>
                         <div class="mb-4">
                             <label class="form-label">Gallery image URLs</label>
-                            <textarea class="form-control" name="gallery_images" rows="5"><?= e((string) $editor['gallery_images']) ?></textarea>
+                            <textarea class="form-control" id="gallery_images" name="gallery_images" rows="5"><?= e((string) $editor['gallery_images']) ?></textarea>
                             <div class="form-text">One image path or URL per line. Upload images in the media library, then paste the stored paths here.</div>
                         </div>
                         <div class="alert alert-light border small">
@@ -143,13 +411,20 @@
                                 <div class="text-muted">No assets uploaded yet.</div>
                             <?php endif; ?>
                             <?php foreach ($website['assets'] as $asset): ?>
-                                <div><code><?= e($asset['public_path']) ?></code></div>
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border rounded p-2 mb-2 bg-white">
+                                    <code><?= e($asset['public_path']) ?></code>
+                                    <div class="btn-group btn-group-sm" role="group" aria-label="Asset quick actions">
+                                        <button type="button" class="btn btn-outline-secondary builder-asset-btn" data-asset-action="hero" data-asset-path="<?= e($asset['public_path']) ?>">Use as hero</button>
+                                        <button type="button" class="btn btn-outline-secondary builder-asset-btn" data-asset-action="gallery" data-asset-path="<?= e($asset['public_path']) ?>">Add to gallery</button>
+                                        <button type="button" class="btn btn-outline-secondary builder-asset-btn" data-asset-action="copy" data-asset-path="<?= e($asset['public_path']) ?>">Copy path</button>
+                                    </div>
+                                </div>
                             <?php endforeach; ?>
                         </div>
                     </div>
                 </div>
 
-                <div class="card table-card mt-4">
+                <div class="card table-card mt-4" id="section-form">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Contact form</h2>
                         <div class="form-check mb-3">
@@ -175,10 +450,403 @@
                             </div>
                         </div>
                         <div class="form-text mt-3">The live form posts back into the platform and stores submissions in the website record for staff follow-up.</div>
-                        <button class="btn btn-primary" type="submit"><?= $mode === 'create' ? 'Create page' : 'Save draft' ?></button>
+                        <button class="btn btn-outline-primary mt-2" type="submit"><?= $mode === 'create' ? 'Create page' : 'Save draft' ?></button>
                     </div>
                 </div>
             </div>
         </div>
     </form>
 </div>
+
+<style>
+    .builder-action-bar {
+        position: sticky;
+        top: 0.65rem;
+        z-index: 20;
+    }
+    .builder-shortcuts {
+        position: sticky;
+        top: 5.2rem;
+        z-index: 10;
+    }
+    .section-layout-item {
+        cursor: grab;
+        user-select: none;
+    }
+    .section-layout-item:active {
+        cursor: grabbing;
+    }
+    .section-layout-item.dragging {
+        opacity: 0.55;
+    }
+    .builder-preview-shell {
+        overflow-x: auto;
+        padding-bottom: 0.35rem;
+    }
+    .builder-preview-stage {
+        min-width: 280px;
+        margin: 0 auto;
+        border: 1px solid #dbe4f0;
+        border-radius: 0.9rem;
+        overflow: hidden;
+        background: #ffffff;
+        box-shadow: 0 20px 40px rgba(15, 23, 42, 0.08);
+    }
+    .builder-preview-frame {
+        display: block;
+        width: 100%;
+        height: min(72vh, 820px);
+        border: 0;
+        background: #ffffff;
+    }
+    .preview-viewport-btn.active {
+        color: #ffffff;
+        background-color: #0d6efd;
+        border-color: #0d6efd;
+    }
+    .field-counter {
+        font-variant-numeric: tabular-nums;
+    }
+    .field-counter.is-soft {
+        color: #b45309;
+        font-weight: 600;
+    }
+    .field-counter.is-hard {
+        color: #b91c1c;
+        font-weight: 700;
+    }
+    #features_items_counter.is-over {
+        color: #b45309;
+        font-weight: 600;
+    }
+    @media (max-width: 991.98px) {
+        .builder-action-bar,
+        .builder-shortcuts {
+            position: static;
+        }
+    }
+</style>
+
+<script>
+    (function () {
+        const list = document.getElementById('section-layout-list');
+        const input = document.getElementById('section_order');
+        if (!list || !input) {
+            return;
+        }
+
+        let dragging = null;
+
+        const syncOrder = () => {
+            const order = Array.from(list.querySelectorAll('[data-section-type]'))
+                .map((item) => item.getAttribute('data-section-type'))
+                .filter((value) => typeof value === 'string' && value.length > 0);
+            input.value = order.join(',');
+        };
+
+        const getDropTarget = (container, y) => {
+            const items = [...container.querySelectorAll('.section-layout-item:not(.dragging)')];
+            let closest = null;
+            let closestOffset = Number.NEGATIVE_INFINITY;
+
+            items.forEach((item) => {
+                const box = item.getBoundingClientRect();
+                const offset = y - box.top - box.height / 2;
+                if (offset < 0 && offset > closestOffset) {
+                    closestOffset = offset;
+                    closest = item;
+                }
+            });
+
+            return closest;
+        };
+
+        list.querySelectorAll('.section-layout-item').forEach((item) => {
+            item.addEventListener('dragstart', () => {
+                dragging = item;
+                item.classList.add('dragging');
+            });
+
+            item.addEventListener('dragend', () => {
+                item.classList.remove('dragging');
+                dragging = null;
+                syncOrder();
+            });
+        });
+
+        list.addEventListener('dragover', (event) => {
+            event.preventDefault();
+            if (!dragging) {
+                return;
+            }
+
+            const after = getDropTarget(list, event.clientY);
+            if (!after) {
+                list.appendChild(dragging);
+                return;
+            }
+
+            if (after !== dragging) {
+                list.insertBefore(dragging, after);
+            }
+        });
+
+        syncOrder();
+    })();
+
+    (function () {
+        const stage = document.getElementById('builder-preview-stage');
+        const meta = document.getElementById('builder-preview-meta');
+        const buttons = Array.from(document.querySelectorAll('.preview-viewport-btn'));
+
+        if (!stage || !meta || buttons.length === 0) {
+            return;
+        }
+
+        const applyPreset = (button) => {
+            const width = Number.parseInt(button.getAttribute('data-preview-width') || '0', 10);
+            const height = Number.parseInt(button.getAttribute('data-preview-height') || '0', 10);
+
+            if (!Number.isFinite(width) || width < 1 || !Number.isFinite(height) || height < 1) {
+                return;
+            }
+
+            stage.style.width = width + 'px';
+            meta.textContent = 'Viewport: ' + width + 'px x ' + height + 'px';
+
+            buttons.forEach((item) => item.classList.remove('active'));
+            button.classList.add('active');
+        };
+
+        buttons.forEach((button) => {
+            button.addEventListener('click', () => {
+                applyPreset(button);
+            });
+        });
+
+        const initial = buttons.find((button) => button.classList.contains('active')) || buttons[0];
+        applyPreset(initial);
+    })();
+
+    (function () {
+        const form = document.getElementById('builder-editor-form');
+        const saveStatus = document.getElementById('builder-save-status');
+        const saveButton = document.getElementById('builder-save-button');
+        const refreshButton = document.getElementById('builder-preview-refresh');
+        const previewFrame = document.querySelector('.builder-preview-frame');
+        const heroImageInput = document.getElementById('hero_image_url');
+        const galleryInput = document.getElementById('gallery_images');
+        const featureItems = document.getElementById('features_items');
+
+        if (!form) {
+            return;
+        }
+
+        let dirty = false;
+        let submitting = false;
+        const editingControls = Array.from(form.querySelectorAll('input, textarea, select'));
+
+        const setSaveState = (state) => {
+            if (!saveStatus) {
+                return;
+            }
+
+            if (state === 'dirty') {
+                saveStatus.className = 'badge text-bg-warning';
+                saveStatus.textContent = 'Unsaved changes';
+                return;
+            }
+
+            if (state === 'saving') {
+                saveStatus.className = 'badge text-bg-info';
+                saveStatus.textContent = 'Saving...';
+                return;
+            }
+
+            saveStatus.className = 'badge text-bg-secondary';
+            saveStatus.textContent = 'All changes saved';
+        };
+
+        const markDirty = () => {
+            if (submitting) {
+                return;
+            }
+
+            if (!dirty) {
+                dirty = true;
+                setSaveState('dirty');
+            }
+        };
+
+        editingControls.forEach((control) => {
+            if (!(control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement)) {
+                return;
+            }
+
+            if (control.type === 'hidden') {
+                return;
+            }
+
+            control.addEventListener('input', markDirty);
+            control.addEventListener('change', markDirty);
+        });
+
+        form.addEventListener('submit', () => {
+            submitting = true;
+            dirty = false;
+            setSaveState('saving');
+
+            if (saveButton) {
+                saveButton.setAttribute('disabled', 'disabled');
+            }
+        });
+
+        window.addEventListener('beforeunload', (event) => {
+            if (!dirty || submitting) {
+                return;
+            }
+
+            event.preventDefault();
+            event.returnValue = '';
+        });
+
+        document.addEventListener('keydown', (event) => {
+            if (!(event.ctrlKey || event.metaKey)) {
+                return;
+            }
+
+            if (event.key.toLowerCase() !== 's') {
+                return;
+            }
+
+            event.preventDefault();
+
+            if (!submitting) {
+                form.requestSubmit();
+            }
+        });
+
+        if (refreshButton && previewFrame instanceof HTMLIFrameElement) {
+            refreshButton.addEventListener('click', () => {
+                previewFrame.src = previewFrame.src;
+            });
+        }
+
+        const counterTargets = [
+            { inputId: 'hero_heading', soft: 72, hard: 96 },
+            { inputId: 'hero_subheading', soft: 160, hard: 220 },
+            { inputId: 'button_label', soft: 22, hard: 26 },
+        ];
+
+        const updateCounter = (target) => {
+            const input = document.getElementById(target.inputId);
+            const counter = document.querySelector('[data-counter-for="' + target.inputId + '"]');
+
+            if (!(input instanceof HTMLInputElement) || !(counter instanceof HTMLElement)) {
+                return;
+            }
+
+            const length = input.value.trim().length;
+            counter.classList.remove('is-soft', 'is-hard');
+            counter.textContent = length + ' chars';
+
+            if (length > target.hard) {
+                counter.classList.add('is-hard');
+                return;
+            }
+
+            if (length > target.soft) {
+                counter.classList.add('is-soft');
+            }
+        };
+
+        counterTargets.forEach((target) => {
+            const input = document.getElementById(target.inputId);
+            if (!(input instanceof HTMLInputElement)) {
+                return;
+            }
+
+            input.addEventListener('input', () => updateCounter(target));
+            updateCounter(target);
+        });
+
+        const featureCounter = document.getElementById('features_items_counter');
+        if (featureItems instanceof HTMLTextAreaElement && featureCounter instanceof HTMLElement) {
+            const updateFeatures = () => {
+                const lines = featureItems.value
+                    .split(/\r\n|\r|\n/)
+                    .map((line) => line.trim())
+                    .filter((line) => line.length > 0);
+
+                featureCounter.textContent = lines.length + ' items';
+                featureCounter.classList.toggle('is-over', lines.length > 6);
+            };
+
+            featureItems.addEventListener('input', updateFeatures);
+            updateFeatures();
+        }
+
+        const assetButtons = Array.from(document.querySelectorAll('.builder-asset-btn'));
+        const appendGalleryPath = (path) => {
+            if (!(galleryInput instanceof HTMLTextAreaElement)) {
+                return;
+            }
+
+            const lines = galleryInput.value
+                .split(/\r\n|\r|\n/)
+                .map((line) => line.trim())
+                .filter((line) => line.length > 0);
+
+            if (!lines.includes(path)) {
+                lines.push(path);
+                galleryInput.value = lines.join('\n');
+                galleryInput.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        };
+
+        assetButtons.forEach((button) => {
+            if (!(button instanceof HTMLButtonElement)) {
+                return;
+            }
+
+            button.addEventListener('click', async () => {
+                const action = button.getAttribute('data-asset-action') || '';
+                const path = button.getAttribute('data-asset-path') || '';
+
+                if (path === '') {
+                    return;
+                }
+
+                if (action === 'hero' && heroImageInput instanceof HTMLInputElement) {
+                    heroImageInput.value = path;
+                    heroImageInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    heroImageInput.focus();
+                    return;
+                }
+
+                if (action === 'gallery') {
+                    appendGalleryPath(path);
+                    if (galleryInput instanceof HTMLTextAreaElement) {
+                        galleryInput.focus();
+                    }
+                    return;
+                }
+
+                if (action === 'copy') {
+                    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                        try {
+                            await navigator.clipboard.writeText(path);
+                            const original = button.textContent;
+                            button.textContent = 'Copied';
+                            setTimeout(() => {
+                                button.textContent = original;
+                            }, 900);
+                        } catch (error) {
+                            // Ignore clipboard permission errors and leave manual copy available.
+                        }
+                    }
+                }
+            });
+        });
+    })();
+</script>

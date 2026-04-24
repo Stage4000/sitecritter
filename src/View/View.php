@@ -15,6 +15,9 @@ class View
     ) {
     }
 
+    /**
+     * @param array<mixed> $data
+     */
     public function render(string $template, array $data = [], string $layout = 'layouts/app'): string
     {
         $shared = [
@@ -28,6 +31,9 @@ class View
         return $this->renderFile($layout, array_merge($shared, $data, ['content' => $content]));
     }
 
+    /**
+     * @param array<mixed> $data
+     */
     private function renderFile(string $template, array $data = []): string
     {
         $file = $this->basePath . '/' . trim($template, '/') . '.php';

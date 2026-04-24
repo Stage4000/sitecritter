@@ -1,4 +1,10 @@
 <div class="container py-4">
+    <?php
+        $qualitySummary = (array) ($website['quality_summary'] ?? ['errors' => 0, 'warnings' => 0, 'blocking_pages' => 0]);
+        $blockingPages = (int) ($qualitySummary['blocking_pages'] ?? 0);
+        $totalErrors = (int) ($qualitySummary['errors'] ?? 0);
+        $totalWarnings = (int) ($qualitySummary['warnings'] ?? 0);
+    ?>
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <p class="text-muted small mb-1"><?= e($service['product_name']) ?></p>
@@ -17,6 +23,21 @@
         <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Last published</div><div class="h5 mt-2 mb-0"><?= e((string) ($website['published_at'] ?: 'Not published yet')) ?></div></div></div></div>
     </div>
 
+    <?php if ($blockingPages > 0): ?>
+        <div class="alert alert-danger mb-4">
+            Publishing is blocked by responsive guardrails on <?= e((string) $blockingPages) ?> page(s) with <?= e((string) $totalErrors) ?> blocking issue(s).
+            Review each page's quality status before publishing.
+        </div>
+    <?php elseif ($totalWarnings > 0): ?>
+        <div class="alert alert-warning mb-4">
+            Responsive guardrails found <?= e((string) $totalWarnings) ?> non-blocking recommendation(s). Publishing is allowed, but review warnings for better mobile/desktop quality.
+        </div>
+    <?php else: ?>
+        <div class="alert alert-success mb-4">
+            Responsive guardrails report no issues across current drafts.
+        </div>
+    <?php endif; ?>
+
     <div class="card table-card mb-4">
         <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-3">
@@ -32,19 +53,41 @@
                     </form>
                 </div>
             </div>
+            <div class="row g-2 align-items-center mb-3">
+                <div class="col-md-7">
+                    <input id="builder-page-filter" class="form-control form-control-sm" type="search" placeholder="Filter pages by title or slug">
+                </div>
+                <div class="col-md-5 text-md-end small text-muted" id="builder-page-filter-state">
+                    <?= e((string) count($website['pages'])) ?> pages
+                </div>
+            </div>
             <div class="table-responsive">
                 <table class="table align-middle mb-0">
-                    <thead><tr><th>Page</th><th>Slug</th><th>Homepage</th><th>Published</th><th>Updated</th><th></th></tr></thead>
+                    <thead><tr><th>Page</th><th>Slug</th><th>Homepage</th><th>Published</th><th>Quality</th><th>Updated</th><th></th></tr></thead>
                     <tbody>
                         <?php if (!$website['pages']): ?>
-                            <tr><td colspan="6" class="text-muted">No pages yet.</td></tr>
+                            <tr><td colspan="7" class="text-muted">No pages yet.</td></tr>
                         <?php endif; ?>
                         <?php foreach ($website['pages'] as $page): ?>
-                            <tr>
+                            <?php
+                                $pageQuality = (array) ($page['quality_report'] ?? ['errors' => [], 'warnings' => []]);
+                                $pageErrorCount = count((array) ($pageQuality['errors'] ?? []));
+                                $pageWarningCount = count((array) ($pageQuality['warnings'] ?? []));
+                            ?>
+                            <tr class="builder-page-row">
                                 <td><?= e($page['title']) ?></td>
                                 <td><code><?= e($page['slug']) ?></code></td>
                                 <td><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
                                 <td><?= (int) $page['is_published'] === 1 ? 'Yes' : 'No' ?></td>
+                                <td>
+                                    <?php if ($pageErrorCount > 0): ?>
+                                        <span class="badge text-bg-danger">Blocked (<?= e((string) $pageErrorCount) ?>)</span>
+                                    <?php elseif ($pageWarningCount > 0): ?>
+                                        <span class="badge text-bg-warning">Warnings (<?= e((string) $pageWarningCount) ?>)</span>
+                                    <?php else: ?>
+                                        <span class="badge text-bg-success">Ready</span>
+                                    <?php endif; ?>
+                                </td>
                                 <td><?= e((string) $page['updated_at']) ?></td>
                                 <td class="text-end">
                                     <a class="btn btn-sm btn-outline-primary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>">Edit</a>
@@ -210,6 +253,7 @@
                             <p class="text-muted mb-0">No templates available yet.</p>
                         <?php endif; ?>
                         <?php foreach ($website['available_templates'] as $template): ?>
+                            <?php $templatePageOptions = array_values((array) ($template['page_options'] ?? [])); ?>
                             <div class="border rounded p-3 bg-white">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
@@ -219,10 +263,24 @@
                                     <span class="badge text-bg-light"><?= e((string) ($template['theme']['accent'] ?? '#0d6efd')) ?></span>
                                 </div>
                                 <p class="small text-muted mb-3"><?= e((string) $template['description']) ?></p>
+                                <?php if ($templatePageOptions !== []): ?>
+                                    <div class="small text-muted mb-2">Page starters</div>
+                                    <div class="d-flex flex-wrap gap-2 mb-3">
+                                        <?php foreach ($templatePageOptions as $option): ?>
+                                            <a class="btn btn-sm btn-outline-secondary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create?template_page_id=<?= e((string) $option['page_id']) ?>">
+                                                <?= e((string) $option['page_title']) ?> (<?= e((string) $option['page_slug']) ?>)
+                                            </a>
+                                        <?php endforeach; ?>
+                                    </div>
+                                <?php endif; ?>
                                 <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/templates/apply" class="m-0">
                                     <?= csrf_input() ?>
                                     <input type="hidden" name="template_id" value="<?= e((string) $template['id']) ?>">
-                                    <button class="btn btn-outline-primary btn-sm" type="submit">Apply template</button>
+                                    <div class="form-check mb-2">
+                                        <input class="form-check-input" type="checkbox" name="confirm_replace" id="confirm_replace_<?= e((string) $template['id']) ?>" value="1" required>
+                                        <label class="form-check-label small" for="confirm_replace_<?= e((string) $template['id']) ?>">Replace all current pages with this template</label>
+                                    </div>
+                                    <button class="btn btn-outline-primary btn-sm" type="submit">Apply Site Template</button>
                                 </form>
                             </div>
                         <?php endforeach; ?>
@@ -239,3 +297,42 @@
         </div>
     </div>
 </div>
+
+<script>
+    (function () {
+        const input = document.getElementById('builder-page-filter');
+        const state = document.getElementById('builder-page-filter-state');
+        const rows = Array.from(document.querySelectorAll('.builder-page-row'));
+
+        if (!input || rows.length === 0) {
+            return;
+        }
+
+        const update = () => {
+            const term = input.value.trim().toLowerCase();
+            let visible = 0;
+
+            rows.forEach((row) => {
+                if (!(row instanceof HTMLTableRowElement)) {
+                    return;
+                }
+
+                const text = row.textContent ? row.textContent.toLowerCase() : '';
+                const matches = term === '' || text.includes(term);
+                row.classList.toggle('d-none', !matches);
+
+                if (matches) {
+                    visible++;
+                }
+            });
+
+            if (state) {
+                state.textContent = term === ''
+                    ? rows.length + ' pages'
+                    : visible + ' of ' + rows.length + ' pages';
+            }
+        };
+
+        input.addEventListener('input', update);
+    })();
+</script>

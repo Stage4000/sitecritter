@@ -10,6 +10,7 @@ use App\Controllers\BuilderController;
 use App\Controllers\CustomerController;
 use App\Controllers\HomeController;
 use App\Controllers\PublicFormController;
+use App\Controllers\WebhookController;
 use App\Database\Database;
 use App\Http\Request;
 use App\Http\Response;
@@ -26,7 +27,11 @@ use App\Services\FormService;
 use App\Services\ImportService;
 use App\Services\JobQueue;
 use App\Services\NotificationService;
+use App\Services\OnboardingService;
+use App\Services\OperatorAlertService;
 use App\Services\ProvisioningService;
+use App\Services\ProvisioningStepService;
+use App\Services\RateLimiterService;
 use App\Services\BackupService;
 use App\Services\ServiceQueryService;
 use App\Services\ServiceLifecycleService;
@@ -78,10 +83,21 @@ class Application
 
     private ?NotificationService $notifications = null;
 
+    private ?OnboardingService $onboarding = null;
+
     private ?ServiceOperationsService $operations = null;
 
     private ?ImportService $imports = null;
 
+    private ?OperatorAlertService $alerts = null;
+
+    private ?RateLimiterService $rateLimiter = null;
+
+    private ?ProvisioningStepService $provisioningSteps = null;
+
+    /**
+     * @param array<string, mixed> $config
+     */
     public function __construct(private readonly array $config)
     {
         $this->router = new Router();
@@ -93,7 +109,7 @@ class Application
         $response->send();
     }
 
-    public function config(string $key = null, mixed $default = null): mixed
+    public function config(?string $key = null, mixed $default = null): mixed
     {
         if ($key === null) {
             return $this->config;
@@ -289,6 +305,15 @@ class Application
         return $this->notifications;
     }
 
+    public function onboarding(): OnboardingService
+    {
+        if ($this->onboarding === null) {
+            $this->onboarding = new OnboardingService();
+        }
+
+        return $this->onboarding;
+    }
+
     public function operations(): ServiceOperationsService
     {
         if ($this->operations === null) {
@@ -307,6 +332,33 @@ class Application
         return $this->imports;
     }
 
+    public function alerts(): OperatorAlertService
+    {
+        if ($this->alerts === null) {
+            $this->alerts = new OperatorAlertService($this);
+        }
+
+        return $this->alerts;
+    }
+
+    public function provisioningSteps(): ProvisioningStepService
+    {
+        if ($this->provisioningSteps === null) {
+            $this->provisioningSteps = new ProvisioningStepService($this);
+        }
+
+        return $this->provisioningSteps;
+    }
+
+    public function rateLimiter(): RateLimiterService
+    {
+        if ($this->rateLimiter === null) {
+            $this->rateLimiter = new RateLimiterService($this);
+        }
+
+        return $this->rateLimiter;
+    }
+
     public function resolve(string $class): object
     {
         return match ($class) {
@@ -316,10 +368,14 @@ class Application
             BuilderController::class => new BuilderController($this),
             AdminController::class => new AdminController($this),
             PublicFormController::class => new PublicFormController($this),
+            WebhookController::class => new WebhookController($this),
             default => throw new RuntimeException('Unable to resolve class: ' . $class),
         };
     }
 
+    /**
+     * @param array<string, mixed> $data
+     */
     public function render(string $template, array $data = [], int $status = 200): Response
     {
         return new Response(

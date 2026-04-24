@@ -6,30 +6,48 @@ This repository contains the first executable foundation for the unified hosting
 
 - modular PHP application skeleton
 - authentication and role-aware navigation
+- configurable auth rate limiting and lockout protection for login/registration workflows
 - customer accounts
 - products and plans
 - order and invoice creation
-- payment simulation for invoice settlement
+- Stripe-hosted checkout sessions for invoice payment with webhook-driven settlement
 - recurring subscriptions with renewal invoice generation and overdue collection sweeps
 - shared service lifecycle records
 - queue-backed provisioning jobs
+- provisioning step telemetry for per-service and per-job lifecycle diagnostics
 - service detail pages with lifecycle timelines
-- primary domain attachment and DNS guidance placeholders
+- primary domain attachment plus integrated registrar domain search/registration
 - DNS preset generation and domain readiness flow
+- authoritative DNS runtime synchronization through BIND zone rendering/reload (configurable)
+- automated nameserver delegation checks and delegation sweeps
+- queue-backed domain renewal and registrar synchronization jobs with recurring registrar sync sweeps
+- DNS reconciliation sweeps for platform-managed records
 - queued SSL issuance and certificate status tracking
+- queued SSL renewal sweeps and per-certificate renewal jobs
+- ACME DNS-01 certificate issuance/renewal through certbot RFC2136 mode (configurable)
 - manual backup jobs with restorable website snapshots and admin restore history
+- scheduled daily backup sweep automation
+- queued offsite backup replication to SFTP destinations with encrypted transfer payloads
 - builder MVP foundation with page CRUD, structured draft revisions, preview, and publish/unpublish
+- drag-and-drop page section ordering in the builder editor with order-aware preview and publish rendering
+- responsive builder quality guardrails with edit-time warnings and publish-time blocking checks for high-risk layout issues
 - starter template management for admins and template application for customer sites
 - website-level builder settings for theme accent, footer text, SEO defaults, and business info
 - media library basics for image uploads and image-backed builder sections
 - contact form widgets with stored website submissions
 - business email management with mailbox provisioning, forwarders, autoresponders, and mail DNS presets
 - service suspend/reactivate operations with queue-backed website and mailbox holds
-- customer-visible notification logs for billing and lifecycle events
+- mailbox reconciliation sweeps for storage drift detection
+- customer-visible notification logs plus queue-backed transactional email delivery attempts
+- operator alert persistence for final job failures, optional alert email dispatch, and admin acknowledge actions
 - admin-triggered billing automation for renewals and collections
+- guided onboarding checklists and next-step UX tied to live service state
 - staged site import jobs with raw-file retention and best-effort builder reconstruction
+- Ubuntu 24.04 full appliance bootstrap installer with release retrieval from GitHub
+- scheduler entrypoint for recurring billing/DNS/SSL/mail maintenance queue jobs
 - job attempt logging for worker diagnostics
 - audit logging
+- in-repo PHPStan level-7 runner and config (`php bin/phpstan.php`, `phpstan.neon.dist`)
 - Bootstrap-based customer and admin screens
 - MySQL/MariaDB migration and seed scripts
 
@@ -74,10 +92,28 @@ php bin/worker.php --once
 php bin/schedule.php
 ```
 
-8. Run the repository lint checks:
+8. (Optional) Run codebase lint checks:
 
 ```powershell
 php bin/lint.php
+```
+
+9. (Optional) Run unit tests:
+
+```powershell
+php bin/test.php
+```
+
+10. (Optional) Run static analysis at PHPStan level 7:
+
+```powershell
+php bin/phpstan.php
+```
+
+11. If using Stripe checkout, set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` in `.env`, then point Stripe webhook delivery to:
+
+```text
+POST /webhooks/stripe
 ```
 
 ## Ubuntu 24.04 appliance installer
@@ -92,6 +128,19 @@ The repository now includes an interactive full-host bootstrap at [install/ubunt
 ## Notes
 
 - Configure `MAIL_HOST`, `MAIL_IP`, and related `MAIL_*` values in `.env` so generated DNS guidance and connection settings match your deployment.
+- Stripe checkout requires both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`; without both values, unpaid invoices remain blocked from settlement.
+- `NOTIFICATION_EMAIL_TRANSPORT=log` writes transactional email payloads to `storage/transactional-email.log`; switch to `mail` to use PHP mail transport.
+- `OPERATOR_ALERT_EMAIL` enables outbound email dispatch for persisted operator alerts; alerts are always stored in-app regardless of email configuration.
+- Auth throttling defaults can be tuned with `AUTH_LOGIN_RATE_LIMIT_*` and `AUTH_REGISTER_RATE_LIMIT_*` environment variables.
+- `REGISTRAR_PROVIDER=simulated` is the default registrar mode and enables deterministic search/register/renew/sync flows without external API calls; set provider credentials when replacing with a real registrar adapter.
+- `REGISTRAR_PROVIDER` supports `simulated` and `namesilo`; use `REGISTRAR_API_KEY` and optionally `REGISTRAR_NAMESILO_ENDPOINT` for Namesilo.
+- SSL DNS-01 settings: `SSL_PROVIDER`, `SSL_WILDCARD_ENABLED`, `SSL_ACME_EMAIL`, `SSL_ACME_SERVER`, `SSL_CERTBOT_BIN`, `SSL_DNS_CREDENTIALS_FILE`, `SSL_DNS_PROPAGATION_SECONDS`, `SSL_FORCE_RENEWAL`.
+- Authoritative DNS runtime settings: `DNS_RUNTIME_MODE`, `DNS_BIND_ZONE_DIR`, `DNS_BIND_RELOAD_COMMAND`, `DNS_SOA_MNAME`, `DNS_SOA_RNAME`, `DNS_DEFAULT_TTL`.
+- Backup offsite replication settings: `BACKUP_OFFSITE_ENABLED`, `BACKUP_OFFSITE_ENCRYPTION_KEY`, `BACKUP_OFFSITE_SFTP_HOST`, `BACKUP_OFFSITE_SFTP_PORT`, `BACKUP_OFFSITE_SFTP_USER`, `BACKUP_OFFSITE_SFTP_PASSWORD`, and `BACKUP_OFFSITE_SFTP_REMOTE_PATH`.
+- `BACKUP_DAILY_ENABLED` controls scheduled daily backup sweep job creation.
+- Offsite encryption uses OpenSSL-backed AES-256-GCM; keep the OpenSSL PHP extension enabled on appliance hosts when offsite replication is enabled.
+- The scheduler (`php bin/schedule.php`) queues billing renewals/collections plus delegation, registrar sync, DNS, SSL, mailbox reconciliation, and daily backup sweeps.
 - This environment does not currently expose a PDO driver, so local runtime verification here is limited to static PHP syntax checks.
-- GitHub Actions runs a single CI workflow for pull requests and pushes to protected development branches, covering `php bin/lint.php`, `php bin/test.php`, PHPStan level 7, ShellCheck, and actionlint.
+- Current verification target is: `php bin/lint.php`, `php bin/test.php`, and `php bin/phpstan.php` (level 7, zero findings).
+- GitHub Actions runs `php bin/lint.php` and `php bin/test.php` for pull requests and pushes to protected development branches.
 - The code targets MySQL/MariaDB for deployment, in line with the project plan.

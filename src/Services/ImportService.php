@@ -14,6 +14,9 @@ class ImportService
     {
     }
 
+    /**
+     * @param array<mixed> $file
+     */
     public function queueSiteImport(int $customerId, int $serviceId, array $file, ?int $actorUserId): int
     {
         $context = $this->websiteContext($customerId, $serviceId);
@@ -117,6 +120,9 @@ class ImportService
         return $importJobId;
     }
 
+    /**
+     * @param array<mixed> $job
+     */
     public function handle(array $job): void
     {
         $importJobId = (int) (($job['payload']['import_job_id'] ?? 0));
@@ -205,23 +211,24 @@ class ImportService
                 'id' => $importJobId,
             ]);
 
-            if ($import) {
-                $this->app->notifications()->notifyService(
-                    (int) $import['service_id'],
-                    'site_import.failed',
-                    'Site import failed',
-                    'We could not complete the site import.',
-                    [
-                        'import_job_id' => $importJobId,
-                        'error' => $throwable->getMessage(),
-                    ]
-                );
-            }
+            $this->app->notifications()->notifyService(
+                (int) $import['service_id'],
+                'site_import.failed',
+                'Site import failed',
+                'We could not complete the site import.',
+                [
+                    'import_job_id' => $importJobId,
+                    'error' => $throwable->getMessage(),
+                ]
+            );
 
             throw $throwable;
         }
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function recentForWebsite(int $websiteId, int $limit = 10): array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -246,6 +253,9 @@ class ImportService
         return $jobs;
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function websiteContext(int $customerId, int $serviceId): array
     {
         $service = $this->app->services()->forCustomer($customerId, $serviceId);
@@ -260,6 +270,9 @@ class ImportService
         ];
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function findJob(int $importJobId): ?array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -288,6 +301,9 @@ class ImportService
         ]);
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function parseImport(string $storagePath, string $originalFilename): array
     {
         $extension = strtolower(pathinfo($originalFilename, PATHINFO_EXTENSION));
@@ -300,6 +316,9 @@ class ImportService
         };
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function parseJsonImport(string $storagePath): array
     {
         $raw = file_get_contents($storagePath);
@@ -330,6 +349,9 @@ class ImportService
         ];
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function parseHtmlImport(string $storagePath, string $originalFilename): array
     {
         $raw = file_get_contents($storagePath);
@@ -356,6 +378,9 @@ class ImportService
         ];
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function parseZipImport(string $storagePath): array
     {
         if (!class_exists(\ZipArchive::class)) {
@@ -422,6 +447,9 @@ class ImportService
         ];
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function extractPagesFromData(mixed $data): array
     {
         $pages = [];
@@ -460,6 +488,9 @@ class ImportService
         return $this->deduplicatePages($pages);
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function mapPageNode(mixed $node): ?array
     {
         if (!is_array($node)) {
@@ -481,6 +512,10 @@ class ImportService
         ];
     }
 
+    /**
+     * @param array<mixed> $pages
+     * @return array<mixed>
+     */
     private function deduplicatePages(array $pages): array
     {
         $deduped = [];
@@ -506,6 +541,10 @@ class ImportService
         return $deduped;
     }
 
+    /**
+     * @param array<mixed> $parsed
+     * @return array<mixed>
+     */
     private function applyImport(int $websiteId, array $parsed): array
     {
         $pages = $parsed['pages'] ?? [];
@@ -592,6 +631,9 @@ class ImportService
         ];
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function buildImportedSchema(string $title, string $text): array
     {
         $paragraphs = preg_split('/\r\n|\r|\n{2,}/', $text) ?: [];

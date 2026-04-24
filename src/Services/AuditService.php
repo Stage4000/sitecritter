@@ -13,6 +13,9 @@ class AuditService
     {
     }
 
+    /**
+     * @param array<mixed> $context
+     */
     public function log(?int $actorUserId, string $action, string $entityType, ?int $entityId = null, array $context = []): void
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -28,6 +31,9 @@ class AuditService
         ]);
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function recent(int $limit = 25): array
     {
         $statement = $this->app->db()->pdo()->prepare(

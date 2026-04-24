@@ -41,9 +41,46 @@
         </div>
     <?php endif; ?>
 
+    <div class="card table-card mb-4">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <h2 class="h5 mb-1">Launch checklist</h2>
+                    <div class="small text-muted"><?= e((string) $onboarding['completed']) ?> of <?= e((string) $onboarding['total']) ?> steps complete</div>
+                </div>
+                <span class="small text-muted"><?= e((string) $onboarding['status_label']) ?></span>
+            </div>
+            <div class="progress mb-3" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= e((string) $onboarding['progress']) ?>">
+                <div class="progress-bar" style="width: <?= e((string) $onboarding['progress']) ?>%;"><?= e((string) $onboarding['progress']) ?>%</div>
+            </div>
+            <div class="vstack gap-3">
+                <?php foreach ($onboarding['steps'] as $step): ?>
+                    <?php
+                    $badgeClass = match ($step['status']) {
+                        'complete' => 'text-bg-success',
+                        'action' => 'text-bg-primary',
+                        'blocked' => 'text-bg-danger',
+                        default => 'text-bg-secondary',
+                    };
+                    ?>
+                    <div class="border rounded p-3 bg-white">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div class="fw-semibold"><?= e((string) $step['title']) ?></div>
+                            <span class="badge <?= e($badgeClass) ?>"><?= e((string) ucfirst($step['status'])) ?></span>
+                        </div>
+                        <div class="small text-muted"><?= e((string) $step['description']) ?></div>
+                        <?php if (!empty($step['action_url']) && !empty($step['action_label'])): ?>
+                            <a class="small d-inline-block mt-2" href="<?= e((string) $step['action_url']) ?>"><?= e((string) $step['action_label']) ?></a>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+    </div>
+
     <div class="row g-4">
         <div class="col-lg-7">
-            <div class="card table-card mb-4">
+            <div class="card table-card mb-4" id="website">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Website</h2>
                     <?php if ($service['website']): ?>
@@ -155,19 +192,52 @@
         </div>
 
         <div class="col-lg-5">
-            <div class="card table-card mb-4">
+            <div class="card table-card mb-4" id="primary-domain">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Primary domain</h2>
                     <?php if ($service['service_type'] === 'website_hosting'): ?>
-                        <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains">
-                            <?= csrf_input() ?>
-                            <div class="mb-3">
-                                <label class="form-label">Domain name</label>
-                                <input class="form-control" type="text" name="domain_name" placeholder="example.com" required>
-                                <div class="form-text">This sets the primary domain for this service and generates DNS guidance.</div>
-                            </div>
-                            <button class="btn btn-primary w-100" type="submit">Attach domain</button>
-                        </form>
+                        <div class="border rounded p-3 bg-white mb-3">
+                            <div class="fw-semibold mb-2">Attach an existing domain</div>
+                            <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains">
+                                <?= csrf_input() ?>
+                                <div class="mb-3">
+                                    <label class="form-label">Domain name</label>
+                                    <input class="form-control" type="text" name="domain_name" placeholder="example.com" required>
+                                    <div class="form-text">Use this when you already own the domain with an external registrar.</div>
+                                </div>
+                                <button class="btn btn-outline-primary w-100" type="submit">Attach existing domain</button>
+                            </form>
+                        </div>
+                        <div class="border rounded p-3 bg-white">
+                            <div class="fw-semibold mb-2">Register through platform registrar</div>
+                            <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/search" class="mb-3">
+                                <?= csrf_input() ?>
+                                <label class="form-label">Check availability</label>
+                                <div class="input-group">
+                                    <input class="form-control" type="text" name="domain_name" placeholder="example.com" required>
+                                    <button class="btn btn-outline-secondary" type="submit">Search</button>
+                                </div>
+                            </form>
+                            <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/register">
+                                <?= csrf_input() ?>
+                                <div class="row g-3">
+                                    <div class="col-md-8">
+                                        <label class="form-label">Domain to register</label>
+                                        <input class="form-control" type="text" name="domain_name" placeholder="example.com" required>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label">Years</label>
+                                        <select class="form-select" name="registration_years">
+                                            <?php for ($year = 1; $year <= 5; $year++): ?>
+                                                <option value="<?= e((string) $year) ?>"><?= e((string) $year) ?></option>
+                                            <?php endfor; ?>
+                                        </select>
+                                    </div>
+                                </div>
+                                <button class="btn btn-primary w-100 mt-3" type="submit">Queue domain registration</button>
+                            </form>
+                        </div>
+
                         <?php if (!empty($service['dns_nameservers'])): ?>
                             <div class="border rounded p-3 bg-white mt-3">
                                 <div class="fw-semibold mb-2">Delegation instructions</div>
@@ -186,7 +256,7 @@
                 </div>
             </div>
 
-            <div class="card table-card">
+            <div class="card table-card" id="domains">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Domains</h2>
                     <div class="vstack gap-3">
@@ -203,8 +273,17 @@
                                     <span class="<?= e(status_class($domain['status'])) ?>"><?= e($domain['status']) ?></span>
                                 </div>
                                 <div class="small text-muted">DNS target: <code><?= e((string) $domain['dns_target']) ?></code></div>
+                                <?php if (!empty($domain['registrar_provider'])): ?>
+                                    <div class="small text-muted mt-1">Registrar: <?= e((string) $domain['registrar_provider']) ?> / status <?= e((string) ($domain['registrar_status'] ?? 'pending')) ?></div>
+                                <?php endif; ?>
+                                <?php if (!empty($domain['expires_at'])): ?>
+                                    <div class="small text-muted mt-1">Registrar expiry: <?= e((string) $domain['expires_at']) ?></div>
+                                <?php endif; ?>
                                 <?php if (!empty($domain['delegation_error'])): ?>
                                     <div class="small text-muted mt-2"><?= e((string) $domain['delegation_error']) ?></div>
+                                <?php endif; ?>
+                                <?php if (!empty($domain['registrar_last_error'])): ?>
+                                    <div class="small text-danger mt-2"><?= e((string) $domain['registrar_last_error']) ?></div>
                                 <?php endif; ?>
                                 <div class="d-flex gap-2 mt-3">
                                     <?php if ($service['service_type'] === 'website_hosting' && $domain['status'] === 'pending_dns'): ?>
@@ -220,6 +299,21 @@
                                             <button class="btn btn-primary btn-sm" type="submit">Request SSL</button>
                                         </form>
                                     <?php endif; ?>
+                                    <?php if ($service['service_type'] === 'website_hosting' && !empty($domain['registrar_provider'])): ?>
+                                        <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/<?= e((string) $domain['id']) ?>/sync" class="m-0">
+                                            <?= csrf_input() ?>
+                                            <button class="btn btn-outline-secondary btn-sm" type="submit">Sync registrar</button>
+                                        </form>
+                                        <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/<?= e((string) $domain['id']) ?>/renew" class="m-0 d-flex gap-2">
+                                            <?= csrf_input() ?>
+                                            <select class="form-select form-select-sm" name="years">
+                                                <option value="1">1y</option>
+                                                <option value="2">2y</option>
+                                                <option value="3">3y</option>
+                                            </select>
+                                            <button class="btn btn-outline-success btn-sm" type="submit">Renew</button>
+                                        </form>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         <?php endforeach; ?>
@@ -227,7 +321,7 @@
                 </div>
             </div>
 
-            <div class="card table-card mt-4">
+            <div class="card table-card mt-4" id="ssl">
                 <div class="card-body">
                     <h2 class="h5 mb-3">DNS records</h2>
                     <div class="table-responsive">
@@ -251,7 +345,7 @@
                 </div>
             </div>
 
-            <div class="card table-card mt-4">
+            <div class="card table-card mt-4" id="business-email">
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h2 class="h5 mb-0">SSL certificates</h2>
@@ -420,7 +514,7 @@
             </div>
 
             <?php if ($service['service_type'] === 'email_service'): ?>
-            <div class="card table-card mt-4">
+            <div class="card table-card mt-4" id="forwarders">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Forwarders</h2>
                     <?php if (!$service['domains']): ?>

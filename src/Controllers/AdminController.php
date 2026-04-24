@@ -27,23 +27,36 @@ class AdminController
 
         return $this->app->render('admin/dashboard', [
             'metrics' => [
-                'customers' => (int) $pdo->query('SELECT COUNT(*) FROM customers')->fetchColumn(),
-                'services' => (int) $pdo->query('SELECT COUNT(*) FROM services')->fetchColumn(),
-                'unpaid_invoices' => (int) $pdo->query("SELECT COUNT(*) FROM invoices WHERE status = 'unpaid'")->fetchColumn(),
-                'overdue_invoices' => (int) $pdo->query("SELECT COUNT(*) FROM invoices WHERE status = 'overdue'")->fetchColumn(),
-                'queued_jobs' => (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE status IN ('queued', 'running')")->fetchColumn(),
-                'mailboxes' => (int) $pdo->query('SELECT COUNT(*) FROM mailboxes')->fetchColumn(),
-                'subscriptions' => (int) $pdo->query("SELECT COUNT(*) FROM subscriptions WHERE status = 'active'")->fetchColumn(),
-                'pending_domains' => (int) $pdo->query("SELECT COUNT(*) FROM domains WHERE status = 'pending_dns'")->fetchColumn(),
-                'failed_mailboxes' => (int) $pdo->query("SELECT COUNT(*) FROM mailboxes WHERE status = 'failed'")->fetchColumn(),
-                'expiring_certificates' => (int) $pdo->query(
+                'customers' => $this->countQuery('SELECT COUNT(*) FROM customers'),
+                'services' => $this->countQuery('SELECT COUNT(*) FROM services'),
+                'unpaid_invoices' => $this->countQuery("SELECT COUNT(*) FROM invoices WHERE status = 'unpaid'"),
+                'overdue_invoices' => $this->countQuery("SELECT COUNT(*) FROM invoices WHERE status = 'overdue'"),
+                'queued_jobs' => $this->countQuery("SELECT COUNT(*) FROM jobs WHERE status IN ('queued', 'running')"),
+                'mailboxes' => $this->countQuery('SELECT COUNT(*) FROM mailboxes'),
+                'subscriptions' => $this->countQuery("SELECT COUNT(*) FROM subscriptions WHERE status = 'active'"),
+                'pending_domains' => $this->countQuery("SELECT COUNT(*) FROM domains WHERE status = 'pending_dns'"),
+                'expiring_registered_domains' => $this->countQuery(
+                    "SELECT COUNT(*)
+                     FROM domains
+                     WHERE registrar_provider IS NOT NULL
+                       AND registrar_provider <> ''
+                       AND registrar_status = 'active'
+                       AND expires_at IS NOT NULL
+                       AND expires_at <= DATE_ADD(NOW(), INTERVAL 30 DAY)"
+                ),
+                'failed_mailboxes' => $this->countQuery("SELECT COUNT(*) FROM mailboxes WHERE status = 'failed'"),
+                'queued_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'queued'"),
+                'failed_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'failed'"),
+                'expiring_certificates' => $this->countQuery(
                     "SELECT COUNT(*) FROM certificates
                      WHERE status = 'active'
                        AND expires_at IS NOT NULL
                        AND expires_at <= DATE_ADD(NOW(), INTERVAL 30 DAY)"
-                )->fetchColumn(),
+                ),
+                'open_operator_alerts' => $this->app->alerts()->openCount(),
             ],
             'jobs' => $this->app->queue()->recent(8),
+            'alerts' => $this->app->alerts()->recent(8),
         ]);
     }
 
@@ -54,7 +67,7 @@ class AdminController
             return $guard;
         }
 
-        $statement = $this->app->db()->pdo()->query(
+        $statement = $this->app->db()->query(
             'SELECT c.*, COUNT(s.id) AS service_count
              FROM customers c
              LEFT JOIN services s ON s.customer_id = c.id
@@ -170,7 +183,7 @@ class AdminController
             return $guard;
         }
 
-        $statement = $this->app->db()->pdo()->query(
+        $statement = $this->app->db()->query(
             'SELECT s.*, c.name AS customer_name, p.name AS product_name, pl.name AS plan_name
              FROM services s
              INNER JOIN customers c ON c.id = s.customer_id
@@ -336,6 +349,25 @@ class AdminController
         return $this->app->redirect('/admin');
     }
 
+    public function runRegistrarSyncSweep(Request $request): Response
+    {
+        $user = $this->requireAdmin();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/admin');
+        }
+
+        $this->app->domains()->queueRegistrarSyncSweep((int) $user['id']);
+        flash('success', 'Registrar domain sync sweep queued.');
+
+        return $this->app->redirect('/admin');
+    }
+
     public function runDnsReconciliationSweep(Request $request): Response
     {
         $user = $this->requireAdmin();
@@ -370,6 +402,32 @@ class AdminController
 
         $this->app->email()->queueMailboxReconciliationSweep((int) $user['id']);
         flash('success', 'Mailbox reconciliation sweep queued.');
+
+        return $this->app->redirect('/admin');
+    }
+
+    public function acknowledgeAlert(Request $request): Response
+    {
+        $user = $this->requireAdmin();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/admin');
+        }
+
+        $alertId = (int) $request->route('id');
+        if ($alertId < 1) {
+            flash('danger', 'Alert not found.');
+
+            return $this->app->redirect('/admin');
+        }
+
+        $this->app->alerts()->acknowledge($alertId, (int) $user['id']);
+        flash('success', 'Alert acknowledged.');
 
         return $this->app->redirect('/admin');
     }
@@ -448,6 +506,9 @@ class AdminController
         ]);
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function requireAdmin(): array|Response
     {
         $user = $this->app->auth()->user();
@@ -465,5 +526,10 @@ class AdminController
         }
 
         return $user;
+    }
+
+    private function countQuery(string $sql): int
+    {
+        return (int) $this->app->db()->query($sql)->fetchColumn();
     }
 }

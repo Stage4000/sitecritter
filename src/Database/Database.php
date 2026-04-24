@@ -12,6 +12,9 @@ class Database
 {
     private ?PDO $pdo = null;
 
+    /**
+     * @param array<string, mixed> $config
+     */
     public function __construct(private readonly array $config)
     {
     }
@@ -36,5 +39,27 @@ class Database
         }
 
         return $this->pdo;
+    }
+
+    public function prepare(string $sql): \PDOStatement
+    {
+        $statement = $this->pdo()->prepare($sql);
+
+        if (!$statement instanceof \PDOStatement) {
+            throw new RuntimeException('Failed to prepare SQL statement.');
+        }
+
+        return $statement;
+    }
+
+    public function query(string $sql): \PDOStatement
+    {
+        $statement = $this->pdo()->query($sql);
+
+        if (!$statement instanceof \PDOStatement) {
+            throw new RuntimeException('Failed to execute SQL query.');
+        }
+
+        return $statement;
     }
 }

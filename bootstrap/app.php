@@ -35,9 +35,13 @@ $app->router()->post('/logout', [App\Controllers\AuthController::class, 'logout'
 $app->router()->get('/dashboard', [App\Controllers\CustomerController::class, 'dashboard']);
 $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'catalog']);
 $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
-$app->router()->post('/billing/pay', [App\Controllers\CustomerController::class, 'payInvoice']);
+$app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);
 $app->router()->get('/services/{id}', [App\Controllers\CustomerController::class, 'serviceDetail']);
 $app->router()->post('/services/{id}/domains', [App\Controllers\CustomerController::class, 'attachDomain']);
+$app->router()->post('/services/{id}/domains/search', [App\Controllers\CustomerController::class, 'searchDomain']);
+$app->router()->post('/services/{id}/domains/register', [App\Controllers\CustomerController::class, 'registerDomain']);
+$app->router()->post('/services/{id}/domains/{domainId}/renew', [App\Controllers\CustomerController::class, 'renewDomain']);
+$app->router()->post('/services/{id}/domains/{domainId}/sync', [App\Controllers\CustomerController::class, 'syncDomain']);
 $app->router()->post('/services/{id}/domains/{domainId}/verify', [App\Controllers\CustomerController::class, 'verifyDomain']);
 $app->router()->post('/services/{id}/ssl/request', [App\Controllers\CustomerController::class, 'requestSsl']);
 $app->router()->post('/services/{id}/backups', [App\Controllers\CustomerController::class, 'createBackup']);
@@ -59,14 +63,17 @@ $app->router()->post('/services/{id}/builder/settings', [App\Controllers\Builder
 $app->router()->post('/services/{id}/builder/publish', [App\Controllers\BuilderController::class, 'publish']);
 $app->router()->post('/services/{id}/builder/unpublish', [App\Controllers\BuilderController::class, 'unpublish']);
 $app->router()->post('/forms/submit/{websiteId}/{pageId}', [App\Controllers\PublicFormController::class, 'submit']);
+$app->router()->post('/webhooks/stripe', [App\Controllers\WebhookController::class, 'stripe']);
 
 $app->router()->get('/admin', [App\Controllers\AdminController::class, 'dashboard']);
 $app->router()->post('/admin/billing/renewals/run', [App\Controllers\AdminController::class, 'runRenewalSweep']);
 $app->router()->post('/admin/billing/collections/run', [App\Controllers\AdminController::class, 'runCollectionsSweep']);
 $app->router()->post('/admin/domains/delegation/run', [App\Controllers\AdminController::class, 'runDelegationSweep']);
+$app->router()->post('/admin/domains/registrar-sync/run', [App\Controllers\AdminController::class, 'runRegistrarSyncSweep']);
 $app->router()->post('/admin/ssl/renewals/run', [App\Controllers\AdminController::class, 'runSslRenewalSweep']);
 $app->router()->post('/admin/dns/reconcile/run', [App\Controllers\AdminController::class, 'runDnsReconciliationSweep']);
 $app->router()->post('/admin/mail/reconcile/run', [App\Controllers\AdminController::class, 'runMailboxReconciliationSweep']);
+$app->router()->post('/admin/alerts/{id}/acknowledge', [App\Controllers\AdminController::class, 'acknowledgeAlert']);
 $app->router()->get('/admin/customers', [App\Controllers\AdminController::class, 'customers']);
 $app->router()->get('/admin/customers/{id}', [App\Controllers\AdminController::class, 'customerDetail']);
 $app->router()->get('/admin/products', [App\Controllers\AdminController::class, 'products']);

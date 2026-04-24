@@ -27,19 +27,31 @@ return [
             'db_user' => 'platform',
             'db_pass' => 's3cret!',
             'mail_ip' => '203.0.113.25',
+            'dns_runtime_mode' => 'bind',
             'dns_nameservers' => 'ns1.example.test,ns2.example.test',
+            'dns_bind_zone_dir' => '/etc/bind/zones/platform',
+            'ssl_provider' => 'acme_dns01',
+            'ssl_acme_email' => 'ops@company.test',
+            'ssl_dns_credentials_file' => '/etc/letsencrypt/rfc2136.ini',
             'seed_admin_email' => 'admin@company.test',
             'seed_admin_password' => 'ChangeMe123!',
             'stripe_secret_key' => 'sk_test_123',
             'registrar_provider' => 'openprovider',
+            'registrar_namesilo_endpoint' => 'https://www.namesilo.com/api',
         ]);
 
         test_assert_true(str_contains($env, 'APP_URL="https://panel.example.test"'));
         test_assert_true(str_contains($env, 'DNS_NAMESERVERS="ns1.example.test,ns2.example.test"'));
+        test_assert_true(str_contains($env, 'DNS_RUNTIME_MODE="bind"'));
+        test_assert_true(str_contains($env, 'DNS_BIND_ZONE_DIR="/etc/bind/zones/platform"'));
+        test_assert_true(str_contains($env, 'SSL_PROVIDER="acme_dns01"'));
+        test_assert_true(str_contains($env, 'SSL_ACME_EMAIL="ops@company.test"'));
+        test_assert_true(str_contains($env, 'SSL_DNS_CREDENTIALS_FILE="/etc/letsencrypt/rfc2136.ini"'));
         test_assert_true(str_contains($env, 'DB_DSN="mysql:host=127.0.0.1;port=3306;dbname=unified_hosting;charset=utf8mb4"'));
         test_assert_true(str_contains($env, 'SEED_ADMIN_EMAIL="admin@company.test"'));
         test_assert_true(str_contains($env, 'STRIPE_SECRET_KEY="sk_test_123"'));
         test_assert_true(str_contains($env, 'REGISTRAR_PROVIDER="openprovider"'));
+        test_assert_true(str_contains($env, 'REGISTRAR_NAMESILO_ENDPOINT="https://www.namesilo.com/api"'));
     },
     'installer apache vhost points at the current release public directory' => static function (): void {
         test_assert_true(class_exists(InstallerRenderer::class), 'InstallerRenderer class is missing.');

@@ -14,6 +14,11 @@ class BackupService
     {
     }
 
+    public function queueDailySweep(?int $actorUserId): int
+    {
+        return $this->app->queue()->dispatch('backup.daily_sweep', [], $actorUserId);
+    }
+
     public function queueManualBackup(int $serviceId, ?int $actorUserId): int
     {
         $service = $this->app->services()->forAdmin($serviceId);
@@ -146,6 +151,55 @@ class BackupService
         ], $actorUserId);
     }
 
+    /**
+     * @param array<mixed> $job
+     */
+    public function handleDailySweep(array $job): void
+    {
+        if (!(bool) $this->app->config('backup.daily_enabled', true)) {
+            return;
+        }
+
+        $services = $this->app->db()->pdo()->query(
+            "SELECT id
+             FROM services
+             WHERE status = 'active'
+             ORDER BY id ASC"
+        );
+
+        if (!$services) {
+            return;
+        }
+
+        foreach ($services->fetchAll(PDO::FETCH_ASSOC) as $service) {
+            $serviceId = (int) ($service['id'] ?? 0);
+
+            if ($serviceId < 1 || $this->hasDailyBackupForToday($serviceId)) {
+                continue;
+            }
+
+            $insert = $this->app->db()->pdo()->prepare(
+                'INSERT INTO backups (service_id, backup_type, status, created_at)
+                 VALUES (:service_id, :backup_type, :status, NOW())'
+            );
+            $insert->execute([
+                'service_id' => $serviceId,
+                'backup_type' => 'daily',
+                'status' => 'queued',
+            ]);
+
+            $backupId = (int) $this->app->db()->pdo()->lastInsertId();
+
+            $this->app->queue()->dispatch('backup.create', [
+                'service_id' => $serviceId,
+                'backup_id' => $backupId,
+            ], null);
+        }
+    }
+
+    /**
+     * @param array<mixed> $job
+     */
     public function handle(array $job): void
     {
         $payload = $job['payload'] ?? [];
@@ -247,8 +301,13 @@ class BackupService
 
             throw $throwable;
         }
+
+        $this->queueOffsiteReplication($backupId, null);
     }
 
+    /**
+     * @param array<mixed> $job
+     */
     public function handleRestore(array $job): void
     {
         $payload = $job['payload'] ?? [];
@@ -378,6 +437,127 @@ class BackupService
         }
     }
 
+    public function queueOffsiteReplication(int $backupId, ?int $actorUserId): int
+    {
+        if (!(bool) $this->app->config('backup.offsite_enabled', false)) {
+            return 0;
+        }
+
+        $backup = $this->findBackup($backupId);
+
+        if (!$backup || (string) ($backup['status'] ?? '') !== 'completed') {
+            return 0;
+        }
+
+        if ($this->hasPendingOffsiteReplication($backupId)) {
+            return 0;
+        }
+
+        $insert = $this->app->db()->pdo()->prepare(
+            'INSERT INTO backup_offsite_replications
+                (service_id, backup_id, provider, status, encrypted, created_at)
+             VALUES
+                (:service_id, :backup_id, :provider, :status, :encrypted, NOW())'
+        );
+        $insert->execute([
+            'service_id' => (int) $backup['service_id'],
+            'backup_id' => $backupId,
+            'provider' => 'sftp',
+            'status' => 'queued',
+            'encrypted' => 1,
+        ]);
+
+        $replicationId = (int) $this->app->db()->pdo()->lastInsertId();
+
+        return $this->app->queue()->dispatch('backup.offsite_replicate', [
+            'backup_id' => $backupId,
+            'replication_id' => $replicationId,
+        ], $actorUserId);
+    }
+
+    /**
+     * @param array<mixed> $job
+     */
+    public function handleOffsiteReplication(array $job): void
+    {
+        if (!(bool) $this->app->config('backup.offsite_enabled', false)) {
+            return;
+        }
+
+        $payload = $job['payload'] ?? [];
+        $backupId = (int) ($payload['backup_id'] ?? 0);
+        $replicationId = (int) ($payload['replication_id'] ?? 0);
+
+        if ($backupId < 1 || $replicationId < 1) {
+            throw new RuntimeException('Offsite replication job is missing backup or replication identifiers.');
+        }
+
+        $backup = $this->findBackup($backupId);
+        $replication = $this->findOffsiteReplication($replicationId);
+
+        if (
+            !$backup
+            || !$replication
+            || (int) ($replication['backup_id'] ?? 0) !== $backupId
+            || (string) ($backup['status'] ?? '') !== 'completed'
+            || trim((string) ($backup['storage_path'] ?? '')) === ''
+        ) {
+            throw new RuntimeException('Offsite replication context is invalid.');
+        }
+
+        $sourcePath = (string) $backup['storage_path'];
+        if (!is_file($sourcePath)) {
+            throw new RuntimeException('Backup file not found for offsite replication.');
+        }
+
+        $this->markOffsiteReplicationRunning($replicationId);
+
+        $encryptedPath = null;
+        try {
+            $sourceContents = file_get_contents($sourcePath);
+            if (!is_string($sourceContents)) {
+                throw new RuntimeException('Unable to read backup file for offsite replication.');
+            }
+
+            $encryption = new BackupEncryptionService((string) $this->app->config('backup.offsite_encryption_key', ''));
+            $encryptedPayload = $encryption->encrypt($sourceContents);
+            $payloadJson = json_encode($encryptedPayload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+
+            $queueDir = rtrim((string) $this->app->config('paths.backups', ''), '/\\') . '/offsite-queue';
+            if (!is_dir($queueDir) && !mkdir($queueDir, 0775, true) && !is_dir($queueDir)) {
+                throw new RuntimeException('Unable to create offsite replication queue directory.');
+            }
+
+            $encryptedPath = $queueDir . '/backup-' . $backupId . '-replication-' . $replicationId . '.enc.json';
+            $bytes = file_put_contents($encryptedPath, $payloadJson);
+            if ($bytes === false) {
+                throw new RuntimeException('Unable to write encrypted offsite payload.');
+            }
+
+            $checksum = hash('sha256', $payloadJson);
+            $remotePath = $this->remoteSftpPath($backup, $replicationId);
+            $this->uploadSftp($encryptedPath, $remotePath);
+
+            $this->markOffsiteReplicationCompleted($replicationId, $remotePath, $bytes, $checksum);
+            $this->app->audit()->log(null, 'backup.offsite.completed', 'backup', $backupId, [
+                'replication_id' => $replicationId,
+                'remote_path' => $remotePath,
+                'checksum_sha256' => $checksum,
+            ]);
+        } catch (\Throwable $throwable) {
+            $this->markOffsiteReplicationFailed($replicationId, $throwable->getMessage());
+            throw $throwable;
+        } finally {
+            if (is_string($encryptedPath) && is_file($encryptedPath)) {
+                @unlink($encryptedPath);
+            }
+        }
+    }
+
+    /**
+     * @param array<mixed> $backup
+     * @return array<mixed>
+     */
     private function buildSnapshot(array $backup): array
     {
         $serviceId = (int) $backup['service_id'];
@@ -400,6 +580,10 @@ class BackupService
         ];
     }
 
+    /**
+     * @param array<mixed> $service
+     * @return array<mixed>
+     */
     private function snapshotWebsite(array $service): ?array
     {
         if (empty($service['website'])) {
@@ -421,6 +605,9 @@ class BackupService
         ];
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function fetchWebsitePages(int $websiteId): array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -457,6 +644,10 @@ class BackupService
         return $rows;
     }
 
+    /**
+     * @param array<mixed> $snapshot
+     * @return array<mixed>
+     */
     private function buildSummary(array $snapshot): array
     {
         $website = $snapshot['website'] ?? null;
@@ -471,6 +662,9 @@ class BackupService
         ];
     }
 
+    /**
+     * @param array<mixed> $snapshot
+     */
     private function restoreSnapshot(int $serviceId, array $snapshot): void
     {
         $website = $snapshot['website'] ?? null;
@@ -483,6 +677,9 @@ class BackupService
         $this->app->builder()->syncPublishedOutputForService($serviceId);
     }
 
+    /**
+     * @param array<mixed> $website
+     */
     private function restoreWebsiteSnapshot(int $serviceId, array $website): void
     {
         $serviceStatement = $this->app->db()->pdo()->prepare(
@@ -643,6 +840,9 @@ class BackupService
         }
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function fallbackPageSchema(string $title): array
     {
         return [
@@ -665,6 +865,9 @@ class BackupService
         ];
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function findBackup(int $backupId): ?array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -676,6 +879,9 @@ class BackupService
         return $backup ?: null;
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function findRestore(int $restoreId): ?array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -685,5 +891,173 @@ class BackupService
         $restore = $statement->fetch(PDO::FETCH_ASSOC);
 
         return $restore ?: null;
+    }
+
+    private function hasDailyBackupForToday(int $serviceId): bool
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            "SELECT id
+             FROM backups
+             WHERE service_id = :service_id
+               AND backup_type = 'daily'
+               AND status IN ('queued', 'running', 'completed')
+               AND DATE(created_at) = CURDATE()
+             LIMIT 1"
+        );
+        $statement->execute(['service_id' => $serviceId]);
+
+        return (bool) $statement->fetchColumn();
+    }
+
+    private function hasPendingOffsiteReplication(int $backupId): bool
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            "SELECT id
+             FROM backup_offsite_replications
+             WHERE backup_id = :backup_id
+               AND status IN ('queued', 'running')
+             LIMIT 1"
+        );
+        $statement->execute(['backup_id' => $backupId]);
+
+        return (bool) $statement->fetchColumn();
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function findOffsiteReplication(int $replicationId): ?array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT * FROM backup_offsite_replications WHERE id = :id LIMIT 1'
+        );
+        $statement->execute(['id' => $replicationId]);
+        $replication = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $replication ?: null;
+    }
+
+    private function markOffsiteReplicationRunning(int $replicationId): void
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            "UPDATE backup_offsite_replications
+             SET status = 'running',
+                 started_at = NOW(),
+                 last_error = NULL
+             WHERE id = :id"
+        );
+        $statement->execute(['id' => $replicationId]);
+    }
+
+    private function markOffsiteReplicationCompleted(
+        int $replicationId,
+        string $destinationPath,
+        int $sizeBytes,
+        string $checksum
+    ): void {
+        $statement = $this->app->db()->pdo()->prepare(
+            "UPDATE backup_offsite_replications
+             SET status = 'completed',
+                 destination_path = :destination_path,
+                 size_bytes = :size_bytes,
+                 checksum_sha256 = :checksum_sha256,
+                 completed_at = NOW(),
+                 last_error = NULL
+             WHERE id = :id"
+        );
+        $statement->execute([
+            'id' => $replicationId,
+            'destination_path' => $destinationPath,
+            'size_bytes' => $sizeBytes,
+            'checksum_sha256' => $checksum,
+        ]);
+    }
+
+    private function markOffsiteReplicationFailed(int $replicationId, string $error): void
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            "UPDATE backup_offsite_replications
+             SET status = 'failed',
+                 last_error = :last_error
+             WHERE id = :id"
+        );
+        $statement->execute([
+            'id' => $replicationId,
+            'last_error' => $error,
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $backup
+     */
+    private function remoteSftpPath(array $backup, int $replicationId): string
+    {
+        $base = trim((string) $this->app->config('backup.sftp_remote_path', '/unified-hosting-backups'));
+        $base = '/' . trim($base, '/');
+        $datePath = date('Y/m/d');
+
+        return $base
+            . '/service-' . (int) $backup['service_id']
+            . '/' . $datePath
+            . '/backup-' . (int) $backup['id']
+            . '-replication-' . $replicationId
+            . '.enc.json';
+    }
+
+    private function uploadSftp(string $localPath, string $remotePath): void
+    {
+        $host = trim((string) $this->app->config('backup.sftp_host', ''));
+        $port = (int) $this->app->config('backup.sftp_port', 22);
+        $user = trim((string) $this->app->config('backup.sftp_user', ''));
+        $password = (string) $this->app->config('backup.sftp_password', '');
+
+        if ($host === '' || $user === '' || $password === '') {
+            throw new RuntimeException('Backup offsite SFTP credentials are incomplete.');
+        }
+
+        $fp = fopen($localPath, 'rb');
+        if ($fp === false) {
+            throw new RuntimeException('Unable to open encrypted backup payload for upload.');
+        }
+
+        $url = sprintf('sftp://%s:%d%s', $host, $port, $remotePath);
+        $curl = curl_init($url);
+        if ($curl === false) {
+            fclose($fp);
+            throw new RuntimeException('Unable to initialize SFTP upload client.');
+        }
+
+        $size = filesize($localPath);
+        if ($size === false) {
+            $size = 0;
+        }
+
+        curl_setopt_array($curl, [
+            CURLOPT_UPLOAD => true,
+            CURLOPT_INFILE => $fp,
+            CURLOPT_INFILESIZE => $size,
+            CURLOPT_USERPWD => $user . ':' . $password,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 45,
+            CURLOPT_FTP_CREATE_MISSING_DIRS => CURLFTP_CREATE_DIR_RETRY,
+        ]);
+
+        if (defined('CURLPROTO_SFTP')) {
+            curl_setopt($curl, CURLOPT_PROTOCOLS, CURLPROTO_SFTP);
+        }
+
+        $result = curl_exec($curl);
+        $error = curl_error($curl);
+        $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+        curl_close($curl);
+        fclose($fp);
+
+        if ($result === false) {
+            throw new RuntimeException('SFTP upload failed: ' . $error);
+        }
+
+        if ($status >= 400) {
+            throw new RuntimeException('SFTP upload failed with remote status ' . $status . '.');
+        }
     }
 }

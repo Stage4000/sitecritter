@@ -6,7 +6,8 @@ session_start();
 
 $app = require dirname(__DIR__) . '/bootstrap/app.php';
 
-$once = in_array('--once', $argv, true);
+$args = $_SERVER['argv'] ?? $argv ?? [];
+$once = in_array('--once', $args, true);
 $workerName = php_uname('n') . '-worker';
 
 do {
@@ -41,6 +42,18 @@ do {
             case 'domain.verify_delegation':
                 $app->domains()->handleDelegationCheck($job);
                 break;
+            case 'domain.register':
+                $app->domains()->handleDomainRegistration($job);
+                break;
+            case 'domain.renew':
+                $app->domains()->handleDomainRenewal($job);
+                break;
+            case 'domain.sync':
+                $app->domains()->handleDomainSync($job);
+                break;
+            case 'domain.registrar_sync_sweep':
+                $app->domains()->handleRegistrarSyncSweep($job);
+                break;
             case 'dns.reconcile_sweep':
                 $app->dns()->handleReconciliationSweep($job);
                 break;
@@ -56,8 +69,17 @@ do {
             case 'email.mailbox_reconcile_sweep':
                 $app->email()->handleMailboxReconciliationSweep($job);
                 break;
+            case 'notification.deliver':
+                $app->notifications()->handleDelivery($job);
+                break;
             case 'backup.create':
                 $app->backups()->handle($job);
+                break;
+            case 'backup.daily_sweep':
+                $app->backups()->handleDailySweep($job);
+                break;
+            case 'backup.offsite_replicate':
+                $app->backups()->handleOffsiteReplication($job);
                 break;
             case 'backup.restore':
                 $app->backups()->handleRestore($job);

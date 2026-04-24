@@ -115,47 +115,21 @@ class BuilderController
             return $user;
         }
 
+        $templatePageId = (int) $request->input('template_page_id', 0);
+
         try {
-            $context = $this->app->builder()->websiteForCustomerService((int) $user['customer_id'], (int) $request->route('id'));
+            $context = $this->app->builder()->createPageDraftForCustomerService(
+                (int) $user['customer_id'],
+                (int) $request->route('id'),
+                $templatePageId > 0 ? $templatePageId : null
+            );
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
 
             return $this->app->redirect('/services/' . $request->route('id'));
         }
 
-        return $this->app->render('customer/builder-page-form', array_merge($context, [
-            'mode' => 'create',
-            'page' => [
-                'id' => null,
-                'title' => '',
-                'slug' => '/',
-                'seo_title' => '',
-                'seo_description' => '',
-                'is_homepage' => count($context['website']['pages']) === 0 ? 1 : 0,
-                'is_published' => 0,
-                'revisions' => [],
-            ],
-            'editor' => [
-                'accent_color' => '#0d6efd',
-                'hero_heading' => '',
-                'hero_subheading' => '',
-                'hero_body' => '',
-                'hero_image_url' => '',
-                'button_label' => '',
-                'button_url' => '',
-                'content_heading' => '',
-                'content_body' => '',
-                'features_heading' => '',
-                'features_items' => '',
-                'gallery_heading' => '',
-                'gallery_images' => '',
-                'form_enabled' => '1',
-                'form_heading' => 'Request a quote',
-                'form_intro' => 'Use this form to collect simple lead details directly from the live site.',
-                'form_submit_label' => 'Send message',
-                'form_success_message' => 'Thanks. Your submission was received.',
-            ],
-        ]));
+        return $this->app->render('customer/builder-page-form', array_merge($context, ['mode' => 'create']));
     }
 
     public function storePage(Request $request): Response
@@ -280,6 +254,12 @@ class BuilderController
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
 
+        if ((string) $request->input('confirm_replace') !== '1') {
+            flash('danger', 'Confirm full page replacement before applying a site template.');
+
+            return $this->app->redirect('/services/' . $request->route('id') . '/builder');
+        }
+
         try {
             $this->app->builder()->applyTemplate(
                 (int) $user['customer_id'],
@@ -381,6 +361,9 @@ class BuilderController
         return $this->app->redirect('/services/' . $request->route('id') . '/builder');
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function requireCustomer(): array|Response
     {
         $user = $this->app->auth()->user();

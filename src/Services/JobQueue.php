@@ -13,6 +13,9 @@ class JobQueue
     {
     }
 
+    /**
+     * @param array<mixed> $payload
+     */
     public function dispatch(string $type, array $payload, ?int $actorUserId = null): int
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -37,13 +40,16 @@ class JobQueue
         return $jobId;
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function claimNext(string $workerName): ?array
     {
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
 
         try {
-            $statement = $pdo->query(
+            $statement = $this->app->db()->query(
                 "SELECT * FROM jobs
                  WHERE status = 'queued' AND available_at <= NOW()
                  ORDER BY id ASC
@@ -158,8 +164,15 @@ class JobQueue
                 'id' => $attemptId,
             ]);
         }
+
+        if (!$retryable) {
+            $this->dispatchFinalFailureAlert($jobId, $errorMessage);
+        }
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function recent(int $limit = 25): array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -171,6 +184,10 @@ class JobQueue
         return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * @param list<string> $types
+     * @return array<mixed>
+     */
     public function pendingTypes(array $types): array
     {
         if ($types === []) {
@@ -180,7 +197,7 @@ class JobQueue
         $placeholders = [];
         $parameters = [];
 
-        foreach (array_values($types) as $index => $type) {
+        foreach ($types as $index => $type) {
             $key = 'type_' . $index;
             $placeholders[] = ':' . $key;
             $parameters[$key] = $type;
@@ -199,5 +216,41 @@ class JobQueue
             static fn (mixed $type): string => (string) $type,
             $statement->fetchAll(PDO::FETCH_COLUMN)
         ));
+    }
+
+    private function dispatchFinalFailureAlert(int $jobId, string $errorMessage): void
+    {
+        try {
+            $statement = $this->app->db()->pdo()->prepare(
+                'SELECT type, attempts, max_attempts, payload_json FROM jobs WHERE id = :id LIMIT 1'
+            );
+            $statement->execute(['id' => $jobId]);
+            $job = $statement->fetch(PDO::FETCH_ASSOC);
+
+            if (!$job) {
+                return;
+            }
+
+            $payload = json_decode((string) ($job['payload_json'] ?? '{}'), true);
+            if (!is_array($payload)) {
+                $payload = [];
+            }
+
+            $this->app->alerts()->create(
+                'job_queue',
+                'Job failed permanently: ' . (string) $job['type'],
+                $errorMessage,
+                'error',
+                $jobId,
+                [
+                    'job_type' => (string) $job['type'],
+                    'attempts' => (int) ($job['attempts'] ?? 0),
+                    'max_attempts' => (int) ($job['max_attempts'] ?? 0),
+                    'payload' => $payload,
+                ]
+            );
+        } catch (\Throwable) {
+            // Never break job failure handling because alert dispatch failed.
+        }
     }
 }

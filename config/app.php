@@ -14,21 +14,46 @@ return [
     ],
     'ssl' => [
         'renewal_window_days' => (int) env('SSL_RENEWAL_WINDOW_DAYS', '30'),
+        'provider' => env('SSL_PROVIDER', 'simulated'),
+        'wildcard_enabled' => env('SSL_WILDCARD_ENABLED', '1') === '1',
+        'acme_email' => env('SSL_ACME_EMAIL', ''),
+        'acme_server' => env('SSL_ACME_SERVER', ''),
+        'certbot_bin' => env('SSL_CERTBOT_BIN', 'certbot'),
+        'dns_credentials_file' => env('SSL_DNS_CREDENTIALS_FILE', ''),
+        'dns_propagation_seconds' => max(1, (int) env('SSL_DNS_PROPAGATION_SECONDS', '30')),
+        'force_renewal' => env('SSL_FORCE_RENEWAL', '0') === '1',
     ],
     'dns' => [
+        'runtime_mode' => env('DNS_RUNTIME_MODE', 'simulated'),
         'nameservers' => array_values(array_filter(array_map(
             static fn (string $value): string => trim($value),
             explode(',', env('DNS_NAMESERVERS', 'ns1.example.test,ns2.example.test'))
         ))),
+        'bind_zone_dir' => env('DNS_BIND_ZONE_DIR', $rootPath . '/storage/dns/zones'),
+        'bind_reload_command' => env('DNS_BIND_RELOAD_COMMAND', ''),
+        'soa_mname' => env('DNS_SOA_MNAME', ''),
+        'soa_rname' => env('DNS_SOA_RNAME', ''),
+        'default_ttl' => max(60, (int) env('DNS_DEFAULT_TTL', '3600')),
+    ],
+    'security' => [
+        'auth_rate_limit' => [
+            'login_attempts' => max(1, (int) env('AUTH_LOGIN_RATE_LIMIT_ATTEMPTS', '6')),
+            'login_window_seconds' => max(1, (int) env('AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS', '900')),
+            'login_lockout_seconds' => max(1, (int) env('AUTH_LOGIN_RATE_LIMIT_LOCKOUT_SECONDS', '900')),
+            'register_attempts' => max(1, (int) env('AUTH_REGISTER_RATE_LIMIT_ATTEMPTS', '5')),
+            'register_window_seconds' => max(1, (int) env('AUTH_REGISTER_RATE_LIMIT_WINDOW_SECONDS', '3600')),
+            'register_lockout_seconds' => max(1, (int) env('AUTH_REGISTER_RATE_LIMIT_LOCKOUT_SECONDS', '3600')),
+        ],
     ],
     'stripe' => [
         'secret_key' => env('STRIPE_SECRET_KEY', ''),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET', ''),
     ],
     'registrar' => [
-        'provider' => env('REGISTRAR_PROVIDER', ''),
+        'provider' => env('REGISTRAR_PROVIDER', 'simulated'),
         'api_key' => env('REGISTRAR_API_KEY', ''),
         'api_secret' => env('REGISTRAR_API_SECRET', ''),
+        'namesilo_endpoint' => env('REGISTRAR_NAMESILO_ENDPOINT', 'https://www.namesilo.com/api'),
     ],
     'mail' => [
         'host' => env('MAIL_HOST', 'mail.example.test'),
@@ -38,6 +63,24 @@ return [
         'smtp_port' => (int) env('MAIL_SMTP_PORT', '465'),
         'security' => env('MAIL_SECURITY', 'SSL/TLS'),
         'dkim_public_key' => env('MAIL_DKIM_PUBLIC_KEY', 'replace-with-public-key'),
+        'from_address' => env('MAIL_FROM_ADDRESS', 'no-reply@example.test'),
+        'from_name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Unified Hosting Platform')),
+    ],
+    'notifications' => [
+        'email_transport' => env('NOTIFICATION_EMAIL_TRANSPORT', 'log'),
+        'mail_from_address' => env('MAIL_FROM_ADDRESS', 'no-reply@example.test'),
+        'mail_from_name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Unified Hosting Platform')),
+        'operator_alert_email' => env('OPERATOR_ALERT_EMAIL', ''),
+    ],
+    'backup' => [
+        'daily_enabled' => env('BACKUP_DAILY_ENABLED', '1') === '1',
+        'offsite_enabled' => env('BACKUP_OFFSITE_ENABLED', '0') === '1',
+        'offsite_encryption_key' => env('BACKUP_OFFSITE_ENCRYPTION_KEY', ''),
+        'sftp_host' => env('BACKUP_OFFSITE_SFTP_HOST', ''),
+        'sftp_port' => (int) env('BACKUP_OFFSITE_SFTP_PORT', '22'),
+        'sftp_user' => env('BACKUP_OFFSITE_SFTP_USER', ''),
+        'sftp_password' => env('BACKUP_OFFSITE_SFTP_PASSWORD', ''),
+        'sftp_remote_path' => env('BACKUP_OFFSITE_SFTP_REMOTE_PATH', '/unified-hosting-backups'),
     ],
     'db' => [
         'dsn' => env('DB_DSN', 'mysql:host=127.0.0.1;port=3306;dbname=unified_hosting;charset=utf8mb4'),

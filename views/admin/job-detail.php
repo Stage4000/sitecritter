@@ -46,6 +46,36 @@
                     </div>
                 </div>
             </div>
+
+            <div class="card table-card mt-4">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Provisioning step timeline</h2>
+                    <div class="vstack gap-3">
+                        <?php if (empty($job['provisioning_steps'])): ?>
+                            <p class="text-muted mb-0">No provisioning step telemetry recorded for this job.</p>
+                        <?php endif; ?>
+                        <?php foreach (($job['provisioning_steps'] ?? []) as $step): ?>
+                            <div class="border rounded p-3 bg-white">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <div>
+                                        <div class="fw-semibold"><?= e((string) $step['step_key']) ?></div>
+                                        <?php if (!empty($step['message'])): ?>
+                                            <div class="small text-muted"><?= e((string) $step['message']) ?></div>
+                                        <?php endif; ?>
+                                    </div>
+                                    <span class="<?= e(status_class((string) $step['status'])) ?>"><?= e((string) $step['status']) ?></span>
+                                </div>
+                                <div class="small text-muted">
+                                    Started <?= e((string) $step['started_at']) ?>
+                                    <?php if (!empty($step['completed_at'])): ?>
+                                        / completed <?= e((string) $step['completed_at']) ?>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </div>

@@ -6,6 +6,10 @@ namespace App\Services;
 
 class DomainDelegationPolicy
 {
+    /**
+     * @param list<string> $nameservers
+     * @return list<string>
+     */
     public function normalizeNameservers(array $nameservers): array
     {
         $normalized = [];
@@ -26,6 +30,10 @@ class DomainDelegationPolicy
         return $normalized;
     }
 
+    /**
+     * @param list<string> $expected
+     * @param list<string> $observed
+     */
     public function matchesExpectedNameservers(array $observed, array $expected): bool
     {
         $observed = $this->normalizeNameservers($observed);

@@ -14,6 +14,9 @@ class EmailService
     {
     }
 
+    /**
+     * @param array<mixed> $input
+     */
     public function createMailbox(int $customerId, int $serviceId, array $input, ?int $actorUserId): int
     {
         $service = $this->serviceContext($customerId, $serviceId);
@@ -204,6 +207,9 @@ class EmailService
         ]);
     }
 
+    /**
+     * @param array<mixed> $input
+     */
     public function updateAutoresponder(int $customerId, int $serviceId, int $mailboxId, array $input, ?int $actorUserId): void
     {
         $this->serviceContext($customerId, $serviceId);
@@ -249,6 +255,9 @@ class EmailService
         ]);
     }
 
+    /**
+     * @param array<mixed> $input
+     */
     public function createForwarder(int $customerId, int $serviceId, array $input, ?int $actorUserId): int
     {
         $service = $this->serviceContext($customerId, $serviceId);
@@ -332,6 +341,9 @@ class EmailService
         return $forwarderId;
     }
 
+    /**
+     * @param array<mixed> $job
+     */
     public function handleMailboxProvision(array $job): void
     {
         $mailboxId = (int) (($job['payload']['mailbox_id'] ?? 0));
@@ -461,6 +473,9 @@ class EmailService
         }
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function connectionSettings(): array
     {
         return [
@@ -477,9 +492,12 @@ class EmailService
         return $this->app->queue()->dispatch('email.mailbox_reconcile_sweep', [], $actorUserId);
     }
 
+    /**
+     * @param array<mixed> $job
+     */
     public function handleMailboxReconciliationSweep(array $job): void
     {
-        $statement = $this->app->db()->pdo()->query(
+        $statement = $this->app->db()->query(
             'SELECT m.*, d.domain_name
              FROM mailboxes m
              INNER JOIN domains d ON d.id = m.domain_id
@@ -509,6 +527,9 @@ class EmailService
         }
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function serviceContext(int $customerId, int $serviceId): array
     {
         $service = $this->app->services()->forCustomer($customerId, $serviceId);
@@ -524,6 +545,10 @@ class EmailService
         return $service;
     }
 
+    /**
+     * @param array<mixed> $service
+     * @return array<mixed>
+     */
     private function selectedDomain(array $service, int $domainId): array
     {
         $selected = null;
@@ -547,6 +572,10 @@ class EmailService
         return $selected;
     }
 
+    /**
+     * @param array<mixed> $service
+     * @return array<mixed>
+     */
     private function effectiveDomains(array $service): array
     {
         $authorityServiceId = $this->domainAuthorityServiceId($service);
@@ -564,6 +593,9 @@ class EmailService
         return $parentService['domains'];
     }
 
+    /**
+     * @param array<mixed> $service
+     */
     private function domainAuthorityServiceId(array $service): int
     {
         return (new ServiceHierarchyPolicy())->domainAuthorityServiceId($service);
@@ -577,6 +609,9 @@ class EmailService
         return trim($value, '.-_');
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function mailboxForService(int $serviceId, int $mailboxId): array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -600,6 +635,9 @@ class EmailService
         return $mailbox;
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function mailboxDetail(int $mailboxId): ?array
     {
         $statement = $this->app->db()->pdo()->prepare(

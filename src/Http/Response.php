@@ -6,6 +6,9 @@ namespace App\Http;
 
 class Response
 {
+    /**
+     * @param array<mixed> $headers
+     */
     public function __construct(
         private readonly string $body,
         private readonly int $status = 200,

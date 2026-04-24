@@ -45,6 +45,9 @@ class ServiceOperationsService
         ], $actorUserId);
     }
 
+    /**
+     * @param array<mixed> $job
+     */
     public function handleSuspend(array $job): void
     {
         $serviceId = (int) (($job['payload']['service_id'] ?? 0));
@@ -81,6 +84,9 @@ class ServiceOperationsService
         }
     }
 
+    /**
+     * @param array<mixed> $job
+     */
     public function handleReactivate(array $job): void
     {
         $serviceId = (int) (($job['payload']['service_id'] ?? 0));
@@ -114,6 +120,9 @@ class ServiceOperationsService
         }
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function requireService(int $serviceId): array
     {
         $service = $this->app->services()->forAdmin($serviceId);
@@ -125,6 +134,9 @@ class ServiceOperationsService
         return $service;
     }
 
+    /**
+     * @param array<mixed> $service
+     */
     private function cascadeChildSuspension(array $service, string $reason): void
     {
         $children = (new ServiceHierarchyPolicy())->cascadedChildServices(
@@ -150,6 +162,9 @@ class ServiceOperationsService
         }
     }
 
+    /**
+     * @param array<mixed> $service
+     */
     private function cascadeChildReactivation(array $service): void
     {
         $children = (new ServiceHierarchyPolicy())->cascadedChildServices(

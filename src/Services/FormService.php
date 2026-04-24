@@ -88,6 +88,9 @@ class FormService
         return $this->successMessage((string) ($page['content_json'] ?? ''));
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function recentForWebsite(int $websiteId, int $limit = 25): array
     {
         $statement = $this->app->db()->pdo()->prepare(

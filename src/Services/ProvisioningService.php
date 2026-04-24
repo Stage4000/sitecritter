@@ -14,9 +14,16 @@ class ProvisioningService
     {
     }
 
+    /**
+     * @param array<mixed> $job
+     */
     public function handle(array $job): void
     {
         $payload = $job['payload'] ?? [];
+        $jobId = isset($job['id']) ? (int) $job['id'] : null;
+        if ($jobId !== null && $jobId < 1) {
+            $jobId = null;
+        }
         $serviceId = (int) ($payload['service_id'] ?? 0);
 
         if ($serviceId < 1) {
@@ -26,190 +33,348 @@ class ProvisioningService
         $service = $this->fetchService($serviceId);
 
         match ($service['service_type']) {
-            'website_hosting' => $this->provisionWebsiteService($serviceId),
-            'email_service' => $this->provisionEmailService($serviceId),
-            default => $this->provisionGenericService($serviceId),
+            'website_hosting' => $this->provisionWebsiteService($serviceId, $jobId),
+            'email_service' => $this->provisionEmailService($serviceId, $jobId),
+            default => $this->provisionGenericService($serviceId, $jobId),
         };
     }
 
-    public function provisionWebsiteService(int $serviceId): void
+    public function provisionWebsiteService(int $serviceId, ?int $jobId = null): void
     {
         $pdo = $this->app->db()->pdo();
         $service = $this->fetchService($serviceId);
-
-        $this->app->serviceLifecycle()->markProvisioning($serviceId);
 
         $siteRoot = $this->app->config('paths.sites') . '/service-' . $serviceId;
         $publicPath = $siteRoot . '/public';
         $dataPath = $siteRoot . '/data';
 
-        if (!is_dir($publicPath) && !mkdir($publicPath, 0775, true) && !is_dir($publicPath)) {
-            throw new RuntimeException('Failed to create website public directory.');
-        }
-
-        if (!is_dir($dataPath) && !mkdir($dataPath, 0775, true) && !is_dir($dataPath)) {
-            throw new RuntimeException('Failed to create website data directory.');
-        }
-
-        $pdo->beginTransaction();
+        $websiteId = 0;
 
         try {
-            $websiteStatement = $pdo->prepare(
-                'SELECT id FROM websites WHERE service_id = :service_id LIMIT 1'
-            );
-            $websiteStatement->execute(['service_id' => $serviceId]);
-            $websiteId = (int) $websiteStatement->fetchColumn();
-
-            if ($websiteId === 0) {
-                $createWebsite = $pdo->prepare(
-                    'INSERT INTO websites (service_id, name, site_path, publish_status, theme_json, published_at, created_at, updated_at)
-                     VALUES (:service_id, :name, :site_path, :publish_status, :theme_json, NOW(), NOW(), NOW())'
-                );
-                $createWebsite->execute([
-                    'service_id' => $serviceId,
-                    'name' => $service['customer_name'] . ' Website',
-                    'site_path' => $publicPath,
-                    'publish_status' => 'published',
-                    'theme_json' => json_encode(['accent' => '#0d6efd'], JSON_THROW_ON_ERROR),
-                ]);
-
-                $websiteId = (int) $pdo->lastInsertId();
-
-                $pageContent = [
-                    'type' => 'page',
-                    'nodes' => [
-                        [
-                            'type' => 'section',
-                            'children' => [
-                                [
-                                    'type' => 'heading',
-                                    'props' => ['text' => $service['customer_name']],
-                                ],
-                                [
-                                    'type' => 'text',
-                                    'props' => ['text' => 'Your website is provisioned and ready for editing.'],
-                                ],
-                            ],
-                        ],
-                    ],
-                ];
-
-                $createPage = $pdo->prepare(
-                    'INSERT INTO website_pages
-                        (website_id, title, slug, seo_title, seo_description, is_homepage, is_published, created_at, updated_at)
-                     VALUES
-                        (:website_id, :title, :slug, :seo_title, :seo_description, 1, 1, NOW(), NOW())'
-                );
-                $createPage->execute([
-                    'website_id' => $websiteId,
-                    'title' => 'Home',
-                    'slug' => '/',
-                    'seo_title' => $service['customer_name'],
-                    'seo_description' => 'Starter page provisioned by the platform.',
-                ]);
-
-                $pageId = (int) $pdo->lastInsertId();
-
-                $createRevision = $pdo->prepare(
-                    'INSERT INTO website_page_revisions (page_id, revision_number, content_json, created_at)
-                     VALUES (:page_id, 1, :content_json, NOW())'
-                );
-                $createRevision->execute([
-                    'page_id' => $pageId,
-                    'content_json' => json_encode($pageContent, JSON_THROW_ON_ERROR),
-                ]);
-
-                $revisionId = (int) $pdo->lastInsertId();
-
-                $updatePage = $pdo->prepare(
-                    'UPDATE website_pages
-                     SET current_revision_id = :current_revision_id,
-                         published_revision_id = :published_revision_id,
-                         updated_at = NOW()
-                     WHERE id = :id'
-                );
-                $updatePage->execute([
-                    'current_revision_id' => $revisionId,
-                    'published_revision_id' => $revisionId,
-                    'id' => $pageId,
-                ]);
-            }
-
-            file_put_contents(
-                $publicPath . '/index.html',
-                $this->buildLandingHtml($service['customer_name'], $service['product_name'], $service['plan_name'])
+            $this->runProvisioningStep(
+                $serviceId,
+                $jobId,
+                'lifecycle.mark_provisioning',
+                'Marking service as provisioning.',
+                'Service status set to provisioning.',
+                function () use ($serviceId): void {
+                    $this->app->serviceLifecycle()->markProvisioning($serviceId);
+                }
             );
 
-            $backupRoot = $siteRoot . '/backups';
-            if (!is_dir($backupRoot) && !mkdir($backupRoot, 0775, true) && !is_dir($backupRoot)) {
-                throw new RuntimeException('Failed to create website backup directory.');
-            }
+            $this->runProvisioningStep(
+                $serviceId,
+                $jobId,
+                'filesystem.ensure_site_structure',
+                'Creating website root directories.',
+                'Website root directories are ready.',
+                function () use ($publicPath, $dataPath): void {
+                    if (!is_dir($publicPath) && !mkdir($publicPath, 0775, true) && !is_dir($publicPath)) {
+                        throw new RuntimeException('Failed to create website public directory.');
+                    }
 
-            $this->app->serviceLifecycle()->markActive($serviceId);
+                    if (!is_dir($dataPath) && !mkdir($dataPath, 0775, true) && !is_dir($dataPath)) {
+                        throw new RuntimeException('Failed to create website data directory.');
+                    }
+                }
+            );
+
+            $this->runProvisioningStep(
+                $serviceId,
+                $jobId,
+                'website.ensure_baseline_content',
+                'Creating baseline website records.',
+                'Baseline website records are ready.',
+                function () use ($pdo, $serviceId, $service, $publicPath, &$websiteId): void {
+                    $pdo->beginTransaction();
+
+                    try {
+                        $websiteStatement = $pdo->prepare(
+                            'SELECT id FROM websites WHERE service_id = :service_id LIMIT 1'
+                        );
+                        $websiteStatement->execute(['service_id' => $serviceId]);
+                        $websiteId = (int) $websiteStatement->fetchColumn();
+
+                        if ($websiteId === 0) {
+                            $createWebsite = $pdo->prepare(
+                                'INSERT INTO websites (service_id, name, site_path, publish_status, theme_json, published_at, created_at, updated_at)
+                                 VALUES (:service_id, :name, :site_path, :publish_status, :theme_json, NOW(), NOW(), NOW())'
+                            );
+                            $createWebsite->execute([
+                                'service_id' => $serviceId,
+                                'name' => $service['customer_name'] . ' Website',
+                                'site_path' => $publicPath,
+                                'publish_status' => 'published',
+                                'theme_json' => json_encode(['accent' => '#0d6efd'], JSON_THROW_ON_ERROR),
+                            ]);
+
+                            $websiteId = (int) $pdo->lastInsertId();
+
+                            $pageContent = [
+                                'type' => 'page',
+                                'nodes' => [
+                                    [
+                                        'type' => 'section',
+                                        'children' => [
+                                            [
+                                                'type' => 'heading',
+                                                'props' => ['text' => $service['customer_name']],
+                                            ],
+                                            [
+                                                'type' => 'text',
+                                                'props' => ['text' => 'Your website is provisioned and ready for editing.'],
+                                            ],
+                                        ],
+                                    ],
+                                ],
+                            ];
+
+                            $createPage = $pdo->prepare(
+                                'INSERT INTO website_pages
+                                    (website_id, title, slug, seo_title, seo_description, is_homepage, is_published, created_at, updated_at)
+                                 VALUES
+                                    (:website_id, :title, :slug, :seo_title, :seo_description, 1, 1, NOW(), NOW())'
+                            );
+                            $createPage->execute([
+                                'website_id' => $websiteId,
+                                'title' => 'Home',
+                                'slug' => '/',
+                                'seo_title' => $service['customer_name'],
+                                'seo_description' => 'Starter page provisioned by the platform.',
+                            ]);
+
+                            $pageId = (int) $pdo->lastInsertId();
+
+                            $createRevision = $pdo->prepare(
+                                'INSERT INTO website_page_revisions (page_id, revision_number, content_json, created_at)
+                                 VALUES (:page_id, 1, :content_json, NOW())'
+                            );
+                            $createRevision->execute([
+                                'page_id' => $pageId,
+                                'content_json' => json_encode($pageContent, JSON_THROW_ON_ERROR),
+                            ]);
+
+                            $revisionId = (int) $pdo->lastInsertId();
+
+                            $updatePage = $pdo->prepare(
+                                'UPDATE website_pages
+                                 SET current_revision_id = :current_revision_id,
+                                     published_revision_id = :published_revision_id,
+                                     updated_at = NOW()
+                                 WHERE id = :id'
+                            );
+                            $updatePage->execute([
+                                'current_revision_id' => $revisionId,
+                                'published_revision_id' => $revisionId,
+                                'id' => $pageId,
+                            ]);
+                        }
+
+                        $pdo->commit();
+                    } catch (\Throwable $throwable) {
+                        if ($pdo->inTransaction()) {
+                            $pdo->rollBack();
+                        }
+
+                        throw $throwable;
+                    }
+                }
+            );
+
+            $this->runProvisioningStep(
+                $serviceId,
+                $jobId,
+                'website.publish_placeholder',
+                'Publishing starter website output.',
+                'Starter website output published.',
+                function () use ($publicPath, $service): void {
+                    $written = file_put_contents(
+                        $publicPath . '/index.html',
+                        $this->buildLandingHtml($service['customer_name'], $service['product_name'], $service['plan_name'])
+                    );
+
+                    if ($written === false) {
+                        throw new RuntimeException('Failed to write starter website output.');
+                    }
+                }
+            );
+
+            $this->runProvisioningStep(
+                $serviceId,
+                $jobId,
+                'filesystem.ensure_backup_directory',
+                'Creating backup target directory.',
+                'Backup target directory is ready.',
+                function () use ($siteRoot): void {
+                    $backupRoot = $siteRoot . '/backups';
+
+                    if (!is_dir($backupRoot) && !mkdir($backupRoot, 0775, true) && !is_dir($backupRoot)) {
+                        throw new RuntimeException('Failed to create website backup directory.');
+                    }
+                }
+            );
+
+            $this->runProvisioningStep(
+                $serviceId,
+                $jobId,
+                'lifecycle.mark_active',
+                'Marking service as active.',
+                'Service status set to active.',
+                function () use ($serviceId): void {
+                    $this->app->serviceLifecycle()->markActive($serviceId);
+                }
+            );
+
             $this->app->audit()->log(null, 'provisioning.completed', 'service', $serviceId, [
                 'website_id' => $websiteId,
                 'path' => $publicPath,
+                'job_id' => $jobId,
             ]);
-
-            $pdo->commit();
         } catch (\Throwable $throwable) {
-            $pdo->rollBack();
             $this->app->serviceLifecycle()->markFailed($serviceId, $throwable->getMessage());
             $this->app->audit()->log(null, 'provisioning.failed', 'service', $serviceId, [
                 'error' => $throwable->getMessage(),
+                'job_id' => $jobId,
             ]);
 
             throw $throwable;
         }
     }
 
-    public function provisionEmailService(int $serviceId): void
+    public function provisionEmailService(int $serviceId, ?int $jobId = null): void
     {
-        $service = $this->fetchService($serviceId);
         $mailRoot = rtrim((string) $this->app->config('paths.mail'), '/\\') . '/service-' . $serviceId;
         $domainRoot = $mailRoot . '/domains';
 
-        $this->app->serviceLifecycle()->markProvisioning($serviceId);
-
         try {
-            if (!is_dir($domainRoot) && !mkdir($domainRoot, 0775, true) && !is_dir($domainRoot)) {
-                throw new RuntimeException('Failed to create mail service directory.');
-            }
-
-            $event = $this->app->db()->pdo()->prepare(
-                'INSERT INTO service_events (service_id, event_type, message, created_at)
-                 VALUES (:service_id, :event_type, :message, NOW())'
+            $this->runProvisioningStep(
+                $serviceId,
+                $jobId,
+                'lifecycle.mark_provisioning',
+                'Marking service as provisioning.',
+                'Service status set to provisioning.',
+                function () use ($serviceId): void {
+                    $this->app->serviceLifecycle()->markProvisioning($serviceId);
+                }
             );
-            $event->execute([
-                'service_id' => $serviceId,
-                'event_type' => 'email_service_provisioned',
-                'message' => 'Email service storage is ready for mailbox provisioning.',
-            ]);
 
-            $this->app->serviceLifecycle()->markActive($serviceId);
+            $this->runProvisioningStep(
+                $serviceId,
+                $jobId,
+                'filesystem.ensure_mail_storage',
+                'Creating email service directories.',
+                'Email service directories are ready.',
+                function () use ($domainRoot): void {
+                    if (!is_dir($domainRoot) && !mkdir($domainRoot, 0775, true) && !is_dir($domainRoot)) {
+                        throw new RuntimeException('Failed to create mail service directory.');
+                    }
+                }
+            );
+
+            $this->runProvisioningStep(
+                $serviceId,
+                $jobId,
+                'events.record_email_service_provisioned',
+                'Recording email provisioning event.',
+                'Email provisioning event recorded.',
+                function () use ($serviceId): void {
+                    $event = $this->app->db()->pdo()->prepare(
+                        'INSERT INTO service_events (service_id, event_type, message, created_at)
+                         VALUES (:service_id, :event_type, :message, NOW())'
+                    );
+                    $event->execute([
+                        'service_id' => $serviceId,
+                        'event_type' => 'email_service_provisioned',
+                        'message' => 'Email service storage is ready for mailbox provisioning.',
+                    ]);
+                }
+            );
+
+            $this->runProvisioningStep(
+                $serviceId,
+                $jobId,
+                'lifecycle.mark_active',
+                'Marking service as active.',
+                'Service status set to active.',
+                function () use ($serviceId): void {
+                    $this->app->serviceLifecycle()->markActive($serviceId);
+                }
+            );
+
             $this->app->audit()->log(null, 'provisioning.email_service_completed', 'service', $serviceId, [
                 'path' => $domainRoot,
+                'job_id' => $jobId,
             ]);
         } catch (\Throwable $throwable) {
             $this->app->serviceLifecycle()->markFailed($serviceId, $throwable->getMessage());
             $this->app->audit()->log(null, 'provisioning.email_service_failed', 'service', $serviceId, [
                 'error' => $throwable->getMessage(),
+                'job_id' => $jobId,
             ]);
 
             throw $throwable;
         }
     }
 
-    public function provisionGenericService(int $serviceId): void
+    public function provisionGenericService(int $serviceId, ?int $jobId = null): void
     {
         $this->fetchService($serviceId);
-        $this->app->serviceLifecycle()->markProvisioning($serviceId);
 
         try {
-            $this->app->serviceLifecycle()->markActive($serviceId);
-            $this->app->audit()->log(null, 'provisioning.generic_completed', 'service', $serviceId, []);
+            $this->runProvisioningStep(
+                $serviceId,
+                $jobId,
+                'lifecycle.mark_provisioning',
+                'Marking service as provisioning.',
+                'Service status set to provisioning.',
+                function () use ($serviceId): void {
+                    $this->app->serviceLifecycle()->markProvisioning($serviceId);
+                }
+            );
+
+            $this->runProvisioningStep(
+                $serviceId,
+                $jobId,
+                'lifecycle.mark_active',
+                'Marking service as active.',
+                'Service status set to active.',
+                function () use ($serviceId): void {
+                    $this->app->serviceLifecycle()->markActive($serviceId);
+                }
+            );
+
+            $this->app->audit()->log(null, 'provisioning.generic_completed', 'service', $serviceId, [
+                'job_id' => $jobId,
+            ]);
         } catch (\Throwable $throwable) {
             $this->app->serviceLifecycle()->markFailed($serviceId, $throwable->getMessage());
+            throw $throwable;
+        }
+    }
+
+    /**
+     * @param callable(): void $step
+     */
+    private function runProvisioningStep(
+        int $serviceId,
+        ?int $jobId,
+        string $stepKey,
+        string $startMessage,
+        string $successMessage,
+        callable $step
+    ): void {
+        $stepId = $this->app->provisioningSteps()->start(
+            $serviceId,
+            $jobId,
+            $stepKey,
+            $startMessage
+        );
+
+        try {
+            $step();
+            $this->app->provisioningSteps()->complete($stepId, $successMessage);
+        } catch (\Throwable $throwable) {
+            $this->app->provisioningSteps()->fail($stepId, $throwable->getMessage());
             throw $throwable;
         }
     }
@@ -249,6 +414,9 @@ class ProvisioningService
 HTML;
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function fetchService(int $serviceId): array
     {
         $statement = $this->app->db()->pdo()->prepare(

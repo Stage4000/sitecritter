@@ -32,10 +32,22 @@
             <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Pending domains</div><div class="display-6 fw-bold"><?= e((string) $metrics['pending_domains']) ?></div></div></div>
         </div>
         <div class="col-md-6 col-xl">
+            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Expiring domains (30d)</div><div class="display-6 fw-bold"><?= e((string) $metrics['expiring_registered_domains']) ?></div></div></div>
+        </div>
+        <div class="col-md-6 col-xl">
             <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Failed mailboxes</div><div class="display-6 fw-bold"><?= e((string) $metrics['failed_mailboxes']) ?></div></div></div>
         </div>
         <div class="col-md-6 col-xl">
+            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Queued notifications</div><div class="display-6 fw-bold"><?= e((string) $metrics['queued_notifications']) ?></div></div></div>
+        </div>
+        <div class="col-md-6 col-xl">
+            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Failed notifications</div><div class="display-6 fw-bold"><?= e((string) $metrics['failed_notifications']) ?></div></div></div>
+        </div>
+        <div class="col-md-6 col-xl">
             <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Expiring certificates</div><div class="display-6 fw-bold"><?= e((string) $metrics['expiring_certificates']) ?></div></div></div>
+        </div>
+        <div class="col-md-6 col-xl">
+            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Open operator alerts</div><div class="display-6 fw-bold"><?= e((string) $metrics['open_operator_alerts']) ?></div></div></div>
         </div>
     </div>
 
@@ -70,14 +82,28 @@
     <div class="card table-card mb-4">
         <div class="card-body">
             <h2 class="h5 mb-3">Domain automation</h2>
-            <form method="post" action="/admin/domains/delegation/run">
-                <?= csrf_input() ?>
-                <div class="border rounded p-3 bg-white">
-                    <div class="fw-semibold mb-2">Run delegation sweep</div>
-                    <div class="small text-muted mb-3">Check pending domains until platform nameserver delegation is detected and activation can continue.</div>
-                    <button class="btn btn-outline-primary" type="submit">Queue delegation sweep</button>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <form method="post" action="/admin/domains/delegation/run">
+                        <?= csrf_input() ?>
+                        <div class="border rounded p-3 bg-white h-100">
+                            <div class="fw-semibold mb-2">Run delegation sweep</div>
+                            <div class="small text-muted mb-3">Check pending domains until platform nameserver delegation is detected and activation can continue.</div>
+                            <button class="btn btn-outline-primary w-100" type="submit">Queue delegation sweep</button>
+                        </div>
+                    </form>
                 </div>
-            </form>
+                <div class="col-md-6">
+                    <form method="post" action="/admin/domains/registrar-sync/run">
+                        <?= csrf_input() ?>
+                        <div class="border rounded p-3 bg-white h-100">
+                            <div class="fw-semibold mb-2">Run registrar sync sweep</div>
+                            <div class="small text-muted mb-3">Sync registrar-managed domain expiry and status state into the platform domain records.</div>
+                            <button class="btn btn-outline-secondary w-100" type="submit">Queue registrar sync sweep</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -141,6 +167,43 @@
                         <?php endforeach; ?>
                     </tbody>
                 </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card table-card mt-4">
+        <div class="card-body">
+            <h2 class="h5 mb-3">Recent operator alerts</h2>
+            <div class="vstack gap-3">
+                <?php if (empty($alerts)): ?>
+                    <p class="text-muted mb-0">No operator alerts are currently recorded.</p>
+                <?php endif; ?>
+                <?php foreach (($alerts ?? []) as $alert): ?>
+                    <div class="border rounded p-3 bg-white">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div>
+                                <div class="fw-semibold"><?= e((string) $alert['title']) ?></div>
+                                <div class="small text-muted">Source <?= e((string) $alert['source']) ?> / severity <?= e((string) $alert['severity']) ?></div>
+                            </div>
+                            <span class="<?= e(status_class((string) $alert['status'])) ?>"><?= e((string) $alert['status']) ?></span>
+                        </div>
+                        <div class="small mb-2"><?= e((string) $alert['message']) ?></div>
+                        <div class="small text-muted mb-2">
+                            Created <?= e((string) $alert['created_at']) ?>
+                            <?php if (!empty($alert['job_id'])): ?>
+                                / <a href="/admin/jobs/<?= e((string) $alert['job_id']) ?>">Job #<?= e((string) $alert['job_id']) ?></a>
+                            <?php endif; ?>
+                        </div>
+                        <?php if ((string) $alert['status'] === 'open'): ?>
+                            <form method="post" action="/admin/alerts/<?= e((string) $alert['id']) ?>/acknowledge" class="m-0">
+                                <?= csrf_input() ?>
+                                <button class="btn btn-outline-secondary btn-sm" type="submit">Acknowledge</button>
+                            </form>
+                        <?php else: ?>
+                            <div class="small text-muted">Acknowledged <?= e((string) ($alert['acknowledged_at'] ?? '')) ?> by <?= e((string) ($alert['acknowledged_by_name'] ?? 'unknown')) ?></div>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
             </div>
         </div>
     </div>

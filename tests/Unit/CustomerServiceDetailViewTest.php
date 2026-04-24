@@ -36,11 +36,27 @@ return [
             ],
             'dns_nameservers' => ['ns1.platform.test', 'ns2.platform.test'],
         ];
+        $onboarding = [
+            'completed' => 1,
+            'total' => 4,
+            'progress' => 25,
+            'status_label' => 'Next step',
+            'steps' => [
+                [
+                    'title' => 'Connect your domain',
+                    'status' => 'action',
+                    'description' => 'Attach your primary domain so visitors can reach the site.',
+                    'action_label' => 'Attach domain',
+                    'action_url' => '/services/10#primary-domain',
+                ],
+            ],
+        ];
 
         ob_start();
         require dirname(__DIR__, 2) . '/views/customer/service-detail.php';
         $output = (string) ob_get_clean();
 
+        test_assert_true(str_contains($output, 'Launch checklist'));
         test_assert_true(str_contains($output, 'Delegation instructions'));
         test_assert_true(str_contains($output, 'ns1.platform.test'));
         test_assert_true(str_contains($output, 'ns2.platform.test'));

@@ -150,6 +150,9 @@ class BillingService
         return $invoiceId;
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function resolveOrderParentService(int $customerId, string $serviceType, ?int $parentServiceId): ?array
     {
         $parentService = null;
@@ -173,16 +176,96 @@ class BillingService
         return $parentService;
     }
 
-    public function payInvoiceForCustomer(int $customerId, int $invoiceId, ?int $actorUserId): void
+    public function stripeCheckoutEnabled(): bool
     {
-        $this->payInvoiceInternal($invoiceId, $actorUserId, $customerId);
+        return $this->stripe()->isCheckoutConfigured();
     }
 
-    public function payInvoice(int $invoiceId, ?int $actorUserId): void
+    public function startStripeCheckoutForCustomer(int $customerId, int $invoiceId, ?int $actorUserId): string
     {
-        $this->payInvoiceInternal($invoiceId, $actorUserId, null);
+        $stripe = $this->stripe();
+
+        if (!$stripe->isCheckoutConfigured()) {
+            throw new RuntimeException('Stripe checkout is not configured.');
+        }
+
+        $invoiceStatement = $this->app->db()->pdo()->prepare(
+            'SELECT i.*, o.customer_id
+             FROM invoices i
+             INNER JOIN orders o ON o.id = i.order_id
+             WHERE i.id = :id AND o.customer_id = :customer_id
+             LIMIT 1'
+        );
+        $invoiceStatement->execute([
+            'id' => $invoiceId,
+            'customer_id' => $customerId,
+        ]);
+        $invoice = $invoiceStatement->fetch(PDO::FETCH_ASSOC);
+
+        if (!$invoice) {
+            throw new RuntimeException('Invoice not found.');
+        }
+
+        if ($invoice['status'] === 'paid') {
+            throw new RuntimeException('Invoice is already paid.');
+        }
+
+        $baseUrl = rtrim((string) $this->app->config('url', ''), '/');
+
+        if ($baseUrl === '') {
+            throw new RuntimeException('Application URL is required to create Stripe checkout sessions.');
+        }
+
+        $session = $stripe->createCheckoutSession(
+            (int) $invoice['id'],
+            $customerId,
+            (string) $invoice['currency'],
+            $stripe->toMinorUnits((string) $invoice['total_amount']),
+            $baseUrl . '/dashboard?payment=success',
+            $baseUrl . '/dashboard?payment=cancelled'
+        );
+
+        $this->app->audit()->log($actorUserId, 'billing.stripe_checkout_started', 'invoice', $invoiceId, [
+            'stripe_session_id' => $session['id'],
+            'customer_id' => $customerId,
+        ]);
+
+        return (string) $session['url'];
     }
 
+    public function handleStripeWebhook(string $payload, string $signatureHeader): void
+    {
+        $stripe = $this->stripe();
+
+        if (!$stripe->isWebhookConfigured()) {
+            throw new RuntimeException('Stripe webhook secret is not configured.');
+        }
+
+        $event = $stripe->verifyAndParseWebhook($payload, $signatureHeader);
+        $eventType = (string) ($event['type'] ?? '');
+
+        if ($eventType !== 'checkout.session.completed') {
+            return;
+        }
+
+        $invoiceId = $stripe->extractInvoiceIdFromEvent($event);
+
+        if ($invoiceId < 1) {
+            throw new RuntimeException('Stripe checkout session metadata is missing invoice_id.');
+        }
+
+        $reference = $stripe->extractSessionReferenceFromEvent($event);
+
+        if ($reference === '') {
+            $reference = 'STRIPE-WEBHOOK-' . $invoiceId;
+        }
+
+        $this->payInvoiceInternal($invoiceId, null, null, 'stripe', $reference);
+    }
+
+    /**
+     * @return array<mixed>
+     */
     public function listSubscriptionsForCustomer(int $customerId): array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -210,9 +293,12 @@ class BillingService
         return $this->app->queue()->dispatch('billing.collections_sweep', [], $actorUserId);
     }
 
+    /**
+     * @param array<mixed> $job
+     */
     public function handleRenewalSweep(array $job): void
     {
-        $statement = $this->app->db()->pdo()->query(
+        $statement = $this->app->db()->query(
             "SELECT sub.*, s.name AS service_name, s.status AS service_status,
                     p.name AS product_name, pl.name AS plan_name
              FROM subscriptions sub
@@ -239,14 +325,26 @@ class BillingService
         }
     }
 
+    /**
+     * @param array<mixed> $job
+     */
     public function handleCollectionsSweep(array $job): void
     {
         $this->markInvoicesOverdue();
         $this->queueBillingSuspensions();
     }
 
-    private function payInvoiceInternal(int $invoiceId, ?int $actorUserId, ?int $expectedCustomerId): void
-    {
+    private function payInvoiceInternal(
+        int $invoiceId,
+        ?int $actorUserId,
+        ?int $expectedCustomerId,
+        string $gateway = 'stripe',
+        ?string $reference = null
+    ): void {
+        if ($gateway !== 'stripe') {
+            throw new RuntimeException('Invoice settlement is restricted to Stripe webhook events.');
+        }
+
         $pdo = $this->app->db()->pdo();
 
         $invoiceStatement = $pdo->prepare(
@@ -293,11 +391,17 @@ class BillingService
                 'INSERT INTO payments (invoice_id, amount, gateway, reference, paid_at, created_at)
                  VALUES (:invoice_id, :amount, :gateway, :reference, NOW(), NOW())'
             );
+
+            $paymentReference = trim((string) $reference);
+            if ($paymentReference === '') {
+                $paymentReference = strtoupper($gateway) . '-' . $invoiceId . '-' . time();
+            }
+
             $paymentStatement->execute([
                 'invoice_id' => $invoiceId,
                 'amount' => $invoice['total_amount'],
-                'gateway' => 'manual',
-                'reference' => 'MANUAL-' . $invoiceId . '-' . time(),
+                'gateway' => $gateway,
+                'reference' => substr($paymentReference, 0, 255),
             ]);
 
             $updateInvoice = $pdo->prepare(
@@ -479,6 +583,9 @@ class BillingService
             && str_contains((string) ($subscription['suspension_reason'] ?? ''), 'Automatic billing suspension');
     }
 
+    /**
+     * @param array<mixed> $subscription
+     */
     private function createRenewalInvoice(array $subscription): void
     {
         $pdo = $this->app->db()->pdo();
@@ -560,7 +667,7 @@ class BillingService
 
     private function markInvoicesOverdue(): void
     {
-        $statement = $this->app->db()->pdo()->query(
+        $statement = $this->app->db()->query(
             "SELECT i.id AS invoice_id, i.customer_id, i.order_id, oi.service_id
              FROM invoices i
              INNER JOIN orders o ON o.id = i.order_id
@@ -630,7 +737,7 @@ class BillingService
     private function queueBillingSuspensions(): void
     {
         $graceDays = max(0, (int) $this->app->config('billing.suspension_grace_days', 7));
-        $statement = $this->app->db()->pdo()->query(
+        $statement = $this->app->db()->query(
             "SELECT DISTINCT i.id AS invoice_id, oi.service_id, s.status
              FROM invoices i
              INNER JOIN orders o ON o.id = i.order_id
@@ -693,6 +800,9 @@ class BillingService
         return $invoiceId;
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function requireSubscription(PDO $pdo, int $serviceId): array
     {
         $statement = $pdo->prepare(
@@ -729,5 +839,10 @@ class BillingService
     private function formatDate(DateTimeImmutable $date): string
     {
         return $date->format('Y-m-d H:i:s');
+    }
+
+    private function stripe(): StripeService
+    {
+        return StripeService::fromConfig((array) $this->app->config('stripe', []));
     }
 }

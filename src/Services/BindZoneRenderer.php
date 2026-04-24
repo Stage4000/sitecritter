@@ -1,0 +1,153 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use DateTimeImmutable;
+
+class BindZoneRenderer
+{
+    /**
+     * @param array<mixed> $records
+     * @param list<string> $nameservers
+     */
+    public function render(
+        string $zoneName,
+        array $records,
+        array $nameservers,
+        int $defaultTtl = 3600,
+        ?int $serial = null,
+        ?string $soaMname = null,
+        ?string $soaRname = null
+    ): string {
+        $zoneName = $this->normalizeZoneName($zoneName);
+        $defaultTtl = max(60, $defaultTtl);
+        $nameservers = $this->normalizeNameservers($nameservers, $zoneName);
+        $serial = $serial ?? (int) (new DateTimeImmutable('now'))->format('YmdHi');
+        $mname = $this->qualifyHostname($soaMname ?: $nameservers[0], $zoneName);
+        $rname = $this->qualifyHostname($soaRname ?: 'hostmaster.' . $zoneName, $zoneName);
+
+        $lines = [
+            '$TTL ' . $defaultTtl,
+            '@ IN SOA ' . $mname . ' ' . $rname . ' (',
+            '    ' . $serial . ' ; serial',
+            '    3600 ; refresh',
+            '    900 ; retry',
+            '    1209600 ; expire',
+            '    ' . $defaultTtl . ' ; minimum',
+            ')',
+            '',
+        ];
+
+        foreach ($nameservers as $nameserver) {
+            $lines[] = '@ IN NS ' . $this->qualifyHostname($nameserver, $zoneName);
+        }
+
+        if ($records !== []) {
+            $lines[] = '';
+        }
+
+        foreach ($records as $record) {
+            $type = strtoupper(trim((string) ($record['type'] ?? '')));
+            $host = $this->normalizeHost((string) ($record['host'] ?? '@'));
+            $value = (string) ($record['value'] ?? '');
+
+            if ($type === '' || $value === '') {
+                continue;
+            }
+
+            $ttl = max(60, (int) ($record['ttl'] ?? $defaultTtl));
+            $priority = isset($record['priority']) ? (int) $record['priority'] : null;
+            $rdata = $this->normalizeRecordValue($type, $value, $zoneName);
+
+            if ($type === 'MX') {
+                $priority = $priority ?? 10;
+                $lines[] = sprintf('%s %d IN %s %d %s', $host, $ttl, $type, $priority, $rdata);
+                continue;
+            }
+
+            $lines[] = sprintf('%s %d IN %s %s', $host, $ttl, $type, $rdata);
+        }
+
+        return implode(PHP_EOL, $lines) . PHP_EOL;
+    }
+
+    private function normalizeZoneName(string $zoneName): string
+    {
+        return rtrim(strtolower(trim($zoneName)), '.');
+    }
+
+    /**
+     * @param list<string> $nameservers
+     * @return list<string>
+     */
+    private function normalizeNameservers(array $nameservers, string $zoneName): array
+    {
+        $normalized = [];
+
+        foreach ($nameservers as $nameserver) {
+            $value = rtrim(strtolower(trim($nameserver)), '.');
+
+            if ($value === '' || in_array($value, $normalized, true)) {
+                continue;
+            }
+
+            $normalized[] = $value;
+        }
+
+        if ($normalized === []) {
+            $normalized[] = 'ns1.' . $zoneName;
+            $normalized[] = 'ns2.' . $zoneName;
+        }
+
+        return $normalized;
+    }
+
+    private function normalizeHost(string $host): string
+    {
+        $host = rtrim(strtolower(trim($host)), '.');
+
+        return $host === '' ? '@' : $host;
+    }
+
+    private function normalizeRecordValue(string $type, string $value, string $zoneName): string
+    {
+        if ($type === 'TXT') {
+            $value = str_replace(['\\', '"'], ['\\\\', '\\"'], $value);
+
+            return '"' . $value . '"';
+        }
+
+        if (in_array($type, ['CNAME', 'MX', 'NS', 'PTR', 'SRV'], true)) {
+            return $this->qualifyHostname($value, $zoneName);
+        }
+
+        return trim($value);
+    }
+
+    private function qualifyHostname(string $value, string $zoneName): string
+    {
+        $value = trim($value);
+
+        if ($value === '' || $value === '@') {
+            return $zoneName . '.';
+        }
+
+        if (filter_var($value, FILTER_VALIDATE_IP)) {
+            return $value;
+        }
+
+        if (str_ends_with($value, '.')) {
+            return strtolower($value);
+        }
+
+        $value = strtolower($value);
+
+        if (!str_contains($value, '.')) {
+            return $value . '.' . $zoneName . '.';
+        }
+
+        return $value . '.';
+    }
+}

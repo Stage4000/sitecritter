@@ -24,6 +24,9 @@ class InstallerConfig
         return 'https://github.com/' . $repoSlug . '/archive/refs/heads/' . rawurlencode($branch) . '.tar.gz';
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function fromEnvironment(): array
     {
         return $this->normalize([
@@ -44,13 +47,40 @@ class InstallerConfig
             'mail_smtp_port' => (string) (getenv('INSTALLER_MAIL_SMTP_PORT') ?: ''),
             'mail_security' => (string) (getenv('INSTALLER_MAIL_SECURITY') ?: ''),
             'mail_dkim_public_key' => (string) (getenv('INSTALLER_MAIL_DKIM_PUBLIC_KEY') ?: ''),
+            'mail_from_address' => (string) (getenv('INSTALLER_MAIL_FROM_ADDRESS') ?: ''),
+            'mail_from_name' => (string) (getenv('INSTALLER_MAIL_FROM_NAME') ?: ''),
+            'notification_email_transport' => (string) (getenv('INSTALLER_NOTIFICATION_EMAIL_TRANSPORT') ?: ''),
+            'operator_alert_email' => (string) (getenv('INSTALLER_OPERATOR_ALERT_EMAIL') ?: ''),
+            'backup_daily_enabled' => (string) (getenv('INSTALLER_BACKUP_DAILY_ENABLED') ?: ''),
+            'backup_offsite_enabled' => (string) (getenv('INSTALLER_BACKUP_OFFSITE_ENABLED') ?: ''),
+            'backup_offsite_encryption_key' => (string) (getenv('INSTALLER_BACKUP_OFFSITE_ENCRYPTION_KEY') ?: ''),
+            'backup_offsite_sftp_host' => (string) (getenv('INSTALLER_BACKUP_OFFSITE_SFTP_HOST') ?: ''),
+            'backup_offsite_sftp_port' => (string) (getenv('INSTALLER_BACKUP_OFFSITE_SFTP_PORT') ?: ''),
+            'backup_offsite_sftp_user' => (string) (getenv('INSTALLER_BACKUP_OFFSITE_SFTP_USER') ?: ''),
+            'backup_offsite_sftp_password' => (string) (getenv('INSTALLER_BACKUP_OFFSITE_SFTP_PASSWORD') ?: ''),
+            'backup_offsite_sftp_remote_path' => (string) (getenv('INSTALLER_BACKUP_OFFSITE_SFTP_REMOTE_PATH') ?: ''),
             'ssl_renewal_window_days' => (string) (getenv('INSTALLER_SSL_RENEWAL_WINDOW_DAYS') ?: ''),
+            'ssl_provider' => (string) (getenv('INSTALLER_SSL_PROVIDER') ?: ''),
+            'ssl_wildcard_enabled' => (string) (getenv('INSTALLER_SSL_WILDCARD_ENABLED') ?: ''),
+            'ssl_acme_email' => (string) (getenv('INSTALLER_SSL_ACME_EMAIL') ?: ''),
+            'ssl_acme_server' => (string) (getenv('INSTALLER_SSL_ACME_SERVER') ?: ''),
+            'ssl_certbot_bin' => (string) (getenv('INSTALLER_SSL_CERTBOT_BIN') ?: ''),
+            'ssl_dns_credentials_file' => (string) (getenv('INSTALLER_SSL_DNS_CREDENTIALS_FILE') ?: ''),
+            'ssl_dns_propagation_seconds' => (string) (getenv('INSTALLER_SSL_DNS_PROPAGATION_SECONDS') ?: ''),
+            'ssl_force_renewal' => (string) (getenv('INSTALLER_SSL_FORCE_RENEWAL') ?: ''),
+            'dns_runtime_mode' => (string) (getenv('INSTALLER_DNS_RUNTIME_MODE') ?: ''),
             'dns_nameservers' => (string) (getenv('INSTALLER_DNS_NAMESERVERS') ?: ''),
+            'dns_bind_zone_dir' => (string) (getenv('INSTALLER_DNS_BIND_ZONE_DIR') ?: ''),
+            'dns_bind_reload_command' => (string) (getenv('INSTALLER_DNS_BIND_RELOAD_COMMAND') ?: ''),
+            'dns_soa_mname' => (string) (getenv('INSTALLER_DNS_SOA_MNAME') ?: ''),
+            'dns_soa_rname' => (string) (getenv('INSTALLER_DNS_SOA_RNAME') ?: ''),
+            'dns_default_ttl' => (string) (getenv('INSTALLER_DNS_DEFAULT_TTL') ?: ''),
             'stripe_secret_key' => (string) (getenv('INSTALLER_STRIPE_SECRET_KEY') ?: ''),
             'stripe_webhook_secret' => (string) (getenv('INSTALLER_STRIPE_WEBHOOK_SECRET') ?: ''),
             'registrar_provider' => (string) (getenv('INSTALLER_REGISTRAR_PROVIDER') ?: ''),
             'registrar_api_key' => (string) (getenv('INSTALLER_REGISTRAR_API_KEY') ?: ''),
             'registrar_api_secret' => (string) (getenv('INSTALLER_REGISTRAR_API_SECRET') ?: ''),
+            'registrar_namesilo_endpoint' => (string) (getenv('INSTALLER_REGISTRAR_NAMESILO_ENDPOINT') ?: ''),
             'seed_admin_name' => (string) (getenv('INSTALLER_ADMIN_NAME') ?: ''),
             'seed_admin_email' => (string) (getenv('INSTALLER_ADMIN_EMAIL') ?: ''),
             'seed_admin_password' => (string) (getenv('INSTALLER_ADMIN_PASSWORD') ?: ''),
@@ -60,6 +90,10 @@ class InstallerConfig
         ]);
     }
 
+    /**
+     * @param array<mixed> $input
+     * @return array<mixed>
+     */
     public function normalize(array $input): array
     {
         $hostname = $this->required($input, 'hostname');
@@ -83,15 +117,42 @@ class InstallerConfig
             'mail_smtp_port' => (int) $this->string($input, 'mail_smtp_port', '465'),
             'mail_security' => $this->string($input, 'mail_security', 'SSL/TLS'),
             'mail_dkim_public_key' => $this->string($input, 'mail_dkim_public_key', 'replace-with-public-key'),
+            'mail_from_address' => $this->string($input, 'mail_from_address', 'no-reply@' . $hostname),
+            'mail_from_name' => $this->string($input, 'mail_from_name', $this->string($input, 'app_name', 'Unified Hosting Platform')),
+            'notification_email_transport' => $this->string($input, 'notification_email_transport', 'log'),
+            'operator_alert_email' => trim((string) ($input['operator_alert_email'] ?? '')),
+            'backup_daily_enabled' => $this->normalizeBooleanString($this->string($input, 'backup_daily_enabled', '1')),
+            'backup_offsite_enabled' => $this->normalizeBooleanString($this->string($input, 'backup_offsite_enabled', '0')),
+            'backup_offsite_encryption_key' => trim((string) ($input['backup_offsite_encryption_key'] ?? '')),
+            'backup_offsite_sftp_host' => trim((string) ($input['backup_offsite_sftp_host'] ?? '')),
+            'backup_offsite_sftp_port' => (int) $this->string($input, 'backup_offsite_sftp_port', '22'),
+            'backup_offsite_sftp_user' => trim((string) ($input['backup_offsite_sftp_user'] ?? '')),
+            'backup_offsite_sftp_password' => trim((string) ($input['backup_offsite_sftp_password'] ?? '')),
+            'backup_offsite_sftp_remote_path' => $this->string($input, 'backup_offsite_sftp_remote_path', '/unified-hosting-backups'),
             'ssl_renewal_window_days' => (int) $this->string($input, 'ssl_renewal_window_days', '30'),
+            'ssl_provider' => $this->string($input, 'ssl_provider', 'simulated'),
+            'ssl_wildcard_enabled' => $this->normalizeBooleanString($this->string($input, 'ssl_wildcard_enabled', '1')),
+            'ssl_acme_email' => trim((string) ($input['ssl_acme_email'] ?? '')),
+            'ssl_acme_server' => trim((string) ($input['ssl_acme_server'] ?? '')),
+            'ssl_certbot_bin' => $this->string($input, 'ssl_certbot_bin', 'certbot'),
+            'ssl_dns_credentials_file' => trim((string) ($input['ssl_dns_credentials_file'] ?? '')),
+            'ssl_dns_propagation_seconds' => max(1, (int) $this->string($input, 'ssl_dns_propagation_seconds', '30')),
+            'ssl_force_renewal' => $this->normalizeBooleanString($this->string($input, 'ssl_force_renewal', '0')),
+            'dns_runtime_mode' => $this->string($input, 'dns_runtime_mode', 'simulated'),
             'dns_nameservers' => $this->normalizeCsv(
                 $this->string($input, 'dns_nameservers', 'ns1.' . $hostname . ',ns2.' . $hostname)
             ),
+            'dns_bind_zone_dir' => $this->string($input, 'dns_bind_zone_dir', '/etc/bind/zones/platform'),
+            'dns_bind_reload_command' => $this->string($input, 'dns_bind_reload_command', 'rndc reload'),
+            'dns_soa_mname' => trim((string) ($input['dns_soa_mname'] ?? '')),
+            'dns_soa_rname' => trim((string) ($input['dns_soa_rname'] ?? '')),
+            'dns_default_ttl' => max(60, (int) $this->string($input, 'dns_default_ttl', '3600')),
             'stripe_secret_key' => trim((string) ($input['stripe_secret_key'] ?? '')),
             'stripe_webhook_secret' => trim((string) ($input['stripe_webhook_secret'] ?? '')),
-            'registrar_provider' => trim((string) ($input['registrar_provider'] ?? '')),
+            'registrar_provider' => $this->string($input, 'registrar_provider', 'simulated'),
             'registrar_api_key' => trim((string) ($input['registrar_api_key'] ?? '')),
             'registrar_api_secret' => trim((string) ($input['registrar_api_secret'] ?? '')),
+            'registrar_namesilo_endpoint' => $this->string($input, 'registrar_namesilo_endpoint', 'https://www.namesilo.com/api'),
             'seed_admin_name' => $this->string($input, 'seed_admin_name', 'Platform Admin'),
             'seed_admin_email' => $this->required($input, 'seed_admin_email'),
             'seed_admin_password' => $this->required($input, 'seed_admin_password'),
@@ -112,6 +173,9 @@ class InstallerConfig
         return $config;
     }
 
+    /**
+     * @param array<mixed> $input
+     */
     private function required(array $input, string $key): string
     {
         $value = trim((string) ($input[$key] ?? ''));
@@ -123,6 +187,9 @@ class InstallerConfig
         return $value;
     }
 
+    /**
+     * @param array<mixed> $input
+     */
     private function string(array $input, string $key, string $default): string
     {
         $value = trim((string) ($input[$key] ?? ''));
@@ -149,5 +216,10 @@ class InstallerConfig
         }
 
         return rtrim($path, '/');
+    }
+
+    private function normalizeBooleanString(string $value): string
+    {
+        return in_array(strtolower(trim($value)), ['1', 'true', 'yes', 'on'], true) ? '1' : '0';
     }
 }

@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'customer dashboard shows stripe checkout button for unpaid invoices when stripe is configured' => static function (): void {
+        $_SESSION = [];
+
+        $services = [];
+        $subscriptions = [];
+        $mailbox_metrics = ['active_mailboxes' => 0, 'total_mailboxes' => 0];
+        $notifications = [];
+        $stripe_checkout_enabled = true;
+        $dashboard_onboarding = [
+            'title' => 'Connect your domain',
+            'description' => 'Finish the next launch task.',
+            'action_label' => 'Open service',
+            'action_url' => '/services/101',
+            'service_name' => 'Starter Site',
+        ];
+        $invoices = [[
+            'id' => 101,
+            'order_type' => 'initial',
+            'due_at' => '2026-04-25 00:00:00',
+            'status' => 'unpaid',
+            'total_amount' => '19.00',
+            'paid_at' => null,
+        ]];
+
+        ob_start();
+        require dirname(__DIR__, 2) . '/views/customer/dashboard.php';
+        $output = (string) ob_get_clean();
+
+        test_assert_true(str_contains($output, '/billing/checkout'));
+        test_assert_true(str_contains($output, 'Pay with Stripe'));
+    },
+    'customer dashboard does not expose manual payment recording when stripe checkout is unavailable' => static function (): void {
+        $_SESSION = [];
+
+        $services = [];
+        $subscriptions = [];
+        $mailbox_metrics = ['active_mailboxes' => 0, 'total_mailboxes' => 0];
+        $notifications = [];
+        $stripe_checkout_enabled = false;
+        $dashboard_onboarding = [
+            'title' => 'Choose or pay for a plan',
+            'description' => 'Start with a plan.',
+            'action_label' => 'Browse plans',
+            'action_url' => '/catalog',
+            'service_name' => '',
+        ];
+        $invoices = [[
+            'id' => 202,
+            'order_type' => 'initial',
+            'due_at' => '2026-04-25 00:00:00',
+            'status' => 'unpaid',
+            'total_amount' => '39.00',
+            'paid_at' => null,
+        ]];
+
+        ob_start();
+        require dirname(__DIR__, 2) . '/views/customer/dashboard.php';
+        $output = (string) ob_get_clean();
+
+        test_assert_true(!str_contains($output, '/billing/pay'));
+        test_assert_true(!str_contains($output, 'Record manual payment'));
+        test_assert_true(str_contains($output, 'Stripe checkout is temporarily unavailable.'));
+    },
+];

@@ -1,0 +1,261 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+class OnboardingService
+{
+    /**
+     * @param array<mixed> $service
+     * @return array<mixed>
+     */
+    public function serviceChecklist(array $service): array
+    {
+        $steps = match ((string) ($service['service_type'] ?? '')) {
+            'email_service' => $this->emailChecklist($service),
+            'website_hosting' => $this->hostingChecklist($service),
+            default => $this->genericChecklist($service),
+        };
+
+        $completed = 0;
+        $nextStep = null;
+
+        foreach ($steps as $step) {
+            if (($step['status'] ?? '') === 'complete') {
+                $completed++;
+                continue;
+            }
+
+            if ($nextStep === null) {
+                $nextStep = $step;
+            }
+        }
+
+        $total = count($steps);
+        $progress = $total > 0 ? (int) floor(($completed / $total) * 100) : 100;
+
+        return [
+            'steps' => $steps,
+            'completed' => $completed,
+            'total' => $total,
+            'progress' => $progress,
+            'status_label' => $nextStep ? $this->statusLabel((string) $nextStep['status']) : 'Launch ready',
+            'next_step' => $nextStep,
+        ];
+    }
+
+    /**
+     * @param array<int, array<mixed>> $services
+     * @return array<mixed>
+     */
+    public function dashboardSummary(array $services): array
+    {
+        foreach ($services as $service) {
+            $checklist = $service['onboarding'] ?? null;
+
+            if (!is_array($checklist) || empty($checklist['next_step'])) {
+                continue;
+            }
+
+            /** @var array<mixed> $nextStep */
+            $nextStep = $checklist['next_step'];
+
+            return [
+                'title' => (string) ($nextStep['title'] ?? 'Continue setup'),
+                'description' => (string) ($nextStep['description'] ?? 'Finish the next setup task.'),
+                'action_label' => (string) ($nextStep['action_label'] ?? 'Open service'),
+                'action_url' => (string) ($nextStep['action_url'] ?? '/services/' . $service['id']),
+                'service_name' => (string) ($service['name'] ?? ''),
+            ];
+        }
+
+        return [
+            'title' => 'Choose or pay for a plan',
+            'description' => 'Start with a plan, then follow the guided launch steps from one dashboard.',
+            'action_label' => 'Browse plans',
+            'action_url' => '/catalog',
+            'service_name' => '',
+        ];
+    }
+
+    /**
+     * @param array<mixed> $service
+     * @return array<int, array<string, mixed>>
+     */
+    private function hostingChecklist(array $service): array
+    {
+        $serviceId = (int) ($service['id'] ?? 0);
+        $website = $service['website'] ?? null;
+        $domains = is_array($service['domains'] ?? null) ? $service['domains'] : [];
+        $certificates = is_array($service['certificates'] ?? null) ? $service['certificates'] : [];
+        $childServices = is_array($service['child_services'] ?? null) ? $service['child_services'] : [];
+        $status = (string) ($service['status'] ?? '');
+
+        $primaryDomain = $domains[0] ?? null;
+        $activeCertificate = $this->findCertificateByStatus($certificates, 'active');
+        $pendingCertificate = $this->findCertificateByStatus($certificates, 'pending');
+
+        $steps = [
+            $this->provisioningStep($service),
+        ];
+
+        if ($primaryDomain === null) {
+            $steps[] = $this->step('Connect your domain', 'action', 'Attach your primary domain so visitors can reach the site.', 'Attach domain', '/services/' . $serviceId . '#primary-domain');
+        } elseif (in_array((string) ($primaryDomain['status'] ?? ''), ['dns_ready', 'active'], true)) {
+            $steps[] = $this->step('Connect your domain', 'complete', 'Your domain is attached and DNS is ready.');
+        } else {
+            $steps[] = $this->step('Connect your domain', 'action', 'Point your domain at the platform, then run the delegation check.', 'Finish domain setup', '/services/' . $serviceId . '#domains');
+        }
+
+        if ($activeCertificate) {
+            $steps[] = $this->step('Secure your site with SSL', 'complete', 'HTTPS is active for your site.');
+        } elseif ($primaryDomain === null) {
+            $steps[] = $this->step('Secure your site with SSL', 'blocked', 'Connect a domain first. SSL can be issued after DNS is ready.');
+        } elseif ($pendingCertificate) {
+            $steps[] = $this->step('Secure your site with SSL', 'waiting', 'Certificate issuance is in progress.');
+        } elseif (!in_array((string) ($primaryDomain['status'] ?? ''), ['dns_ready', 'active'], true)) {
+            $steps[] = $this->step('Secure your site with SSL', 'blocked', 'Finish domain delegation first so SSL can be issued.');
+        } else {
+            $steps[] = $this->step('Secure your site with SSL', 'action', 'Request an SSL certificate for the connected domain.', 'Request SSL', '/services/' . $serviceId . '#ssl');
+        }
+
+        if (!is_array($website)) {
+            $steps[] = $this->step('Build and publish your website', $status === 'active' ? 'waiting' : 'blocked', 'We will unlock editing once the site environment is ready.');
+        } elseif (($website['publish_status'] ?? 'draft') === 'published') {
+            $steps[] = $this->step('Build and publish your website', 'complete', 'Your site is published.');
+        } else {
+            $description = !empty($website['import_jobs'])
+                ? 'Review the imported content, make edits, and publish the site.'
+                : 'Choose a template or start from a blank page, then publish the site.';
+            $steps[] = $this->step('Build and publish your website', 'action', $description, 'Open builder', '/services/' . $serviceId . '/builder');
+        }
+
+        if (empty($childServices)) {
+            $steps[] = $this->step('Set up business email', 'action', 'Order the business email add-on when you are ready to create mailboxes.', 'Add business email', '/catalog');
+        } else {
+            $emailService = $childServices[0];
+            $mailboxes = (int) ($emailService['mailbox_count'] ?? 0);
+            $steps[] = $mailboxes > 0
+                ? $this->step('Set up business email', 'complete', 'Business email is configured for this site.')
+                : $this->step('Set up business email', 'action', 'Finish mailbox setup on the linked email service.', 'Open email setup', '/services/' . $emailService['id'] . '#business-email');
+        }
+
+        return $steps;
+    }
+
+    /**
+     * @param array<mixed> $service
+     * @return array<int, array<string, mixed>>
+     */
+    private function emailChecklist(array $service): array
+    {
+        $serviceId = (int) ($service['id'] ?? 0);
+        $parentService = $service['parent_service'] ?? null;
+        $domains = is_array($service['domains'] ?? null) ? $service['domains'] : [];
+        $mailboxes = is_array($service['mailboxes'] ?? null) ? $service['mailboxes'] : [];
+
+        $steps = [
+            $this->provisioningStep($service),
+        ];
+
+        if (!is_array($parentService)) {
+            $steps[] = $this->step('Connect a website domain first', 'blocked', 'Business email depends on a website hosting service with domain authority.');
+        } elseif (empty($domains)) {
+            $steps[] = $this->step('Connect a website domain first', 'action', 'Attach the business domain on your hosting service before creating mailboxes.', 'Open hosting service', '/services/' . $parentService['id'] . '#primary-domain');
+        } elseif (!in_array((string) (($domains[0]['status'] ?? '')), ['dns_ready', 'active'], true)) {
+            $steps[] = $this->step('Connect a website domain first', 'action', 'Finish DNS delegation on the hosting service so mail records can go live.', 'Finish domain setup', '/services/' . $parentService['id'] . '#domains');
+        } else {
+            $steps[] = $this->step('Connect a website domain first', 'complete', 'Domain authority is ready for business email.');
+        }
+
+        if (count($mailboxes) > 0) {
+            $steps[] = $this->step('Create your first mailbox', 'complete', 'At least one mailbox is already configured.');
+        } else {
+            $steps[] = $this->step('Create your first mailbox', 'action', 'Create your first mailbox so your team can start using email.', 'Create mailbox', '/services/' . $serviceId . '#business-email');
+        }
+
+        $forwarders = is_array($service['mail_forwarders'] ?? null) ? $service['mail_forwarders'] : [];
+        if (count($forwarders) > 0) {
+            $steps[] = $this->step('Optional: add forwarders', 'complete', 'Forwarding rules are already configured.');
+        } else {
+            $steps[] = $this->step('Optional: add forwarders', 'action', 'Add forwarding addresses or aliases if you need them.', 'Manage forwarders', '/services/' . $serviceId . '#forwarders');
+        }
+
+        return $steps;
+    }
+
+    /**
+     * @param array<mixed> $service
+     * @return array<int, array<string, mixed>>
+     */
+    private function genericChecklist(array $service): array
+    {
+        return [
+            $this->provisioningStep($service),
+            $this->step('Review service settings', 'action', 'Open the service details and complete any remaining setup tasks.', 'Open service', '/services/' . (int) ($service['id'] ?? 0)),
+        ];
+    }
+
+    /**
+     * @param array<mixed> $service
+     * @return array<string, mixed>
+     */
+    private function provisioningStep(array $service): array
+    {
+        $status = (string) ($service['status'] ?? '');
+        $serviceId = (int) ($service['id'] ?? 0);
+
+        return match ($status) {
+            'active' => $this->step('Finish service setup', 'complete', 'The service is provisioned and ready for launch tasks.'),
+            'awaiting_payment' => $this->step('Finish service setup', 'action', 'Pay the invoice first so the platform can provision the service.', 'Open billing', '/dashboard'),
+            'queued', 'provisioning', 'reactivating' => $this->step('Finish service setup', 'waiting', 'The platform is still preparing this service. Check back in a moment.'),
+            'suspended', 'suspending' => $this->step('Finish service setup', 'blocked', (string) ($service['suspension_reason'] ?: 'This service is currently on hold. Resolve the hold before continuing.'), 'Review service', '/services/' . $serviceId),
+            default => $this->step('Finish service setup', 'waiting', 'The service is still moving through setup.'),
+        };
+    }
+
+    /**
+     * @param array<int, array<mixed>> $certificates
+     * @return array<mixed>|null
+     */
+    private function findCertificateByStatus(array $certificates, string $status): ?array
+    {
+        foreach ($certificates as $certificate) {
+            if ((string) ($certificate['status'] ?? '') === $status) {
+                return $certificate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function step(
+        string $title,
+        string $status,
+        string $description,
+        ?string $actionLabel = null,
+        ?string $actionUrl = null
+    ): array {
+        return [
+            'title' => $title,
+            'status' => $status,
+            'description' => $description,
+            'action_label' => $actionLabel,
+            'action_url' => $actionUrl,
+        ];
+    }
+
+    private function statusLabel(string $status): string
+    {
+        return match ($status) {
+            'action' => 'Next step',
+            'blocked' => 'Needs attention',
+            'waiting' => 'In progress',
+            default => 'Launch ready',
+        };
+    }
+}

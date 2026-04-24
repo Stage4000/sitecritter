@@ -13,9 +13,12 @@ class CatalogService
     {
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function listPlans(): array
     {
-        $statement = $this->app->db()->pdo()->query(
+        $statement = $this->app->db()->query(
             'SELECT p.id AS product_id, p.name AS product_name, p.service_type, p.is_active,
                     pl.id, pl.name, pl.price_monthly, pl.currency, pl.storage_gb, pl.email_accounts, pl.builder_enabled
              FROM plans pl
@@ -27,6 +30,9 @@ class CatalogService
         return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * @param array<mixed> $input
+     */
     public function createProductWithPlan(array $input, ?int $actorUserId): void
     {
         $pdo = $this->app->db()->pdo();

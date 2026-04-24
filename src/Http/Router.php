@@ -8,6 +8,7 @@ use App\Application;
 
 class Router
 {
+    /** @var array<mixed> */
     private array $routes = [];
 
     public function get(string $path, mixed $handler): void

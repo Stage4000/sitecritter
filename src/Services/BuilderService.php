@@ -14,6 +14,9 @@ class BuilderService
     {
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function websiteForCustomerService(int $customerId, int $serviceId): array
     {
         $service = $this->app->services()->forCustomer($customerId, $serviceId);
@@ -29,8 +32,13 @@ class BuilderService
         $website = $service['website'];
         $website['theme'] = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
 
-        $website['pages'] = $this->listPages((int) $website['id']);
-        $website['available_templates'] = $this->app->templates()->activeTemplates();
+        $website['pages'] = $this->attachPageQualityReports($this->listPages((int) $website['id']));
+        $website['quality_summary'] = $this->summarizePageQuality($website['pages']);
+        $website['template_page_options'] = $this->app->templates()->activeTemplatePageOptions();
+        $website['available_templates'] = $this->attachTemplatePageOptions(
+            $this->app->templates()->activeTemplates(),
+            $website['template_page_options']
+        );
         $website['assets'] = $this->listAssets((int) $website['id']);
         $website['recent_submissions'] = $this->app->forms()->recentForWebsite((int) $website['id']);
         $website['import_jobs'] = $this->app->imports()->recentForWebsite((int) $website['id']);
@@ -41,6 +49,9 @@ class BuilderService
         ];
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function pageForCustomerService(int $customerId, int $serviceId, int $pageId): array
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
@@ -57,6 +68,12 @@ class BuilderService
         $page['published_content'] = $page['published_content_json']
             ? json_decode((string) $page['published_content_json'], true)
             : null;
+        $qualityReport = $this->quality()->evaluatePage(
+            $page,
+            (array) $page['current_content'],
+            (string) $this->app->config('paths.uploads')
+        );
+        $page['quality_report'] = $qualityReport;
 
         $page['revisions'] = $this->fetchRevisions($pageId);
 
@@ -65,9 +82,80 @@ class BuilderService
             'website' => $context['website'],
             'page' => $page,
             'editor' => $this->schemaToEditorFields($page['current_content']),
+            'quality_report' => $qualityReport,
+            'preview_viewports' => $this->previewViewports()->presets(),
+            'default_preview_viewport' => $this->previewViewports()->defaultPresetId(),
         ];
     }
 
+    /**
+     * @return array<mixed>
+     */
+    public function createPageDraftForCustomerService(int $customerId, int $serviceId, ?int $templatePageId = null): array
+    {
+        $context = $this->websiteForCustomerService($customerId, $serviceId);
+        $isFirstPage = count((array) ($context['website']['pages'] ?? [])) === 0;
+        $page = $this->blankPageDraft($isFirstPage);
+        $editor = $this->blankEditorFields();
+        $selectedTemplatePage = null;
+        $selectedTemplatePageId = 0;
+
+        if ($templatePageId !== null && $templatePageId > 0) {
+            $templatePage = $this->app->templates()->activeTemplatePage($templatePageId);
+
+            if ($templatePage === null) {
+                throw new RuntimeException('Template page not found.');
+            }
+
+            $existingSlugs = [];
+
+            foreach ((array) ($context['website']['pages'] ?? []) as $existingPage) {
+                if (!is_array($existingPage)) {
+                    continue;
+                }
+
+                $existingSlugs[] = (string) ($existingPage['slug'] ?? '/');
+            }
+
+            $page = array_merge(
+                $page,
+                $this->templateDraft()->draftPageMetadata($templatePage, $existingSlugs, !$isFirstPage)
+            );
+
+            $content = (array) ($templatePage['content'] ?? []);
+            if ($content === []) {
+                $content = $this->blankSchema(trim((string) $page['title']) ?: 'Page');
+            }
+
+            $editor = $this->schemaToEditorFields($content);
+            $selectedTemplatePageId = (int) $templatePage['id'];
+            $selectedTemplatePage = [
+                'template_name' => (string) ($templatePage['template_name'] ?? 'Template'),
+                'page_title' => (string) ($templatePage['title'] ?? 'Page'),
+                'page_slug' => (string) ($templatePage['slug'] ?? '/'),
+            ];
+        }
+
+        return [
+            'service' => $context['service'],
+            'website' => $context['website'],
+            'page' => $page,
+            'editor' => $editor,
+            'quality_report' => [
+                'errors' => [],
+                'warnings' => [],
+                'publish_blocked' => false,
+            ],
+            'selected_template_page_id' => $selectedTemplatePageId,
+            'selected_template_page' => $selectedTemplatePage,
+            'preview_viewports' => $this->previewViewports()->presets(),
+            'default_preview_viewport' => $this->previewViewports()->defaultPresetId(),
+        ];
+    }
+
+    /**
+     * @param array<mixed> $input
+     */
     public function createPage(int $customerId, int $serviceId, array $input, ?int $actorUserId): int
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
@@ -158,6 +246,9 @@ class BuilderService
         return $pageId;
     }
 
+    /**
+     * @param array<mixed> $input
+     */
     public function saveDraft(int $customerId, int $serviceId, int $pageId, array $input, ?int $actorUserId): void
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
@@ -261,6 +352,13 @@ class BuilderService
             throw new RuntimeException('Create at least one page before publishing.');
         }
 
+        $publishBlockingIssues = $this->collectPublishBlockingIssues($pages);
+        if ($publishBlockingIssues !== []) {
+            throw new RuntimeException(
+                'Publish blocked by responsive quality guardrails. ' . implode(' ', $publishBlockingIssues)
+            );
+        }
+
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
 
@@ -314,6 +412,9 @@ class BuilderService
         $this->renderPublishedSite($context['service'], $website, $freshPages);
     }
 
+    /**
+     * @param array<mixed> $input
+     */
     public function updateWebsiteSettings(int $customerId, int $serviceId, array $input, ?int $actorUserId): void
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
@@ -352,6 +453,9 @@ class BuilderService
         ]);
     }
 
+    /**
+     * @param array<mixed> $file
+     */
     public function uploadAsset(int $customerId, int $serviceId, array $file, string $altText, ?int $actorUserId): int
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
@@ -691,6 +795,9 @@ class BuilderService
         $this->renderPublishedSite($context['service'], $website, $publishedPages);
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function listPages(int $websiteId): array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -714,6 +821,9 @@ class BuilderService
         return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function listAssets(int $websiteId): array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -727,6 +837,9 @@ class BuilderService
         return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function fetchPage(int $websiteId, int $pageId): ?array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -755,6 +868,9 @@ class BuilderService
         return $page ?: null;
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function fetchRevisions(int $pageId): array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -768,6 +884,9 @@ class BuilderService
         return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function publishedPages(int $websiteId): array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -788,6 +907,9 @@ class BuilderService
         return $pages;
     }
 
+    /**
+     * @param array<mixed> $schema
+     */
     private function insertRevision(int $pageId, int $revisionNumber, array $schema): int
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -813,54 +935,73 @@ class BuilderService
         return $slug === '' ? '/' : '/' . $slug;
     }
 
+    /**
+     * @param array<mixed> $input
+     * @return array<mixed>
+     */
     private function editorFieldsToSchema(array $input): array
     {
         $features = array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', (string) ($input['features_items'] ?? '')) ?: [])));
+        $sectionsByType = [
+            'hero' => [
+                'type' => 'hero',
+                'heading' => trim((string) ($input['hero_heading'] ?? '')),
+                'subheading' => trim((string) ($input['hero_subheading'] ?? '')),
+                'body' => trim((string) ($input['hero_body'] ?? '')),
+                'image_url' => trim((string) ($input['hero_image_url'] ?? '')),
+                'button' => [
+                    'label' => trim((string) ($input['button_label'] ?? '')),
+                    'url' => trim((string) ($input['button_url'] ?? '')),
+                ],
+            ],
+            'content' => [
+                'type' => 'content',
+                'heading' => trim((string) ($input['content_heading'] ?? '')),
+                'body' => trim((string) ($input['content_body'] ?? '')),
+            ],
+            'features' => [
+                'type' => 'features',
+                'heading' => trim((string) ($input['features_heading'] ?? '')),
+                'items' => $features,
+            ],
+            'gallery' => [
+                'type' => 'gallery',
+                'heading' => trim((string) ($input['gallery_heading'] ?? '')),
+                'items' => array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', (string) ($input['gallery_images'] ?? '')) ?: []))),
+            ],
+            'form' => [
+                'type' => 'form',
+                'enabled' => !empty($input['form_enabled']),
+                'heading' => trim((string) ($input['form_heading'] ?? '')),
+                'intro' => trim((string) ($input['form_intro'] ?? '')),
+                'submit_label' => trim((string) ($input['form_submit_label'] ?? '')) ?: 'Send message',
+                'success_message' => trim((string) ($input['form_success_message'] ?? '')) ?: 'Thanks. Your submission was received.',
+            ],
+        ];
+        $sectionOrder = $this->sectionLayout()->orderFromInput((string) ($input['section_order'] ?? ''));
+        $sections = [];
+
+        foreach ($sectionOrder as $type) {
+            if (!array_key_exists($type, $sectionsByType)) {
+                continue;
+            }
+
+            $sections[] = $sectionsByType[$type];
+        }
 
         return [
             'version' => 1,
             'theme' => [
                 'accent' => trim((string) ($input['accent_color'] ?? '#0d6efd')) ?: '#0d6efd',
             ],
-            'sections' => [
-                [
-                    'type' => 'hero',
-                    'heading' => trim((string) ($input['hero_heading'] ?? '')),
-                    'subheading' => trim((string) ($input['hero_subheading'] ?? '')),
-                    'body' => trim((string) ($input['hero_body'] ?? '')),
-                    'image_url' => trim((string) ($input['hero_image_url'] ?? '')),
-                    'button' => [
-                        'label' => trim((string) ($input['button_label'] ?? '')),
-                        'url' => trim((string) ($input['button_url'] ?? '')),
-                    ],
-                ],
-                [
-                    'type' => 'content',
-                    'heading' => trim((string) ($input['content_heading'] ?? '')),
-                    'body' => trim((string) ($input['content_body'] ?? '')),
-                ],
-                [
-                    'type' => 'features',
-                    'heading' => trim((string) ($input['features_heading'] ?? '')),
-                    'items' => $features,
-                ],
-                [
-                    'type' => 'gallery',
-                    'heading' => trim((string) ($input['gallery_heading'] ?? '')),
-                    'items' => array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', (string) ($input['gallery_images'] ?? '')) ?: []))),
-                ],
-                [
-                    'type' => 'form',
-                    'enabled' => !empty($input['form_enabled']),
-                    'heading' => trim((string) ($input['form_heading'] ?? '')),
-                    'intro' => trim((string) ($input['form_intro'] ?? '')),
-                    'submit_label' => trim((string) ($input['form_submit_label'] ?? '')) ?: 'Send message',
-                    'success_message' => trim((string) ($input['form_success_message'] ?? '')) ?: 'Thanks. Your submission was received.',
-                ],
-            ],
+            'sections' => $sections,
         ];
     }
 
+    /**
+     * @param array<mixed> $schema
+     * @return array<mixed>
+     */
     private function schemaToEditorFields(array $schema): array
     {
         $hero = $this->sectionByType($schema, 'hero');
@@ -868,6 +1009,7 @@ class BuilderService
         $features = $this->sectionByType($schema, 'features');
         $gallery = $this->sectionByType($schema, 'gallery');
         $form = $this->sectionByType($schema, 'form');
+        $sectionOrder = $this->sectionLayout()->orderFromSchema((array) ($schema['sections'] ?? []));
 
         return [
             'accent_color' => $schema['theme']['accent'] ?? '#0d6efd',
@@ -888,9 +1030,13 @@ class BuilderService
             'form_intro' => $form['intro'] ?? '',
             'form_submit_label' => $form['submit_label'] ?? 'Send message',
             'form_success_message' => $form['success_message'] ?? 'Thanks. Your submission was received.',
+            'section_order' => implode(',', $sectionOrder),
         ];
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function blankSchema(string $title): array
     {
         return [
@@ -935,11 +1081,64 @@ class BuilderService
         ];
     }
 
+    /**
+     * @return array<mixed>
+     */
+    private function blankPageDraft(bool $isFirstPage): array
+    {
+        return [
+            'id' => null,
+            'title' => '',
+            'slug' => '/',
+            'seo_title' => '',
+            'seo_description' => '',
+            'is_homepage' => $isFirstPage ? 1 : 0,
+            'is_published' => 0,
+            'revisions' => [],
+        ];
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private function blankEditorFields(): array
+    {
+        return [
+            'accent_color' => '#0d6efd',
+            'hero_heading' => '',
+            'hero_subheading' => '',
+            'hero_body' => '',
+            'hero_image_url' => '',
+            'button_label' => '',
+            'button_url' => '',
+            'content_heading' => '',
+            'content_body' => '',
+            'features_heading' => '',
+            'features_items' => '',
+            'gallery_heading' => '',
+            'gallery_images' => '',
+            'form_enabled' => '1',
+            'form_heading' => 'Request a quote',
+            'form_intro' => 'Use this form to collect simple lead details directly from the live site.',
+            'form_submit_label' => 'Send message',
+            'form_success_message' => 'Thanks. Your submission was received.',
+            'section_order' => 'hero,content,features,gallery,form',
+        ];
+    }
+
+    /**
+     * @return array<mixed>
+     */
     private function defaultTheme(): array
     {
         return $this->siteSettings()->defaults();
     }
 
+    /**
+     * @param array<mixed> $pages
+     * @param array<mixed> $service
+     * @param array<mixed> $website
+     */
     private function renderPublishedSite(array $service, array $website, array $pages): void
     {
         if (!$pages) {
@@ -976,6 +1175,12 @@ class BuilderService
         }
     }
 
+    /**
+     * @param array<mixed> $navPages
+     * @param array<mixed> $page
+     * @param array<mixed> $schema
+     * @param array<mixed> $website
+     */
     private function renderPageHtml(string $siteName, array $website, array $page, array $schema, array $navPages, bool $preview): string
     {
         $websiteTheme = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
@@ -983,11 +1188,6 @@ class BuilderService
         $accent = htmlspecialchars((string) ($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? '#0d6efd'), ENT_QUOTES, 'UTF-8');
         $title = htmlspecialchars((string) ($metadata['title'] ?: $page['title']), ENT_QUOTES, 'UTF-8');
         $description = htmlspecialchars((string) ($metadata['description'] ?? ''), ENT_QUOTES, 'UTF-8');
-        $hero = $this->sectionByType($schema, 'hero');
-        $content = $this->sectionByType($schema, 'content');
-        $features = $this->sectionByType($schema, 'features');
-        $gallery = $this->sectionByType($schema, 'gallery');
-        $form = $this->sectionByType($schema, 'form');
 
         $navHtml = '';
         foreach ($navPages as $navPage) {
@@ -996,30 +1196,6 @@ class BuilderService
             $navHref = htmlspecialchars($href, ENT_QUOTES, 'UTF-8');
             $navHtml .= "<a href=\"{$navHref}\">{$navTitle}</a>";
         }
-
-        $featureItems = '';
-        foreach (($features['items'] ?? []) as $item) {
-            $featureItems .= '<li>' . htmlspecialchars((string) $item, ENT_QUOTES, 'UTF-8') . '</li>';
-        }
-        $galleryHeading = htmlspecialchars((string) ($gallery['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
-        $galleryItems = '';
-        foreach (($gallery['items'] ?? []) as $image) {
-            $src = $this->assetUrl((string) $image);
-            $galleryItems .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt=""></div>';
-        }
-
-        $heroHeading = htmlspecialchars((string) ($hero['heading'] ?? $page['title']), ENT_QUOTES, 'UTF-8');
-        $heroSubheading = htmlspecialchars((string) ($hero['subheading'] ?? ''), ENT_QUOTES, 'UTF-8');
-        $heroBody = nl2br(htmlspecialchars((string) ($hero['body'] ?? ''), ENT_QUOTES, 'UTF-8'));
-        $heroImage = trim((string) ($hero['image_url'] ?? ''));
-        $heroImageHtml = $heroImage !== ''
-            ? '<div class="hero-image"><img src="' . htmlspecialchars($this->assetUrl($heroImage), ENT_QUOTES, 'UTF-8') . '" alt=""></div>'
-            : '';
-        $buttonLabel = htmlspecialchars((string) ($hero['button']['label'] ?? ''), ENT_QUOTES, 'UTF-8');
-        $buttonUrl = htmlspecialchars((string) ($hero['button']['url'] ?? '#'), ENT_QUOTES, 'UTF-8');
-        $contentHeading = htmlspecialchars((string) ($content['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
-        $contentBody = nl2br(htmlspecialchars((string) ($content['body'] ?? ''), ENT_QUOTES, 'UTF-8'));
-        $featuresHeading = htmlspecialchars((string) ($features['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
         $siteNameText = $siteName;
         $siteName = htmlspecialchars($siteNameText, ENT_QUOTES, 'UTF-8');
         $footerText = htmlspecialchars((string) ($websiteTheme['footer_text'] ?? 'Published from the unified hosting platform.'), ENT_QUOTES, 'UTF-8');
@@ -1052,47 +1228,19 @@ class BuilderService
 HTML;
         }
         $previewBanner = $preview ? '<div class="preview-banner">Preview mode</div>' : '';
-        $formHeading = htmlspecialchars((string) ($form['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
-        $formIntro = nl2br(htmlspecialchars((string) ($form['intro'] ?? ''), ENT_QUOTES, 'UTF-8'));
-        $formSubmitLabel = htmlspecialchars((string) ($form['submit_label'] ?? 'Send message'), ENT_QUOTES, 'UTF-8');
-        $formSuccessMessage = htmlspecialchars((string) ($form['success_message'] ?? 'Thanks. Your submission was received.'), ENT_QUOTES, 'UTF-8');
-        $formAction = htmlspecialchars(
-            rtrim((string) $this->app->config('url'), '/') . '/forms/submit/' . $website['id'] . '/' . $page['id'],
-            ENT_QUOTES,
-            'UTF-8'
+        $orderedSections = $this->sectionLayout()->applyOrder(
+            (array) ($schema['sections'] ?? []),
+            $this->sectionLayout()->orderFromSchema((array) ($schema['sections'] ?? []))
         );
-        $formHtml = !empty($form['enabled']) ? <<<HTML
-        <section id="contact">
-            <div class="shell">
-                <div class="contact-shell">
-                    <div>
-                        <h2>{$formHeading}</h2>
-                        <div class="content-copy">{$formIntro}</div>
-                        <p class="small-note">Successful submissions return: {$formSuccessMessage}</p>
-                    </div>
-                    <form method="post" action="{$formAction}" class="contact-form">
-                        <label>
-                            <span>Name</span>
-                            <input type="text" name="name" required>
-                        </label>
-                        <label>
-                            <span>Email</span>
-                            <input type="email" name="email" required>
-                        </label>
-                        <label>
-                            <span>Phone</span>
-                            <input type="text" name="phone">
-                        </label>
-                        <label>
-                            <span>Message</span>
-                            <textarea name="message" rows="5" required></textarea>
-                        </label>
-                        <button type="submit">{$formSubmitLabel}</button>
-                    </form>
-                </div>
-            </div>
-        </section>
-HTML : '';
+        $sectionsHtml = '';
+
+        foreach ($orderedSections as $section) {
+            if (!is_array($section)) {
+                continue;
+            }
+
+            $sectionsHtml .= $this->renderContentSectionHtml($section, $page, $website) . PHP_EOL;
+        }
 
         return <<<HTML
 <!DOCTYPE html>
@@ -1150,34 +1298,7 @@ HTML : '';
         </div>
     </header>
     <main>
-        <section class="hero">
-            <div class="shell">
-                <h1>{$heroHeading}</h1>
-                <p class="lead">{$heroSubheading}</p>
-                <div class="content-copy">{$heroBody}</div>
-                <a class="button" href="{$buttonUrl}">{$buttonLabel}</a>
-                {$heroImageHtml}
-            </div>
-        </section>
-        <section>
-            <div class="shell">
-                <h2>{$contentHeading}</h2>
-                <div class="content-copy">{$contentBody}</div>
-            </div>
-        </section>
-        <section>
-            <div class="shell">
-                <h2>{$featuresHeading}</h2>
-                <ul class="feature-list">{$featureItems}</ul>
-            </div>
-        </section>
-        <section>
-            <div class="shell">
-                <h2>{$galleryHeading}</h2>
-                <div class="gallery-grid">{$galleryItems}</div>
-            </div>
-        </section>
-        {$formHtml}
+        {$sectionsHtml}
     </main>
     <footer>
         <div class="shell footer-shell">
@@ -1190,6 +1311,176 @@ HTML : '';
 HTML;
     }
 
+    /**
+     * @param array<mixed> $section
+     * @param array<mixed> $page
+     * @param array<mixed> $website
+     */
+    private function renderContentSectionHtml(array $section, array $page, array $website): string
+    {
+        $type = strtolower(trim((string) ($section['type'] ?? '')));
+
+        return match ($type) {
+            'hero' => $this->renderHeroSectionHtml($section, $page),
+            'content' => $this->renderTextSectionHtml($section),
+            'features' => $this->renderFeaturesSectionHtml($section),
+            'gallery' => $this->renderGallerySectionHtml($section),
+            'form' => $this->renderFormSectionHtml($section, $page, $website),
+            default => '',
+        };
+    }
+
+    /**
+     * @param array<mixed> $section
+     * @param array<mixed> $page
+     */
+    private function renderHeroSectionHtml(array $section, array $page): string
+    {
+        $heading = htmlspecialchars((string) ($section['heading'] ?? $page['title']), ENT_QUOTES, 'UTF-8');
+        $subheading = htmlspecialchars((string) ($section['subheading'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $body = nl2br(htmlspecialchars((string) ($section['body'] ?? ''), ENT_QUOTES, 'UTF-8'));
+        $imageUrl = trim((string) ($section['image_url'] ?? ''));
+        $imageHtml = $imageUrl !== ''
+            ? '<div class="hero-image"><img src="' . htmlspecialchars($this->assetUrl($imageUrl), ENT_QUOTES, 'UTF-8') . '" alt=""></div>'
+            : '';
+        $buttonLabel = htmlspecialchars((string) (($section['button']['label'] ?? 'Learn more')), ENT_QUOTES, 'UTF-8');
+        $buttonUrl = htmlspecialchars((string) (($section['button']['url'] ?? '#')), ENT_QUOTES, 'UTF-8');
+
+        return <<<HTML
+        <section class="hero">
+            <div class="shell">
+                <h1>{$heading}</h1>
+                <p class="lead">{$subheading}</p>
+                <div class="content-copy">{$body}</div>
+                <a class="button" href="{$buttonUrl}">{$buttonLabel}</a>
+                {$imageHtml}
+            </div>
+        </section>
+HTML;
+    }
+
+    /**
+     * @param array<mixed> $section
+     */
+    private function renderTextSectionHtml(array $section): string
+    {
+        $heading = htmlspecialchars((string) ($section['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $body = nl2br(htmlspecialchars((string) ($section['body'] ?? ''), ENT_QUOTES, 'UTF-8'));
+
+        return <<<HTML
+        <section>
+            <div class="shell">
+                <h2>{$heading}</h2>
+                <div class="content-copy">{$body}</div>
+            </div>
+        </section>
+HTML;
+    }
+
+    /**
+     * @param array<mixed> $section
+     */
+    private function renderFeaturesSectionHtml(array $section): string
+    {
+        $heading = htmlspecialchars((string) ($section['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $items = '';
+
+        foreach ((array) ($section['items'] ?? []) as $item) {
+            $items .= '<li>' . htmlspecialchars((string) $item, ENT_QUOTES, 'UTF-8') . '</li>';
+        }
+
+        return <<<HTML
+        <section>
+            <div class="shell">
+                <h2>{$heading}</h2>
+                <ul class="feature-list">{$items}</ul>
+            </div>
+        </section>
+HTML;
+    }
+
+    /**
+     * @param array<mixed> $section
+     */
+    private function renderGallerySectionHtml(array $section): string
+    {
+        $heading = htmlspecialchars((string) ($section['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $items = '';
+
+        foreach ((array) ($section['items'] ?? []) as $image) {
+            $src = $this->assetUrl((string) $image);
+            $items .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt=""></div>';
+        }
+
+        return <<<HTML
+        <section>
+            <div class="shell">
+                <h2>{$heading}</h2>
+                <div class="gallery-grid">{$items}</div>
+            </div>
+        </section>
+HTML;
+    }
+
+    /**
+     * @param array<mixed> $section
+     * @param array<mixed> $page
+     * @param array<mixed> $website
+     */
+    private function renderFormSectionHtml(array $section, array $page, array $website): string
+    {
+        if (empty($section['enabled'])) {
+            return '';
+        }
+
+        $heading = htmlspecialchars((string) ($section['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $intro = nl2br(htmlspecialchars((string) ($section['intro'] ?? ''), ENT_QUOTES, 'UTF-8'));
+        $submitLabel = htmlspecialchars((string) ($section['submit_label'] ?? 'Send message'), ENT_QUOTES, 'UTF-8');
+        $successMessage = htmlspecialchars((string) ($section['success_message'] ?? 'Thanks. Your submission was received.'), ENT_QUOTES, 'UTF-8');
+        $formAction = htmlspecialchars(
+            rtrim((string) $this->app->config('url'), '/') . '/forms/submit/' . $website['id'] . '/' . $page['id'],
+            ENT_QUOTES,
+            'UTF-8'
+        );
+
+        return <<<HTML
+        <section id="contact">
+            <div class="shell">
+                <div class="contact-shell">
+                    <div>
+                        <h2>{$heading}</h2>
+                        <div class="content-copy">{$intro}</div>
+                        <p class="small-note">Successful submissions return: {$successMessage}</p>
+                    </div>
+                    <form method="post" action="{$formAction}" class="contact-form">
+                        <label>
+                            <span>Name</span>
+                            <input type="text" name="name" required>
+                        </label>
+                        <label>
+                            <span>Email</span>
+                            <input type="email" name="email" required>
+                        </label>
+                        <label>
+                            <span>Phone</span>
+                            <input type="text" name="phone">
+                        </label>
+                        <label>
+                            <span>Message</span>
+                            <textarea name="message" rows="5" required></textarea>
+                        </label>
+                        <button type="submit">{$submitLabel}</button>
+                    </form>
+                </div>
+            </div>
+        </section>
+HTML;
+    }
+
+    /**
+     * @param array<mixed> $service
+     * @param array<mixed> $website
+     */
     private function renderSiteName(array $website, array $service): string
     {
         return trim((string) ($website['name'] ?? '')) ?: (string) ($service['customer_name'] ?? 'Website');
@@ -1198,6 +1489,152 @@ HTML;
     private function siteSettings(): BuilderSiteSettings
     {
         return new BuilderSiteSettings();
+    }
+
+    private function sectionLayout(): BuilderSectionLayoutPolicy
+    {
+        return new BuilderSectionLayoutPolicy();
+    }
+
+    private function quality(): BuilderQualityPolicy
+    {
+        return new BuilderQualityPolicy();
+    }
+
+    private function templateDraft(): BuilderTemplateDraftPolicy
+    {
+        return new BuilderTemplateDraftPolicy();
+    }
+
+    private function previewViewports(): BuilderPreviewViewportPolicy
+    {
+        return new BuilderPreviewViewportPolicy();
+    }
+
+    /**
+     * @param array<mixed> $templates
+     * @param array<mixed> $pageOptions
+     * @return array<mixed>
+     */
+    private function attachTemplatePageOptions(array $templates, array $pageOptions): array
+    {
+        $groupedPages = [];
+
+        foreach ($pageOptions as $pageOption) {
+            if (!is_array($pageOption)) {
+                continue;
+            }
+
+            $groupedPages[(int) ($pageOption['template_id'] ?? 0)][] = $pageOption;
+        }
+
+        foreach ($templates as &$template) {
+            if (!is_array($template)) {
+                continue;
+            }
+
+            $templateId = (int) ($template['id'] ?? 0);
+            $template['page_options'] = $groupedPages[$templateId] ?? [];
+            $template['page_count'] = count((array) $template['page_options']);
+        }
+        unset($template);
+
+        return $templates;
+    }
+
+    /**
+     * @param array<mixed> $pages
+     * @return array<mixed>
+     */
+    private function attachPageQualityReports(array $pages): array
+    {
+        foreach ($pages as &$page) {
+            if (!is_array($page)) {
+                continue;
+            }
+
+            $schema = $page['current_content_json']
+                ? json_decode((string) $page['current_content_json'], true) ?: $this->blankSchema((string) ($page['title'] ?? 'Page'))
+                : $this->blankSchema((string) ($page['title'] ?? 'Page'));
+            $report = $this->quality()->evaluatePage(
+                $page,
+                (array) $schema,
+                (string) $this->app->config('paths.uploads')
+            );
+
+            $page['quality_report'] = $report;
+            $page['publish_blocked'] = $report['publish_blocked'] ? 1 : 0;
+        }
+        unset($page);
+
+        return $pages;
+    }
+
+    /**
+     * @param array<mixed> $pages
+     * @return array{errors: int, warnings: int, blocking_pages: int}
+     */
+    private function summarizePageQuality(array $pages): array
+    {
+        $errors = 0;
+        $warnings = 0;
+        $blockingPages = 0;
+
+        foreach ($pages as $page) {
+            if (!is_array($page)) {
+                continue;
+            }
+
+            $report = (array) ($page['quality_report'] ?? []);
+            $pageErrors = count((array) ($report['errors'] ?? []));
+            $pageWarnings = count((array) ($report['warnings'] ?? []));
+
+            $errors += $pageErrors;
+            $warnings += $pageWarnings;
+
+            if ($pageErrors > 0) {
+                $blockingPages++;
+            }
+        }
+
+        return [
+            'errors' => $errors,
+            'warnings' => $warnings,
+            'blocking_pages' => $blockingPages,
+        ];
+    }
+
+    /**
+     * @param array<mixed> $pages
+     * @return list<string>
+     */
+    private function collectPublishBlockingIssues(array $pages): array
+    {
+        $messages = [];
+
+        foreach ($pages as $page) {
+            if (!is_array($page) || !(int) ($page['current_revision_id'] ?? 0)) {
+                continue;
+            }
+
+            $schema = $page['current_content_json']
+                ? json_decode((string) $page['current_content_json'], true) ?: $this->blankSchema((string) ($page['title'] ?? 'Page'))
+                : $this->blankSchema((string) ($page['title'] ?? 'Page'));
+            $report = $this->quality()->evaluatePage(
+                $page,
+                (array) $schema,
+                (string) $this->app->config('paths.uploads')
+            );
+
+            $errors = $report['errors'];
+            if ($errors === []) {
+                continue;
+            }
+
+            $messages[] = 'Page "' . (string) ($page['title'] ?? 'Untitled') . '": ' . implode(' ', $errors);
+        }
+
+        return $messages;
     }
 
     private function assetUrl(string $path): string
@@ -1213,6 +1650,10 @@ HTML;
         return rtrim((string) $this->app->config('url'), '/') . '/' . ltrim($path, '/');
     }
 
+    /**
+     * @param array<mixed> $schema
+     * @return array<mixed>
+     */
     private function sectionByType(array $schema, string $type): array
     {
         foreach (($schema['sections'] ?? []) as $section) {
@@ -1279,6 +1720,9 @@ HTML;
 HTML;
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function websiteContextForService(int $serviceId): ?array
     {
         $service = $this->app->services()->forAdmin($serviceId);

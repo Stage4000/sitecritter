@@ -14,9 +14,12 @@ class TemplateService
     {
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function activeTemplates(): array
     {
-        $statement = $this->app->db()->pdo()->query(
+        $statement = $this->app->db()->query(
             'SELECT *
              FROM templates
              WHERE is_active = 1
@@ -35,9 +38,83 @@ class TemplateService
         return $templates;
     }
 
+    /**
+     * @return array<mixed>
+     */
+    public function activeTemplatePageOptions(): array
+    {
+        $statement = $this->app->db()->query(
+            'SELECT
+                tp.id AS page_id,
+                tp.template_id,
+                tp.title AS page_title,
+                tp.slug AS page_slug,
+                tp.is_homepage,
+                tp.sort_order,
+                t.name AS template_name,
+                t.category AS template_category,
+                t.description AS template_description,
+                t.theme_json AS template_theme_json
+             FROM template_pages tp
+             INNER JOIN templates t ON t.id = tp.template_id
+             WHERE t.is_active = 1
+             ORDER BY t.category ASC, t.name ASC, tp.is_homepage DESC, tp.sort_order ASC, tp.id ASC'
+        );
+
+        $options = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($options as &$option) {
+            $theme = $option['template_theme_json']
+                ? json_decode((string) $option['template_theme_json'], true) ?: []
+                : [];
+            $option['template_accent'] = (string) ($theme['accent'] ?? '#0d6efd');
+        }
+        unset($option);
+
+        return $options;
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    public function activeTemplatePage(int $templatePageId): ?array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT
+                tp.*,
+                t.name AS template_name,
+                t.category AS template_category,
+                t.description AS template_description,
+                t.theme_json AS template_theme_json
+             FROM template_pages tp
+             INNER JOIN templates t ON t.id = tp.template_id
+             WHERE tp.id = :id
+               AND t.is_active = 1
+             LIMIT 1'
+        );
+        $statement->execute(['id' => $templatePageId]);
+        $page = $statement->fetch(PDO::FETCH_ASSOC);
+
+        if (!$page) {
+            return null;
+        }
+
+        $page['content'] = $page['content_json']
+            ? json_decode((string) $page['content_json'], true) ?: []
+            : [];
+        $page['template_theme'] = $page['template_theme_json']
+            ? json_decode((string) $page['template_theme_json'], true) ?: []
+            : [];
+
+        return $page;
+    }
+
+    /**
+     * @return array<mixed>
+     */
     public function adminTemplates(): array
     {
-        $statement = $this->app->db()->pdo()->query(
+        $statement = $this->app->db()->query(
             'SELECT t.*, COUNT(tp.id) AS page_count
              FROM templates t
              LEFT JOIN template_pages tp ON tp.template_id = t.id
@@ -57,6 +134,9 @@ class TemplateService
         return $templates;
     }
 
+    /**
+     * @param array<mixed> $input
+     */
     public function createTemplate(array $input, ?int $actorUserId): int
     {
         $name = trim((string) ($input['name'] ?? ''));
@@ -126,6 +206,9 @@ class TemplateService
         return $templateId;
     }
 
+    /**
+     * @return array<mixed>
+     */
     public function templateWithPages(int $templateId): ?array
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -160,7 +243,7 @@ class TemplateService
 
     public function seedDefaults(): void
     {
-        $count = (int) $this->app->db()->pdo()->query('SELECT COUNT(*) FROM templates')->fetchColumn();
+        $count = (int) $this->app->db()->query('SELECT COUNT(*) FROM templates')->fetchColumn();
 
         if ($count > 0) {
             return;
@@ -327,6 +410,9 @@ class TemplateService
         ], null);
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function parseTemplatePages(string $json): array
     {
         if (trim($json) === '') {

@@ -53,13 +53,25 @@ class CustomerController
         );
         $mailboxStatement->execute(['customer_id' => $user['customer_id']]);
         $mailboxMetrics = $mailboxStatement->fetch(PDO::FETCH_ASSOC) ?: ['total_mailboxes' => 0, 'active_mailboxes' => 0];
+        $services = $serviceStatement->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($services as &$service) {
+            $detail = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $service['id']);
+
+            if ($detail) {
+                $service['onboarding'] = $this->app->onboarding()->serviceChecklist($detail);
+            }
+        }
+        unset($service);
 
         return $this->app->render('customer/dashboard', [
-            'services' => $serviceStatement->fetchAll(PDO::FETCH_ASSOC),
+            'services' => $services,
             'invoices' => $invoiceStatement->fetchAll(PDO::FETCH_ASSOC),
             'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
             'mailbox_metrics' => $mailboxMetrics,
             'notifications' => $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
+            'stripe_checkout_enabled' => $this->app->billing()->stripeCheckoutEnabled(),
+            'dashboard_onboarding' => $this->app->onboarding()->dashboardSummary($services),
         ]);
     }
 
@@ -107,7 +119,7 @@ class CustomerController
         return $this->app->redirect('/dashboard');
     }
 
-    public function payInvoice(Request $request): Response
+    public function startStripeCheckout(Request $request): Response
     {
         $user = $this->requireCustomer();
         if ($user instanceof Response) {
@@ -121,20 +133,18 @@ class CustomerController
         }
 
         try {
-            $this->app->billing()->payInvoiceForCustomer(
+            $url = $this->app->billing()->startStripeCheckoutForCustomer(
                 (int) $user['customer_id'],
                 (int) $request->input('invoice_id'),
                 (int) $user['id']
             );
+
+            return $this->app->redirect($url, 303);
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
 
             return $this->app->redirect('/dashboard');
         }
-
-        flash('success', 'Invoice paid. Provisioning has been queued.');
-
-        return $this->app->redirect('/dashboard');
     }
 
     public function serviceDetail(Request $request): Response
@@ -154,6 +164,7 @@ class CustomerController
 
         return $this->app->render('customer/service-detail', [
             'service' => $service,
+            'onboarding' => $this->app->onboarding()->serviceChecklist($service),
         ]);
     }
 
@@ -184,6 +195,147 @@ class CustomerController
         }
 
         flash('success', 'Primary domain attached. DNS guidance is now available on the service page.');
+
+        return $this->app->redirect('/services/' . $request->route('id'));
+    }
+
+    public function searchDomain(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        try {
+            $result = $this->app->domains()->searchAvailability(
+                (int) $user['customer_id'],
+                (int) $request->route('id'),
+                (string) $request->input('domain_name')
+            );
+
+            if (!empty($result['already_attached_to_service'])) {
+                flash('warning', 'That domain is already attached to this service.');
+
+                return $this->app->redirect('/services/' . $request->route('id'));
+            }
+
+            if (!empty($result['already_attached'])) {
+                flash('danger', 'That domain is already attached in this platform.');
+
+                return $this->app->redirect('/services/' . $request->route('id'));
+            }
+
+            if (!empty($result['available'])) {
+                $price = format_money((float) ($result['registration_price'] ?? 0));
+                $suffix = !empty($result['premium']) ? ' (premium pricing tier).' : '.';
+                flash('success', 'Domain available: ' . $result['domain_name'] . ' at ' . $price . '/year' . $suffix);
+            } else {
+                flash('warning', 'Domain is currently unavailable at the configured registrar.');
+            }
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+        }
+
+        return $this->app->redirect('/services/' . $request->route('id'));
+    }
+
+    public function registerDomain(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        try {
+            $this->app->domains()->queueRegistration(
+                (int) $user['customer_id'],
+                (int) $request->route('id'),
+                (string) $request->input('domain_name'),
+                (int) $request->input('registration_years', 1),
+                (int) $user['id']
+            );
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        flash('success', 'Domain registration has been queued.');
+
+        return $this->app->redirect('/services/' . $request->route('id'));
+    }
+
+    public function renewDomain(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        try {
+            $this->app->domains()->queueRenewal(
+                (int) $user['customer_id'],
+                (int) $request->route('id'),
+                (int) $request->route('domainId'),
+                (int) $request->input('years', 1),
+                (int) $user['id']
+            );
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        flash('success', 'Domain renewal has been queued.');
+
+        return $this->app->redirect('/services/' . $request->route('id'));
+    }
+
+    public function syncDomain(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        if (!verify_csrf((string) $request->input('_csrf'))) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        try {
+            $this->app->domains()->queueSync(
+                (int) $user['customer_id'],
+                (int) $request->route('id'),
+                (int) $request->route('domainId'),
+                (int) $user['id']
+            );
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+
+            return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        flash('success', 'Registrar domain sync has been queued.');
 
         return $this->app->redirect('/services/' . $request->route('id'));
     }
@@ -471,6 +623,9 @@ class CustomerController
         return $this->app->redirect('/services/' . $request->route('id'));
     }
 
+    /**
+     * @return array<mixed>
+     */
     private function requireCustomer(): array|Response
     {
         $user = $this->app->auth()->user();

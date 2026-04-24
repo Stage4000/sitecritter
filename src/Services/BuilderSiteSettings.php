@@ -6,6 +6,9 @@ namespace App\Services;
 
 class BuilderSiteSettings
 {
+    /**
+     * @return array<mixed>
+     */
     public function defaults(): array
     {
         return [
@@ -20,6 +23,10 @@ class BuilderSiteSettings
         ];
     }
 
+    /**
+     * @param array<mixed> $source
+     * @return array<mixed>
+     */
     public function hydrate(string|array|null $source): array
     {
         $settings = [];
@@ -47,6 +54,11 @@ class BuilderSiteSettings
         return $normalized;
     }
 
+    /**
+     * @param array<mixed> $existing
+     * @param array<mixed> $input
+     * @return array<mixed>
+     */
     public function fromInput(array $input, array $existing = []): array
     {
         $current = $this->hydrate($existing);
@@ -65,6 +77,11 @@ class BuilderSiteSettings
         ];
     }
 
+    /**
+     * @param array<mixed> $page
+     * @param array<mixed> $settings
+     * @return array<mixed>
+     */
     public function pageMetadata(array $page, array $settings): array
     {
         $settings = $this->hydrate($settings);
