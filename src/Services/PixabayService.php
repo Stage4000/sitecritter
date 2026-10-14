@@ -10,7 +10,7 @@ use RuntimeException;
 class PixabayService
 {
     /**
-     * @param null|callable(string, string, array<string>, string): array{status: int, body: string} $httpClient
+     * @param null|Closure(string, string, array<string>, string): array{status: int, body: string} $httpClient
      */
     public function __construct(
         private readonly string $apiKey,
