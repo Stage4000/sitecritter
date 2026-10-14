@@ -147,6 +147,7 @@ class PixabayService
     }
 
     /**
+     * @param non-empty-string $method
      * @param array<string> $headers
      * @return array{status: int, body: string}
      */
