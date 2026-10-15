@@ -51,6 +51,8 @@ class ProvisioningService
         $websiteId = 0;
 
         try {
+            $this->assertSiteDirectories($siteRoot, $publicPath, $dataPath);
+
             $this->runProvisioningStep(
                 $serviceId,
                 $jobId,
@@ -186,16 +188,13 @@ class ProvisioningService
                 $jobId,
                 'website.publish_placeholder',
                 'Publishing starter website output.',
-                'Starter website output published.',
+                'Starter output initialized or existing website content preserved.',
                 function () use ($publicPath, $service): void {
-                    $written = file_put_contents(
-                        $publicPath . '/index.html',
+                    $this->assertSiteDirectories(dirname($publicPath), $publicPath, dirname($publicPath) . '/data');
+                    $this->initializePlaceholder(
+                        $publicPath,
                         $this->buildLandingHtml($service['customer_name'], $service['product_name'], $service['plan_name'])
                     );
-
-                    if ($written === false) {
-                        throw new RuntimeException('Failed to write starter website output.');
-                    }
                 }
             );
 
@@ -377,6 +376,80 @@ class ProvisioningService
             $this->app->provisioningSteps()->fail($stepId, $throwable->getMessage());
             throw $throwable;
         }
+    }
+
+    private function assertSiteDirectories(string $siteRoot, string $publicPath, string $dataPath): void
+    {
+        // Reject pre-existing links. Directory ownership must prevent concurrent replacement.
+        foreach ([$siteRoot, $publicPath, $dataPath, $siteRoot . '/backups'] as $path) {
+            clearstatcache(true, $path);
+            if (is_link($path) || (file_exists($path) && !is_dir($path))) {
+                throw new RuntimeException('Website directory must be a real directory, not a link or file.');
+            }
+        }
+    }
+
+    private function initializePlaceholder(string $publicPath, string $html): void
+    {
+        // A PHP entry point, assets, or even a dotfile means this is not an empty site.
+        if (!$this->isEmptyDirectory($publicPath)) {
+            return;
+        }
+
+        $path = $publicPath . '/index.html';
+        $temporary = dirname($publicPath) . '/data/.provision-' . bin2hex(random_bytes(16));
+        $file = @fopen($temporary, 'xb');
+        if ($file === false) {
+            throw new RuntimeException('Failed to stage starter website output.');
+        }
+
+        try {
+            $offset = 0;
+            while ($offset < strlen($html)) {
+                $written = fwrite($file, substr($html, $offset));
+                if ($written === false || $written === 0) {
+                    throw new RuntimeException('Failed to write starter website output.');
+                }
+                $offset += $written;
+            }
+            if (!fflush($file)) {
+                throw new RuntimeException('Failed to flush starter website output.');
+            }
+            $closed = fclose($file);
+            $file = null;
+            if (!$closed) {
+                throw new RuntimeException('Failed to close starter website output.');
+            }
+
+            $this->assertSiteDirectories(dirname($publicPath), $publicPath, dirname($publicPath) . '/data');
+            if (!$this->isEmptyDirectory($publicPath)) {
+                return;
+            }
+
+            // Atomic no-replace publication: a failed write never becomes the homepage.
+            // data and public must be on the same filesystem; fail safely otherwise.
+            if (!@link($temporary, $path)) {
+                clearstatcache(true, $path);
+                if (!file_exists($path) && !is_link($path)) {
+                    throw new RuntimeException('Failed to publish starter website output.');
+                }
+            }
+        } finally {
+            if (is_resource($file)) {
+                fclose($file);
+            }
+            unlink($temporary);
+        }
+    }
+
+    /** @phpstan-impure Reads mutable filesystem state; publishers may add files between calls. */
+    private function isEmptyDirectory(string $path): bool
+    {
+        $entries = scandir($path);
+        if ($entries === false) {
+            throw new RuntimeException('Failed to inspect website public directory.');
+        }
+        return array_diff($entries, ['.', '..']) === [];
     }
 
     private function buildLandingHtml(string $customerName, string $productName, string $planName): string
