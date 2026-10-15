@@ -547,6 +547,7 @@ class RegistrarService
     }
 
     /**
+     * @param non-empty-string $method
      * @param list<string> $headers
      * @return array{status: int, body: string}
      */
@@ -572,6 +573,7 @@ class RegistrarService
     }
 
     /**
+     * @param non-empty-string $method
      * @param list<string> $headers
      * @return array{status: int, body: string}
      */
