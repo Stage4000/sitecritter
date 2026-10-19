@@ -330,6 +330,10 @@ class BackupService
             throw new RuntimeException('Backup file is not available for restore.');
         }
 
+        if ((int) $restore['service_id'] !== (int) $backup['service_id']) {
+            throw new RuntimeException('Backup restore and backup belong to different services.');
+        }
+
         if (!is_file((string) $backup['storage_path'])) {
             throw new RuntimeException('Backup snapshot file could not be found.');
         }
@@ -667,12 +671,18 @@ class BackupService
      */
     private function restoreSnapshot(int $serviceId, array $snapshot): void
     {
+        $sitePath = (new BackupRestorePolicy())->sitePath(
+            $serviceId,
+            $snapshot,
+            (string) $this->app->config('paths.sites')
+        );
         $website = $snapshot['website'] ?? null;
 
         if (!is_array($website)) {
             throw new RuntimeException('This backup does not include website data.');
         }
 
+        $website['site_path'] = $sitePath;
         $this->restoreWebsiteSnapshot($serviceId, $website);
         $this->app->builder()->syncPublishedOutputForService($serviceId);
     }
