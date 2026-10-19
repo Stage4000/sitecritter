@@ -49,5 +49,17 @@ return [
         test_assert_true(str_contains($output, 'Provisioning steps'));
         test_assert_true(str_contains($output, 'website.ensure_baseline_content'));
         test_assert_true(str_contains($output, 'Starter homepage revision created.'));
+
+        foreach([false,true] as $verifiable) {
+            $summary=['has_website'=>true];
+            if($verifiable) { $summary['integrity']=['sha256'=>str_repeat('a',64),'size_bytes'=>2]; }
+            $service['backups']=[['id'=>1,'backup_type'=>'manual','created_at'=>'2026-10-19','status'=>'completed',
+                'content_summary'=>$summary,'storage_path'=>'/fixture/backup.json','last_error'=>null]];
+            ob_start();
+            require dirname(__DIR__,2).'/views/admin/service-detail.php';
+            $output=(string)ob_get_clean();
+            test_assert_same($verifiable,str_contains($output,'/backups/1/restore'));
+            test_assert_same(!$verifiable,str_contains($output,'Create a new backup before restoring.'));
+        }
     },
 ];

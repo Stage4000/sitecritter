@@ -92,6 +92,10 @@ class BackupService
             throw new RuntimeException('This backup does not include restorable website data.');
         }
 
+        if (!BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)) {
+            throw new RuntimeException('Backup verification metadata is missing or invalid. Create a new backup before restoring.');
+        }
+
         $runningStatement = $this->app->db()->pdo()->prepare(
             'SELECT COUNT(*)
              FROM backup_restores
@@ -224,11 +228,8 @@ class BackupService
         $snapshot = $this->buildSnapshot($backup);
         $summary = $this->buildSummary($snapshot);
         $file = $dir . '/backup-' . $backupId . '.json';
-        $bytes = file_put_contents($file, json_encode($snapshot, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
-
-        if ($bytes === false) {
-            throw new RuntimeException('Failed to write backup snapshot.');
-        }
+        $summary['integrity'] = BackupSnapshotIntegrity::write($file, json_encode($snapshot, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+        $bytes = $summary['integrity']['size_bytes'];
 
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
@@ -347,7 +348,12 @@ class BackupService
         ]);
 
         try {
-            $snapshot = json_decode((string) file_get_contents((string) $backup['storage_path']), true, 512, JSON_THROW_ON_ERROR);
+            $summary = json_decode((string) ($backup['content_summary_json'] ?? ''), true);
+            $payload = BackupSnapshotIntegrity::read(
+                (string) $backup['storage_path'],
+                is_array($summary) ? ($summary['integrity'] ?? null) : null
+            );
+            $snapshot = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
 
             if (!is_array($snapshot)) {
                 throw new RuntimeException('Backup snapshot payload is invalid.');
