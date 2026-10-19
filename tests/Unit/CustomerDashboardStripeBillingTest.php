@@ -3,6 +3,21 @@
 declare(strict_types=1);
 
 return [
+    'customer dashboard shows builder links only for builder-enabled plans' => static function (): void {
+        $_SESSION = [];
+        $subscriptions = $notifications = $invoices = [];
+        $mailbox_metrics = ['active_mailboxes'=>0,'total_mailboxes'=>0];
+        $stripe_checkout_enabled = false;
+        $dashboard_onboarding = [];
+        foreach ([0, 1] as $enabled) {
+            $services = [['id'=>1,'product_name'=>'Hosting','plan_name'=>'Fixture','status'=>'active','billing_status'=>'paid','builder_enabled'=>$enabled]];
+            ob_start();
+            require dirname(__DIR__, 2) . '/views/customer/dashboard.php';
+            $output = (string) ob_get_clean();
+            test_assert_same($enabled === 1, str_contains($output, '/services/1/builder'));
+            test_assert_true(str_contains($output, 'View details'));
+        }
+    },
     'customer dashboard shows stripe checkout button for unpaid invoices when stripe is configured' => static function (): void {
         $_SESSION = [];
 

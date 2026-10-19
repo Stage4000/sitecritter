@@ -6,7 +6,7 @@
             <p class="text-muted mb-0">Service lifecycle, website output, and connected domains in one place.</p>
         </div>
         <div class="d-flex gap-2">
-            <?php if ($service['website'] && $service['service_type'] === 'website_hosting'): ?>
+            <?php if ($service['website'] && $service['service_type'] === 'website_hosting' && !empty($service['builder_enabled'])): ?>
                 <a class="btn btn-primary" href="/services/<?= e((string) $service['id']) ?>/builder">Open builder</a>
             <?php endif; ?>
             <a class="btn btn-outline-secondary" href="/dashboard">Back to dashboard</a>
@@ -83,7 +83,7 @@
             <div class="card table-card mb-4" id="website">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Website</h2>
-                    <?php if ($service['website']): ?>
+                    <?php if ($service['website'] && !empty($service['builder_enabled'])): ?>
                         <p class="mb-2"><strong>Publish status:</strong> <?= e($service['website']['publish_status']) ?></p>
                         <p class="mb-3"><strong>Site path:</strong> <code><?= e($service['website']['site_path']) ?></code></p>
                         <p class="mb-3"><a href="/services/<?= e((string) $service['id']) ?>/builder">Manage pages and publish settings</a></p>
@@ -102,13 +102,15 @@
                                 </tbody>
                             </table>
                         </div>
+                    <?php elseif ($service['website']): ?>
+                        <p class="mb-0">This plan hosts your custom website. The website builder is not required.</p>
                     <?php else: ?>
                         <p class="text-muted mb-0">No website record exists yet. Pay the invoice and run the worker to provision it.</p>
                     <?php endif; ?>
                 </div>
             </div>
 
-            <?php if ($service['website']): ?>
+            <?php if ($service['website'] && !empty($service['builder_enabled'])): ?>
                 <div class="card table-card mb-4">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Recent form submissions</h2>

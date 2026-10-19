@@ -1,0 +1,64 @@
+<?php
+declare(strict_types=1);
+namespace Tests\Support;
+
+use App\Database\Database;
+
+class HostingOnlyQuery extends FakeServiceQueryService
+{
+    public function forCustomer(int $customerId, int $serviceId): ?array
+    {
+        $service = $this->servicesById[$serviceId] ?? null;
+        return $service && $service['customer_id'] === $customerId ? $service : null;
+    }
+}
+
+class HostingOnlyApplication extends FakeApplication
+{
+    public HostingOnlyQuery $query;
+    public FakeServiceLifecycleService $lifecycle;
+    public FakeQueue $jobs;
+    public FakeEmailService $mail;
+    private Database $database;
+
+    public function __construct(int $builderEnabled, string $path)
+    {
+        $this->query = new HostingOnlyQuery();
+        $this->query->servicesById[1] = ['id'=>1,'customer_id'=>1,'service_type'=>'website_hosting',
+            'builder_enabled'=>$builderEnabled,'status'=>'active','customer_name'=>'Fixture','suspension_reason'=>null,
+            'website'=>['id'=>1,'site_path'=>$path,'publish_status'=>'draft']];
+        $this->lifecycle = new FakeServiceLifecycleService();
+        $this->jobs = new FakeQueue();
+        $this->mail = new FakeEmailService();
+        parent::__construct($this->query, $this->lifecycle, $this->jobs, $this->mail,
+            new FakeBuilderService(), new FakeNotificationService(), new FakeAuditService());
+        $this->database = new Database(['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[]]);
+        $this->database->pdo()->exec('CREATE TABLE website_pages (id INTEGER,website_id INTEGER,published_revision_id INTEGER,is_published INTEGER,is_homepage INTEGER); CREATE TABLE website_page_revisions (id INTEGER,content_json TEXT)');
+        $this->database->pdo()->sqliteCreateFunction('NOW', static fn()=>date('Y-m-d H:i:s'));
+        $this->database->pdo()->exec('CREATE TABLE import_jobs (id INTEGER,service_id INTEGER,website_id INTEGER,storage_path TEXT,original_filename TEXT,status TEXT,stage TEXT,started_at TEXT,last_error TEXT,updated_at TEXT)');
+    }
+    public function db(): Database { return $this->database; }
+}
+
+class MixedBillingStatement extends \PDOStatement
+{
+    public function __construct() {}
+    public function fetchAll(int $mode = \PDO::FETCH_DEFAULT, mixed ...$args): array
+    {
+        return [
+            ['invoice_id'=>1,'service_id'=>1,'service_type'=>'website_hosting','builder_enabled'=>0],
+            ['invoice_id'=>2,'service_id'=>2,'service_type'=>'website_hosting','builder_enabled'=>1],
+            ['invoice_id'=>3,'service_id'=>3,'service_type'=>'email_service','builder_enabled'=>0],
+        ];
+    }
+}
+class MixedBillingDatabase extends Database
+{
+    public function __construct() {}
+    public function query(string $sql): \PDOStatement { return new MixedBillingStatement(); }
+}
+class MixedBillingApplication extends HostingOnlyApplication
+{
+    public function db(): Database { return new MixedBillingDatabase(); }
+    public function config(?string $key = null, mixed $default = null): mixed { return $default; }
+}

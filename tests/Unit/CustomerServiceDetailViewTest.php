@@ -61,5 +61,15 @@ return [
         test_assert_true(str_contains($output, 'ns1.platform.test'));
         test_assert_true(str_contains($output, 'ns2.platform.test'));
         test_assert_true(str_contains($output, 'unlock SSL issuance automatically'));
+
+        $service['website'] = ['publish_status'=>'published','site_path'=>'/fixture/public','pages'=>[]];
+        foreach ([0, 1] as $enabled) {
+            $service['builder_enabled'] = $enabled;
+            ob_start();
+            require dirname(__DIR__, 2) . '/views/customer/service-detail.php';
+            $output = (string) ob_get_clean();
+            test_assert_same($enabled === 1, str_contains($output, '/services/10/builder'));
+            test_assert_same($enabled === 0, str_contains($output, 'This plan hosts your custom website.'));
+        }
     },
 ];

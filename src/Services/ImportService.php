@@ -137,13 +137,18 @@ class ImportService
             throw new RuntimeException('Import job not found.');
         }
 
-        if (!is_file((string) $import['storage_path'])) {
-            throw new RuntimeException('Stored import source file is missing.');
-        }
-
-        $this->markRunning($importJobId, 'parsing');
-
         try {
+            $service = $this->app->services()->forAdmin((int) $import['service_id']);
+            if (!$service || $service['service_type'] !== 'website_hosting' || empty($service['builder_enabled'])) {
+                throw new RuntimeException('This plan does not include the website builder.');
+            }
+            if (empty($service['website']) || (int) $service['website']['id'] !== (int) $import['website_id']) {
+                throw new RuntimeException('Import website does not belong to this service.');
+            }
+            if (!is_file((string) $import['storage_path'])) {
+                throw new RuntimeException('Stored import source file is missing.');
+            }
+            $this->markRunning($importJobId, 'parsing');
             $parsed = $this->parseImport((string) $import['storage_path'], (string) $import['original_filename']);
             $report = $this->applyImport((int) $import['website_id'], $parsed);
 
@@ -262,6 +267,10 @@ class ImportService
 
         if (!$service || !$service['website']) {
             throw new RuntimeException('This service does not have a website available for import.');
+        }
+
+        if ($service['service_type'] !== 'website_hosting' || empty($service['builder_enabled'])) {
+            throw new RuntimeException('This plan does not include the website builder.');
         }
 
         return [

@@ -19,6 +19,7 @@ return [
             10 => [
                 'id' => 10,
                 'service_type' => 'website_hosting',
+                'builder_enabled' => 1,
                 'status' => 'active',
             ],
         ];
@@ -76,6 +77,7 @@ return [
             10 => [
                 'id' => 10,
                 'service_type' => 'website_hosting',
+                'builder_enabled' => 1,
                 'status' => 'suspended',
             ],
         ];

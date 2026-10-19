@@ -25,6 +25,10 @@ class BuilderService
             throw new RuntimeException('Service not found.');
         }
 
+        if ($service['service_type'] !== 'website_hosting' || empty($service['builder_enabled'])) {
+            throw new RuntimeException('This plan does not include the website builder.');
+        }
+
         if (!$service['website']) {
             throw new RuntimeException('This service does not have a website yet.');
         }
@@ -694,6 +698,10 @@ class BuilderService
             return;
         }
 
+        if (empty($context['service']['builder_enabled'])) {
+            throw new RuntimeException('Custom-site suspension requires a hosting runtime adapter.');
+        }
+
         $website = $context['website'];
         $pages = $this->publishedPages((int) $website['id']);
 
@@ -736,6 +744,10 @@ class BuilderService
             return;
         }
 
+        if (empty($context['service']['builder_enabled'])) {
+            throw new RuntimeException('Custom-site reactivation requires a hosting runtime adapter.');
+        }
+
         $website = $context['website'];
         $publishedPages = $this->publishedPages((int) $website['id']);
 
@@ -755,7 +767,7 @@ class BuilderService
     {
         $context = $this->websiteContextForService($serviceId);
 
-        if (!$context || !$context['website']) {
+        if (!$context || !$context['website'] || empty($context['service']['builder_enabled'])) {
             return;
         }
 
