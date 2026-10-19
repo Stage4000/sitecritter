@@ -34,17 +34,18 @@ foreach ($files as $file) {
         throw new RuntimeException('Unable to read migration file: ' . $name);
     }
 
-    $pdo->beginTransaction();
-
     try {
+        // MySQL/MariaDB DDL implicitly commits. A migration file is not atomic.
         $pdo->exec($sql);
         $statement = $pdo->prepare('INSERT INTO migrations (migration, applied_at) VALUES (:migration, NOW())');
         $statement->execute(['migration' => $name]);
-        $pdo->commit();
         echo 'Applied migration: ' . $name . PHP_EOL;
     } catch (Throwable $throwable) {
-        $pdo->rollBack();
-        throw $throwable;
+        fwrite(STDERR, 'Migration failed: ' . $name . PHP_EOL
+            . 'Schema or data changes may already be applied; no rollback was performed. '
+            . 'Inspect and repair the database before retrying.' . PHP_EOL
+            . $throwable->getMessage() . PHP_EOL);
+        exit(1);
     }
 }
 

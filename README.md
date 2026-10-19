@@ -70,6 +70,20 @@ This repository contains the first executable foundation for the unified hosting
 php bin/migrate.php
 ```
 
+MySQL/MariaDB schema migrations are not transactional: DDL can commit immediately.
+The runner records each successfully executed file and skips it on later runs. On
+failure it stops, reports the filename and original database error, and warns that
+partial changes may remain. Back up before applying migrations. Inspect and repair
+the database before retrying a failed file; the runner does not automatically undo
+or repair partially applied DDL, nor coordinate concurrent migration processes.
+
+CI also runs `php tests/Integration/MigrationCliTest.php` against a disposable
+MariaDB service. To run it locally, explicitly set `MIGRATION_TEST_ALLOW_CREATE=1`,
+`MIGRATION_TEST_DSN` (server DSN without a database), `MIGRATION_TEST_USER` and
+`MIGRATION_TEST_PASSWORD` for a disposable test server with database creation rights.
+The test creates and drops only randomly named `sitecritter_migration_test_*`
+databases and checks fresh installation, repeat execution and partial failure.
+
 4. Seed baseline roles, admin user, and sample plans:
 
 ```powershell
