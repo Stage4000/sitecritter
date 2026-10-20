@@ -335,6 +335,26 @@ class BackupService
             throw new RuntimeException('Backup restore and backup belong to different services.');
         }
 
+        // A delivered job may be replayed after completion, or a failed
+        // attempt may have been superseded by a newer user request. Neither replay
+        // may reapply old website state or change the restore history.
+        if ((string) $restore['status'] === 'completed') {
+            return;
+        }
+
+        $newer = $this->app->db()->pdo()->prepare(
+            'SELECT id FROM backup_restores
+             WHERE service_id = :service_id AND id > :id
+             LIMIT 1'
+        );
+        $newer->execute([
+            'service_id' => (int) $restore['service_id'],
+            'id' => $restoreId,
+        ]);
+        if ((string) $restore['status'] === 'failed' && $newer->fetchColumn() !== false) {
+            return;
+        }
+
         $start = $this->app->db()->pdo()->prepare(
             'UPDATE backup_restores
              SET status = :status,
