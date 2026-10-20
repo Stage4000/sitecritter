@@ -241,7 +241,10 @@
                                 <?php if ($backup['last_error']): ?>
                                     <div class="small text-danger"><?= e($backup['last_error']) ?></div>
                                 <?php endif; ?>
-                                <?php if ($backup['status'] === 'completed' && !empty($backup['content_summary']['has_website'])): ?>
+                                <?php if ($backup['status'] === 'completed' && !\App\Services\BackupSnapshotIntegrity::isVerifiable($backup['content_summary']['integrity'] ?? null)): ?>
+                                    <p class="small text-warning mt-2 mb-0">Verification metadata unavailable. Create a new backup before restoring.</p>
+                                <?php endif; ?>
+                                <?php if ($backup['status'] === 'completed' && !empty($backup['content_summary']['has_website']) && \App\Services\BackupSnapshotIntegrity::isVerifiable($backup['content_summary']['integrity'] ?? null)): ?>
                                     <form class="mt-3" method="post" action="/admin/services/<?= e((string) $service['id']) ?>/backups/<?= e((string) $backup['id']) ?>/restore">
                                         <?= csrf_input() ?>
                                         <button class="btn btn-outline-primary btn-sm" type="submit">Queue restore from this backup</button>

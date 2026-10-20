@@ -466,6 +466,15 @@ class BillingService
         }
 
         foreach (array_unique($reactivationServiceIds) as $serviceId) {
+            $service = $this->app->services()->forAdmin((int) $serviceId);
+            if ($service && $service['service_type'] === 'website_hosting' && empty($service['builder_enabled'])) {
+                $this->app->audit()->log($actorUserId, 'billing.reactivation_blocked', 'service', (int) $serviceId, [
+                    'invoice_id' => $invoiceId,
+                    'reason' => 'Custom-site reactivation requires a hosting runtime adapter.',
+                ]);
+                continue;
+            }
+
             $this->app->operations()->queueReactivate((int) $serviceId, $actorUserId);
         }
     }
@@ -738,11 +747,12 @@ class BillingService
     {
         $graceDays = max(0, (int) $this->app->config('billing.suspension_grace_days', 7));
         $statement = $this->app->db()->query(
-            "SELECT DISTINCT i.id AS invoice_id, oi.service_id, s.status
+            "SELECT DISTINCT i.id AS invoice_id, oi.service_id, s.status, s.service_type, pl.builder_enabled
              FROM invoices i
              INNER JOIN orders o ON o.id = i.order_id
              INNER JOIN order_items oi ON oi.order_id = o.id
              INNER JOIN services s ON s.id = oi.service_id
+             INNER JOIN plans pl ON pl.id = s.plan_id
              WHERE i.status = 'overdue'
                AND i.due_at <= DATE_SUB(NOW(), INTERVAL {$graceDays} DAY)
                AND s.status = 'active'"
@@ -754,6 +764,15 @@ class BillingService
             $serviceId = (int) $service['service_id'];
 
             if (in_array($serviceId, $queuedServiceIds, true)) {
+                continue;
+            }
+
+            if ($service['service_type'] === 'website_hosting' && empty($service['builder_enabled'])) {
+                $this->app->audit()->log(null, 'billing.suspension_blocked', 'service', $serviceId, [
+                    'invoice_id' => (int) $service['invoice_id'],
+                    'reason' => 'Custom-site suspension requires a hosting runtime adapter.',
+                ]);
+                $queuedServiceIds[] = $serviceId;
                 continue;
             }
 

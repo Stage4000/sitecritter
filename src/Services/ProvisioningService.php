@@ -112,6 +112,11 @@ class ProvisioningService
 
                             $websiteId = (int) $pdo->lastInsertId();
 
+                            if (empty($service['builder_enabled'])) {
+                                $pdo->commit();
+                                return;
+                            }
+
                             $pageContent = [
                                 'type' => 'page',
                                 'nodes' => [

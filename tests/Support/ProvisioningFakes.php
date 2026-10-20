@@ -16,6 +16,7 @@ class ProvisioningPdo extends PDO
 {
     public bool $transaction = false;
     public int $websiteId = 0;
+    public array $executed = [];
     public function __construct(public int $builderEnabled) {}
     public function prepare(string $query, array $options = []): PDOStatement|false
     {
@@ -33,6 +34,7 @@ class ProvisioningStatement extends PDOStatement
     public function __construct(private ProvisioningPdo $pdo, private string $query) {}
     public function execute(?array $params = null): bool
     {
+        $this->pdo->executed[] = $this->query;
         if (str_contains($this->query, 'INSERT INTO websites')) {
             $this->pdo->websiteId = 10;
         }

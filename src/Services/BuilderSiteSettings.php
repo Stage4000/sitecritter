@@ -20,6 +20,7 @@ class BuilderSiteSettings
             'business_phone' => '',
             'business_email' => '',
             'business_address' => '',
+            'social_links' => [],
         ];
     }
 
@@ -41,6 +42,11 @@ class BuilderSiteSettings
         $normalized = [];
 
         foreach ($this->defaults() as $key => $default) {
+            if ($key === 'social_links') {
+                $normalized[$key] = $this->normalizeSocialLinks($settings[$key] ?? $default);
+                continue;
+            }
+
             $value = $settings[$key] ?? $default;
             $value = is_string($value) ? trim($value) : $default;
 
@@ -74,6 +80,9 @@ class BuilderSiteSettings
             'business_phone' => trim((string) ($input['business_phone'] ?? $current['business_phone'])),
             'business_email' => trim((string) ($input['business_email'] ?? $current['business_email'])),
             'business_address' => trim((string) ($input['business_address'] ?? $current['business_address'])),
+            'social_links' => array_key_exists('social_links', $input)
+                ? $this->parseSocialLinks(is_string($input['social_links']) ? $input['social_links'] : '')
+                : $current['social_links'],
         ];
     }
 
@@ -109,5 +118,140 @@ class BuilderSiteSettings
             'title' => $title,
             'description' => $description,
         ];
+    }
+    /**
+     * @param array<mixed> $settings
+     */
+    public function socialLinksToText(array $settings): string
+    {
+        $settings = $this->hydrate($settings);
+
+        return implode(PHP_EOL, array_map(
+            static fn (array $link): string => $link['label'] . ' | ' . $link['url'],
+            $settings['social_links']
+        ));
+    }
+
+    /**
+     * @return list<array{label: string, url: string}>
+     */
+    private function normalizeSocialLinks(mixed $value): array
+    {
+        if (!is_array($value)) {
+            return [];
+        }
+
+        $normalized = [];
+
+        foreach ($value as $link) {
+            if (!is_array($link) || !is_string($link['label'] ?? null) || !is_string($link['url'] ?? null)) {
+                continue;
+            }
+
+            $label = trim($link['label']);
+            $url = $this->normalizeSocialUrl($link['url']);
+
+            if ($label === '' || $url === '') {
+                continue;
+            }
+
+            $normalized[] = [
+                'label' => $label,
+                'url' => $url,
+            ];
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * @return list<array{label: string, url: string}>
+     */
+    private function parseSocialLinks(string $value): array
+    {
+        $lines = preg_split('/\r\n|\r|\n/', $value) ?: [];
+        $links = [];
+
+        foreach ($lines as $line) {
+            $line = trim($line);
+
+            if ($line === '') {
+                continue;
+            }
+
+            [$label, $url] = array_pad(array_map('trim', explode('|', $line, 2)), 2, '');
+
+            if ($url === '') {
+                $url = $label;
+                $label = $this->labelFromUrl($url);
+            }
+
+            $url = $this->normalizeSocialUrl($url);
+
+            if ($label === '' || $url === '') {
+                continue;
+            }
+
+            $links[] = [
+                'label' => $label,
+                'url' => $url,
+            ];
+        }
+
+        return $links;
+    }
+
+    private function normalizeSocialUrl(string $url): string
+    {
+        $url = trim($url);
+
+        if ($url === '') {
+            return '';
+        }
+
+        if (preg_match('/[\x00-\x20\x7f\\\\]/', $url) === 1
+            || str_starts_with($url, '/') || str_starts_with($url, '#')
+        ) {
+            return '';
+        }
+
+        if (preg_match('/^[a-z][a-z0-9+\-.]*:/i', $url) === 1) {
+            if (preg_match('#^https?://#i', $url) !== 1) {
+                return '';
+            }
+        } else {
+            $url = 'https://' . $url;
+        }
+
+        $parts = parse_url($url);
+        if ($parts === false || empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])
+            || filter_var($url, FILTER_VALIDATE_URL) === false
+        ) {
+            return '';
+        }
+
+        return $url;
+    }
+
+    private function labelFromUrl(string $url): string
+    {
+        $normalized = $this->normalizeSocialUrl($url);
+
+        if ($normalized === '') {
+            return '';
+        }
+
+        $host = strtolower((string) parse_url($normalized, PHP_URL_HOST));
+        $host = preg_replace('/^www\./', '', $host) ?? $host;
+
+        return match ($host) {
+            'facebook.com' => 'Facebook',
+            'instagram.com' => 'Instagram',
+            'linkedin.com' => 'LinkedIn',
+            'youtube.com', 'youtu.be' => 'YouTube',
+            'x.com', 'twitter.com' => 'X',
+            'tiktok.com' => 'TikTok',
+            default => ucfirst(($host !== '' ? explode('.', $host)[0] : $host) ?: $host),
+        };
     }
 }

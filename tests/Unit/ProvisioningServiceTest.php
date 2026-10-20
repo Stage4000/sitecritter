@@ -25,6 +25,20 @@ function provisioning_fixture(callable $test, int $builderEnabled = 0): void
 }
 
 $tests = [];
+foreach ([0, 1] as $enabled) {
+    $tests['Provisioning creates builder pages only when the plan includes the builder, enabled=' . $enabled] = static function () use ($enabled): void {
+        provisioning_fixture(static function ($service, $public, $root, $app) use ($enabled): void {
+            file_put_contents($public . '/index.php', '<?php echo "Customer";');
+            $service->provisionWebsiteService(1);
+            $service->provisionWebsiteService(1);
+            $queries = implode("\n", $app->database->pdo()->executed);
+            test_assert_same($enabled === 1, str_contains($queries, 'INSERT INTO website_pages'));
+            test_assert_same($enabled === 1, str_contains($queries, 'INSERT INTO website_page_revisions'));
+            test_assert_same('<?php echo "Customer";', file_get_contents($public . '/index.php'));
+            test_assert_true(!file_exists($public . '/index.html'));
+        }, $enabled);
+    };
+}
 foreach ([0, 1] as $builderEnabled) {
     $tests['Provisioning preserves an existing homepage on 20 retries, builder=' . $builderEnabled] = static function () use ($builderEnabled): void {
         provisioning_fixture(static function ($service, $public): void {

@@ -120,7 +120,9 @@ class OnboardingService
             $steps[] = $this->step('Secure your site with SSL', 'action', 'Request an SSL certificate for the connected domain.', 'Request SSL', '/services/' . $serviceId . '#ssl');
         }
 
-        if (!is_array($website)) {
+        if (empty($service['builder_enabled'])) {
+            $steps[] = $this->step('Review your website', 'action', 'This plan hosts your custom website without the builder.', 'View website details', '/services/' . $serviceId . '#website');
+        } elseif (!is_array($website)) {
             $steps[] = $this->step('Build and publish your website', $status === 'active' ? 'waiting' : 'blocked', 'We will unlock editing once the site environment is ready.');
         } elseif (($website['publish_status'] ?? 'draft') === 'published') {
             $steps[] = $this->step('Build and publish your website', 'complete', 'Your site is published.');

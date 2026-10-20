@@ -26,7 +26,7 @@ class CustomerController
         $pdo = $this->app->db()->pdo();
 
         $serviceStatement = $pdo->prepare(
-            'SELECT s.*, p.name AS product_name, pl.name AS plan_name
+            'SELECT s.*, p.name AS product_name, pl.name AS plan_name, pl.builder_enabled
              FROM services s
              INNER JOIN plans pl ON pl.id = s.plan_id
              INNER JOIN products p ON p.id = pl.product_id

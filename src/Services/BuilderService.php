@@ -25,12 +25,17 @@ class BuilderService
             throw new RuntimeException('Service not found.');
         }
 
+        if ($service['service_type'] !== 'website_hosting' || empty($service['builder_enabled'])) {
+            throw new RuntimeException('This plan does not include the website builder.');
+        }
+
         if (!$service['website']) {
             throw new RuntimeException('This service does not have a website yet.');
         }
 
         $website = $service['website'];
         $website['theme'] = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
+        $website['social_links_text'] = $this->siteSettings()->socialLinksToText($website['theme']);
 
         $website['pages'] = $this->attachPageQualityReports($this->listPages((int) $website['id']));
         $website['quality_summary'] = $this->summarizePageQuality($website['pages']);
@@ -694,6 +699,10 @@ class BuilderService
             return;
         }
 
+        if (empty($context['service']['builder_enabled'])) {
+            throw new RuntimeException('Custom-site suspension requires a hosting runtime adapter.');
+        }
+
         $website = $context['website'];
         $pages = $this->publishedPages((int) $website['id']);
 
@@ -736,6 +745,10 @@ class BuilderService
             return;
         }
 
+        if (empty($context['service']['builder_enabled'])) {
+            throw new RuntimeException('Custom-site reactivation requires a hosting runtime adapter.');
+        }
+
         $website = $context['website'];
         $publishedPages = $this->publishedPages((int) $website['id']);
 
@@ -755,7 +768,7 @@ class BuilderService
     {
         $context = $this->websiteContextForService($serviceId);
 
-        if (!$context || !$context['website']) {
+        if (!$context || !$context['website'] || empty($context['service']['builder_enabled'])) {
             return;
         }
 
@@ -1227,6 +1240,35 @@ class BuilderService
             </div>
 HTML;
         }
+        $socialLinksHtml = '';
+
+        if (!empty($websiteTheme['social_links']) && is_array($websiteTheme['social_links'])) {
+            $socialItems = '';
+
+            foreach ($websiteTheme['social_links'] as $link) {
+                if (!is_array($link)) {
+                    continue;
+                }
+
+                $label = trim((string) ($link['label'] ?? ''));
+                $url = $this->safePublicUrl((string) ($link['url'] ?? ''));
+
+                if ($label === '' || $url === '') {
+                    continue;
+                }
+
+                $socialItems .= '<li><a href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer">' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</a></li>';
+            }
+
+            if ($socialItems !== '') {
+                $socialLinksHtml = <<<HTML
+            <div class="social-card">
+                <div class="business-card-title">Follow us</div>
+                <ul class="business-list">{$socialItems}</ul>
+            </div>
+HTML;
+            }
+        }
         $previewBanner = $preview ? '<div class="preview-banner">Preview mode</div>' : '';
         $orderedSections = $this->sectionLayout()->applyOrder(
             (array) ($schema['sections'] ?? []),
@@ -1282,6 +1324,9 @@ HTML;
         footer { border-top: 1px solid #e2e8f0; color: var(--muted); padding: 2rem 0 3rem; }
         .footer-shell { display: flex; gap: 1.5rem; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
         .business-card { background: #fff; padding: 1rem 1.15rem; border-radius: 1rem; box-shadow: 0 18px 48px rgba(15, 23, 42, 0.08); min-width: min(100%, 22rem); }
+        .social-card { background: #fff; padding: 1rem 1.15rem; border-radius: 1rem; box-shadow: 0 18px 48px rgba(15, 23, 42, 0.08); min-width: min(100%, 16rem); }
+        .business-list a { color: var(--accent); text-decoration: none; font-weight: 600; }
+        .business-list a:hover { text-decoration: underline; }
         .business-card-title { color: var(--ink); font-weight: 700; margin-bottom: 0.75rem; }
         .business-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
         .business-list li { color: var(--muted); line-height: 1.6; }
@@ -1304,6 +1349,7 @@ HTML;
         <div class="shell footer-shell">
             <div>{$footerText}</div>
             {$businessInfoHtml}
+            {$socialLinksHtml}
         </div>
     </footer>
 </body>
@@ -1344,7 +1390,7 @@ HTML;
             ? '<div class="hero-image"><img src="' . htmlspecialchars($this->assetUrl($imageUrl), ENT_QUOTES, 'UTF-8') . '" alt=""></div>'
             : '';
         $buttonLabel = htmlspecialchars((string) (($section['button']['label'] ?? 'Learn more')), ENT_QUOTES, 'UTF-8');
-        $buttonUrl = htmlspecialchars((string) (($section['button']['url'] ?? '#')), ENT_QUOTES, 'UTF-8');
+        $buttonUrl = htmlspecialchars($this->safePublicUrl((string) ($section['button']['url'] ?? '#'), '#'), ENT_QUOTES, 'UTF-8');
 
         return <<<HTML
         <section class="hero">
@@ -1635,6 +1681,33 @@ HTML;
         }
 
         return $messages;
+    }
+
+    private function safePublicUrl(string $url, string $fallback = ''): string
+    {
+        $url = trim($url);
+
+        if ($url === '' || preg_match('/[\x00-\x20\x7f\\\\]/', $url) === 1 || str_starts_with($url, '//')) {
+            return $fallback;
+        }
+
+        if (str_starts_with($url, '/')
+            || str_starts_with($url, '#')
+            || preg_match('/^(mailto:|tel:)/i', $url) === 1
+        ) {
+            return $url;
+        }
+
+        if (preg_match('#^https?://#i', $url) === 1 && filter_var($url, FILTER_VALIDATE_URL) !== false) {
+            return $url;
+        }
+
+        // Relative references are safe only when the first path segment has no scheme separator.
+        if (preg_match('/^[^\/?#]*:/', $url) !== 1) {
+            return $url;
+        }
+
+        return $fallback;
     }
 
     private function assetUrl(string $path): string

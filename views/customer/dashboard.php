@@ -61,7 +61,7 @@
                                             <div class="fw-semibold"><?= e($service['product_name']) ?></div>
                                             <div class="small text-muted"><?= e($service['plan_name']) ?></div>
                                             <div class="small"><a href="/services/<?= e((string) $service['id']) ?>">View details</a></div>
-                                            <?php if ($service['status'] === 'active'): ?>
+                                            <?php if ($service['status'] === 'active' && !empty($service['builder_enabled'])): ?>
                                                 <div class="small"><a href="/services/<?= e((string) $service['id']) ?>/builder">Open builder</a></div>
                                             <?php endif; ?>
                                         </td>

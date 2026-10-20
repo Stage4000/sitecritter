@@ -5,6 +5,15 @@ declare(strict_types=1);
 use App\Services\OnboardingService;
 
 return [
+    'hosting-only onboarding does not require builder enrollment' => static function (): void {
+        $service = ['id'=>1,'service_type'=>'website_hosting','status'=>'active','builder_enabled'=>0,
+            'website'=>['publish_status'=>'published'],'domains'=>[],'certificates'=>[],'child_services'=>[]];
+        $checklist = (new OnboardingService())->serviceChecklist($service);
+        $steps = json_encode($checklist, JSON_THROW_ON_ERROR);
+        test_assert_true(!str_contains($steps, '/builder'));
+        test_assert_true(!str_contains($steps, 'Build and publish'));
+        test_assert_true(str_contains($steps, 'Review your website'));
+    },
     'onboarding service highlights domain setup for active hosting without a domain' => static function (): void {
         $service = [
             'id' => 44,

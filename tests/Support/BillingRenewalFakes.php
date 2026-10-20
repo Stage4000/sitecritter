@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Support;
+
+use App\Application;
+use App\Services\AuditService;
+use App\Services\JobQueue;
+use App\Services\NotificationService;
+use App\Services\ServiceLifecycleService;
+use App\Services\ServiceQueryService;
+use PDO;
+
+class BillingRenewalNotifications extends FakeNotificationService
+{
+    public function notifyCustomer(
+        int $customerId,
+        string $eventType,
+        string $subject,
+        string $message,
+        array $context = [],
+        string $channel = 'email'
+    ): int {
+        $this->notifications[] = compact('customerId', 'eventType', 'subject', 'message', 'context', 'channel');
+
+        return count($this->notifications);
+    }
+}
+
+class BillingRenewalApplication extends Application
+{
+    public FakeServiceQueryService $query;
+    public FakeServiceLifecycleService $lifecycle;
+    public FakeQueue $jobs;
+    public FakeAuditService $auditLog;
+    public BillingRenewalNotifications $messages;
+
+    public function __construct()
+    {
+        parent::__construct([
+            'db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '', 'options' => [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            ]],
+            'stripe' => ['webhook_secret' => 'whsec_renewal_fixture'],
+        ]);
+        $this->query = new FakeServiceQueryService();
+        $this->lifecycle = new FakeServiceLifecycleService();
+        $this->jobs = new FakeQueue();
+        $this->auditLog = new FakeAuditService();
+        $this->messages = new BillingRenewalNotifications();
+
+        $pdo = $this->db()->pdo();
+        $pdo->sqliteCreateFunction('NOW', static fn (): string => date('Y-m-d H:i:s'));
+        $pdo->exec('CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT, status TEXT, paid_at TEXT, updated_at TEXT);
+            CREATE TABLE invoices (id INTEGER PRIMARY KEY, order_id INTEGER, status TEXT, total_amount INTEGER, paid_at TEXT, updated_at TEXT);
+            CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
+            CREATE TABLE services (id INTEGER PRIMARY KEY, status TEXT, suspension_reason TEXT, billing_status TEXT, updated_at TEXT);
+            CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, status TEXT, billing_interval TEXT, interval_count INTEGER,
+                current_period_starts_at TEXT, current_period_ends_at TEXT, next_invoice_at TEXT, last_invoice_id INTEGER, updated_at TEXT);
+            CREATE TABLE payments (id INTEGER PRIMARY KEY, invoice_id INTEGER, amount INTEGER, gateway TEXT, reference TEXT, paid_at TEXT, created_at TEXT);
+            CREATE TABLE service_events (service_id INTEGER, event_type TEXT, message TEXT, created_at TEXT);
+            INSERT INTO orders (id, customer_id, order_type, status) VALUES (1, 1, "renewal", "unpaid");
+            INSERT INTO invoices (id, order_id, status, total_amount) VALUES (1, 1, "overdue", 90)');
+
+        foreach ([1 => ['website_hosting', 0], 2 => ['website_hosting', 1], 3 => ['email_service', 0]] as $id => [$type, $builderEnabled]) {
+            $reason = 'Automatic billing suspension for overdue invoice #1.';
+            $statement = $pdo->prepare('INSERT INTO services (id, status, suspension_reason, billing_status) VALUES (:id, "suspended", :reason, "overdue")');
+            $statement->execute(['id' => $id, 'reason' => $reason]);
+            $pdo->exec('INSERT INTO order_items VALUES (1, ' . $id . ')');
+            $statement = $pdo->prepare('INSERT INTO subscriptions (id, service_id, status, billing_interval, interval_count, current_period_ends_at)
+                VALUES (:id, :service_id, "past_due", "month", 1, "2099-01-01 00:00:00")');
+            $statement->execute(['id' => $id, 'service_id' => $id]);
+            $this->query->servicesById[$id] = [
+                'id' => $id, 'service_type' => $type, 'builder_enabled' => $builderEnabled,
+                'status' => 'suspended', 'suspension_reason' => $reason,
+            ];
+        }
+    }
+
+    public function services(): ServiceQueryService { return $this->query; }
+    public function serviceLifecycle(): ServiceLifecycleService { return $this->lifecycle; }
+    public function queue(): JobQueue { return $this->jobs; }
+    public function audit(): AuditService { return $this->auditLog; }
+    public function notifications(): NotificationService { return $this->messages; }
+}
