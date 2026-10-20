@@ -18,6 +18,63 @@ function backup_service_integrity_fixture(callable $test):void
     }
 }
 return [
+    'Unavailable queued snapshot fails visibly and permits a fresh valid restore'=>static function():void {
+        foreach (['missing', 'directory'] as $unavailable) {
+            backup_service_integrity_fixture(static function($app,$root) use ($unavailable):void {
+                $pdo=$app->db()->pdo();
+                $pdo->exec("INSERT INTO backups (id,service_id,status) VALUES (1,1,'queued')");
+                $service=new BackupService($app);
+                $service->handle(['payload'=>['backup_id'=>1]]);
+                $service->queueRestore(1,1,null);
+                $before=$pdo->query('SELECT * FROM websites')->fetchAll();
+                file_put_contents($root.'/service-1/public/index.php','Custom PHP');
+                file_put_contents($root.'/service-1/public/.htaccess','Custom rules');
+                $path=$pdo->query('SELECT storage_path FROM backups WHERE id=1')->fetchColumn();
+                unlink($path);
+                if ($unavailable === 'directory') { mkdir($path); }
+
+                test_assert_throws(static fn()=>$service->handleRestore(['payload'=>['backup_restore_id'=>1,'backup_id'=>1]]),RuntimeException::class,'snapshot file could not be found');
+                $failed=$pdo->query('SELECT * FROM backup_restores WHERE id=1')->fetch();
+                test_assert_same('failed',$failed['status']);
+                test_assert_true(str_contains($failed['last_error'],'snapshot file could not be found'));
+                test_assert_true($failed['started_at'] !== null);
+                test_assert_same(null,$failed['completed_at']);
+                test_assert_same(1,(int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE service_id=1 AND event_type='backup_restore_failed'")->fetchColumn());
+                test_assert_same($before,$pdo->query('SELECT * FROM websites')->fetchAll());
+                test_assert_same('Customer output',file_get_contents($root.'/service-1/public/index.html'));
+                test_assert_same('Custom PHP',file_get_contents($root.'/service-1/public/index.php'));
+                test_assert_same('Custom rules',file_get_contents($root.'/service-1/public/.htaccess'));
+                test_assert_same([],$app->output->synced);
+
+                $pdo->exec("INSERT INTO backups (id,service_id,status) VALUES (2,1,'queued')");
+                $service->handle(['payload'=>['backup_id'=>2]]);
+                $service->queueRestore(1,2,null);
+                test_assert_same('queued',$pdo->query('SELECT status FROM backup_restores WHERE id=2')->fetchColumn());
+                $service->handleRestore(['payload'=>['backup_restore_id'=>2,'backup_id'=>2]]);
+                test_assert_same('completed',$pdo->query('SELECT status FROM backup_restores WHERE id=2')->fetchColumn());
+                test_assert_same('failed',$pdo->query('SELECT status FROM backup_restores WHERE id=1')->fetchColumn());
+                test_assert_same([1],$app->output->synced);
+            });
+        }
+    },
+    'Restore ownership mismatch never changes a foreign request or records a failure'=>static function():void {
+        backup_service_integrity_fixture(static function($app,$root):void {
+            $pdo=$app->db()->pdo();
+            $pdo->exec("INSERT INTO backups (id,service_id,status) VALUES (1,1,'queued')");
+            $service=new BackupService($app);
+            $service->handle(['payload'=>['backup_id'=>1]]);
+            $service->queueRestore(1,1,null);
+            $pdo->exec('UPDATE backup_restores SET service_id=2 WHERE id=1');
+            $before=$pdo->query('SELECT * FROM backup_restores')->fetchAll();
+            $events=$pdo->query('SELECT * FROM service_events')->fetchAll();
+            unlink($pdo->query('SELECT storage_path FROM backups')->fetchColumn());
+            test_assert_throws(static fn()=>$service->handleRestore(['payload'=>['backup_restore_id'=>1,'backup_id'=>1]]),RuntimeException::class,'different services');
+            test_assert_same($before,$pdo->query('SELECT * FROM backup_restores')->fetchAll());
+            test_assert_same($events,$pdo->query('SELECT * FROM service_events')->fetchAll());
+            test_assert_same([],$app->output->synced);
+            test_assert_same('Customer output',file_get_contents($root.'/service-1/public/index.html'));
+        });
+    },
     'Verified backup restores metadata and reaches output sync for the intended service'=>static function():void {
         backup_service_integrity_fixture(static function($app,$root):void {
             $app->db()->pdo()->exec("INSERT INTO backups (id,service_id,status) VALUES (1,1,'queued')");

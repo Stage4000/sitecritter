@@ -335,10 +335,6 @@ class BackupService
             throw new RuntimeException('Backup restore and backup belong to different services.');
         }
 
-        if (!is_file((string) $backup['storage_path'])) {
-            throw new RuntimeException('Backup snapshot file could not be found.');
-        }
-
         $start = $this->app->db()->pdo()->prepare(
             'UPDATE backup_restores
              SET status = :status,
@@ -352,6 +348,12 @@ class BackupService
         ]);
 
         try {
+            // Availability can change after queueing. Once ownership is verified,
+            // record this failure so the request cannot strand future restores.
+            if (!is_file((string) $backup['storage_path'])) {
+                throw new RuntimeException('Backup snapshot file could not be found.');
+            }
+
             $summary = json_decode((string) ($backup['content_summary_json'] ?? ''), true);
             $payload = BackupSnapshotIntegrity::read(
                 (string) $backup['storage_path'],
