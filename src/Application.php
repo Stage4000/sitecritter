@@ -31,6 +31,8 @@ use App\Services\OnboardingService;
 use App\Services\OperatorAlertService;
 use App\Services\PixabayService;
 use App\Services\ProvisioningService;
+use App\Services\HostingRuntimeService;
+use App\Hosting\HostingRuntimeAdapter;
 use App\Services\ProvisioningStepService;
 use App\Services\RateLimiterService;
 use App\Services\BackupService;
@@ -63,6 +65,7 @@ class Application
     private ?BillingService $billing = null;
 
     private ?ProvisioningService $provisioning = null;
+    private ?HostingRuntimeService $hostingRuntime = null;
 
     private ?ServiceQueryService $services = null;
 
@@ -101,9 +104,10 @@ class Application
     /**
      * @param array<string, mixed> $config
      */
-    public function __construct(private readonly array $config)
+    public function __construct(private readonly array $config, ?HostingRuntimeAdapter $hostingRuntimeAdapter = null)
     {
         $this->router = new Router();
+        $this->hostingRuntime = new HostingRuntimeService($this, $hostingRuntimeAdapter);
     }
 
     public function run(): void
@@ -198,6 +202,11 @@ class Application
         }
 
         return $this->serviceLifecycle;
+    }
+
+    public function hostingRuntime(): HostingRuntimeService
+    {
+        return $this->hostingRuntime ??= new HostingRuntimeService($this);
     }
 
     public function billing(): BillingService

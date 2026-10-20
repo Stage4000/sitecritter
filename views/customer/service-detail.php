@@ -157,13 +157,14 @@
                         <h2 class="h5 mb-0">Backups</h2>
                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/backups" class="m-0">
                             <?= csrf_input() ?>
-                            <button class="btn btn-primary btn-sm" type="submit">Create backup</button>
+                            <button class="btn btn-primary btn-sm" type="submit">Back up builder content and settings</button>
                         </form>
                     </div>
                     <div class="vstack gap-3">
                         <?php if (!$service['backups']): ?>
                             <p class="text-muted mb-0">No backups yet.</p>
                         <?php endif; ?>
+                        <p class="small text-muted"><?= e(\App\Services\BackupRecoveryScope::DESCRIPTION) ?></p>
                         <?php foreach ($service['backups'] as $backup): ?>
                             <div class="border rounded p-3 bg-white">
                                 <div class="d-flex justify-content-between align-items-start mb-2">

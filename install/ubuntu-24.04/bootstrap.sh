@@ -2,16 +2,29 @@
 
 set -Eeuo pipefail
 
+# Never inherit tracing when prompts/environment contain secrets.
+set +x
+umask 077
+
 INSTALLER_STATE_DIR="/var/lib/unified-hosting-installer"
 INSTALLER_STATE_FILE="${INSTALLER_STATE_DIR}/bootstrap.state"
 INSTALLER_CONFIG_FILE="${INSTALLER_STATE_DIR}/installer.env"
-INSTALLER_WORK_DIR="/tmp/unified-hosting-installer"
+INSTALLER_WORK_DIR="${INSTALLER_STATE_DIR}/work"
+INSTALLER_STATUS_FILE="${INSTALLER_STATE_DIR}/status.json"
+INSTALLER_MIGRATION_MARKER="${INSTALLER_STATE_DIR}/migration-pending"
+INSTALLER_TARGET=""
+INSTALLER_STAGE="preflight"
+INSTALLER_CURRENT="none"
+INSTALLER_MODE="install"
+INSTALLER_ROLLBACK="not_started"
+INSTALLER_RELEASE_PATH=""
+INSTALLER_ACK_REPAIR=0
+INSTALLER_STATUS_STARTED=0
 
 APP_NAME_DEFAULT="Unified Hosting Platform"
 APP_SYSTEM_USER_DEFAULT="unifiedhosting"
 APP_INSTALL_PATH_DEFAULT="/opt/unified-hosting-platform"
-GITHUB_BRANCH_DEFAULT="main"
-GITHUB_REPO_DEFAULT="your-org/unified-hosting-platform"
+GITHUB_REPO_DEFAULT="Stage4000/sitecritter"
 
 log() {
     printf '[installer] %s\n' "$1"
@@ -19,6 +32,7 @@ log() {
 
 fail() {
     printf '[installer] error: %s\n' "$1" >&2
+    if [[ "${INSTALLER_STATUS_STARTED}" == 1 ]]; then on_error; fi
     exit 1
 }
 
@@ -29,8 +43,84 @@ require_root() {
 }
 
 ensure_state_dirs() {
+    [[ ! -L "${INSTALLER_STATE_DIR}" ]] || fail "installer state directory must not be a symlink"
+    local item mode
+    for item in "${INSTALLER_WORK_DIR}" "${INSTALLER_STATE_FILE}" "${INSTALLER_CONFIG_FILE}" "${INSTALLER_STATUS_FILE}" "${INSTALLER_MIGRATION_MARKER}" "${INSTALLER_STATE_DIR}/installer.lock"; do
+        [[ ! -L "$item" ]] || fail "installer state entries must not be symlinks"
+    done
+    if [[ -d "${INSTALLER_STATE_DIR}" ]]; then
+        [[ "$(stat -c %u "${INSTALLER_STATE_DIR}")" == 0 ]] || fail "existing installer state must be root-owned"
+    fi
+    for item in "${INSTALLER_CONFIG_FILE}" "${INSTALLER_STATE_FILE}"; do
+        [[ ! -e "$item" || "$(stat -c %u "$item")" == 0 ]] || fail "existing installer state files must be root-owned"
+    done
+    for item in "${INSTALLER_STATE_DIR}" "${INSTALLER_WORK_DIR}" "${INSTALLER_CONFIG_FILE}" "${INSTALLER_STATE_FILE}"; do
+        if [[ -e "$item" ]]; then
+            [[ "$(stat -c %u "$item")" == 0 ]] || fail "installer state must be root-owned"
+            mode="$(stat -c %a "$item")"
+            (( (8#$mode & 0022) == 0 )) || fail "existing installer state must not be group/world writable; repair it offline first"
+        fi
+    done
     mkdir -p "${INSTALLER_STATE_DIR}" "${INSTALLER_WORK_DIR}"
+    chown root:root "${INSTALLER_STATE_DIR}" "${INSTALLER_WORK_DIR}"
+    chmod 700 "${INSTALLER_STATE_DIR}" "${INSTALLER_WORK_DIR}"
     touch "${INSTALLER_STATE_FILE}"
+    chmod 600 "${INSTALLER_STATE_FILE}"
+    if [[ -f "${INSTALLER_CONFIG_FILE}" ]]; then chmod 600 "${INSTALLER_CONFIG_FILE}"; fi
+    exec 9>"${INSTALLER_STATE_DIR}/installer.lock"
+    flock -n 9 || fail "another installer/update is running; inspect --status"
+}
+
+write_status() {
+    local status="$1" temporary
+    temporary="$(mktemp "${INSTALLER_STATE_DIR}/.status.XXXXXX")"
+    printf '{"mode":"%s","current_version":"%s","target_version":"%s","stage":"%s","state":"%s","rollback":"%s","updated_at":"%s"}\n' \
+        "${INSTALLER_MODE}" "${INSTALLER_CURRENT}" "${INSTALLER_TARGET}" "${INSTALLER_STAGE}" "$status" "${INSTALLER_ROLLBACK}" "$(date -u +%FT%TZ)" > "$temporary"
+    chmod 600 "$temporary"
+    mv -f "$temporary" "${INSTALLER_STATUS_FILE}"
+}
+
+stage() {
+    INSTALLER_STAGE="$1"
+    write_status running
+    log "stage: $1 | current: ${INSTALLER_CURRENT} | target: ${INSTALLER_TARGET}"
+}
+
+on_error() {
+    trap - ERR INT TERM
+    write_status failed || true
+    printf '[installer] failed at stage %s. Status: %s\n' "${INSTALLER_STAGE}" "${INSTALLER_STATUS_FILE}" >&2
+    printf '[installer] rollback: %s. No automatic database or file rollback was attempted.\n' "${INSTALLER_ROLLBACK}" >&2
+    exit 1
+}
+
+parse_arguments() {
+    while (($#)); do
+        case "$1" in
+            --target) [[ $# -ge 2 ]] || fail "--target requires a reviewed 40-character commit"; INSTALLER_TARGET="$2"; shift 2 ;;
+            --status) require_root; [[ -f "${INSTALLER_STATUS_FILE}" ]] || fail "no installer status recorded"; cat "${INSTALLER_STATUS_FILE}"; exit 0 ;;
+            --acknowledge-migration-repair) INSTALLER_ACK_REPAIR=1; shift ;;
+            *) fail "usage: bootstrap.sh --target <40-character-commit> [--acknowledge-migration-repair] | --status" ;;
+        esac
+    done
+    [[ "${INSTALLER_TARGET}" =~ ^[a-f0-9]{40}$ ]] || fail "--target must be an immutable reviewed lowercase 40-character commit"
+}
+
+check_prerequisites() {
+    local command
+    for command in bash curl tar flock mktemp readlink stat; do
+        command -v "$command" >/dev/null || fail "missing prerequisite: $command; install curl, ca-certificates, tar and util-linux first"
+    done
+    [[ -d /run/systemd/system ]] || fail "a systemd-booted Ubuntu 24.04 host is required (not a container/chroot)"
+    [[ -t 0 ]] || fail "interactive terminal required for installation/update configuration prompts"
+}
+
+check_recovery_state() {
+    if [[ -f "${INSTALLER_MIGRATION_MARKER}" ]]; then
+        INSTALLER_ROLLBACK="manual_recovery_required"
+        [[ "${INSTALLER_ACK_REPAIR}" == 1 ]] || fail "previous migration/activation was interrupted; inspect database and backups, repair it, then use --acknowledge-migration-repair"
+        [[ "$(cat "${INSTALLER_MIGRATION_MARKER}")" == "${INSTALLER_TARGET}" ]] || fail "recovery must use the same interrupted target; inspect the pending marker"
+    fi
 }
 
 step_done() {
@@ -107,11 +197,22 @@ prompt_optional() {
     printf -v "${variable_name}" '%s' "${current_value}"
 }
 
+prompt_optional_secret() {
+    local variable_name="$1"
+    local current_value="${!variable_name:-}"
+    if [[ -z "$current_value" ]]; then
+        read -r -s -p "$2: " current_value
+        printf '\n'
+        printf -v "$variable_name" '%s' "$current_value"
+    fi
+}
+
 detect_public_ip() {
     curl -fsSL https://api.ipify.org 2>/dev/null || true
 }
 
 load_saved_config() {
+    [[ ! -L "${INSTALLER_CONFIG_FILE}" ]] || fail "installer configuration must not be a symlink"
     if [[ -f "${INSTALLER_CONFIG_FILE}" ]]; then
         # shellcheck disable=SC1090
         source "${INSTALLER_CONFIG_FILE}"
@@ -119,9 +220,9 @@ load_saved_config() {
 }
 
 persist_config() {
+    [[ ! -L "${INSTALLER_CONFIG_FILE}" ]] || fail "installer configuration must not be a symlink"
     cat > "${INSTALLER_CONFIG_FILE}" <<EOF
 INSTALLER_GITHUB_REPO=$(printf '%q' "${INSTALLER_GITHUB_REPO}")
-INSTALLER_GITHUB_BRANCH=$(printf '%q' "${INSTALLER_GITHUB_BRANCH}")
 INSTALLER_APP_NAME=$(printf '%q' "${INSTALLER_APP_NAME}")
 INSTALLER_HOSTNAME=$(printf '%q' "${INSTALLER_HOSTNAME}")
 INSTALLER_APP_URL=$(printf '%q' "${INSTALLER_APP_URL}")
@@ -202,7 +303,6 @@ collect_configuration() {
     detected_public_ip="$(detect_public_ip)"
 
     prompt_value INSTALLER_GITHUB_REPO "GitHub repository slug" "${GITHUB_REPO_DEFAULT}"
-    prompt_value INSTALLER_GITHUB_BRANCH "GitHub branch" "${GITHUB_BRANCH_DEFAULT}"
     prompt_value INSTALLER_APP_NAME "Application name" "${APP_NAME_DEFAULT}"
     prompt_value INSTALLER_HOSTNAME "Primary application hostname" ""
     prompt_value INSTALLER_APP_URL "Application URL" "https://${INSTALLER_HOSTNAME}"
@@ -226,11 +326,11 @@ collect_configuration() {
     prompt_optional INSTALLER_OPERATOR_ALERT_EMAIL "Operator alert email (optional)" ""
     prompt_optional INSTALLER_BACKUP_DAILY_ENABLED "Enable daily backups (1|0)" "1"
     prompt_optional INSTALLER_BACKUP_OFFSITE_ENABLED "Enable offsite SFTP replication (1|0)" "0"
-    prompt_optional INSTALLER_BACKUP_OFFSITE_ENCRYPTION_KEY "Offsite encryption key (required when offsite enabled)" ""
+    prompt_optional_secret INSTALLER_BACKUP_OFFSITE_ENCRYPTION_KEY "Offsite encryption key (required when offsite enabled)"
     prompt_optional INSTALLER_BACKUP_OFFSITE_SFTP_HOST "Offsite SFTP host (required when offsite enabled)" ""
     prompt_optional INSTALLER_BACKUP_OFFSITE_SFTP_PORT "Offsite SFTP port" "22"
     prompt_optional INSTALLER_BACKUP_OFFSITE_SFTP_USER "Offsite SFTP username (required when offsite enabled)" ""
-    prompt_optional INSTALLER_BACKUP_OFFSITE_SFTP_PASSWORD "Offsite SFTP password (required when offsite enabled)" ""
+    prompt_optional_secret INSTALLER_BACKUP_OFFSITE_SFTP_PASSWORD "Offsite SFTP password (required when offsite enabled)"
     prompt_optional INSTALLER_BACKUP_OFFSITE_SFTP_REMOTE_PATH "Offsite SFTP remote base path" "/unified-hosting-backups"
     prompt_value INSTALLER_SSL_RENEWAL_WINDOW_DAYS "SSL renewal window (days)" "30"
     prompt_optional INSTALLER_SSL_PROVIDER "SSL provider (simulated|acme_dns01)" "simulated"
@@ -248,18 +348,18 @@ collect_configuration() {
     prompt_optional INSTALLER_DNS_SOA_MNAME "SOA mname override (optional)" "ns1.${INSTALLER_HOSTNAME}"
     prompt_optional INSTALLER_DNS_SOA_RNAME "SOA rname override (optional)" "hostmaster.${INSTALLER_HOSTNAME}"
     prompt_optional INSTALLER_DNS_DEFAULT_TTL "Default DNS TTL seconds" "3600"
-    prompt_optional INSTALLER_STRIPE_SECRET_KEY "Stripe secret key (optional)" ""
-    prompt_optional INSTALLER_STRIPE_WEBHOOK_SECRET "Stripe webhook secret (optional)" ""
+    prompt_optional_secret INSTALLER_STRIPE_SECRET_KEY "Stripe secret key (optional)"
+    prompt_optional_secret INSTALLER_STRIPE_WEBHOOK_SECRET "Stripe webhook secret (optional)"
     prompt_optional INSTALLER_REGISTRAR_PROVIDER "Registrar provider" "simulated"
-    prompt_optional INSTALLER_REGISTRAR_API_KEY "Registrar API key (optional)" ""
-    prompt_optional INSTALLER_REGISTRAR_API_SECRET "Registrar API secret (optional)" ""
+    prompt_optional_secret INSTALLER_REGISTRAR_API_KEY "Registrar API key (optional)"
+    prompt_optional_secret INSTALLER_REGISTRAR_API_SECRET "Registrar API secret (optional)"
     prompt_optional INSTALLER_REGISTRAR_NAMESILO_ENDPOINT "Namesilo API endpoint" "https://www.namesilo.com/api"
     prompt_value INSTALLER_ADMIN_NAME "Initial admin name" "Platform Admin"
     prompt_value INSTALLER_ADMIN_EMAIL "Initial admin email" ""
     prompt_secret INSTALLER_ADMIN_PASSWORD "Initial admin password"
     prompt_optional INSTALLER_CUSTOMER_NAME "Sample customer name (optional)" ""
     prompt_optional INSTALLER_CUSTOMER_EMAIL "Sample customer email (optional)" ""
-    prompt_optional INSTALLER_CUSTOMER_PASSWORD "Sample customer password (optional)" ""
+    prompt_optional_secret INSTALLER_CUSTOMER_PASSWORD "Sample customer password (optional)"
 
     if [[ "${INSTALLER_BACKUP_OFFSITE_ENABLED}" == "1" ]]; then
         [[ -n "${INSTALLER_BACKUP_OFFSITE_ENCRYPTION_KEY}" ]] || fail "INSTALLER_BACKUP_OFFSITE_ENCRYPTION_KEY is required when offsite replication is enabled"
@@ -273,7 +373,44 @@ collect_configuration() {
         [[ -n "${INSTALLER_SSL_DNS_CREDENTIALS_FILE}" ]] || fail "INSTALLER_SSL_DNS_CREDENTIALS_FILE is required for acme_dns01 mode"
     fi
 
+    validate_configuration
+    assert_fresh_installation
     persist_config
+}
+
+# Fail closed until complete backup and restore acceptance exists. This runs
+# before saved configuration or any application/shared state can be rewritten.
+assert_fresh_installation() {
+    [[ ! -e "${INSTALLER_INSTALL_PATH}/current" && ! -L "${INSTALLER_INSTALL_PATH}/current" ]] || fail "updates are disabled pending verified backup and recovery acceptance; existing installation was not changed"
+    [[ ! -e "${INSTALLER_INSTALL_PATH}/shared" && ! -L "${INSTALLER_INSTALL_PATH}/shared" ]] || fail "existing shared state requires reviewed offline backup and recovery; this installer accepts an empty fresh destination only"
+    [[ ! -e "${INSTALLER_MIGRATION_MARKER}" && ! -L "${INSTALLER_MIGRATION_MARKER}" ]] || fail "interrupted migration recovery is disabled pending verified backup and recovery acceptance; use a reviewed offline recovery procedure"
+}
+
+validate_configuration() {
+    [[ "${INSTALLER_GITHUB_REPO}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail "repository must be owner/name"
+    [[ "${INSTALLER_INSTALL_PATH}" =~ ^/opt/[A-Za-z0-9_/-]+$ && "${INSTALLER_INSTALL_PATH}" != *..* ]] || fail "install path must be a contained absolute path below /opt"
+    local path parent mode
+    for path in "${INSTALLER_INSTALL_PATH}" "${INSTALLER_INSTALL_PATH}/releases" "${INSTALLER_INSTALL_PATH}/shared" "${INSTALLER_INSTALL_PATH}/shared/public"; do
+        [[ ! -L "$path" ]] || fail "installer-managed directories must not be symlinks"
+        if [[ -e "$path" ]]; then
+            [[ -d "$path" && "$(stat -c %u "$path")" == 0 ]] || fail "existing managed parents must be root-owned; repair legacy ownership offline"
+            mode="$(stat -c %a "$path")"
+            (( (8#$mode & 0022) == 0 )) || fail "existing managed parents must not be group/world writable; repair legacy ownership offline"
+        fi
+    done
+    if [[ -d "${INSTALLER_INSTALL_PATH}" ]]; then
+        [[ "$(readlink -f "${INSTALLER_INSTALL_PATH}")" == "${INSTALLER_INSTALL_PATH}" ]] || fail "install path must not contain linked parent directories"
+    fi
+    parent="$(dirname "${INSTALLER_INSTALL_PATH}")"
+    while [[ "$parent" != / ]]; do
+        [[ "$(stat -c %u "$parent")" == 0 ]] || fail "install path parents must be root-owned"
+        mode="$(stat -c %a "$parent")"
+        (( (8#$mode & 0022) == 0 )) || fail "install path parents must not be group/world writable"
+        parent="$(dirname "$parent")"
+    done
+    [[ "${INSTALLER_SYSTEM_USER}" =~ ^[a-z_][a-z0-9_-]*$ ]] || fail "invalid system user"
+    [[ "${INSTALLER_DB_NAME}" =~ ^[A-Za-z][A-Za-z0-9_]*$ && "${INSTALLER_DB_USER}" =~ ^[A-Za-z][A-Za-z0-9_]*$ ]] || fail "database name/user must contain letters, digits and underscores"
+    [[ "${INSTALLER_DB_HOST}" == "127.0.0.1" && "${INSTALLER_DB_PORT}" == "3306" ]] || fail "this appliance installer supports local MariaDB at 127.0.0.1:3306 only"
 }
 
 install_packages() {
@@ -329,10 +466,6 @@ ensure_system_user() {
 }
 
 prepare_directories() {
-    if step_done "directories"; then
-        return
-    fi
-
     mkdir -p \
         "${INSTALLER_INSTALL_PATH}/releases" \
         "${INSTALLER_INSTALL_PATH}/shared/storage/sites" \
@@ -341,43 +474,42 @@ prepare_directories() {
         "${INSTALLER_INSTALL_PATH}/shared/storage/imports" \
         "${INSTALLER_INSTALL_PATH}/shared/public/uploads"
 
-    chown -R "${INSTALLER_SYSTEM_USER}:www-data" "${INSTALLER_INSTALL_PATH}"
-    chmod -R 775 "${INSTALLER_INSTALL_PATH}/shared"
+    # Executable release code/parents must never be writable by the web/worker identity.
+    chown root:root "${INSTALLER_INSTALL_PATH}" "${INSTALLER_INSTALL_PATH}/releases"
+    chmod 755 "${INSTALLER_INSTALL_PATH}" "${INSTALLER_INSTALL_PATH}/releases"
+    chown root:www-data "${INSTALLER_INSTALL_PATH}/shared" "${INSTALLER_INSTALL_PATH}/shared/public"
+    chmod 750 "${INSTALLER_INSTALL_PATH}/shared" "${INSTALLER_INSTALL_PATH}/shared/public"
+    local path
+    for path in storage storage/sites storage/mail storage/backups storage/imports public/uploads; do
+        chown "${INSTALLER_SYSTEM_USER}:www-data" "${INSTALLER_INSTALL_PATH}/shared/$path"
+        chmod 775 "${INSTALLER_INSTALL_PATH}/shared/$path"
+    done
 
     mark_step_done "directories"
 }
 
 download_release() {
-    local tarball_url
-    tarball_url="https://github.com/${INSTALLER_GITHUB_REPO}/archive/refs/heads/${INSTALLER_GITHUB_BRANCH}.tar.gz"
-    local release_id
-    release_id="$(date +%Y%m%d%H%M%S)"
-    local release_path="${INSTALLER_INSTALL_PATH}/releases/${release_id}"
-    local archive_path="${INSTALLER_WORK_DIR}/release.tar.gz"
-
-    if [[ -L "${INSTALLER_INSTALL_PATH}/current" && -d "$(readlink -f "${INSTALLER_INSTALL_PATH}/current")" ]]; then
-        log "existing release detected, downloading a fresh copy from ${INSTALLER_GITHUB_REPO}@${INSTALLER_GITHUB_BRANCH}"
-    fi
-
-    rm -rf "${release_path}"
-    mkdir -p "${release_path}"
-    curl -fsSL "${tarball_url}" -o "${archive_path}"
-    tar -xzf "${archive_path}" -C "${release_path}" --strip-components=1
-
-    rm -rf "${release_path}/storage" "${release_path}/public/uploads"
-    ln -sfn "${INSTALLER_INSTALL_PATH}/shared/storage" "${release_path}/storage"
-    ln -sfn "${INSTALLER_INSTALL_PATH}/shared/public/uploads" "${release_path}/public/uploads"
-    ln -sfn "${INSTALLER_INSTALL_PATH}/shared/.env" "${release_path}/.env"
-    ln -sfn "${release_path}" "${INSTALLER_INSTALL_PATH}/current"
-
-    chown -h "${INSTALLER_SYSTEM_USER}:www-data" "${INSTALLER_INSTALL_PATH}/current"
-    chown -R "${INSTALLER_SYSTEM_USER}:www-data" "${release_path}"
+    local tarball_url archive_path
+    tarball_url="https://github.com/${INSTALLER_GITHUB_REPO}/archive/${INSTALLER_TARGET}.tar.gz"
+    INSTALLER_RELEASE_PATH="${INSTALLER_INSTALL_PATH}/releases/${INSTALLER_TARGET}"
+    archive_path="${INSTALLER_WORK_DIR}/release-${INSTALLER_TARGET}.tar.gz"
+    [[ ! -e "${INSTALLER_RELEASE_PATH}" ]] || fail "target release directory already exists; inspect it and move it aside before retrying (it may contain a partial candidate)"
+    mkdir -p "${INSTALLER_RELEASE_PATH}"
+    curl --proto '=https' --tlsv1.2 --fail --show-error --location "${tarball_url}" -o "${archive_path}"
+    tar -xzf "${archive_path}" -C "${INSTALLER_RELEASE_PATH}" --strip-components=1 --no-same-owner --no-same-permissions
+    [[ -f "${INSTALLER_RELEASE_PATH}/bin/install-render.php" && -f "${INSTALLER_RELEASE_PATH}/bin/migrate.php" ]] || fail "release is incomplete"
+    rm -rf "${INSTALLER_RELEASE_PATH}/storage" "${INSTALLER_RELEASE_PATH}/public/uploads"
+    ln -s "${INSTALLER_INSTALL_PATH}/shared/storage" "${INSTALLER_RELEASE_PATH}/storage"
+    ln -s "${INSTALLER_INSTALL_PATH}/shared/public/uploads" "${INSTALLER_RELEASE_PATH}/public/uploads"
+    ln -s "${INSTALLER_INSTALL_PATH}/shared/.env" "${INSTALLER_RELEASE_PATH}/.env"
+    printf '%s\n' "${INSTALLER_TARGET}" > "${INSTALLER_RELEASE_PATH}/.release-version"
+    chown -R --no-dereference root:root "${INSTALLER_RELEASE_PATH}"
+    find "${INSTALLER_RELEASE_PATH}" -type d -exec chmod 755 {} +
+    find "${INSTALLER_RELEASE_PATH}" -type f -exec chmod 644 {} +
 }
 
 render_application_files() {
-    download_release
-
-    export INSTALLER_GITHUB_REPO INSTALLER_GITHUB_BRANCH INSTALLER_APP_NAME INSTALLER_HOSTNAME INSTALLER_APP_URL
+    export INSTALLER_GITHUB_REPO INSTALLER_APP_NAME INSTALLER_HOSTNAME INSTALLER_APP_URL
     export INSTALLER_INSTALL_PATH INSTALLER_SYSTEM_USER INSTALLER_DB_HOST INSTALLER_DB_PORT INSTALLER_DB_NAME
     export INSTALLER_DB_USER INSTALLER_DB_PASS INSTALLER_MAIL_HOST INSTALLER_MAIL_IP INSTALLER_MAIL_IMAP_PORT
     export INSTALLER_MAIL_POP_PORT INSTALLER_MAIL_SMTP_PORT INSTALLER_MAIL_SECURITY INSTALLER_MAIL_DKIM_PUBLIC_KEY
@@ -396,11 +528,16 @@ render_application_files() {
     export INSTALLER_ADMIN_NAME INSTALLER_ADMIN_EMAIL INSTALLER_ADMIN_PASSWORD
     export INSTALLER_CUSTOMER_NAME INSTALLER_CUSTOMER_EMAIL INSTALLER_CUSTOMER_PASSWORD
 
-    php "${INSTALLER_INSTALL_PATH}/current/bin/install-render.php" env > "${INSTALLER_INSTALL_PATH}/shared/.env"
-    php "${INSTALLER_INSTALL_PATH}/current/bin/install-render.php" apache-vhost > /etc/apache2/sites-available/unified-hosting-platform.conf
-    php "${INSTALLER_INSTALL_PATH}/current/bin/install-render.php" worker-service > /etc/systemd/system/unified-hosting-worker.service
-    php "${INSTALLER_INSTALL_PATH}/current/bin/install-render.php" scheduler-service > /etc/systemd/system/unified-hosting-scheduler.service
-    php "${INSTALLER_INSTALL_PATH}/current/bin/install-render.php" scheduler-timer > /etc/systemd/system/unified-hosting-scheduler.timer
+    # Keep the accepted environment intact if rendering/validation fails.
+    local env_candidate="${INSTALLER_STATE_DIR}/.env-candidate"
+    php "${INSTALLER_RELEASE_PATH}/bin/install-render.php" env > "$env_candidate"
+    chown "${INSTALLER_SYSTEM_USER}:www-data" "$env_candidate"
+    chmod 640 "$env_candidate"
+    mv -f "$env_candidate" "${INSTALLER_INSTALL_PATH}/shared/.env"
+    php "${INSTALLER_RELEASE_PATH}/bin/install-render.php" apache-vhost > /etc/apache2/sites-available/unified-hosting-platform.conf
+    php "${INSTALLER_RELEASE_PATH}/bin/install-render.php" worker-service > /etc/systemd/system/unified-hosting-worker.service
+    php "${INSTALLER_RELEASE_PATH}/bin/install-render.php" scheduler-service > /etc/systemd/system/unified-hosting-scheduler.service
+    php "${INSTALLER_RELEASE_PATH}/bin/install-render.php" scheduler-timer > /etc/systemd/system/unified-hosting-scheduler.timer
 
     chown "${INSTALLER_SYSTEM_USER}:www-data" "${INSTALLER_INSTALL_PATH}/shared/.env"
     chmod 640 "${INSTALLER_INSTALL_PATH}/shared/.env"
@@ -424,6 +561,7 @@ configure_database() {
     db_host="$(sql_escape "${INSTALLER_DB_HOST}")"
     db_pass="$(sql_escape "${INSTALLER_DB_PASS}")"
     mysql <<SQL
+SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES';
 CREATE DATABASE IF NOT EXISTS \`${db_name}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS '${db_user}'@'${db_host}' IDENTIFIED BY '${db_pass}';
 GRANT ALL PRIVILEGES ON \`${db_name}\`.* TO '${db_user}'@'${db_host}';
@@ -446,18 +584,20 @@ configure_apache() {
 }
 
 run_application_bootstrap() {
-    log "running migrations and seeds"
-    runuser -u "${INSTALLER_SYSTEM_USER}" -- php "${INSTALLER_INSTALL_PATH}/current/bin/migrate.php"
-    runuser -u "${INSTALLER_SYSTEM_USER}" -- php "${INSTALLER_INSTALL_PATH}/current/bin/seed.php"
+    INSTALLER_ROLLBACK="manual_recovery_required"
+    write_status running
+    printf '%s\n' "${INSTALLER_TARGET}" > "${INSTALLER_MIGRATION_MARKER}"
+    log "running migrations; DDL may partially commit. Automatic rollback is unavailable"
+    runuser -u "${INSTALLER_SYSTEM_USER}" -- php "${INSTALLER_RELEASE_PATH}/bin/migrate.php"
+    if [[ "${INSTALLER_MODE}" == "install" ]]; then
+        log "seeding initial account and catalog (fresh installation only)"
+        runuser -u "${INSTALLER_SYSTEM_USER}" -- php "${INSTALLER_RELEASE_PATH}/bin/seed.php"
+    fi
 
     mark_step_done "app-bootstrap"
 }
 
 enable_runtime_services() {
-    if step_done "runtime-services"; then
-        return
-    fi
-
     systemctl daemon-reload
     systemctl enable --now unified-hosting-worker.service
     systemctl enable --now unified-hosting-scheduler.timer
@@ -467,26 +607,67 @@ enable_runtime_services() {
 
 run_health_check() {
     log "running application health check"
-    php "${INSTALLER_INSTALL_PATH}/current/bin/install-healthcheck.php"
+    runuser -u "${INSTALLER_SYSTEM_USER}" -- php "${INSTALLER_RELEASE_PATH}/bin/install-healthcheck.php"
+}
+
+quiesce_application() {
+    # Maintenance outage is deliberate. Never restart old code automatically after DDL.
+    systemctl stop apache2
+    if [[ -f /etc/systemd/system/unified-hosting-worker.service ]]; then
+        systemctl stop unified-hosting-worker.service
+    fi
+    if [[ -f /etc/systemd/system/unified-hosting-scheduler.timer ]]; then
+        systemctl stop unified-hosting-scheduler.timer unified-hosting-scheduler.service
+    fi
+}
+
+activate_release() {
+    local pending="${INSTALLER_INSTALL_PATH}/.current-${INSTALLER_TARGET}"
+    [[ ! -e "$pending" && ! -L "$pending" ]] || fail "pending activation link already exists; inspect before retrying"
+    ln -s "${INSTALLER_RELEASE_PATH}" "$pending"
+    mv -Tf "$pending" "${INSTALLER_INSTALL_PATH}/current"
+    a2dissite 000-default.conf >/dev/null 2>&1 || true
+    a2ensite unified-hosting-platform.conf
+    apache2ctl configtest
+    systemctl start apache2
+}
+
+complete_installation() {
+    rm -f "${INSTALLER_MIGRATION_MARKER}"
+    INSTALLER_ROLLBACK="not_available"
+    INSTALLER_STAGE="complete"
+    write_status completed
+    log "control-plane installation/update complete; target: ${INSTALLER_TARGET}"
+    log "application URL: ${INSTALLER_APP_URL}"
+    log "admin login: ${INSTALLER_ADMIN_EMAIL} (password is not printed)"
+    log "status: sudo bash bootstrap.sh --status"
+    log "Hosting runtime is unavailable by default; control-plane installed does not mean hosting is production ready"
+    log "Accepted Linux backend, TLS, DNS/mail delivery, runtime isolation and complete recovery still require deployment acceptance"
 }
 
 main() {
+    parse_arguments "$@"
     require_root
-    ensure_state_dirs
     check_ubuntu_release
+    check_prerequisites
+    ensure_state_dirs
+    INSTALLER_STATUS_STARTED=1
+    trap on_error ERR INT TERM
+    check_recovery_state
+    stage configuration
     collect_configuration
-    install_packages
-    ensure_system_user
-    prepare_directories
-    render_application_files
-    configure_database
-    configure_apache
-    run_application_bootstrap
-    enable_runtime_services
-    run_health_check
-    log "installation complete"
-    log "application URL: ${INSTALLER_APP_URL}"
-    log "admin login: ${INSTALLER_ADMIN_EMAIL}"
+    stage packages; install_packages
+    stage system_user; ensure_system_user
+    stage directories; prepare_directories
+    stage download; download_release
+    stage maintenance; quiesce_application
+    stage configuration_files; render_application_files
+    stage database; configure_database
+    stage migrations; run_application_bootstrap
+    stage health_check; run_health_check
+    stage activation; activate_release
+    stage services; enable_runtime_services
+    complete_installation
 }
 
 main "$@"

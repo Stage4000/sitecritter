@@ -1,3 +1,5 @@
+**October 20, 2026 source readiness note:** The assessment below is historical and does not establish production readiness. Tenant runtime activation now requires an explicitly wired adapter; the default remains unavailable. See [runtime/recovery foundation and phased launch gates](docs/hosting-runtime-foundation.md) and [appliance installation/status](docs/appliance-installation.md). Real workload isolation, concurrent lifecycle fencing, full files/database/assets/mail recovery, atomic rollback and disposable appliance acceptance remain unproven.
+
 **Current State Report (vs. [platform-development-plan.md](platform-development-plan.md))**  
 Assessment date: April 24, 2026
 

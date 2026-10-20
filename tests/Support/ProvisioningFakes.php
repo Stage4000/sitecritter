@@ -12,6 +12,8 @@ use App\Services\ServiceLifecycleService;
 use PDO;
 use PDOStatement;
 
+require_once __DIR__ . '/HostingRuntimeFixture.php';
+
 class ProvisioningPdo extends PDO
 {
     public bool $transaction = false;
@@ -44,7 +46,10 @@ class ProvisioningStatement extends PDOStatement
     }
     public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0): mixed
     {
-        return ['customer_name' => 'Fixture', 'product_name' => 'Hosting', 'plan_name' => 'Basic', 'builder_enabled' => $this->pdo->builderEnabled, 'service_type' => 'website_hosting'];
+        if (str_contains($this->query, 'FROM websites')) {
+            return $this->pdo->websiteRecord === [] ? false : $this->pdo->websiteRecord;
+        }
+        return ['id' => 1, 'customer_id' => 1, 'status' => 'queued', 'customer_name' => 'Fixture', 'product_name' => 'Hosting', 'plan_name' => 'Basic', 'builder_enabled' => $this->pdo->builderEnabled, 'service_type' => 'website_hosting'];
     }
     public function fetchColumn(int $column = 0): mixed { return $this->pdo->websiteId; }
 }
@@ -78,7 +83,7 @@ class ProvisioningApplication extends Application
     public FakeAuditService $auditLog;
     public function __construct(string $sites, int $builderEnabled)
     {
-        parent::__construct(['paths' => ['sites' => $sites]]);
+        parent::__construct(['paths' => ['sites' => str_replace('\\', '/', (string) realpath($sites))]], new FixtureHostingRuntime());
         $this->database = new ProvisioningDatabase(new ProvisioningPdo($builderEnabled));
         $this->lifecycle = new ProvisioningLifecycle();
         $this->steps = new ProvisioningSteps();

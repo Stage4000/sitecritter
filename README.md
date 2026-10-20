@@ -25,7 +25,8 @@ This repository contains the first executable foundation for the unified hosting
 - queued SSL issuance and certificate status tracking
 - queued SSL renewal sweeps and per-certificate renewal jobs
 - ACME DNS-01 certificate issuance/renewal through certbot RFC2136 mode (configurable)
-- manual backup jobs with restorable website snapshots and admin restore history
+- manual backup jobs with builder-content/settings snapshots, explicit recovery coverage and admin restore history
+- tenant-scoped hosting runtime orchestration with default-unavailable backend, validated state receipts and stale lifecycle intent checks
 - scheduled daily backup sweep automation
 - queued offsite backup replication to SFTP destinations with encrypted transfer payloads
 - builder MVP foundation with page CRUD, structured draft revisions, preview, and publish/unpublish
@@ -134,7 +135,9 @@ POST /webhooks/stripe
 
 ## Ubuntu 24.04 appliance installer
 
-The repository now includes an interactive full-host bootstrap at [install/ubuntu-24.04/bootstrap.sh](install/ubuntu-24.04/bootstrap.sh). It targets a fresh Ubuntu 24.04 LTS server, installs the Apache/PHP/MariaDB/DNS/mail runtime packages, downloads the application directly from a GitHub `main` branch tarball, renders the `.env`, Apache vhost, and systemd units, then runs migrations, seeds, and a post-install health check.
+Use the existing [Ubuntu 24.04 LTS bootstrap](install/ubuntu-24.04/bootstrap.sh) with a reviewed immutable commit for fresh installation. The [two-command installation guide](docs/appliance-installation.md) defines prerequisites, private secret prompts, current/target version and stage status, candidate health checks, maintenance outages and manual recovery limits. Updates and interrupted migration recovery are blocked before shared-state mutation until verified backup and recovery acceptance exists. Fresh-machine execution still requires disposable appliance acceptance.
+
+Installing the control plane does not establish production-ready hosting. The hosting runtime backend remains unavailable by default; a reviewed isolated backend must confirm state before website provisioning becomes active. See the [runtime/recovery architecture and phased launch gap map](docs/hosting-runtime-foundation.md). Full custom PHP/database/assets/mail recovery and atomic rollback are not implemented by builder snapshots.
 
 ## Default seeded users
 
@@ -156,7 +159,7 @@ The repository now includes an interactive full-host bootstrap at [install/ubunt
 - `BACKUP_DAILY_ENABLED` controls scheduled daily backup sweep job creation.
 - Offsite encryption uses OpenSSL-backed AES-256-GCM; keep the OpenSSL PHP extension enabled on appliance hosts when offsite replication is enabled.
 - The scheduler (`php bin/schedule.php`) queues billing renewals/collections plus delegation, registrar sync, DNS, SSL, mailbox reconciliation, and daily backup sweeps.
-- This environment does not currently expose a PDO driver, so local runtime verification here is limited to static PHP syntax checks.
+- Portable tests use synthetic fixtures and PDO SQLite where available; supported Linux and connected MariaDB acceptance are required separately.
 - Current verification target is: `php bin/lint.php`, `php bin/test.php`, and `php bin/phpstan.php` (level 7, zero findings).
 - GitHub Actions runs `php bin/lint.php` and `php bin/test.php` for pull requests and pushes to protected development branches.
 - The code targets MySQL/MariaDB for deployment, in line with the project plan.

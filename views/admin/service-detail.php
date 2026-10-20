@@ -211,6 +211,7 @@
             <div class="card table-card mt-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Backups</h2>
+                    <p class="small text-muted"><?= e(\App\Services\BackupRecoveryScope::DESCRIPTION) ?></p>
                     <div class="vstack gap-3">
                         <?php if (!$service['backups']): ?>
                             <p class="text-muted mb-0">No backups created.</p>
@@ -247,7 +248,7 @@
                                 <?php if ($backup['status'] === 'completed' && !empty($backup['content_summary']['has_website']) && \App\Services\BackupSnapshotIntegrity::isVerifiable($backup['content_summary']['integrity'] ?? null)): ?>
                                     <form class="mt-3" method="post" action="/admin/services/<?= e((string) $service['id']) ?>/backups/<?= e((string) $backup['id']) ?>/restore">
                                         <?= csrf_input() ?>
-                                        <button class="btn btn-outline-primary btn-sm" type="submit">Queue restore from this backup</button>
+                                        <button class="btn btn-outline-primary btn-sm" type="submit">Restore builder content and settings</button>
                                     </form>
                                 <?php endif; ?>
                             </div>

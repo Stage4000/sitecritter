@@ -44,9 +44,14 @@ class ProvisioningService
         $pdo = $this->app->db()->pdo();
         $service = $this->fetchService($serviceId);
 
-        $siteRoot = $this->app->config('paths.sites') . '/service-' . $serviceId;
-        $publicPath = $siteRoot . '/public';
-        $dataPath = $siteRoot . '/data';
+        // Runtime/path rejection must not mutate an existing service or its files.
+        $existing = $pdo->prepare('SELECT * FROM websites WHERE service_id = :service_id LIMIT 1');
+        $existing->execute(['service_id' => $serviceId]);
+        $target = $this->app->hostingRuntime()->preflight($service, 'provision', $existing->fetch(PDO::FETCH_ASSOC) ?: null);
+        $this->app->hostingRuntime()->assertCurrentIntent($service, 'provision', $jobId);
+        $publicPath = $target->publicPath;
+        $dataPath = $target->dataPath;
+        $siteRoot = dirname($publicPath);
 
         $websiteId = 0;
 
@@ -136,6 +141,17 @@ class ProvisioningService
                     if (!is_dir($backupRoot) && !mkdir($backupRoot, 0775, true) && !is_dir($backupRoot)) {
                         throw new RuntimeException('Failed to create website backup directory.');
                     }
+                }
+            );
+
+            $this->runProvisioningStep(
+                $serviceId,
+                $jobId,
+                'runtime.ensure_active',
+                'Reconciling isolated hosting runtime.',
+                'Hosting runtime confirmed active for this service.',
+                function () use ($target, $jobId): void {
+                    $this->app->hostingRuntime()->reconcile($target, 'provision', $jobId);
                 }
             );
 

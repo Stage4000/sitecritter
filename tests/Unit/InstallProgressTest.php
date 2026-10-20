@@ -1,0 +1,75 @@
+<?php
+declare(strict_types=1);
+
+use App\Installer\InstallProgress;
+
+function installer_progress_fixture(callable $test): void
+{
+    $path = tempnam(sys_get_temp_dir(), 'sitecritter-status-');
+    if ($path === false) { throw new RuntimeException('Unable to create test status file.'); }
+    $status = ['mode'=>'update', 'current_version'=>str_repeat('a',40), 'target_version'=>str_repeat('b',40),
+        'stage'=>'migrations', 'state'=>'running', 'rollback'=>'manual_recovery_required', 'updated_at'=>'2026-10-20T12:00:00Z'];
+    try { $test($path, $status, new InstallProgress()); }
+    finally { unlink($path); }
+}
+
+$tests = [
+    'Installer blocks unsafe updates before configuration persistence' => static function(): void {
+        $script=file_get_contents(dirname(__DIR__,2).'/install/ubuntu-24.04/bootstrap.sh');
+        test_assert_true(is_string($script));
+        test_assert_true(str_contains($script,"    validate_configuration\n    assert_fresh_installation\n    persist_config"));
+        test_assert_true(str_contains($script,'updates are disabled pending verified backup and recovery acceptance'));
+        test_assert_true(str_contains($script,'! -L "${INSTALLER_INSTALL_PATH}/current"'));
+        test_assert_true(str_contains($script,'! -e "${INSTALLER_MIGRATION_MARKER}"'));
+        test_assert_true(!str_contains($script,'local installed_version'));
+    },
+    'Installer status exposes versions stage and honest rollback state without configuration' => static function(): void {
+        installer_progress_fixture(static function($path,$status,$progress): void {
+            $status['db_password']='synthetic-must-not-be-exposed';
+            $status['command_output']='synthetic-provider-secret';
+            file_put_contents($path,json_encode($status,JSON_THROW_ON_ERROR));
+            $result=$progress->read($path);
+            $text=$progress->render($result);
+            test_assert_same(7,count($result));
+            test_assert_true(str_contains($text,'Stage 10/14: migrations'));
+            test_assert_true(str_contains($text,'manual recovery required'));
+            test_assert_true(!str_contains($text,'synthetic-'));
+            test_assert_true(!array_key_exists('db_password',$result));
+        });
+    },
+    'Installer progress fails closed on malformed or oversized state' => static function(): void {
+        installer_progress_fixture(static function($path,$status,$progress): void {
+            foreach (['{','null',str_repeat('x',4097)] as $bytes) {
+                file_put_contents($path,$bytes);
+                test_assert_throws(static fn()=>$progress->read($path),RuntimeException::class);
+            }
+        });
+    },
+    'Installer stages retain candidate until migration and health before activation' => static function(): void {
+        $script=file_get_contents(dirname(__DIR__,2).'/install/ubuntu-24.04/bootstrap.sh');
+        test_assert_true(is_string($script));
+        $main=substr($script,(int)strrpos($script,'main() {'));
+        $main=substr($main,(int)strpos($main,'stage packages'));
+        test_assert_true(strpos($main,'stage maintenance') < strpos($main,'stage migrations'));
+        test_assert_true(strpos($main,'stage migrations') < strpos($main,'stage health_check'));
+        test_assert_true(strpos($main,'stage health_check') < strpos($main,'stage activation'));
+        test_assert_true(str_contains($script,'if [[ "${INSTALLER_MODE}" == "install" ]]; then'));
+        test_assert_true(str_contains($script,'--acknowledge-migration-repair'));
+        test_assert_true(!str_contains($script,'archive/refs/heads/'));
+        test_assert_true(str_contains($script,'flock -n 9'));
+        test_assert_true(str_contains($script,'set +x'));
+        test_assert_true(str_contains($script,'umask 077'));
+        test_assert_true(str_contains($script,'chown -R --no-dereference root:root'));
+        test_assert_true(str_contains($script,'complete_installation()'));
+    },
+];
+foreach (['mode'=>'shell','stage'=>'secret-command','state'=>'success','rollback'=>'safe','current_version'=>'main','target_version'=>'main','updated_at'=>'yesterday'] as $field=>$value) {
+    $tests['Installer status rejects invalid '.$field] = static function() use($field,$value): void {
+        installer_progress_fixture(static function($path,$status,$progress) use($field,$value): void {
+            $status[$field]=$value;
+            file_put_contents($path,json_encode($status,JSON_THROW_ON_ERROR));
+            test_assert_throws(static fn()=>$progress->read($path),RuntimeException::class);
+        });
+    };
+}
+return $tests;

@@ -468,11 +468,15 @@ class BillingService
         foreach (array_unique($reactivationServiceIds) as $serviceId) {
             $service = $this->app->services()->forAdmin((int) $serviceId);
             if ($service && $service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
-                $this->app->audit()->log($actorUserId, 'billing.reactivation_blocked', 'service', (int) $serviceId, [
-                    'invoice_id' => $invoiceId,
-                    'reason' => 'Custom-site reactivation requires a hosting runtime adapter.',
-                ]);
-                continue;
+                try {
+                    $this->app->operations()->assertCanManage((int) $serviceId, 'reactivate');
+                } catch (RuntimeException) {
+                    $this->app->audit()->log($actorUserId, 'billing.reactivation_blocked', 'service', (int) $serviceId, [
+                        'invoice_id' => $invoiceId,
+                        'reason' => 'Custom-site reactivation requires a hosting runtime adapter.',
+                    ]);
+                    continue;
+                }
             }
 
             $this->app->operations()->queueReactivate((int) $serviceId, $actorUserId);
@@ -774,11 +778,15 @@ class BillingService
             }
 
             if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
-                $this->app->audit()->log(null, 'billing.suspension_blocked', 'service', $serviceId, [
-                    'invoice_id' => (int) $candidate['invoice_id'],
-                    'reason' => 'Custom-site suspension requires a hosting runtime adapter.',
-                ]);
-                continue;
+                try {
+                    $this->app->operations()->assertCanManage($serviceId, 'suspend');
+                } catch (RuntimeException) {
+                    $this->app->audit()->log(null, 'billing.suspension_blocked', 'service', $serviceId, [
+                        'invoice_id' => (int) $candidate['invoice_id'],
+                        'reason' => 'Custom-site suspension requires a hosting runtime adapter.',
+                    ]);
+                    continue;
+                }
             }
 
             $reason = 'Automatic billing suspension for overdue invoice #' . $candidate['invoice_id'] . '.';

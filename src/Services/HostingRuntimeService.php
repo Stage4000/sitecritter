@@ -1,0 +1,101 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Application;
+use App\Hosting\HostingRuntimeAdapter;
+use App\Hosting\RuntimeCapabilities;
+use App\Hosting\RuntimeTarget;
+use App\Hosting\UnavailableHostingRuntime;
+use RuntimeException;
+
+class HostingRuntimeService
+{
+    private readonly HostingRuntimeAdapter $adapter;
+
+    public function __construct(private readonly Application $app, ?HostingRuntimeAdapter $adapter = null)
+    {
+        $this->adapter = $adapter ?? new UnavailableHostingRuntime();
+    }
+
+    public function capabilities(): RuntimeCapabilities { return $this->adapter->capabilities(); }
+
+    public function assertAvailable(string $operation): void
+    {
+        if (!$this->capabilities()->supports($operation)) {
+            throw new RuntimeException('Custom-site lifecycle changes require a hosting runtime adapter with accepted isolation and operation support.');
+        }
+    }
+
+    /**
+     * @param array<mixed> $service
+     * @param array<mixed>|null $website
+     */
+    public function preflight(array $service, string $operation, ?array $website = null): RuntimeTarget
+    {
+        $this->assertAvailable($operation);
+        return RuntimeTarget::fromService($service, (string) $this->app->config('paths.sites'), $website ?? ($service['website'] ?? null));
+    }
+
+    /** Reject delayed jobs before lifecycle writes. This is not a concurrent lock.
+     * @param array<mixed> $service
+     */
+    public function assertCurrentIntent(array $service, string $operation, ?int $jobId): void
+    {
+        $allowed = match ($operation) {
+            'provision' => ['queued', 'provisioning', 'failed', 'active'],
+            'suspend' => ['suspending', 'suspended'],
+            'reactivate' => ['reactivating', 'active'],
+            default => [],
+        };
+        if ($jobId !== null) {
+            // Both supported databases expose JSON_EXTRACT; CHAR normalizes a
+            // numeric JSON identifier without relying on driver binding types.
+            $query = $this->app->db()->pdo()->prepare(
+                "SELECT id, type FROM jobs
+                 WHERE type IN ('service.provision', 'service.suspend', 'service.reactivate')
+                   AND CAST(JSON_EXTRACT(payload_json, '$.service_id') AS CHAR) = :service_id
+                 ORDER BY id DESC LIMIT 1"
+            );
+            $query->execute(['service_id' => (string) $service['id']]);
+            $latest = $query->fetch(\PDO::FETCH_ASSOC);
+            $type = $operation === 'provision' ? 'service.provision' : 'service.' . $operation;
+            if (!$latest || (int) $latest['id'] !== $jobId || $latest['type'] !== $type) {
+                throw new RuntimeException('Hosting runtime job is missing, mismatched or superseded by a newer lifecycle request.');
+            }
+            // A failed latest attempt may retry, but a failed older intent may not.
+            $allowed[] = 'failed';
+        }
+        if (!in_array((string) ($service['status'] ?? ''), $allowed, true)) {
+            throw new RuntimeException('Hosting runtime operation conflicts with the current lifecycle state.');
+        }
+    }
+
+    public function reconcile(RuntimeTarget $target, string $operation, ?int $jobId): void
+    {
+        $this->assertAvailable($operation);
+        // Recheck filesystem boundaries immediately before a backend is invoked.
+        RuntimeTarget::fromService(
+            ['id' => $target->serviceId, 'customer_id' => $target->customerId, 'service_type' => 'website_hosting'],
+            (string) $this->app->config('paths.sites'),
+            ['service_id' => $target->serviceId, 'site_path' => $target->publicPath]
+        );
+        $state = $operation === 'suspend' ? 'suspended' : 'active';
+        $operationId = 'hosting:' . $target->serviceId . ':' . $operation . ':' . ($jobId === null ? 'manual' : 'job-' . $jobId);
+        $context = ['operation' => $operation, 'job_id' => $jobId, 'target' => $target->fingerprint()];
+        $this->app->audit()->log(null, 'hosting.runtime_requested', 'service', $target->serviceId, $context);
+        try {
+            $receipt = $this->adapter->reconcile($target, $state, $operationId);
+            if (!$receipt->isolated || $receipt->state !== $state || $receipt->operationId !== $operationId || !hash_equals($target->fingerprint(), $receipt->targetFingerprint)) {
+                throw new RuntimeException('Hosting runtime did not confirm the requested tenant state.');
+            }
+        } catch (\Throwable $throwable) {
+            $this->app->audit()->log(null, 'hosting.runtime_failed', 'service', $target->serviceId, $context);
+            // Provider output may contain secrets. Existing lifecycle handlers
+            // forward this message to customer notices and job logs.
+            throw new RuntimeException('Hosting runtime was not confirmed. An operator must inspect runtime state before retrying.');
+        }
+        $this->app->audit()->log(null, 'hosting.runtime_confirmed', 'service', $target->serviceId, $context + ['state' => $state]);
+    }
+}

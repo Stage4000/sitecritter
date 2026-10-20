@@ -13,7 +13,7 @@ try {
     $app->db()->pdo()->query('SELECT 1');
     $checks['database'] = 'ok';
 } catch (Throwable $throwable) {
-    $checks['database'] = 'failed: ' . $throwable->getMessage();
+    $checks['database'] = 'failed: verify PDO MySQL support and the private database configuration';
     $failed = true;
 }
 

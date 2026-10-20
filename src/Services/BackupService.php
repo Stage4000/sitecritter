@@ -66,8 +66,9 @@ class BackupService
         ], $actorUserId);
     }
 
-    public function queueRestore(int $serviceId, int $backupId, ?int $actorUserId): int
+    public function queueRestore(int $serviceId, int $backupId, ?int $actorUserId, string $recoveryScope = BackupRecoveryScope::BUILDER_METADATA): int
     {
+        BackupRecoveryScope::assertSupported($recoveryScope);
         $service = $this->app->services()->forAdmin($serviceId);
 
         if (!$service) {
@@ -117,7 +118,7 @@ class BackupService
             'service_id' => $serviceId,
             'backup_id' => $backupId,
             'status' => 'queued',
-            'notes' => 'Restore queued from backup #' . $backupId . '.',
+            'notes' => 'Builder content and settings restore queued from backup #' . $backupId . '.',
             'requested_by_user_id' => $actorUserId,
         ]);
 
@@ -152,6 +153,7 @@ class BackupService
             'service_id' => $serviceId,
             'backup_id' => $backupId,
             'backup_restore_id' => $restoreId,
+            'recovery_scope' => $recoveryScope,
         ], $actorUserId);
     }
 
@@ -312,6 +314,7 @@ class BackupService
     public function handleRestore(array $job): void
     {
         $payload = $job['payload'] ?? [];
+        BackupRecoveryScope::assertSupported((string) ($payload['recovery_scope'] ?? BackupRecoveryScope::BUILDER_METADATA));
         $restoreId = (int) ($payload['backup_restore_id'] ?? 0);
         $backupId = (int) ($payload['backup_id'] ?? 0);
 
@@ -689,6 +692,7 @@ class BackupService
             'version' => $snapshot['version'] ?? 1,
             'service_type' => $snapshot['service']['service_type'] ?? 'unknown',
             'has_website' => is_array($website),
+            'coverage' => BackupRecoveryScope::coverage(is_array($website)),
             'page_count' => count($pages),
             'publish_status' => $website['publish_status'] ?? null,
         ];

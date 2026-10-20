@@ -15,13 +15,16 @@ class ServiceOperationsService
 
     public function queueSuspend(int $serviceId, string $reason, ?int $actorUserId): int
     {
-        $service = $this->requireService($serviceId);
+        $service = $this->requireService($serviceId, 'suspend');
         $reason = trim($reason) ?: 'Service manually suspended by staff.';
 
         if (in_array($service['status'], ['suspended', 'suspending'], true)) {
             throw new RuntimeException('Service is already suspended or suspending.');
         }
 
+        if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
+            return $this->queueCustomRuntimeOperation($serviceId, 'suspend', $reason, $actorUserId);
+        }
         $this->app->serviceLifecycle()->markSuspending($serviceId, $reason);
 
         return $this->app->queue()->dispatch('service.suspend', [
@@ -32,12 +35,15 @@ class ServiceOperationsService
 
     public function queueReactivate(int $serviceId, ?int $actorUserId): int
     {
-        $service = $this->requireService($serviceId);
+        $service = $this->requireService($serviceId, 'reactivate');
 
         if (!in_array($service['status'], ['suspended', 'failed', 'reactivating'], true)) {
             throw new RuntimeException('Only suspended or failed services can be reactivated.');
         }
 
+        if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
+            return $this->queueCustomRuntimeOperation($serviceId, 'reactivate', '', $actorUserId);
+        }
         $this->app->serviceLifecycle()->markReactivating($serviceId);
 
         return $this->app->queue()->dispatch('service.reactivate', [
@@ -57,13 +63,22 @@ class ServiceOperationsService
             throw new RuntimeException('Suspend job is missing a valid service_id.');
         }
 
-        $service = $this->requireService($serviceId);
+        $service = $this->requireService($serviceId, 'suspend');
 
+        if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
+            $this->app->hostingRuntime()->assertCurrentIntent($service, 'suspend', isset($job['id']) ? (int) $job['id'] : null);
+        }
         try {
+            if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
+                $target = $this->app->hostingRuntime()->preflight($service, 'suspend');
+                $this->app->hostingRuntime()->reconcile($target, 'suspend', isset($job['id']) ? (int) $job['id'] : null);
+            }
             $this->app->email()->applyServiceHold($serviceId, true);
 
             if ($service['service_type'] === 'website_hosting') {
-                $this->app->builder()->suspendPublishedSiteForService($serviceId, $reason);
+                if (BuilderEnrollmentPolicy::allows($service)) {
+                    $this->app->builder()->suspendPublishedSiteForService($serviceId, $reason);
+                }
                 $this->cascadeChildSuspension($service, $reason);
             }
 
@@ -95,13 +110,22 @@ class ServiceOperationsService
             throw new RuntimeException('Reactivation job is missing a valid service_id.');
         }
 
-        $service = $this->requireService($serviceId);
+        $service = $this->requireService($serviceId, 'reactivate');
 
+        if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
+            $this->app->hostingRuntime()->assertCurrentIntent($service, 'reactivate', isset($job['id']) ? (int) $job['id'] : null);
+        }
         try {
+            if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
+                $target = $this->app->hostingRuntime()->preflight($service, 'reactivate');
+                $this->app->hostingRuntime()->reconcile($target, 'reactivate', isset($job['id']) ? (int) $job['id'] : null);
+            }
             $this->app->email()->applyServiceHold($serviceId, false);
 
             if ($service['service_type'] === 'website_hosting') {
-                $this->app->builder()->restorePublishedSiteForService($serviceId);
+                if (BuilderEnrollmentPolicy::allows($service)) {
+                    $this->app->builder()->restorePublishedSiteForService($serviceId);
+                }
                 $this->cascadeChildReactivation($service);
             }
 
@@ -123,7 +147,7 @@ class ServiceOperationsService
     /**
      * @return array<mixed>
      */
-    private function requireService(int $serviceId): array
+    private function requireService(int $serviceId, string $operation): array
     {
         $service = $this->app->services()->forAdmin($serviceId);
 
@@ -132,10 +156,47 @@ class ServiceOperationsService
         }
 
         if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
-            throw new RuntimeException('Custom-site lifecycle changes require a hosting runtime adapter.');
+            $this->app->hostingRuntime()->preflight($service, $operation);
         }
 
         return $service;
+    }
+
+    public function assertCanManage(int $serviceId, string $operation): void
+    {
+        if (!in_array($operation, ['suspend', 'reactivate'], true)) {
+            throw new RuntimeException('Unsupported hosting lifecycle operation.');
+        }
+        $this->requireService($serviceId, $operation);
+    }
+
+    private function queueCustomRuntimeOperation(int $serviceId, string $operation, string $reason, ?int $actorUserId): int
+    {
+        $pdo = $this->app->db()->pdo();
+        $pdo->beginTransaction();
+        try {
+            $lock = $pdo->prepare('SELECT id FROM services WHERE id = :id' . ($pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
+            $lock->execute(['id' => $serviceId]);
+            if ($lock->fetchColumn() === false) { throw new RuntimeException('Service not found.'); }
+            $service = $this->requireService($serviceId, $operation);
+            if ($operation === 'suspend') {
+                if (in_array($service['status'], ['suspended', 'suspending'], true)) {
+                    throw new RuntimeException('Service is already suspended or suspending.');
+                }
+                $this->app->serviceLifecycle()->markSuspending($serviceId, $reason);
+            } else {
+                if (!in_array($service['status'], ['suspended', 'failed', 'reactivating'], true)) {
+                    throw new RuntimeException('Only suspended or failed services can be reactivated.');
+                }
+                $this->app->serviceLifecycle()->markReactivating($serviceId);
+            }
+            $jobId = $this->app->queue()->dispatch('service.' . $operation, ['service_id' => $serviceId, 'reason' => $reason], $actorUserId);
+            $pdo->commit();
+            return $jobId;
+        } catch (\Throwable $throwable) {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            throw $throwable;
+        }
     }
 
     /**

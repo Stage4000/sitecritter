@@ -120,7 +120,7 @@ $tests['Provisioning retries preserve legacy metadata and explicit enrollment wi
     provisioning_fixture(static function ($service, $public, $root, $app): void {
         $pdo = $app->database->pdo();
         $pdo->websiteId = 10;
-        $pdo->websiteRecord = ['id' => 10, 'builder_enrolled' => 1, 'publish_status' => 'published', 'published_at' => '2020-01-01', 'name' => 'Legacy'];
+        $pdo->websiteRecord = ['id' => 10, 'service_id' => 1, 'site_path' => $public, 'builder_enrolled' => 1, 'publish_status' => 'published', 'published_at' => '2020-01-01', 'name' => 'Legacy'];
         $before = $pdo->websiteRecord;
         file_put_contents($public . '/index.html', 'Legacy output');
         for ($i = 0; $i < 20; $i++) { $service->provisionWebsiteService(1); }
