@@ -75,6 +75,80 @@ $tests = [
             test_assert_true(!str_contains($output, 'Applied migration:'));
         });
     },
+    'builder enrollment migration preserves legacy website content and publication without inferring enrollment' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
+        migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function ($root, $pdo) use ($sourceRoot): void {
+            $enrollmentMigration = '019_website_builder_enrollment.sql';
+            foreach (glob($sourceRoot . '/migrations/*.sql') as $file) {
+                if (basename($file) < $enrollmentMigration) {
+                    copy($file, $root . '/migrations/' . basename($file));
+                }
+            }
+            [$status, $output] = run_migration_cli($root);
+            test_assert_same(0, $status, $output);
+            test_assert_same(18, (int) $pdo->query('SELECT COUNT(*) FROM migrations')->fetchColumn());
+
+            // A builder-capable plan and historical revisions must not imply ownership.
+            $pdo->exec(<<<'SQL'
+                INSERT INTO customers (id, name, billing_email, created_at, updated_at)
+                VALUES (1, 'Legacy fixture', 'legacy@example.invalid', '2024-01-01 10:00:00', '2024-01-02 10:00:00');
+                INSERT INTO products (id, name, service_type, created_at, updated_at)
+                VALUES (1, 'Legacy hosting', 'website_hosting', '2024-01-01 10:00:00', '2024-01-02 10:00:00');
+                INSERT INTO plans (id, product_id, name, price_monthly, builder_enabled, created_at, updated_at)
+                VALUES (1, 1, 'Builder-capable hosting', 10.00, 1, '2024-01-01 10:00:00', '2024-01-02 10:00:00');
+                INSERT INTO services (id, customer_id, plan_id, name, service_type, status, billing_status, created_at, updated_at)
+                VALUES (1, 1, 1, 'Legacy website hosting', 'website_hosting', 'active', 'current', '2024-01-01 10:00:00', '2024-01-02 10:00:00');
+                INSERT INTO websites (id, service_id, name, site_path, publish_status, theme_json, published_at, created_at, updated_at)
+                VALUES (1, 1, 'Legacy website', '/fixture/legacy-live', 'published', '{"accent":"#123456","custom":"retain me"}', '2024-01-03 10:00:00', '2024-01-01 10:00:00', '2024-01-03 10:00:00');
+                INSERT INTO website_pages (id, website_id, title, slug, seo_title, seo_description, is_homepage, is_published, created_at, updated_at)
+                VALUES (1, 1, 'Legacy home', '', 'Legacy SEO', 'Preserve this description', 1, 1, '2024-01-01 10:00:00', '2024-01-04 10:00:00'),
+                       (2, 1, 'Legacy draft', 'draft', NULL, NULL, 0, 0, '2024-01-02 10:00:00', '2024-01-04 10:00:00');
+                INSERT INTO website_page_revisions (id, page_id, revision_number, content_json, created_at)
+                VALUES (1, 1, 1, '{"blocks":[{"type":"text","content":"Published legacy content"}]}', '2024-01-02 10:00:00'),
+                       (2, 1, 2, '{"blocks":[{"type":"text","content":"Unpublished legacy edits"}]}', '2024-01-04 10:00:00'),
+                       (3, 2, 1, '{"blocks":[{"type":"text","content":"Draft-only legacy content"}]}', '2024-01-04 10:00:00');
+                UPDATE website_pages SET current_revision_id = 2, published_revision_id = 1 WHERE id = 1;
+                UPDATE website_pages SET current_revision_id = 3 WHERE id = 2;
+                SQL);
+            $before = [];
+            foreach (['websites', 'website_pages', 'website_page_revisions'] as $table) {
+                $before[$table] = $pdo->query('SELECT * FROM ' . $table . ' ORDER BY id')->fetchAll();
+            }
+
+            copy($sourceRoot . '/migrations/' . $enrollmentMigration, $root . '/migrations/' . $enrollmentMigration);
+            [$status, $output] = run_migration_cli($root);
+            test_assert_same(0, $status, $output);
+            test_assert_true(str_contains($output, 'Applied migration: ' . $enrollmentMigration), $output);
+            test_assert_same(19, (int) $pdo->query('SELECT COUNT(*) FROM migrations')->fetchColumn());
+
+            $websites = $pdo->query('SELECT * FROM websites ORDER BY id')->fetchAll();
+            foreach ($websites as &$website) {
+                test_assert_same(0, (int) $website['builder_enrolled'], 'Legacy websites must remain unenrolled.');
+                unset($website['builder_enrolled']);
+            }
+            unset($website);
+            test_assert_same($before['websites'], $websites, 'Legacy website fields changed.');
+            foreach (['website_pages', 'website_page_revisions'] as $table) {
+                test_assert_same($before[$table], $pdo->query('SELECT * FROM ' . $table . ' ORDER BY id')->fetchAll(), $table . ' changed.');
+            }
+            $column = $pdo->query("SHOW COLUMNS FROM websites LIKE 'builder_enrolled'")->fetch();
+            test_assert_same('tinyint(1)', $column['Type']);
+            test_assert_same('NO', $column['Null']);
+            test_assert_same('0', (string) $column['Default']);
+
+            $ledger = $pdo->query('SELECT * FROM migrations ORDER BY id')->fetchAll();
+            $after = [];
+            foreach (['websites', 'website_pages', 'website_page_revisions'] as $table) {
+                $after[$table] = $pdo->query('SELECT * FROM ' . $table . ' ORDER BY id')->fetchAll();
+            }
+            [$status, $output] = run_migration_cli($root);
+            test_assert_same(0, $status, $output);
+            test_assert_true(!str_contains($output, 'Applied migration:'), $output);
+            test_assert_same($ledger, $pdo->query('SELECT * FROM migrations ORDER BY id')->fetchAll());
+            foreach ($after as $table => $rows) {
+                test_assert_same($rows, $pdo->query('SELECT * FROM ' . $table . ' ORDER BY id')->fetchAll(), $table . ' changed on rerun.');
+            }
+        });
+    },
     'partial DDL failure reports original SQL error and filename without claiming rollback or running later files' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
         migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function ($root, $pdo): void {
             file_put_contents($root . '/migrations/001_prior.sql', 'CREATE TABLE fixture_prior (id INT PRIMARY KEY);');

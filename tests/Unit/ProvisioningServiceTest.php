@@ -26,14 +26,17 @@ function provisioning_fixture(callable $test, int $builderEnabled = 0): void
 
 $tests = [];
 foreach ([0, 1] as $enabled) {
-    $tests['Provisioning creates builder pages only when the plan includes the builder, enabled=' . $enabled] = static function () use ($enabled): void {
-        provisioning_fixture(static function ($service, $public, $root, $app) use ($enabled): void {
+    $tests['Provisioning never infers builder ownership or creates revisions from plan entitlement, enabled=' . $enabled] = static function () use ($enabled): void {
+        provisioning_fixture(static function ($service, $public, $root, $app): void {
             file_put_contents($public . '/index.php', '<?php echo "Customer";');
             $service->provisionWebsiteService(1);
             $service->provisionWebsiteService(1);
             $queries = implode("\n", $app->database->pdo()->executed);
-            test_assert_same($enabled === 1, str_contains($queries, 'INSERT INTO website_pages'));
-            test_assert_same($enabled === 1, str_contains($queries, 'INSERT INTO website_page_revisions'));
+            test_assert_true(!str_contains($queries, 'INSERT INTO website_pages'));
+            test_assert_true(!str_contains($queries, 'INSERT INTO website_page_revisions'));
+            test_assert_same(0, $app->database->pdo()->websiteRecord['builder_enrolled']);
+            test_assert_same('draft', $app->database->pdo()->websiteRecord['publish_status']);
+            test_assert_same(null, $app->database->pdo()->websiteRecord['published_at']);
             test_assert_same('<?php echo "Customer";', file_get_contents($public . '/index.php'));
             test_assert_true(!file_exists($public . '/index.html'));
         }, $enabled);
@@ -47,11 +50,10 @@ foreach ([0, 1] as $builderEnabled) {
             test_assert_same('Customer homepage', file_get_contents($public . '/index.html'));
         }, $builderEnabled);
     };
-    $tests['Provisioning creates a starter page only on an empty site, builder=' . $builderEnabled] = static function () use ($builderEnabled): void {
+    $tests['Provisioning leaves a new site empty for explicit enrollment, builder=' . $builderEnabled] = static function () use ($builderEnabled): void {
         provisioning_fixture(static function ($service, $public): void {
             $service->provisionWebsiteService(1);
-            $initial = file_get_contents($public . '/index.html');
-            test_assert_true(str_contains($initial, 'Fixture'));
+            test_assert_same(['.', '..'], scandir($public));
             file_put_contents($public . '/index.html', 'Published replacement');
             $service->provisionWebsiteService(1);
             test_assert_same('Published replacement', file_get_contents($public . '/index.html'));
@@ -101,43 +103,32 @@ $tests['Provisioning rejects a symlinked service directory before creating data 
         test_assert_same('Other tenant', file_get_contents($root . '/service-2/public/index.html'));
     });
 };
-$tests['Provisioning fails safely when the empty public directory is not writable'] = static function (): void {
+$tests['Provisioning does not write to an existing read-only public directory'] = static function (): void {
     provisioning_fixture(static function ($service, $public, $root, $app): void {
         // Run the suite as a non-root user so filesystem permissions are enforced.
         chmod($public, 0500);
         try {
-            test_assert_throws(static fn () => $service->provisionWebsiteService(1), RuntimeException::class);
+            $service->provisionWebsiteService(1);
             test_assert_true(!file_exists($public . '/index.html'));
-            test_assert_true(!in_array('markActive', array_column($app->lifecycle->calls, 'method'), true));
+            test_assert_true(in_array('markActive', array_column($app->lifecycle->calls, 'method'), true));
         } finally {
             chmod($public, 0700);
         }
     });
 };
-$tests['Provisioning retries safely after a partial write failure without publishing broken output'] = static function (): void {
-    provisioning_fixture(static function ($service, $public, $root): void {
-        $script = $root . '/failed-write.php';
-        $bootstrap = dirname(__DIR__) . '/bootstrap.php';
-        $fakes = dirname(__DIR__) . '/Support/ProvisioningFakes.php';
-        file_put_contents($script, '<?php require ' . var_export($bootstrap, true) . '; require_once ' . var_export($fakes, true) . ';'
-            . '$app = new \\Tests\\Support\\ProvisioningApplication(' . var_export($root, true) . ', 0);'
-            . 'try { (new \\App\\Services\\ProvisioningService($app))->provisionWebsiteService(1); }'
-            . 'catch (Throwable $e) { if (!in_array($e->getMessage(), ["Failed to write starter website output.", "Failed to flush starter website output."], true)) { fwrite(STDERR, $e->getMessage()); exit(13); } exit(file_exists(' . var_export($public . '/index.html', true) . ') ? 12 : 0); } exit(11);');
-        // Linux appliance/CI regression: cap one file at 1024 bytes and ignore SIGXFSZ
-        // so PHP reports the real failed write instead of terminating the child.
-        $command = ['bash', '-c', 'ulimit -f 1; trap "" XFSZ; exec "$@"', 'provision-test', PHP_BINARY, $script];
-        $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-        test_assert_true(is_resource($process), 'Failed to launch write-failure fixture.');
-        fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        test_assert_same(0, proc_close($process), 'Failed write must leave no published output. ' . $stdout . $stderr);
-        test_assert_true(!file_exists($public . '/index.html'));
-        $service->provisionWebsiteService(1);
-        test_assert_true(str_contains(file_get_contents($public . '/index.html'), '</html>'));
+$tests['Provisioning retries preserve legacy metadata and explicit enrollment without republishing'] = static function (): void {
+    provisioning_fixture(static function ($service, $public, $root, $app): void {
+        $pdo = $app->database->pdo();
+        $pdo->websiteId = 10;
+        $pdo->websiteRecord = ['id' => 10, 'builder_enrolled' => 1, 'publish_status' => 'published', 'published_at' => '2020-01-01', 'name' => 'Legacy'];
+        $before = $pdo->websiteRecord;
+        file_put_contents($public . '/index.html', 'Legacy output');
+        for ($i = 0; $i < 20; $i++) { $service->provisionWebsiteService(1); }
+        test_assert_same($before, $pdo->websiteRecord);
+        test_assert_same('Legacy output', file_get_contents($public . '/index.html'));
+        test_assert_true(!str_contains(implode("\n", $pdo->executed), 'INSERT INTO website'));
+        test_assert_true(!str_contains(implode("\n", $pdo->executed), 'UPDATE website'));
         test_assert_same([], glob($root . '/service-1/data/.provision-*'));
-    });
+    }, 1);
 };
 return $tests;

@@ -467,7 +467,7 @@ class BillingService
 
         foreach (array_unique($reactivationServiceIds) as $serviceId) {
             $service = $this->app->services()->forAdmin((int) $serviceId);
-            if ($service && $service['service_type'] === 'website_hosting' && empty($service['builder_enabled'])) {
+            if ($service && $service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
                 $this->app->audit()->log($actorUserId, 'billing.reactivation_blocked', 'service', (int) $serviceId, [
                     'invoice_id' => $invoiceId,
                     'reason' => 'Custom-site reactivation requires a hosting runtime adapter.',
@@ -747,12 +747,11 @@ class BillingService
     {
         $graceDays = max(0, (int) $this->app->config('billing.suspension_grace_days', 7));
         $statement = $this->app->db()->query(
-            "SELECT DISTINCT i.id AS invoice_id, oi.service_id, s.status, s.service_type, pl.builder_enabled
+            "SELECT DISTINCT i.id AS invoice_id, oi.service_id
              FROM invoices i
              INNER JOIN orders o ON o.id = i.order_id
              INNER JOIN order_items oi ON oi.order_id = o.id
              INNER JOIN services s ON s.id = oi.service_id
-             INNER JOIN plans pl ON pl.id = s.plan_id
              WHERE i.status = 'overdue'
                AND i.due_at <= DATE_SUB(NOW(), INTERVAL {$graceDays} DAY)
                AND s.status = 'active'"
@@ -760,25 +759,30 @@ class BillingService
         $services = $statement->fetchAll(PDO::FETCH_ASSOC);
         $queuedServiceIds = [];
 
-        foreach ($services as $service) {
-            $serviceId = (int) $service['service_id'];
+        foreach ($services as $candidate) {
+            $serviceId = (int) $candidate['service_id'];
 
             if (in_array($serviceId, $queuedServiceIds, true)) {
                 continue;
             }
+            $queuedServiceIds[] = $serviceId;
 
-            if ($service['service_type'] === 'website_hosting' && empty($service['builder_enabled'])) {
-                $this->app->audit()->log(null, 'billing.suspension_blocked', 'service', $serviceId, [
-                    'invoice_id' => (int) $service['invoice_id'],
-                    'reason' => 'Custom-site suspension requires a hosting runtime adapter.',
-                ]);
-                $queuedServiceIds[] = $serviceId;
+            // Rehydrate the current website enrollment; plan entitlement alone is insufficient.
+            $service = $this->app->services()->forAdmin($serviceId);
+            if (!$service || $service['status'] !== 'active') {
                 continue;
             }
 
-            $reason = 'Automatic billing suspension for overdue invoice #' . $service['invoice_id'] . '.';
+            if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
+                $this->app->audit()->log(null, 'billing.suspension_blocked', 'service', $serviceId, [
+                    'invoice_id' => (int) $candidate['invoice_id'],
+                    'reason' => 'Custom-site suspension requires a hosting runtime adapter.',
+                ]);
+                continue;
+            }
+
+            $reason = 'Automatic billing suspension for overdue invoice #' . $candidate['invoice_id'] . '.';
             $this->app->operations()->queueSuspend($serviceId, $reason, null);
-            $queuedServiceIds[] = $serviceId;
         }
     }
 

@@ -6,7 +6,7 @@
             <p class="text-muted mb-0">Service lifecycle, website output, and connected domains in one place.</p>
         </div>
         <div class="d-flex gap-2">
-            <?php if ($service['website'] && $service['service_type'] === 'website_hosting' && !empty($service['builder_enabled'])): ?>
+            <?php if (\App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
                 <a class="btn btn-primary" href="/services/<?= e((string) $service['id']) ?>/builder">Open builder</a>
             <?php endif; ?>
             <a class="btn btn-outline-secondary" href="/dashboard">Back to dashboard</a>
@@ -83,7 +83,7 @@
             <div class="card table-card mb-4" id="website">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Website</h2>
-                    <?php if ($service['website'] && !empty($service['builder_enabled'])): ?>
+                    <?php if (\App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
                         <p class="mb-2"><strong>Publish status:</strong> <?= e($service['website']['publish_status']) ?></p>
                         <p class="mb-3"><strong>Site path:</strong> <code><?= e($service['website']['site_path']) ?></code></p>
                         <p class="mb-3"><a href="/services/<?= e((string) $service['id']) ?>/builder">Manage pages and publish settings</a></p>
@@ -103,14 +103,29 @@
                             </table>
                         </div>
                     <?php elseif ($service['website']): ?>
-                        <p class="mb-0">This plan hosts your custom website. The website builder is not required.</p>
+                        <p class="mb-3">This website is not enrolled in the builder. Existing custom or legacy website files remain under your current workflow and are not converted automatically.</p>
+                        <?php if ($service['service_type'] === 'website_hosting' && !empty($service['builder_enabled'])): ?>
+                            <p class="small text-muted">Only an empty website directory can be enrolled here. If you already have website files or old builder content, contact support to plan a backed-up migration instead. Enrollment lets the builder manage future published output.</p>
+                            <?php if ($service['status'] === 'active'): ?>
+                                <form method="post" action="/services/<?= e((string) $service['id']) ?>/enroll-builder">
+                                    <?= csrf_input() ?>
+                                    <div class="form-check mb-3">
+                                        <input class="form-check-input" type="checkbox" name="confirm_builder_enrollment" value="1" id="confirm-builder-enrollment" required>
+                                        <label class="form-check-label" for="confirm-builder-enrollment">I want to enroll this empty website and let the builder manage its published output.</label>
+                                    </div>
+                                    <button class="btn btn-outline-primary" type="submit">Enable website builder</button>
+                                </form>
+                            <?php endif; ?>
+                        <?php else: ?>
+                            <p class="mb-0">This plan hosts your custom website. The website builder is not required.</p>
+                        <?php endif; ?>
                     <?php else: ?>
                         <p class="text-muted mb-0">No website record exists yet. Pay the invoice and run the worker to provision it.</p>
                     <?php endif; ?>
                 </div>
             </div>
 
-            <?php if ($service['website'] && !empty($service['builder_enabled'])): ?>
+            <?php if (\App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
                 <div class="card table-card mb-4">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Recent form submissions</h2>

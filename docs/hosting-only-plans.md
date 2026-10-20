@@ -1,17 +1,41 @@
-# Hosting-only plan boundaries
+# Hosting-only plans and explicit builder enrollment
 
-`plans.builder_enabled = 0` now keeps custom hosting independent of the builder:
+Plan entitlement is not ownership of website files. Builder access and output now require both `plans.builder_enabled` and an explicit `websites.builder_enrolled = 1` on the destination website. Missing, null, or unknown enrollment values fail closed. Email service operations are unchanged.
 
-- Provisioning creates the website/service directories and metadata but does not create builder pages or revisions. Existing website files remain subject to the no-clobber provisioning checks.
-- Customer builder routes reject hosting-only plans. Dashboard, service details and onboarding no longer direct these plans into the builder.
-- Import upload and queued import execution both check the current plan before storing sources or changing website pages.
-- Builder output synchronization leaves hosting-only files unchanged, including during backup metadata restoration.
-- Suspension/reactivation requests and worker handlers reject hosting-only website services before mailbox holds, queue dispatch or lifecycle changes. Replacing an HTML homepage is not a safe way to suspend arbitrary PHP applications; a verified hosting runtime adapter is required. Such jobs fail visibly rather than reporting a successful suspension.
+## Compatibility and release gate
 
-Builder-enabled plans retain their existing behavior. The plan flag is an entitlement, not an explicit per-site choice: custom content on builder-enabled plans still needs a separate ownership/enrollment model before the builder can safely coexist with arbitrary deployments. This increment does not infer or migrate that choice, delete existing revisions, or change plan assignments.
+Migration `019_website_builder_enrollment.sql` only adds a `builder_enrolled` column defaulting to zero. It does not adopt existing websites from plan settings, page/revision history, publish status, or recognizable HTML. Existing pages, revisions, assets, plan assignments, and files are preserved.
 
-Changing a plan to hosting-only preserves any existing builder metadata and files, but removes builder access and automatic output regeneration until the plan is enabled again. Review existing customers and workflows before any live plan changes.
+This intentionally disables builder editing and automated output/lifecycle changes for legacy websites until their ownership is reviewed. Do not deploy this source as an unattended compatibility update. Back up the database and runtime before a staged rollout, inventory existing sites, verify ownership with the customer/operator, and accept migration and lifecycle behavior in staging before production. No migration or rollout is performed by adding these source files.
 
-This is a source-level safety boundary, not a hosting runtime, content health check, full backup or migration-readiness claim. Current backup snapshots remain builder metadata/revisions rather than complete PHP/database/uploads/mail backups. Billing collection sweeps record `billing.suspension_blocked` in the audit log for unsupported hosting-only candidates and continue processing supported services. A runtime adapter and its failure/recovery acceptance remain release prerequisites.
+Legacy adoption is outside this increment. A populated directory, historical builder pages/assets, or unresolved import requires operator review; there is no force-adopt or overwrite option. A legacy provisioning placeholder is existing content too and is never silently removed or treated as proof of ownership.
 
-Renewal payments still settle normally for previously billing-suspended hosting-only services. Automatic reactivation records `billing.reactivation_blocked` for those services, leaves their runtime unchanged, and continues queuing supported builder and email services on the same invoice. Operators must resolve blocked custom-site reactivation through a verified hosting runtime adapter; payment settlement is not a claim that the custom site was reactivated.
+## New-site enrollment
+
+Provisioning creates service directories and website metadata, but neither builder pages/revisions nor homepage output, regardless of entitlement. A new website is a draft with no publication date and remains unenrolled. Retrying provisioning preserves existing website records, ownership and output. Creating an empty hosting environment does not establish application health or successful publication.
+
+The customer explicitly confirms “Enable builder” on the service details page. The POST requires authentication, a nonempty valid CSRF token, and the explicit confirmation field. The enrollment service then rechecks:
+
+- The authenticated customer owns the existing website service.
+- The service is active, is website hosting, and its current plan includes the builder.
+- The stored destination is the configured canonical `paths.sites/service-{id}/public` directory. Every path component must be an existing real directory, not a symbolic link.
+- The public directory is readable, writable, and completely empty, including dotfiles and subdirectories.
+- No existing builder pages or assets exist, and no queued/processing import is pending.
+
+The website and current entitlement are locked in a database transaction on MySQL/MariaDB. A conditional website-and-service-scoped update records enrollment, sets the empty site's publication state to draft, and saves an audit record in the same transaction. Enrollment itself writes no website files, creates no revisions, and performs no publishing. A retry of an already enrolled website rechecks authorization, entitlement, active status and destination, then leaves existing pages/publication untouched without duplicating the audit.
+
+Filesystem checks assume trusted directory ownership and no concurrent out-of-band deployment or path replacement. Database locks do not serialize FTP, shell changes, or other publishers. Do not deploy arbitrary custom content into an enrolled builder webroot. Output manifests, isolation and a safe de-enrollment/custom-runtime transition are separate work.
+
+## Enforced boundaries
+
+- Customer builder routes and import uploads require entitlement and enrollment. Queued imports recheck both before parsing or changing pages.
+- Output synchronization preserves unenrolled website files, including during backup metadata restoration.
+- Backups cannot grant enrollment. Restores preserve an existing destination row's enrollment; newly created rows remain unenrolled. Snapshot-supplied enrollment is not authority to adopt files.
+- Suspension/reactivation requests and workers reject unsupported website services before mailbox holds, queue dispatch, lifecycle changes or child-service cascades. Replacing HTML is not a safe suspension mechanism for arbitrary PHP applications; a verified hosting runtime adapter is required.
+- Dashboard, service details and onboarding distinguish availability in the plan from actual enrollment.
+
+Disabling plan entitlement preserves enrollment, metadata and files, but removes builder access and automatic output regeneration. Re-enabling entitlement only restores access for sites that were explicitly enrolled; it never enrolls an existing custom site.
+
+Billing collection sweeps record `billing.suspension_blocked` for unsupported website candidates and continue supported services. Renewal payments still settle normally for previously billing-suspended unsupported sites. Automatic reactivation records `billing.reactivation_blocked`, leaves their runtime unchanged, and continues supported builder and email services on the same invoice. Payment settlement does not mean an unsupported site was reactivated.
+
+This is a source-level ownership boundary, not a hosting runtime, complete backup, or migration-readiness claim. Current snapshots contain builder metadata/revisions, not complete PHP files, application databases, uploads or mailbox backups. Custom-site runtime suspension/reactivation, reviewed legacy adoption, and full recovery acceptance remain release prerequisites for those workflows.

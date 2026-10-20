@@ -63,13 +63,23 @@ return [
         test_assert_true(str_contains($output, 'unlock SSL issuance automatically'));
 
         $service['website'] = ['publish_status'=>'published','site_path'=>'/fixture/public','pages'=>[]];
-        foreach ([0, 1] as $enabled) {
+        foreach ([[0, 1], [1, 1], [1, 0], [1, null]] as [$enabled, $enrolled]) {
             $service['builder_enabled'] = $enabled;
+            unset($service['website']['builder_enrolled']);
+            if ($enrolled !== null) {
+                $service['website']['builder_enrolled'] = $enrolled;
+            }
             ob_start();
             require dirname(__DIR__, 2) . '/views/customer/service-detail.php';
             $output = (string) ob_get_clean();
-            test_assert_same($enabled === 1, str_contains($output, '/services/10/builder'));
+            test_assert_same($enabled === 1 && $enrolled === 1, str_contains($output, '/services/10/builder'));
             test_assert_same($enabled === 0, str_contains($output, 'This plan hosts your custom website.'));
+            test_assert_same($enabled === 1 && $enrolled !== 1, str_contains($output, '/services/10/enroll-builder'));
+            if ($enabled === 1 && $enrolled !== 1) {
+                test_assert_true(str_contains($output, 'name="confirm_builder_enrollment"'));
+                test_assert_true(str_contains($output, 'name="_csrf"'));
+                test_assert_true(str_contains($output, 'not converted automatically'));
+            }
         }
     },
 ];

@@ -131,7 +131,7 @@ class ServiceOperationsService
             throw new RuntimeException('Service not found.');
         }
 
-        if ($service['service_type'] === 'website_hosting' && empty($service['builder_enabled'])) {
+        if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
             throw new RuntimeException('Custom-site lifecycle changes require a hosting runtime adapter.');
         }
 

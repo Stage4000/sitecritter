@@ -735,6 +735,8 @@ class BackupService
             if ($existingWebsite) {
                 $websiteId = (int) $existingWebsite['id'];
 
+                // Enrollment belongs to the current destination, never to a snapshot.
+                // Restoring content must not grant or revoke builder ownership.
                 $updateWebsite = $pdo->prepare(
                     'UPDATE websites
                      SET name = :name,
@@ -757,6 +759,7 @@ class BackupService
                 $deletePages = $pdo->prepare('DELETE FROM website_pages WHERE website_id = :website_id');
                 $deletePages->execute(['website_id' => $websiteId]);
             } else {
+                // Omit builder_enrolled: a newly restored website stays unenrolled.
                 $insertWebsite = $pdo->prepare(
                     'INSERT INTO websites
                         (service_id, name, site_path, publish_status, theme_json, published_at, created_at, updated_at)

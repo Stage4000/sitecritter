@@ -20,6 +20,7 @@ return [
                 'id' => 10,
                 'service_type' => 'website_hosting',
                 'builder_enabled' => 1,
+                'website' => ['builder_enrolled' => 1],
                 'status' => 'active',
             ],
         ];
@@ -78,6 +79,7 @@ return [
                 'id' => 10,
                 'service_type' => 'website_hosting',
                 'builder_enabled' => 1,
+                'website' => ['builder_enrolled' => 1],
                 'status' => 'suspended',
             ],
         ];

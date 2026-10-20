@@ -25,8 +25,8 @@ class BuilderService
             throw new RuntimeException('Service not found.');
         }
 
-        if ($service['service_type'] !== 'website_hosting' || empty($service['builder_enabled'])) {
-            throw new RuntimeException('This plan does not include the website builder.');
+        if (!BuilderEnrollmentPolicy::allows($service)) {
+            throw new RuntimeException('This plan does not include the website builder, or this website has not explicitly enrolled.');
         }
 
         if (!$service['website']) {
@@ -699,7 +699,7 @@ class BuilderService
             return;
         }
 
-        if (empty($context['service']['builder_enabled'])) {
+        if (!BuilderEnrollmentPolicy::allows($context['service'])) {
             throw new RuntimeException('Custom-site suspension requires a hosting runtime adapter.');
         }
 
@@ -745,7 +745,7 @@ class BuilderService
             return;
         }
 
-        if (empty($context['service']['builder_enabled'])) {
+        if (!BuilderEnrollmentPolicy::allows($context['service'])) {
             throw new RuntimeException('Custom-site reactivation requires a hosting runtime adapter.');
         }
 
@@ -768,7 +768,7 @@ class BuilderService
     {
         $context = $this->websiteContextForService($serviceId);
 
-        if (!$context || !$context['website'] || empty($context['service']['builder_enabled'])) {
+        if (!$context || !$context['website'] || !BuilderEnrollmentPolicy::allows($context['service'])) {
             return;
         }
 
@@ -1154,6 +1154,10 @@ class BuilderService
      */
     private function renderPublishedSite(array $service, array $website, array $pages): void
     {
+        if (!BuilderEnrollmentPolicy::allows($service)) {
+            throw new RuntimeException('Website output requires explicit builder enrollment and an eligible plan.');
+        }
+
         if (!$pages) {
             return;
         }

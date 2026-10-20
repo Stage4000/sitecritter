@@ -36,7 +36,7 @@ class BillingRenewalApplication extends Application
     public FakeAuditService $auditLog;
     public BillingRenewalNotifications $messages;
 
-    public function __construct()
+    public function __construct(bool $includeUnenrolled = false)
     {
         parent::__construct([
             'db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '', 'options' => [
@@ -64,7 +64,11 @@ class BillingRenewalApplication extends Application
             INSERT INTO orders (id, customer_id, order_type, status) VALUES (1, 1, "renewal", "unpaid");
             INSERT INTO invoices (id, order_id, status, total_amount) VALUES (1, 1, "overdue", 90)');
 
-        foreach ([1 => ['website_hosting', 0], 2 => ['website_hosting', 1], 3 => ['email_service', 0]] as $id => [$type, $builderEnabled]) {
+        $services = [1 => ['website_hosting', 0], 2 => ['website_hosting', 1], 3 => ['email_service', 0]];
+        if ($includeUnenrolled) {
+            $services += [4 => ['website_hosting', 1], 5 => ['website_hosting', 1]];
+        }
+        foreach ($services as $id => [$type, $builderEnabled]) {
             $reason = 'Automatic billing suspension for overdue invoice #1.';
             $statement = $pdo->prepare('INSERT INTO services (id, status, suspension_reason, billing_status) VALUES (:id, "suspended", :reason, "overdue")');
             $statement->execute(['id' => $id, 'reason' => $reason]);
@@ -75,6 +79,7 @@ class BillingRenewalApplication extends Application
             $this->query->servicesById[$id] = [
                 'id' => $id, 'service_type' => $type, 'builder_enabled' => $builderEnabled,
                 'status' => 'suspended', 'suspension_reason' => $reason,
+                'website' => $id === 2 ? ['builder_enrolled' => 1] : ($id === 5 ? ['builder_enrolled' => 0] : []),
             ];
         }
     }

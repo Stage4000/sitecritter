@@ -90,7 +90,6 @@ class OnboardingService
         $domains = is_array($service['domains'] ?? null) ? $service['domains'] : [];
         $certificates = is_array($service['certificates'] ?? null) ? $service['certificates'] : [];
         $childServices = is_array($service['child_services'] ?? null) ? $service['child_services'] : [];
-        $status = (string) ($service['status'] ?? '');
 
         $primaryDomain = $domains[0] ?? null;
         $activeCertificate = $this->findCertificateByStatus($certificates, 'active');
@@ -122,8 +121,8 @@ class OnboardingService
 
         if (empty($service['builder_enabled'])) {
             $steps[] = $this->step('Review your website', 'action', 'This plan hosts your custom website without the builder.', 'View website details', '/services/' . $serviceId . '#website');
-        } elseif (!is_array($website)) {
-            $steps[] = $this->step('Build and publish your website', $status === 'active' ? 'waiting' : 'blocked', 'We will unlock editing once the site environment is ready.');
+        } elseif (!BuilderEnrollmentPolicy::allows($service)) {
+            $steps[] = $this->step('Review builder enrollment', 'action', 'The builder is optional and is off for this website. Existing custom or legacy files are not converted automatically.', 'View website details', '/services/' . $serviceId . '#website');
         } elseif (($website['publish_status'] ?? 'draft') === 'published') {
             $steps[] = $this->step('Build and publish your website', 'complete', 'Your site is published.');
         } else {

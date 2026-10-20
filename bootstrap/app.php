@@ -37,6 +37,7 @@ $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'cat
 $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);
 $app->router()->get('/services/{id}', [App\Controllers\CustomerController::class, 'serviceDetail']);
+$app->router()->post('/services/{id}/enroll-builder', [App\Controllers\CustomerController::class, 'enrollBuilder']);
 $app->router()->post('/services/{id}/domains', [App\Controllers\CustomerController::class, 'attachDomain']);
 $app->router()->post('/services/{id}/domains/search', [App\Controllers\CustomerController::class, 'searchDomain']);
 $app->router()->post('/services/{id}/domains/register', [App\Controllers\CustomerController::class, 'registerDomain']);

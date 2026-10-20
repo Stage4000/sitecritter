@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\BuilderEnrollmentService;
 use PDO;
 use RuntimeException;
 
@@ -59,6 +60,7 @@ class CustomerController
             $detail = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $service['id']);
 
             if ($detail) {
+                $service['website'] = $detail['website'] ?? null;
                 $service['onboarding'] = $this->app->onboarding()->serviceChecklist($detail);
             }
         }
@@ -166,6 +168,44 @@ class CustomerController
             'service' => $service,
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
         ]);
+    }
+
+    public function enrollBuilder(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+
+        $destination = '/services/' . $request->route('id');
+        $token = $request->input('_csrf');
+        if (!is_string($token) || $token === '' || !verify_csrf($token)) {
+            flash('danger', 'Your session expired. Please try again.');
+
+            return $this->app->redirect($destination);
+        }
+
+        if ($request->input('confirm_builder_enrollment') !== '1') {
+            flash('danger', 'Confirm that you want to enroll this empty website in the builder.');
+
+            return $this->app->redirect($destination);
+        }
+
+        try {
+            (new BuilderEnrollmentService($this->app))->enrollForCustomer(
+                (int) $user['customer_id'],
+                (int) $request->route('id'),
+                (int) $user['id']
+            );
+        } catch (RuntimeException $exception) {
+            flash('danger', $exception->getMessage());
+
+            return $this->app->redirect($destination);
+        }
+
+        flash('success', 'Website builder enrollment is complete. You can now open the builder.');
+
+        return $this->app->redirect($destination);
     }
 
     public function attachDomain(Request $request): Response

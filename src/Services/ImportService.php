@@ -139,8 +139,8 @@ class ImportService
 
         try {
             $service = $this->app->services()->forAdmin((int) $import['service_id']);
-            if (!$service || $service['service_type'] !== 'website_hosting' || empty($service['builder_enabled'])) {
-                throw new RuntimeException('This plan does not include the website builder.');
+            if (!$service || !BuilderEnrollmentPolicy::allows($service)) {
+                throw new RuntimeException('This plan does not include the website builder, or this website has not explicitly enrolled.');
             }
             if (empty($service['website']) || (int) $service['website']['id'] !== (int) $import['website_id']) {
                 throw new RuntimeException('Import website does not belong to this service.');
@@ -269,8 +269,8 @@ class ImportService
             throw new RuntimeException('This service does not have a website available for import.');
         }
 
-        if ($service['service_type'] !== 'website_hosting' || empty($service['builder_enabled'])) {
-            throw new RuntimeException('This plan does not include the website builder.');
+        if (!BuilderEnrollmentPolicy::allows($service)) {
+            throw new RuntimeException('This plan does not include the website builder, or this website has not explicitly enrolled.');
         }
 
         return [
