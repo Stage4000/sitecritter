@@ -207,6 +207,33 @@ failure rollback, retries, multi-user/tab conflicts, authorization and canceled
 navigation/Enter/button behavior. This is component/browser fixture proof, not
 deployed session/transport acceptance or account recovery/email verification.
 
-The native executor remains unavailable. The source assessment now identifies
-its unresolved root authority/transport, delivery-hold and bootstrap-ownership
-decisions explicitly; no new privilege channel or execution flag was invented.
+The application native runtime remains unavailable. The separately reviewed
+preparation broker milestone below implements part of the executor source; it
+does not make the customer hosting workflow usable or enable execution.
+
+## Preparation broker source milestone
+
+The [native source assessment](native-hosting-source-assessment.md#preparation-broker-source-milestone-not-installed-or-activated)
+describes the separate Python executor, root-owned policy/registry boundary,
+standalone read-only PHP primary authority and default-disabled PHP client.
+The protocol accepts only operation/job/attempt identifiers and independently
+requires current tenant-bound paid provisioning intent. Durable generation floors,
+private resource attestations, no-follow descriptor creation, exclusive directory
+publication and conservative pending-state reconciliation are implemented in
+source. The application, worker and installer do not invoke or install them.
+
+Owned unprivileged tests exercise actual directory/SQLite/lock/socket/process
+behavior, while account commands and ownership changes remain synthetic. Real
+MariaDB tests exercise the standalone authority class, not its privileged entry
+or production credentials. Client tests cover disabled defaults, bounded frames,
+binding and redacted failures. A receipt is only `prepared_unpublished`; private
+registry held state is not an authoritative Apache/FPM hold or proof of isolation.
+
+Remaining native gates: independently accepted root-owned installation and
+never-published root inventory, dedicated worker identity/read-only authority
+credential/socket provisioning, disposable privileged account/filesystem rehearsal,
+authoritative admission/denial, real FPM/resource isolation and safe customer
+artifact publication. Existing/unmanaged application directories require explicit
+reconciliation; no name-based adoption or file rollback is provided. No host,
+credential, runtime/update gate or provider setting changed. Offline database
+recovery work remains separate and must reconcile the new main before publishing.

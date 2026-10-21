@@ -4,6 +4,7 @@ parameters:
         - src
         - bin
         - bootstrap
+        - native/current-authority.php
     ignoreErrors:
         # PHPStan 2.1.51 treats this option as bool; PHP passes integer 2 to libcurl.
         # Keep CURLFTP_CREATE_DIR_RETRY: https://curl.se/libcurl/c/CURLOPT_FTP_CREATE_MISSING_DIRS.html

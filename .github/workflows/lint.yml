@@ -41,6 +41,19 @@ jobs:
       - name: Run unit tests
         run: php bin/test.php
 
+      - name: Run unprivileged native preparation broker acceptance
+        run: |
+          php -l native/current-authority.php
+          python3 tests/Integration/NativePreparationBrokerTest.py
+
+      - name: Run primary MariaDB preparation authority regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/NativePreparationAuthorityTest.php
+
       - name: Run unprivileged installer component acceptance
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
