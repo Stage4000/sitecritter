@@ -59,7 +59,8 @@ function csrf_input(): string
 
 function verify_csrf(?string $token): bool
 {
-    return is_string($token) && hash_equals((string) ($_SESSION['_csrf_token'] ?? ''), $token);
+    $expected = $_SESSION['_csrf_token'] ?? null;
+    return is_string($token) && $token !== '' && is_string($expected) && $expected !== '' && hash_equals($expected, $token);
 }
 
 function flash(string $type, string $message): void
@@ -86,13 +87,32 @@ function consume_flashes(): array
  */
 function remember_input(array $input): void
 {
-    unset($input['_csrf']);
-    $_SESSION['_old_input'] = $input;
+    // Auth forms are the only callers. Retain identity fields, never a request
+    // payload, credential, CSRF token, nested value or arbitrary unknown key.
+    $retained = [];
+    foreach (['company_name' => 1024, 'full_name' => 1024, 'email' => 254] as $key => $limit) {
+        $value = $input[$key] ?? null;
+        if (is_string($value) && strlen($value) <= $limit && !str_contains($value, "\0") && preg_match('//u', $value) === 1) {
+            $retained[$key] = $value;
+        }
+    }
+    if ($retained === []) { clear_old_input(); }
+    else { $_SESSION['_old_input'] = $retained; }
+}
+
+function sanitize_old_input(): void
+{
+    if (isset($_SESSION) && array_key_exists('_old_input', $_SESSION)) {
+        $previous = $_SESSION['_old_input'];
+        remember_input(is_array($previous) ? $previous : []);
+    }
 }
 
 function old(string $key, string $default = ''): string
 {
-    return (string) ($_SESSION['_old_input'][$key] ?? $default);
+    sanitize_old_input();
+    $value = $_SESSION['_old_input'][$key] ?? $default;
+    return is_string($value) ? $value : $default;
 }
 
 function clear_old_input(): void

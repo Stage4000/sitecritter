@@ -1,0 +1,140 @@
+<?php
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/bootstrap.php';
+
+use App\Application;
+use App\Controllers\AuthController;
+use App\Http\Request;
+use App\Http\Response;
+
+$dsn = getenv('MIGRATION_TEST_DSN');
+if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn) || $dsn === '' || preg_match('/(?:^|;)dbname\s*=/i', $dsn)) {
+    fwrite(STDERR, "Explicit disposable MariaDB fixture configuration is required.\n"); exit(1);
+}
+$user = (string) getenv('MIGRATION_TEST_USER');
+$password = (string) getenv('MIGRATION_TEST_PASSWORD');
+$private = 'SYNTHETIC-AUTH-PRIVATE-PASSWORD';
+$root = sys_get_temp_dir() . '/sitecritter-real-auth-' . bin2hex(random_bytes(8));
+mkdir($root, 0700);
+mkdir($root . '/sessions', 0700);
+// Real PHP session persistence, confined to this disposable test directory.
+session_save_path($root . '/sessions');
+session_id('synthetic-auth-' . bin2hex(random_bytes(8)));
+session_start();
+$_SESSION = ['_csrf_token' => 'synthetic-auth-csrf', 'unrelated_cart' => 42];
+$sessionFile = $root . '/sessions/sess_' . session_id();
+$server = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$database = 'sitecritter_auth_test_' . bin2hex(random_bytes(8));
+$server->exec('CREATE DATABASE `' . $database . '`');
+$passed = [];
+
+function real_auth_request(Application $app, string $path, array $input = [], string $method = 'POST'): array
+{
+    $response = $app->router()->dispatch(new Request($method, $path, [], $input, '', ['REMOTE_ADDR' => '192.0.2.88']), $app);
+    $field = static fn(string $name): mixed => (new ReflectionProperty(Response::class, $name))->getValue($response);
+    return ['body' => $field('body'), 'headers' => $field('headers'), 'status' => $field('status')];
+}
+
+function real_auth_private_session(string $sessionFile, string $private): void
+{
+    test_assert_same(false, str_contains(serialize($_SESSION), $private));
+    test_assert_same(42, $_SESSION['unrelated_cart']);
+    session_write_close();
+    test_assert_same(false, str_contains((string) file_get_contents($sessionFile), $private));
+    session_start();
+}
+
+try {
+    $app = new Application(['name' => 'Synthetic auth', 'url' => 'https://fixture.invalid',
+        'paths' => ['views' => dirname(__DIR__, 2) . '/views', 'storage' => $root],
+        'db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password,
+            'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
+        'security' => ['auth_rate_limit' => ['login_attempts' => 10, 'register_attempts' => 10]]]);
+    foreach (['/login' => ['showLogin', 'login'], '/register' => ['showRegister', 'register']] as $path => [$get, $post]) {
+        $app->router()->get($path, [AuthController::class, $get]);
+        $app->router()->post($path, [AuthController::class, $post]);
+    }
+    $app->router()->post('/logout', [AuthController::class, 'logout']);
+    $pdo = $app->db()->pdo();
+    foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
+        $sql = file_get_contents($migration); test_assert_true(is_string($sql)); $pdo->exec($sql);
+    }
+    $pdo->exec("INSERT INTO roles(name) VALUES('customer'),('admin')");
+    $input = ['_csrf' => 'synthetic-auth-csrf', 'company_name' => 'Synthetic business', 'full_name' => 'Owner <script>private</script>',
+        'email' => 'OWNER@EXAMPLE.INVALID', 'password' => $private, 'password_confirmation' => $private, 'arbitrary_secret' => $private];
+
+    $response = real_auth_request($app, '/register', $input);
+    test_assert_same('/catalog', $response['headers']['Location']);
+    test_assert_same(false, isset($_SESSION['_old_input']));
+    test_assert_true($app->auth()->check());
+    test_assert_same(true, $app->auth()->hasRole('customer'));
+    $hash = $pdo->query('SELECT password_hash FROM users')->fetchColumn();
+    test_assert_true(is_string($hash) && password_verify($private, $hash) && $hash !== $private);
+    real_auth_private_session($sessionFile, $private);
+    $passed[] = 'Real MariaDB signup creates a hashed credential customer role and authenticated session without retaining the password';
+
+    real_auth_request($app, '/logout', ['_csrf' => 'synthetic-auth-csrf']);
+    test_assert_same(false, $app->auth()->check());
+    $response = real_auth_request($app, '/register', $input);
+    test_assert_same('/register', $response['headers']['Location']);
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn());
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM customers')->fetchColumn());
+    real_auth_private_session($sessionFile, $private);
+    $view = real_auth_request($app, '/register', [], 'GET')['body'];
+    test_assert_same(false, str_contains($view, '<script>private</script>'));
+    test_assert_true(str_contains($view, '&lt;script&gt;private&lt;/script&gt;'));
+    test_assert_true(str_contains($view, 'An account with that email already exists.'));
+    test_assert_same(false, str_contains($view, $private));
+    $passed[] = 'Duplicate registration preserves escaped identity fields and useful errors without duplicate accounts or session secrets';
+
+    $pdo->exec("CREATE TRIGGER reject_auth_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='SYNTHETIC-AUTH-PRIVATE-PASSWORD backend rejection'");
+    $response = real_auth_request($app, '/register', array_replace($input, ['email' => 'another@example.invalid']));
+    test_assert_same('/register', $response['headers']['Location']);
+    test_assert_same(false, $pdo->inTransaction());
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn());
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM customers')->fetchColumn());
+    test_assert_same(false, isset($_SESSION['auth_user_id']));
+    real_auth_private_session($sessionFile, $private);
+    $view = real_auth_request($app, '/register', [], 'GET')['body'];
+    test_assert_true(str_contains($view, 'Account creation could not be confirmed.'));
+    test_assert_same(false, str_contains($view, $private));
+    $pdo->exec('DROP TRIGGER reject_auth_audit');
+    $passed[] = 'Late signup failure rolls back customer user and role writes and redacts backend errors from persisted session and rendered output';
+
+    real_auth_request($app, '/login', ['_csrf' => 'synthetic-auth-csrf', 'email' => 'owner@example.invalid', 'password' => 'wrong-' . $private]);
+    test_assert_same(false, $app->auth()->check());
+    test_assert_same(['email' => 'owner@example.invalid'], $_SESSION['_old_input']);
+    real_auth_private_session($sessionFile, $private);
+    $response = real_auth_request($app, '/login', ['_csrf' => 'synthetic-auth-csrf', 'email' => 'OWNER@EXAMPLE.INVALID', 'password' => $private]);
+    test_assert_same('/dashboard', $response['headers']['Location']);
+    test_assert_true($app->auth()->check());
+    test_assert_same(false, isset($_SESSION['_old_input']));
+    real_auth_request($app, '/logout', ['_csrf' => 'wrong']);
+    test_assert_true($app->auth()->check());
+    $messages = consume_flashes();
+    test_assert_true(str_contains(serialize($messages), 'Sign out could not be completed.'));
+    test_assert_same(false, str_contains(serialize($messages), 'You have been signed out.'));
+    remember_input(['email' => 'another-tab@example.invalid']);
+    real_auth_request($app, '/logout', ['_csrf' => 'synthetic-auth-csrf']);
+    test_assert_same(false, isset($_SESSION['auth_user_id']));
+    test_assert_same(false, isset($_SESSION['_old_input']));
+    real_auth_private_session($sessionFile, $private);
+    foreach (glob($root . '/rate-limits/*.json') ?: [] as $file) {
+        test_assert_same(false, str_contains((string) file_get_contents($file), $private));
+    }
+    test_assert_same(false, str_contains(json_encode($pdo->query('SELECT * FROM audit_logs')->fetchAll(), JSON_THROW_ON_ERROR), $private));
+    $passed[] = 'Wrong-password retry real password verification and logout preserve unrelated session state without password persistence or log exposure';
+} finally {
+    if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
+    if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
+    $server->exec('DROP DATABASE `' . $database . '`');
+    $entries = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+    foreach ($entries as $entry) {
+        if ($entry->isDir() && !$entry->isLink()) { rmdir($entry->getPathname()); }
+        else { unlink($entry->getPathname()); }
+    }
+    rmdir($root);
+}
+foreach ($passed as $message) { echo '[PASS] ' . $message . PHP_EOL; }
+echo 'Passed: ' . count($passed) . '; Failed: 0' . PHP_EOL;

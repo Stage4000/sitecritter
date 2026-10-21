@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Application;
 use PDO;
-use RuntimeException;
 
 class AuthService
 {
@@ -108,7 +107,7 @@ class AuthService
         $check->execute(['email' => strtolower(trim($email))]);
 
         if ($check->fetchColumn()) {
-            throw new RuntimeException('An account with that email already exists.');
+            throw new RegistrationConflict();
         }
 
         $pdo->beginTransaction();

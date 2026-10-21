@@ -7,7 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
-use RuntimeException;
+use App\Services\RegistrationConflict;
 
 class AuthController
 {
@@ -17,19 +17,21 @@ class AuthController
 
     public function showLogin(Request $request): Response
     {
+        sanitize_old_input();
         return $this->app->render('auth/login');
     }
 
     public function login(Request $request): Response
     {
-        if (!verify_csrf((string) $request->input('_csrf'))) {
+        sanitize_old_input();
+        if (!verify_csrf($this->stringInput($request, '_csrf'))) {
             flash('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/login');
         }
 
-        remember_input($request->all());
-        $email = strtolower(trim((string) $request->input('email')));
+        remember_input($request->only(['email']));
+        $email = strtolower(trim($this->stringInput($request, 'email')));
         $rateLimit = $this->loginRateLimitSettings();
         $scope = $this->loginRateLimitScope($request, $email);
         $rateLimitState = $this->app->rateLimiter()->inspect(
@@ -46,10 +48,12 @@ class AuthController
             return $this->app->redirect('/login');
         }
 
-        $success = $this->app->auth()->attempt(
-            $email,
-            (string) $request->input('password')
-        );
+        try {
+            $success = $this->app->auth()->attempt($email, $this->stringInput($request, 'password'));
+        } catch (\Throwable) {
+            flash('danger', 'Sign in could not be completed. Please try again.');
+            return $this->app->redirect('/login');
+        }
 
         if (!$success) {
             $this->app->rateLimiter()->recordFailure(
@@ -74,23 +78,25 @@ class AuthController
 
     public function showRegister(Request $request): Response
     {
+        sanitize_old_input();
         return $this->app->render('auth/register');
     }
 
     public function register(Request $request): Response
     {
-        if (!verify_csrf((string) $request->input('_csrf'))) {
+        sanitize_old_input();
+        if (!verify_csrf($this->stringInput($request, '_csrf'))) {
             flash('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect('/register');
         }
 
-        remember_input($request->all());
+        remember_input($request->only(['company_name', 'full_name', 'email']));
 
-        $companyName = trim((string) $request->input('company_name'));
-        $fullName = trim((string) $request->input('full_name'));
-        $email = strtolower(trim((string) $request->input('email')));
-        $password = (string) $request->input('password');
+        $companyName = trim($this->stringInput($request, 'company_name'));
+        $fullName = trim($this->stringInput($request, 'full_name'));
+        $email = strtolower(trim($this->stringInput($request, 'email')));
+        $password = $this->stringInput($request, 'password');
         $rateLimit = $this->registerRateLimitSettings();
         $scope = $this->registerRateLimitScope($request, $email);
         $rateLimitState = $this->app->rateLimiter()->inspect(
@@ -122,7 +128,7 @@ class AuthController
 
         try {
             $this->app->auth()->registerCustomer($companyName, $fullName, $email, $password);
-        } catch (RuntimeException $exception) {
+        } catch (\Throwable $exception) {
             $this->app->rateLimiter()->recordFailure(
                 'auth.register',
                 $scope,
@@ -130,7 +136,9 @@ class AuthController
                 $rateLimit['window_seconds'],
                 $rateLimit['lockout_seconds']
             );
-            flash('danger', $exception->getMessage());
+            flash('danger', $exception instanceof RegistrationConflict
+                ? $exception->getMessage()
+                : 'Account creation could not be confirmed. Try signing in, or contact support before retrying.');
 
             return $this->app->redirect('/register');
         }
@@ -144,13 +152,23 @@ class AuthController
 
     public function logout(Request $request): Response
     {
-        if (verify_csrf((string) $request->input('_csrf'))) {
-            $this->app->auth()->logout();
+        sanitize_old_input();
+        if (!verify_csrf($this->stringInput($request, '_csrf'))) {
+            flash('danger', 'Sign out could not be completed. Please try again.');
+            return $this->app->redirect('/');
         }
 
+        $this->app->auth()->logout();
+        clear_old_input();
         flash('success', 'You have been signed out.');
 
         return $this->app->redirect('/');
+    }
+
+    private function stringInput(Request $request, string $key): string
+    {
+        $value = $request->input($key);
+        return is_string($value) ? $value : '';
     }
 
     /**

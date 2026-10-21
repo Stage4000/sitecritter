@@ -5,6 +5,9 @@ declare(strict_types=1);
 $rootPath = dirname(__DIR__);
 
 require_once $rootPath . '/src/Support/helpers.php';
+// Remove legacy auth request payloads before any web route can persist a session.
+// CLI bootstraps without session state do not create a session or old-input data.
+sanitize_old_input();
 
 spl_autoload_register(static function (string $class) use ($rootPath): void {
     $prefix = 'App\\';
