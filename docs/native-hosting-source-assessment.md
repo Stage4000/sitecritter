@@ -184,7 +184,9 @@ every create is observed again. Completion rechecks all resources/current intent
 and held delivery. The stable plan digest is not a `RuntimeReceipt`, and cannot
 establish active or isolated hosting.
 
-Failure stops preparation with already created resources preserved and held.
+Failure stops preparation with already created resources preserved. The accepted
+backend must persist its deny hold across failure; the orchestrator never releases
+it and refuses confirmation if the hold is lost. A fake cannot prove host denial.
 There is no delete-user, recursive chown, customer-file rollback, activation or
 release-hold operation. Retries re-observe all state and skip verified resources;
 an unknown result cannot become success without observation. Synthetic tests

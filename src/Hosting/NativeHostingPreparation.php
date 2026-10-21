@@ -8,8 +8,9 @@ use RuntimeException;
 /**
  * Account/directory preparation only, never an isolated runtime success receipt.
  * No active-site config, database grants, service startup or release of a hold.
- * Partial resources remain held for re-observed retry/operator reconciliation;
- * rollback never deletes accounts/files or pretends host effects are atomic.
+ * Partial resources are retained for re-observed retry/operator reconciliation.
+ * The accepted backend must maintain its deny hold across failure. This component
+ * never releases a hold or deletes accounts/files as a pretend atomic rollback.
  */
 final class NativeHostingPreparation
 {
@@ -45,7 +46,7 @@ final class NativeHostingPreparation
                     // Backend must reject a concurrent collision, not adopt it.
                     $this->backend->create($target, $step, $operationId);
                     if (!$this->observe($target, $step)) {
-                        throw new RuntimeException('Native preparation outcome is unconfirmed; delivery remains held.');
+                        throw new RuntimeException('Native preparation outcome is unconfirmed; activation is not authorized.');
                     }
                 }
             }

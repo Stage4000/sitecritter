@@ -50,6 +50,9 @@ final class PreparationFixture implements NativePreparationBackend
     public function create(RuntimeTarget $target, NativePreparationStep $step, string $operationId): void
     {
         if ($this->beforeCreate !== null) { ($this->beforeCreate)($this, $step); }
+        if (!$this->busy || !$this->authorized || !$this->held || $this->binding !== $target->fingerprint()) {
+            throw new RuntimeException('Fixture effect lease is no longer authorized and held.');
+        }
         if (isset($this->resources[$step->id])) { throw new RuntimeException('Fixture exclusive create collision.'); }
         $this->created[] = $step->id;
         if (!$this->forgetCreated) { $this->resources[$step->id] = ['target' => $target->fingerprint(), 'spec' => $step->spec]; }
@@ -86,6 +89,8 @@ return [
             test_assert_same('scsite_1', $steps[1]->spec['name']);
             test_assert_same('', $steps[1]->spec['supplementary_groups']);
             test_assert_same('/usr/sbin/nologin', $steps[1]->spec['shell']);
+            test_assert_same(0, $steps[1]->spec['create_home']);
+            test_assert_same(1, $steps[1]->spec['login_locked']);
             test_assert_same(['kind' => 'directory', 'path' => $target->publicPath, 'owner' => 'scsite_1', 'group' => 'www-data', 'mode' => 02750], $steps[3]->spec);
             test_assert_same(0700, $steps[4]->spec['mode']);
             test_assert_same('root', $steps[7]->spec['owner']);
@@ -149,6 +154,12 @@ return [
             test_assert_throws(static fn() => (new NativeHostingPreparation($backend))->prepare($target, 'hosting:1:provision:job-1'), RuntimeException::class, 'unconfirmed'); test_assert_same(['group'], $backend->created);
             $backend = new PreparationFixture(); $backend->beforeCreate = static function($fixture, $step): void { $fixture->resources[$step->id] = ['target' => 'foreign', 'spec' => $step->spec]; };
             test_assert_throws(static fn() => (new NativeHostingPreparation($backend))->prepare($target, 'hosting:1:provision:job-1'), RuntimeException::class, 'collision'); test_assert_same([], $backend->created);
+            foreach (['authorized', 'held'] as $lost) {
+                $backend = new PreparationFixture();
+                $backend->beforeCreate = static function($fixture) use($lost): void { $fixture->$lost = false; };
+                test_assert_throws(static fn() => (new NativeHostingPreparation($backend))->prepare($target, 'hosting:1:provision:job-1'), RuntimeException::class, 'effect lease');
+                test_assert_same([], $backend->created);
+            }
         });
     },
     'Preparation rechecks authorization and held state between individual creates' => static function(): void {
