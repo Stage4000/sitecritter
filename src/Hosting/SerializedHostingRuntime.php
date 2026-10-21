@@ -135,7 +135,7 @@ final class SerializedHostingRuntime implements HostingRuntimeAdapter
         $mode = @fileperms($this->ledgerDirectory);
         if ($root === false || $root !== $this->ledgerDirectory || !is_dir($root) || is_link($root)
             || $mode === false || ($mode & 0777) !== 0700
-            || $root === $sites || str_starts_with($root . '/', $sites . '/') || str_starts_with($sites . '/', $root . '/')) {
+            || $root === $sites || str_starts_with($root . '/', rtrim($sites, '/') . '/') || str_starts_with($sites . '/', rtrim($root, '/') . '/')) {
             throw new RuntimeException('Runtime coordination requires a separate private canonical directory.');
         }
     }

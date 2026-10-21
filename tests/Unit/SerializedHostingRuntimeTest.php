@@ -42,6 +42,14 @@ function serialized_runtime_fixture(callable $test): void
 }
 
 return [
+    'Runtime target directories are revalidated before a backend is invoked' => static function(): void {
+        serialized_runtime_fixture(static function($adapter, $backend, $target, $root): void {
+            rmdir($target->publicPath);
+            symlink($root . '/sites/service-2/public', $target->publicPath);
+            test_assert_throws(static fn() => $adapter->reconcile($target, 'active', 'hosting:1:provision:job-10'), RuntimeException::class, 'real service directories');
+            test_assert_same(0, $backend->calls);
+        });
+    },
     'Runtime process exit releases exclusion but preserves the durable generation floor' => static function(): void {
         serialized_runtime_fixture(static function($adapter, $backend, $target, $root): void {
             $process = proc_open([PHP_BINARY, dirname(__DIR__) . '/Support/SerializedRuntimeCrashWorker.php', $root], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
@@ -183,6 +191,8 @@ return [
             chmod($root . '/ledger', 0700);
             $inside = new SerializedHostingRuntime($target->publicPath, $backend);
             test_assert_throws(static fn() => $inside->reconcile($target, 'active', 'hosting:1:provision:job-10'), RuntimeException::class);
+            $rootSites = RuntimeTarget::fromService(['id' => 1, 'customer_id' => 7, 'service_type' => 'website_hosting'], '/');
+            test_assert_throws(static fn() => $adapter->reconcile($rootSites, 'active', 'hosting:1:provision:job-10'), RuntimeException::class);
             test_assert_same('unchanged', file_get_contents($root . '/victim'));
             test_assert_same(0, $backend->calls);
         });
