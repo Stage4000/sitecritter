@@ -415,8 +415,11 @@ class OwnedFixtureTest(unittest.TestCase):
                                       (b"{}\n{}\n",False,False),(b"x"*4097,False,False)):
             server, client = socket.socketpair(); policy = Policy()
             if wrongpeer: policy.config["worker_uid"] += 1
+            # Queue the test frame before the server may immediately reject the
+            # peer. A correct early close must not race this fixture's send.
+            client.settimeout(5); client.sendall(raw); client.shutdown(socket.SHUT_WR)
             thread = threading.Thread(target=b.serve_connection,args=(server,policy,factory)); thread.start()
-            client.sendall(raw); client.shutdown(socket.SHUT_WR); result = client.recv(4096); client.close(); thread.join(5)
+            result = client.recv(4096); client.close(); thread.join(5)
             self.assertFalse(thread.is_alive()); self.assertEqual(success, b.decode(result)["status"] == "fixture")
         self.assertEqual([b.Request(12,3)],calls)
         server,client=socket.socketpair(); thread=threading.Thread(target=b.serve_connection,args=(server,Policy(),factory));thread.start()
