@@ -56,7 +56,7 @@ final class PreparationBrokerClient
                 throw new RuntimeException();
             }
         }
-        if (!$info || ($info['mode'] & 0170000) !== 0140000 || ($info['mode'] & 0777) !== 0660 || $info['nlink'] !== 1) { throw new RuntimeException(); }
+        if (($info['mode'] & 0170000) !== 0140000 || ($info['mode'] & 0777) !== 0660 || $info['nlink'] !== 1) { throw new RuntimeException(); }
         $stream = @stream_socket_client('unix://' . self::SOCKET, $code, $message, 2, STREAM_CLIENT_CONNECT);
         if ($stream === false) { throw new RuntimeException(); }
         try {
@@ -68,7 +68,7 @@ final class PreparationBrokerClient
                 $sent += $written;
             }
             $response = fgets($stream, 4098);
-            if (!is_string($response) || (stream_get_meta_data($stream)['timed_out'] ?? false)) { throw new RuntimeException(); }
+            if (!is_string($response) || stream_get_meta_data($stream)['timed_out']) { throw new RuntimeException(); }
             return $response;
         } finally { fclose($stream); }
     }
