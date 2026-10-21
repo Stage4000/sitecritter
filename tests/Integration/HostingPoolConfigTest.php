@@ -163,6 +163,15 @@ try {
     test_assert_same(false, $app->hostingRuntime()->capabilities()->supports('reactivate'));
     echo "[PASS] Native site CLI rejects foreign tenants paths domains control-plane origins stale readiness and apply mode without effects\n";
     apache_syntax($root, [$active, $hold, $active]);
+    file_put_contents($root . '/active.conf', $active);
+    file_put_contents($root . '/hold.conf', $hold);
+    $process = proc_open(['python3', $source . '/tests/Integration/ApacheRequestAcceptance.py', $root,
+        $root . '/active.conf', $root . '/hold.conf'], [['pipe','r'], ['pipe','w'], ['pipe','w']], $pipes);
+    test_assert_true(is_resource($process)); fclose($pipes[0]);
+    $output = stream_get_contents($pipes[1]); $error = stream_get_contents($pipes[2]);
+    fclose($pipes[1]); fclose($pipes[2]);
+    echo $output;
+    test_assert_same(0, proc_close($process), $error);
 } finally {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');

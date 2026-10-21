@@ -138,6 +138,28 @@ The source milestone needs no new product pricing/provider decision. Production
 activation still depends on implementing and accepting the above boundaries;
 there is no automatic promotion from rendered output to an available adapter.
 
+### Rootless request acceptance boundary
+
+`ApacheRequestAcceptance.py`, invoked by the disposable database CLI fixture,
+starts only the already installed Apache binary/modules as the current non-root
+user. Its private configuration listens on a temporary loopback port above 1023;
+only the rendered vhost port, explicit Host port and Unix socket are relocated.
+The `/public/$1` mapping and authorization directives remain the generated source.
+It checks static delivery, exact Host rejection, PHP SCRIPT_FILENAME/query mapping,
+traversal/dotfile/backup/alternate-extension/symlink denial, suspended delivery,
+reactivation and denial with missing proxy modules. Processes and owned fixtures
+are removed on exit; no global configuration or module state is changed.
+
+The backend is a synthetic FastCGI wire responder following the
+[FastCGI specification](https://fastcgi-archives.github.io/FastCGI_Specification.html).
+It records the actual parameters Apache sends and never executes customer PHP.
+Installed FPM candidates are reported, but real FPM chroot/account/socket operation
+is deliberately unverified: the native pool requires separate OS identities and
+chroot setup that this non-root fixture cannot establish. Request routing proof
+does not establish isolation, TLS, production frontend behavior or live delivery.
+Missing installed tools produce an explicit UNVERIFIED result, never a package
+installation. CI logs must show the PASS record to claim request acceptance.
+
 Primary references: [PHP-FPM configuration](https://www.php.net/manual/en/install.fpm.configuration.php)
 defines the account, socket, chroot, environment and script-extension directives;
 [PHP INI parsing](https://www.php.net/manual/en/function.parse-ini-string.php)
