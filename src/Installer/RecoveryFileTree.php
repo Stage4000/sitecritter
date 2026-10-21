@@ -132,6 +132,7 @@ class RecoveryFileTree
         $walk = function(string $relative) use (&$walk, &$entries, &$seen, &$size, $root): void {
             $iterator = new \FilesystemIterator($root . ($relative === '' ? '' : '/' . $relative), \FilesystemIterator::SKIP_DOTS);
             foreach ($iterator as $item) {
+                if (!$item instanceof \SplFileInfo) { throw new RuntimeException('Unexpected recovery directory entry.'); }
                 $name = $item->getFilename();
                 $path = $relative === '' ? $name : $relative . '/' . $name; $this->path($path);
                 if (isset($seen[strtolower($path)])) { throw new RuntimeException('Ambiguous recovery path.'); }
@@ -221,6 +222,7 @@ class RecoveryFileTree
     {
         $actual = [];
         foreach (new \FilesystemIterator($directory, \FilesystemIterator::SKIP_DOTS) as $item) {
+            if (!$item instanceof \SplFileInfo) { throw new RuntimeException('Unexpected recovery inventory entry.'); }
             $actual[] = $item->getFilename();
             if (count($actual) > $this->maxEntries + 2) { throw new RuntimeException('Recovery inventory exceeds bounds.'); }
         }
