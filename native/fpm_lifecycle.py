@@ -432,9 +432,9 @@ class Lifecycle:
         value=dict(version=1,binding=bind,held=True,healthy=False,boot_id=boot,observed_ns=0,expires_ns=0)
         self.publisher.write(bind,value,self.journal,('holding',));self.journal.phase(bind,phase)
         return bind
-    def run(self,request,operation):
+    def run(self,request,operation,renew=False):
         self.policy.assert_enabled()
-        if operation not in ('start','stop','refresh') or not prep.positive(request.job_id) or not prep.positive(request.attempt_id):raise prep.Refused("operation")
+        if type(renew) is not bool or (renew and operation!='refresh') or operation not in ('start','stop','refresh') or not prep.positive(request.job_id) or not prep.positive(request.attempt_id):raise prep.Refused("operation")
         snapshot=self.authority.current(request,operation)
         if (type(snapshot) is not dict or set(snapshot)!={'service_id','customer_id','job_id','attempt_id','type','status','website_path','hosts_sha256','intent_epoch'}
                 or not all(prep.positive(snapshot[key]) for key in ('service_id','customer_id','job_id','attempt_id','intent_epoch'))
@@ -452,8 +452,8 @@ class Lifecycle:
             if row and row[5] not in ('ready','stopped','held'):
                 self.hold(target,request,snapshot['hosts_sha256'],snapshot['intent_epoch'],'uncertain');raise prep.ReconciliationRequired("uncertain_lifecycle_effect")
             same=row is not None and (row[2],row[3])==(request.job_id,request.attempt_id)
-            if operation=='refresh' and (not same or row[5]!='ready'):raise prep.Refused("refresh_requires_completed_start")
-            if same and row[5]=='ready' and operation=='start' and prep.decode(row[6].encode()).get('intent_epoch')==snapshot['intent_epoch']:
+            if operation=='refresh' and (not same or row[5] not in ('ready','held')):raise prep.Refused("refresh_requires_completed_start")
+            if same and row[5]=='ready' and (operation=='start' or renew) and prep.decode(row[6].encode()).get('intent_epoch')==snapshot['intent_epoch']:
                 bind=prep.decode(row[6].encode())
                 if bind['hosts_sha256']!=snapshot['hosts_sha256']:self.hold(target,request,snapshot['hosts_sha256'],snapshot['intent_epoch']);raise prep.Refused("domain_binding_changed")
             else:
@@ -464,7 +464,7 @@ class Lifecycle:
                         self.journal.phase(bind,'pending_stop');current();self.backend.change(target,'stop');current()
                     if self.backend.stopped(target) is not True:raise prep.Refused("stop_unconfirmed")
                     current();self.journal.phase(bind,'stopped');return bind
-                if not (same and row[5]=='ready'):
+                if operation!='refresh' and not (same and row[5]=='ready'):
                     self.journal.phase(bind,'pending_start');current();self.backend.change(target,'start');current()
                 boot,started=self.clock.sample();proof=self.backend.healthy(target);current()
                 if type(proof) is not dict or set(proof)!={'master','workers','invocation','socket'} or not proof['workers']:raise prep.Refused("health_unconfirmed")

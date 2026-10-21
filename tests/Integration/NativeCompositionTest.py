@@ -1,0 +1,257 @@
+"""Composition/policy/installation proof only. No root actions, protected binds or services."""
+import contextlib
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import socket
+import sys
+import tempfile
+import threading
+import time
+import types
+import unittest
+from unittest import mock
+sys.dont_write_bytecode=True
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'native'))
+import control_plane as c
+import native_install as install
+import native_templates as templates
+import preparation_broker as prep
+import request_admission as admission
+import fpm_lifecycle as fpm
+
+
+def raw(value):return json.dumps(value,sort_keys=True,separators=(',',':')).encode()
+def sha(value):return hashlib.sha256(value).hexdigest()
+
+
+class IO:
+    def __init__(self):
+        self.data={};self.calls=[];self.floor=1024;self.extra=[];self.bad_directory=None
+        self.accounts={'sitecritter-worker':(1001,1001),'sitecritter-native-db':(1002,1002),'sitecritter-admission':(1003,1003),'www-data':(33,33)}
+        self.groups={'sitecritter-control':2001,'sitecritter-readiness':2002,'www-data':33,'sitecritter-native-db':1002,'sitecritter-admission':1003}
+        self.config=dict(version=1,enabled=True,mode='accepted-native-source',worker_uid=1001,db_uid=1002,admission_uid=1003,control_gid=2001,readiness_gid=2002,frontend_gid=33,uid_min=10000,uid_max=20000,control_plane_host='panel.control.invalid',max_services=4)
+        for name in c.FILES:self.data[c.BUNDLE+'/'+name]=('trusted-code-'+name).encode()
+        for name in c.DEPENDENCIES:self.data[name]=('trusted-distribution-'+name).encode()
+        for name in c.INSTALLATION:self.data[name]=('trusted-unit-'+name).encode()
+        for role in ('db','admission'):self.data['/etc/sitecritter/native-'+role+'-db.json']=raw(dict(synthetic=role))
+        self.accepted=dict(version=1,purpose='native-runtime-acceptance',config_sha256='',files={name:sha(self.data[c.BUNDLE+'/'+name]) for name in c.FILES},dependencies={name:sha(self.data[name]) for name in c.DEPENDENCIES},installation={name:sha(self.data[name]) for name in c.INSTALLATION},unpublished_root=self.inventory(),db_configs={role:sha(self.data['/etc/sitecritter/native-'+role+'-db.json']) for role in ('db','admission')},attestations=c.ATTESTATIONS,evidence_sha256='a'*64)
+        self.seal()
+    def seal(self):
+        self.data[c.CONFIG]=raw(self.config);self.accepted['config_sha256']=sha(self.data[c.CONFIG]);self.data[c.ACCEPTED]=raw(self.accepted)
+    def file(self,path,mode=0o644,gid=None,limit=65536):
+        self.calls.append((path,mode,gid));return self.data[path]
+    def names(self):return sorted(list(c.FILES)+self.extra)
+    def directory(self,path,mode,gid=0):
+        if path==self.bad_directory:raise c.Unavailable('directory')
+    def inventory(self):return dict(device=4,inode=99,inventory_confirmed=True)
+    def account(self,name):return self.accounts[name]
+    def group(self,name):return self.groups[name]
+    def endpoint_floor(self):return self.floor
+
+
+@contextlib.contextmanager
+def role(name,io):
+    uid=0 if name=='root' else io.config[name+'_uid'];gid=0 if name=='root' else io.accounts[c.ROLES[name]][1]
+    groups=[] if name=='root' else [2002]+([2001] if name=='db' else [])
+    with mock.patch.object(c.os,'geteuid',return_value=uid),mock.patch.object(c.os,'getegid',return_value=gid),mock.patch.object(c.os,'getgroups',return_value=groups):yield
+
+
+class PolicyTest(unittest.TestCase):
+    def test_each_role_validates_complete_immutable_inventory_before_module_loading(self):
+        for name in ('root','db','admission'):
+            io=IO()
+            with role(name,io):policy=c.Policy(name,io)
+            credential_reads=[path for path,_,_ in io.calls if path.endswith('-db.json')]
+            self.assertEqual(2 if name=='root' else 1,len(credential_reads))
+            self.assertIn('control_plane.py',policy.accepted['files'])
+            self.assertTrue(all(path in policy.accepted['dependencies'] for path in c.EXTENSIONS))
+    def test_disabled_missing_malformed_and_expanded_acceptance_never_import_or_spawn(self):
+        cases=[lambda io:io.config.update(enabled=False),lambda io:io.accepted.update(attestations=[]),lambda io:io.accepted['files'].update(extra='a'*64),lambda io:io.accepted.update(version=True),lambda io:io.accepted.update(purpose='install-disabled-native-source'),lambda io:io.config.update(uid_min=True),lambda io:io.config.update(max_services=65)]
+        for change in cases:
+            io=IO();change(io);io.seal()
+            with self.subTest(change=change),role('root',io),mock.patch.object(c.importlib.util,'spec_from_file_location') as imports,mock.patch.object(c.subprocess,'Popen') as popen:
+                with self.assertRaises((c.Unavailable,KeyError)):c.Policy('root',io)
+                imports.assert_not_called();popen.assert_not_called()
+    def test_code_binary_extension_units_directory_and_endpoint_drift_deny(self):
+        for path in [c.BUNDLE+'/control_plane.py',c.BUNDLE+'/fpm_lifecycle.py',c.EXTENSIONS[0],'/usr/bin/setpriv',c.INSTALLATION[0],'/etc/sitecritter/native-db-db.json']:
+            io=IO();io.data[path]=b'changed'
+            with self.subTest(path=path),role('root',io),self.assertRaises(c.Unavailable):c.Policy('root',io)
+        for floor in (0,991,65536):
+            io=IO();io.floor=floor
+            with role('root',io),self.assertRaises(c.Unavailable):c.Policy('root',io)
+        io=IO();io.extra=['injected.py']
+        with role('root',io),self.assertRaises(c.Unavailable):c.Policy('root',io)
+        io=IO();io.bad_directory=c.READY
+        with role('root',io),self.assertRaises(c.Unavailable):c.Policy('root',io)
+    def test_wrong_identity_or_extra_supplementary_membership_deny(self):
+        io=IO()
+        with role('db',io),mock.patch.object(c.os,'getgroups',return_value=[2001,2002,33]),self.assertRaises(c.Unavailable):c.Policy('db',io)
+        with role('db',io),mock.patch.object(c.os,'getgroups',return_value=[2002]),self.assertRaises(c.Unavailable):c.Policy('db',io)
+        with role('admission',io),mock.patch.object(c.os,'geteuid',return_value=1001),self.assertRaises(c.Unavailable):c.Policy('admission',io)
+        io.accounts['sitecritter-admission']=(1002,1003)
+        with role('root',io),self.assertRaises(c.Unavailable):c.Policy('root',io)
+    def test_sql_adapter_exact_drop_groups_and_role_operation_allowlist(self):
+        io=IO()
+        with role('root',io):
+            policy=c.Policy('root',io)
+            with mock.patch.object(c,'bounded_process',return_value=b'{}') as run:
+                c.Sql(policy).call('refresh',dict(version=1,job_id=1,attempt_id=2))
+                argv,payload,remaining=run.call_args.args
+                self.assertEqual(['/usr/bin/setpriv','--reuid=1002','--regid=1002','--groups=2001,2002','--no-new-privs','--'],argv[:6]);self.assertNotIn('--keep-groups',argv)
+                self.assertEqual(c.php_argv(),argv[6:]);self.assertLessEqual(remaining,1)
+                self.assertTrue(all('extension='+path in argv for path in c.EXTENSIONS))
+                with self.assertRaises(c.Unavailable):c.Sql(policy).call('publish',{})
+        with role('admission',io):
+            policy=c.Policy('admission',io)
+            with mock.patch.object(c,'bounded_process') as run,self.assertRaises(c.Unavailable):c.Sql(policy).call('start',{})
+            run.assert_not_called()
+
+
+class TransportTest(unittest.TestCase):
+    def policy(self):
+        return types.SimpleNamespace(assert_enabled=lambda:None,config=dict(worker_uid=os.getuid(),db_uid=os.getuid()+1,control_gid=2001,readiness_gid=2002),role='root')
+    def exchange(self,message,uid=None):
+        policy=self.policy();left,right=socket.socketpair();effects=[]
+        @contextlib.contextmanager
+        def factory(operation):
+            effects.append(operation);yield lambda req:dict(job_id=req['job_id'],attempt_id=req['attempt_id'])
+        def serve():
+            with mock.patch.object(c,'peer',return_value=os.getuid() if uid is None else uid):c.control_connection(left,policy,factory)
+        worker=threading.Thread(target=serve);worker.start();right.sendall(message);right.shutdown(socket.SHUT_WR);response=right.recv(4096);right.close();worker.join(3);self.assertFalse(worker.is_alive());return json.loads(response),effects
+    def test_actual_owned_socketpair_peer_role_and_ids_only_transport(self):
+        response,effects=self.exchange(raw(dict(version=1,operation='start',job_id=1,attempt_id=2))+b'\n')
+        self.assertEqual('confirmed',response['status']);self.assertEqual(['start'],effects)
+        for operation in ('refresh','renew'):
+            response,effects=self.exchange(raw(dict(version=1,operation=operation,job_id=1,attempt_id=2))+b'\n')
+            self.assertEqual('unconfirmed',response['status']);self.assertEqual([],effects)
+            response,effects=self.exchange(raw(dict(version=1,operation=operation,job_id=1,attempt_id=2))+b'\n',os.getuid()+1)
+            self.assertEqual('confirmed',response['status'])
+    def test_bad_frames_unknown_peer_injected_fields_and_boolean_ids_do_not_reach_factory(self):
+        messages=[b'{}\n',b'{}\n{}\n',b'x'*4097+b'\n',b'{"version":1,"version":1}\n']
+        for change in [dict(job_id=True),dict(operation='restart'),dict(path='/etc/passwd'),dict(uid=0),dict(version=True)]:
+            messages.append(raw(dict(dict(version=1,operation='start',job_id=1,attempt_id=2),**change))+b'\n')
+        for message in messages:
+            result,effects=self.exchange(message);self.assertEqual('unconfirmed',result['status']);self.assertEqual([],effects)
+        result,effects=self.exchange(raw(dict(version=1,operation='start',job_id=1,attempt_id=2))+b'\n',0)
+        self.assertEqual('unconfirmed',result['status']);self.assertEqual([],effects)
+    def test_inherited_listener_requires_exact_activation_family_type_address_and_floor_policy(self):
+        listener=mock.Mock(family=socket.AF_INET,type=socket.SOCK_STREAM);listener.getsockopt.return_value=1;listener.getsockname.return_value=('127.0.0.1',991)
+        env={'LISTEN_PID':str(os.getpid()),'LISTEN_FDS':'1'}
+        with mock.patch.dict(c.os.environ,env),mock.patch.object(c.socket,'socket',return_value=listener):
+            self.assertIs(listener,c.inherited_listener(self.policy(),'admission'))
+            for address in [('0.0.0.0',991),('127.0.0.1',49991),('127.0.0.2',991)]:
+                listener.getsockname.return_value=address
+                with self.assertRaises(c.Unavailable):c.inherited_listener(self.policy(),'admission')
+            listener.getsockname.return_value=('127.0.0.1',991);listener.getsockopt.return_value=0
+            with self.assertRaises(c.Unavailable):c.inherited_listener(self.policy(),'admission')
+        with mock.patch.dict(c.os.environ,{'LISTEN_PID':'0','LISTEN_FDS':'1'}),self.assertRaises(c.Unavailable):c.inherited_listener(self.policy(),'admission')
+    def test_protected_root_client_requires_peer_and_fresh_exact_epoch_binding(self):
+        policy=self.policy();policy.role='db'
+        binding=dict(service_id=1,customer_id=2,job_id=3,attempt_id=4,generation=5,intent_epoch=6,target_fingerprint='a'*64,hosts_sha256='b'*64)
+        boot='11111111-1111-1111-1111-111111111111';clock=mock.Mock();clock.sample.return_value=(boot,10)
+        document=admission.canonical(admission.lease_evidence(binding,boot,10,10,True))
+        def exchange(reply,uid=0,evidence=document):
+            connection=mock.Mock();connection.recv.return_value=raw(dict(version=1,status='confirmed',binding=reply))+b'\n'
+            factory=mock.MagicMock();factory.return_value.__enter__.return_value=connection
+            info=types.SimpleNamespace(st_uid=0,st_mode=0o040755)
+            node=types.SimpleNamespace(st_uid=0,st_gid=2001,st_mode=0o140660,st_nlink=1)
+            with mock.patch.object(c,'RootIO',return_value=IO()),mock.patch.object(c.os,'open',return_value=1234),mock.patch.object(c.os,'close'),mock.patch.object(c.os,'fstat',return_value=info),mock.patch.object(c.os,'stat',return_value=node),mock.patch.object(c.socket,'socket',factory),mock.patch.object(c,'peer',return_value=uid),mock.patch.object(admission,'ReadinessStore') as store,mock.patch.object(admission,'BootClock',return_value=clock):
+                store.return_value.read.return_value=evidence
+                return c.readiness_client(policy,3,4,'renew',admission)
+        self.assertEqual(binding,exchange(binding))
+        for changed in [dict(binding,intent_epoch=7),dict(binding,job_id=5),dict(binding,generation=6),dict(binding,uid=0)]:
+            with self.assertRaises((c.Unavailable,admission.Denied)):exchange(changed)
+        with self.assertRaises(c.Unavailable):exchange(binding,1001)
+        clock.sample.return_value=(boot,10+admission.LEASE_NS)
+        with self.assertRaises(admission.Denied):exchange(binding)
+
+    def test_bounded_owned_children_timeout_output_and_stderr_are_redacted(self):
+        self.assertEqual(b'{}\n',c.bounded_process([sys.executable,'-I','-S','-c','print("{}")'],b'',1))
+        for program,seconds in [('import time;time.sleep(3)',0.05),('print("x"*20000)',1),('import sys;sys.stderr.write("synthetic-secret");sys.exit(1)',1)]:
+            with self.assertRaises(c.Unavailable) as caught:c.bounded_process([sys.executable,'-I','-S','-c',program],b'',seconds)
+            self.assertNotIn('synthetic-secret',str(caught.exception))
+
+
+class CompositionTest(unittest.TestCase):
+    def policy(self):return types.SimpleNamespace(assert_enabled=lambda:None,config=dict(readiness_gid=2002,max_services=4),accepted={'unpublished_root':dict(device=4,inode=99,inventory_confirmed=True)},io=IO(),role='root')
+    def test_constructor_failure_closes_registry_and_journal(self):
+        policy=self.policy();loaded={'preparation_broker':prep,'fpm_lifecycle':fpm}
+        with mock.patch.object(prep,'Registry') as registry,mock.patch.object(prep,'NativeFilesystem',side_effect=RuntimeError('filesystem')):
+            with self.assertRaises(RuntimeError):
+                with c.root_factory(policy,loaded)('prepare'):pass
+            registry.return_value.close.assert_called_once()
+        with mock.patch.object(fpm,'Journal') as journal,mock.patch.object(fpm,'Publisher',side_effect=RuntimeError('publisher')):
+            with self.assertRaises(RuntimeError):
+                with c.root_factory(policy,loaded)('refresh'):pass
+            journal.return_value.close.assert_called_once()
+    def test_preparation_inventory_mismatch_never_opens_registry(self):
+        policy=self.policy();policy.accepted['unpublished_root']['inode']=100
+        with mock.patch.object(prep,'Registry') as registry,self.assertRaises(c.Unavailable):
+            with c.root_factory(policy,{'preparation_broker':prep,'fpm_lifecycle':fpm})('prepare'):pass
+        registry.assert_not_called()
+    def test_missing_preparation_stage_never_leaks_real_owned_descriptor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            before=len(os.listdir('/proc/self/fd'))
+            for _ in range(12):
+                with self.assertRaises(FileNotFoundError):prep.NativeFilesystem(directory)
+            self.assertEqual(before,len(os.listdir('/proc/self/fd')))
+    def test_monitor_validates_capacity_duplicates_and_one_absolute_cycle_deadline(self):
+        policy=self.policy();sql=mock.Mock();sql.call.side_effect=lambda op,request,seconds:([dict(job_id=1,attempt_id=2)] if op=='candidates' else {})
+        self.assertEqual(1,c.monitor_cycle(policy,sql))
+        for rows in [[dict(job_id=1,attempt_id=2)]*2,[dict(job_id=i+1,attempt_id=i+1) for i in range(5)],[dict(job_id=True,attempt_id=2)]]:
+            sql.call.side_effect=lambda op,request,seconds:rows
+            with self.assertRaises(c.Unavailable):c.monitor_cycle(policy,sql)
+        published=[]
+        def slow(op,request,seconds):
+            if op=='candidates':return [dict(job_id=i+1,attempt_id=i+1) for i in range(4)]
+            published.append((request['job_id'],seconds));time.sleep(0.4);return {}
+        sql.call.side_effect=slow;started=time.monotonic()
+        original_wait=c.wait
+        with mock.patch.object(c,'wait',side_effect=lambda futures,timeout,return_when:original_wait(futures,timeout=timeout/100,return_when=return_when)),self.assertRaises(c.Unavailable):c.monitor_cycle(policy,sql,clock=lambda:time.monotonic()*100)
+        self.assertLess(time.monotonic()-started,0.3);self.assertLessEqual(len(published),2);self.assertTrue(all(0<seconds<=4 for _,seconds in published));time.sleep(0.42)
+
+
+@unittest.skipIf(os.geteuid()==0,'owned installation fixtures must run nonroot')
+class InstallTest(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory(prefix='sitecritter-native-install-owned-');self.root=Path(self.temp.name)
+        for path in ('etc/sitecritter','etc/systemd/system','usr/lib/tmpfiles.d'):(self.root/path).mkdir(parents=True,exist_ok=True)
+        self.files=templates.files();self.approval=dict(version=1,purpose='install-disabled-native-source',files={path:sha(value.encode()) for path,value in self.files.items()})
+        self.installer=install.Installer(None,str(self.root),os.getuid())
+    def tearDown(self):self.temp.cleanup()
+    def test_disabled_templates_and_exclusive_owned_install_no_runtime_acceptance_or_enable(self):
+        self.installer.apply(self.files,self.approval)
+        self.assertFalse(json.loads((self.root/'etc/sitecritter/native.json').read_text())['enabled'])
+        self.assertFalse((self.root/'etc/sitecritter/native.accepted.json').exists())
+        self.assertIn('installed_disabled',(self.root/'etc/sitecritter/native.install.journal.json').read_text())
+        for path,value in self.files.items():self.assertEqual(value,(self.root/path.lstrip('/')).read_text())
+        self.assertEqual(set(install.INSTALL_FILES),set(self.files))
+        for kind in ('control','admission'):
+            self.assertIn('ExecStartPre='+templates.LAUNCH+' check-root',self.files['/etc/systemd/system/sitecritter-native-'+kind+'.socket'])
+        self.assertIn('User=sitecritter-native-db',self.files['/etc/systemd/system/sitecritter-native-monitor.service'])
+        self.assertIn('SupplementaryGroups=sitecritter-readiness\n',self.files['/etc/systemd/system/sitecritter-native-admission.service'])
+        with self.assertRaises(RuntimeError):self.installer.apply(self.files,self.approval)
+    def test_failed_copy_keeps_journal_disabled_and_cannot_replay(self):
+        original=install.exclusive;calls=[]
+        def failure(parent,name,value,mode=0o644):
+            calls.append(name)
+            if len(calls)==3:raise RuntimeError('interrupted')
+            return original(parent,name,value,mode)
+        with mock.patch.object(install,'exclusive',side_effect=failure),self.assertRaises(RuntimeError):self.installer.apply(self.files,self.approval)
+        self.assertTrue((self.root/'etc/sitecritter/native.install.journal.json').exists());self.assertFalse((self.root/'etc/sitecritter/native.accepted.json').exists())
+        with self.assertRaises(RuntimeError):self.installer.apply(self.files,self.approval)
+    def test_unmanaged_symlink_bad_approval_unknown_paths_and_enabled_config_reject_without_writes(self):
+        wrong=copy.deepcopy(self.approval);wrong['files'][next(iter(self.files))]='f'*64
+        with self.assertRaises(RuntimeError):self.installer.apply(self.files,wrong)
+        with self.assertRaises(RuntimeError):self.installer.apply({'/etc/shadow':'x'},self.approval)
+        enabled=dict(self.files);enabled['/etc/sitecritter/native.json']='{"enabled":true}'
+        with self.assertRaises(RuntimeError):self.installer.apply(enabled,self.approval)
+        sentinel=self.root/'sentinel';sentinel.write_text('unchanged');(self.root/'etc/sitecritter/native.json').symlink_to(sentinel)
+        with self.assertRaises(RuntimeError):self.installer.apply(self.files,self.approval)
+        self.assertEqual('unchanged',sentinel.read_text());self.assertFalse((self.root/'etc/sitecritter/native.install.journal.json').exists())
+
+
+if __name__=='__main__':unittest.main(verbosity=2)

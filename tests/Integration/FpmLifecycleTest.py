@@ -236,6 +236,20 @@ class LifecycleTest(unittest.TestCase):
         with self.assertRaises(f.prep.Refused):self.lifecycle.run(f.prep.Request(10,20),'refresh')
         self.assertTrue(self.document()['held']);self.assertEqual(['start'],self.backend.effects)
 
+    def test_renew_preserves_generation_without_denial_and_known_health_hold_recovers_readonly(self):
+        first=self.lifecycle.run(f.prep.Request(10,20),'start')
+        def probe():self.assertFalse(self.document()['held']);self.assertEqual(first,self.document()['binding'])
+        self.backend.health=probe
+        renewed=self.lifecycle.run(f.prep.Request(10,20),'refresh',renew=True)
+        self.assertEqual(first,renewed);self.assertEqual(['start'],self.backend.effects)
+        self.backend.health=lambda:(_ for _ in ()).throw(RuntimeError('health_lost'))
+        with self.assertRaises(RuntimeError):self.lifecycle.run(f.prep.Request(10,20),'refresh',renew=True)
+        self.assertTrue(self.document()['held']);self.assertEqual('held',self.journal.row(1)[5])
+        self.backend.health=lambda:None
+        recovered=self.lifecycle.run(f.prep.Request(10,20),'refresh',renew=True)
+        self.assertGreater(recovered['generation'],first['generation']);self.assertEqual(['start'],self.backend.effects)
+        self.assertFalse(self.document()['held'])
+
     def test_failed_start_stop_and_posteffect_revocation_remain_uncertain_never_replayed(self):
         def fail(op):raise RuntimeError('synthetic command outcome unknown')
         self.backend.after=fail

@@ -310,3 +310,21 @@ compatibility, privileged failure/reboot and OS isolation. Runtime/update gates
 remain disabled. SQL and filesystem publication are not an atomic transaction;
 admission requires both sides. DDL/restore maintenance requires a held coordinated
 reconciliation; offline database-recovery work remains separate.
+
+### Protected composition and disabled installation source
+
+The root broker/FPM observer, nonroot SQL publisher/monitor and separate admission
+reader now have fixed protected entry points, strict accepted-manifest gates and
+service/socket templates. Healthy same-intent renewal preserves its generation;
+actual intent changes still rotate while held. Owned unprivileged tests cover
+policy, peer/binding failures, overload, resource cleanup and interrupted disabled
+installation. Real disposable SQL tests cover the composed dispatcher. No service,
+account, credential, protected listener or runtime/update gate was activated.
+
+Remaining source work includes application runtime adapter wiring, managed tenant
+FPM/Apache configuration publication/reload, full native bootstrap orchestration
+and held reconciliation/upgrade flows. Real grant, protected endpoint, capacity,
+FPM/PHP compatibility, fresh-host/reboot and OS isolation acceptance remain separate.
+The [full native inventory](native-hosting-source-assessment.md#full-native-hosting-readiness-inventory-after-composition)
+records these boundaries; the new opt-in staging entry is not a complete appliance
+installer.
