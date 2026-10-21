@@ -93,6 +93,16 @@ class PolicyTest(unittest.TestCase):
         with role('admission',io),mock.patch.object(c.os,'geteuid',return_value=1001),self.assertRaises(c.Unavailable):c.Policy('admission',io)
         io.accounts['sitecritter-admission']=(1002,1003)
         with role('root',io),self.assertRaises(c.Unavailable):c.Policy('root',io)
+    def test_long_lived_policy_never_adopts_replaced_accepted_code_or_config(self):
+        io=IO()
+        with role('root',io):
+            policy=c.Policy('root',io);path=c.BUNDLE+'/fpm_lifecycle.py';io.data[path]=b'new-approved-code'
+            io.accepted['files']['fpm_lifecycle.py']=sha(io.data[path]);io.seal()
+            with self.assertRaises(c.Unavailable):policy.assert_enabled()
+            # A new process may validate the newly accepted source; the old
+            # process must never keep executing old imports under new approval.
+            c.Policy('root',io)
+
     def test_sql_adapter_exact_drop_groups_and_role_operation_allowlist(self):
         io=IO()
         with role('root',io):

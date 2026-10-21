@@ -100,7 +100,7 @@ class RootIO:
 
 class Policy:
     def __init__(self,role,io=None):
-        self.role=role;self.io=io or RootIO();self.assert_enabled()
+        self.role=role;self.io=io or RootIO();self.anchor=None;self.assert_enabled()
     def assert_enabled(self):
         config_raw=self.io.file(CONFIG);config=decode(config_raw)
         keys={'version','enabled','mode','worker_uid','db_uid','admission_uid','control_gid','readiness_gid','frontend_gid','uid_min','uid_max','control_plane_host','max_services'}
@@ -120,7 +120,9 @@ class Policy:
         if self.role!='root':
             primary=identities[self.role][1];required={config['readiness_gid']}|({config['control_gid']} if self.role=='db' else set())
             if os.getegid()!=primary or not required<=set(os.getgroups()) or not set(os.getgroups())<=required|{primary}:raise Unavailable('groups')
-        accepted=decode(self.io.file(ACCEPTED))
+        accepted_raw=self.io.file(ACCEPTED);accepted=decode(accepted_raw)
+        anchor=(hashlib.sha256(config_raw).hexdigest(),hashlib.sha256(accepted_raw).hexdigest())
+        if self.anchor is not None and self.anchor!=anchor:raise Unavailable('accepted_installation_changed')
         if (type(accepted) is not dict or set(accepted)!={'version','purpose','config_sha256','files','dependencies','db_configs','installation','unpublished_root','attestations','evidence_sha256'}
                 or type(accepted['version']) is not int or accepted['version']!=1 or accepted['purpose']!='native-runtime-acceptance'
                 or accepted['attestations']!=ATTESTATIONS or not isinstance(accepted['evidence_sha256'],str) or re.fullmatch('[a-f0-9]{64}',accepted['evidence_sha256']) is None
@@ -146,7 +148,7 @@ class Policy:
             raw=self.io.file('/etc/sitecritter/native-'+role+'-db.json',0o640,identities[role][1])
             if accepted['db_configs'][role]!=hashlib.sha256(raw).hexdigest():raise Unavailable('database')
         if not 991<self.io.endpoint_floor()<=65535:raise Unavailable('unprotected_endpoint')
-        self.config=config;self.identities=identities;self.accepted=accepted
+        self.config=config;self.identities=identities;self.accepted=accepted;self.anchor=anchor
 
 
 def modules(policy):
