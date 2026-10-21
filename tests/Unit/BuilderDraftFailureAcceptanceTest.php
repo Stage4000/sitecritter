@@ -31,6 +31,8 @@ foreach (['create', 'edit'] as $mode) {
                 foreach ([$attack, 'DO-NOT-RETAIN', 'DO-NOT-SEARCH'] as $text) {
                     test_assert_true(!str_contains($response['body'], $text));
                 }
+                test_assert_true(!str_contains($response['body'], 'aria-label="Draft quality score"'));
+                test_assert_true(str_contains($response['body'], 'refresh quality checks for the retained edits'));
                 test_assert_same($session, $_SESSION, 'Failed submissions must not persist draft data in session.');
             }
             test_assert_same($before, $app->db()->pdo()->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());

@@ -70,7 +70,7 @@
     <?php if ($draftErrors !== []): ?>
         <div class="alert alert-danger" role="alert" id="builder-draft-errors">
             <h2 class="h5">Your changes have not been confirmed saved</h2>
-            <p>Review your submitted edits below. Preview and quality checks still use the last saved draft.</p>
+            <p>Review your submitted edits below. Preview still uses the last saved draft. Quality checks refresh after a successful save.</p>
             <ul class="mb-0">
                 <?php foreach ($draftErrors as $message): ?>
                     <li><?= e((string) $message) ?></li>
@@ -239,6 +239,9 @@
                 <div class="card table-card mb-4">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Responsive Guardrails</h2>
+                        <?php if (!empty($draft_unsaved)): ?>
+                            <p class="text-muted small mb-0">Save your draft successfully to refresh quality checks for the retained edits.</p>
+                        <?php else: ?>
                         <div class="mb-3">
                             <div class="d-flex justify-content-between small mb-1">
                                 <span class="text-muted">Draft quality score</span>
@@ -270,6 +273,7 @@
                                     <?php endforeach; ?>
                                 </ul>
                             </div>
+                        <?php endif; ?>
                         <?php endif; ?>
                     </div>
                 </div>
