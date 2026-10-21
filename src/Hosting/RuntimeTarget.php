@@ -53,4 +53,16 @@ final class RuntimeTarget
     {
         return hash('sha256', json_encode([$this->serviceId, $this->customerId, $this->publicPath, $this->dataPath], JSON_THROW_ON_ERROR));
     }
+
+    /** Recheck paths immediately before emitting native configuration. */
+    public function assertConfigurationSafe(): void
+    {
+        $current = self::fromService(['id' => $this->serviceId, 'customer_id' => $this->customerId,
+            'service_type' => 'website_hosting'], dirname(dirname($this->publicPath)),
+            ['service_id' => $this->serviceId, 'site_path' => $this->publicPath]);
+        if ($current->fingerprint() !== $this->fingerprint()
+            || preg_match('~\A/[A-Za-z0-9_./-]+\z~D', dirname($this->publicPath)) !== 1) {
+            throw new RuntimeException('Hosting configuration requires an unchanged canonical configuration-safe target.');
+        }
+    }
 }

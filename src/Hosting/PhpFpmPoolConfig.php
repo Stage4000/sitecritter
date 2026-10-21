@@ -3,24 +3,13 @@ declare(strict_types=1);
 
 namespace App\Hosting;
 
-use RuntimeException;
-
 /** Generates native configuration only; it never provisions an account or starts FPM. */
 final class PhpFpmPoolConfig
 {
     public function render(RuntimeTarget $target): string
     {
-        // Revalidate after target construction, including path replacement.
-        $root = dirname(dirname($target->publicPath));
-        $current = RuntimeTarget::fromService(['id' => $target->serviceId, 'customer_id' => $target->customerId,
-            'service_type' => 'website_hosting'], $root, ['service_id' => $target->serviceId, 'site_path' => $target->publicPath]);
-        if ($current->fingerprint() !== $target->fingerprint()) {
-            throw new RuntimeException('PHP pool target binding changed.');
-        }
+        $target->assertConfigurationSafe();
         $jail = dirname($target->publicPath);
-        if (preg_match('~\A/[A-Za-z0-9_./-]+\z~D', $jail) !== 1) {
-            throw new RuntimeException('PHP pool paths must use canonical configuration-safe characters.');
-        }
         $identity = 'scsite_' . $target->serviceId;
         $pool = 'sitecritter_' . $target->serviceId;
         $fingerprint = $target->fingerprint();
