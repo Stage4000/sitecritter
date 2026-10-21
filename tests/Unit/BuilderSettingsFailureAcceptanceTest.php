@@ -67,24 +67,41 @@ return [
             test_assert_same('Synthetic Site', $app->db()->pdo()->query('SELECT name FROM websites WHERE id = 20')->fetchColumn());
         });
     },
-    'settings storage faults distinguish rejected writes from partial metadata outcomes and allow deliberate retry' => static function (): void {
+    'settings metadata event and audit faults roll back together and allow deliberate retry' => static function (): void {
         with_builder_draft_controller(static function ($app): void {
             $pdo = $app->db()->pdo();
             $input = ['_csrf' => 'synthetic-browser-token', 'website_name' => 'Authored settings name', 'footer_text' => 'Authored settings footer'];
-            foreach (['websites' => 'UPDATE', 'service_events' => 'INSERT'] as $table => $operation) {
+            foreach (['websites' => 'UPDATE', 'service_events' => 'INSERT', 'audit_logs' => 'INSERT'] as $table => $operation) {
                 $pdo->exec("CREATE TRIGGER reject_settings BEFORE " . $operation . ' ON ' . $table . " BEGIN SELECT RAISE(ABORT, 'PRIVATE-STORAGE-DETAIL'); END");
                 $response = builder_draft_request($app, '/services/10/builder/settings', $input);
                 test_assert_same(503, $response['status']);
-                test_assert_true(str_contains($response['body'], 'Some settings may already have been saved.'));
+                test_assert_true(str_contains($response['body'], 'The save could not be confirmed.'));
                 test_assert_true(str_contains($response['body'], 'Authored settings footer'));
                 test_assert_true(!str_contains($response['body'], 'PRIVATE-STORAGE-DETAIL'));
-                test_assert_same($table === 'websites' ? 'Synthetic Site' : 'Authored settings name', $pdo->query('SELECT name FROM websites WHERE id = 20')->fetchColumn());
+                test_assert_same('Synthetic Site', $pdo->query('SELECT name FROM websites WHERE id = 20')->fetchColumn());
+                test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type = 'website_settings_updated'")->fetchColumn());
+                test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action = 'builder.website_settings_updated'")->fetchColumn());
+                test_assert_true(!$pdo->inTransaction());
                 $pdo->exec('DROP TRIGGER reject_settings');
             }
             $retried = builder_draft_request($app, '/services/10/builder/settings', $input);
             test_assert_same(302, $retried['status']);
             test_assert_same('Authored settings name', $pdo->query('SELECT name FROM websites WHERE id = 20')->fetchColumn());
             test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type = 'website_settings_updated'")->fetchColumn());
+        });
+    },
+    'settings saves refuse ambient transactions without committing or rolling back caller work' => static function (): void {
+        with_builder_draft_controller(static function ($app): void {
+            $pdo = $app->db()->pdo();
+            $pdo->exec('CREATE TABLE caller_work (value TEXT)');
+            $pdo->beginTransaction();
+            $pdo->exec("INSERT INTO caller_work VALUES ('unrelated')");
+            test_assert_throws(static fn () => $app->builder()->updateWebsiteSettings(1, 10, ['website_name' => 'Refused ambient'], null), RuntimeException::class);
+            test_assert_true($pdo->inTransaction());
+            test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM caller_work')->fetchColumn());
+            test_assert_same('Synthetic Site', $pdo->query('SELECT name FROM websites WHERE id = 20')->fetchColumn());
+            $pdo->rollBack();
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM caller_work')->fetchColumn());
         });
     },
     'settings failures remain separate across tabs services and users and never recover before authorization' => static function (): void {

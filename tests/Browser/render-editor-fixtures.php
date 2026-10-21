@@ -7,6 +7,7 @@ use Tests\Support\BuilderSocialLinksFixture;
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
 require_once dirname(__DIR__) . '/Support/BuilderDraftControllerFixture.php';
+require_once dirname(__DIR__) . '/Support/BuilderMediaFixture.php';
 
 $directory = $argv[1] ?? '';
 if ($directory === '' || (!is_dir($directory) && !mkdir($directory, 0700, true))) {
@@ -84,4 +85,9 @@ try {
 } finally {
     $fixture->cleanup();
 }
-echo 'Rendered synthetic create/edit fixtures from the real builder view.' . PHP_EOL;
+with_builder_media_fixture(static function ($fixture) use ($directory): void {
+    $outputs = builder_media_outputs($fixture);
+    file_put_contents($directory . '/media-preview.html', $outputs['preview']);
+    file_put_contents($directory . '/media-published.html', $outputs['published']);
+});
+echo 'Rendered synthetic editor and media fixtures from the real builder views.' . PHP_EOL;

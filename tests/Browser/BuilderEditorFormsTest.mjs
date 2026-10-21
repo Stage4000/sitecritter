@@ -10,7 +10,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 const fixtureDirectory = process.env.BUILDER_TEST_HTML_DIR;
 assert.ok(fixtureDirectory, 'Render fixtures with php tests/Browser/render-editor-fixtures.php DIR first.');
-const fixtures = Object.fromEntries(['edit', 'create', 'settings', 'settings-failed', 'settings-storage-failed', 'edit-failed', 'create-failed', 'edit-storage-failed', 'create-storage-failed']
+const fixtures = Object.fromEntries(['edit', 'create', 'settings', 'settings-failed', 'settings-storage-failed', 'media-preview', 'media-published', 'edit-failed', 'create-failed', 'edit-storage-failed', 'create-storage-failed']
     .map(mode => [mode, readFileSync(resolve(fixtureDirectory, mode + '.html'), 'utf8')]));
 let browser;
 const test = (name, callback) => browserTest(name, { timeout: 20000 }, callback);
@@ -58,6 +58,28 @@ async function editor(t, mode = 'edit', { pending = false, fixture = mode } = {}
         || url === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css'));
     return { page, requests, external, path, release };
 }
+
+test('preview and published images expose authored accessible names and keep decorative images presentational', async t => {
+    const context = await browser.newContext();
+    t.after(() => context.close());
+    await context.route('**/*', route => route.abort());
+    const page = await context.newPage();
+    const alternatives = [];
+    for (const fixture of ['media-preview', 'media-published']) {
+        await page.setContent(fixtures[fixture]);
+        assert.equal(await page.getByRole('img', { name: 'A "quoted" & <authored> image', exact: true }).count(), 2);
+        assert.equal(await page.getByRole('img', { name: 'Existing authored description.', exact: true }).count(), 1);
+        assert.equal(await page.getByRole('img').count(), 3, 'Empty alt images must not gain invented accessible names.');
+        assert.equal(await page.locator('img[alt=""]').count(), 2);
+        assert.equal(await page.locator('img').count(), 5);
+        const attrs = await page.locator('img').evaluateAll(images => images.map(image => ({
+            alt: image.getAttribute('alt'), names: image.getAttributeNames().sort(),
+        })));
+        assert.ok(attrs.every(image => JSON.stringify(image.names) === '["alt","src"]'), 'Escaped descriptions cannot create markup attributes.');
+        alternatives.push(attrs.map(image => image.alt));
+    }
+    assert.deepEqual(alternatives[0], alternatives[1]);
+});
 
 for (const failure of ['settings-failed', 'settings-storage-failed']) {
     test(failure + ': retained settings stay escaped and unsaved across canceled navigation and corrected save', async t => {

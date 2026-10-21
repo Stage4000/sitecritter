@@ -447,30 +447,33 @@ class BuilderService
 
         $theme = $this->siteSettings()->fromInput($input, $website['theme']);
 
-        $statement = $this->app->db()->pdo()->prepare(
-            'UPDATE websites
-             SET name = :name, theme_json = :theme_json, updated_at = NOW()
-             WHERE id = :id'
-        );
-        $statement->execute([
-            'name' => $name,
-            'theme_json' => json_encode($theme, JSON_THROW_ON_ERROR),
-            'id' => $website['id'],
-        ]);
+        $themeJson = json_encode($theme, JSON_THROW_ON_ERROR);
+        BuilderSettingsTransaction::run($this->app->db()->pdo(), function () use ($website, $name, $themeJson, $serviceId, $actorUserId): void {
+            $statement = $this->app->db()->pdo()->prepare(
+                'UPDATE websites
+                 SET name = :name, theme_json = :theme_json, updated_at = NOW()
+                 WHERE id = :id'
+            );
+            $statement->execute([
+                'name' => $name,
+                'theme_json' => $themeJson,
+                'id' => $website['id'],
+            ]);
 
-        $event = $this->app->db()->pdo()->prepare(
-            'INSERT INTO service_events (service_id, event_type, message, created_at)
-             VALUES (:service_id, :event_type, :message, NOW())'
-        );
-        $event->execute([
-            'service_id' => $serviceId,
-            'event_type' => 'website_settings_updated',
-            'message' => 'Website settings updated.',
-        ]);
+            $event = $this->app->db()->pdo()->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'website_settings_updated',
+                'message' => 'Website settings updated.',
+            ]);
 
-        $this->app->audit()->log($actorUserId, 'builder.website_settings_updated', 'website', (int) $website['id'], [
-            'service_id' => $serviceId,
-        ]);
+            $this->app->audit()->log($actorUserId, 'builder.website_settings_updated', 'website', (int) $website['id'], [
+                'service_id' => $serviceId,
+            ]);
+        });
     }
 
     /**
@@ -534,7 +537,7 @@ class BuilderService
             'mime_type' => $mimeType,
             'size_bytes' => $sizeBytes,
             'public_path' => $publicPath,
-            'alt_text' => trim($altText) ?: null,
+            'alt_text' => trim($altText) !== '' ? trim($altText) : null,
         ]);
 
         $assetId = (int) $this->app->db()->pdo()->lastInsertId();
@@ -1177,6 +1180,12 @@ class BuilderService
             return;
         }
 
+        // Some lifecycle callers supply only the website row, unlike editor context.
+        // Load only this website's metadata so regeneration preserves authored alt text.
+        if (!isset($website['assets'])) {
+            $website['assets'] = $this->listAssets((int) $website['id']);
+        }
+
         $sitePath = rtrim((string) $website['site_path'], '/\\');
 
         foreach ($pages as $page) {
@@ -1386,10 +1395,10 @@ HTML;
         $type = strtolower(trim((string) ($section['type'] ?? '')));
 
         return match ($type) {
-            'hero' => $this->renderHeroSectionHtml($section, $page),
+            'hero' => $this->renderHeroSectionHtml($section, $page, $website),
             'content' => $this->renderTextSectionHtml($section),
             'features' => $this->renderFeaturesSectionHtml($section),
-            'gallery' => $this->renderGallerySectionHtml($section),
+            'gallery' => $this->renderGallerySectionHtml($section, $website),
             'form' => $this->renderFormSectionHtml($section, $page, $website),
             default => '',
         };
@@ -1398,15 +1407,16 @@ HTML;
     /**
      * @param array<mixed> $section
      * @param array<mixed> $page
+     * @param array<mixed> $website
      */
-    private function renderHeroSectionHtml(array $section, array $page): string
+    private function renderHeroSectionHtml(array $section, array $page, array $website = []): string
     {
         $heading = htmlspecialchars((string) ($section['heading'] ?? $page['title']), ENT_QUOTES, 'UTF-8');
         $subheading = htmlspecialchars((string) ($section['subheading'] ?? ''), ENT_QUOTES, 'UTF-8');
         $body = nl2br(htmlspecialchars((string) ($section['body'] ?? ''), ENT_QUOTES, 'UTF-8'));
         $imageUrl = trim((string) ($section['image_url'] ?? ''));
         $imageHtml = $imageUrl !== ''
-            ? '<div class="hero-image"><img src="' . htmlspecialchars($this->assetUrl($imageUrl), ENT_QUOTES, 'UTF-8') . '" alt=""></div>'
+            ? '<div class="hero-image"><img src="' . htmlspecialchars($this->assetUrl($imageUrl), ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($this->imageAlternative($imageUrl, $website), ENT_QUOTES, 'UTF-8') . '"></div>'
             : '';
         $buttonLabel = htmlspecialchars((string) (($section['button']['label'] ?? 'Learn more')), ENT_QUOTES, 'UTF-8');
         $buttonUrl = htmlspecialchars($this->safePublicUrl((string) ($section['button']['url'] ?? '#'), '#'), ENT_QUOTES, 'UTF-8');
@@ -1466,15 +1476,16 @@ HTML;
 
     /**
      * @param array<mixed> $section
+     * @param array<mixed> $website
      */
-    private function renderGallerySectionHtml(array $section): string
+    private function renderGallerySectionHtml(array $section, array $website = []): string
     {
         $heading = htmlspecialchars((string) ($section['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
         $items = '';
 
         foreach ((array) ($section['items'] ?? []) as $image) {
             $src = $this->assetUrl((string) $image);
-            $items .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt=""></div>';
+            $items .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($this->imageAlternative((string) $image, $website), ENT_QUOTES, 'UTF-8') . '"></div>';
         }
 
         return <<<HTML
@@ -1727,6 +1738,26 @@ HTML;
         }
 
         return $fallback;
+    }
+
+    /** @param array<mixed> $website */
+    private function imageAlternative(string $path, array $website): string
+    {
+        $websiteId = (int) ($website['id'] ?? 0);
+        if ($websiteId < 1 || $path === '') {
+            return '';
+        }
+        foreach ((array) ($website['assets'] ?? []) as $asset) {
+            if (!is_array($asset) || (int) ($asset['website_id'] ?? 0) !== $websiteId
+                || !is_string($asset['public_path'] ?? null) || $asset['public_path'] === '') {
+                continue;
+            }
+            if ($this->assetUrl($asset['public_path']) === $this->assetUrl($path)) {
+                // Null/empty descriptions are decorative, not an invitation to invent one.
+                return is_string($asset['alt_text'] ?? null) ? trim($asset['alt_text']) : '';
+            }
+        }
+        return '';
     }
 
     private function assetUrl(string $path): string

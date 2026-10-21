@@ -316,7 +316,7 @@ class BuilderController
         try {
             $this->app->builder()->updateWebsiteSettings((int) $user['customer_id'], $serviceId, $submission['values'], (int) $user['id']);
         } catch (RuntimeException) {
-            return $this->settingsSubmissionFailure($context, $submission['values'], ['_form' => 'The save could not be confirmed. Some settings may already have been saved. Review the saved settings before trying again.'], 503);
+            return $this->settingsSubmissionFailure($context, $submission['values'], ['_form' => 'The save could not be confirmed. Review the saved settings before trying again.'], 503);
         }
         flash('success', 'Website settings updated.');
         return $this->app->redirect('/services/' . $serviceId . '/builder');
