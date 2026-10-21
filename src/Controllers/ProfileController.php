@@ -46,7 +46,8 @@ final class ProfileController
             $input = CustomerProfileInput::fromArray($request->only(['full_name', 'company_name']));
             $values = $input->values; $errors = $input->errors; $unsaved = true;
             $version = $request->input('profile_version');
-            if (!is_string($version) || preg_match('/\A[a-f0-9]{64}\z/D', $version) !== 1) {
+            $version = is_string($version) ? $version : '';
+            if (preg_match('/\A[a-f0-9]{64}\z/D', $version) !== 1) {
                 $errors['form'] = 'This account form is incomplete. Review your names and save again.';
             }
             else { $form_version = $version; }

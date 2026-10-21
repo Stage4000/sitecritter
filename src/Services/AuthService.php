@@ -63,7 +63,10 @@ class AuthService
         return $this->user() !== null;
     }
 
-    /** Refresh current activation, membership and names for account mutations. */
+    /**
+     * Refresh current activation, membership and names for account mutations.
+     * @return array<mixed>|null
+     */
     public function refreshUser(): ?array
     {
         $this->user = null;
