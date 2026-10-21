@@ -53,6 +53,13 @@ def main():
         return dict(fixture.target,host=host)
     fixture.authority.current.side_effect=authority
     auth=Authorizer(fixture);php=Backend(root/"admission-php.sock");checks=0
+    observed=[];original_parameters=a.authorizer_parameters
+    def inspect(params,ports=("80","443")):
+        # Synthetic fixture metadata only; never install this observer or log
+        # arbitrary request/credential values in the production handler.
+        observed.append({k:params.get(k) for k in ("FCGI_ROLE","FCGI_APACHE_ROLE","HTTP_HOST","SERVER_PORT","SITECRITTER_SERVICE_ID","SITECRITTER_CUSTOMER_ID")})
+        return original_parameters(params,ports)
+    a.authorizer_parameters=inspect
     try:
         rendered=active.read_text().replace("fcgi://127.0.0.1:991/",f"fcgi://127.0.0.1:{auth.port}/")
         for phase in ("allow","root-held","stale-generation","expired","sql-failure","slow-authority","authorizer-absence","allow-again","missing-authorizer-module","missing-setenvif-module","missing-authn-module","disabled","suspended"):
@@ -73,12 +80,12 @@ def main():
             if phase=="disabled":text=disabled.read_text()
             if phase=="suspended":text=held.read_text()
             with server(root,text,root/"admission-php.sock",loaded) as port:
-                auth.ports=(str(port),)  # Trusted fixture listener relocation only.
+                auth.ports=(str(port),"80")  # Physical fixture or logical vhost port; never protected binding.
                 for path in ("/hello.txt","/index.php","/"):
                     count=len(php.calls);before=auth.calls
                     status,body=request(port,host,path)
                     allowed=phase in ("allow","allow-again")
-                    assert (status==200)==allowed,(phase,path,status,body,(root/"request-error.log").read_text())
+                    assert (status==200)==allowed,(phase,path,status,body,observed[-2:],(root/"request-error.log").read_text()[-4000:])
                     if allowed:assert auth.calls>=before+2,(phase,path,"authorizer bypass")
                     else:assert len(php.calls)==count,(phase,path,"denied PHP executed")
                     checks+=1
@@ -91,8 +98,9 @@ def main():
                     conn.request("GET","/hello.txt",headers={"Host":host,"Sitecritter-Service-Id":"2","Sitecritter-Customer-Id":"2","Fcgi-Apache-Role":"AUTHENTICATOR"})
                     response=conn.getresponse();assert response.status==200;response.read();conn.close();checks+=1
         print(f"[PASS] {checks} real rootless Apache admission HTTP checks: static PHP index, exact Host, header spoofing, held/stale/expired/SQL/absent/module/disabled/suspended denial and reallow")
+        print(f"[PASS] Observed first synthetic Apache identity/authorization metadata: {observed[:2]}")
         print("[UNVERIFIED] Ephemeral authorizer endpoint is NOT substitution-protected; readiness SQL and PHP health remain synthetic; no FPM isolation or protected-port acceptance")
-    finally:auth.close();php.close()
+    finally:auth.close();php.close();a.authorizer_parameters=original_parameters
 
 
 if __name__=="__main__":main()
