@@ -20,12 +20,12 @@ CREATE TRIGGER sc_adm_domains_insert AFTER INSERT ON domains FOR EACH ROW
 
 CREATE TRIGGER sc_adm_jobs_insert AFTER INSERT ON jobs FOR EACH ROW
     INSERT INTO hosting_admission_fences(service_id,intent_epoch)
-    SELECT s.id,1 FROM services s WHERE ((NEW.type IN ('service.provision','service.suspend','service.reactivate') AND s.id=CAST(JSON_UNQUOTE(JSON_EXTRACT(NEW.payload_json,'$.service_id')) AS UNSIGNED)))
+    SELECT s.id,1 FROM services s WHERE ((NEW.type IN ('service.provision','service.suspend','service.reactivate') AND (CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(NEW.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(NEW.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED) IS NULL OR s.id=CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(NEW.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(NEW.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED))))
     ON DUPLICATE KEY UPDATE intent_epoch=intent_epoch+1;
 
 CREATE TRIGGER sc_adm_job_attempts_insert AFTER INSERT ON job_attempts FOR EACH ROW
     INSERT INTO hosting_admission_fences(service_id,intent_epoch)
-    SELECT s.id,1 FROM services s WHERE (s.id IN (SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) AS UNSIGNED) FROM jobs j WHERE j.id=NEW.job_id AND j.type IN ('service.provision','service.suspend','service.reactivate')))
+    SELECT s.id,1 FROM services s WHERE (EXISTS (SELECT 1 FROM jobs j WHERE j.id=NEW.job_id AND j.type IN ('service.provision','service.suspend','service.reactivate') AND (CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED) IS NULL OR s.id=CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED))))
     ON DUPLICATE KEY UPDATE intent_epoch=intent_epoch+1;
 
 CREATE TRIGGER sc_adm_services_update AFTER UPDATE ON services FOR EACH ROW
@@ -45,12 +45,12 @@ CREATE TRIGGER sc_adm_domains_update AFTER UPDATE ON domains FOR EACH ROW
 
 CREATE TRIGGER sc_adm_jobs_update AFTER UPDATE ON jobs FOR EACH ROW
     INSERT INTO hosting_admission_fences(service_id,intent_epoch)
-    SELECT s.id,1 FROM services s WHERE ((OLD.type IN ('service.provision','service.suspend','service.reactivate') AND s.id=CAST(JSON_UNQUOTE(JSON_EXTRACT(OLD.payload_json,'$.service_id')) AS UNSIGNED)) OR (NEW.type IN ('service.provision','service.suspend','service.reactivate') AND s.id=CAST(JSON_UNQUOTE(JSON_EXTRACT(NEW.payload_json,'$.service_id')) AS UNSIGNED))) AND NOT (OLD.type <=> NEW.type AND OLD.status <=> NEW.status AND OLD.payload_json <=> NEW.payload_json AND OLD.attempts <=> NEW.attempts AND OLD.reserved_by <=> NEW.reserved_by)
+    SELECT s.id,1 FROM services s WHERE ((OLD.type IN ('service.provision','service.suspend','service.reactivate') AND (CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(OLD.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(OLD.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED) IS NULL OR s.id=CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(OLD.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(OLD.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED))) OR (NEW.type IN ('service.provision','service.suspend','service.reactivate') AND (CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(NEW.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(NEW.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED) IS NULL OR s.id=CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(NEW.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(NEW.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED)))) AND NOT (OLD.type <=> NEW.type AND OLD.status <=> NEW.status AND OLD.payload_json <=> NEW.payload_json AND OLD.attempts <=> NEW.attempts AND OLD.reserved_by <=> NEW.reserved_by)
     ON DUPLICATE KEY UPDATE intent_epoch=intent_epoch+1;
 
 CREATE TRIGGER sc_adm_job_attempts_update AFTER UPDATE ON job_attempts FOR EACH ROW
     INSERT INTO hosting_admission_fences(service_id,intent_epoch)
-    SELECT s.id,1 FROM services s WHERE (s.id IN (SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) AS UNSIGNED) FROM jobs j WHERE j.id=OLD.job_id AND j.type IN ('service.provision','service.suspend','service.reactivate')) OR s.id IN (SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) AS UNSIGNED) FROM jobs j WHERE j.id=NEW.job_id AND j.type IN ('service.provision','service.suspend','service.reactivate'))) AND NOT (OLD.job_id <=> NEW.job_id AND OLD.status <=> NEW.status AND OLD.attempt_number <=> NEW.attempt_number AND OLD.payload_json <=> NEW.payload_json AND OLD.worker_name <=> NEW.worker_name)
+    SELECT s.id,1 FROM services s WHERE (EXISTS (SELECT 1 FROM jobs j WHERE j.id=OLD.job_id AND j.type IN ('service.provision','service.suspend','service.reactivate') AND (CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED) IS NULL OR s.id=CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED))) OR EXISTS (SELECT 1 FROM jobs j WHERE j.id=NEW.job_id AND j.type IN ('service.provision','service.suspend','service.reactivate') AND (CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED) IS NULL OR s.id=CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED)))) AND NOT (OLD.job_id <=> NEW.job_id AND OLD.status <=> NEW.status AND OLD.attempt_number <=> NEW.attempt_number AND OLD.payload_json <=> NEW.payload_json AND OLD.worker_name <=> NEW.worker_name)
     ON DUPLICATE KEY UPDATE intent_epoch=intent_epoch+1;
 
 CREATE TRIGGER sc_adm_services_delete AFTER DELETE ON services FOR EACH ROW
@@ -68,12 +68,12 @@ CREATE TRIGGER sc_adm_domains_delete AFTER DELETE ON domains FOR EACH ROW
 
 CREATE TRIGGER sc_adm_jobs_delete AFTER DELETE ON jobs FOR EACH ROW
     INSERT INTO hosting_admission_fences(service_id,intent_epoch)
-    SELECT s.id,1 FROM services s WHERE ((OLD.type IN ('service.provision','service.suspend','service.reactivate') AND s.id=CAST(JSON_UNQUOTE(JSON_EXTRACT(OLD.payload_json,'$.service_id')) AS UNSIGNED)))
+    SELECT s.id,1 FROM services s WHERE ((OLD.type IN ('service.provision','service.suspend','service.reactivate') AND (CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(OLD.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(OLD.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED) IS NULL OR s.id=CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(OLD.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(OLD.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED))))
     ON DUPLICATE KEY UPDATE intent_epoch=intent_epoch+1;
 
 CREATE TRIGGER sc_adm_job_attempts_delete AFTER DELETE ON job_attempts FOR EACH ROW
     INSERT INTO hosting_admission_fences(service_id,intent_epoch)
-    SELECT s.id,1 FROM services s WHERE (s.id IN (SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) AS UNSIGNED) FROM jobs j WHERE j.id=OLD.job_id AND j.type IN ('service.provision','service.suspend','service.reactivate')))
+    SELECT s.id,1 FROM services s WHERE (EXISTS (SELECT 1 FROM jobs j WHERE j.id=OLD.job_id AND j.type IN ('service.provision','service.suspend','service.reactivate') AND (CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED) IS NULL OR s.id=CAST(CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) REGEXP '^[1-9][0-9]{0,18}$' THEN JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) ELSE NULL END AS UNSIGNED))))
     ON DUPLICATE KEY UPDATE intent_epoch=intent_epoch+1;
 
 CREATE TRIGGER sc_adm_customers_update AFTER UPDATE ON customers FOR EACH ROW

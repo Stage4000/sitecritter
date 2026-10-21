@@ -116,13 +116,25 @@ try {
     test_assert_throws(static fn()=>$publisher->publish(10,20),Throwable::class);$root->cached=null;
     test_assert_same($floor,(int)$pdo->query('SELECT generation_floor FROM hosting_admission_fences WHERE service_id=1')->fetchColumn());
     echo "[PASS] Wrong tenant epoch attempt hashes and unsafe generation deny; acceptance deletion retains generation floor\n";
+    $publisher->publish(10,20);
+    $rowBefore=$pdo->query('SELECT * FROM hosting_admission_acceptance WHERE service_id=1')->fetch(PDO::FETCH_ASSOC);
+    $floorBefore=$pdo->query('SELECT generation_floor FROM hosting_admission_fences WHERE service_id=1')->fetchColumn();
+    $pdo->exec("CREATE TRIGGER synthetic_acceptance_failure BEFORE UPDATE ON hosting_admission_fences FOR EACH ROW BEGIN IF NEW.generation_floor <> OLD.generation_floor THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic_floor_failure'; END IF; END");
+    test_assert_throws(static fn()=>$publisher->publish(10,20),PDOException::class,'synthetic_floor_failure');
+    test_assert_same($rowBefore,$pdo->query('SELECT * FROM hosting_admission_acceptance WHERE service_id=1')->fetch(PDO::FETCH_ASSOC));
+    test_assert_same($floorBefore,$pdo->query('SELECT generation_floor FROM hosting_admission_fences WHERE service_id=1')->fetchColumn());
+    test_assert_same(false,$pdo->inTransaction());$pdo->exec('DROP TRIGGER synthetic_acceptance_failure');$publisher->publish(10,20);
+    echo "[PASS] SQL failure after acceptance write rolls back both acceptance and generation floor; root effects are not rolled back\n";
     $second=new CommitFixturePDO($dsn.';dbname='.$database,(string)getenv('MIGRATION_TEST_USER'),(string)getenv('MIGRATION_TEST_PASSWORD'),$options);
     $second->exec('SET SESSION innodb_lock_wait_timeout=1');
     $secondRoot=new FixtureRoot($second,$owned);
     $secondPublisher=new SiteCritter\Native\ConditionalAdmissionAcceptance($second,$secondRoot,true);
     $pdo->beginTransaction();$pdo->query('SELECT * FROM hosting_admission_fences WHERE service_id=1 FOR UPDATE')->fetch();
     try { $secondPublisher->publish(10,20);throw new RuntimeException('Competing publication did not reach lock timeout'); } catch (PDOException $error) { test_assert_same(1205,$error->errorInfo[1]??null); }
-    test_assert_same(false,$second->inTransaction());$pdo->rollBack();
+    test_assert_same(false,$second->inTransaction());
+    try { $second->exec("UPDATE services SET status='suspended' WHERE id=1");throw new RuntimeException('Mutation did not reach fence lock'); } catch (PDOException $error) { test_assert_same(1205,$error->errorInfo[1]??null); }
+    test_assert_same('active',$pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());$pdo->rollBack();
+
     $confirmed=$secondPublisher->publish(10,20);$admission->current($request);
     $second->uncertain=true;test_assert_throws(static fn()=>$secondPublisher->publish(10,20),Throwable::class);test_assert_same(false,$second->inTransaction());
     $secondRoot->cached=$secondRoot->last;test_assert_same($secondRoot->last,$secondPublisher->publish(10,20));$secondRoot->cached=null;
