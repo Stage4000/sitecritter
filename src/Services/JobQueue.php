@@ -6,6 +6,8 @@ namespace App\Services;
 
 use App\Application;
 use PDO;
+use RuntimeException;
+use App\Hosting\HostingIntentChanged;
 
 class JobQueue
 {
@@ -46,15 +48,17 @@ class JobQueue
     public function claimNext(string $workerName): ?array
     {
         $pdo = $this->app->db()->pdo();
-        $pdo->beginTransaction();
+        $this->beginOwnedTransaction($pdo);
 
         try {
+            $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+            if (!$mysql) { $pdo->exec("UPDATE jobs SET id = id WHERE id = (SELECT MIN(id) FROM jobs WHERE status = 'queued')"); }
             $statement = $this->app->db()->query(
                 "SELECT * FROM jobs
-                 WHERE status = 'queued' AND available_at <= NOW()
+                 WHERE status = 'queued' AND available_at <= NOW() AND attempts < max_attempts
                  ORDER BY id ASC
                  LIMIT 1
-                 FOR UPDATE"
+                 " . ($mysql ? ' FOR UPDATE' : '')
             );
             $job = $statement->fetch(PDO::FETCH_ASSOC);
 
@@ -103,6 +107,7 @@ class JobQueue
             throw $throwable;
         }
 
+        $job['status'] = 'running';
         $job['attempts'] = (int) $job['attempts'] + 1;
         $job['attempt_id'] = $attemptId;
         $job['payload'] = json_decode((string) $job['payload_json'], true, 512, JSON_THROW_ON_ERROR);
@@ -110,64 +115,127 @@ class JobQueue
         return $job;
     }
 
-    public function complete(int $jobId, ?int $attemptId = null): void
+    public function complete(int $jobId, ?int $attemptId = null): bool
     {
-        $statement = $this->app->db()->pdo()->prepare(
-            'UPDATE jobs
-             SET status = :status, completed_at = NOW(), updated_at = NOW(), last_error = NULL
-             WHERE id = :id'
-        );
-        $statement->execute([
-            'status' => 'completed',
-            'id' => $jobId,
-        ]);
-
-        if ($attemptId !== null) {
-            $attempt = $this->app->db()->pdo()->prepare(
-                'UPDATE job_attempts
-                 SET status = :status, finished_at = NOW(), error_message = NULL
-                 WHERE id = :id'
-            );
-            $attempt->execute([
-                'status' => 'completed',
-                'id' => $attemptId,
-            ]);
-        }
+        return $this->finishAttempt($jobId, $attemptId, null, false);
     }
 
-    public function fail(int $jobId, string $errorMessage, bool $retryable, ?int $attemptId = null): void
+    public function fail(int $jobId, string $errorMessage, bool $retryable, ?int $attemptId = null): bool
     {
-        $status = $retryable ? 'queued' : 'failed';
-        $statement = $this->app->db()->pdo()->prepare(
-            "UPDATE jobs
-             SET status = :status,
-                 last_error = :last_error,
-                 available_at = CASE WHEN :status = 'queued' THEN DATE_ADD(NOW(), INTERVAL 1 MINUTE) ELSE available_at END,
-                 updated_at = NOW()
-             WHERE id = :id"
-        );
-        $statement->execute([
-            'status' => $status,
-            'last_error' => $errorMessage,
-            'id' => $jobId,
-        ]);
+        return $this->finishAttempt($jobId, $attemptId, $errorMessage, $retryable);
+    }
 
-        if ($attemptId !== null) {
-            $attempt = $this->app->db()->pdo()->prepare(
-                'UPDATE job_attempts
-                 SET status = :status, finished_at = NOW(), error_message = :error_message
-                 WHERE id = :id'
-            );
-            $attempt->execute([
-                'status' => $retryable ? 'requeued' : 'failed',
-                'error_message' => $errorMessage,
-                'id' => $attemptId,
-            ]);
+    /** Recover only after an operator has stopped all workers; no lease or timeout replay.
+     * Returns queued, or failed for exhausted/superseded intent. Attempts are never refunded.
+     */
+    public function recoverInterrupted(int $jobId, int $attemptId, bool $workersStopped): string
+    {
+        if (!$workersStopped) { throw new RuntimeException('Recovery requires an explicit assertion that all workers are stopped.'); }
+        if ($jobId < 1 || $attemptId < 1) { throw new RuntimeException('Recovery requires positive job and attempt identifiers.'); }
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->inTransaction()) { throw new RuntimeException('Recovery requires an owned transaction.'); }
+        $read = $pdo->prepare('SELECT * FROM jobs WHERE id = :id');
+        $read->execute(['id' => $jobId]);
+        $snapshot = $read->fetch(PDO::FETCH_ASSOC);
+        if (!$snapshot || !in_array($snapshot['type'], ['service.provision', 'service.suspend', 'service.reactivate'], true)) {
+            throw new RuntimeException('Only an interrupted lifecycle job can be recovered.');
         }
+        $payload = json_decode((string) $snapshot['payload_json'], true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($payload) || !isset($payload['expected_customer_id'])
+            || (!is_int($payload['service_id'] ?? null) && !(is_string($payload['service_id'] ?? null) && ctype_digit($payload['service_id'])))
+            || filter_var($payload['service_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
+            throw new RuntimeException('Legacy or unbound lifecycle jobs require operator reconciliation; recovery is blocked.');
+        }
+        return ServiceLifecycleTransaction::run($pdo, (int) $payload['service_id'], function(array $service) use($pdo, $jobId, $attemptId, $snapshot, $payload): string {
+            $job = $this->lockJob($pdo, $jobId);
+            if (!$job || $job['type'] !== $snapshot['type'] || $job['payload_json'] !== $snapshot['payload_json']) {
+                throw new RuntimeException('Lifecycle job changed before recovery.');
+            }
+            LifecycleJobBinding::assertMatches(['payload' => $payload], $service);
+            if (!$this->lockRunningAttempt($pdo, $job, $attemptId)) {
+                throw new RuntimeException('The specified job attempt is no longer the current running attempt.');
+            }
+            $status = 'queued';
+            $reason = 'Interrupted attempt recovered after operator assertion that all workers are stopped.';
+            if ((int) $job['attempts'] >= (int) $job['max_attempts']) {
+                $status = 'failed';
+                $reason = 'Interrupted lifecycle job exhausted its attempt budget; no replay scheduled.';
+            }
+            try {
+                $this->app->hostingRuntime()->assertCurrentIntent($service, substr((string) $job['type'], 8), $jobId, true);
+            } catch (HostingIntentChanged) {
+                $status = 'failed';
+                $reason = 'Interrupted lifecycle job was superseded or conflicts with current intent; no replay scheduled.';
+            }
+            $update = $pdo->prepare('UPDATE jobs SET status = :status, reserved_at = NULL, reserved_by = NULL, available_at = NOW(), last_error = :reason, updated_at = NOW() WHERE id = :id AND status = :running AND attempts = :attempts');
+            $update->execute(['status' => $status, 'reason' => $reason, 'id' => $jobId, 'running' => 'running', 'attempts' => $job['attempts']]);
+            if ($update->rowCount() !== 1) { throw new RuntimeException('Lifecycle recovery lost its job compare-and-swap.'); }
+            $attempt = $pdo->prepare('UPDATE job_attempts SET status = :status, finished_at = NOW(), error_message = :reason WHERE id = :id AND job_id = :job_id AND status = :running AND attempt_number = :number');
+            $attempt->execute(['status' => 'interrupted', 'reason' => $reason, 'id' => $attemptId, 'job_id' => $jobId, 'running' => 'running', 'number' => $job['attempts']]);
+            if ($attempt->rowCount() !== 1) { throw new RuntimeException('Lifecycle recovery lost its attempt compare-and-swap.'); }
+            $this->app->audit()->log(null, 'job.interrupted_recovered', 'job', $jobId, ['attempt_id' => $attemptId, 'status' => $status, 'service_id' => $service['id'], 'workers_stopped_asserted' => true]);
+            return $status;
+        });
+    }
 
-        if (!$retryable) {
-            $this->dispatchFinalFailureAlert($jobId, $errorMessage);
+    private function finishAttempt(int $jobId, ?int $attemptId, ?string $error, bool $retryable): bool
+    {
+        if ($jobId < 1 || $attemptId === null || $attemptId < 1) { return false; }
+        $pdo = $this->app->db()->pdo();
+        $this->beginOwnedTransaction($pdo);
+        $alert = false;
+        try {
+            $job = $this->lockJob($pdo, $jobId);
+            if (!$job || !$this->lockRunningAttempt($pdo, $job, $attemptId)) { $pdo->commit(); return false; }
+            $retryable = $retryable && (int) $job['attempts'] < (int) $job['max_attempts'];
+            $status = $error === null ? 'completed' : ($retryable ? 'queued' : 'failed');
+            $available = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATE_ADD(NOW(), INTERVAL 1 MINUTE)' : "datetime('now', '+1 minute')";
+            $update = $pdo->prepare('UPDATE jobs SET status = :status, last_error = :error, reserved_at = NULL, reserved_by = NULL, completed_at = ' . ($error === null ? 'NOW()' : 'NULL') . ', available_at = ' . ($status === 'queued' ? $available : 'available_at') . ', updated_at = NOW() WHERE id = :id AND status = :running AND attempts = :number');
+            $update->execute(['status' => $status, 'error' => $error, 'id' => $jobId, 'running' => 'running', 'number' => $job['attempts']]);
+            if ($update->rowCount() !== 1) { throw new RuntimeException('Job result lost its compare-and-swap.'); }
+            $attempt = $pdo->prepare('UPDATE job_attempts SET status = :status, finished_at = NOW(), error_message = :error WHERE id = :id AND job_id = :job_id AND status = :running AND attempt_number = :number');
+            $attempt->execute(['status' => $error === null ? 'completed' : ($retryable ? 'requeued' : 'failed'), 'error' => $error, 'id' => $attemptId, 'job_id' => $jobId, 'running' => 'running', 'number' => $job['attempts']]);
+            if ($attempt->rowCount() !== 1) { throw new RuntimeException('Attempt result lost its compare-and-swap.'); }
+            $alert = $status === 'failed';
+            $pdo->commit();
+        } catch (\Throwable $throwable) {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            throw $throwable;
         }
+        if ($alert) { $this->dispatchFinalFailureAlert($jobId, (string) $error); }
+        return true;
+    }
+
+    private function beginOwnedTransaction(PDO $pdo): void
+    {
+        if ($pdo->inTransaction()) { throw new RuntimeException('Job queue operation requires an owned transaction.'); }
+        if (!in_array($pdo->getAttribute(PDO::ATTR_DRIVER_NAME), ['mysql', 'sqlite'], true)) { throw new RuntimeException('Job queue requires MySQL/MariaDB or SQLite.'); }
+        if (!$pdo->beginTransaction()) { throw new RuntimeException('Cannot begin job queue transaction.'); }
+    }
+
+    /** @return array<mixed>|false */
+    private function lockJob(PDO $pdo, int $jobId): array|false
+    {
+        $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        if (!$mysql) {
+            $reserve = $pdo->prepare('UPDATE jobs SET id = id WHERE id = :id');
+            $reserve->execute(['id' => $jobId]);
+        }
+        $statement = $pdo->prepare('SELECT * FROM jobs WHERE id = :id' . ($mysql ? ' FOR UPDATE' : ''));
+        $statement->execute(['id' => $jobId]);
+        return $statement->fetch(PDO::FETCH_ASSOC);
+    }
+
+    /** @param array<mixed> $job */
+    private function lockRunningAttempt(PDO $pdo, array $job, int $attemptId): bool
+    {
+        if ($job['status'] !== 'running') { return false; }
+        $statement = $pdo->prepare('SELECT * FROM job_attempts WHERE job_id = :job_id ORDER BY id DESC LIMIT 1' . ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
+        $statement->execute(['job_id' => $job['id']]);
+        $attempt = $statement->fetch(PDO::FETCH_ASSOC);
+        return $attempt && (int) $attempt['id'] === $attemptId && $attempt['status'] === 'running'
+            && $attempt['payload_json'] === $job['payload_json']
+            && (int) $attempt['attempt_number'] === (int) $job['attempts'];
     }
 
     /**

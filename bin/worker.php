@@ -101,17 +101,17 @@ do {
                 throw new RuntimeException('Unsupported job type: ' . $job['type']);
         }
 
-        $app->queue()->complete((int) $job['id'], (int) ($job['attempt_id'] ?? 0) ?: null);
-        echo 'Completed job #' . $job['id'] . PHP_EOL;
+        $accepted = $app->queue()->complete((int) $job['id'], (int) ($job['attempt_id'] ?? 0) ?: null);
+        echo ($accepted ? 'Completed job #' : 'Stale completion ignored for job #') . $job['id'] . PHP_EOL;
     } catch (Throwable $throwable) {
         $retryable = ((int) $job['attempts']) < ((int) $job['max_attempts']);
-        $app->queue()->fail(
+        $accepted = $app->queue()->fail(
             (int) $job['id'],
             $throwable->getMessage(),
             $retryable,
             (int) ($job['attempt_id'] ?? 0) ?: null
         );
-        echo 'Failed job #' . $job['id'] . ': ' . $throwable->getMessage() . PHP_EOL;
+        echo ($accepted ? 'Failed job #' : 'Stale failure ignored for job #') . $job['id'] . ': ' . $throwable->getMessage() . PHP_EOL;
 
         if ($once) {
             exit(1);

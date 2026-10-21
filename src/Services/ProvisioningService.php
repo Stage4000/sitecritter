@@ -31,18 +31,21 @@ class ProvisioningService
         }
 
         $service = $this->fetchService($serviceId);
+        LifecycleJobBinding::assertMatches($job, $service);
 
+        $expectedCustomerId = isset($payload['expected_customer_id']) ? (int) $payload['expected_customer_id'] : null;
         match ($service['service_type']) {
-            'website_hosting' => $this->provisionWebsiteService($serviceId, $jobId),
-            'email_service' => $this->provisionEmailService($serviceId, $jobId),
-            default => $this->provisionGenericService($serviceId, $jobId),
+            'website_hosting' => $this->provisionWebsiteService($serviceId, $jobId, $expectedCustomerId),
+            'email_service' => $this->provisionEmailService($serviceId, $jobId, $expectedCustomerId),
+            default => $this->provisionGenericService($serviceId, $jobId, $expectedCustomerId),
         };
     }
 
-    public function provisionWebsiteService(int $serviceId, ?int $jobId = null): void
+    public function provisionWebsiteService(int $serviceId, ?int $jobId = null, ?int $expectedCustomerId = null): void
     {
         $pdo = $this->app->db()->pdo();
         $service = $this->fetchService($serviceId);
+        if ($expectedCustomerId !== null) { LifecycleJobBinding::assertMatches(['payload' => ['expected_customer_id' => $expectedCustomerId]], $service); }
 
         // Runtime/path rejection must not mutate an existing service or its files.
         $existing = $pdo->prepare('SELECT * FROM websites WHERE service_id = :service_id LIMIT 1');
@@ -188,8 +191,9 @@ class ProvisioningService
         }
     }
 
-    public function provisionEmailService(int $serviceId, ?int $jobId = null): void
+    public function provisionEmailService(int $serviceId, ?int $jobId = null, ?int $expectedCustomerId = null): void
     {
+        if ($expectedCustomerId !== null) { LifecycleJobBinding::assertMatches(['payload' => ['expected_customer_id' => $expectedCustomerId]], $this->fetchService($serviceId)); }
         $mailRoot = rtrim((string) $this->app->config('paths.mail'), '/\\') . '/service-' . $serviceId;
         $domainRoot = $mailRoot . '/domains';
 
@@ -263,9 +267,10 @@ class ProvisioningService
         }
     }
 
-    public function provisionGenericService(int $serviceId, ?int $jobId = null): void
+    public function provisionGenericService(int $serviceId, ?int $jobId = null, ?int $expectedCustomerId = null): void
     {
-        $this->fetchService($serviceId);
+        $service = $this->fetchService($serviceId);
+        if ($expectedCustomerId !== null) { LifecycleJobBinding::assertMatches(['payload' => ['expected_customer_id' => $expectedCustomerId]], $service); }
 
         try {
             $this->runProvisioningStep(

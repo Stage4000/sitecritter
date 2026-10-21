@@ -122,7 +122,7 @@ foreach ([null, 0] as $enrolled) {
         // Candidate SQL advertises service 2 as builder-enabled; its current website is not enrolled.
         $app->query->servicesById[2] = ['id' => 2, 'service_type' => 'website_hosting', 'builder_enabled' => 1,
             'status' => 'active', 'website' => $enrolled === null ? [] : ['builder_enrolled' => $enrolled]];
-        $app->query->servicesById[3] = ['id' => 3, 'service_type' => 'email_service', 'builder_enabled' => 0, 'status' => 'active'];
+        $app->query->servicesById[3] = ['id' => 3, 'customer_id' => 1, 'service_type' => 'email_service', 'builder_enabled' => 0, 'status' => 'active'];
         (new ReflectionMethod(BillingService::class, 'queueBillingSuspensions'))->invoke(new BillingService($app));
         test_assert_same([3], array_column(array_column($app->jobs->dispatches, 'payload'), 'service_id'));
         test_assert_same([1, 2], array_column($app->audit()->logs, 'entity_id'));

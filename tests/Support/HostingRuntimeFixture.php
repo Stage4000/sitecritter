@@ -105,7 +105,8 @@ class HostingRuntimeApplication extends Application
             CREATE TABLE websites (id INTEGER PRIMARY KEY,service_id INTEGER UNIQUE,name TEXT,site_path TEXT,publish_status TEXT,theme_json TEXT,published_at TEXT,created_at TEXT,updated_at TEXT,builder_enrolled INTEGER DEFAULT 0);
             CREATE TABLE service_events (service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
             CREATE TABLE provisioning_steps (id INTEGER PRIMARY KEY,service_id INTEGER,job_id INTEGER,step_key TEXT,status TEXT,message TEXT,context_json TEXT,started_at TEXT,completed_at TEXT,created_at TEXT,updated_at TEXT);
-            CREATE TABLE jobs (id INTEGER PRIMARY KEY,type TEXT,status TEXT,payload_json TEXT,attempts INTEGER,max_attempts INTEGER,available_at TEXT,created_at TEXT,updated_at TEXT);
+            CREATE TABLE jobs (id INTEGER PRIMARY KEY,type TEXT,status TEXT,payload_json TEXT,attempts INTEGER,max_attempts INTEGER,available_at TEXT,created_at TEXT,updated_at TEXT,reserved_at TEXT,reserved_by TEXT,completed_at TEXT,last_error TEXT);
+            CREATE TABLE job_attempts (id INTEGER PRIMARY KEY,job_id INTEGER,attempt_number INTEGER,status TEXT,worker_name TEXT,payload_json TEXT,error_message TEXT,started_at TEXT,finished_at TEXT);
             INSERT INTO jobs (id,type,status,payload_json) VALUES (10,"service.provision","queued",\'{"service_id":1}\');
             INSERT INTO products VALUES (1,"Hosting"); INSERT INTO plans VALUES (1,1,"Basic",1);
             INSERT INTO customers VALUES (1,"Fixture"),(2,"Other tenant");

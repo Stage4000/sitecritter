@@ -29,6 +29,7 @@ class ServiceOperationsService
 
         return $this->app->queue()->dispatch('service.suspend', [
             'service_id' => $serviceId,
+            'expected_customer_id' => (int) $service['customer_id'],
             'reason' => $reason,
         ], $actorUserId);
     }
@@ -48,6 +49,7 @@ class ServiceOperationsService
 
         return $this->app->queue()->dispatch('service.reactivate', [
             'service_id' => $serviceId,
+            'expected_customer_id' => (int) $service['customer_id'],
         ], $actorUserId);
     }
 
@@ -63,7 +65,11 @@ class ServiceOperationsService
             throw new RuntimeException('Suspend job is missing a valid service_id.');
         }
 
+        $boundService = $this->app->services()->forAdmin($serviceId);
+        if (!$boundService) { throw new RuntimeException('Service not found.'); }
+        LifecycleJobBinding::assertMatches($job, $boundService);
         $service = $this->requireService($serviceId, 'suspend');
+        LifecycleJobBinding::assertMatches($job, $service);
 
         if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
             $this->app->hostingRuntime()->assertCurrentIntent($service, 'suspend', isset($job['id']) ? (int) $job['id'] : null);
@@ -116,7 +122,11 @@ class ServiceOperationsService
             throw new RuntimeException('Reactivation job is missing a valid service_id.');
         }
 
+        $boundService = $this->app->services()->forAdmin($serviceId);
+        if (!$boundService) { throw new RuntimeException('Service not found.'); }
+        LifecycleJobBinding::assertMatches($job, $boundService);
         $service = $this->requireService($serviceId, 'reactivate');
+        LifecycleJobBinding::assertMatches($job, $service);
 
         if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
             $this->app->hostingRuntime()->assertCurrentIntent($service, 'reactivate', isset($job['id']) ? (int) $job['id'] : null);
@@ -221,7 +231,7 @@ class ServiceOperationsService
                 }
                 $this->app->serviceLifecycle()->markReactivating($serviceId);
             }
-            $jobId = $this->app->queue()->dispatch('service.' . $operation, ['service_id' => $serviceId, 'reason' => $reason], $actorUserId);
+            $jobId = $this->app->queue()->dispatch('service.' . $operation, ['service_id' => $serviceId, 'reason' => $reason, 'expected_customer_id' => (int) $service['customer_id']], $actorUserId);
             return $jobId;
         });
     }

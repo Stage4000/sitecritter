@@ -77,7 +77,7 @@ class BillingRenewalApplication extends Application
                 VALUES (:id, :service_id, "past_due", "month", 1, "2099-01-01 00:00:00")');
             $statement->execute(['id' => $id, 'service_id' => $id]);
             $this->query->servicesById[$id] = [
-                'id' => $id, 'service_type' => $type, 'builder_enabled' => $builderEnabled,
+                'id' => $id, 'customer_id' => 1, 'service_type' => $type, 'builder_enabled' => $builderEnabled,
                 'status' => 'suspended', 'suspension_reason' => $reason,
                 'website' => $id === 2 ? ['builder_enrolled' => 1] : ($id === 5 ? ['builder_enrolled' => 0] : []),
             ];

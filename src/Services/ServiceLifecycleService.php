@@ -25,7 +25,7 @@ class ServiceLifecycleService
                 []
             );
 
-            return $this->app->queue()->dispatch('service.provision', ['service_id' => $serviceId], $actorUserId);
+            return $this->app->queue()->dispatch('service.provision', ['service_id' => $serviceId, 'expected_customer_id' => (int) $locked['customer_id']], $actorUserId);
         }, true);
     }
 

@@ -39,8 +39,8 @@ $tests['Queued imports recheck hosting-only entitlement before parsing or websit
 };
 $tests['Mixed billing suspension sweep audits unsupported hosting and continues to builder and email services'] = static function (): void {
     $app=new Tests\Support\MixedBillingApplication(0,'/unused');
-    $app->query->servicesById[2]=['id'=>2,'service_type'=>'website_hosting','builder_enabled'=>1,'status'=>'active','website'=>['builder_enrolled'=>1]];
-    $app->query->servicesById[3]=['id'=>3,'service_type'=>'email_service','builder_enabled'=>0,'status'=>'active'];
+    $app->query->servicesById[2]=['id'=>2,'customer_id'=>1,'service_type'=>'website_hosting','builder_enabled'=>1,'status'=>'active','website'=>['builder_enrolled'=>1]];
+    $app->query->servicesById[3]=['id'=>3,'customer_id'=>1,'service_type'=>'email_service','builder_enabled'=>0,'status'=>'active'];
     (new ReflectionMethod(BillingService::class,'queueBillingSuspensions'))->invoke(new BillingService($app));
     test_assert_same([2,3],array_column(array_column($app->jobs->dispatches,'payload'),'service_id'));
     test_assert_same('billing.suspension_blocked',$app->audit()->logs[0]['action']);
