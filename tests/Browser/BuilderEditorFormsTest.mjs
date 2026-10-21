@@ -1,0 +1,178 @@
+import { test as browserTest, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+// Browser navigation, native form ownership, validation and beforeunload are real.
+// All HTTP responses are intercepted synthetic fixtures; no server or provider is used.
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+const fixtureDirectory = process.env.BUILDER_TEST_HTML_DIR;
+assert.ok(fixtureDirectory, 'Render fixtures with php tests/Browser/render-editor-fixtures.php DIR first.');
+const fixtures = Object.fromEntries(['edit', 'create'].map(mode => [mode, readFileSync(resolve(fixtureDirectory, mode + '.html'), 'utf8')]));
+let browser;
+const test = (name, callback) => browserTest(name, { timeout: 20000 }, callback);
+before(async () => {
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium', headless: true });
+});
+after(async () => { await browser?.close(); });
+
+async function editor(t, mode = 'edit', { pending = false } = {}) {
+    const context = await browser.newContext();
+    t.after(() => context.close());
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    page.setDefaultNavigationTimeout(8000);
+    const requests = [];
+    const external = [];
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    t.after(release);
+    await context.route('**/*', async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.origin !== 'http://editor.test') {
+            external.push(url.href);
+            return route.abort();
+        }
+        if (url.pathname.endsWith('/preview')) {
+            return route.fulfill({ contentType: 'text/html', body: '<p>Synthetic saved preview</p>' });
+        }
+        requests.push({ method: request.method(), url, data: new URLSearchParams(request.postData() || '') });
+        if (pending && url.searchParams.has('pixabay_q')) await gate;
+        try {
+            await route.fulfill({ contentType: 'text/html', body: request.method() === 'POST' ? '<p>Saved synthetic draft</p>' : fixtures[mode] });
+        } catch (error) {
+            if (!page.isClosed() && !pending) throw error;
+        }
+    });
+    const path = '/services/10/builder/pages/' + (mode === 'create' ? 'create' : '1');
+    await page.goto('http://editor.test' + path);
+    // Synthetic image URLs may be attempted by the browser but are always aborted.
+    assert.ok(external.every(url => url.startsWith('https://images.example.test/')));
+    return { page, requests, external, path, release };
+}
+
+for (const mode of ['edit', 'create']) {
+    test(mode + ': native form ownership keeps search separate and all draft fields savable', async t => {
+        const { page } = await editor(t, mode);
+        const ownership = await page.evaluate(() => ({
+            query: document.getElementById('pixabay_q').form.id,
+            nested: document.querySelectorAll('form form').length,
+            fields: ['title', 'hero_heading', 'form_heading', 'form_intro', 'form_submit_label', 'form_success_message']
+                .map(name => document.querySelector('[name="' + name + '"]').form?.id),
+        }));
+        assert.equal(ownership.query, 'builder-image-search');
+        assert.equal(ownership.nested, 0);
+        assert.deepEqual(ownership.fields, Array(6).fill('builder-editor-form'));
+    });
+
+    for (const activation of ['button', 'Enter']) {
+        test(mode + ': search by ' + activation + ' sends only query/template and stays out of dirty tracking', async t => {
+            const { page, requests, path } = await editor(t, mode);
+            await page.locator('#pixabay_q').fill('synthetic trees');
+            assert.equal(await page.locator('#builder-save-status').textContent(), 'All changes saved');
+            const navigation = page.waitForURL(url => url.searchParams.get('pixabay_q') === 'synthetic trees');
+            if (activation === 'Enter') await page.locator('#pixabay_q').press('Enter');
+            else await page.getByRole('button', { name: 'Search', exact: true }).click();
+            await navigation;
+            const search = requests.at(-1);
+            assert.equal(search.method, 'GET');
+            assert.equal(search.url.pathname, path);
+            assert.deepEqual([...search.url.searchParams.keys()].sort(), mode === 'create' ? ['pixabay_q', 'template_page_id'] : ['pixabay_q']);
+            if (mode === 'create') assert.equal(search.url.searchParams.get('template_page_id'), '17');
+            assert.ok(!requests.some(request => request.method === 'POST'));
+        });
+    }
+
+    test(mode + ': incomplete required draft fields do not block independent image search', async t => {
+        const { page, requests } = await editor(t, mode);
+        await page.locator('[name="title"]').fill('');
+        await page.locator('#pixabay_q').fill('synthetic');
+        page.once('dialog', dialog => dialog.accept());
+        const navigated = page.waitForURL(url => url.searchParams.get('pixabay_q') === 'synthetic');
+        await page.getByRole('button', { name: 'Search', exact: true }).click();
+        await navigated;
+        assert.equal(requests.at(-1).method, 'GET');
+    });
+
+    for (const activation of ['top button', 'bottom button', 'Enter', 'shortcut']) {
+        test(mode + ': save by ' + activation + ' posts fields after search and excludes search query', async t => {
+            const { page, requests } = await editor(t, mode);
+            await page.locator('[name="title"]').fill('Synthetic draft');
+            await page.locator('[name="slug"]').fill('/synthetic');
+            await page.locator('[name="form_heading"]').fill('Contact synthetic team');
+            await page.locator('[name="form_success_message"]').fill('Synthetic thanks');
+            await page.locator('#pixabay_q').fill('not part of draft');
+            const posted = page.waitForResponse(response => response.request().method() === 'POST');
+            if (activation === 'top button') await page.locator('#builder-save-button').click();
+            else if (activation === 'bottom button') await page.locator('#section-form button[type="submit"]').click();
+            else if (activation === 'Enter') await page.locator('[name="title"]').press('Enter');
+            else await page.locator('#pixabay_q').press('Control+s');
+            await posted;
+            const save = requests.find(request => request.method === 'POST');
+            assert.equal(save.url.pathname, '/services/10/builder/pages' + (mode === 'edit' ? '/1' : ''));
+            assert.equal(save.data.get('title'), 'Synthetic draft');
+            assert.equal(save.data.get('form_heading'), 'Contact synthetic team');
+            assert.equal(save.data.get('form_success_message'), 'Synthetic thanks');
+            assert.equal(save.data.get('_csrf'), 'synthetic-browser-token');
+            assert.equal(save.data.has('pixabay_q'), false);
+        });
+    }
+}
+
+test('canceled searches keep edits, leave protection and both forms usable across repeated actions', async t => {
+    const { page, requests } = await editor(t);
+    await page.locator('[name="form_heading"]').fill('Keep my unsaved edit');
+    for (const activation of ['button', 'Enter', 'button']) {
+        await page.locator('#pixabay_q').fill('synthetic ' + activation);
+        const dialogSeen = new Promise(resolve => page.once('dialog', async dialog => {
+            assert.equal(dialog.type(), 'beforeunload');
+            await dialog.dismiss();
+            resolve();
+        }));
+        if (activation === 'Enter') await page.locator('#pixabay_q').press('Enter');
+        else await page.getByRole('button', { name: 'Search', exact: true }).click();
+        await dialogSeen;
+        assert.equal(await page.locator('[name="form_heading"]').inputValue(), 'Keep my unsaved edit');
+        assert.equal(await page.locator('#builder-save-status').textContent(), 'Unsaved changes');
+        assert.equal(await page.locator('#builder-save-button').isEnabled(), true);
+    }
+    assert.equal(requests.filter(request => request.url.searchParams.has('pixabay_q')).length, 0);
+    const posted = page.waitForResponse(response => response.request().method() === 'POST');
+    await page.locator('#builder-save-button').click();
+    await posted;
+    assert.equal(requests.at(-1).data.get('form_heading'), 'Keep my unsaved edit');
+});
+
+test('accepted search navigation remains GET and can be repeated', async t => {
+    const { page, requests } = await editor(t);
+    for (const query of ['first', 'second']) {
+        await page.locator('[name="title"]').fill('Unsaved ' + query);
+        await page.locator('#pixabay_q').fill(query);
+        page.once('dialog', dialog => dialog.accept());
+        const navigated = page.waitForURL(url => url.searchParams.get('pixabay_q') === query);
+        await page.locator('#pixabay_q').press('Enter');
+        await navigated;
+    }
+    assert.equal(requests.filter(request => request.url.searchParams.has('pixabay_q')).length, 2);
+    assert.ok(requests.every(request => request.method === 'GET'));
+});
+
+test('pending search does not lock draft controls; stopped navigation can be followed by save', async t => {
+    const { page, requests, release } = await editor(t, 'edit', { pending: true });
+    await page.locator('#pixabay_q').fill('pending synthetic');
+    const requested = page.waitForRequest(request => new URL(request.url()).searchParams.has('pixabay_q'));
+    await page.getByRole('button', { name: 'Search', exact: true }).click({ noWaitAfter: true });
+    await requested;
+    assert.equal(await page.locator('#builder-save-button').isEnabled(), true);
+    await page.locator('[name="form_heading"]').fill('Edit while search is pending');
+    assert.equal(await page.locator('#builder-save-status').textContent(), 'Unsaved changes');
+    await page.evaluate(() => window.stop());
+    release();
+    const posted = page.waitForResponse(response => response.request().method() === 'POST');
+    await page.locator('#builder-save-button').click();
+    await posted;
+    assert.equal(requests.find(request => request.method === 'POST').data.get('form_heading'), 'Edit while search is pending');
+});

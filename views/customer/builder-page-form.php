@@ -66,6 +66,12 @@
         </div>
     <?php endif; ?>
 
+    <form id="builder-image-search" method="get" action="<?= e($pixabayAction) ?>">
+        <?php if ($mode === 'create' && $selectedTemplatePageId > 0): ?>
+            <input type="hidden" name="template_page_id" value="<?= e((string) $selectedTemplatePageId) ?>">
+        <?php endif; ?>
+    </form>
+
     <form
         id="builder-editor-form"
         method="post"
@@ -441,18 +447,16 @@
 
                         <div class="border rounded p-3 bg-white">
                             <h3 class="h6 mb-2">Pixabay image search</h3>
-                            <form method="get" action="<?= e($pixabayAction) ?>" class="row g-2 align-items-end mb-3">
-                                <?php if ($mode === 'create' && $selectedTemplatePageId > 0): ?>
-                                    <input type="hidden" name="template_page_id" value="<?= e((string) $selectedTemplatePageId) ?>">
-                                <?php endif; ?>
+                            <div class="row g-2 align-items-end mb-3">
                                 <div class="col-md-9">
                                     <label class="form-label form-label-sm" for="pixabay_q">Search query</label>
-                                    <input class="form-control form-control-sm" id="pixabay_q" name="pixabay_q" type="search" value="<?= e($pixabayQuery) ?>" placeholder="e.g. office desk, bakery storefront">
+                                    <input class="form-control form-control-sm" id="pixabay_q" name="pixabay_q" form="builder-image-search" type="search" value="<?= e($pixabayQuery) ?>" placeholder="e.g. office desk, bakery storefront">
                                 </div>
                                 <div class="col-md-3">
-                                    <button class="btn btn-sm btn-outline-primary w-100" type="submit">Search</button>
+                                    <button class="btn btn-sm btn-outline-primary w-100" type="submit" form="builder-image-search">Search</button>
                                 </div>
-                            </form>
+                            </div>
+                            <p class="small text-muted">Search reloads this editor. Save your draft first to keep any edits.</p>
 
                             <?php if (!$pixabayEnabled): ?>
                                 <div class="small text-muted mb-0">
@@ -815,7 +819,7 @@
                 return;
             }
 
-            if (control.type === 'hidden') {
+            if (control.type === 'hidden' || control.form !== form) {
                 return;
             }
 

@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+use Tests\Support\BuilderSocialLinksFixture;
+
+require dirname(__DIR__) . '/bootstrap.php';
+require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
+
+$directory = $argv[1] ?? '';
+if ($directory === '' || (!is_dir($directory) && !mkdir($directory, 0700, true))) {
+    throw new RuntimeException('Provide a writable disposable fixture output directory.');
+}
+
+$fixture = new BuilderSocialLinksFixture();
+try {
+    $builder = $fixture->application()->builder();
+    foreach (['edit', 'create'] as $mode) {
+        $context = $mode === 'edit'
+            ? $builder->pageForCustomerService(1, 10, $fixture->homePageId)
+            : $builder->createPageDraftForCustomerService(1, 10);
+        // Exercise the selected-template query parameter without any provider call.
+        $context['selected_template_page_id'] = $mode === 'create' ? 17 : 0;
+        $context['selected_template_page'] = null;
+        $html = (static function (array $context, string $mode): string {
+            extract($context, EXTR_SKIP);
+            $_SESSION = ['_csrf_token' => 'synthetic-browser-token'];
+            $pixabay = ['enabled' => true, 'query' => '', 'error' => null, 'results' => [[
+                'url' => 'https://images.example.test/synthetic.jpg',
+                'preview_url' => 'https://images.example.test/preview.jpg',
+                'tags' => 'Synthetic fixture', 'user' => 'Fixture',
+                'page_url' => 'https://images.example.test/photo',
+            ]]];
+            ob_start();
+            try {
+                require dirname(__DIR__, 2) . '/views/customer/builder-page-form.php';
+                return (string) ob_get_contents();
+            } finally {
+                ob_end_clean();
+            }
+        })($context, $mode);
+        if (file_put_contents($directory . '/' . $mode . '.html', '<!doctype html><meta charset="utf-8">' . $html) === false) {
+            throw new RuntimeException('Could not write rendered editor fixture.');
+        }
+    }
+} finally {
+    $fixture->cleanup();
+}
+echo 'Rendered synthetic create/edit fixtures from the real builder view.' . PHP_EOL;

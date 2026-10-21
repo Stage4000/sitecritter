@@ -44,6 +44,16 @@ jobs:
       - name: Run builder editor interaction regressions
         run: node --test tests/Browser/BuilderSectionOrderTest.mjs
 
+      - name: Run native browser editor form regressions
+        env:
+          BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: |
+          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0
+          php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
+          node --test tests/Browser/BuilderEditorFormsTest.mjs
+
       - name: Run real MariaDB migration CLI regressions
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
