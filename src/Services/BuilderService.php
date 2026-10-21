@@ -101,6 +101,17 @@ class BuilderService
         $context = $this->websiteForCustomerService($customerId, $serviceId);
         $isFirstPage = count((array) ($context['website']['pages'] ?? [])) === 0;
         $page = $this->blankPageDraft($isFirstPage);
+        if (!$isFirstPage) {
+            $existingSlugs = [];
+            foreach ((array) ($context['website']['pages'] ?? []) as $existingPage) {
+                if (is_array($existingPage)) {
+                    $existingSlugs[] = (string) ($existingPage['slug'] ?? '/');
+                }
+            }
+            $page['slug'] = $this->templateDraft()->draftPageMetadata(
+                ['title' => 'New page', 'slug' => '/new-page'], $existingSlugs, true
+            )['slug'];
+        }
         $editor = $this->blankEditorFields();
         $selectedTemplatePage = null;
         $selectedTemplatePageId = 0;

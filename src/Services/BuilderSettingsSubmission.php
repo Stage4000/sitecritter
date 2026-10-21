@@ -75,7 +75,8 @@ class BuilderSettingsSubmission
             if (!is_array($parts)) {
                 continue;
             }
-            foreach (explode('&', (string) ($parts['query'] ?? '')) as $parameter) {
+            $parameters = array_merge(explode('&', (string) ($parts['query'] ?? '')), explode('&', (string) ($parts['fragment'] ?? '')));
+            foreach ($parameters as $parameter) {
                 $key = strtolower((string) preg_replace('/[^a-z]/i', '', rawurldecode(explode('=', $parameter, 2)[0])));
                 if (in_array($key, ['token', 'accesstoken', 'authtoken', 'apikey', 'password', 'secret', 'clientsecret'], true)) {
                     return true;

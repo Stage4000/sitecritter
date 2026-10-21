@@ -48,12 +48,12 @@ return [
             $session = $_SESSION;
             $response = builder_draft_request($app, '/services/10/builder/settings', ['_csrf' => 'synthetic-browser-token', 'website_name' => 'Bad input',
                 'business_email' => 'invalid', 'business_phone' => ['bad'], 'footer_text' => "bad\xffencoding",
-                'social_links' => "Safe | https://social.example.test/profile\nPrivate | https://private-user:PRIVATE-PASSWORD@example.test/profile\nToken | https://example.test/?access_token=PRIVATE-TOKEN\nBare | private-user:PRIVATE-BARE@example.test/\nRelative | //private-user:PRIVATE-RELATIVE@example.test/\nBare token | example.test/?api_key=PRIVATE-BARE-TOKEN"]);
+                'social_links' => "Safe | https://social.example.test/profile\nPrivate | https://private-user:PRIVATE-PASSWORD@example.test/profile\nToken | https://example.test/?access_token=PRIVATE-TOKEN\nBare | private-user:PRIVATE-BARE@example.test/\nRelative | //private-user:PRIVATE-RELATIVE@example.test/\nBare token | example.test/?api_key=PRIVATE-BARE-TOKEN\nFragment | https://example.test/#access_token=PRIVATE-FRAGMENT"]);
             test_assert_same(422, $response['status']);
             foreach (['Safe | https://social.example.test/profile', 'Links containing credentials were not retained.', 'Enter a valid public business email', 'Enter valid UTF-8 text', 'Enter a single text value'] as $text) {
                 test_assert_true(str_contains($response['body'], $text));
             }
-            foreach (['private-user', 'PRIVATE-PASSWORD', 'PRIVATE-TOKEN', 'PRIVATE-BARE', 'PRIVATE-RELATIVE', 'PRIVATE-BARE-TOKEN', "\xff"] as $secret) {
+            foreach (['private-user', 'PRIVATE-PASSWORD', 'PRIVATE-TOKEN', 'PRIVATE-BARE', 'PRIVATE-RELATIVE', 'PRIVATE-BARE-TOKEN', 'PRIVATE-FRAGMENT', "\xff"] as $secret) {
                 test_assert_true(!str_contains($response['body'], $secret));
             }
             $tooLarge = builder_draft_request($app, '/services/10/builder/settings', ['_csrf' => 'synthetic-browser-token',
