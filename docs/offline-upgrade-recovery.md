@@ -1,5 +1,7 @@
 # Offline upgrade recovery material
 
+An executable [private file-tree capture/restore path](private-file-tree-recovery.md) is available through the same CLI for quiesced files. It does not extract the opaque bundle tar artifacts, restore databases or enable updates.
+
 This tool prepares and checks **operator-staged offline material** for a future control-plane upgrade recovery rehearsal. It does not run `mariadb-dump`, stop services, create a live snapshot, extract archives, restore a database, change a release symlink, or enable installer updates. The existing fresh-install-only guard remains in force.
 
 ## What is implemented

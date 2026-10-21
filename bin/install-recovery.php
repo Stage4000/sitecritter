@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/src/Installer/RecoveryBundle.php';
+require_once dirname(__DIR__) . '/src/Installer/RecoveryFileTree.php';
 
 set_error_handler(static function(int $severity, string $message): never {
     throw new RuntimeException('Recovery I/O failed.');
@@ -13,13 +14,17 @@ try {
         $result = $bundle->create($argv[2], $argv[3], $argv[4], $argv[5]);
     } elseif (($argv[1] ?? '') === 'verify' && count($argv) === 6) {
         $result = $bundle->verify($argv[2], $argv[3], $argv[4], $argv[5]);
+    } elseif (($argv[1] ?? '') === 'capture-tree' && count($argv) === 4) {
+        $result = (new App\Installer\RecoveryFileTree())->capture($argv[2], $argv[3]);
+    } elseif (($argv[1] ?? '') === 'restore-tree' && count($argv) === 5) {
+        $result = (new App\Installer\RecoveryFileTree())->restore($argv[2], $argv[3], $argv[4]);
     } else {
-        throw new RuntimeException('Usage: php bin/install-recovery.php create STAGING NEW_BUNDLE FROM_COMMIT TARGET_COMMIT | verify BUNDLE MANIFEST_SHA256 FROM_COMMIT TARGET_COMMIT');
+        throw new RuntimeException('Usage: create STAGING NEW_BUNDLE FROM_COMMIT TARGET_COMMIT | verify BUNDLE SHA256 FROM_COMMIT TARGET_COMMIT | capture-tree SOURCE NEW_ARCHIVE | restore-tree ARCHIVE SHA256 NEW_DESTINATION');
     }
     echo json_encode($result, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . PHP_EOL;
     exit(0);
 } catch (Throwable) {
     // File names and exception output may expose private staging/configuration.
-    fwrite(STDERR, "Recovery bundle rejected. Check canonical paths, private prepared artifacts, pinned versions, trusted manifest digest and complete inventory. Existing bundles were not replaced. Updates remain disabled.\n");
+    fwrite(STDERR, "Recovery operation rejected. Check canonical paths, private prepared artifacts, pinned versions where applicable, trusted manifest digest and complete inventory. Existing destinations were not replaced. Retain partial output for inspection. Updates remain disabled.\n");
     exit(1);
 }

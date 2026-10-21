@@ -1,0 +1,20 @@
+# Offline private file-tree capture and restore
+
+The existing recovery CLI now has an executable file-only path. It captures regular files and directories into a new private structured artifact, then restores verified bytes into a **new** private directory. No tar extraction, SQL execution, application bootstrap, service action or release activation occurs.
+
+With a quiesced source tree under trusted operator ownership:
+
+```text
+php bin/install-recovery.php capture-tree SOURCE NEW_ARCHIVE
+php bin/install-recovery.php restore-tree ARCHIVE TRUSTED_MANIFEST_SHA256 NEW_DESTINATION
+```
+
+Save the manifest SHA256 from capture in a separately trusted operator record. Do not take the expected digest from an untrusted artifact at restore time. The digest identifies the exact inventory; it is not publisher authentication, encryption, or proof of a consistent live backup. The older five-artifact upgrade bundle and its pinned commit checks remain separate and unchanged. Opaque legacy tar files cannot be passed to this structured tree restore path.
+
+The artifact stores a bounded inventory and numbered file blobs. Restore validates paths, hierarchy, inventory and every blob digest before creating the destination. Paths must use the supported portable ASCII subset. Case aliases, reserved device names, trailing dots/spaces, links, hard links, special files, traversal and overlaps are refused. Literal Maildir names containing colons are rejected; this does not establish full Maildir recovery. Limits are 10,000 entries, 512 MiB of file bytes and 32 path levels; the library permits lower bounds. Resource limits fail closed rather than silently skipping data. Capture assumes writers are stopped; per-file consistency checks cannot prove a coordinated snapshot across applications, database and mail.
+
+Existing archives and restore destinations are never overwritten, merged or adopted. An interrupted copy may leave a private partial directory for inspection; retry with a fresh destination. No automatic cleanup deletes recovery evidence. Successful restoration is reported only after the accepted inventory is reconstructed. Standard error deliberately omits filenames, file contents and underlying I/O exception details.
+
+Restored directories/files use private Unix recovery permissions on supported hosts. Windows portable tests do not establish ACL privacy. Original ownership, executable bits, ACLs, extended attributes, sparse layout, filesystem links and host service configuration are not activated or recreated. A synthetic PHP file, asset, mail message or environment file can be byte-restored without proving that its application/mail service runs. Operators must inspect and move accepted recovery material through a separately reviewed staging procedure; do not point a web/mail service at the private recovery destination automatically.
+
+This is a file reconstruction capability, not complete recovery or rollback. Database capture/restore, coordinated quiescence, provider/runtime state, actual service startup, tenant isolation and disposable Ubuntu installation/interruption acceptance remain release gates. Installer updates stay disabled and the default production runtime remains unavailable.
