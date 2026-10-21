@@ -12,7 +12,7 @@ the purchase-to-live-site or real-mail journeys work.
 | Customer workflow | Actual implementation | Default/disabled behavior and missing code | Source evidence and existing proof | Missing end-to-end acceptance |
 | --- | --- | --- | --- | --- |
 | Signup/account | Customer+user+role creation in a SQL transaction; password verification, portal sessions, login/register rate limits, logout and role-aware navigation. Failed forms now retain only bounded, escaped identity fields; legacy session credentials are scrubbed and unexpected errors are redacted. Empty CSRF values fail and rejected logout reports failure. | No routed customer profile/contact management, login password reset or email-verification journey. Retained identity is one shared session slot, not per-tab draft storage; users must re-enter passwords after errors. | `AuthController`, `AuthService`, `Support/helpers.php`; rate-limit and adversarial auth privacy tests. `Integration/AuthPrivacyTest` exercises actual MariaDB signup, role assignment, password verification, duplicate/rollback errors, retry/logout and real PHP session files using synthetic identities. | Browser-to-deployed-host session lifecycle and a separately implemented recovery/verification journey. Disposable CI proof does not establish production cookie/transport or mail delivery behavior. |
-| Billing/subscriptions | Orders, invoices, payments, local recurring subscriptions, renewal/collection sweeps, hosted Stripe Checkout and signed webhook settlement. Recurrence generates invoices; it is not a Stripe-managed automatically charged subscription. | Stripe needs configured credentials and webhook delivery. Before this change, signed completed-but-unpaid or mismatched sessions could settle invoices. This change requires paid status, amount/currency/tenant binding and serializes settlement. No customer cancellation/refund/credit/payment-method-management routes; immediate Stripe payment-failure handling is absent. General currency exponent handling remains limited by `toMinorUnits()` using two decimals; USD tests do not establish every Stripe currency. | `BillingService`, `StripeService`, `WebhookController`; `StripeServiceTest`, renewal/enrollment tests; new `BillingSettlementAcceptanceTest` and `Integration/BillingSettlementTest` exercise real settlement and purchase/queue behavior. | Authorized Stripe test-mode checkout/webhook/delayed-payment/retry acceptance. No real API calls in this work. Post-commit reactivation dispatch still has an interruption boundary and no durable outbox; settlement locking does not close that gap. |
+| Billing/subscriptions | Orders, invoices, payments, local recurring subscriptions, renewal/collection sweeps, hosted Stripe Checkout and signed webhook settlement. Recurrence generates invoices; it is not a Stripe-managed automatically charged subscription. | Stripe needs configured credentials and webhook delivery. Before this change, signed completed-but-unpaid or mismatched sessions could settle invoices. This change requires paid status, amount/currency/tenant binding and serializes settlement. No customer cancellation/refund/credit/payment-method-management routes; immediate Stripe payment-failure handling is absent. General currency exponent handling remains limited by `toMinorUnits()` using two decimals; USD tests do not establish every Stripe currency. | `BillingService`, `StripeService`, `WebhookController`; `StripeServiceTest`, renewal/enrollment tests; new `BillingSettlementAcceptanceTest` and `Integration/BillingSettlementTest` exercise real settlement and purchase/queue behavior. | Authorized Stripe test-mode checkout/webhook/delayed-payment/retry acceptance. No real API calls in this work. Renewal payment, eligible reactivation state and the tenant-bound SQL job now commit together. Real MariaDB failure/retry and concurrent same/different-invoice cases exercise this handoff. Queue durability is not proof of successful native activation or notification delivery. |
 | Purchase/provisioning | Customer plan purchase creates order/service/invoice/subscription; paid settlement queues a tenant-bound provisioning job. Worker records steps, attempts and lifecycle events. | Production application constructs `UnavailableHostingRuntime`. Website provisioning preflights that adapter before creating site state, so a normally purchased hosting service cannot become active in the default application. Native identities, per-service PHP execution/resource limits, database creation and customer vhost serving are not implemented by the optional coordination wrapper. | `CustomerController::createOrder`, `BillingService`, `ServiceLifecycleService`, `ProvisioningService`, `Application`, `HostingRuntimeService`; runtime/enrollment/interleaving tests with explicit synthetic backends. New MariaDB billing test stops at the durable provisioning queue and asserts the unavailable runtime. | Accepted native runtime implementation plus privileged single-node isolation/provisioning rehearsal. A queued job is not a live site. |
 | Hosting/domain/DNS/SSL | Domain attachment, registrar search/register/renew/sync jobs, DNS records/presets, delegation lookup, BIND zone renderer/reload adapter, certificate queues and certbot RFC2136 adapter. | Registrar, DNS runtime and SSL default to simulated modes. Namesilo HTTP and BIND/certbot adapters exist but are not activated or accepted. Simulated SSL tracks dates, not a served certificate. No accepted customer-domain Apache/PHP vhost/TLS binding is supplied by the control-plane HTTP vhost. | `DomainService`, `RegistrarService`, `DnsService`, `BindAuthoritativeDnsService`, `SslService::issueCertificateMaterial`, `AcmeDnsCertificateService`, `InstallerRenderer`; registrar/delegation/BIND/ACME policy and synthetic-command tests. | Authorized registrar test resources, controlled authoritative delegation and ACME staging, plus native serving/binding implementation and rehearsal. Domain registration billing/renewal reconciliation also needs an explicit accepted business workflow. |
 | DIY builder/publish | Template/blank start, multiple-page creation/editing, structured draft revisions, preview, section ordering, settings, uploads/Pixabay adapter, forms, quality checks and file rendering/publish/unpublish. | Usable editor behavior is tested on synthetic/already-active sites; it does not bypass the unavailable provisioning runtime for a new paying customer. No page-delete or revision-restore routes exist, so README “CRUD” is broader than exposed page operations. Imports are best-effort JSON/HTML/ZIP parsing, not proven site.pro fidelity. | `BuilderController`, `BuilderService`, `ImportService`, `PublicFormController`; real SQLite controller/service/view tests and native browser editor regressions; existing rendering/enrollment/quality tests. | Normal paid-customer launch through an accepted hosting backend, real domain serving, multipart browser upload/public form journey, and representative import-fidelity acceptance. No real Pixabay calls/downloads were used. |
@@ -38,9 +38,29 @@ retry after SQL failure, ambient transaction preservation and actual MariaDB
 cross-process contention, late-transaction rollback/retry and nontransactional-table
 rejection. Native runtime and update gates stay disabled.
 
-This is not complete Stripe acceptance, refund handling, a distributed payment
-ledger or guaranteed post-commit job delivery. Existing two-decimal money handling
-and reactivation/outbox interruption remain separately visible code gaps.
+This is not complete Stripe acceptance, refund handling or a distributed payment
+ledger. Existing two-decimal money handling remains a separate code gap.
+
+Renewal reactivation now uses the existing SQL jobs table as the durable handoff:
+payment, subscription advancement, reactivating state, customer-bound job and
+audit/notification records share the owned settlement transaction. Locked service
+and subscription reads serialize different invoices for the same service; a
+reactivating service does not receive another automatic reactivation. Queue or
+later SQL failure rolls the entire handoff back, so signed delivery can retry.
+Foreign service/subscription links and duplicate service items fail closed.
+Native preflight remains capability/target validation only; unsupported custom
+hosting stays suspended with a transactional blocked audit entry. Manual holds
+and already-active services are not reactivated. No worker, filesystem or provider
+effect occurs inside settlement. Tests include persisted builder jobs after the
+webhook process exits, tenant-transfer rejection before worker effects, and actual
+concurrent renewal deliveries.
+
+This closes the new-payment-to-queue interruption window, not all lifecycle
+execution semantics: workers retain existing retry/exhaustion and stale-intent
+policies. No host/mail worker was executed in this milestone. Previously paid
+invoices stranded by the old boundary are not automatically repaired; existing
+operator actions remain necessary. Native acceptance and mail delivery remain
+separate gates.
 
 Stripe's primary references describe [payment status and delayed-success events](https://docs.stripe.com/checkout/fulfillment.md?payment-ui=stripe-hosted),
 [Checkout Session fields](https://docs.stripe.com/api/checkout/sessions/object),
@@ -51,8 +71,7 @@ were executed during this audit.
 ## Grouped remaining dependencies
 
 1. **Implementation backlog, no owner machine intrinsically required:** account
-   recovery/profile/verification; durable post-payment reactivation dispatch;
-   currency exponent policy; missing customer/admin workflow operations. Native
+   recovery/profile/verification; currency exponent policy; missing customer/admin workflow operations. Native
    hosting/mail still need real implementation, not just acceptance paperwork.
 2. **One explicitly authorized disposable appliance lane:** native runtime/mail
    isolation and access implementation validation; privileged install, serving and

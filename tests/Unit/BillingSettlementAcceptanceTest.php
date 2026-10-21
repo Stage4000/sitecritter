@@ -111,4 +111,24 @@ return [
         $pdo->rollBack();
         settlement_assert_unpaid($app);
     },
+    'Service subscription and duplicate order links fail closed before committing settlement' => static function(): void {
+        foreach (['UPDATE services SET customer_id=2 WHERE id=1',
+            'UPDATE subscriptions SET customer_id=2 WHERE service_id=1',
+            'INSERT INTO order_items VALUES(1,1)'] as $change) {
+            $app = new BillingRenewalApplication();
+            $app->db()->pdo()->exec($change);
+            test_assert_throws(static fn() => settlement_fixture_deliver($app, settlement_fixture_session()), RuntimeException::class);
+            settlement_assert_unpaid($app);
+        }
+    },
+    'Paid renewal jobs carry customer and invoice provenance while native hosting stays blocked' => static function(): void {
+        $app = new BillingRenewalApplication(true);
+        settlement_fixture_deliver($app, settlement_fixture_session());
+        test_assert_same([2, 3], array_column(array_column($app->jobs->dispatches, 'payload'), 'service_id'));
+        foreach ($app->jobs->dispatches as $job) {
+            test_assert_same(1, $job['payload']['expected_customer_id']);
+            test_assert_same(1, $job['payload']['paid_invoice_id']);
+        }
+        test_assert_same(false, $app->hostingRuntime()->capabilities()->supports('reactivate'));
+    },
 ];

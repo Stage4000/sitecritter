@@ -66,6 +66,37 @@ function settlement_worker(string $dsn, int $invoice, int $customer): string
     return trim($output);
 }
 
+function settlement_renewal(PDO $pdo, int $service, int $customer): int
+{
+    $pdo->exec("INSERT INTO orders(customer_id,order_type,status,total_amount,currency,created_at,updated_at) VALUES($customer,'renewal','unpaid',90,'USD',NOW(),NOW())");
+    $order = (int) $pdo->lastInsertId();
+    $pdo->exec("INSERT INTO order_items(order_id,service_id,description,unit_amount,quantity,total_amount,created_at) VALUES($order,$service,'Synthetic renewal',90,1,90,NOW());
+        INSERT INTO invoices(customer_id,order_id,status,total_amount,currency,due_at,created_at,updated_at) VALUES($customer,$order,'overdue',90,'USD',NOW(),NOW(),NOW())");
+    return (int) $pdo->lastInsertId();
+}
+
+function settlement_suspended_service(PDO $pdo, string $type = 'email_service', bool $builder = false): int
+{
+    $statement = $pdo->prepare("INSERT INTO services(customer_id,plan_id,name,service_type,status,billing_status,suspension_reason,created_at,updated_at)
+        VALUES(1,1,'Synthetic suspended service',:type,'suspended','overdue','Automatic billing suspension for overdue invoice.',NOW(),NOW())");
+    $statement->execute(['type' => $type]);
+    $id = (int) $pdo->lastInsertId();
+    $pdo->exec("INSERT INTO subscriptions(customer_id,service_id,status,billing_interval,interval_count,current_amount,currency,current_period_ends_at,created_at,updated_at)
+        VALUES(1,$id,'past_due','month',1,90,'USD','2099-01-01 00:00:00',NOW(),NOW())");
+    if ($builder) {
+        $pdo->exec("UPDATE plans SET builder_enabled=1 WHERE id=1;
+            INSERT INTO websites(service_id,name,site_path,builder_enrolled,created_at,updated_at) VALUES($id,'Synthetic builder','/unused/synthetic-builder',1,NOW(),NOW())");
+    }
+    return $id;
+}
+
+function settlement_reactivation_jobs(PDO $pdo, int $service): array
+{
+    $query = $pdo->prepare("SELECT * FROM jobs WHERE type='service.reactivate' AND CAST(JSON_EXTRACT(payload_json,'$.service_id') AS UNSIGNED)=:service");
+    $query->execute(['service' => $service]);
+    return $query->fetchAll(PDO::FETCH_ASSOC);
+}
+
 $server = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $database = 'sitecritter_settlement_test_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `' . $database . '`');
@@ -86,6 +117,7 @@ try {
             INSERT INTO invoices(id,customer_id,order_id,status,total_amount,currency,due_at,created_at,updated_at) VALUES($id,$id,$id,'overdue',90,'USD',NOW(),NOW(),NOW());
             INSERT INTO subscriptions(customer_id,service_id,status,billing_interval,interval_count,current_amount,currency,current_period_ends_at,created_at,updated_at) VALUES($id,$id,'past_due','month',1,90,'USD','2099-01-01 00:00:00',NOW(),NOW())");
     }
+    $pdo->exec("UPDATE services SET service_type='email_service',status='suspended',suspension_reason='Automatic billing suspension for overdue invoice #1.' WHERE id=1");
     $locker = new PDO($fixtureDsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $locker->beginTransaction();
     $locker->query('SELECT id FROM invoices WHERE id=1 FOR UPDATE')->fetchColumn();
@@ -146,6 +178,8 @@ try {
     }
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments WHERE invoice_id=1')->fetchColumn());
     test_assert_same('2099-02-01 00:00:00', $pdo->query('SELECT current_period_ends_at FROM subscriptions WHERE service_id=1')->fetchColumn());
+    test_assert_count(1, settlement_reactivation_jobs($pdo, 1));
+    test_assert_same('reactivating', $pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());
     echo "[PASS] Two simultaneous signed deliveries record one payment and advance the subscription once\n";
 
     test_assert_same('SETTLED', settlement_worker($fixtureDsn, 1, 1));
@@ -180,6 +214,116 @@ try {
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments WHERE invoice_id=' . $retryInvoice)->fetchColumn());
     echo "[PASS] Late settlement failure rolls back payment subscription lifecycle and queued notices; retry succeeds\n";
 
+    foreach (['queue', 'late_audit'] as $failure) {
+        $service = settlement_suspended_service($pdo, 'website_hosting', true);
+        $renewal = settlement_renewal($pdo, $service, 1);
+        $condition = $failure === 'queue' ? "NEW.type='service.reactivate'" : "NEW.action='billing.invoice_paid'";
+        $table = $failure === 'queue' ? 'jobs' : 'audit_logs';
+        $pdo->exec("CREATE TRIGGER reject_reactivation BEFORE INSERT ON $table FOR EACH ROW BEGIN IF $condition THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic reactivation handoff failure'; END IF; END");
+        test_assert_throws(static fn() => settlement_deliver($app, $renewal, 1), PDOException::class);
+        test_assert_same(false, $pdo->inTransaction());
+        test_assert_same('overdue', $pdo->query("SELECT status FROM invoices WHERE id=$renewal")->fetchColumn());
+        test_assert_same('suspended', $pdo->query("SELECT status FROM services WHERE id=$service")->fetchColumn());
+        test_assert_same('2099-01-01 00:00:00', $pdo->query("SELECT current_period_ends_at FROM subscriptions WHERE service_id=$service")->fetchColumn());
+        test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$renewal")->fetchColumn());
+        test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE service_id=$service")->fetchColumn());
+        test_assert_same([], settlement_reactivation_jobs($pdo, $service));
+        $pdo->exec('DROP TRIGGER reject_reactivation');
+        // The real signed-delivery process commits and exits. Its queued work
+        // must survive independently, without executing a host or mail worker.
+        test_assert_same('SETTLED', settlement_worker($fixtureDsn, $renewal, 1));
+        test_assert_same('SETTLED', settlement_worker($fixtureDsn, $renewal, 1));
+        $jobs = settlement_reactivation_jobs($pdo, $service);
+        test_assert_count(1, $jobs);
+        test_assert_same('queued', $jobs[0]['status']);
+        $payload = json_decode($jobs[0]['payload_json'], true, 512, JSON_THROW_ON_ERROR);
+        test_assert_same(['service_id' => $service, 'expected_customer_id' => 1, 'paid_invoice_id' => $renewal], $payload);
+        // Reject transferred ownership before the handler can touch files,
+        // native adapters, lifecycle state or customer notifications.
+        $pdo->exec("UPDATE services SET customer_id=2 WHERE id=$service");
+        test_assert_throws(static fn() => $app->operations()->handleReactivate(['id' => (int) $jobs[0]['id'], 'payload' => $payload]), App\Hosting\HostingIntentChanged::class);
+        test_assert_same('reactivating', $pdo->query("SELECT status FROM services WHERE id=$service")->fetchColumn());
+        $pdo->exec("UPDATE services SET customer_id=1 WHERE id=$service");
+    }
+    echo "[PASS] Queue and late audit failures roll back renewal and intent; process-exit retries retain exactly one tenant-bound builder job\n";
+
+    $service = settlement_suspended_service($pdo);
+    $renewals = [settlement_renewal($pdo, $service, 1), settlement_renewal($pdo, $service, 1)];
+    $locker->beginTransaction();
+    $locker->query("SELECT id FROM services WHERE id=$service FOR UPDATE")->fetchColumn();
+    $competing = [];
+    try {
+        foreach ($renewals as $renewal) {
+            $process = proc_open([PHP_BINARY, __FILE__, '--worker'], [['pipe','r'], ['pipe','w'], ['pipe','w']], $pipes);
+            test_assert_true(is_resource($process)); $competing[] = [$process, $pipes];
+            fwrite($pipes[0], json_encode(['dsn' => $fixtureDsn, 'invoice' => $renewal, 'customer' => 1, 'signal' => true], JSON_THROW_ON_ERROR)); fclose($pipes[0]);
+            stream_set_timeout($pipes[1], 8); stream_set_timeout($pipes[2], 8);
+            $ready = fgets($pipes[1]);
+            test_assert_true(is_string($ready) && preg_match('/^READY ([0-9]+)\n$/D', $ready, $match) === 1);
+            $deadline = microtime(true) + 3;
+            do {
+                $query = $server->prepare('SELECT COMMAND,INFO,TIME_MS FROM information_schema.PROCESSLIST WHERE ID=:id AND DB=:database');
+                $query->execute(['id' => (int) $match[1], 'database' => $database]);
+                $observed = $query->fetch(PDO::FETCH_ASSOC); $query->closeCursor();
+                $waiting = is_array($observed) && $observed['COMMAND'] === 'Query' && (float) $observed['TIME_MS'] >= 50
+                    && str_starts_with(ltrim((string) $observed['INFO']), 'SELECT oi.service_id') && str_contains((string) $observed['INFO'], 'FOR UPDATE');
+                if (!$waiting) { usleep(20000); }
+            } while (!$waiting && microtime(true) < $deadline);
+            test_assert_true($waiting, 'Synthetic renewal did not reach the shared service lock: ' . json_encode($observed));
+        }
+        $locker->rollBack();
+        foreach ($competing as [$process, $pipes]) {
+            $output = stream_get_contents($pipes[1]); $error = stream_get_contents($pipes[2]);
+            test_assert_same("SETTLED\n", $output, $error);
+            fclose($pipes[1]); fclose($pipes[2]); test_assert_same(0, proc_close($process), $error);
+        }
+    } finally {
+        if ($locker->inTransaction()) { $locker->rollBack(); }
+        foreach ($competing as [$process, $pipes]) {
+            foreach ($pipes as $pipe) { if (is_resource($pipe)) { fclose($pipe); } }
+            if (is_resource($process)) { proc_terminate($process); proc_close($process); }
+        }
+    }
+    test_assert_count(1, settlement_reactivation_jobs($pdo, $service));
+    test_assert_same('2099-03-01 00:00:00', $pdo->query("SELECT current_period_ends_at FROM subscriptions WHERE service_id=$service")->fetchColumn());
+    foreach ($renewals as $renewal) {
+        test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$renewal")->fetchColumn());
+        settlement_deliver($app, $renewal, 1);
+    }
+    test_assert_count(1, settlement_reactivation_jobs($pdo, $service));
+    echo "[PASS] Different concurrent paid renewals serialize the shared service and subscription and queue one reactivation\n";
+
+    foreach (['native', 'manual', 'active'] as $policy) {
+        $service = settlement_suspended_service($pdo, $policy === 'native' ? 'website_hosting' : 'email_service');
+        if ($policy === 'manual') { $pdo->exec("UPDATE services SET suspension_reason='Staff abuse hold' WHERE id=$service"); }
+        if ($policy === 'active') { $pdo->exec("UPDATE services SET status='active' WHERE id=$service"); }
+        $renewal = settlement_renewal($pdo, $service, 1);
+        settlement_deliver($app, $renewal, 1);
+        test_assert_same([], settlement_reactivation_jobs($pdo, $service));
+        test_assert_same($policy === 'active' ? 'active' : 'suspended', $pdo->query("SELECT status FROM services WHERE id=$service")->fetchColumn());
+        if ($policy === 'native') {
+            test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='billing.reactivation_blocked' AND entity_id=$service")->fetchColumn());
+            test_assert_same(false, $app->hostingRuntime()->capabilities()->supports('reactivate'));
+        }
+    }
+    echo "[PASS] Paid renewals preserve native runtime gates manual holds and already-active service state\n";
+
+    foreach (['service', 'subscription', 'duplicate'] as $invalid) {
+        $service = settlement_suspended_service($pdo);
+        $renewal = settlement_renewal($pdo, $service, 1);
+        if ($invalid === 'service') { $pdo->exec("UPDATE services SET customer_id=2 WHERE id=$service"); }
+        if ($invalid === 'subscription') { $pdo->exec("UPDATE subscriptions SET customer_id=2 WHERE service_id=$service"); }
+        if ($invalid === 'duplicate') {
+            $pdo->exec("INSERT INTO order_items(order_id,service_id,description,unit_amount,quantity,total_amount,created_at)
+                SELECT order_id,service_id,description,unit_amount,quantity,total_amount,created_at FROM order_items WHERE service_id=$service");
+        }
+        test_assert_throws(static fn() => settlement_deliver($app, $renewal, 1), RuntimeException::class);
+        test_assert_same('overdue', $pdo->query("SELECT status FROM invoices WHERE id=$renewal")->fetchColumn());
+        test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$renewal")->fetchColumn());
+        test_assert_same([], settlement_reactivation_jobs($pdo, $service));
+    }
+    echo "[PASS] Foreign service or subscription and duplicate order links cannot publish payment or reactivation\n";
+
     $unsupportedInvoice = $app->billing()->createOrderFromPlan(1, 1, null);
     $pdo->exec('ALTER TABLE payments DROP FOREIGN KEY fk_payments_invoice; ALTER TABLE payments ENGINE=MyISAM');
     test_assert_throws(static fn() => settlement_deliver($app, $unsupportedInvoice, 1), RuntimeException::class, 'InnoDB');
@@ -192,4 +336,4 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');
 }
-echo "Passed: 6; Failed: 0\n";
+echo "Passed: 10; Failed: 0\n";

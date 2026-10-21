@@ -382,7 +382,6 @@ class BillingService
                 throw new RuntimeException('Invoice settlement requires transactional InnoDB tables.');
             }
         }
-        $reactivationServiceIds = [];
         // Begin before reading status, so concurrent signed deliveries cannot both
         // observe an unpaid invoice and advance its subscription twice.
         $pdo->beginTransaction();
@@ -423,16 +422,26 @@ class BillingService
             }
 
             $serviceStatement = $pdo->prepare(
-                'SELECT oi.service_id, s.status AS service_status, s.suspension_reason
+                'SELECT oi.service_id, s.customer_id AS service_customer_id, s.status AS service_status, s.suspension_reason
                  FROM order_items oi
                  INNER JOIN services s ON s.id = oi.service_id
-                 WHERE oi.order_id = :order_id'
+                 WHERE oi.order_id = :order_id
+                 ORDER BY s.id' . ($driver === 'mysql' ? ' FOR UPDATE' : '')
             );
             $serviceStatement->execute(['order_id' => $invoice['order_id']]);
             $services = $serviceStatement->fetchAll(PDO::FETCH_ASSOC);
 
             if (!$services) {
                 throw new RuntimeException('Invoice is not linked to a service.');
+            }
+            $seenServiceIds = [];
+            foreach ($services as $service) {
+                if ((int) $service['service_customer_id'] !== (int) $invoice['customer_id']) {
+                    throw new RuntimeException('Invoice service ownership does not match.');
+                }
+                $id = (int) $service['service_id'];
+                if (isset($seenServiceIds[$id])) { throw new RuntimeException('Invoice has duplicate service items.'); }
+                $seenServiceIds[$id] = true;
             }
 
             $paymentStatement = $pdo->prepare(
@@ -473,10 +482,10 @@ class BillingService
                 }
 
                 if ($invoice['order_type'] === 'renewal') {
-                    $shouldReactivate = $this->settleRenewalPayment($pdo, $serviceId, $invoiceId);
+                    $shouldReactivate = $this->settleRenewalPayment($pdo, $serviceId, $invoiceId, (int) $invoice['customer_id']);
 
                     if ($shouldReactivate) {
-                        $reactivationServiceIds[] = $serviceId;
+                        $this->queuePaidReactivation($serviceId, (int) $invoice['customer_id'], $invoiceId, $actorUserId);
                     }
                 }
             }
@@ -507,23 +516,33 @@ class BillingService
             if ($pdo->inTransaction()) { $pdo->rollBack(); }
             throw $throwable;
         }
+    }
 
-        foreach (array_unique($reactivationServiceIds) as $serviceId) {
-            $service = $this->app->services()->forAdmin((int) $serviceId);
-            if ($service && $service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
-                try {
-                    $this->app->operations()->assertCanManage((int) $serviceId, 'reactivate');
-                } catch (RuntimeException) {
-                    $this->app->audit()->log($actorUserId, 'billing.reactivation_blocked', 'service', (int) $serviceId, [
-                        'invoice_id' => $invoiceId,
-                        'reason' => 'Custom-site reactivation requires a hosting runtime adapter.',
-                    ]);
-                    continue;
-                }
-            }
-
-            $this->app->operations()->queueReactivate((int) $serviceId, $actorUserId);
+    /** SQL-only handoff inside the owned settlement transaction, with the service locked. */
+    private function queuePaidReactivation(int $serviceId, int $customerId, int $invoiceId, ?int $actorUserId): void
+    {
+        $service = $this->app->services()->forAdmin($serviceId);
+        if (!$service || (int) $service['customer_id'] !== $customerId) {
+            throw new RuntimeException('Invoice service ownership does not match.');
         }
+        if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
+            try {
+                // Capability/target validation only. Never reconcile a host in a payment transaction.
+                $this->app->hostingRuntime()->preflight($service, 'reactivate');
+            } catch (RuntimeException) {
+                $this->app->audit()->log($actorUserId, 'billing.reactivation_blocked', 'service', $serviceId, [
+                    'invoice_id' => $invoiceId,
+                    'reason' => 'Custom-site reactivation requires a hosting runtime adapter.',
+                ]);
+                return;
+            }
+        }
+        $this->app->serviceLifecycle()->markReactivating($serviceId);
+        $this->app->queue()->dispatch('service.reactivate', [
+            'service_id' => $serviceId,
+            'expected_customer_id' => $customerId,
+            'paid_invoice_id' => $invoiceId,
+        ], $actorUserId);
     }
 
     private function activateSubscription(PDO $pdo, int $serviceId, int $invoiceId): void
@@ -571,20 +590,23 @@ class BillingService
         ]);
     }
 
-    private function settleRenewalPayment(PDO $pdo, int $serviceId, int $invoiceId): bool
+    private function settleRenewalPayment(PDO $pdo, int $serviceId, int $invoiceId, int $customerId): bool
     {
         $statement = $pdo->prepare(
             'SELECT sub.*, s.status AS service_status, s.suspension_reason
              FROM subscriptions sub
              INNER JOIN services s ON s.id = sub.service_id
              WHERE sub.service_id = :service_id
-             LIMIT 1'
+             LIMIT 1' . ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '')
         );
         $statement->execute(['service_id' => $serviceId]);
         $subscription = $statement->fetch(PDO::FETCH_ASSOC);
 
         if (!$subscription) {
             throw new RuntimeException('Subscription not found for service.');
+        }
+        if ((int) $subscription['customer_id'] !== $customerId) {
+            throw new RuntimeException('Invoice subscription ownership does not match.');
         }
 
         $periodStart = $subscription['current_period_ends_at']
