@@ -11,7 +11,7 @@ use RuntimeException;
 
 class BillingService
 {
-    public function __construct(private readonly Application $app)
+    public function __construct(private readonly Application $app, private readonly ?StripeService $stripeService = null)
     {
     }
 
@@ -93,7 +93,7 @@ class BillingService
                 $orderId,
                 (string) $plan['product_name'] . ' / ' . $plan['name'],
                 (string) $plan['currency'],
-                (float) $plan['price_monthly'],
+                (string) $plan['price_monthly'],
                 $this->invoiceDueAt()
             );
 
@@ -190,7 +190,8 @@ class BillingService
         }
 
         $invoiceStatement = $this->app->db()->pdo()->prepare(
-            'SELECT i.*, o.customer_id
+            'SELECT i.*, i.customer_id AS invoice_customer_id, o.customer_id,
+                    o.currency AS order_currency, o.total_amount AS order_total_amount
              FROM invoices i
              INNER JOIN orders o ON o.id = i.order_id
              WHERE i.id = :id AND o.customer_id = :customer_id
@@ -202,13 +203,15 @@ class BillingService
         ]);
         $invoice = $invoiceStatement->fetch(PDO::FETCH_ASSOC);
 
-        if (!$invoice) {
+        if (!$invoice || (int) $invoice['invoice_customer_id'] !== $customerId) {
             throw new RuntimeException('Invoice not found.');
         }
 
-        if ($invoice['status'] === 'paid') {
-            throw new RuntimeException('Invoice is already paid.');
+        if (!in_array($invoice['status'], ['unpaid', 'overdue'], true)) {
+            throw new RuntimeException('Invoice is not awaiting payment.');
         }
+        $amount = $this->invoiceMinorUnits($invoice, $stripe);
+        $this->assertCheckoutSubscriptions((int) $invoice['order_id'], $customerId, $stripe);
 
         $baseUrl = rtrim((string) $this->app->config('url', ''), '/');
 
@@ -220,7 +223,7 @@ class BillingService
             (int) $invoice['id'],
             $customerId,
             (string) $invoice['currency'],
-            $stripe->toMinorUnits((string) $invoice['total_amount']),
+            $amount,
             $baseUrl . '/dashboard?payment=success',
             $baseUrl . '/dashboard?payment=cancelled'
         );
@@ -391,7 +394,8 @@ class BillingService
                 $reserve->execute(['id' => $invoiceId]);
             }
             $invoiceStatement = $pdo->prepare(
-                'SELECT i.*, i.customer_id AS invoice_customer_id, o.customer_id, o.id AS order_id, o.order_type
+                'SELECT i.*, i.customer_id AS invoice_customer_id, o.customer_id, o.id AS order_id, o.order_type,
+                        o.currency AS order_currency, o.total_amount AS order_total_amount
                  FROM invoices i
                  INNER JOIN orders o ON o.id = i.order_id
                  WHERE i.id = :id
@@ -409,8 +413,8 @@ class BillingService
             }
 
             if ((int) $invoice['invoice_customer_id'] !== (int) $invoice['customer_id']
-                || $session['amount_total'] !== $this->stripe()->toMinorUnits((string) $invoice['total_amount'])
-                || $session['currency'] !== strtolower((string) $invoice['currency'])) {
+                || $session['amount_total'] !== $this->invoiceMinorUnits($invoice, $this->stripe())
+                || $session['currency'] !== $this->stripe()->normalizeCurrency((string) $invoice['currency'])) {
                 throw new RuntimeException('Stripe payment does not match the invoice.');
             }
             if ($invoice['status'] === 'paid') {
@@ -518,6 +522,44 @@ class BillingService
         }
     }
 
+    /** @param array<mixed> $invoice */
+    private function invoiceMinorUnits(array $invoice, StripeService $stripe): int
+    {
+        $currency = $stripe->normalizeCurrency((string) $invoice['currency']);
+        if ($currency !== $stripe->normalizeCurrency((string) $invoice['order_currency'])) {
+            throw new RuntimeException('Invoice currency does not match its order.');
+        }
+        $amount = $stripe->toMinorUnits((string) $invoice['total_amount'], $currency);
+        if ($amount !== $stripe->toMinorUnits((string) $invoice['order_total_amount'], $currency)) {
+            throw new RuntimeException('Invoice amount does not match its order.');
+        }
+        return $amount;
+    }
+
+    private function assertCheckoutSubscriptions(int $orderId, int $customerId, StripeService $stripe): void
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT oi.service_id, s.customer_id AS service_customer_id,
+                    sub.customer_id AS subscription_customer_id, sub.currency AS subscription_currency
+             FROM order_items oi
+             INNER JOIN services s ON s.id = oi.service_id
+             LEFT JOIN subscriptions sub ON sub.service_id = s.id
+             WHERE oi.order_id = :order_id'
+        );
+        $statement->execute(['order_id' => $orderId]);
+        $services = $statement->fetchAll(PDO::FETCH_ASSOC);
+        if ($services === []) { throw new RuntimeException('Invoice is not linked to a service.'); }
+        $seen = [];
+        foreach ($services as $service) {
+            $id = (int) $service['service_id'];
+            if ((int) $service['service_customer_id'] !== $customerId || (int) $service['subscription_customer_id'] !== $customerId || isset($seen[$id])) {
+                throw new RuntimeException('Invoice service or subscription binding does not match.');
+            }
+            $stripe->normalizeCurrency((string) $service['subscription_currency']);
+            $seen[$id] = true;
+        }
+    }
+
     /** SQL-only handoff inside the owned settlement transaction, with the service locked. */
     private function queuePaidReactivation(int $serviceId, int $customerId, int $invoiceId, ?int $actorUserId): void
     {
@@ -548,6 +590,7 @@ class BillingService
     private function activateSubscription(PDO $pdo, int $serviceId, int $invoiceId): void
     {
         $subscription = $this->requireSubscription($pdo, $serviceId);
+        $this->stripe()->normalizeCurrency((string) $subscription['currency']);
         $periodStart = new DateTimeImmutable();
         $periodEnd = $this->addBillingInterval($periodStart, (string) $subscription['billing_interval'], (int) $subscription['interval_count']);
 
@@ -608,6 +651,7 @@ class BillingService
         if ((int) $subscription['customer_id'] !== $customerId) {
             throw new RuntimeException('Invoice subscription ownership does not match.');
         }
+        $this->stripe()->normalizeCurrency((string) $subscription['currency']);
 
         $periodStart = $subscription['current_period_ends_at']
             ? new DateTimeImmutable((string) $subscription['current_period_ends_at'])
@@ -702,7 +746,7 @@ class BillingService
                 $orderId,
                 $description,
                 (string) $subscription['currency'],
-                (float) $subscription['current_amount'],
+                (string) $subscription['current_amount'],
                 $this->invoiceDueAt()
             );
 
@@ -865,7 +909,7 @@ class BillingService
         int $orderId,
         string $description,
         string $currency,
-        float $amount,
+        string $amount,
         string $dueAt
     ): int {
         $invoiceStatement = $pdo->prepare(
@@ -939,6 +983,6 @@ class BillingService
 
     private function stripe(): StripeService
     {
-        return StripeService::fromConfig((array) $this->app->config('stripe', []));
+        return $this->stripeService ?? StripeService::fromConfig((array) $this->app->config('stripe', []));
     }
 }

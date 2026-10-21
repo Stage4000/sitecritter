@@ -87,4 +87,35 @@ return [
         test_assert_same(1999, $service->toMinorUnits('19.99'));
         test_assert_same(1250, $service->toMinorUnits(12.5));
     },
+    'Exact USD cents preserve boundaries and never round partial cents' => static function(): void {
+        $service = new StripeService('', '');
+        foreach ([['0.01', 1], ['0.1', 10], ['0.50', 50], ['1', 100], ['19.99', 1999],
+            ['999999.99', 99_999_999], [12.5, 1250], [19, 1900]] as [$amount, $expected]) {
+            test_assert_same($expected, $service->toMinorUnits($amount, 'uSd'));
+        }
+        foreach (['', '0', '0.00', '-0', '-1', '+1', ' 1', '1 ', '01', '.50', '1.', '1,000.00',
+            '1e2', '1.001', '19.999', '1000000', '99999999999999999999999', "1\0", 'NaN', 'INF',
+            INF, -INF, NAN, 0.1 + 0.2, PHP_FLOAT_MAX] as $amount) {
+            test_assert_throws(static fn() => $service->toMinorUnits($amount), RuntimeException::class);
+        }
+    },
+    'Unsupported currency and out of range integer amounts fail before synthetic HTTP dispatch' => static function(): void {
+        $requests = 0;
+        $service = new StripeService('synthetic-key', '', static function() use (&$requests): array {
+            $requests++;
+            return ['status' => 200, 'body' => '{"id":"cs_synthetic","url":"https://fixture.invalid/checkout"}'];
+        });
+        foreach (['JPY', 'EUR', 'KWD', 'ISK', 'UGX', 'XXX', '', ' USD', 'USD ', "USD\0"] as $currency) {
+            test_assert_throws(static fn() => $service->toMinorUnits('19.99', $currency), RuntimeException::class, 'USD');
+            test_assert_throws(static fn() => $service->createCheckoutSession(1, 1, $currency, 1999, 'https://fixture.invalid/ok', 'https://fixture.invalid/cancel'), RuntimeException::class, 'USD');
+        }
+        foreach ([0, -1, 100_000_000, PHP_INT_MAX] as $amount) {
+            test_assert_throws(static fn() => $service->createCheckoutSession(1, 1, 'USD', $amount, 'https://fixture.invalid/ok', 'https://fixture.invalid/cancel'), RuntimeException::class);
+        }
+        test_assert_same(0, $requests);
+        foreach ([1, 99_999_999] as $amount) {
+            $service->createCheckoutSession(1, 1, 'USD', $amount, 'https://fixture.invalid/ok', 'https://fixture.invalid/cancel');
+        }
+        test_assert_same(2, $requests);
+    },
 ];

@@ -59,8 +59,9 @@ class StripeService
             throw new RuntimeException('Stripe checkout requires valid invoice and customer identifiers.');
         }
 
-        if ($amountMinorUnits < 1) {
-            throw new RuntimeException('Stripe checkout requires a positive invoice amount.');
+        $currency = $this->normalizeCurrency($currency);
+        if ($amountMinorUnits < 1 || $amountMinorUnits > 99_999_999) {
+            throw new RuntimeException('Stripe checkout requires an amount between 1 and 99999999 USD cents.');
         }
 
         $payload = [
@@ -69,7 +70,7 @@ class StripeService
             'cancel_url' => $cancelUrl,
             'client_reference_id' => (string) $invoiceId,
             'line_items[0][quantity]' => '1',
-            'line_items[0][price_data][currency]' => strtolower(trim($currency)),
+            'line_items[0][price_data][currency]' => $currency,
             'line_items[0][price_data][unit_amount]' => (string) $amountMinorUnits,
             'line_items[0][price_data][product_data][name]' => 'Invoice #' . $invoiceId,
             'metadata[invoice_id]' => (string) $invoiceId,
@@ -174,11 +175,33 @@ class StripeService
         return trim((string) ($object['id'] ?? ''));
     }
 
-    public function toMinorUnits(int|float|string $amount): int
+    /** The current catalog and dollar-only views support USD, not arbitrary exponents. */
+    public function normalizeCurrency(string $currency): string
     {
-        $normalized = number_format((float) $amount, 2, '.', '');
+        if (strtolower($currency) !== 'usd') {
+            throw new RuntimeException('Stripe billing currently supports USD invoices only.');
+        }
+        return 'usd';
+    }
 
-        return (int) round(((float) $normalized) * 100);
+    /** Exact positive cents; never round, truncate, coerce malformed input or convert currencies. */
+    public function toMinorUnits(int|float|string $amount, string $currency = 'USD'): int
+    {
+        $this->normalizeCurrency($currency);
+        // Preserve the existing numeric call interface, but reject a lossy float
+        // stringification. Database DECIMAL values must reach here as strings.
+        if (is_float($amount) && (!is_finite($amount) || (float) (string) $amount !== $amount)) {
+            throw new RuntimeException('Invoice amount must be an exact USD decimal.');
+        }
+        $decimal = (string) $amount;
+        if (preg_match('/\A(0|[1-9][0-9]{0,5})(?:\.([0-9]{1,2}))?\z/D', $decimal, $parts) !== 1) {
+            throw new RuntimeException('Invoice amount must be an exact USD decimal within the supported payment range.');
+        }
+        $cents = (int) $parts[1] * 100 + (int) str_pad($parts[2] ?? '', 2, '0');
+        if ($cents < 1 || $cents > 99_999_999) {
+            throw new RuntimeException('Invoice amount must be between 1 and 99999999 USD cents.');
+        }
+        return $cents;
     }
 
     /**

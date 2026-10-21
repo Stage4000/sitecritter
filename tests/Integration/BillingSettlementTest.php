@@ -14,16 +14,16 @@ $password = (string) getenv('MIGRATION_TEST_PASSWORD');
 
 function settlement_app(string $dsn, string $user, string $password): Application
 {
-    return new Application(['db' => ['dsn' => $dsn, 'user' => $user, 'pass' => $password,
+    return new Application(['url' => 'https://fixture.invalid', 'db' => ['dsn' => $dsn, 'user' => $user, 'pass' => $password,
         'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
         'stripe' => ['webhook_secret' => 'whsec_disposable_settlement'], 'notifications' => ['email_transport' => 'log']]);
 }
 
-function settlement_deliver(Application $app, int $invoiceId, int $customerId): void
+function settlement_deliver(Application $app, int $invoiceId, int $customerId, int $amount = 9000, string $currency = 'usd'): void
 {
     $payload = json_encode(['type' => 'checkout.session.completed', 'data' => ['object' => [
         'id' => 'cs_disposable_invoice_' . $invoiceId, 'object' => 'checkout.session', 'mode' => 'payment',
-        'status' => 'complete', 'payment_status' => 'paid', 'amount_total' => 9000, 'currency' => 'usd',
+        'status' => 'complete', 'payment_status' => 'paid', 'amount_total' => $amount, 'currency' => $currency,
         'client_reference_id' => (string) $invoiceId,
         'metadata' => ['invoice_id' => (string) $invoiceId, 'customer_id' => (string) $customerId],
     ]]], JSON_THROW_ON_ERROR);
@@ -324,6 +324,85 @@ try {
     }
     echo "[PASS] Foreign service or subscription and duplicate order links cannot publish payment or reactivation\n";
 
+    foreach ([['0.01', 1], ['19.99', 1999], ['999999.99', 99_999_999]] as [$decimal, $cents]) {
+        $service = settlement_suspended_service($pdo);
+        $renewal = settlement_renewal($pdo, $service, 1);
+        $pdo->exec("UPDATE invoices SET total_amount=$decimal WHERE id=$renewal;
+            UPDATE orders SET total_amount=$decimal WHERE id=(SELECT order_id FROM invoices WHERE id=$renewal)");
+        $requests = []; $fail = true;
+        $stripe = new App\Services\StripeService('synthetic-key', '', static function(string $method, string $url, array $headers, string $body) use (&$requests, &$fail): array {
+            parse_str($body, $request); $requests[] = $request;
+            return $fail ? ['status' => 503, 'body' => '{"error":{"message":"Synthetic checkout failure"}}']
+                : ['status' => 200, 'body' => '{"id":"cs_synthetic_currency","url":"https://fixture.invalid/checkout"}'];
+        });
+        $billing = new App\Services\BillingService($app, $stripe);
+        test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, $renewal, null), RuntimeException::class, 'Synthetic checkout');
+        test_assert_same('overdue', $pdo->query("SELECT status FROM invoices WHERE id=$renewal")->fetchColumn());
+        $fail = false;
+        test_assert_same('https://fixture.invalid/checkout', $billing->startStripeCheckoutForCustomer(1, $renewal, null));
+        test_assert_count(2, $requests); test_assert_same($requests[0], $requests[1]);
+        test_assert_same((string) $cents, $requests[1]['line_items'][0]['price_data']['unit_amount']);
+        test_assert_same('usd', $requests[1]['line_items'][0]['price_data']['currency']);
+        test_assert_throws(static fn() => settlement_deliver($app, $renewal, 1, $cents + 1), RuntimeException::class);
+        test_assert_throws(static fn() => settlement_deliver($app, $renewal, 1, $cents, 'eur'), RuntimeException::class);
+        settlement_deliver($app, $renewal, 1, $cents); settlement_deliver($app, $renewal, 1, $cents);
+        test_assert_same($decimal, $pdo->query("SELECT amount FROM payments WHERE invoice_id=$renewal")->fetchColumn());
+        test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$renewal")->fetchColumn());
+        test_assert_count(1, settlement_reactivation_jobs($pdo, $service));
+    }
+    echo "[PASS] MariaDB DECIMAL cents survive mocked checkout retry mismatch rejection and duplicate signed payment exactly\n";
+
+    foreach (['jpy', 'eur', 'order_currency', 'order_amount', 'zero', 'negative', 'overflow'] as $invalid) {
+        $service = settlement_suspended_service($pdo);
+        $renewal = settlement_renewal($pdo, $service, 1);
+        $order = (int) $pdo->query("SELECT order_id FROM invoices WHERE id=$renewal")->fetchColumn();
+        if (in_array($invalid, ['jpy', 'eur'], true)) {
+            $pdo->exec("UPDATE invoices SET currency='$invalid' WHERE id=$renewal; UPDATE orders SET currency='$invalid' WHERE id=$order");
+        }
+        if ($invalid === 'order_currency') { $pdo->exec("UPDATE orders SET currency='EUR' WHERE id=$order"); }
+        if ($invalid === 'order_amount') { $pdo->exec("UPDATE orders SET total_amount=89.99 WHERE id=$order"); }
+        if (in_array($invalid, ['zero', 'negative', 'overflow'], true)) {
+            $decimal = ['zero' => '0', 'negative' => '-1', 'overflow' => '1000000'][$invalid];
+            $pdo->exec("UPDATE invoices SET total_amount=$decimal WHERE id=$renewal; UPDATE orders SET total_amount=$decimal WHERE id=$order");
+        }
+        $requests = 0;
+        $stripe = new App\Services\StripeService('synthetic-key', '', static function() use (&$requests): array { $requests++; throw new RuntimeException('Unexpected synthetic request'); });
+        $billing = new App\Services\BillingService($app, $stripe);
+        test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, $renewal, null), RuntimeException::class);
+        test_assert_same(0, $requests);
+        test_assert_throws(static fn() => settlement_deliver($app, $renewal, 1), RuntimeException::class);
+        test_assert_same('overdue', $pdo->query("SELECT status FROM invoices WHERE id=$renewal")->fetchColumn());
+        test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$renewal")->fetchColumn());
+        test_assert_same([], settlement_reactivation_jobs($pdo, $service));
+        test_assert_same(false, $pdo->inTransaction());
+    }
+    echo "[PASS] Unsupported currencies mismatched order money and invalid amounts fail before provider dispatch or paid lifecycle writes\n";
+
+    foreach (['initial', 'renewal'] as $kind) {
+        if ($kind === 'initial') {
+            $renewal = $app->billing()->createOrderFromPlan(1, 1, null);
+            $service = (int) $pdo->query("SELECT oi.service_id FROM order_items oi INNER JOIN invoices i ON i.order_id=oi.order_id WHERE i.id=$renewal")->fetchColumn();
+        } else {
+            $service = settlement_suspended_service($pdo);
+            $renewal = settlement_renewal($pdo, $service, 1);
+        }
+        $pdo->exec("UPDATE subscriptions SET currency='EUR' WHERE service_id=$service");
+        $requests = 0;
+        $stripe = new App\Services\StripeService('synthetic-key', '', static function() use (&$requests): array { $requests++; throw new RuntimeException('Unexpected synthetic request'); });
+        $billing = new App\Services\BillingService($app, $stripe);
+        test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, $renewal, null), RuntimeException::class, 'USD');
+        test_assert_same(0, $requests);
+        $jobsBefore = (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn();
+        test_assert_throws(static fn() => settlement_deliver($app, $renewal, 1), RuntimeException::class, 'USD');
+        test_assert_same($jobsBefore, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+        test_assert_same($kind === 'initial' ? 'awaiting_payment' : 'suspended', $pdo->query("SELECT status FROM services WHERE id=$service")->fetchColumn());
+        test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$renewal")->fetchColumn());
+        $pdo->exec("UPDATE subscriptions SET currency='USD' WHERE service_id=$service");
+        settlement_deliver($app, $renewal, 1);
+        test_assert_same('paid', $pdo->query("SELECT status FROM invoices WHERE id=$renewal")->fetchColumn());
+    }
+    echo "[PASS] Initial and renewal subscription currency conflicts roll back lifecycle work and permit corrected signed retries\n";
+
     $unsupportedInvoice = $app->billing()->createOrderFromPlan(1, 1, null);
     $pdo->exec('ALTER TABLE payments DROP FOREIGN KEY fk_payments_invoice; ALTER TABLE payments ENGINE=MyISAM');
     test_assert_throws(static fn() => settlement_deliver($app, $unsupportedInvoice, 1), RuntimeException::class, 'InnoDB');
@@ -336,4 +415,4 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');
 }
-echo "Passed: 10; Failed: 0\n";
+echo "Passed: 13; Failed: 0\n";
