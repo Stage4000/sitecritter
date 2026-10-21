@@ -273,3 +273,21 @@ legacy read-only site renderer remains source-only and unaccepted for installati
 Protected listener/service lifecycle, root health publication, primary composition,
 conditional lifecycle acceptance and privileged isolation acceptance remain open;
 see the [native assessment](native-hosting-source-assessment.md#fastcgi-transport-and-apache-enforcement-source).
+
+### Tenant FPM lifecycle/readiness source milestone
+
+The native source now derives root readiness from fresh unit/process/cgroup,
+configuration, socket and built-in FPM ping observations, rather than accepting a
+synthetic health flag. Tenant-bound durable generations hold delivery before
+start/stop and preserve uncertainty after crashes; late probes cannot overwrite a
+newer hold. Suspension does not depend on tenant-owned directory integrity.
+A standalone PDO reader fences current customer/job/attempt intent. Owned-file,
+crash/concurrency and disposable SQL regressions cover the implementation with
+fake system effects only. Default execution remains unavailable and no platform
+gate, service or host setting changed.
+
+This closes an implementation dependency, not live hosting acceptance. Approved
+root composition and protected monitor/listener installation, primary acceptance
+publication and real FPM/service/isolation/fresh-machine/reboot proof remain open.
+The conservative generated bare-PHP profile also needs application compatibility
+acceptance. See the [source assessment](native-hosting-source-assessment.md#tenant-fpm-lifecycle-and-root-readiness-source).

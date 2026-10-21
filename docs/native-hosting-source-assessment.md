@@ -505,3 +505,50 @@ Primary behavior references: [Apache FastCGI authorizer limitations](https://htt
 and [Apache module source](https://github.com/apache/httpd/blob/2.4.x/modules/aaa/mod_authnz_fcgi.c)
 (`fcgi_authz_check` requires a user; separate authz invokes the backend rather
 than reusing a combined authnz success).
+
+## Tenant FPM lifecycle and root readiness source
+
+`native/fpm_lifecycle.py` implements a preparation-bound tenant target resolver,
+fixed standalone FPM/unit generators, an allowlisted command adapter, actual
+observation readers, durable lifecycle journal and atomic root readiness publisher.
+The default policy refuses execution; the executable entry refuses even before
+imports. Nothing installs units, creates accounts or activates the existing gates.
+Only job/attempt IDs and an allowlisted lifecycle operation reach orchestration;
+root-approved manifests and the private preparation ledger determine identifiers,
+paths, credentials and executable fingerprints. Stop resolves trusted identity
+without requiring tenant-controlled directories to remain intact.
+
+Before start/stop or uncertainty, a service lease serializes a durable generation
+fence and held publication. Pending effects are never blindly replayed after a
+crash. A successful stop requires an inactive unit, empty descendant cgroup and
+absent socket. A ready publication requires fresh systemd state, exact root unit,
+standalone configuration and binary fingerprint, PID start identity, root master,
+expected tenant worker credentials/cgroup, socket identity and bounded built-in
+FPM ping. Identity and configuration are observed again after the probe. There is
+no cached production health. The five-second admission lease starts before the
+probe and is boot/tenant/job/attempt/generation/host-set bound. Delayed publication,
+clock/boot changes, revocation or failed/uncertain effects leave a hold. Primary
+SQL intent is freshly rechecked around effects/publication, but SQL and OS effects
+are not an atomic transaction; request admission independently rechecks intent.
+
+`native/current-fpm.php` supplies the standalone fresh primary SQL intent reader.
+It fences latest lifecycle job/attempt and customer binding, accepts health refresh
+for the completed current activation only, and permits suspension despite unpaid
+billing or tenant resource drift. It creates no connection or credentials.
+
+Controlled tests exercise actual owned SQLite journals, locks, atomic files,
+process crashes and the actual admission reader, with fake commands, process
+observations and ping sockets. The PDO reader runs against disposable MariaDB CI.
+These tests do not start FPM or systemd, change ownership, install files, prove
+actual Unix peer behavior or establish OS isolation. The generated initial profile
+uses bare PHP (`-n`) and AF_UNIX only; application extensions/network compatibility
+and actual unit/FPM parser behavior remain unaccepted. The production command
+adapter and observation readers are implemented, but trusted policy/authority
+composition, protected monitoring/listener installation, approved file/manifests,
+conditional primary SQL acceptance, service recovery and privileged fresh-machine,
+reboot, suspension and isolation acceptance remain open. No readiness is
+manufactured to close those gates.
+
+Primary interfaces: [FPM ping and pool configuration](https://www.php.net/manual/en/install.fpm.configuration.php),
+[systemd service identity](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html),
+[systemd cgroup termination](https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html).

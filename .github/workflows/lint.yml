@@ -47,6 +47,7 @@ jobs:
           python3 tests/Integration/NativePreparationBrokerTest.py
           python3 tests/Integration/NativeAdmissionTest.py
           python3 tests/Integration/FastCgiAdmissionTest.py
+          python3 tests/Integration/FpmLifecycleTest.py
 
       - name: Run primary MariaDB preparation authority regressions
         env:
@@ -57,6 +58,7 @@ jobs:
         run: |
           php tests/Integration/NativePreparationAuthorityTest.php
           php tests/Integration/NativeAdmissionAuthorityTest.php
+          php tests/Integration/FpmAuthorityTest.php
 
       - name: Run unprivileged installer component acceptance
         env:

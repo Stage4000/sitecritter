@@ -1,0 +1,330 @@
+"""No systemctl/FPM/chown execution. System effects are fakes; files owned nonroot."""
+import hashlib
+import os
+import multiprocessing
+from pathlib import Path
+import socket
+import struct
+import sys
+import tempfile
+import unittest
+from unittest import mock
+sys.dont_write_bytecode=True
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'native'))
+import fpm_lifecycle as f
+
+BOOT='11111111-1111-1111-1111-111111111111'
+BIN=b'trusted synthetic binary'
+
+
+def target():return f.Target(1,2,20001,20001,33,33,hashlib.sha256(BIN).hexdigest())
+
+
+class Clock:
+    def __init__(self):self.now=10_000_000_000;self.boot=BOOT
+    def sample(self):return self.boot,self.now
+
+
+class IO:
+    def __init__(self):
+        self.target=target();t=self.target;self.reads=[]
+        self.files={t.fragment:f.unit_text(t),t.config:f.fpm_text(t),'/usr/sbin/php-fpm8.3':BIN}
+        self.values=dict(LoadState='loaded',ActiveState='active',SubState='running',MainPID='100',InvocationID='a'*32,ControlGroup=t.cgroup,
+                         FragmentPath=t.fragment,DropInPaths='',NeedDaemonReload='no',KillMode='control-group',MemoryMax='268435456',TasksMax='16')
+        self.ticks={100:1000,101:1010};self.worker_uid=20001;self.extra_group=False;self.node=(1,500)
+        self.procs=b'100\n101\n';self.events=b'populated 1\nfrozen 0\n'
+    def file(self,path,limit=65536):self.reads.append(path);return self.files[path]
+    def executable(self,pid):return '/usr/sbin/php-fpm8.3'
+    def proc(self,pid,leaf):
+        if leaf=='stat':return (f'{pid} (php-fpm (fixture)) S '+' '.join(['0']*18+[str(self.ticks[pid])])).encode()
+        if leaf=='cgroup':return ('0::'+self.target.cgroup+'\n').encode()
+        uid=0 if pid==100 else self.worker_uid;gid=0 if pid==100 else 20001
+        return f'Uid:\t{uid} {uid} {uid} {uid}\nGid:\t{gid} {gid} {gid} {gid}\nGroups:\t{gid}{" 33" if self.extra_group else ""}\nNoNewPrivs:\t1\nCapEff:\t0000000000000000\n'.encode()
+    def cgroup(self,target,leaf):return self.procs if leaf=='cgroup.procs' else self.events
+    def socket_info(self,target):return self.node
+
+
+class Runner:
+    def __init__(self,io):self.io=io;self.calls=[]
+    def run(self,argv,payload=b''):
+        self.calls.append(argv)
+        if argv[1]!='show':raise AssertionError('No real system operations in observation tests')
+        return ''.join(k+'='+self.io.values[k]+'\n' for k in f.PROPERTIES).encode()
+
+
+class ObservationTest(unittest.TestCase):
+    def setUp(self):
+        self.io=IO();self.ping=mock.Mock();self.ping.probe.return_value=True
+        self.runner=Runner(self.io);self.backend=f.SystemBackend(self.runner,self.io,self.ping)
+    def test_fixed_unit_configuration_and_fresh_live_observation(self):
+        t=target();unit=f.unit_text(t);config=f.fpm_text(t)
+        for part in (b'Type=exec',b'KillMode=control-group',b'Restart=no',b'TimeoutStopSec=3s',b'MemoryMax=256M',b'TasksMax=16',b'NoNewPrivileges=yes',b'/usr/bin/env -i',b' -n -F -y '):self.assertIn(part,unit)
+        self.assertNotIn(b'\ninclude',config);self.assertIn(b'ping.response = '+t.runtime.fingerprint.encode(),config)
+        self.assertIn(b'chroot = '+t.runtime.base.encode(),config)
+        first=self.backend.healthy(t);second=self.backend.healthy(t)
+        self.assertEqual(first,second);self.assertEqual(2,self.ping.probe.call_count);self.assertGreaterEqual(self.io.reads.count(t.config),4)
+    def test_effective_config_dropin_reload_and_root_binary_drift_reject(self):
+        for field,value in (('DropInPaths','/run/evil.conf'),('NeedDaemonReload','yes'),('KillMode','process'),('MemoryMax','infinity'),('TasksMax','infinity'),('MainPID','1'),('ControlGroup','/system.slice/other.service')):
+            old=self.io.values[field];self.io.values[field]=value
+            with self.assertRaises(f.prep.Refused):self.backend.healthy(target())
+            self.io.values[field]=old
+        self.io.files[target().config]+=b'include=/evil\n'
+        with self.assertRaises(f.prep.Refused):self.backend.healthy(target())
+    def test_restart_pid_reuse_socket_or_config_substitution_during_ping_reject(self):
+        for change in ('invocation','pid','socket','config'):
+            self.setUp()
+            def probe(t,pid):
+                if change=='invocation':self.io.values['InvocationID']='b'*32
+                if change=='pid':self.io.ticks[100]+=1
+                if change=='socket':self.io.node=(1,501)
+                if change=='config':self.io.files[t.config]+=b';changed\n'
+                return True
+            self.ping.probe.side_effect=probe
+            with self.assertRaises(f.prep.Refused):self.backend.healthy(target())
+    def test_worker_uid_supplementary_scope_and_frozen_cgroup_reject(self):
+        self.io.worker_uid=0
+        with self.assertRaises(f.prep.Refused):self.backend.healthy(target())
+        self.io.worker_uid=20001;self.io.extra_group=True
+        with self.assertRaises(f.prep.Refused):self.backend.healthy(target())
+        self.io.extra_group=False;self.io.events=b'populated 1\nfrozen 1\n'
+        with self.assertRaises(f.prep.Refused):self.backend.healthy(target())
+    def test_stop_requires_inactive_no_processes_no_descendants_no_socket(self):
+        self.io.values.update(ActiveState='inactive',SubState='dead',MainPID='0',ControlGroup='')
+        with self.assertRaises(f.prep.Refused):self.backend.stopped(target())
+        self.io.procs=b'';self.io.events=b'populated 0\nfrozen 0\n';self.io.node=None
+        self.assertTrue(self.backend.stopped(target()))
+        for field,value in (('procs',b'101\n'),('events',b'populated 1\nfrozen 0\n'),('node',(1,500))):
+            old=getattr(self.io,field);setattr(self.io,field,value)
+            with self.assertRaises(f.prep.Refused):self.backend.stopped(target())
+            setattr(self.io,field,old)
+    def test_command_allowlist_and_default_policy_prevent_spawn(self):
+        policy=f.UnavailablePolicy();runner=f.FpmCommandRunner(policy)
+        for op in ('start','stop'):self.assertTrue(runner.allowed(['/usr/bin/systemctl',op,'--',target().unit],b''))
+        for argv in (['/bin/sh','-c','id'],['/usr/bin/systemctl','restart','--',target().unit],['/usr/bin/systemctl','stop','--','other.service']):self.assertFalse(runner.allowed(argv,b''))
+        with mock.patch.object(f.prep.subprocess,'Popen',side_effect=AssertionError('must not execute')):
+            with self.assertRaises(f.prep.Refused):runner.run(['/usr/bin/systemctl','start','--',target().unit])
+        raw=self.runner.run(['/usr/bin/systemctl','show',target().unit,'--property='+','.join(f.PROPERTIES)])
+        with self.assertRaises(f.prep.Refused):f.properties(raw+b'MainPID=100\n')
+        with self.assertRaises(f.prep.Refused):f.properties(raw+b'garbage\n')
+
+
+class Socket:
+    def __init__(self,raw,peer=(100,0,0)):self.raw=raw;self.peer=peer;self.sent=b''
+    def __enter__(self):return self
+    def __exit__(self,*args):pass
+    def settimeout(self,value):pass
+    def connect(self,path):assert path==target().socket
+    def getsockopt(self,*args):return struct.pack('3i',*self.peer)
+    def sendall(self,raw):self.sent+=raw
+    def recv(self,size):part=self.raw[:size];self.raw=self.raw[size:];return part
+
+
+def response(body=None):
+    def record(kind,data):return struct.pack('!BBHHBB',1,kind,1,len(data),0,0)+data
+    output=b'Content-type: text/plain;charset=UTF-8\r\n\r\n'+(target().runtime.fingerprint.encode() if body is None else body)
+    return record(6,output)+record(6,b'')+record(3,bytes(8))
+
+
+class PingTest(unittest.TestCase):
+    def test_internal_ping_uses_fixed_non_php_uri_and_exact_peer_and_response(self):
+        stream=Socket(response())
+        with mock.patch.object(f.socket,'socket',return_value=stream):self.assertTrue(f.FpmPing().probe(target(),100))
+        self.assertIn(b'/__sitecritter_health',stream.sent);self.assertNotIn(b'.php',stream.sent)
+        self.assertEqual(b'\x00\x01'+bytes(6),stream.sent[8:16])
+    def test_foreign_root_pid_nonroot_peer_wrong_response_and_truncation_deny(self):
+        for raw,peer in ((response(),(101,0,0)),(response(),(100,20001,20001)),(response(b'tenant echo'),(100,0,0)),(response()[:-1],(100,0,0))):
+            with mock.patch.object(f.socket,'socket',return_value=Socket(raw,peer)),self.assertRaises(f.prep.Refused):f.FpmPing().probe(target(),100)
+        with self.assertRaises(f.prep.Refused):f.parse_ping(b'Status: 200\r\nContent-type: text/plain\r\nContent-type: text/plain\r\n\r\n'+target().runtime.fingerprint.encode(),target())
+
+
+class Policy:
+    def __init__(self):self.enabled=True
+    def assert_enabled(self):
+        if not self.enabled:raise f.prep.Refused('revoked')
+
+
+class Authority:
+    def __init__(self):self.before=lambda:None
+    def current(self,request,operation):
+        self.before()
+        return dict(service_id=1,customer_id=2,job_id=request.job_id,attempt_id=request.attempt_id,type='service.suspend' if operation=='stop' else 'service.provision',status='running',website_path=None,hosts_sha256='a'*64)
+
+
+class Targets:
+    def resolve(self,snapshot,operation):return target()
+
+
+class Backend:
+    def __init__(self):self.effects=[];self.probes=0;self.before=lambda op:None;self.after=lambda op:None;self.health=lambda:None;self.stopped_value=True
+    def change(self,target,operation):self.before(operation);self.effects.append(operation);self.after(operation)
+    def healthy(self,target):
+        self.probes+=1;self.health()
+        return dict(master=(100,1000),workers=[(101,1010)],invocation='a'*32,socket=(1,500))
+    def stopped(self,target):return self.stopped_value
+
+
+class NoChown:
+    def chown(self,fd,uid,gid):
+        assert os.fstat(fd).st_uid==os.getuid() and uid==os.getuid() and gid==os.getgid()
+
+
+def crash_start(private,public,window):
+    journal=f.Journal(private,os.getuid());publisher=f.Publisher(public,os.getuid(),os.getgid(),NoChown());backend=Backend()
+    lifecycle=f.Lifecycle(Authority(),Targets(),journal,publisher,backend,Clock(),Policy())
+    if window=='effect':backend.after=lambda op:os._exit(17)
+    else:
+        original=journal.phase
+        def phase(bind,value):
+            if value=='ready':os._exit(18)
+            return original(bind,value)
+        journal.phase=phase
+    lifecycle.run(f.prep.Request(10,20),'start')
+    os._exit(99)
+
+
+@unittest.skipIf(os.geteuid()==0,'owned journal/publication acceptance must run nonroot')
+class LifecycleTest(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory(prefix='sitecritter-fpm-owned-');self.root=Path(self.temp.name)
+        (self.root/'private').mkdir(0o700);(self.root/'public').mkdir(0o700)
+        self.journal=f.Journal(str(self.root/'private'),os.getuid());self.publisher=f.Publisher(str(self.root/'public'),os.getuid(),os.getgid(),NoChown())
+        self.clock=Clock();self.policy=Policy();self.authority=Authority();self.backend=Backend()
+        self.lifecycle=f.Lifecycle(self.authority,Targets(),self.journal,self.publisher,self.backend,self.clock,self.policy)
+    def tearDown(self):self.publisher.close();self.journal.close();self.temp.cleanup()
+    def document(self):return f.prep.decode((self.root/'public/service-1.json').read_bytes())
+    def test_start_holds_before_effect_refresh_reobserves_stop_denies_and_stale_floor_survives(self):
+        def before(op):self.assertTrue(self.document()['held'])
+        self.backend.before=before
+        first=self.lifecycle.run(f.prep.Request(10,20),'start');self.assertFalse(self.document()['held']);self.assertEqual(['start'],self.backend.effects)
+        self.clock.now+=1_000_000_000
+        retry=self.lifecycle.run(f.prep.Request(10,20),'start');self.assertEqual(first,retry);self.assertEqual(2,self.backend.probes);self.assertEqual(['start'],self.backend.effects)
+        self.lifecycle.run(f.prep.Request(10,20),'refresh');self.assertEqual(3,self.backend.probes)
+        self.lifecycle.run(f.prep.Request(11,21),'stop');self.assertTrue(self.document()['held']);self.assertEqual(['start','stop'],self.backend.effects)
+        self.lifecycle.run(f.prep.Request(11,21),'stop');self.assertEqual(['start','stop'],self.backend.effects)
+        saved=(self.root/'public/service-1.json').read_bytes()
+        with self.assertRaises(f.prep.Refused):self.lifecycle.run(f.prep.Request(10,20),'start')
+        self.assertEqual(saved,(self.root/'public/service-1.json').read_bytes())
+    def test_tenant_directory_drift_cannot_block_trusted_stop_target_or_hold(self):
+        t=target();manifest=dict(version=1,service_id=1,customer_id=2,binary_sha256=t.binary_sha256)
+        registry=mock.Mock();registry.resource.return_value=None;registry.db.execute.return_value.fetchone.return_value=(t.runtime.fingerprint,t.uid,t.gid)
+        info=mock.Mock(st_mode=0o100600,st_uid=0,st_nlink=1)
+        filesystem=mock.Mock();filesystem.observe.return_value=None
+        # Root resources are represented by controlled readers, never real root files.
+        def resolve(snapshot,operation):
+            with mock.patch.object(f.prep,'trusted_file',return_value=f.prep.canonical(manifest).encode()),mock.patch.object(f.prep,'trusted_directory'),mock.patch.object(f.os,'open',return_value=999),mock.patch.object(f.os,'fstat',return_value=info),mock.patch.object(f.os,'close'),mock.patch.object(f.prep,'Registry',return_value=registry),mock.patch.object(f.prep,'NativeFilesystem',return_value=filesystem),mock.patch.object(f.prep,'NativeAccounts') as accounts,mock.patch('pwd.getpwnam',return_value=mock.Mock(pw_uid=33)),mock.patch('grp.getgrnam',return_value=mock.Mock(gr_gid=33)):
+                result=f.PreparedTargets().resolve(snapshot,operation)
+                if operation=='stop':accounts.assert_not_called()
+                return result
+        snapshot=self.authority.current(f.prep.Request(10,20),'stop')
+        snapshot['website_path']='/tenant/renamed/path'
+        self.assertEqual(t,resolve(snapshot,'stop'));filesystem.observe.assert_not_called()
+        self.lifecycle.targets=mock.Mock(resolve=resolve)
+        self.backend.before=lambda op:self.assertTrue(self.document()['held'])
+        self.lifecycle.run(f.prep.Request(10,20),'stop')
+        self.assertEqual(['stop'],self.backend.effects);self.assertTrue(self.document()['held'])
+        snapshot['website_path']=None
+        with self.assertRaises(f.prep.Refused):resolve(snapshot,'start')
+
+
+    def test_failed_start_stop_and_posteffect_revocation_remain_uncertain_never_replayed(self):
+        def fail(op):raise RuntimeError('synthetic command outcome unknown')
+        self.backend.after=fail
+        with self.assertRaises(RuntimeError):self.lifecycle.run(f.prep.Request(10,20),'start')
+        self.assertTrue(self.document()['held']);self.assertEqual('uncertain',self.journal.row(1)[5])
+        self.backend.after=lambda op:None
+        with self.assertRaises(f.prep.ReconciliationRequired):self.lifecycle.run(f.prep.Request(10,20),'start')
+        self.assertEqual(['start'],self.backend.effects)
+    def test_incomplete_stop_holds_and_never_releases(self):
+        self.lifecycle.run(f.prep.Request(10,20),'start');self.backend.stopped_value=False
+        with self.assertRaises(f.prep.Refused):self.lifecycle.run(f.prep.Request(11,21),'stop')
+        self.assertTrue(self.document()['held']);self.assertEqual('uncertain',self.journal.row(1)[5])
+    def test_health_failure_slow_probe_boot_change_and_clock_failure_hold(self):
+        for failure in ('error','slow','boot','clock','publication'):
+            with self.subTest(failure=failure),tempfile.TemporaryDirectory(prefix='sitecritter-fpm-fault-') as temp:
+                root=Path(temp);(root/'private').mkdir(0o700);(root/'public').mkdir(0o700)
+                journal=f.Journal(str(root/'private'),os.getuid());publisher=f.Publisher(str(root/'public'),os.getuid(),os.getgid(),NoChown());backend=Backend();clock=Clock()
+                lifecycle=f.Lifecycle(Authority(),Targets(),journal,publisher,backend,clock,Policy())
+                try:
+                    def health():
+                        if failure=='error':raise RuntimeError('probe failed')
+                        if failure=='slow':clock.now+=f.admission.LEASE_NS
+                        if failure=='boot':clock.boot='22222222-2222-2222-2222-222222222222'
+                        if failure=='clock':clock.sample=mock.Mock(side_effect=RuntimeError('clock unavailable'))
+                    backend.health=health
+                    original=publisher.write
+                    def publish(bind,value,ledger,phases):
+                        if failure=='publication' and value['healthy']:clock.now+=f.admission.LEASE_NS
+                        return original(bind,value,ledger,phases)
+                    publisher.write=publish
+                    with self.assertRaises((RuntimeError,f.prep.Refused,f.admission.Denied)):lifecycle.run(f.prep.Request(10,20),'start')
+                    self.assertTrue(f.prep.decode((root/'public/service-1.json').read_bytes())['held'])
+                finally:publisher.close();journal.close()
+
+    def test_policy_revocation_after_effect_holds_and_does_not_replay(self):
+        self.backend.after=lambda operation:setattr(self.policy,'enabled',False)
+        with self.assertRaises(f.prep.Refused):self.lifecycle.run(f.prep.Request(10,20),'start')
+        self.assertTrue(self.document()['held']);self.assertEqual('uncertain',self.journal.row(1)[5])
+        self.policy.enabled=True
+        with self.assertRaises(f.prep.ReconciliationRequired):self.lifecycle.run(f.prep.Request(10,20),'start')
+        self.assertEqual(['start'],self.backend.effects)
+
+    def test_published_schema_integrates_with_real_admission_reader_and_stop_denies(self):
+        bind=self.lifecycle.run(f.prep.Request(10,20),'start')
+        sql=mock.Mock();sql.current.side_effect=lambda req:dict(bind,host=req['host'])
+        reader=f.admission.ReadinessStore(str(self.root/'public'),os.getuid())
+        decision=f.admission.Admission(sql,reader,self.clock,enabled=True)
+        raw=f.admission.canonical(dict(version=1,operation='admit',service_id=1,customer_id=2,host='site.customer.invalid'))
+        self.assertTrue(decision.allow(raw));self.clock.now+=f.admission.LEASE_NS;self.assertFalse(decision.allow(raw))
+        self.lifecycle.run(f.prep.Request(10,20),'refresh');self.assertTrue(decision.allow(raw))
+        self.lifecycle.run(f.prep.Request(11,21),'stop');self.assertFalse(decision.allow(raw))
+
+    def test_service_lease_covers_probe_and_publication_but_other_tenant_progresses(self):
+        other=f.Journal(str(self.root/'private'),os.getuid())
+        try:
+            def health():
+                with self.assertRaises(f.prep.Refused):
+                    with other.lease(1):pass
+                with other.lease(2):pass
+            self.backend.health=health;self.lifecycle.run(f.prep.Request(10,20),'start')
+            self.lifecycle.run(f.prep.Request(11,21),'stop')
+            saved=(self.root/'public/service-1.json').read_bytes()
+            with self.assertRaises(f.prep.Refused):self.lifecycle.run(f.prep.Request(10,20),'refresh')
+            self.assertEqual(saved,(self.root/'public/service-1.json').read_bytes())
+        finally:other.close()
+
+    def test_actual_worker_crash_after_effect_or_ready_publication_is_held_on_reopen(self):
+        for window,code in (('effect',17),('publication',18)):
+            with self.subTest(window=window),tempfile.TemporaryDirectory(prefix='sitecritter-fpm-crash-') as temp:
+                root=Path(temp);(root/'private').mkdir(0o700);(root/'public').mkdir(0o700)
+                process=multiprocessing.get_context('spawn').Process(target=crash_start,args=(str(root/'private'),str(root/'public'),window));process.start();process.join(10)
+                self.assertEqual(code,process.exitcode)
+                journal=f.Journal(str(root/'private'),os.getuid());publisher=f.Publisher(str(root/'public'),os.getuid(),os.getgid(),NoChown());backend=Backend()
+                try:
+                    lifecycle=f.Lifecycle(Authority(),Targets(),journal,publisher,backend,Clock(),Policy())
+                    with self.assertRaises(f.prep.ReconciliationRequired):lifecycle.run(f.prep.Request(10,20),'start')
+                    self.assertTrue(f.prep.decode((root/'public/service-1.json').read_bytes())['held']);self.assertEqual([],backend.effects)
+                finally:publisher.close();journal.close()
+    def test_publication_generation_fence_blocks_delayed_probe_over_new_hold(self):
+        bind=self.lifecycle.hold(target(),f.prep.Request(10,20),'a'*64)
+        self.journal.phase(bind,'publishing')
+        newer=self.lifecycle.hold(target(),f.prep.Request(11,21),'a'*64)
+        value=f.admission.lease_evidence(bind,BOOT,self.clock.now,self.clock.now,True)
+        with self.assertRaises(f.prep.Refused):self.publisher.write(bind,value,self.journal,('publishing',))
+        self.assertTrue(self.document()['held']);self.assertEqual(newer,self.document()['binding'])
+    def test_journal_reopen_preserves_pending_and_never_reseeds(self):
+        bind=self.lifecycle.hold(target(),f.prep.Request(10,20),'a'*64);self.journal.phase(bind,'pending_start')
+        self.journal.close();self.journal=f.Journal(str(self.root/'private'),os.getuid());self.lifecycle.journal=self.journal
+        with self.assertRaises(f.prep.ReconciliationRequired):self.lifecycle.run(f.prep.Request(10,20),'start')
+        self.assertTrue(self.document()['held']);self.assertEqual([],self.backend.effects)
+    def test_disabled_policy_no_effects_and_owned_publication_never_chowns(self):
+        self.lifecycle.policy=f.UnavailablePolicy()
+        with mock.patch.object(f.os,'fchown',side_effect=AssertionError('real chown forbidden')):
+            with self.assertRaises(f.prep.Refused):self.lifecycle.run(f.prep.Request(10,20),'start')
+            self.assertEqual([],self.backend.effects);self.assertFalse((self.root/'public/service-1.json').exists())
+    def test_symlink_and_unknown_existing_publication_are_not_adopted(self):
+        outside=self.root/'outside';outside.write_text('unchanged');path=self.root/'public/service-1.json';path.symlink_to(outside)
+        with self.assertRaises(OSError):self.lifecycle.run(f.prep.Request(10,20),'start')
+        self.assertEqual('unchanged',outside.read_text());self.assertEqual([],self.backend.effects)
+
+
+if __name__=='__main__':unittest.main(verbosity=2)
