@@ -1,0 +1,71 @@
+# Customer workflow acceptance audit
+
+Reviewed against `platform-development-plan.md` (product summary, resolved v1
+decisions, Phase 1–6 exit criteria and operational stories), the routes in
+`bootstrap/app.php`, implementation services, views and the actual test suite.
+Audit baseline: `7e8df08901267df352aebd15269db7e258c11a6f`. This is an implementation
+inventory, not production or fresh-appliance acceptance. Tests using SQLite,
+synthetic providers, fake runtime adapters and generated browser fixtures establish
+only their stated component boundaries. Passing more helper tests does not make
+the purchase-to-live-site or real-mail journeys work.
+
+| Customer workflow | Actual implementation | Default/disabled behavior and missing code | Source evidence and existing proof | Missing end-to-end acceptance |
+| --- | --- | --- | --- | --- |
+| Signup/account | Customer+user+role creation in a SQL transaction; password verification, portal sessions, login/register rate limits, logout and role-aware navigation. | No routed customer profile/contact management, login password reset or email-verification journey. `remember_input()` currently retains submitted login/registration passwords in session old input: an additional code/privacy gap, not a host-resource dependency. | `AuthController`, `AuthService`, `RateLimiterService`, `Support/helpers.php`; `RateLimiterServiceTest`. Existing auth coverage mainly tests throttling rather than a real registration-to-login acceptance journey. | Real supported-DB registration/login/session lifecycle and recovery/privacy regressions. |
+| Billing/subscriptions | Orders, invoices, payments, local recurring subscriptions, renewal/collection sweeps, hosted Stripe Checkout and signed webhook settlement. Recurrence generates invoices; it is not a Stripe-managed automatically charged subscription. | Stripe needs configured credentials and webhook delivery. Before this change, signed completed-but-unpaid or mismatched sessions could settle invoices. This change requires paid status, amount/currency/tenant binding and serializes settlement. No customer cancellation/refund/credit/payment-method-management routes; immediate Stripe payment-failure handling is absent. General currency exponent handling remains limited by `toMinorUnits()` using two decimals; USD tests do not establish every Stripe currency. | `BillingService`, `StripeService`, `WebhookController`; `StripeServiceTest`, renewal/enrollment tests; new `BillingSettlementAcceptanceTest` and `Integration/BillingSettlementTest` exercise real settlement and purchase/queue behavior. | Authorized Stripe test-mode checkout/webhook/delayed-payment/retry acceptance. No real API calls in this work. Post-commit reactivation dispatch still has an interruption boundary and no durable outbox; settlement locking does not close that gap. |
+| Purchase/provisioning | Customer plan purchase creates order/service/invoice/subscription; paid settlement queues a tenant-bound provisioning job. Worker records steps, attempts and lifecycle events. | Production application constructs `UnavailableHostingRuntime`. Website provisioning preflights that adapter before creating site state, so a normally purchased hosting service cannot become active in the default application. Native identities, per-service PHP execution/resource limits, database creation and customer vhost serving are not implemented by the optional coordination wrapper. | `CustomerController::createOrder`, `BillingService`, `ServiceLifecycleService`, `ProvisioningService`, `Application`, `HostingRuntimeService`; runtime/enrollment/interleaving tests with explicit synthetic backends. New MariaDB billing test stops at the durable provisioning queue and asserts the unavailable runtime. | Accepted native runtime implementation plus privileged single-node isolation/provisioning rehearsal. A queued job is not a live site. |
+| Hosting/domain/DNS/SSL | Domain attachment, registrar search/register/renew/sync jobs, DNS records/presets, delegation lookup, BIND zone renderer/reload adapter, certificate queues and certbot RFC2136 adapter. | Registrar, DNS runtime and SSL default to simulated modes. Namesilo HTTP and BIND/certbot adapters exist but are not activated or accepted. Simulated SSL tracks dates, not a served certificate. No accepted customer-domain Apache/PHP vhost/TLS binding is supplied by the control-plane HTTP vhost. | `DomainService`, `RegistrarService`, `DnsService`, `BindAuthoritativeDnsService`, `SslService::issueCertificateMaterial`, `AcmeDnsCertificateService`, `InstallerRenderer`; registrar/delegation/BIND/ACME policy and synthetic-command tests. | Authorized registrar test resources, controlled authoritative delegation and ACME staging, plus native serving/binding implementation and rehearsal. Domain registration billing/renewal reconciliation also needs an explicit accepted business workflow. |
+| DIY builder/publish | Template/blank start, multiple-page creation/editing, structured draft revisions, preview, section ordering, settings, uploads/Pixabay adapter, forms, quality checks and file rendering/publish/unpublish. | Usable editor behavior is tested on synthetic/already-active sites; it does not bypass the unavailable provisioning runtime for a new paying customer. No page-delete or revision-restore routes exist, so README “CRUD” is broader than exposed page operations. Imports are best-effort JSON/HTML/ZIP parsing, not proven site.pro fidelity. | `BuilderController`, `BuilderService`, `ImportService`, `PublicFormController`; real SQLite controller/service/view tests and native browser editor regressions; existing rendering/enrollment/quality tests. | Normal paid-customer launch through an accepted hosting backend, real domain serving, multipart browser upload/public form journey, and representative import-fidelity acceptance. No real Pixabay calls/downloads were used. |
+| Email management | Hosting-child email records, mailbox/password/status/quota/responder/forwarder UI and SQL, Maildir creation, JSON metadata, generated DNS guidance and drift checks. | Mailbox “active” follows local directory/JSON creation, not confirmed Dovecot authentication or Postfix routing. No native mail auth/routing/forwarder/responder adapter consumes this state; package installation alone does not implement it. Password changes/holds alter SQL/JSON, with no proof of login/sending/receiving control. | `EmailService::handleMailboxProvision`, `persistMailboxState`, `applyServiceHold`; `ProvisioningService::provisionEmailService`; mailbox policy/lifecycle tests. Source has no Postfix/Dovecot userdb/passdb integration. | Native mail implementation and accepted synthetic-account IMAP/SMTP login, send/receive, holds, forwarder/responder and restoration tests on an authorized isolated host. This is missing code as well as missing integration proof. |
+| Suspension/reactivation | Queue-backed lifecycle transitions, parent/child holds, builder hold-page rendering and restoration of published output; stale intent and publication fences. | Custom hosting stays blocked by unavailable runtime. Mail holds currently change metadata rather than established native access. A successful synthetic lifecycle test does not establish website interception or disabling mailbox login/sending/receiving. | `ServiceOperationsService`, `ServiceLifecycleTransaction`, `HostingRuntimeService`, `EmailService`; runtime/interleaving/child publication tests and actual MariaDB contention/interruption cases. | Accepted real website and mail interception/restoration under staff and overdue-payment actions, including worker interruption and conflicting generations. |
+| Backups/restores | Local builder content/settings snapshot creation, integrity checks, admin restore history, daily sweep, encrypted offsite payload/SFTP adapter; separate offline file-tree/recovery-material tooling. | Routed `BackupRecoveryScope` supports only `builder_metadata`; custom files, application databases, uploads and mail are explicitly false. Standalone file-tree tooling and valid checksums do not establish full routed service restore. Offsite replication is disabled by default. Unpublished structured-database recovery work is owned by the offline desktop and is untouched. | `BackupRecoveryScope`, `BackupService`, backup snapshot/encryption/replay/scope tests, recovery CLI tests. `docs/hosting-runtime-foundation.md` documents the launch boundary. | Integrate/review offline recovery work after reconciling main, then authorized full custom PHP/database/assets/mail restore and encrypted offsite/interruption rehearsal. Never infer file/provider rollback from SQL transactions. |
+| Installation/updates | Ubuntu bootstrap, renderers, migration/health/status CLIs, immutable target selection, verified private local artifact option, ownership/recovery guards. | Privileged bootstrap has not run in this environment. Hosted Ubuntu CI is preloaded; component tests are not a minimal fresh install or reboot. Updates/interrupted migration recovery remain blocked. The original requirement is one GitHub-distributed bootstrap automatically fetching all payloads: credential-free local acquisition is an alternative, not proof that the private-repo one-file download requirement works. | `install/ubuntu-24.04/bootstrap.sh`, `release-artifact.py`, installation guide; 22 unprivileged installer checks, 20 artifact checks, actual migration CLI acceptance. Private exact-source packaging was verified without upload. | Authorized privileged disposable rehearsal; clean restartable host for minimal-machine/reboot proof. If retaining the original automatic private GitHub route, separately approve/test a legitimate release access/distribution design; local artifacts need only trusted handoff. |
+| Administrator operations | Admin guards/CSRF, customer/service/job/audit dashboards, product+plan creation, templates, lifecycle actions, sweeps, alert acknowledgement and restore queueing; automatic worker retries and restricted lifecycle recovery CLI. | Operational foundation, not full staff/RBAC/customer-management tooling. No failed-job retry route, plan-edit/delete journey or general account-recovery UI. Several provider failures/native states cannot be repaired through current portal actions. | `AdminController`, `CatalogService`, `JobQueue`, `OperatorAlertService`, `bin/recover-lifecycle-job.php`; admin-view, interrupted-job, queue/lifecycle tests. | Supported-DB browser authorization/action acceptance; then synthetic real-host failure diagnosis/retry/restore and delivery of operator alerts. |
+
+## Highest-impact safe change selected
+
+Payment authority is an executable service defect, independent of native-host
+access and the offline recovery lane. Signed Checkout completion used to be enough
+to mark an invoice paid, even without paid status or matching invoice value and
+tenant. The fix waits on unpaid completion, accepts later asynchronous paid
+confirmation, requires a complete payment-mode Checkout Session and canonical
+invoice/customer metadata, matches positive amount and currency, and locks the
+invoice before deciding whether it was already settled. Canceled or inconsistent
+invoices fail closed. Duplicate delivery cannot advance the same invoice twice.
+Tests include invalid signatures, malformed/mismatched evidence, delayed payment,
+retry after SQL failure, ambient transaction preservation and actual MariaDB
+cross-process contention. Native runtime and update gates stay disabled.
+
+This is not complete Stripe acceptance, refund handling, a distributed payment
+ledger or guaranteed post-commit job delivery. Existing two-decimal money handling
+and reactivation/outbox interruption remain separately visible code gaps.
+
+Stripe's primary references describe [payment status and delayed-success events](https://docs.stripe.com/checkout/fulfillment.md?payment-ui=stripe-hosted),
+[Checkout Session fields](https://docs.stripe.com/api/checkout/sessions/object),
+and [signed webhook delivery/retries](https://docs.stripe.com/webhooks).
+No example instructions to install a CLI, register endpoints or call providers
+were executed during this audit.
+
+## Grouped remaining dependencies
+
+1. **Implementation backlog, no owner machine intrinsically required:** auth input
+   privacy/account recovery coverage; durable post-payment reactivation dispatch;
+   currency exponent policy; missing customer/admin workflow operations. Native
+   hosting/mail still need real implementation, not just acceptance paperwork.
+2. **One explicitly authorized disposable appliance lane:** native runtime/mail
+   isolation and access implementation validation; privileged install, serving and
+   failure/retry rehearsal. Existing hosted CI can exercise a preloaded host if
+   separately authorized; minimal-machine/reboot proof needs a clean restartable
+   target. No privileged work is authorized or executed here.
+3. **One controlled external staging lane:** Stripe test-mode events, registrar
+   resources, delegated test DNS/ACME staging and mail delivery identities. Keep
+   real production customers/payments/mail out of acceptance.
+4. **Recovery integration lane:** offline desktop work reconciled against the new
+   main, followed by full site/database/assets/mail and offsite restore rehearsal.
+   Updates stay closed until that acceptance exists.
+5. **Distribution choice:** trusted local artifact/script handoff needs no new
+   access service. Original automatic private GitHub delivery remains separately
+   unverified and must not be counted as closed by the local alternative.
+
+These are not all owner-dependent blockers: the first group contains meaningful
+remaining product work. No claim of overall service completion is justified.

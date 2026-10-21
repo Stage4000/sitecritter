@@ -54,7 +54,7 @@ class BillingRenewalApplication extends Application
         $pdo = $this->db()->pdo();
         $pdo->sqliteCreateFunction('NOW', static fn (): string => date('Y-m-d H:i:s'));
         $pdo->exec('CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT, status TEXT, paid_at TEXT, updated_at TEXT);
-            CREATE TABLE invoices (id INTEGER PRIMARY KEY, order_id INTEGER, status TEXT, total_amount INTEGER, paid_at TEXT, updated_at TEXT);
+            CREATE TABLE invoices (id INTEGER PRIMARY KEY, order_id INTEGER, customer_id INTEGER DEFAULT 1, currency TEXT DEFAULT "USD", status TEXT, total_amount INTEGER, paid_at TEXT, updated_at TEXT);
             CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
             CREATE TABLE services (parent_hold_service_id INTEGER NULL,id INTEGER PRIMARY KEY, status TEXT, suspension_reason TEXT, billing_status TEXT, updated_at TEXT);
             CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, status TEXT, billing_interval TEXT, interval_count INTEGER,

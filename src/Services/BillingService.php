@@ -244,23 +244,44 @@ class BillingService
         $event = $stripe->verifyAndParseWebhook($payload, $signatureHeader);
         $eventType = (string) ($event['type'] ?? '');
 
-        if ($eventType !== 'checkout.session.completed') {
+        if (!in_array($eventType, ['checkout.session.completed', 'checkout.session.async_payment_succeeded'], true)) {
             return;
         }
-
-        $invoiceId = $stripe->extractInvoiceIdFromEvent($event);
-
-        if ($invoiceId < 1) {
-            throw new RuntimeException('Stripe checkout session metadata is missing invoice_id.');
+        $session = $event['data']['object'] ?? null;
+        if (!is_array($session)) {
+            throw new RuntimeException('Stripe payment confirmation is invalid.');
         }
-
-        $reference = $stripe->extractSessionReferenceFromEvent($event);
-
-        if ($reference === '') {
-            $reference = 'STRIPE-WEBHOOK-' . $invoiceId;
+        // Completing Checkout can precede payment for delayed methods. Acknowledge
+        // that event without fulfillment; only a subsequent paid event can settle.
+        if ($eventType === 'checkout.session.completed' && ($session['payment_status'] ?? null) === 'unpaid') {
+            return;
         }
+        $metadata = $session['metadata'] ?? null;
+        if (!is_array($metadata)) {
+            throw new RuntimeException('Stripe payment confirmation is invalid.');
+        }
+        $invoiceId = $this->stripeMetadataId($metadata['invoice_id'] ?? null);
+        $customerId = $this->stripeMetadataId($metadata['customer_id'] ?? null);
+        $reference = $session['id'] ?? null;
+        if (($session['object'] ?? null) !== 'checkout.session' || ($session['mode'] ?? null) !== 'payment'
+            || ($session['status'] ?? null) !== 'complete' || ($session['payment_status'] ?? null) !== 'paid'
+            || !is_string($reference) || !preg_match('/\Acs_[A-Za-z0-9_]{1,240}\z/D', $reference)
+            || !is_int($session['amount_total'] ?? null) || $session['amount_total'] < 1
+            || !is_string($session['currency'] ?? null) || !preg_match('/\A[a-z]{3}\z/D', $session['currency'])
+            || (isset($session['client_reference_id']) && $session['client_reference_id'] !== (string) $invoiceId)) {
+            throw new RuntimeException('Stripe payment confirmation is invalid.');
+        }
+        $this->payInvoiceInternal($invoiceId, null, $customerId, 'stripe', $reference, $session);
+    }
 
-        $this->payInvoiceInternal($invoiceId, null, null, 'stripe', $reference);
+    private function stripeMetadataId(mixed $value): int
+    {
+        if (!is_string($value) || !preg_match('/\A[1-9][0-9]*\z/D', $value)) {
+            throw new RuntimeException('Stripe payment confirmation is invalid.');
+        }
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false) { throw new RuntimeException('Stripe payment confirmation is invalid.'); }
+        return $id;
     }
 
     /**
@@ -334,74 +355,87 @@ class BillingService
         $this->queueBillingSuspensions();
     }
 
+    /** @param array<mixed> $session Verified signed payment snapshot, never customer input. */
     private function payInvoiceInternal(
         int $invoiceId,
         ?int $actorUserId,
         ?int $expectedCustomerId,
-        string $gateway = 'stripe',
-        ?string $reference = null
+        string $gateway,
+        string $reference,
+        array $session
     ): void {
         if ($gateway !== 'stripe') {
             throw new RuntimeException('Invoice settlement is restricted to Stripe webhook events.');
         }
 
         $pdo = $this->app->db()->pdo();
-
-        $invoiceStatement = $pdo->prepare(
-            'SELECT i.*, o.customer_id, o.id AS order_id, o.order_type
-             FROM invoices i
-             INNER JOIN orders o ON o.id = i.order_id
-             WHERE i.id = :id
-             LIMIT 1'
-        );
-        $invoiceStatement->execute(['id' => $invoiceId]);
-        $invoice = $invoiceStatement->fetch(PDO::FETCH_ASSOC);
-
-        if (!$invoice) {
-            throw new RuntimeException('Invoice not found.');
+        $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if (!in_array($driver, ['mysql', 'sqlite'], true)) {
+            throw new RuntimeException('Invoice settlement requires a transactional supported database.');
         }
-
-        if ($expectedCustomerId !== null && (int) $invoice['customer_id'] !== $expectedCustomerId) {
-            throw new RuntimeException('Invoice not found.');
-        }
-
-        if ($invoice['status'] === 'paid') {
-            return;
-        }
-
-        $serviceStatement = $pdo->prepare(
-            'SELECT oi.service_id, s.status AS service_status, s.suspension_reason
-             FROM order_items oi
-             INNER JOIN services s ON s.id = oi.service_id
-             WHERE oi.order_id = :order_id'
-        );
-        $serviceStatement->execute(['order_id' => $invoice['order_id']]);
-        $services = $serviceStatement->fetchAll(PDO::FETCH_ASSOC);
-
-        if (!$services) {
-            throw new RuntimeException('Invoice is not linked to a service.');
-        }
-
         $reactivationServiceIds = [];
-
+        // Begin before reading status, so concurrent signed deliveries cannot both
+        // observe an unpaid invoice and advance its subscription twice.
         $pdo->beginTransaction();
-
         try {
+            if ($driver === 'sqlite') {
+                $reserve = $pdo->prepare('UPDATE invoices SET id = id WHERE id = :id');
+                $reserve->execute(['id' => $invoiceId]);
+            }
+            $invoiceStatement = $pdo->prepare(
+                'SELECT i.*, i.customer_id AS invoice_customer_id, o.customer_id, o.id AS order_id, o.order_type
+                 FROM invoices i
+                 INNER JOIN orders o ON o.id = i.order_id
+                 WHERE i.id = :id
+                 LIMIT 1' . ($driver === 'mysql' ? ' FOR UPDATE' : '')
+            );
+            $invoiceStatement->execute(['id' => $invoiceId]);
+            $invoice = $invoiceStatement->fetch(PDO::FETCH_ASSOC);
+
+            if (!$invoice) {
+                throw new RuntimeException('Invoice not found.');
+            }
+
+            if ($expectedCustomerId !== null && (int) $invoice['customer_id'] !== $expectedCustomerId) {
+                throw new RuntimeException('Invoice not found.');
+            }
+
+            if ((int) $invoice['invoice_customer_id'] !== (int) $invoice['customer_id']
+                || $session['amount_total'] !== $this->stripe()->toMinorUnits((string) $invoice['total_amount'])
+                || $session['currency'] !== strtolower((string) $invoice['currency'])) {
+                throw new RuntimeException('Stripe payment does not match the invoice.');
+            }
+            if ($invoice['status'] === 'paid') {
+                $pdo->commit();
+                return;
+            }
+            if (!in_array($invoice['status'], ['unpaid', 'overdue'], true)) {
+                throw new RuntimeException('Invoice is not awaiting payment.');
+            }
+
+            $serviceStatement = $pdo->prepare(
+                'SELECT oi.service_id, s.status AS service_status, s.suspension_reason
+                 FROM order_items oi
+                 INNER JOIN services s ON s.id = oi.service_id
+                 WHERE oi.order_id = :order_id'
+            );
+            $serviceStatement->execute(['order_id' => $invoice['order_id']]);
+            $services = $serviceStatement->fetchAll(PDO::FETCH_ASSOC);
+
+            if (!$services) {
+                throw new RuntimeException('Invoice is not linked to a service.');
+            }
+
             $paymentStatement = $pdo->prepare(
                 'INSERT INTO payments (invoice_id, amount, gateway, reference, paid_at, created_at)
                  VALUES (:invoice_id, :amount, :gateway, :reference, NOW(), NOW())'
             );
 
-            $paymentReference = trim((string) $reference);
-            if ($paymentReference === '') {
-                $paymentReference = strtoupper($gateway) . '-' . $invoiceId . '-' . time();
-            }
-
             $paymentStatement->execute([
                 'invoice_id' => $invoiceId,
                 'amount' => $invoice['total_amount'],
                 'gateway' => $gateway,
-                'reference' => substr($paymentReference, 0, 255),
+                'reference' => $reference,
             ]);
 
             $updateInvoice = $pdo->prepare(
@@ -461,7 +495,7 @@ class BillingService
 
             $pdo->commit();
         } catch (\Throwable $throwable) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
             throw $throwable;
         }
 

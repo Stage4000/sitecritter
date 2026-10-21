@@ -134,7 +134,7 @@ $tests['Mixed renewal settlement skips missing and zero enrollment, preserves en
     $app = new BillingRenewalApplication(true);
     $billing = new BillingService($app);
     $payload = json_encode(['type' => 'checkout.session.completed', 'data' => ['object' => [
-        'id' => 'cs_enrollment_fixture', 'metadata' => ['invoice_id' => '1'],
+        'id' => 'cs_enrollment_fixture', 'object' => 'checkout.session', 'mode' => 'payment', 'status' => 'complete', 'payment_status' => 'paid', 'amount_total' => 9000, 'currency' => 'usd', 'metadata' => ['invoice_id' => '1', 'customer_id' => '1'],
     ]]], JSON_THROW_ON_ERROR);
     $timestamp = time();
     $signature = 't=' . $timestamp . ',v1=' . hash_hmac('sha256', $timestamp . '.' . $payload, 'whsec_renewal_fixture');
