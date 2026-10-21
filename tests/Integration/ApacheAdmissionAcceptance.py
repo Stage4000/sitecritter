@@ -93,6 +93,7 @@ def main():
                         if path!="/hello.txt":
                             values=json.loads(body)
                             assert not set(values)&{"REMOTE_USER","AUTH_TYPE","FCGI_ROLE","FCGI_APACHE_ROLE","SITECRITTER_SERVICE_ID","SITECRITTER_CUSTOMER_ID"},("guest identity leaked into PHP",values)
+                            assert all("sitecritter-public" not in str(value) for value in values.values()),("guest marker leaked under another variable",values)
                     else:assert len(php.calls)==count,(phase,path,"denied PHP executed")
                     checks+=1
                 if phase=="allow":
