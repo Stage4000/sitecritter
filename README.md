@@ -141,6 +141,8 @@ Installing the control plane does not establish production-ready hosting. The ho
 
 ## Default seeded users
 
+Before any future upgrade, use the [offline recovery-material workflow](docs/offline-upgrade-recovery.md) to prepare and check rehearsal artifacts. This copies operator-staged bytes only; installer updates remain disabled until actual backup/restore and interruption acceptance is demonstrated.
+
 - Admin: `admin@example.com` / `ChangeMe123!`
 - Customer: `owner@example.com` / `ChangeMe123!`
 

@@ -5,6 +5,7 @@ namespace App\Services;
 
 use App\Application;
 use App\Hosting\HostingRuntimeAdapter;
+use App\Hosting\HostingIntentChanged;
 use App\Hosting\RuntimeCapabilities;
 use App\Hosting\RuntimeTarget;
 use App\Hosting\UnavailableHostingRuntime;
@@ -62,13 +63,34 @@ class HostingRuntimeService
             $latest = $query->fetch(\PDO::FETCH_ASSOC);
             $type = $operation === 'provision' ? 'service.provision' : 'service.' . $operation;
             if (!$latest || (int) $latest['id'] !== $jobId || $latest['type'] !== $type) {
-                throw new RuntimeException('Hosting runtime job is missing, mismatched or superseded by a newer lifecycle request.');
+                throw new HostingIntentChanged('Hosting runtime job is missing, mismatched or superseded by a newer lifecycle request.');
             }
             // A failed latest attempt may retry, but a failed older intent may not.
             $allowed[] = 'failed';
         }
         if (!in_array((string) ($service['status'] ?? ''), $allowed, true)) {
-            throw new RuntimeException('Hosting runtime operation conflicts with the current lifecycle state.');
+            throw new HostingIntentChanged('Hosting runtime operation is superseded or conflicts with the current lifecycle state.');
+        }
+    }
+
+    /** Re-read intent after external effects, before publishing their result.
+     * @param array<mixed> $original
+     */
+    public function assertStillCurrent(array $original, string $operation, ?int $jobId): void
+    {
+        $query = $this->app->db()->pdo()->prepare('SELECT id, customer_id, status, service_type FROM services WHERE id = :id');
+        $query->execute(['id' => (int) $original['id']]);
+        $current = $query->fetch(\PDO::FETCH_ASSOC);
+        try {
+            if (!$current || (int) $current['customer_id'] !== (int) $original['customer_id'] || $current['service_type'] !== $original['service_type']) {
+                throw new HostingIntentChanged('Hosting runtime tenant binding was superseded or removed.');
+            }
+            $this->assertCurrentIntent($current, $operation, $jobId);
+        } catch (HostingIntentChanged $changed) {
+            $this->app->audit()->log(null, 'hosting.runtime_superseded', 'service', (int) $original['id'], [
+                'operation' => $operation, 'job_id' => $jobId,
+            ]);
+            throw $changed;
         }
     }
 

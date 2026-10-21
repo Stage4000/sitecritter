@@ -161,7 +161,8 @@ class ProvisioningService
                 'lifecycle.mark_active',
                 'Marking service as active.',
                 'Service status set to active.',
-                function () use ($serviceId): void {
+                function () use ($serviceId, $service, $jobId): void {
+                    $this->app->hostingRuntime()->assertStillCurrent($service, 'provision', $jobId);
                     $this->app->serviceLifecycle()->markActive($serviceId);
                 }
             );
@@ -172,6 +173,8 @@ class ProvisioningService
                 'job_id' => $jobId,
             ]);
         } catch (\Throwable $throwable) {
+            // A late failure belongs to this attempt, never to a newer request.
+            $this->app->hostingRuntime()->assertStillCurrent($service, 'provision', $jobId);
             $this->app->serviceLifecycle()->markFailed($serviceId, $throwable->getMessage());
             $this->app->audit()->log(null, 'provisioning.failed', 'service', $serviceId, [
                 'error' => $throwable->getMessage(),

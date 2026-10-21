@@ -14,6 +14,19 @@ function installer_progress_fixture(callable $test): void
 }
 
 $tests = [
+    'Installer status cannot promote material integrity into restore or update acceptance' => static function(): void {
+        installer_progress_fixture(static function($path,$status,$progress): void {
+            file_put_contents($path,json_encode($status,JSON_THROW_ON_ERROR));
+            $text=$progress->render($progress->read($path));
+            test_assert_true(str_contains($text,'Database rollback: not demonstrated'));
+            test_assert_true(str_contains($text,'Code rollback: not demonstrated'));
+            test_assert_true(str_contains($text,'blocked pending recovery acceptance'));
+            foreach(['recovery_evidence'=>'integrity_verified','update_automation'=>'enabled'] as $key=>$value) {
+                file_put_contents($path,json_encode($status+[$key=>$value],JSON_THROW_ON_ERROR));
+                test_assert_throws(static fn()=>$progress->read($path),RuntimeException::class,'cannot attest');
+            }
+        });
+    },
     'Installer blocks unsafe updates before configuration persistence' => static function(): void {
         $script=file_get_contents(dirname(__DIR__,2).'/install/ubuntu-24.04/bootstrap.sh');
         test_assert_true(is_string($script));
@@ -30,7 +43,7 @@ $tests = [
             file_put_contents($path,json_encode($status,JSON_THROW_ON_ERROR));
             $result=$progress->read($path);
             $text=$progress->render($result);
-            test_assert_same(7,count($result));
+            test_assert_same(9,count($result));
             test_assert_true(str_contains($text,'Stage 10/14: migrations'));
             test_assert_true(str_contains($text,'manual recovery required'));
             test_assert_true(!str_contains($text,'synthetic-'));

@@ -45,6 +45,14 @@ final class InstallProgress
             throw new RuntimeException('Installer status has an invalid timestamp.');
         }
         $result['updated_at'] = $updated;
+        // Older status records lack these fields. Never infer acceptance from a
+        // completed install or a material bundle's checksum.
+        if (($input['recovery_evidence'] ?? 'not_recorded') !== 'not_recorded'
+            || ($input['update_automation'] ?? 'blocked_pending_recovery') !== 'blocked_pending_recovery') {
+            throw new RuntimeException('Installer cannot attest backup or rollback acceptance.');
+        }
+        $result['recovery_evidence'] = 'not_recorded';
+        $result['update_automation'] = 'blocked_pending_recovery';
         return $result;
     }
 
@@ -55,6 +63,7 @@ final class InstallProgress
         return sprintf("%s: %s\nCurrent version: %s\nTarget version: %s\nStage %d/%d: %s\nRollback: %s\nUpdated: %s\n",
             ucfirst($status['mode']), $status['state'], $status['current_version'], $status['target_version'],
             (int) $stage + 1, count(self::STAGES), str_replace('_', ' ', $status['stage']),
-            str_replace('_', ' ', $status['rollback']), $status['updated_at']);
+            str_replace('_', ' ', $status['rollback']), $status['updated_at'])
+            . "Recovery evidence: not recorded\nDatabase rollback: not demonstrated\nCode rollback: not demonstrated\nUpdate automation: blocked pending recovery acceptance\n";
     }
 }

@@ -40,6 +40,8 @@ The final screen prints the application URL, administrator email, target version
 
 ## Required disposable-machine release acceptance
 
+The [offline upgrade recovery-material tool](offline-upgrade-recovery.md) can now copy and integrity-check an explicitly prepared five-artifact bundle for a disposable rehearsal. It does not capture live data or prove restore safety, and it does not enable updates. Installer status separately names unproven database and code rollback and keeps update automation blocked.
+
 Before declaring the service production ready, use a disposable supported Ubuntu 24.04 host and synthetic accounts only:
 
 1. Verify the two-command install, every progress stage, private file ownership/modes, web/service identity and health check; confirm no secret appears in logs, argv or status. Verify no sample customer is seeded unless requested.

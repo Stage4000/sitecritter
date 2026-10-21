@@ -74,7 +74,7 @@ ensure_state_dirs() {
 write_status() {
     local status="$1" temporary
     temporary="$(mktemp "${INSTALLER_STATE_DIR}/.status.XXXXXX")"
-    printf '{"mode":"%s","current_version":"%s","target_version":"%s","stage":"%s","state":"%s","rollback":"%s","updated_at":"%s"}\n' \
+    printf '{"mode":"%s","current_version":"%s","target_version":"%s","stage":"%s","state":"%s","rollback":"%s","updated_at":"%s","recovery_evidence":"not_recorded","update_automation":"blocked_pending_recovery"}\n' \
         "${INSTALLER_MODE}" "${INSTALLER_CURRENT}" "${INSTALLER_TARGET}" "${INSTALLER_STAGE}" "$status" "${INSTALLER_ROLLBACK}" "$(date -u +%FT%TZ)" > "$temporary"
     chmod 600 "$temporary"
     mv -f "$temporary" "${INSTALLER_STATUS_FILE}"

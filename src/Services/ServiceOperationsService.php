@@ -72,8 +72,10 @@ class ServiceOperationsService
             if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
                 $target = $this->app->hostingRuntime()->preflight($service, 'suspend');
                 $this->app->hostingRuntime()->reconcile($target, 'suspend', isset($job['id']) ? (int) $job['id'] : null);
+                $this->app->hostingRuntime()->assertStillCurrent($service, 'suspend', isset($job['id']) ? (int) $job['id'] : null);
             }
             $this->app->email()->applyServiceHold($serviceId, true);
+            $this->checkCustomIntent($service, 'suspend', $job);
 
             if ($service['service_type'] === 'website_hosting') {
                 if (BuilderEnrollmentPolicy::allows($service)) {
@@ -82,6 +84,7 @@ class ServiceOperationsService
                 $this->cascadeChildSuspension($service, $reason);
             }
 
+            $this->checkCustomIntent($service, 'suspend', $job);
             $this->app->serviceLifecycle()->markSuspended($serviceId, $reason);
             $this->app->notifications()->notifyService(
                 $serviceId,
@@ -94,6 +97,7 @@ class ServiceOperationsService
                 'reason' => $reason,
             ]);
         } catch (\Throwable $throwable) {
+            $this->checkCustomIntent($service, 'suspend', $job);
             $this->app->serviceLifecycle()->markFailed($serviceId, 'Suspension failed: ' . $throwable->getMessage());
             throw $throwable;
         }
@@ -119,8 +123,10 @@ class ServiceOperationsService
             if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
                 $target = $this->app->hostingRuntime()->preflight($service, 'reactivate');
                 $this->app->hostingRuntime()->reconcile($target, 'reactivate', isset($job['id']) ? (int) $job['id'] : null);
+                $this->app->hostingRuntime()->assertStillCurrent($service, 'reactivate', isset($job['id']) ? (int) $job['id'] : null);
             }
             $this->app->email()->applyServiceHold($serviceId, false);
+            $this->checkCustomIntent($service, 'reactivate', $job);
 
             if ($service['service_type'] === 'website_hosting') {
                 if (BuilderEnrollmentPolicy::allows($service)) {
@@ -129,6 +135,7 @@ class ServiceOperationsService
                 $this->cascadeChildReactivation($service);
             }
 
+            $this->checkCustomIntent($service, 'reactivate', $job);
             $this->app->serviceLifecycle()->markReactivated($serviceId);
             $this->app->notifications()->notifyService(
                 $serviceId,
@@ -139,6 +146,7 @@ class ServiceOperationsService
             );
             $this->app->audit()->log(null, 'service.reactivated', 'service', $serviceId, []);
         } catch (\Throwable $throwable) {
+            $this->checkCustomIntent($service, 'reactivate', $job);
             $this->app->serviceLifecycle()->markFailed($serviceId, 'Reactivation failed: ' . $throwable->getMessage());
             throw $throwable;
         }
@@ -160,6 +168,14 @@ class ServiceOperationsService
         }
 
         return $service;
+    }
+
+    /** @param array<mixed> $service @param array<mixed> $job */
+    private function checkCustomIntent(array $service, string $operation, array $job): void
+    {
+        if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
+            $this->app->hostingRuntime()->assertStillCurrent($service, $operation, isset($job['id']) ? (int) $job['id'] : null);
+        }
     }
 
     public function assertCanManage(int $serviceId, string $operation): void

@@ -21,6 +21,7 @@ use RuntimeException;
 class FixtureHostingRuntime implements HostingRuntimeAdapter
 {
     public bool $fail = false;
+    public ?\Closure $duringReconcile = null;
     public string $failureMessage = 'Synthetic runtime unavailable';
     public string $badReceipt = '';
     public array $calls = [];
@@ -37,6 +38,7 @@ class FixtureHostingRuntime implements HostingRuntimeAdapter
     public function reconcile(RuntimeTarget $target, string $state, string $operationId): RuntimeReceipt
     {
         $this->calls[] = [$target->serviceId, $state, $operationId];
+        if ($this->duringReconcile !== null) { ($this->duringReconcile)(); }
         if ($this->fail) { throw new RuntimeException($this->failureMessage); }
         if ($this->pdo !== null) {
             $query = $this->pdo->prepare('SELECT * FROM fixture_runtime WHERE service_id=:id');
