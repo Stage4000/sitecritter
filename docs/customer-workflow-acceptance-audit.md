@@ -106,6 +106,13 @@ explicit product decision and implementation, rather than a generic exponent map
 
 ## Remaining workflows ranked by customer impact
 
+The [native source assessment](native-hosting-source-assessment.md) now documents
+the concrete architecture and an implemented per-service PHP-FPM configuration
+renderer/read-only CLI. Actual generated INI and database/CLI negative binding
+tests replace a missing configuration-generation component; they do not establish
+daemon acceptance, Unix isolation or live serving. The default adapter and all
+activation/update gates remain closed.
+
 1. **Paid purchase to a live isolated site:** default hosting runtime is unavailable;
    native identities, PHP/database/resource isolation and customer vhost/TLS binding
    still need implementation and authorized isolated-host acceptance. A durable
