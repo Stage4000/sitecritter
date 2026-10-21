@@ -114,12 +114,21 @@ try {
             do {
                 // Read only the known synthetic child connection on this
                 // explicitly opted-in disposable MariaDB server.
-                $query = $server->prepare('SELECT trx_state FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id=:id');
-                $query->execute(['id' => $connection]);
-                $waiting = $query->fetchColumn() === 'LOCK WAIT';
+                // PROCESSLIST has a different snapshot from INNODB_TRX. Observe
+                // the known one-row invoice statement while the parent owns its
+                // record lock, rather than relying on a cached transaction list.
+                $query = $server->prepare('SELECT COMMAND,STATE,INFO,TIME_MS FROM information_schema.PROCESSLIST WHERE ID=:id AND DB=:database');
+                $query->execute(['id' => $connection, 'database' => $database]);
+                $observed = $query->fetch(PDO::FETCH_ASSOC);
+                $query->closeCursor();
+                $sql = is_array($observed) ? (string) ($observed['INFO'] ?? '') : '';
+                $invoiceStatement = (str_starts_with(ltrim($sql), 'SELECT i.*') && str_contains($sql, 'FOR UPDATE'))
+                    || str_starts_with(ltrim($sql), 'UPDATE invoices SET status');
+                $waiting = is_array($observed) && $observed['COMMAND'] === 'Query'
+                    && (float) $observed['TIME_MS'] >= 50 && $invoiceStatement;
                 if (!$waiting) { usleep(20000); }
             } while (!$waiting && microtime(true) < $deadline);
-            test_assert_true($waiting, 'Synthetic delivery did not reach the invoice lock.');
+            test_assert_true($waiting, 'Synthetic delivery did not reach the invoice lock: ' . json_encode($observed));
         }
         $locker->rollBack();
         foreach ($competing as [$process, $pipes]) {
