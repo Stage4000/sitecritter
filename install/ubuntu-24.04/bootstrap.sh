@@ -13,6 +13,8 @@ INSTALLER_WORK_DIR="${INSTALLER_STATE_DIR}/work"
 INSTALLER_STATUS_FILE="${INSTALLER_STATE_DIR}/status.json"
 INSTALLER_MIGRATION_MARKER="${INSTALLER_STATE_DIR}/migration-pending"
 INSTALLER_TARGET=""
+INSTALLER_ARCHIVE=""
+INSTALLER_ARCHIVE_SHA256=""
 INSTALLER_STAGE="preflight"
 INSTALLER_CURRENT="none"
 INSTALLER_MODE="install"
@@ -102,12 +104,31 @@ parse_arguments() {
     while (($#)); do
         case "$1" in
             --target) [[ $# -ge 2 ]] || fail "--target requires a reviewed 40-character commit"; INSTALLER_TARGET="$2"; shift 2 ;;
+            --archive) [[ $# -ge 2 ]] || fail "--archive requires an absolute local archive path"; INSTALLER_ARCHIVE="$2"; shift 2 ;;
+            --sha256) [[ $# -ge 2 ]] || fail "--sha256 requires the independently expected archive digest"; INSTALLER_ARCHIVE_SHA256="$2"; shift 2 ;;
             --status) require_root; [[ -f "${INSTALLER_STATUS_FILE}" ]] || fail "no installer status recorded"; cat "${INSTALLER_STATUS_FILE}"; exit 0 ;;
             --acknowledge-migration-repair) INSTALLER_ACK_REPAIR=1; shift ;;
-            *) fail "usage: bootstrap.sh --target <40-character-commit> [--acknowledge-migration-repair] | --status" ;;
+            *) fail "usage: bootstrap.sh --target <40-character-commit> [--archive /absolute/release.tar.gz --sha256 <64-character-digest>] [--acknowledge-migration-repair] | --status" ;;
         esac
     done
     [[ "${INSTALLER_TARGET}" =~ ^[a-f0-9]{40}$ ]] || fail "--target must be an immutable reviewed lowercase 40-character commit"
+    if [[ -n "${INSTALLER_ARCHIVE}" || -n "${INSTALLER_ARCHIVE_SHA256}" ]]; then
+        [[ "${INSTALLER_ARCHIVE}" == /* && "${INSTALLER_ARCHIVE_SHA256}" =~ ^[a-f0-9]{64}$ ]] || fail "local release requires --archive /absolute/path and --sha256 <expected-lowercase-digest>"
+    fi
+}
+
+local_artifact_tool() {
+    local tool
+    tool="$(dirname -- "${BASH_SOURCE[0]}")/release-artifact.py"
+    [[ -f "$tool" && ! -L "$tool" ]] || fail "the reviewed release-artifact.py must be beside bootstrap.sh"
+    python3 "$tool" "$@"
+}
+
+validate_local_artifact() {
+    if [[ -n "${INSTALLER_ARCHIVE}" ]]; then
+        command -v python3 >/dev/null || fail "local artifacts require Python 3; provision it before installation"
+        local_artifact_tool verify --archive="${INSTALLER_ARCHIVE}" --commit="${INSTALLER_TARGET}" --sha256="${INSTALLER_ARCHIVE_SHA256}" --check-installer-scripts
+    fi
 }
 
 check_prerequisites() {
@@ -494,13 +515,19 @@ prepare_directories() {
 
 download_release() {
     local tarball_url archive_path
-    tarball_url="https://github.com/${INSTALLER_GITHUB_REPO}/archive/${INSTALLER_TARGET}.tar.gz"
     INSTALLER_RELEASE_PATH="${INSTALLER_INSTALL_PATH}/releases/${INSTALLER_TARGET}"
     archive_path="${INSTALLER_WORK_DIR}/release-${INSTALLER_TARGET}.tar.gz"
-    [[ ! -e "${INSTALLER_RELEASE_PATH}" ]] || fail "target release directory already exists; inspect it and move it aside before retrying (it may contain a partial candidate)"
-    mkdir -p "${INSTALLER_RELEASE_PATH}"
-    curl --proto '=https' --tlsv1.2 --fail --show-error --location "${tarball_url}" -o "${archive_path}"
-    tar -xzf "${archive_path}" -C "${INSTALLER_RELEASE_PATH}" --strip-components=1 --no-same-owner --no-same-permissions
+    [[ ! -e "${INSTALLER_RELEASE_PATH}" && ! -L "${INSTALLER_RELEASE_PATH}" ]] || fail "target release directory already exists; inspect it and move it aside before retrying (it may contain a partial candidate)"
+    if [[ -n "${INSTALLER_ARCHIVE}" ]]; then
+        # Reverify the same immutable identities during extraction, not only at
+        # preflight. The helper snapshots bytes and never extracts tar links.
+        local_artifact_tool extract --archive="${INSTALLER_ARCHIVE}" --commit="${INSTALLER_TARGET}" --sha256="${INSTALLER_ARCHIVE_SHA256}" --destination="${INSTALLER_RELEASE_PATH}" --check-installer-scripts
+    else
+        tarball_url="https://github.com/${INSTALLER_GITHUB_REPO}/archive/${INSTALLER_TARGET}.tar.gz"
+        mkdir -p "${INSTALLER_RELEASE_PATH}"
+        curl --proto '=https' --tlsv1.2 --fail --show-error --location "${tarball_url}" -o "${archive_path}"
+        tar -xzf "${archive_path}" -C "${INSTALLER_RELEASE_PATH}" --strip-components=1 --no-same-owner --no-same-permissions
+    fi
     [[ -f "${INSTALLER_RELEASE_PATH}/bin/install-render.php" && -f "${INSTALLER_RELEASE_PATH}/bin/migrate.php" ]] || fail "release is incomplete"
     rm -rf "${INSTALLER_RELEASE_PATH}/storage" "${INSTALLER_RELEASE_PATH}/public/uploads"
     ln -s "${INSTALLER_INSTALL_PATH}/shared/storage" "${INSTALLER_RELEASE_PATH}/storage"
@@ -654,6 +681,7 @@ main() {
     require_root
     check_ubuntu_release
     check_prerequisites
+    validate_local_artifact
     ensure_state_dirs
     INSTALLER_STATUS_STARTED=1
     trap on_error ERR INT TERM

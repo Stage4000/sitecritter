@@ -1,15 +1,41 @@
 # Appliance installation and update status
 
-The supported target is a dedicated, brand-new **Ubuntu Server 24.04 LTS** machine booted with systemd, with root/sudo access, an interactive terminal, outbound HTTPS to GitHub and Ubuntu package mirrors, and `bash`, `curl`, `ca-certificates`, `tar`, `util-linux` and coreutils already present. Containers, chroots, shared customer servers, other OS versions and existing unmanaged installations are not supported by this bootstrap. No DNS, TLS, mail delivery, workload isolation or complete recovery acceptance is implied by successful installation.
+The supported target is a dedicated, brand-new **Ubuntu Server 24.04 LTS** machine booted with systemd, with root/sudo access, an interactive terminal, outbound HTTPS for the existing configuration lookup and Ubuntu package mirrors (plus GitHub when using network release retrieval), and `bash`, `curl`, `ca-certificates`, `tar`, `util-linux` and coreutils already present. The local-artifact path additionally requires Python 3 before starting. Containers, chroots, shared customer servers, other OS versions and existing unmanaged installations are not supported by this bootstrap. No DNS, TLS, mail delivery, workload isolation or complete recovery acceptance is implied by successful installation.
 
-Use the existing `install/ubuntu-24.04/bootstrap.sh` for fresh installation only. Updates and interrupted migration/activation recovery are deliberately disabled until verified backup and recovery acceptance exists. There is no accepted updater. Choose a reviewed immutable 40-character lowercase commit that contains this installer. In two terminal commands:
+Use the existing `install/ubuntu-24.04/bootstrap.sh` for fresh installation only. Updates and interrupted migration/activation recovery remain disabled until verified backup and recovery acceptance exists. There is no accepted updater. Choose a reviewed immutable 40-character lowercase commit containing the local-artifact tool.
+
+## Local artifact acquisition and packaging
+
+On a trusted Linux machine with Git, Python 3 and an already authorized checkout, use the reviewed `install/ubuntu-24.04/release-artifact.py` to package a chosen exact commit. This requires no new token, signing key, provider service or public release upload:
 
 ```bash
-RELEASE='<reviewed-40-character-commit>'; curl --proto '=https' --tlsv1.2 --fail --show-error --location "https://raw.githubusercontent.com/Stage4000/sitecritter/${RELEASE}/install/ubuntu-24.04/bootstrap.sh" -o bootstrap.sh
-sudo bash bootstrap.sh --target "$RELEASE"
+python3 install/ubuntu-24.04/release-artifact.py pack --repository /absolute/trusted/sitecritter --commit '<reviewed-40-character-commit>' --output /absolute/private/sitecritter.tar.gz
 ```
 
-These are operator-run deployment commands, not commands exercised by the source-only test suite. Inspect and trust the chosen commit before running it. If the minimal machine lacks the listed download tools, provision those prerequisites through the OS first; the two-command path assumes them. The application and bootstrap target must be the same reviewed commit. `main` and mutable branch targets are rejected. The installer does not manufacture a release signature or claim that commit pinning is cryptographic publisher authentication.
+The output reports the commit and archive SHA-256. Record both through a trusted channel. Packaging reads Git objects, not working-tree files: dirty edits, untracked files, runtime storage, uploads, backups, known secret/key paths and unrelated roots are excluded. It includes only selected tracked application, migration, installer and documentation paths. Review tracked source for embedded credentials before packaging; path exclusions are not a content secret scanner. Local artifacts contain private source; keep them private and do not upload them to public release hosting.
+
+Acquire/copy the archive and the reviewed `bootstrap.sh` plus `release-artifact.py` from that same exact commit through an existing authorized channel. Keep the two scripts beside each other. Acquisition and transfer are separate prerequisites, not hidden steps in the two-command installer claim. Never execute a verifier taken from an unverified archive. A trusted verifier can extract a verified archive into a new private directory if needed. The archive needs no Git checkout on the target machine.
+
+## Two commands after acquisition
+
+With the trusted scripts in the current directory and the archive already on the target machine:
+
+```bash
+RELEASE='<reviewed-40-character-commit>'; SHA256='<independently-expected-64-character-sha256>'; python3 ./release-artifact.py verify --archive /absolute/private/sitecritter.tar.gz --commit "$RELEASE" --sha256 "$SHA256" --check-installer-scripts
+sudo bash ./bootstrap.sh --target "$RELEASE" --archive /absolute/private/sitecritter.tar.gz --sha256 "$SHA256"
+```
+
+The first command is unprivileged verification. The second is an operator-run privileged installation, **not exercised by component CI**. The bootstrap rechecks the local artifact before installer-state/package changes and again when extracting the candidate, including byte equality of its bootstrap/verifier pair against that commit. Local payload delivery makes no GitHub request and does not use a token. This is offline **release delivery**, not an air-gapped installer: existing configuration lookup, package installation and all native host requirements remain. Fresh-machine and reboot acceptance are still outstanding.
+
+The expected commit must come from reviewed trusted source. The SHA-256 must be independently expected, not accepted solely from an untrusted neighboring checksum file. Verification hashes a bounded private snapshot, checks Git commit/tree object proofs and each included blob, enforces the payload selection, and rejects unexpected paths, duplicates, traversal, links, special files, damaged proofs and noncanonical archive metadata. Extraction creates only regular files in a new directory; existing destinations are refused. Archive proof metadata contains tracked tree names/hashes, not excluded file contents. SHA-1 Git identity plus the independently trusted archive SHA-256 binds bytes to the chosen commit; this does not manufacture a publisher signature or authenticate the human who selected that commit. Packaging is deterministic for the same commit, policy and Python/zlib implementation; CI checks repeat-byte equality. Limits: 64 MiB compressed, 128 MiB included payload/proof, 16 MiB per source file, 8 MiB manifest, 20,000 paths and tree depth 32. Larger releases require a separately reviewed policy change.
+
+The existing network retrieval option remains available where repository access already works:
+
+```bash
+sudo bash ./bootstrap.sh --target "$RELEASE"
+```
+
+It retains its existing GitHub access requirements and does not gain credentials from the local-artifact feature. No public access, private-repository download success or fresh-machine acceptance is implied. `main` and other mutable targets are rejected in both paths.
 
 The interactive prompts collect the application hostname, local database configuration, initial administrator and optional provider settings. Passwords/API secrets use hidden input, never command-line arguments or printed final status. Saved shell configuration is root-owned under `/var/lib/unified-hosting-installer`, its directory is mode 0700, and new files inherit umask 077. Do not put secrets in a shell command/history or enable tracing. The rendered application `.env` remains accessible only to its service account and web group. Saved configuration may resume a fresh attempt before migrations, but an existing current release, shared directory or pending migration marker is rejected before configuration persistence or any application/shared-state mutation.
 
@@ -49,3 +75,5 @@ Before declaring the service production ready, use a disposable supported Ubuntu
 3. Confirm updates, existing current entries and interrupted migrations are rejected before shared-state mutation, including with repair acknowledgement. Before enabling updates in a future release, implement and accept verified pre-change backups and restoration of database, shared state and code, then test updates between reviewed commits. Check concurrent invocations are denied by the lock.
 4. Exercise real MariaDB migration failures and backup reconciliation. Prove a reviewed manual recovery procedure for database, shared state and code; do not interpret a release symlink as database rollback.
 5. Run ShellCheck and `bash -n` against the bootstrap, the PHP tests/lint/static analysis, and the full platform staging/security/recovery gates. Windows synthetic status tests do not replace these checks.
+
+The artifact format follows the primary [Git object documentation](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects), [Git local-object/protocol controls](https://git-scm.com/docs/git), and Python [gzip](https://docs.python.org/3/library/gzip.html) / [USTAR metadata](https://docs.python.org/3/library/tarfile.html) references. Packaging disables lazy fetch and all Git transport protocols for its child reads; missing local objects are an error, not a request to acquire source.

@@ -49,6 +49,11 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: python3 tests/Integration/InstallerComponentAcceptance.py --require-ubuntu --require-systemd-host --require-mariadb
 
+      - name: Verify local release artifacts without installation
+        env:
+          RELEASE_TEST_CURRENT_SOURCE: '1'
+        run: python3 tests/Integration/ReleaseArtifactAcceptance.py
+
       - name: Run builder editor interaction regressions
         run: node --test tests/Browser/BuilderSectionOrderTest.mjs
 

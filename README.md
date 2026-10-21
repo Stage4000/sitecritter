@@ -46,7 +46,7 @@ This repository contains the first executable foundation for the unified hosting
 - admin-triggered billing automation for renewals and collections
 - guided onboarding checklists and next-step UX tied to live service state
 - staged site import jobs with raw-file retention and best-effort builder reconstruction
-- Ubuntu 24.04 full appliance bootstrap installer with release retrieval from GitHub
+- Ubuntu 24.04 full appliance bootstrap installer with GitHub retrieval or verified local release artifacts
 - scheduler entrypoint for recurring billing/DNS/SSL/mail maintenance queue jobs
 - job attempt logging for worker diagnostics
 - audit logging
@@ -135,7 +135,7 @@ POST /webhooks/stripe
 
 ## Ubuntu 24.04 appliance installer
 
-Use the existing [Ubuntu 24.04 LTS bootstrap](install/ubuntu-24.04/bootstrap.sh) with a reviewed immutable commit for fresh installation. The [two-command installation guide](docs/appliance-installation.md) defines prerequisites, private secret prompts, current/target version and stage status, candidate health checks, maintenance outages and manual recovery limits. Updates and interrupted migration recovery are blocked before shared-state mutation until verified backup and recovery acceptance exists. Fresh-machine execution still requires disposable appliance acceptance.
+Use the existing [Ubuntu 24.04 LTS bootstrap](install/ubuntu-24.04/bootstrap.sh) with a reviewed immutable commit for fresh installation. The [two-command installation guide](docs/appliance-installation.md) separates credential-free local artifact acquisition/verification from privileged installation, and defines prerequisites, private secret prompts, current/target version and stage status, candidate health checks, maintenance outages and manual recovery limits. Updates and interrupted migration recovery are blocked before shared-state mutation until verified backup and recovery acceptance exists. Fresh-machine execution still requires disposable appliance acceptance.
 
 Installing the control plane does not establish production-ready hosting. The hosting runtime backend remains unavailable by default; a reviewed isolated backend must confirm state before website provisioning becomes active. See the [runtime/recovery architecture and phased launch gap map](docs/hosting-runtime-foundation.md). Full custom PHP/database/assets/mail recovery and atomic rollback are not implemented by builder snapshots.
 
