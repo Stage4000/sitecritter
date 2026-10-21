@@ -7,6 +7,7 @@ unverified archive. Limits deliberately bound memory, expansion and file count.
 """
 import argparse
 import base64
+from contextlib import contextmanager
 import gzip
 import hashlib
 import io
@@ -188,11 +189,32 @@ def unique_object(pairs):
     return result
 
 
+@contextmanager
+def tar_stream(stream):
+    # Exactly one gzip member, bounded before parsing any tar metadata. Reject
+    # hidden concatenated members and expansion made only of archive padding.
+    decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    expanded = 0
+    limit = MAX_TOTAL + MAX_FILES * 1024 + 10240
+    with tempfile.TemporaryFile() as output:
+        while True:
+            chunk = stream.read(65536)
+            if not chunk:
+                break
+            data = decoder.decompress(chunk, limit - expanded + 1)
+            expanded += len(data)
+            require(expanded <= limit and not decoder.unconsumed_tail and not decoder.unused_data, 'Invalid or excessive gzip release data')
+            output.write(data)
+        require(decoder.eof, 'Truncated gzip release data')
+        output.seek(0)
+        yield output
+
+
 def verified_files(stream, commit):
     files, proof, total, seen = {}, None, 0, set()
     # Parse only canonical regular-file USTAR entries. Never use extractall or
     # tarfile's extension/link/sparse handling on an operator-supplied archive.
-    with gzip.GzipFile(fileobj=stream, mode='rb') as archive:
+    with tar_stream(stream) as archive:
         while True:
             block = archive.read(512)
             require(len(block) == 512, 'Truncated release archive')
@@ -254,6 +276,8 @@ def verify(archive, commit, digest, destination=None, check_installer_scripts=Fa
     if destination is not None:
         target = Path(destination)
         require(target.is_absolute() and str(target.parent.resolve()) == str(target.parent), 'Extraction parent must be canonical')
+        parent = target.parent.stat()
+        require(parent.st_uid == os.geteuid() and parent.st_mode & 0o022 == 0, 'Extraction parent must be owned and protected by the caller')
         require(not os.path.lexists(target), 'Extraction destination already exists')
         staging = Path(tempfile.mkdtemp(prefix='.verified-release-', dir=target.parent))
         try:

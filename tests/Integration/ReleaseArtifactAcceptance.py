@@ -154,7 +154,7 @@ class ReleaseAcceptance(unittest.TestCase):
                 self.rejected(*self.repack(self.entries(), lambda entry: setattr(entry, field, value)))
 
     def test_truncated_corrupt_and_hidden_trailing_entries_are_rejected(self):
-        for data in [b'not gzip', self.archive.read_bytes()[:-12], gzip.compress(gzip.decompress(self.archive.read_bytes()) + b'not an archive entry')]:
+        for data in [b'not gzip', self.archive.read_bytes()[:-12], gzip.compress(gzip.decompress(self.archive.read_bytes()) + b'not an archive entry'), self.archive.read_bytes() + gzip.compress(b''), gzip.compress(b'') + self.archive.read_bytes()]:
             path = self.root / 'corrupt.tar.gz'
             path.write_bytes(data)
             self.rejected(path, hashlib.sha256(data).hexdigest())
@@ -188,6 +188,10 @@ class ReleaseAcceptance(unittest.TestCase):
         dangling = self.root / 'dangling'
         dangling.symlink_to(self.root / 'absent')
         with self.assertRaises(ValueError): ARTIFACT.verify(self.archive, self.commit, self.digest, dangling)
+        writable = self.root / 'writable-parent'
+        writable.mkdir(mode=0o777)
+        writable.chmod(0o777)
+        with self.assertRaises(ValueError): ARTIFACT.verify(self.archive, self.commit, self.digest, writable / 'candidate')
 
     def test_compressed_file_and_expansion_limits_fail_closed(self):
         for limit in ['MAX_ARCHIVE', 'MAX_FILE', 'MAX_TOTAL', 'MAX_FILES', 'MAX_PROOF']:
