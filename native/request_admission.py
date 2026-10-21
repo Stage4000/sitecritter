@@ -16,7 +16,7 @@ import time
 MAX_ID = 2**63 - 1
 LEASE_NS = 5_000_000_000
 ROOT = "/var/lib/sitecritter/admission"
-BINDING = {"service_id", "customer_id", "job_id", "attempt_id", "generation", "target_fingerprint", "hosts_sha256"}
+BINDING = {"service_id", "customer_id", "job_id", "attempt_id", "generation", "target_fingerprint", "hosts_sha256", "intent_epoch"}
 
 
 class Denied(RuntimeError): pass

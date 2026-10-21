@@ -144,10 +144,10 @@ class Policy:
 
 
 class Authority:
-    def __init__(self):self.before=lambda:None
+    def __init__(self):self.before=lambda:None;self.epoch=1
     def current(self,request,operation):
         self.before()
-        return dict(service_id=1,customer_id=2,job_id=request.job_id,attempt_id=request.attempt_id,type='service.suspend' if operation=='stop' else 'service.provision',status='running',website_path=None,hosts_sha256='a'*64)
+        return dict(intent_epoch=self.epoch,service_id=1,customer_id=2,job_id=request.job_id,attempt_id=request.attempt_id,type='service.suspend' if operation=='stop' else 'service.provision',status='running',website_path=None,hosts_sha256='a'*64)
 
 
 class Targets:
@@ -226,6 +226,16 @@ class LifecycleTest(unittest.TestCase):
         with self.assertRaises(f.prep.Refused):resolve(snapshot,'start')
 
 
+    def test_epoch_aba_revokes_probe_and_refresh_rotates_without_restart(self):
+        first=self.lifecycle.run(f.prep.Request(10,20),'start')
+        self.authority.epoch+=2
+        refreshed=self.lifecycle.run(f.prep.Request(10,20),'refresh')
+        self.assertEqual(3,refreshed['intent_epoch']);self.assertGreater(refreshed['generation'],first['generation'])
+        self.assertEqual(['start'],self.backend.effects)
+        self.backend.health=lambda:setattr(self.authority,'epoch',5)
+        with self.assertRaises(f.prep.Refused):self.lifecycle.run(f.prep.Request(10,20),'refresh')
+        self.assertTrue(self.document()['held']);self.assertEqual(['start'],self.backend.effects)
+
     def test_failed_start_stop_and_posteffect_revocation_remain_uncertain_never_replayed(self):
         def fail(op):raise RuntimeError('synthetic command outcome unknown')
         self.backend.after=fail
@@ -275,7 +285,7 @@ class LifecycleTest(unittest.TestCase):
         decision=f.admission.Admission(sql,reader,self.clock,enabled=True)
         raw=f.admission.canonical(dict(version=1,operation='admit',service_id=1,customer_id=2,host='site.customer.invalid'))
         self.assertTrue(decision.allow(raw));self.clock.now+=f.admission.LEASE_NS;self.assertFalse(decision.allow(raw))
-        self.lifecycle.run(f.prep.Request(10,20),'refresh');self.assertTrue(decision.allow(raw))
+        bind=self.lifecycle.run(f.prep.Request(10,20),'refresh');self.assertTrue(decision.allow(raw))
         self.lifecycle.run(f.prep.Request(11,21),'stop');self.assertFalse(decision.allow(raw))
 
     def test_service_lease_covers_probe_and_publication_but_other_tenant_progresses(self):
@@ -305,14 +315,14 @@ class LifecycleTest(unittest.TestCase):
                     self.assertTrue(f.prep.decode((root/'public/service-1.json').read_bytes())['held']);self.assertEqual([],backend.effects)
                 finally:publisher.close();journal.close()
     def test_publication_generation_fence_blocks_delayed_probe_over_new_hold(self):
-        bind=self.lifecycle.hold(target(),f.prep.Request(10,20),'a'*64)
+        bind=self.lifecycle.hold(target(),f.prep.Request(10,20),'a'*64,1)
         self.journal.phase(bind,'publishing')
-        newer=self.lifecycle.hold(target(),f.prep.Request(11,21),'a'*64)
+        newer=self.lifecycle.hold(target(),f.prep.Request(11,21),'a'*64,1)
         value=f.admission.lease_evidence(bind,BOOT,self.clock.now,self.clock.now,True)
         with self.assertRaises(f.prep.Refused):self.publisher.write(bind,value,self.journal,('publishing',))
         self.assertTrue(self.document()['held']);self.assertEqual(newer,self.document()['binding'])
     def test_journal_reopen_preserves_pending_and_never_reseeds(self):
-        bind=self.lifecycle.hold(target(),f.prep.Request(10,20),'a'*64);self.journal.phase(bind,'pending_start')
+        bind=self.lifecycle.hold(target(),f.prep.Request(10,20),'a'*64,1);self.journal.phase(bind,'pending_start')
         self.journal.close();self.journal=f.Journal(str(self.root/'private'),os.getuid());self.lifecycle.journal=self.journal
         with self.assertRaises(f.prep.ReconciliationRequired):self.lifecycle.run(f.prep.Request(10,20),'start')
         self.assertTrue(self.document()['held']);self.assertEqual([],self.backend.effects)

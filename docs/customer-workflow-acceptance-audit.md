@@ -291,3 +291,22 @@ root composition and protected monitor/listener installation, primary acceptance
 publication and real FPM/service/isolation/fresh-machine/reboot proof remain open.
 The conservative generated bare-PHP profile also needs application compatibility
 acceptance. See the [source assessment](native-hosting-source-assessment.md#tenant-fpm-lifecycle-and-root-readiness-source).
+
+### Conditional admission handoff and transactional revocation
+
+A disabled-by-default source coordinator now accepts only completed current
+customer/job/attempt intent matching fresh root generation, target, host set and
+revocation epoch. Existing application lifecycle/domain/ownership/path writes
+invalidate SQL acceptance transactionally through migration triggers. Reversing a
+change cannot revive old readiness. Durable generation floors survive acceptance
+and service deletion. Real disposable MariaDB plus owned lifecycle fixtures cover
+handoff races, stale proofs, failures, application suspension and retries.
+
+Implemented/source-tested: SQL publication, binding checks, current-read locking,
+transactional revocation and root epoch propagation. Integration-unverified:
+trusted root transport/policy composition and background refresh/installation.
+Acceptance-dependent: actual FPM and protected endpoint behavior, application
+compatibility, privileged failure/reboot and OS isolation. Runtime/update gates
+remain disabled. SQL and filesystem publication are not an atomic transaction;
+admission requires both sides. DDL/restore maintenance requires a held coordinated
+reconciliation; offline database-recovery work remains separate.

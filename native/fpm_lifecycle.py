@@ -349,14 +349,14 @@ class Journal(prep.Registry):
         except BaseException:self.close();raise
     def row(self,service):
         return self.db.execute("SELECT customer,fingerprint,job,attempt,generation,phase,binding FROM fpm WHERE service=?",(service,)).fetchone()
-    def reserve(self,target,request,hosts):
+    def reserve(self,target,request,hosts,epoch):
         self.db.execute("BEGIN IMMEDIATE")
         try:
             row=self.row(target.service_id)
             if row and (row[0]!=target.customer_id or row[1]!=target.runtime.fingerprint or (request.job_id,request.attempt_id)<(row[2],row[3])):raise prep.Refused("stale_or_rebound")
             generation=1 if row is None else row[4]+1
             if generation>prep.MAX_ID:raise prep.Refused("generation_exhausted")
-            bind=dict(service_id=target.service_id,customer_id=target.customer_id,job_id=request.job_id,attempt_id=request.attempt_id,generation=generation,target_fingerprint=target.runtime.fingerprint,hosts_sha256=hosts)
+            bind=dict(service_id=target.service_id,customer_id=target.customer_id,job_id=request.job_id,attempt_id=request.attempt_id,generation=generation,intent_epoch=epoch,target_fingerprint=target.runtime.fingerprint,hosts_sha256=hosts)
             admission.binding(bind)
             self.db.execute("INSERT OR REPLACE INTO fpm VALUES(?,?,?,?,?,?,?,?)",(target.service_id,target.customer_id,target.runtime.fingerprint,request.job_id,request.attempt_id,generation,'holding',prep.canonical(bind)))
             self.db.execute("COMMIT");return bind
@@ -425,8 +425,8 @@ class Lifecycle:
     def __init__(self,authority,targets,journal,publisher,backend,clock=None,policy=None):
         self.authority=authority;self.targets=targets;self.journal=journal;self.publisher=publisher;self.backend=backend
         self.clock=clock or admission.BootClock();self.policy=policy or UnavailablePolicy()
-    def hold(self,target,request,hosts,phase='held'):
-        bind=self.journal.reserve(target,request,hosts)
+    def hold(self,target,request,hosts,epoch,phase='held'):
+        bind=self.journal.reserve(target,request,hosts,epoch)
         try:boot=self.clock.sample()[0]
         except Exception:boot=''  # Denial publication must not depend on health clocks.
         value=dict(version=1,binding=bind,held=True,healthy=False,boot_id=boot,observed_ns=0,expires_ns=0)
@@ -436,8 +436,8 @@ class Lifecycle:
         self.policy.assert_enabled()
         if operation not in ('start','stop','refresh') or not prep.positive(request.job_id) or not prep.positive(request.attempt_id):raise prep.Refused("operation")
         snapshot=self.authority.current(request,operation)
-        if (type(snapshot) is not dict or set(snapshot)!={'service_id','customer_id','job_id','attempt_id','type','status','website_path','hosts_sha256'}
-                or not all(prep.positive(snapshot[key]) for key in ('service_id','customer_id','job_id','attempt_id'))
+        if (type(snapshot) is not dict or set(snapshot)!={'service_id','customer_id','job_id','attempt_id','type','status','website_path','hosts_sha256','intent_epoch'}
+                or not all(prep.positive(snapshot[key]) for key in ('service_id','customer_id','job_id','attempt_id','intent_epoch'))
                 or snapshot['job_id']!=request.job_id or snapshot['attempt_id']!=request.attempt_id
                 or snapshot['type'] not in (('service.suspend',) if operation=='stop' else ('service.provision','service.reactivate'))
                 or snapshot['status'] not in (('running','completed') if operation=='refresh' else ('running',))
@@ -450,14 +450,14 @@ class Lifecycle:
                 self.policy.assert_enabled()
             current();row=self.journal.row(target.service_id)
             if row and row[5] not in ('ready','stopped','held'):
-                self.hold(target,request,snapshot['hosts_sha256'],'uncertain');raise prep.ReconciliationRequired("uncertain_lifecycle_effect")
+                self.hold(target,request,snapshot['hosts_sha256'],snapshot['intent_epoch'],'uncertain');raise prep.ReconciliationRequired("uncertain_lifecycle_effect")
             same=row is not None and (row[2],row[3])==(request.job_id,request.attempt_id)
             if operation=='refresh' and (not same or row[5]!='ready'):raise prep.Refused("refresh_requires_completed_start")
-            if same and row[5]=='ready' and operation in ('start','refresh'):
+            if same and row[5]=='ready' and operation=='start' and prep.decode(row[6].encode()).get('intent_epoch')==snapshot['intent_epoch']:
                 bind=prep.decode(row[6].encode())
-                if bind['hosts_sha256']!=snapshot['hosts_sha256']:self.hold(target,request,snapshot['hosts_sha256']);raise prep.Refused("domain_binding_changed")
+                if bind['hosts_sha256']!=snapshot['hosts_sha256']:self.hold(target,request,snapshot['hosts_sha256'],snapshot['intent_epoch']);raise prep.Refused("domain_binding_changed")
             else:
-                bind=self.hold(target,request,snapshot['hosts_sha256'])
+                bind=self.hold(target,request,snapshot['hosts_sha256'],snapshot['intent_epoch'])
             try:
                 if operation=='stop':
                     if not (same and row[5]=='stopped'):
@@ -482,5 +482,5 @@ class Lifecycle:
                 # Known failure invalidates admission before returning. Preserve
                 # pending/crash uncertainty; never replay an unknown OS effect.
                 phase=self.journal.row(target.service_id)[5]
-                self.hold(target,request,snapshot['hosts_sha256'],'uncertain' if phase in ('pending_start','pending_stop','publishing') else 'held')
+                self.hold(target,request,snapshot['hosts_sha256'],snapshot['intent_epoch'],'uncertain' if phase in ('pending_start','pending_stop','publishing') else 'held')
                 raise

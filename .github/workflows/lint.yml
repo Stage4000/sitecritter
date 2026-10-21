@@ -59,6 +59,7 @@ jobs:
           php tests/Integration/NativePreparationAuthorityTest.php
           php tests/Integration/NativeAdmissionAuthorityTest.php
           php tests/Integration/FpmAuthorityTest.php
+          php tests/Integration/ConditionalAdmissionTest.php
 
       - name: Run unprivileged installer component acceptance
         env:

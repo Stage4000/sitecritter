@@ -34,7 +34,7 @@ final class CurrentAdmissionAuthority
             s.parent_hold_service_id,s.suspension_reason,c.status AS customer_status,w.site_path,
             j.type,j.status AS job_status,j.payload_json,j.attempts,a.attempt_number,a.status AS attempt_status,a.payload_json AS attempt_payload,
             d.domain_name,d.service_id AS domain_service,d.customer_id AS domain_customer,d.status AS domain_status,d.is_primary
-            FROM hosting_admission_acceptance h JOIN services s ON s.id=h.service_id JOIN customers c ON c.id=s.customer_id
+            FROM hosting_admission_acceptance h JOIN hosting_admission_fences f ON f.service_id=h.service_id AND f.intent_epoch=h.intent_epoch AND f.generation_floor=h.generation JOIN services s ON s.id=h.service_id JOIN customers c ON c.id=s.customer_id
             JOIN websites w ON w.service_id=s.id JOIN jobs j ON j.id=h.job_id JOIN job_attempts a ON a.id=h.attempt_id AND a.job_id=j.id
             CROSS JOIN domains d
             WHERE h.service_id=:service AND h.customer_id=:customer
@@ -75,7 +75,7 @@ final class CurrentAdmissionAuthority
         $fingerprint=hash('sha256',json_encode([$service,$customer,'/var/lib/sitecritter/tenants/service-'.$service.'/public','/var/lib/sitecritter/tenants/service-'.$service.'/data'],JSON_THROW_ON_ERROR));
         $hash=hash('sha256',json_encode($hosts,JSON_THROW_ON_ERROR));
         if ($row['target_fingerprint']!==$fingerprint || $row['hosts_sha256']!==$hash) { throw new RuntimeException('admission_denied'); }
-        return ['host'=>$request['host'],'service_id'=>$service,'customer_id'=>$customer,'job_id'=>$this->id($row['job_id']),
+        return ['intent_epoch'=>$this->id($row['intent_epoch']),'host'=>$request['host'],'service_id'=>$service,'customer_id'=>$customer,'job_id'=>$this->id($row['job_id']),
             'attempt_id'=>$this->id($row['attempt_id']),'generation'=>$this->id($row['generation']),'target_fingerprint'=>$fingerprint,'hosts_sha256'=>$hash];
     }
 }

@@ -21,7 +21,7 @@ class Clock:
 
 class AdmissionTest(unittest.TestCase):
     def setUp(self):
-        self.target=dict(service_id=1,customer_id=2,job_id=3,attempt_id=4,generation=5,target_fingerprint="a"*64,hosts_sha256="b"*64)
+        self.target=dict(intent_epoch=1,service_id=1,customer_id=2,job_id=3,attempt_id=4,generation=5,target_fingerprint="a"*64,hosts_sha256="b"*64)
         self.req=a.canonical(dict(version=1,operation="admit",host="site.customer.invalid",service_id=1,customer_id=2))
         self.clock=Clock()
         self.evidence=a.lease_evidence(self.target,BOOT,self.clock.now,self.clock.now,True)

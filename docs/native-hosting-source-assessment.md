@@ -552,3 +552,46 @@ manufactured to close those gates.
 Primary interfaces: [FPM ping and pool configuration](https://www.php.net/manual/en/install.fpm.configuration.php),
 [systemd service identity](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html),
 [systemd cgroup termination](https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html).
+
+## Conditional SQL acceptance and lifecycle revocation
+
+The source handoff is now `ConditionalAdmissionAcceptance::publish`: disabled by
+default, it captures completed current intent, invokes a trusted root readiness
+refresh outside any SQL transaction, then locks a durable SQL fence and rechecks
+current intent before accepting the exact eight-field binding. `intent_epoch` is
+required in root evidence, primary admission and acceptance. Missing old-schema
+evidence denies. Refresh holds and rotates generation without restarting a ready
+FPM unit. Exact same-generation/same-epoch retries are idempotent; conflicting or
+older generations cannot replace the retained floor, even after acceptance/service
+deletion and explicit service-ID reuse. There is no automatic proof replay after
+SQL lock errors or uncertain commit; a caller retries the entire fresh handoff.
+
+Migration 022 integrates revocation with existing application writes: triggers
+increment the durable epoch transactionally for authorization-affecting service,
+customer-status, website-path/publish-state, lifecycle job/attempt and domain
+changes. Both old/new service bindings are covered. Domain inventory changes
+conservatively revoke every service because admission checks global domain
+conflicts. Changes reversed back to the original values still require fresh root
+readiness and acceptance. Non-authorizing metadata edits do not trigger renewal.
+Acceptance rows may remain stored but an epoch mismatch makes them unusable.
+Foreign-key deletion cannot resurrect acceptance: acceptance cascades away while
+fences have no cascading foreign keys and service deletion increments the epoch.
+
+The coordinator requires InnoDB for all eight participating tables and uses
+current locking reads after acquiring the fence. Opposing mutation/publisher lock
+orders can deadlock or time out: the SQL transaction rolls back and requires a
+fresh bounded caller retry. Owned Python lifecycle/root-readiness fixtures feed
+real disposable MariaDB acceptance tests, including ABA, tenant binding, actual
+application suspension, competing locks, rollback and uncertain commit. They do
+not supply actual privileged runtime health.
+
+Root files and SQL are deliberately separate commits. A crash can leave one side
+newer; admission requires both current exact bindings and a live root lease, so
+such a mismatch denies rather than claiming distributed rollback. Trusted root
+transport/policy composition, protected monitoring/listener and installation are
+still missing; no production factory enables this writer. Ordinary application
+DML is covered, but administrative DDL, trigger removal, `TRUNCATE`, foreign-key
+cascade implementation details and coordinated database/root-ledger restore must
+remain controlled maintenance with delivery held and acceptance re-established.
+Database restore/recovery implementation is outside this milestone. Real FPM,
+application compatibility, crash/reboot and OS isolation acceptance remain open.

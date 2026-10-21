@@ -32,16 +32,19 @@ try {
     test_assert_throws(static fn()=>$authority->current($request),Throwable::class);
     $fingerprint=hash('sha256',json_encode([1,1,'/var/lib/sitecritter/tenants/service-1/public','/var/lib/sitecritter/tenants/service-1/data'],JSON_THROW_ON_ERROR));
     $hosts=hash('sha256',json_encode(['site.customer-1.invalid'],JSON_THROW_ON_ERROR));
-    $s=$pdo->prepare('INSERT INTO hosting_admission_acceptance VALUES(1,1,10,20,30,:fingerprint,:hosts)');$s->execute(['fingerprint'=>$fingerprint,'hosts'=>$hosts]);
+    $s=$pdo->prepare('INSERT INTO hosting_admission_acceptance VALUES(1,1,10,20,30,:fingerprint,:hosts,0)');$s->execute(['fingerprint'=>$fingerprint,'hosts'=>$hosts]);
+    $reaccept=static function() use($pdo): void { $pdo->exec('UPDATE hosting_admission_acceptance h JOIN hosting_admission_fences f ON f.service_id=h.service_id SET h.intent_epoch=f.intent_epoch,f.generation_floor=h.generation'); };
+    $current=static function(array $request) use($authority): array { $v=$authority->current($request);unset($v['intent_epoch']);return $v; };
+    $reaccept();
     $expected=['host'=>'site.customer-1.invalid','service_id'=>1,'customer_id'=>1,'job_id'=>10,'attempt_id'=>20,'generation'=>30,'target_fingerprint'=>$fingerprint,'hosts_sha256'=>$hosts];
-    test_assert_same($expected,$authority->current($request));
+     $reaccept();test_assert_same($expected,$current($request));
     echo "[PASS] Empty acceptance denies; real primary admission binds exact completed intent tenant path and accepted generation\n";
     $pdo->exec("INSERT INTO domains(id,customer_id,service_id,domain_name,is_primary,status,created_at,updated_at) VALUES(3,1,1,'alias.customer-1.invalid',-1,'dns_ready',NOW(),NOW()); UPDATE domains SET is_primary=2 WHERE id=1");
     $s=$pdo->prepare('UPDATE hosting_admission_acceptance SET hosts_sha256=:hash WHERE service_id=1');
     $s->execute(['hash'=>hash('sha256',json_encode(['alias.customer-1.invalid','site.customer-1.invalid'],JSON_THROW_ON_ERROR))]);
     test_assert_throws(static fn()=>$authority->current($request),Throwable::class);
     $pdo->exec('DELETE FROM domains WHERE id=3; UPDATE domains SET is_primary=1 WHERE id=1');$s->execute(['hash'=>$hosts]);
-    test_assert_same($expected,$authority->current($request));
+     $reaccept();test_assert_same($expected,$current($request));
 
     foreach (['services'=>['customer_id'=>2,'status'=>'suspended','billing_status'=>'overdue','parent_hold_service_id'=>2,'suspension_reason'=>'manual','service_type'=>'email_service'],
         'customers'=>['status'=>'suspended'],'jobs'=>['status'=>'running','type'=>'service.suspend'],
@@ -53,7 +56,7 @@ try {
         foreach ($fields as $field=>$value) {
             $old=$pdo->query("SELECT $field FROM $table WHERE $key=$id")->fetchColumn();$s=$pdo->prepare("UPDATE $table SET $field=:value WHERE $key=$id");$s->execute(['value'=>$value]);
             test_assert_throws(static fn()=>$authority->current($request),Throwable::class);
-            $s->execute(['value'=>$old]);test_assert_same($expected,$authority->current($request));
+            $s->execute(['value'=>$old]); $reaccept();test_assert_same($expected,$current($request));
         }
     }
     echo "[PASS] Fresh repeated reads immediately reject lifecycle holds billing ownership domain path and acceptance changes\n";
@@ -77,7 +80,7 @@ try {
     $pdo->exec("UPDATE domains SET domain_name='other.customer-1.invalid' WHERE id=2");test_assert_throws(static fn()=>$authority->current($request),Throwable::class);
     $pdo->exec("UPDATE domains SET domain_name='site.customer-2.invalid' WHERE id=2");
     $pdo->beginTransaction();test_assert_throws(static fn()=>$authority->current($request),Throwable::class);test_assert_same(true,$pdo->inTransaction());$pdo->rollBack();
-    test_assert_same($expected,$authority->current($request));
+     $reaccept();test_assert_same($expected,$current($request));
     echo "[PASS] Wrong exact Host tenant cookie-origin overlap control plane and ambient snapshots deny without positive cache\n";
 } finally {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
