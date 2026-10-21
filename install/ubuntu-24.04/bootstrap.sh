@@ -67,6 +67,10 @@ ensure_state_dirs() {
     touch "${INSTALLER_STATE_FILE}"
     chmod 600 "${INSTALLER_STATE_FILE}"
     if [[ -f "${INSTALLER_CONFIG_FILE}" ]]; then chmod 600 "${INSTALLER_CONFIG_FILE}"; fi
+    acquire_installer_lock
+}
+
+acquire_installer_lock() {
     exec 9>"${INSTALLER_STATE_DIR}/installer.lock"
     flock -n 9 || fail "another installer/update is running; inspect --status"
 }
@@ -670,4 +674,8 @@ main() {
     complete_installation
 }
 
-main "$@"
+# Sourcing exposes component functions without executing a privileged installation.
+# Direct file/stdin execution retains every root, platform and recovery gate.
+if [[ "${BASH_SOURCE[0]:-$0}" == "$0" ]]; then
+    main "$@"
+fi

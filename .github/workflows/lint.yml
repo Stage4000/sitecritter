@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   ci:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
 
     services:
@@ -40,6 +40,14 @@ jobs:
 
       - name: Run unit tests
         run: php bin/test.php
+
+      - name: Run unprivileged installer component acceptance
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: python3 tests/Integration/InstallerComponentAcceptance.py --require-ubuntu --require-systemd-host --require-mariadb
 
       - name: Run builder editor interaction regressions
         run: node --test tests/Browser/BuilderSectionOrderTest.mjs

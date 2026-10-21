@@ -1,0 +1,466 @@
+#!/usr/bin/env python3
+"""Unprivileged component acceptance; never a privileged/fresh-machine install.
+
+Real: Bash functions, process/PTY/lock/status/symlink behavior, app bootstrap,
+health CLI and disposable SQL SELECT 1. Mocked: package, service, identity and
+release delivery actions. All writable paths belong to TemporaryDirectory.
+"""
+import argparse
+import errno
+import io
+import json
+import os
+from pathlib import Path
+import platform
+import pty
+import select
+import shutil
+import signal
+import stat
+import subprocess
+import tarfile
+import tempfile
+import time
+import unittest
+
+SOURCE = Path(__file__).resolve().parents[2]
+BOOTSTRAP = SOURCE / 'install/ubuntu-24.04/bootstrap.sh'
+TARGET = 'a' * 40
+PHP = shutil.which('php')
+SECRET = 'SYNTHETIC-MUST-NOT-APPEAR'
+REQUIRE_SYSTEMD_HOST = False
+
+
+def clean_env(**extra):
+    return {'PATH': os.environ.get('PATH', '/usr/bin:/bin'), **extra}
+
+
+class BootstrapComponents(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix='sitecritter-shell-component-')
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        for name in ['state/work', 'app/shared/storage', 'app/shared/public/uploads', 'app/releases', 'release/bin']:
+            (self.root / name).mkdir(parents=True, exist_ok=True)
+        (self.root / 'app/shared/.env').write_text('FIXTURE_ONLY=1\n')
+        self.preamble = r'''
+source "$BOOTSTRAP_SOURCE"
+INSTALLER_STATE_DIR="$CASE_ROOT/state"
+INSTALLER_WORK_DIR="$INSTALLER_STATE_DIR/work"
+INSTALLER_STATE_FILE="$INSTALLER_STATE_DIR/bootstrap.state"
+INSTALLER_CONFIG_FILE="$INSTALLER_STATE_DIR/installer.env"
+INSTALLER_STATUS_FILE="$INSTALLER_STATE_DIR/status.json"
+INSTALLER_MIGRATION_MARKER="$INSTALLER_STATE_DIR/migration-pending"
+INSTALLER_INSTALL_PATH="$CASE_ROOT/app"
+INSTALLER_RELEASE_PATH="$CASE_ROOT/release"
+INSTALLER_TARGET=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+INSTALLER_SYSTEM_USER=synthetic_fixture_user
+INSTALLER_GITHUB_REPO=synthetic/fixture
+INSTALLER_APP_URL=http://fixture.invalid
+INSTALLER_ADMIN_EMAIL=fixture@example.invalid
+INSTALLER_ADMIN_PASSWORD=SYNTHETIC-MUST-NOT-APPEAR
+INSTALLER_DB_PASS=SYNTHETIC-MUST-NOT-APPEAR
+record() { printf '%s\n' "$*" >> "$CASE_ROOT/actions"; }
+deny_host_action() { printf 'Denied unexpected host action: %s\n' "$1" >&2; return 97; }
+apt-get() { deny_host_action apt-get; }
+sudo() { deny_host_action sudo; }
+systemctl() { deny_host_action systemctl; }
+mysql() { deny_host_action mysql; }
+curl() { deny_host_action curl; }
+runuser() { deny_host_action runuser; }
+chown() { deny_host_action chown; }
+a2ensite() { deny_host_action a2ensite; }
+a2dissite() { deny_host_action a2dissite; }
+apache2ctl() { deny_host_action apache2ctl; }
+'''
+
+    def command(self, body, trace=False):
+        return ['bash', *(['-x'] if trace else []), '-c', self.preamble + '\n' + body]
+
+    def environment(self, **extra):
+        return clean_env(BOOTSTRAP_SOURCE=str(BOOTSTRAP), CASE_ROOT=str(self.root), **extra)
+
+    def run_case(self, body, success=True, trace=False, **extra):
+        result = subprocess.run(self.command(body, trace), env=self.environment(**extra), capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
+        return result
+
+    def status(self):
+        return json.loads((self.root / 'state/status.json').read_text())
+
+    def wait_ready(self, process):
+        deadline = time.monotonic() + 5
+        while not (self.root / 'ready').exists() and time.monotonic() < deadline:
+            if process.poll() is not None:
+                self.fail('Fixture exited before ready: ' + str(process.communicate()))
+            time.sleep(.01)
+        self.assertTrue((self.root / 'ready').exists(), 'Fixture readiness timed out.')
+
+    def start_case(self, body):
+        process = subprocess.Popen(self.command(body), env=self.environment(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: process.kill() if process.poll() is None else None)
+        return process
+
+    def arm(self, body):
+        return 'INSTALLER_STATUS_STARTED=1\ntrap on_error ERR INT TERM\n' + body
+
+    def archive(self, files):
+        path = self.root / 'fixture.tar.gz'
+        with tarfile.open(path, 'w:gz') as archive:
+            for name, content in files.items():
+                entry = tarfile.TarInfo('fixture/' + name)
+                data = content.encode()
+                entry.size = len(data)
+                entry.mode = 0o777
+                archive.addfile(entry, io.BytesIO(data))
+        return str(path)
+
+    def download(self):
+        return r'''
+curl() {
+    record fixture-delivery
+    while (($#)); do
+        if [[ "$1" == -o ]]; then cp "$FIXTURE_ARCHIVE" "$2"; return; fi
+        shift
+    done
+    return 96
+}
+chown() { record ownership-mocked; }
+stage download
+download_release
+'''
+
+    def test_source_does_not_execute_installer(self):
+        self.run_case('declare -F main acquire_installer_lock write_status >/dev/null')
+        self.assertFalse((self.root / 'state/status.json').exists())
+        self.assertFalse((self.root / 'actions').exists())
+
+    def test_direct_file_and_stdin_still_refuse_nonroot(self):
+        self.assertNotEqual(os.geteuid(), 0)
+        commands = [(['bash', str(BOOTSTRAP), '--target', TARGET], None),
+                    (['bash', '-s', '--', '--target', TARGET], BOOTSTRAP.read_text())]
+        for command, body in commands:
+            with self.subTest(command=command[:2]):
+                result = subprocess.run(command, input=body, env=clean_env(), capture_output=True, text=True, timeout=5)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('run this installer as root', result.stderr)
+
+    def test_real_prerequisite_guard_refuses_non_tty_or_non_systemd(self):
+        result = self.run_case('check_prerequisites', success=False)
+        self.assertTrue('interactive terminal required' in result.stderr or 'systemd-booted Ubuntu' in result.stderr)
+
+    def test_real_pty_secret_prompt_does_not_echo(self):
+        master, slave = pty.openpty()
+        body = ('check_prerequisites\n' if REQUIRE_SYSTEMD_HOST else '') + 'INSTALLER_FIXTURE_SECRET=\nprompt_secret INSTALLER_FIXTURE_SECRET "Synthetic secret"\n[[ ${#INSTALLER_FIXTURE_SECRET} -eq 8 ]]\nprintf "PROMPT-PASSED\\n"'
+        process = subprocess.Popen(self.command(body), env=self.environment(), stdin=slave, stdout=slave, stderr=slave)
+        os.close(slave)
+        output = b''
+        sent = False
+        deadline = time.monotonic() + 5
+        try:
+            while time.monotonic() < deadline:
+                ready, _, _ = select.select([master], [], [], .1)
+                if ready:
+                    try:
+                        data = os.read(master, 4096)
+                    except OSError as error:
+                        if error.errno == errno.EIO: break
+                        raise
+                    if not data: break
+                    output += data
+                    if b'Synthetic secret' in output and not sent:
+                        os.write(master, b'canary42\n')
+                        sent = True
+                if process.poll() is not None and not ready: break
+            self.assertEqual(process.wait(timeout=2), 0)
+            self.assertIn(b'PROMPT-PASSED', output)
+            self.assertNotIn(b'canary42', output)
+        finally:
+            os.close(master)
+            if process.poll() is None: process.kill()
+
+    def test_existing_state_and_dangling_links_refuse_even_repair_ack(self):
+        for entry, shape in [('current', 'file'), ('current', 'link'), ('shared', 'file'), ('shared', 'link'), ('marker', 'file'), ('marker', 'link')]:
+            with self.subTest(entry=entry, shape=shape):
+                # A distinct fixture avoids replacing any prior state while testing refusals.
+                case = self.root / (entry + '-' + shape)
+                (case / 'app').mkdir(parents=True)
+                marker = case / 'marker'
+                target = marker if entry == 'marker' else case / 'app' / entry
+                if shape == 'file': target.write_text('PRESERVE-EXISTING')
+                else: target.symlink_to(case / 'missing-target')
+                result = self.run_case('INSTALLER_INSTALL_PATH="$REFUSAL_ROOT/app"\nINSTALLER_MIGRATION_MARKER="$REFUSAL_ROOT/marker"\nINSTALLER_ACK_REPAIR=1\nassert_fresh_installation', success=False, REFUSAL_ROOT=str(case))
+                self.assertIn('disabled pending' if entry != 'shared' else 'existing shared state', result.stderr)
+                self.assertTrue(target.is_symlink() if shape == 'link' else target.read_text() == 'PRESERVE-EXISTING')
+                if shape == 'link': self.assertEqual(os.readlink(target), str(case / 'missing-target'))
+                self.assertFalse((case / 'app/current').exists() if entry != 'current' else False)
+
+    def test_real_lock_excludes_second_process_and_releases_on_termination(self):
+        holder = self.start_case('acquire_installer_lock\nprintf ready > "$CASE_ROOT/ready"\nread -r fixture_release')
+        self.wait_ready(holder)
+        refused = self.run_case('acquire_installer_lock', success=False)
+        self.assertIn('another installer/update is running', refused.stderr)
+        holder.terminate()
+        holder.communicate(timeout=5)
+        self.run_case('acquire_installer_lock')
+        self.assertEqual(stat.S_IMODE((self.root / 'state/installer.lock').stat().st_mode), 0o600)
+
+    def test_status_is_atomic_private_and_excludes_configuration_under_trace(self):
+        result = self.run_case('stage health_check\nwrite_status running', trace=True)
+        self.assertNotIn(SECRET, result.stdout + result.stderr)
+        self.assertEqual(stat.S_IMODE((self.root / 'state/status.json').stat().st_mode), 0o600)
+        writers = [self.start_case('for fixture_iteration in {1..30}; do write_status running; done') for _ in range(2)]
+        samples = 0
+        while any(process.poll() is None for process in writers):
+            value = self.status()
+            self.assertEqual(value['update_automation'], 'blocked_pending_recovery')
+            self.assertNotIn(SECRET, json.dumps(value))
+            samples += 1
+            time.sleep(.001)
+        for process in writers:
+            _, errors = process.communicate(timeout=5)
+            self.assertEqual(process.returncode, 0, errors)
+        self.assertGreater(samples, 0)
+
+    def test_migration_command_failure_keeps_marker_and_blocks_acknowledged_resume(self):
+        self.run_case(self.arm(r'''
+runuser() { [[ "$5" == "$INSTALLER_RELEASE_PATH/bin/migrate.php" ]] || return 96; return 42; }
+stage migrations
+run_application_bootstrap
+'''), success=False)
+        self.assertEqual((self.root / 'state/migration-pending').read_text().strip(), TARGET)
+        self.assertEqual(self.status()['state'], 'failed')
+        self.assertEqual(self.status()['rollback'], 'manual_recovery_required')
+        self.assertFalse((self.root / 'state/bootstrap.state').exists())
+        self.run_case('INSTALLER_ACK_REPAIR=1\nassert_fresh_installation', success=False)
+
+    def test_sigterm_during_fixture_migration_records_failure_and_keeps_marker(self):
+        process = self.start_case(self.arm(r'''
+runuser() { printf ready > "$CASE_ROOT/ready"; read -r fixture_release; }
+stage migrations
+run_application_bootstrap
+'''))
+        self.wait_ready(process)
+        process.send_signal(signal.SIGTERM)
+        process.communicate(timeout=5)
+        self.assertNotEqual(process.returncode, 0)
+        self.assertEqual(self.status()['state'], 'failed')
+        self.assertEqual(self.status()['stage'], 'migrations')
+        self.assertEqual(self.status()['rollback'], 'manual_recovery_required')
+        self.assertTrue((self.root / 'state/migration-pending').exists())
+
+    def test_failed_health_does_not_reach_activation(self):
+        self.run_case(self.arm(r'''
+INSTALLER_ROLLBACK=manual_recovery_required
+printf '%s' "$INSTALLER_TARGET" > "$INSTALLER_MIGRATION_MARKER"
+runuser() { [[ "$5" == "$INSTALLER_RELEASE_PATH/bin/install-healthcheck.php" ]] || return 96; return 1; }
+stage health_check
+run_health_check
+stage activation
+activate_release
+'''), success=False)
+        self.assertEqual(self.status()['stage'], 'health_check')
+        self.assertEqual(self.status()['state'], 'failed')
+        self.assertFalse((self.root / 'app/current').is_symlink())
+        self.assertTrue((self.root / 'state/migration-pending').exists())
+
+    def test_apache_failure_never_starts_service_or_claims_rollback(self):
+        self.run_case(self.arm(r'''
+INSTALLER_ROLLBACK=manual_recovery_required
+printf '%s' "$INSTALLER_TARGET" > "$INSTALLER_MIGRATION_MARKER"
+a2ensite() { record fixture-site; }
+a2dissite() { record fixture-default-site; }
+apache2ctl() { record fixture-config-rejected; return 1; }
+systemctl() { record UNEXPECTED-SERVICE-START; }
+stage activation
+activate_release
+complete_installation
+'''), success=False)
+        self.assertTrue((self.root / 'app/current').is_symlink(), 'Current code already switches the candidate before Apache validation; no rollback is claimed.')
+        self.assertEqual(self.status()['state'], 'failed')
+        self.assertEqual(self.status()['rollback'], 'manual_recovery_required')
+        self.assertNotIn('UNEXPECTED-SERVICE-START', (self.root / 'actions').read_text())
+        self.assertTrue((self.root / 'state/migration-pending').exists())
+
+    def test_synthetic_archive_layout_and_existing_candidate_refusal(self):
+        archive = self.archive({'bin/install-render.php': 'synthetic renderer', 'bin/migrate.php': 'synthetic migration', 'storage/fixture': 'discard', 'public/uploads/fixture': 'discard'})
+        self.run_case(self.download(), FIXTURE_ARCHIVE=archive)
+        release = self.root / 'app/releases' / TARGET
+        self.assertEqual((release / 'bin/migrate.php').read_text(), 'synthetic migration')
+        self.assertTrue((release / 'storage').is_symlink())
+        self.assertTrue((release / '.env').is_symlink())
+        self.assertEqual(stat.S_IMODE((release / 'bin/migrate.php').stat().st_mode), 0o644)
+        again = self.run_case(self.download(), success=False, FIXTURE_ARCHIVE=archive)
+        self.assertIn('target release directory already exists', again.stderr)
+        self.assertEqual((self.root / 'actions').read_text().count('fixture-delivery'), 1)
+
+    def test_download_failure_retains_candidate_without_activation(self):
+        self.run_case(self.arm('curl() { record fixture-download-failed; return 22; }\nstage download\ndownload_release'), success=False)
+        self.assertTrue((self.root / 'app/releases' / TARGET).is_dir())
+        self.assertFalse((self.root / 'app/current').is_symlink())
+        self.assertEqual(self.status()['stage'], 'download')
+        self.assertEqual(self.status()['state'], 'failed')
+
+    def test_corrupt_or_incomplete_archive_fails_without_activation(self):
+        for kind in ['corrupt', 'incomplete']:
+            with self.subTest(kind=kind):
+                release = self.root / 'app/releases' / TARGET
+                if release.exists(): shutil.rmtree(release)
+                if kind == 'corrupt':
+                    archive = self.root / 'corrupt.tar.gz'
+                    archive.write_text('not an archive')
+                else: archive = Path(self.archive({'bin/migrate.php': 'incomplete'}))
+                self.run_case(self.arm(self.download()), success=False, FIXTURE_ARCHIVE=str(archive))
+                self.assertFalse((self.root / 'app/current').is_symlink())
+                self.assertEqual(self.status()['state'], 'failed')
+
+    def test_fixture_activation_completion_still_reports_runtime_and_updates_unaccepted(self):
+        result = self.run_case(self.arm(r'''
+INSTALLER_ROLLBACK=manual_recovery_required
+printf '%s' "$INSTALLER_TARGET" > "$INSTALLER_MIGRATION_MARKER"
+a2ensite() { record fixture-site; }
+a2dissite() { record fixture-default-site; }
+apache2ctl() { record fixture-config-accepted; }
+systemctl() { record fixture-service-action; }
+stage activation
+activate_release
+complete_installation
+'''))
+        self.assertEqual(self.status()['state'], 'completed')
+        self.assertEqual(self.status()['rollback'], 'not_available')
+        self.assertEqual(self.status()['update_automation'], 'blocked_pending_recovery')
+        self.assertFalse((self.root / 'state/migration-pending').exists())
+        self.assertIn('runtime is unavailable by default', result.stdout)
+        self.assertNotIn(SECRET, result.stdout + result.stderr)
+
+
+class HealthComponents(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix='sitecritter-health-component-')
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        for folder in ['src', 'bootstrap', 'config']:
+            shutil.copytree(SOURCE / folder, self.root / folder)
+        (self.root / 'bin').mkdir()
+        (self.root / 'sessions').mkdir()
+        shutil.copyfile(SOURCE / 'bin/install-healthcheck.php', self.root / 'bin/install-healthcheck.php')
+        (self.root / 'public').mkdir()
+        (self.root / 'shared/uploads').mkdir(parents=True)
+        (self.root / 'shared/storage').mkdir()
+        for folder in ['sites', 'mail', 'backups', 'imports']:
+            (self.root / 'shared/storage' / folder).mkdir()
+        (self.root / 'storage').symlink_to(self.root / 'shared/storage', target_is_directory=True)
+        (self.root / 'public/uploads').symlink_to(self.root / 'shared/uploads', target_is_directory=True)
+        (self.root / '.env').symlink_to(self.root / 'shared/.env')
+        self.config = {'DB_DSN': 'sqlite:' + str(self.root / 'health.sqlite'), 'DB_USER': 'fixture', 'DB_PASS': SECRET}
+        self.write_config()
+
+    def write_config(self, **values):
+        self.config.update(values)
+        path = self.root / 'shared/.env'
+        path.write_text('\n'.join(key + '="' + value + '"' for key, value in self.config.items()) + '\n')
+        path.chmod(0o600)
+
+    def health(self):
+        result = subprocess.run([PHP, '-d', 'display_errors=1', '-d', 'log_errors=0', '-d', 'session.save_path=' + str(self.root / 'sessions'), str(self.root / 'bin/install-healthcheck.php')],
+                                env=clean_env(), capture_output=True, text=True, timeout=10)
+        self.assertNotIn(SECRET, result.stdout + result.stderr)
+        if self.config.get('DB_PASS'): self.assertNotIn(self.config['DB_PASS'], result.stdout + result.stderr)
+        self.assertEqual(result.stderr, '')
+        return result.returncode, json.loads(result.stdout)
+
+    def test_real_bootstrap_sqlite_and_shared_symlinks_are_healthy_without_sessions(self):
+        code, checks = self.health()
+        self.assertEqual(code, 0)
+        self.assertTrue(all(value == 'ok' for value in checks.values()))
+        self.assertEqual(checks['database'], 'ok')
+        self.assertEqual(list((self.root / 'sessions').iterdir()), [])
+
+    def test_missing_or_unreadable_env_refuses_before_database_bootstrap(self):
+        path = self.root / 'shared/.env'
+        path.chmod(0)
+        code, checks = self.health()
+        self.assertNotEqual(code, 0)
+        self.assertEqual(checks, {'env': 'missing_or_unreadable', 'database': 'not_checked'})
+        path.chmod(0o600)
+        path.unlink()
+        self.assertEqual(self.health()[0], 1)
+
+    def test_missing_or_nonwritable_shared_paths_fail(self):
+        path = self.root / 'shared/storage/sites'
+        path.chmod(0o555)
+        code, checks = self.health()
+        self.assertEqual(code, 1)
+        self.assertEqual(checks['sites'], 'missing')
+        path.chmod(0o700)
+        path.rmdir()
+        self.assertEqual(self.health()[0], 1)
+
+    def test_database_failure_is_redacted(self):
+        self.write_config(DB_DSN='sqlite:' + str(self.root / 'missing-parent/db.sqlite'))
+        code, checks = self.health()
+        self.assertEqual(code, 1)
+        self.assertIn('verify PDO MySQL support', checks['database'])
+        self.assertNotIn('missing-parent', json.dumps(checks))
+
+    def test_bootstrap_failure_is_redacted_json(self):
+        (self.root / 'bootstrap/app.php').write_text('<?php throw new RuntimeException("' + SECRET + '");')
+        code, checks = self.health()
+        self.assertEqual(code, 1)
+        self.assertEqual(checks['database'], 'not_checked')
+        self.assertIn('verify candidate files', checks['bootstrap'])
+        (self.root / 'bootstrap/app.php').unlink()
+        self.assertEqual(self.health()[0], 1)
+
+    def test_offsite_configuration_checks_never_contact_a_provider(self):
+        self.write_config(BACKUP_OFFSITE_ENABLED='1', BACKUP_OFFSITE_ENCRYPTION_KEY=SECRET, BACKUP_OFFSITE_SFTP_HOST='sftp.example.invalid', BACKUP_OFFSITE_SFTP_USER='fixture', BACKUP_OFFSITE_SFTP_PASSWORD=SECRET)
+        code, checks = self.health()
+        self.assertEqual(code, 0)
+        self.assertEqual(checks['runtime:openssl'], 'ok')
+        self.write_config(BACKUP_OFFSITE_SFTP_PASSWORD='')
+        code, checks = self.health()
+        self.assertEqual(code, 1)
+        self.assertEqual(checks['config:backup.sftp_password'], 'missing')
+
+    @unittest.skipUnless(os.environ.get('MIGRATION_TEST_ALLOW_CREATE') == '1' and os.environ.get('MIGRATION_TEST_DSN'), 'Explicit disposable MariaDB fixture not supplied.')
+    def test_real_mariadb_driver_health_uses_existing_disposable_server(self):
+        self.write_config(DB_DSN=os.environ['MIGRATION_TEST_DSN'], DB_USER=os.environ.get('MIGRATION_TEST_USER', ''), DB_PASS=os.environ.get('MIGRATION_TEST_PASSWORD', ''))
+        code, checks = self.health()
+        self.assertEqual(code, 0)
+        self.assertEqual(checks['database'], 'ok')
+
+
+def inventory():
+    release = {}
+    for line in Path('/etc/os-release').read_text().splitlines():
+        if '=' in line:
+            key, value = line.split('=', 1)
+            if key in ['ID', 'VERSION_ID']: release[key] = value.strip('"')
+    print(json.dumps({'scope': 'unprivileged runner/component acceptance; not fresh-machine installation',
+                      'os': release, 'kernel': platform.release(), 'uid': os.geteuid(),
+                      'pid1': Path('/proc/1/comm').read_text().strip(),
+                      'systemd_runtime_directory': Path('/run/systemd/system').is_dir(),
+                      'available_commands': {name: bool(shutil.which(name)) for name in ['bash', 'curl', 'tar', 'flock', 'mktemp', 'readlink', 'stat', 'php']},
+                      'privileged_installer_executed': False, 'host_services_modified': False}), flush=True)
+    return release
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--shell-only', action='store_true')
+    parser.add_argument('--require-ubuntu', action='store_true')
+    parser.add_argument('--require-mariadb', action='store_true')
+    parser.add_argument('--require-systemd-host', action='store_true')
+    options = parser.parse_args()
+    os_release = inventory()
+    if os.geteuid() == 0: parser.error('Run component acceptance as an ordinary user; no sudo/root execution is supported.')
+    if options.require_ubuntu and os_release != {'ID': 'ubuntu', 'VERSION_ID': '24.04'}: parser.error('Acceptance requires the pinned Ubuntu 24.04 runner.')
+    REQUIRE_SYSTEMD_HOST = options.require_systemd_host
+    if REQUIRE_SYSTEMD_HOST and (Path('/proc/1/comm').read_text().strip() != 'systemd' or not Path('/run/systemd/system').is_dir()): parser.error('Acceptance requires an actual systemd-booted host; no container/chroot substitution.')
+    if not options.shell_only and not PHP: parser.error('PHP is required for health-check component acceptance.')
+    if options.require_mariadb and not (os.environ.get('MIGRATION_TEST_ALLOW_CREATE') == '1' and os.environ.get('MIGRATION_TEST_DSN')): parser.error('Explicit disposable MariaDB fixture required.')
+    suite = unittest.TestSuite()
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BootstrapComponents))
+    if not options.shell_only: suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(HealthComponents))
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    raise SystemExit(0 if result.wasSuccessful() else 1)

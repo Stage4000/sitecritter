@@ -2,10 +2,19 @@
 
 declare(strict_types=1);
 
-session_start();
-
 $rootPath = dirname(__DIR__);
-$app = require $rootPath . '/bootstrap/app.php';
+if (!is_file($rootPath . '/.env') || !is_readable($rootPath . '/.env')) {
+    echo json_encode(['env' => 'missing_or_unreadable', 'database' => 'not_checked'], JSON_PRETTY_PRINT) . PHP_EOL;
+    exit(1);
+}
+
+try {
+    // Startup diagnostics must not disclose private configuration or corrupt JSON.
+    $app = @require $rootPath . '/bootstrap/app.php';
+} catch (Throwable) {
+    echo json_encode(['bootstrap' => 'failed: verify candidate files and private configuration', 'database' => 'not_checked'], JSON_PRETTY_PRINT) . PHP_EOL;
+    exit(1);
+}
 $checks = [];
 $failed = false;
 
@@ -28,7 +37,7 @@ $paths = [
 ];
 
 foreach ($paths as $name => $path) {
-    $ok = $name === 'env' ? is_file($path) : (is_dir($path) && is_writable($path));
+    $ok = $name === 'env' ? (is_file($path) && is_readable($path)) : (is_dir($path) && is_writable($path));
     $checks[$name] = $ok ? 'ok' : 'missing';
     $failed = $failed || !$ok;
 }
