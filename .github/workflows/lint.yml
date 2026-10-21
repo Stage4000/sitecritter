@@ -103,5 +103,5 @@ jobs:
       - name: Run actionlint
         run: |
           mkdir -p "$HOME/.local/bin"
-          GOBIN="$HOME/.local/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.6.27
+          GOBIN="$HOME/.local/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
           "$HOME/.local/bin/actionlint"
