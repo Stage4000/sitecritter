@@ -66,6 +66,7 @@ jobs:
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test tests/Browser/BuilderEditorFormsTest.mjs
+          node --test tests/Browser/CustomerProfileTest.mjs
 
       - name: Run real MariaDB migration CLI regressions
         env:
@@ -125,6 +126,14 @@ jobs:
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/CatalogPriceTest.php
+
+      - name: Run customer profile authorization and atomic save regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/CustomerProfileTest.php
 
       - name: Run read-only native PHP pool configuration regressions
         env:

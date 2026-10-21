@@ -91,3 +91,17 @@ with_builder_media_fixture(static function ($fixture) use ($directory): void {
     file_put_contents($directory . '/media-published.html', $outputs['published']);
 });
 echo 'Rendered synthetic editor and media fixtures from the real builder views.' . PHP_EOL;
+foreach (['profile', 'profile-failed'] as $mode) {
+    $html = (static function(string $mode): string {
+        $_SESSION = ['_csrf_token' => 'synthetic-profile-browser-token'];
+        $profile = ['user_id' => 1, 'customer_id' => 1, 'full_name' => 'Synthetic Owner', 'company_name' => 'Synthetic Business',
+            'email' => 'owner@example.invalid', 'billing_email' => 'billing@example.invalid'];
+        $values = ['full_name' => 'Synthetic Owner', 'company_name' => 'Synthetic Business'];
+        $form_version = str_repeat('a', 64); $errors = [];
+        $unsaved = $mode === 'profile-failed'; $message = $unsaved ? 'Saving could not be confirmed.' : '';
+        ob_start();
+        try { require dirname(__DIR__, 2) . '/views/customer/profile.php'; return (string) ob_get_contents(); }
+        finally { ob_end_clean(); }
+    })($mode);
+    file_put_contents($directory . '/' . $mode . '.html', $html);
+}

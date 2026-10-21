@@ -36,6 +36,8 @@ $app->router()->post('/register', [App\Controllers\AuthController::class, 'regis
 $app->router()->post('/logout', [App\Controllers\AuthController::class, 'logout']);
 
 $app->router()->get('/dashboard', [App\Controllers\CustomerController::class, 'dashboard']);
+$app->router()->get('/account', [App\Controllers\ProfileController::class, 'show']);
+$app->router()->post('/account', [App\Controllers\ProfileController::class, 'save']);
 $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'catalog']);
 $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);

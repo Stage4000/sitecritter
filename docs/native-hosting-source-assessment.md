@@ -166,6 +166,39 @@ installation. CI logs must show the PASS record to claim request acceptance.
 
 ### Native account/directory preparation source
 
+#### Decisions required before a privileged backend
+
+Inspection after `4ed18c78` confirms that this is still orchestration, not a native
+executor. `InstallerRenderer::renderWorkerService()` runs the worker as the
+application system user with group `www-data`; the installer supplies no root
+helper, authenticated IPC or independently trusted native registry configuration.
+`ServiceLifecycleTransaction` explicitly forbids holding its database publication
+transaction across host I/O. A boolean execution switch cannot resolve that trust
+boundary. No privileged backend has been added or executed.
+
+The minimal unresolved decisions are:
+
+1. **Root authority and transport:** specify a separate root executor's deployment
+   and worker authentication model (for example, a narrowly authenticated local
+   service rather than making the web worker root). Define how root independently
+   verifies current job/attempt/tenant authority, including its root-owned trusted
+   configuration or credential source and revocation/fencing semantics. The
+   application-owned `.env` and a caller-provided boolean are not root authority.
+2. **Authoritative delivery hold:** select the managed FPM version/socket and
+   Apache publication/default-denial policy, and define how the executor proves
+   that *all* previous serving state is denied before preparing an account.
+   A registry marker alone cannot establish that Apache/FPM stopped serving.
+3. **Bootstrap ownership:** choose the ordering/reconciliation for service
+   directories already created by `ProvisioningService`, including interruption
+   between exclusive OS creation and durable private registration. Unknown
+   resources cannot be adopted just because their names match a target.
+
+These are source/security design dependencies in addition to the later explicitly
+authorized disposable-host rehearsal. They do not require production credentials
+or provider accounts to decide. Until resolved, the existing default unavailable
+backend and all runtime/update gates stay closed. Independent customer profile
+work proceeds without introducing a speculative root privilege channel.
+
 `NativeHostingPreparation::prepare()` accepts only a canonical runtime target and
 its durable `hosting:SERVICE:provision:job-ID` intent. It produces eight fixed
 steps: private per-service system group, locked non-login account without implicit

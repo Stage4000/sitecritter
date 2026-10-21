@@ -25,6 +25,7 @@
                         <?php else: ?>
                             <li class="nav-item"><a class="nav-link" href="/dashboard">Dashboard</a></li>
                             <li class="nav-item"><a class="nav-link" href="/catalog">Plans</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/account">Account</a></li>
                         <?php endif; ?>
                     <?php endif; ?>
                 </ul>

@@ -63,6 +63,13 @@ class AuthService
         return $this->user() !== null;
     }
 
+    /** Refresh current activation, membership and names for account mutations. */
+    public function refreshUser(): ?array
+    {
+        $this->user = null;
+        return $this->user();
+    }
+
     public function hasRole(string $role): bool
     {
         return in_array($role, $this->user()['roles'] ?? [], true);
