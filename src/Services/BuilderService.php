@@ -169,7 +169,7 @@ class BuilderService
         $slug = $this->normalizeSlug((string) ($input['slug'] ?? ''));
 
         if ($title === '' || $slug === '') {
-            throw new RuntimeException('Title and slug are required.');
+            throw new BuilderPageValidationException(['title' => 'Enter a page title.']);
         }
 
         $pdo = $this->app->db()->pdo();
@@ -182,7 +182,7 @@ class BuilderService
         ]);
 
         if ($exists->fetchColumn()) {
-            throw new RuntimeException('Another page already uses that slug.');
+            throw new BuilderPageValidationException(['slug' => 'Another page already uses that slug.']);
         }
 
         $pdo->beginTransaction();
@@ -272,7 +272,7 @@ class BuilderService
         $slug = $this->normalizeSlug((string) ($input['slug'] ?? ''));
 
         if ($title === '' || $slug === '') {
-            throw new RuntimeException('Title and slug are required.');
+            throw new BuilderPageValidationException(['title' => 'Enter a page title.']);
         }
 
         $pdo = $this->app->db()->pdo();
@@ -288,7 +288,7 @@ class BuilderService
         ]);
 
         if ($check->fetchColumn()) {
-            throw new RuntimeException('Another page already uses that slug.');
+            throw new BuilderPageValidationException(['slug' => 'Another page already uses that slug.']);
         }
 
         $schema = $this->editorFieldsToSchema($input);

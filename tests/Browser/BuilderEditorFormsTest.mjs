@@ -10,7 +10,8 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 const fixtureDirectory = process.env.BUILDER_TEST_HTML_DIR;
 assert.ok(fixtureDirectory, 'Render fixtures with php tests/Browser/render-editor-fixtures.php DIR first.');
-const fixtures = Object.fromEntries(['edit', 'create'].map(mode => [mode, readFileSync(resolve(fixtureDirectory, mode + '.html'), 'utf8')]));
+const fixtures = Object.fromEntries(['edit', 'create', 'edit-failed', 'create-failed', 'edit-storage-failed', 'create-storage-failed']
+    .map(mode => [mode, readFileSync(resolve(fixtureDirectory, mode + '.html'), 'utf8')]));
 let browser;
 const test = (name, callback) => browserTest(name, { timeout: 20000 }, callback);
 before(async () => {
@@ -18,7 +19,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-async function editor(t, mode = 'edit', { pending = false } = {}) {
+async function editor(t, mode = 'edit', { pending = false, fixture = mode } = {}) {
     const context = await browser.newContext();
     t.after(() => context.close());
     const page = await context.newPage();
@@ -39,10 +40,13 @@ async function editor(t, mode = 'edit', { pending = false } = {}) {
         if (url.pathname.endsWith('/preview')) {
             return route.fulfill({ contentType: 'text/html', body: '<p>Synthetic saved preview</p>' });
         }
+        if (url.pathname === '/assets/app.css') {
+            return route.fulfill({ contentType: 'text/css', body: '' });
+        }
         requests.push({ method: request.method(), url, data: new URLSearchParams(request.postData() || '') });
         if (pending && url.searchParams.has('pixabay_q')) await gate;
         try {
-            await route.fulfill({ contentType: 'text/html', body: request.method() === 'POST' ? '<p>Saved synthetic draft</p>' : fixtures[mode] });
+            await route.fulfill({ contentType: 'text/html', body: request.method() === 'POST' ? '<p>Saved synthetic draft</p>' : fixtures[fixture] });
         } catch (error) {
             if (!page.isClosed() && !pending) throw error;
         }
@@ -50,8 +54,39 @@ async function editor(t, mode = 'edit', { pending = false } = {}) {
     const path = '/services/10/builder/pages/' + (mode === 'create' ? 'create' : '1');
     await page.goto('http://editor.test' + path);
     // Synthetic image URLs may be attempted by the browser but are always aborted.
-    assert.ok(external.every(url => url.startsWith('https://images.example.test/')));
+    assert.ok(external.every(url => url.startsWith('https://images.example.test/')
+        || url === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css'));
     return { page, requests, external, path, release };
+}
+
+for (const mode of ['edit', 'create']) {
+    for (const failure of ['failed', 'storage-failed']) {
+        test(mode + ': ' + failure + ' response retains escaped edits, protects navigation and permits corrected save', async t => {
+            const { page, requests } = await editor(t, mode, { fixture: mode + '-' + failure });
+            assert.equal(await page.locator('[name="title"]').inputValue(), 'Retained ' + mode);
+            assert.equal(await page.locator('[name="seo_title"]').inputValue(), 'Retained SEO');
+            assert.equal(await page.locator('[name="hero_body"]').inputValue(), '</textarea><script>window.leaked=true</script>');
+            assert.equal(await page.evaluate(() => window.leaked), undefined);
+            assert.equal(await page.locator('#builder-save-status').textContent(), 'Unsaved changes');
+            if (failure === 'failed') assert.equal(await page.locator('[name="slug"]').getAttribute('aria-invalid'), 'true');
+            const canceled = new Promise(resolve => page.once('dialog', async dialog => {
+                assert.equal(dialog.type(), 'beforeunload');
+                await dialog.dismiss();
+                resolve();
+            }));
+            await page.getByRole('link', { name: 'Back to builder', exact: true }).click();
+            await canceled;
+            assert.equal(await page.locator('[name="form_heading"]').inputValue(), 'Retained contact heading');
+            await page.locator('[name="slug"]').fill('/corrected');
+            const posted = page.waitForResponse(response => response.request().method() === 'POST');
+            await page.locator('#builder-save-button').click();
+            await posted;
+            const body = requests.find(request => request.method === 'POST').data;
+            assert.equal(body.get('slug'), '/corrected');
+            assert.equal(body.get('hero_body'), '</textarea><script>window.leaked=true</script>');
+            assert.equal(body.get('form_heading'), 'Retained contact heading');
+        });
+    }
 }
 
 for (const mode of ['edit', 'create']) {

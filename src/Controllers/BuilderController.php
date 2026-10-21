@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\BuilderPageSubmission;
+use App\Services\BuilderPageValidationException;
 use RuntimeException;
 
 class BuilderController
@@ -138,33 +140,7 @@ class BuilderController
 
     public function storePage(Request $request): Response
     {
-        $user = $this->requireCustomer();
-        if ($user instanceof Response) {
-            return $user;
-        }
-
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
-
-            return $this->app->redirect('/services/' . $request->route('id') . '/builder');
-        }
-
-        try {
-            $pageId = $this->app->builder()->createPage(
-                (int) $user['customer_id'],
-                (int) $request->route('id'),
-                $request->all(),
-                (int) $user['id']
-            );
-        } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
-
-            return $this->app->redirect('/services/' . $request->route('id') . '/builder/pages/create');
-        }
-
-        flash('success', 'Page created. Open it to start editing content.');
-
-        return $this->app->redirect('/services/' . $request->route('id') . '/builder/pages/' . $pageId);
+        return $this->savePageSubmission($request, 'create');
     }
 
     public function editPage(Request $request): Response
@@ -195,34 +171,65 @@ class BuilderController
 
     public function updatePage(Request $request): Response
     {
+        return $this->savePageSubmission($request, 'edit');
+    }
+
+    private function savePageSubmission(Request $request, string $mode): Response
+    {
         $user = $this->requireCustomer();
         if ($user instanceof Response) {
             return $user;
         }
-
+        $serviceId = (int) $request->route('id');
+        $pageId = (int) $request->route('pageId');
+        $editorUrl = '/services/' . $serviceId . '/builder/pages/' . $pageId;
         if (!verify_csrf((string) $request->input('_csrf'))) {
             flash('danger', 'Your session expired. Please try again.');
-
-            return $this->app->redirect('/services/' . $request->route('id') . '/builder/pages/' . $request->route('pageId'));
+            return $this->app->redirect($mode === 'create' ? '/services/' . $serviceId . '/builder' : $editorUrl);
         }
 
+        // Fetch this request's authorized page before retaining any submitted data.
         try {
-            $this->app->builder()->saveDraft(
-                (int) $user['customer_id'],
-                (int) $request->route('id'),
-                (int) $request->route('pageId'),
-                $request->all(),
-                (int) $user['id']
-            );
-        } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
-
-            return $this->app->redirect('/services/' . $request->route('id') . '/builder/pages/' . $request->route('pageId'));
+            $context = $mode === 'create'
+                ? $this->app->builder()->createPageDraftForCustomerService((int) $user['customer_id'], $serviceId)
+                : $this->app->builder()->pageForCustomerService((int) $user['customer_id'], $serviceId, $pageId);
+        } catch (RuntimeException) {
+            flash('danger', 'Unable to open this builder page.');
+            return $this->app->redirect('/services/' . $serviceId . '/builder');
         }
+        $context['mode'] = $mode;
+        $submission = (new BuilderPageSubmission())->read($request->all());
+        if ($submission['errors'] !== []) {
+            return $this->pageSubmissionFailure($context, $submission['values'], $submission['errors'], $submission['too_large'] ? 413 : 422);
+        }
+        try {
+            if ($mode === 'create') {
+                $pageId = $this->app->builder()->createPage((int) $user['customer_id'], $serviceId, $submission['values'], (int) $user['id']);
+            } else {
+                $this->app->builder()->saveDraft((int) $user['customer_id'], $serviceId, $pageId, $submission['values'], (int) $user['id']);
+            }
+        } catch (BuilderPageValidationException $exception) {
+            return $this->pageSubmissionFailure($context, $submission['values'], $exception->errors, 422);
+        } catch (RuntimeException) {
+            return $this->pageSubmissionFailure($context, $submission['values'], ['_form' => 'The save could not be confirmed. Your submitted edits are below. Check the saved page before trying again.'], 503);
+        }
+        flash('success', $mode === 'create' ? 'Page created. Open it to start editing content.' : 'Draft saved.');
+        return $this->app->redirect('/services/' . $serviceId . '/builder/pages/' . $pageId);
+    }
 
-        flash('success', 'Draft saved.');
-
-        return $this->app->redirect('/services/' . $request->route('id') . '/builder/pages/' . $request->route('pageId'));
+    /**
+     * @param array<mixed> $context
+     * @param array<string, string> $values
+     * @param array<string, string> $errors
+     */
+    private function pageSubmissionFailure(array $context, array $values, array $errors, int $status): Response
+    {
+        $context = (new BuilderPageSubmission())->restore($context, $values, $errors);
+        $context['pixabay']['enabled'] = $this->app->pixabay()->enabled();
+        return new Response($this->app->view()->render('customer/builder-page-form', $context), $status, [
+            'Content-Type' => 'text/html; charset=utf-8',
+            'Cache-Control' => 'no-store',
+        ]);
     }
 
     public function previewPage(Request $request): Response

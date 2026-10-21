@@ -66,6 +66,19 @@
         </div>
     <?php endif; ?>
 
+    <?php $draftErrors = (array) ($draft_errors ?? []); ?>
+    <?php if ($draftErrors !== []): ?>
+        <div class="alert alert-danger" role="alert" id="builder-draft-errors">
+            <h2 class="h5">Your changes have not been confirmed saved</h2>
+            <p>Review your submitted edits below. Preview and quality checks still use the last saved draft.</p>
+            <ul class="mb-0">
+                <?php foreach ($draftErrors as $message): ?>
+                    <li><?= e((string) $message) ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
+
     <form id="builder-image-search" method="get" action="<?= e($pixabayAction) ?>">
         <?php if ($mode === 'create' && $selectedTemplatePageId > 0): ?>
             <input type="hidden" name="template_page_id" value="<?= e((string) $selectedTemplatePageId) ?>">
@@ -74,6 +87,7 @@
 
     <form
         id="builder-editor-form"
+        data-unsaved="<?= !empty($draft_unsaved) ? 'true' : 'false' ?>"
         method="post"
         action="<?= $mode === 'create'
         ? '/services/' . e((string) $service['id']) . '/builder/pages'
@@ -141,7 +155,7 @@
         <div class="card table-card mb-4 builder-action-bar">
             <div class="card-body py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div class="d-flex align-items-center gap-2 small">
-                    <span class="badge text-bg-secondary" id="builder-save-status">All changes saved</span>
+                    <span class="badge <?= !empty($draft_unsaved) ? 'text-bg-warning' : 'text-bg-secondary' ?>" id="builder-save-status"><?= !empty($draft_unsaved) ? 'Unsaved changes' : 'All changes saved' ?></span>
                     <span class="text-muted">Tip: Press Ctrl/Cmd+S to save quickly.</span>
                 </div>
                 <div class="d-flex align-items-center gap-2">
@@ -160,11 +174,17 @@
                         <h2 class="h5 mb-3">Page settings</h2>
                         <div class="mb-3">
                             <label class="form-label">Title</label>
-                            <input class="form-control" type="text" name="title" value="<?= e((string) $page['title']) ?>" required>
+                            <input class="form-control" type="text" name="title" value="<?= e((string) $page['title']) ?>" required <?= isset($draftErrors['title']) ? 'aria-invalid="true" aria-describedby="draft-title-error"' : '' ?>>
+                            <?php if (isset($draftErrors['title'])): ?>
+                                <div class="invalid-feedback d-block" id="draft-title-error"><?= e((string) $draftErrors['title']) ?></div>
+                            <?php endif; ?>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Slug</label>
-                            <input class="form-control" type="text" name="slug" value="<?= e((string) $page['slug']) ?>" required>
+                            <input class="form-control" type="text" name="slug" value="<?= e((string) $page['slug']) ?>" required <?= isset($draftErrors['slug']) ? 'aria-invalid="true" aria-describedby="draft-slug-error"' : '' ?>>
+                            <?php if (isset($draftErrors['slug'])): ?>
+                                <div class="invalid-feedback d-block" id="draft-slug-error"><?= e((string) $draftErrors['slug']) ?></div>
+                            <?php endif; ?>
                             <div class="form-text">Use `/` for the homepage or `/about` for internal pages.</div>
                         </div>
                         <div class="mb-3">
@@ -772,7 +792,7 @@
             return;
         }
 
-        let dirty = false;
+        let dirty = form.dataset?.unsaved === 'true';
         let submitting = false;
         const editingControls = Array.from(form.querySelectorAll('input, textarea, select'));
 
@@ -807,6 +827,10 @@
                 setSaveState('dirty');
             }
         };
+
+        if (dirty) {
+            setSaveState('dirty');
+        }
 
         // Section order is a hidden field changed by drag and move controls.
         const sectionOrderInput = document.getElementById('section_order');

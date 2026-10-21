@@ -6,6 +6,7 @@ use Tests\Support\BuilderSocialLinksFixture;
 
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
+require_once dirname(__DIR__) . '/Support/BuilderDraftControllerFixture.php';
 
 $directory = $argv[1] ?? '';
 if ($directory === '' || (!is_dir($directory) && !mkdir($directory, 0700, true))) {
@@ -41,6 +42,26 @@ try {
         })($context, $mode);
         if (file_put_contents($directory . '/' . $mode . '.html', '<!doctype html><meta charset="utf-8">' . $html) === false) {
             throw new RuntimeException('Could not write rendered editor fixture.');
+        }
+    }
+    $app = builder_draft_controller_application($fixture);
+    foreach (['edit', 'create'] as $mode) {
+        foreach (['failed', 'storage-failed'] as $failure) {
+            $path = '/services/10/builder/pages' . ($mode === 'edit' ? '/' . $fixture->contactPageId : '');
+            if ($failure === 'storage-failed') {
+                $app->db()->pdo()->exec("CREATE TRIGGER reject_revision BEFORE INSERT ON website_page_revisions BEGIN SELECT RAISE(ABORT, 'PRIVATE-SQL-DETAILS'); END");
+            }
+            $response = builder_draft_request($app, $path, [
+                '_csrf' => 'synthetic-browser-token', 'title' => 'Retained ' . $mode,
+                'slug' => $failure === 'failed' ? '/' : '/storage-failure',
+                'hero_heading' => 'Retained hero', 'hero_body' => '</textarea><script>window.leaked=true</script>',
+                'seo_title' => 'Retained SEO', 'form_heading' => 'Retained contact heading',
+            ]);
+            test_assert_same($failure === 'failed' ? 422 : 503, $response['status']);
+            file_put_contents($directory . '/' . $mode . '-' . $failure . '.html', $response['body']);
+            if ($failure === 'storage-failed') {
+                $app->db()->pdo()->exec('DROP TRIGGER reject_revision');
+            }
         }
     }
 } finally {

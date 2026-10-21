@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+/** Request-local editor recovery. Never stores authored content in a session. */
+class BuilderPageSubmission
+{
+    public const MAX_BYTES = 262144;
+
+    private const FIELDS = [
+        'title', 'slug', 'seo_title', 'seo_description', 'is_homepage',
+        'accent_color', 'hero_heading', 'hero_subheading', 'hero_body', 'hero_image_url',
+        'button_label', 'button_url', 'content_heading', 'content_body',
+        'features_heading', 'features_items', 'gallery_heading', 'gallery_images',
+        'form_enabled', 'form_heading', 'form_intro', 'form_submit_label',
+        'form_success_message', 'section_order',
+    ];
+
+    /**
+     * @param array<mixed> $input
+     * @return array{values: array<string, string>, errors: array<string, string>, too_large: bool}
+     */
+    public function read(array $input): array
+    {
+        $values = ['is_homepage' => '', 'form_enabled' => ''];
+        $errors = [];
+        $bytes = 0;
+        foreach (self::FIELDS as $field) {
+            if (!array_key_exists($field, $input)) {
+                continue;
+            }
+            $value = $input[$field];
+            if (!is_string($value)) {
+                $errors[$field] = 'Enter a single text value for ' . str_replace('_', ' ', $field) . '.';
+                continue;
+            }
+            $bytes += strlen($value);
+            if ($bytes > self::MAX_BYTES) {
+                // No silent truncation and no partial write after an oversized POST.
+                return ['values' => [], 'errors' => ['_form' => 'This draft exceeds the 256 KiB editor limit and could not be retained. Use your browser Back button to recover the submitted text, then shorten it before saving.'], 'too_large' => true];
+            }
+            $values[$field] = $value;
+        }
+        foreach (['title', 'slug'] as $required) {
+            if (!isset($errors[$required]) && trim($values[$required] ?? '') === '') {
+                $errors[$required] = 'Enter a page ' . $required . '.';
+            }
+        }
+        return ['values' => $values, 'errors' => $errors, 'too_large' => false];
+    }
+
+    /**
+     * @param array<mixed> $context Already authorized for this request's customer/service/page.
+     * @param array<string, string> $values
+     * @param array<string, string> $errors
+     * @return array<mixed>
+     */
+    public function restore(array $context, array $values, array $errors): array
+    {
+        $page = (array) $context['page'];
+        foreach (['title', 'slug', 'seo_title', 'seo_description'] as $field) {
+            if (array_key_exists($field, $values)) {
+                $page[$field] = $values[$field];
+            }
+        }
+        if (array_key_exists('is_homepage', $values)) {
+            $page['is_homepage'] = !empty($values['is_homepage']) ? 1 : 0;
+        }
+        $context['page'] = $page;
+        $context['editor'] = array_replace((array) $context['editor'], array_intersect_key($values, (array) $context['editor']));
+        $context['draft_errors'] = $errors;
+        $context['draft_unsaved'] = true;
+        // Recovery never repeats a provider search, even if a query was posted.
+        $context['pixabay'] = ['enabled' => false, 'query' => '', 'error' => null, 'results' => []];
+        return $context;
+    }
+}
