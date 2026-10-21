@@ -133,6 +133,12 @@ php bin/phpstan.php
 POST /webhooks/stripe
 ```
 
+The snapshot webhook endpoint must receive `checkout.session.completed` and
+`checkout.session.async_payment_succeeded`. An unpaid completed Checkout waits for
+later paid confirmation. Settlement requires matching invoice/customer metadata,
+amount and currency; receiving a completion event alone does not establish payment.
+Configure and accept webhook delivery separately in an authorized Stripe test environment.
+
 ## Ubuntu 24.04 appliance installer
 
 Use the existing [Ubuntu 24.04 LTS bootstrap](install/ubuntu-24.04/bootstrap.sh) with a reviewed immutable commit for fresh installation. The [two-command installation guide](docs/appliance-installation.md) separates credential-free local artifact acquisition/verification from privileged installation, and defines prerequisites, private secret prompts, current/target version and stage status, candidate health checks, maintenance outages and manual recovery limits. Updates and interrupted migration recovery are blocked before shared-state mutation until verified backup and recovery acceptance exists. Fresh-machine execution still requires disposable appliance acceptance.

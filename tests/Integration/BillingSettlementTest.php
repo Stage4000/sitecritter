@@ -108,9 +108,31 @@ try {
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments WHERE invoice_id=' . $invoice)->fetchColumn());
     test_assert_same(false, $app->hostingRuntime()->capabilities()->supports('provision'));
     echo "[PASS] Real purchase and paid confirmation queue exactly one provisioning job; runtime stays disabled\n";
+
+    $retryInvoice = $app->billing()->createOrderFromPlan(1, 1, null);
+    $jobsBefore = (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn();
+    $pdo->exec("CREATE TRIGGER reject_paid_audit BEFORE INSERT ON audit_logs FOR EACH ROW BEGIN IF NEW.action='billing.invoice_paid' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic late settlement failure'; END IF; END");
+    test_assert_throws(static fn() => settlement_deliver($app, $retryInvoice, 1), PDOException::class);
+    test_assert_same('unpaid', $pdo->query('SELECT status FROM invoices WHERE id=' . $retryInvoice)->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM payments WHERE invoice_id=' . $retryInvoice)->fetchColumn());
+    test_assert_same('awaiting_payment', $pdo->query('SELECT status FROM services ORDER BY id DESC LIMIT 1')->fetchColumn());
+    test_assert_same($jobsBefore, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+    test_assert_same(false, $pdo->inTransaction());
+    $pdo->exec('DROP TRIGGER reject_paid_audit');
+    settlement_deliver($app, $retryInvoice, 1);
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments WHERE invoice_id=' . $retryInvoice)->fetchColumn());
+    echo "[PASS] Late settlement failure rolls back payment subscription lifecycle and queued notices; retry succeeds\n";
+
+    $unsupportedInvoice = $app->billing()->createOrderFromPlan(1, 1, null);
+    $pdo->exec('ALTER TABLE payments DROP FOREIGN KEY fk_payments_invoice; ALTER TABLE payments ENGINE=MyISAM');
+    test_assert_throws(static fn() => settlement_deliver($app, $unsupportedInvoice, 1), RuntimeException::class, 'InnoDB');
+    test_assert_same('unpaid', $pdo->query('SELECT status FROM invoices WHERE id=' . $unsupportedInvoice)->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM payments WHERE invoice_id=' . $unsupportedInvoice)->fetchColumn());
+    test_assert_same(false, $pdo->inTransaction());
+    echo "[PASS] Nontransactional settlement tables are refused before payment mutations\n";
 } finally {
     if (isset($locker) && $locker->inTransaction()) { $locker->rollBack(); }
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');
 }
-echo "Passed: 3; Failed: 0\n";
+echo "Passed: 5; Failed: 0\n";

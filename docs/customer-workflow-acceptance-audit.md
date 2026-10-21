@@ -30,11 +30,13 @@ to mark an invoice paid, even without paid status or matching invoice value and
 tenant. The fix waits on unpaid completion, accepts later asynchronous paid
 confirmation, requires a complete payment-mode Checkout Session and canonical
 invoice/customer metadata, matches positive amount and currency, and locks the
-invoice before deciding whether it was already settled. Canceled or inconsistent
+invoice before deciding whether it was already settled. MySQL/MariaDB settlement
+requires all participating tables to use InnoDB. Canceled or inconsistent
 invoices fail closed. Duplicate delivery cannot advance the same invoice twice.
 Tests include invalid signatures, malformed/mismatched evidence, delayed payment,
 retry after SQL failure, ambient transaction preservation and actual MariaDB
-cross-process contention. Native runtime and update gates stay disabled.
+cross-process contention, late-transaction rollback/retry and nontransactional-table
+rejection. Native runtime and update gates stay disabled.
 
 This is not complete Stripe acceptance, refund handling, a distributed payment
 ledger or guaranteed post-commit job delivery. Existing two-decimal money handling

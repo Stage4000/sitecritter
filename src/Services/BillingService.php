@@ -373,6 +373,15 @@ class BillingService
         if (!in_array($driver, ['mysql', 'sqlite'], true)) {
             throw new RuntimeException('Invoice settlement requires a transactional supported database.');
         }
+        if ($driver === 'mysql') {
+            $engines = $pdo->prepare("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+                AND TABLE_NAME IN ('invoices','orders','order_items','payments','services','subscriptions','service_events','audit_logs','notifications','jobs')");
+            $engines->execute();
+            $tables = $engines->fetchAll(PDO::FETCH_COLUMN);
+            if (count($tables) !== 10 || array_filter($tables, static fn ($engine): bool => strtoupper((string) $engine) !== 'INNODB') !== []) {
+                throw new RuntimeException('Invoice settlement requires transactional InnoDB tables.');
+            }
+        }
         $reactivationServiceIds = [];
         // Begin before reading status, so concurrent signed deliveries cannot both
         // observe an unpaid invoice and advance its subscription twice.
