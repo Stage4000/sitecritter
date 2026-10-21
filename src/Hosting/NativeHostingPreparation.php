@@ -79,7 +79,7 @@ final class NativeHostingPreparation
     {
         $observed = $this->backend->observe($target, $step);
         if ($observed === null) { return false; }
-        if (count($observed) !== 2 || !hash_equals($target->fingerprint(), $observed['target']) || $observed['spec'] !== $step->spec) {
+        if (!hash_equals($target->fingerprint(), $observed['target']) || $observed['spec'] !== $step->spec) {
             throw new RuntimeException('Native preparation refuses foreign unmanaged or drifted resources.');
         }
         return true;
