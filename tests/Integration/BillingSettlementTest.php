@@ -36,7 +36,11 @@ if (($argv[1] ?? '') === '--worker') {
     $input = json_decode((string) stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
     $app = settlement_app($input['dsn'], $user, $password);
     $pdo = $app->db()->pdo();
-    $pdo->exec('SET SESSION innodb_lock_wait_timeout=1');
+    $pdo->exec('SET SESSION innodb_lock_wait_timeout=' . (($input['signal'] ?? false) ? '5' : '1'));
+    if ($input['signal'] ?? false) {
+        echo 'READY ' . $pdo->query('SELECT CONNECTION_ID()')->fetchColumn() . "\n";
+        fflush(STDOUT);
+    }
     try {
         settlement_deliver($app, $input['invoice'], $input['customer']);
         echo "SETTLED\n";
@@ -91,6 +95,50 @@ try {
     $locker->rollBack();
     echo "[PASS] Held invoice excludes settlement while another tenant settles independently\n";
 
+    // Park both actual signed deliveries at the locked invoice, then release
+    // them together. A pre-transaction paid-status read would let both fulfill.
+    $locker->beginTransaction();
+    $locker->query('SELECT id FROM invoices WHERE id=1 FOR UPDATE')->fetchColumn();
+    $competing = [];
+    try {
+        foreach ([1, 2] as $attempt) {
+            $process = proc_open([PHP_BINARY, __FILE__, '--worker'], [['pipe','r'], ['pipe','w'], ['pipe','w']], $pipes);
+            test_assert_true(is_resource($process));
+            $competing[] = [$process, $pipes];
+            fwrite($pipes[0], json_encode(['dsn' => $fixtureDsn, 'invoice' => 1, 'customer' => 1, 'signal' => true], JSON_THROW_ON_ERROR)); fclose($pipes[0]);
+            stream_set_timeout($pipes[1], 5); stream_set_timeout($pipes[2], 5);
+            $ready = fgets($pipes[1]);
+            test_assert_true(is_string($ready) && preg_match('/^READY ([0-9]+)\n$/D', $ready, $match) === 1);
+            $connection = (int) $match[1];
+            $deadline = microtime(true) + 3;
+            do {
+                // Read only the known synthetic child connection on this
+                // explicitly opted-in disposable MariaDB server.
+                $query = $server->prepare('SELECT trx_state FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id=:id');
+                $query->execute(['id' => $connection]);
+                $waiting = $query->fetchColumn() === 'LOCK WAIT';
+                if (!$waiting) { usleep(20000); }
+            } while (!$waiting && microtime(true) < $deadline);
+            test_assert_true($waiting, 'Synthetic delivery did not reach the invoice lock.');
+        }
+        $locker->rollBack();
+        foreach ($competing as [$process, $pipes]) {
+            $output = stream_get_contents($pipes[1]); $error = stream_get_contents($pipes[2]);
+            test_assert_same("SETTLED\n", $output, 'Concurrent settlement failed: ' . $error);
+            fclose($pipes[1]); fclose($pipes[2]);
+            test_assert_same(0, proc_close($process), $error);
+        }
+    } finally {
+        if ($locker->inTransaction()) { $locker->rollBack(); }
+        foreach ($competing as [$process, $pipes]) {
+            foreach ($pipes as $pipe) { if (is_resource($pipe)) { fclose($pipe); } }
+            if (is_resource($process)) { proc_terminate($process); proc_close($process); }
+        }
+    }
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments WHERE invoice_id=1')->fetchColumn());
+    test_assert_same('2099-02-01 00:00:00', $pdo->query('SELECT current_period_ends_at FROM subscriptions WHERE service_id=1')->fetchColumn());
+    echo "[PASS] Two simultaneous signed deliveries record one payment and advance the subscription once\n";
+
     test_assert_same('SETTLED', settlement_worker($fixtureDsn, 1, 1));
     test_assert_same('SETTLED', settlement_worker($fixtureDsn, 1, 1));
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments WHERE invoice_id=1')->fetchColumn());
@@ -135,4 +183,4 @@ try {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');
 }
-echo "Passed: 5; Failed: 0\n";
+echo "Passed: 6; Failed: 0\n";
