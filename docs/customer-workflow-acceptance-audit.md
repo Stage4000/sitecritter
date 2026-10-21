@@ -127,6 +127,15 @@ only the port and socket; it does not execute PHP-FPM or establish OS isolation.
 Privileged publication, TLS, native execution and negative OS isolation acceptance
 remain open.
 
+Native account/directory preparation now has a create-only, hold-first source
+orchestrator and fixed tenant policy, with adversarial fake-backend regressions.
+It requires current authorization and verified ownership/state at each boundary,
+preserves partial resources for re-observed retry and returns no runtime receipt.
+The default backend is unavailable and the component is not wired into purchase
+or runtime activation. Privileged native effects, durable host registry/fencing,
+existing unmanaged-directory reconciliation and accepted OS isolation remain
+missing integration requirements; fake preparation is not paid-site delivery.
+
 1. **Paid purchase to a live isolated site:** default hosting runtime is unavailable;
    native identities, PHP/database/resource isolation and customer vhost/TLS binding
    still need implementation and authorized isolated-host acceptance. A durable
