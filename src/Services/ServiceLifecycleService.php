@@ -14,17 +14,19 @@ class ServiceLifecycleService
 
     public function queueProvisioning(int $serviceId, ?int $actorUserId = null): int
     {
-        $this->setState($serviceId, 'queued', 'paid');
-        $this->recordEvent($serviceId, 'queued', 'Service queued for provisioning.');
-        $this->app->notifications()->notifyService(
-            $serviceId,
-            'service.provisioning_queued',
-            'Provisioning queued',
-            'Your service payment cleared and provisioning has been queued.',
-            []
-        );
+        return ServiceLifecycleTransaction::run($this->app->db()->pdo(), $serviceId, function(array $locked) use($serviceId, $actorUserId): int {
+            $this->setState($serviceId, 'queued', 'paid');
+            $this->recordEvent($serviceId, 'queued', 'Service queued for provisioning.');
+            $this->app->notifications()->notifyService(
+                $serviceId,
+                'service.provisioning_queued',
+                'Provisioning queued',
+                'Your service payment cleared and provisioning has been queued.',
+                []
+            );
 
-        return $this->app->queue()->dispatch('service.provision', ['service_id' => $serviceId], $actorUserId);
+            return $this->app->queue()->dispatch('service.provision', ['service_id' => $serviceId], $actorUserId);
+        }, true);
     }
 
     public function markProvisioning(int $serviceId): void

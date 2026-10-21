@@ -42,7 +42,7 @@ class HostingRuntimeService
     /** Reject delayed jobs before lifecycle writes. This is not a concurrent lock.
      * @param array<mixed> $service
      */
-    public function assertCurrentIntent(array $service, string $operation, ?int $jobId): void
+    public function assertCurrentIntent(array $service, string $operation, ?int $jobId, bool $currentRead = false): void
     {
         $allowed = match ($operation) {
             'provision' => ['queued', 'provisioning', 'failed', 'active'],
@@ -57,7 +57,7 @@ class HostingRuntimeService
                 "SELECT id, type FROM jobs
                  WHERE type IN ('service.provision', 'service.suspend', 'service.reactivate')
                    AND CAST(JSON_EXTRACT(payload_json, '$.service_id') AS CHAR) = :service_id
-                 ORDER BY id DESC LIMIT 1"
+                 ORDER BY id DESC LIMIT 1" . ($currentRead && $this->app->db()->pdo()->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '')
             );
             $query->execute(['service_id' => (string) $service['id']]);
             $latest = $query->fetch(\PDO::FETCH_ASSOC);
@@ -76,22 +76,49 @@ class HostingRuntimeService
     /** Re-read intent after external effects, before publishing their result.
      * @param array<mixed> $original
      */
-    public function assertStillCurrent(array $original, string $operation, ?int $jobId): void
+    public function assertStillCurrent(array $original, string $operation, ?int $jobId, bool $currentRead = false, bool $recordSuperseded = true): void
     {
-        $query = $this->app->db()->pdo()->prepare('SELECT id, customer_id, status, service_type FROM services WHERE id = :id');
+        $query = $this->app->db()->pdo()->prepare('SELECT id, customer_id, status, service_type FROM services WHERE id = :id'
+            . ($currentRead && $this->app->db()->pdo()->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
         $query->execute(['id' => (int) $original['id']]);
         $current = $query->fetch(\PDO::FETCH_ASSOC);
         try {
             if (!$current || (int) $current['customer_id'] !== (int) $original['customer_id'] || $current['service_type'] !== $original['service_type']) {
                 throw new HostingIntentChanged('Hosting runtime tenant binding was superseded or removed.');
             }
-            $this->assertCurrentIntent($current, $operation, $jobId);
+            $this->assertCurrentIntent($current, $operation, $jobId, $currentRead);
         } catch (HostingIntentChanged $changed) {
-            $this->app->audit()->log(null, 'hosting.runtime_superseded', 'service', (int) $original['id'], [
-                'operation' => $operation, 'job_id' => $jobId,
-            ]);
+            if ($recordSuperseded) { $this->recordSuperseded($original, $operation, $jobId); }
             throw $changed;
         }
+    }
+
+    /**
+     * Atomically validate intent and publish database status/events/queued notices.
+     * The callback must not perform runtime, filesystem, mail delivery or host I/O.
+     * @param array<mixed> $original
+     * @param callable(): void $write
+     */
+    public function publishResult(array $original, string $operation, ?int $jobId, callable $write): void
+    {
+        try {
+            ServiceLifecycleTransaction::run($this->app->db()->pdo(), (int) $original['id'], function(array $locked) use($original, $operation, $jobId, $write): void {
+                $this->assertStillCurrent($original, $operation, $jobId, true, false);
+                $write();
+            });
+        } catch (HostingIntentChanged $changed) {
+            // Keep the diagnostic outside the rolled-back publication transaction.
+            $this->recordSuperseded($original, $operation, $jobId);
+            throw $changed;
+        }
+    }
+
+    /** @param array<mixed> $original */
+    private function recordSuperseded(array $original, string $operation, ?int $jobId): void
+    {
+        $this->app->audit()->log(null, 'hosting.runtime_superseded', 'service', (int) $original['id'], [
+            'operation' => $operation, 'job_id' => $jobId,
+        ]);
     }
 
     public function reconcile(RuntimeTarget $target, string $operation, ?int $jobId): void

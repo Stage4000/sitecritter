@@ -84,21 +84,23 @@ class ServiceOperationsService
                 $this->cascadeChildSuspension($service, $reason);
             }
 
-            $this->checkCustomIntent($service, 'suspend', $job);
-            $this->app->serviceLifecycle()->markSuspended($serviceId, $reason);
-            $this->app->notifications()->notifyService(
-                $serviceId,
-                'service.suspended',
-                'Service suspended',
-                'Your service is currently suspended. Reason: ' . $reason,
-                ['reason' => $reason]
-            );
-            $this->app->audit()->log(null, 'service.suspended', 'service', $serviceId, [
-                'reason' => $reason,
-            ]);
+            $this->publishLifecycleResult($service, 'suspend', $job, function() use($serviceId, $reason): void {
+                $this->app->serviceLifecycle()->markSuspended($serviceId, $reason);
+                $this->app->notifications()->notifyService(
+                    $serviceId,
+                    'service.suspended',
+                    'Service suspended',
+                    'Your service is currently suspended. Reason: ' . $reason,
+                    ['reason' => $reason]
+                );
+                $this->app->audit()->log(null, 'service.suspended', 'service', $serviceId, [
+                    'reason' => $reason,
+                ]);
+            });
         } catch (\Throwable $throwable) {
-            $this->checkCustomIntent($service, 'suspend', $job);
-            $this->app->serviceLifecycle()->markFailed($serviceId, 'Suspension failed: ' . $throwable->getMessage());
+            $this->publishLifecycleResult($service, 'suspend', $job, function() use($serviceId, $throwable): void {
+                $this->app->serviceLifecycle()->markFailed($serviceId, 'Suspension failed: ' . $throwable->getMessage());
+            });
             throw $throwable;
         }
     }
@@ -135,19 +137,21 @@ class ServiceOperationsService
                 $this->cascadeChildReactivation($service);
             }
 
-            $this->checkCustomIntent($service, 'reactivate', $job);
-            $this->app->serviceLifecycle()->markReactivated($serviceId);
-            $this->app->notifications()->notifyService(
-                $serviceId,
-                'service.reactivated',
-                'Service reactivated',
-                'Your service has been restored and is active again.',
-                []
-            );
-            $this->app->audit()->log(null, 'service.reactivated', 'service', $serviceId, []);
+            $this->publishLifecycleResult($service, 'reactivate', $job, function() use($serviceId): void {
+                $this->app->serviceLifecycle()->markReactivated($serviceId);
+                $this->app->notifications()->notifyService(
+                    $serviceId,
+                    'service.reactivated',
+                    'Service reactivated',
+                    'Your service has been restored and is active again.',
+                    []
+                );
+                $this->app->audit()->log(null, 'service.reactivated', 'service', $serviceId, []);
+            });
         } catch (\Throwable $throwable) {
-            $this->checkCustomIntent($service, 'reactivate', $job);
-            $this->app->serviceLifecycle()->markFailed($serviceId, 'Reactivation failed: ' . $throwable->getMessage());
+            $this->publishLifecycleResult($service, 'reactivate', $job, function() use($serviceId, $throwable): void {
+                $this->app->serviceLifecycle()->markFailed($serviceId, 'Reactivation failed: ' . $throwable->getMessage());
+            });
             throw $throwable;
         }
     }
@@ -181,6 +185,18 @@ class ServiceOperationsService
         }
     }
 
+    /**
+     * @param array<mixed> $service
+     * @param array<mixed> $job
+     * @param callable(): void $write
+     */
+    private function publishLifecycleResult(array $service, string $operation, array $job, callable $write): void
+    {
+        if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
+            $this->app->hostingRuntime()->publishResult($service, $operation, isset($job['id']) ? (int) $job['id'] : null, $write);
+        } else { $write(); }
+    }
+
     public function assertCanManage(int $serviceId, string $operation): void
     {
         if (!in_array($operation, ['suspend', 'reactivate'], true)) {
@@ -192,11 +208,7 @@ class ServiceOperationsService
     private function queueCustomRuntimeOperation(int $serviceId, string $operation, string $reason, ?int $actorUserId): int
     {
         $pdo = $this->app->db()->pdo();
-        $pdo->beginTransaction();
-        try {
-            $lock = $pdo->prepare('SELECT id FROM services WHERE id = :id' . ($pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
-            $lock->execute(['id' => $serviceId]);
-            if ($lock->fetchColumn() === false) { throw new RuntimeException('Service not found.'); }
+        return ServiceLifecycleTransaction::run($pdo, $serviceId, function(array $locked) use($serviceId, $operation, $reason, $actorUserId): int {
             $service = $this->requireService($serviceId, $operation);
             if ($operation === 'suspend') {
                 if (in_array($service['status'], ['suspended', 'suspending'], true)) {
@@ -210,12 +222,8 @@ class ServiceOperationsService
                 $this->app->serviceLifecycle()->markReactivating($serviceId);
             }
             $jobId = $this->app->queue()->dispatch('service.' . $operation, ['service_id' => $serviceId, 'reason' => $reason], $actorUserId);
-            $pdo->commit();
             return $jobId;
-        } catch (\Throwable $throwable) {
-            if ($pdo->inTransaction()) { $pdo->rollBack(); }
-            throw $throwable;
-        }
+        });
     }
 
     /**

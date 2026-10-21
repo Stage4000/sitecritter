@@ -25,6 +25,7 @@ class ProvisioningPdo extends PDO
     {
         return new ProvisioningStatement($this, $query);
     }
+    public function getAttribute(int $attribute): mixed { return $attribute === PDO::ATTR_DRIVER_NAME ? 'sqlite' : null; }
     public function beginTransaction(): bool { return $this->transaction = true; }
     public function commit(): bool { $this->transaction = false; return true; }
     public function rollBack(): bool { $this->transaction = false; return true; }

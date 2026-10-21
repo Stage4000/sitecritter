@@ -64,8 +64,10 @@ class ProvisioningService
                 'lifecycle.mark_provisioning',
                 'Marking service as provisioning.',
                 'Service status set to provisioning.',
-                function () use ($serviceId): void {
-                    $this->app->serviceLifecycle()->markProvisioning($serviceId);
+                function () use ($serviceId, $service, $jobId): void {
+                    $this->app->hostingRuntime()->publishResult($service, 'provision', $jobId, function() use($serviceId): void {
+                        $this->app->serviceLifecycle()->markProvisioning($serviceId);
+                    });
                 }
             );
 
@@ -162,8 +164,9 @@ class ProvisioningService
                 'Marking service as active.',
                 'Service status set to active.',
                 function () use ($serviceId, $service, $jobId): void {
-                    $this->app->hostingRuntime()->assertStillCurrent($service, 'provision', $jobId);
-                    $this->app->serviceLifecycle()->markActive($serviceId);
+                    $this->app->hostingRuntime()->publishResult($service, 'provision', $jobId, function() use($serviceId): void {
+                        $this->app->serviceLifecycle()->markActive($serviceId);
+                    });
                 }
             );
 
@@ -174,12 +177,12 @@ class ProvisioningService
             ]);
         } catch (\Throwable $throwable) {
             // A late failure belongs to this attempt, never to a newer request.
-            $this->app->hostingRuntime()->assertStillCurrent($service, 'provision', $jobId);
-            $this->app->serviceLifecycle()->markFailed($serviceId, $throwable->getMessage());
-            $this->app->audit()->log(null, 'provisioning.failed', 'service', $serviceId, [
-                'error' => $throwable->getMessage(),
-                'job_id' => $jobId,
-            ]);
+            $this->app->hostingRuntime()->publishResult($service, 'provision', $jobId, function() use($serviceId, $throwable, $jobId): void {
+                $this->app->serviceLifecycle()->markFailed($serviceId, $throwable->getMessage());
+                $this->app->audit()->log(null, 'provisioning.failed', 'service', $serviceId, [
+                    'error' => $throwable->getMessage(), 'job_id' => $jobId,
+                ]);
+            });
 
             throw $throwable;
         }

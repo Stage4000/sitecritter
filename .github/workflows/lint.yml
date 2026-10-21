@@ -49,6 +49,14 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/MigrationCliTest.php
 
+      - name: Run concurrent MariaDB lifecycle publication regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/LifecycleConcurrencyTest.php
+
       - name: Run PHPStan level 7
         run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
 
