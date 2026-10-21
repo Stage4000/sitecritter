@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+/** Public website presentation fields only; never provider credentials or session-backed recovery. */
+class BuilderSettingsSubmission
+{
+    public const MAX_BYTES = 65536;
+    private const FIELDS = ['website_name', 'accent_color', 'footer_text', 'default_seo_title', 'default_seo_description',
+        'business_name', 'business_phone', 'business_email', 'business_address', 'social_links'];
+
+    /**
+     * @param array<mixed> $input
+     * @return array{values: array<string, string>, errors: array<string, string>, too_large: bool}
+     */
+    public function read(array $input): array
+    {
+        $values = [];
+        $errors = [];
+        $bytes = 0;
+        foreach (self::FIELDS as $field) {
+            if (!array_key_exists($field, $input)) {
+                continue;
+            }
+            if (!is_string($input[$field])) {
+                $errors[$field] = 'Enter a single text value for ' . str_replace('_', ' ', $field) . '.';
+                continue;
+            }
+            $bytes += strlen($input[$field]);
+            if ($bytes > self::MAX_BYTES) {
+                return ['values' => [], 'errors' => ['_form' => 'These settings exceed the 64 KiB limit and could not be retained. Use your browser Back button to recover the text, then shorten it before saving.'], 'too_large' => true];
+            }
+            if (preg_match('//u', $input[$field]) !== 1) {
+                $errors[$field] = 'Enter valid UTF-8 text for ' . str_replace('_', ' ', $field) . '.';
+                continue;
+            }
+            $values[$field] = $input[$field];
+        }
+        if (!isset($errors['website_name']) && trim($values['website_name'] ?? '') === '') {
+            $errors['website_name'] = 'Enter a website name.';
+        }
+        if (isset($values['business_email']) && trim($values['business_email']) !== ''
+            && filter_var(trim($values['business_email']), FILTER_VALIDATE_EMAIL) === false) {
+            $errors['business_email'] = 'Enter a valid public business email address.';
+        }
+        if (isset($values['social_links'])) {
+            $retained = [];
+            foreach (preg_split('/\r\n|\r|\n/', $values['social_links']) ?: [] as $line) {
+                if ($this->hasCredentials($line)) {
+                    $errors['social_links'] = 'Links containing credentials were not retained. Re-enter a public profile URL without credentials.';
+                } else {
+                    $retained[] = $line;
+                }
+            }
+            $values['social_links'] = implode(PHP_EOL, $retained);
+        }
+        return ['values' => $values, 'errors' => $errors, 'too_large' => false];
+    }
+
+    private function hasCredentials(string $line): bool
+    {
+        preg_match_all('~(?:https?:)?//[^\s|]+~i', $line, $matches);
+        $parts = explode('|', $line, 2);
+        $candidate = trim($parts[count($parts) - 1]);
+        if (preg_match('~^\S+$~', $candidate) === 1 && !str_contains($candidate, '://') && !str_starts_with($candidate, '//')) {
+            $matches[0][] = 'https://' . $candidate;
+        }
+        foreach ($matches[0] as $url) {
+            if (preg_match('~^(?:https?:)?//[^/\s]*@~i', $url) === 1) {
+                return true;
+            }
+            $parts = parse_url($url);
+            if (!is_array($parts)) {
+                continue;
+            }
+            foreach (explode('&', (string) ($parts['query'] ?? '')) as $parameter) {
+                $key = strtolower((string) preg_replace('/[^a-z]/i', '', rawurldecode(explode('=', $parameter, 2)[0])));
+                if (in_array($key, ['token', 'accesstoken', 'authtoken', 'apikey', 'password', 'secret', 'clientsecret'], true)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+}

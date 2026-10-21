@@ -35,6 +35,8 @@ function builder_draft_controller_application(BuilderSocialLinksFixture $fixture
         'paths' => ['uploads' => $fixture->root . '/uploads', 'views' => dirname(__DIR__, 2) . '/views'],
     ]);
     $app->db()->pdo()->sqliteCreateFunction('NOW', static fn (): string => '2026-10-21 00:00:00');
+    $app->router()->get('/services/{id}/builder', [BuilderController::class, 'index']);
+    $app->router()->post('/services/{id}/builder/settings', [BuilderController::class, 'updateSettings']);
     $app->router()->get('/services/{id}/builder/pages/create', [BuilderController::class, 'createPage']);
     $app->router()->get('/services/{id}/builder/pages/{pageId}', [BuilderController::class, 'editPage']);
     $app->router()->post('/services/{id}/builder/pages', [BuilderController::class, 'storePage']);

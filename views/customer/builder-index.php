@@ -105,51 +105,60 @@
             <div class="card table-card mb-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Site settings</h2>
-                    <form id="builder-site-settings" method="post" action="/services/<?= e((string) $service['id']) ?>/builder/settings">
+                    <?php $settingsInput = (array) ($settings_input ?? []); $settingsErrors = (array) ($settings_errors ?? []); ?>
+                    <?php if ($settingsErrors !== []): ?>
+                        <div class="alert alert-danger" role="alert" id="builder-settings-errors">
+                            <h3 class="h6">Review your submitted settings</h3>
+                            <ul><?php foreach ($settingsErrors as $message): ?><li><?= e((string) $message) ?></li><?php endforeach; ?></ul>
+                            <a href="/services/<?= e((string) $service['id']) ?>/builder" target="_blank" rel="noopener noreferrer">Review saved settings in another tab</a>
+                        </div>
+                    <?php endif; ?>
+                    <form id="builder-site-settings" data-unsaved="<?= !empty($settings_unsaved) ? 'true' : 'false' ?>" method="post" action="/services/<?= e((string) $service['id']) ?>/builder/settings">
                         <?= csrf_input() ?>
                         <div class="mb-3">
                             <label class="form-label">Website name</label>
-                            <input class="form-control" type="text" name="website_name" value="<?= e((string) $website['name']) ?>" required>
+                            <input class="form-control" type="text" name="website_name" value="<?= e((string) ($settingsInput['website_name'] ?? $website['name'])) ?>" required <?= isset($settingsErrors['website_name']) ? 'aria-invalid="true" aria-describedby="settings-name-error"' : '' ?>>
+                            <?php if (isset($settingsErrors['website_name'])): ?><div class="invalid-feedback d-block" id="settings-name-error"><?= e((string) $settingsErrors['website_name']) ?></div><?php endif; ?>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Accent color</label>
-                            <input class="form-control form-control-color" type="color" name="accent_color" value="<?= e((string) ($website['theme']['accent'] ?? '#0d6efd')) ?>">
+                            <input class="form-control form-control-color" type="color" name="accent_color" value="<?= e((string) ($settingsInput['accent_color'] ?? ($website['theme']['accent'] ?? '#0d6efd'))) ?>">
                         </div>
                         <div class="mb-4">
                             <label class="form-label">Footer text</label>
-                            <textarea class="form-control" name="footer_text" rows="3"><?= e((string) ($website['theme']['footer_text'] ?? 'Published from the unified hosting platform.')) ?></textarea>
+                            <textarea class="form-control" name="footer_text" rows="3"><?= e((string) ($settingsInput['footer_text'] ?? ($website['theme']['footer_text'] ?? 'Published from the unified hosting platform.'))) ?></textarea>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Default SEO title</label>
-                            <input class="form-control" type="text" name="default_seo_title" value="<?= e((string) ($website['theme']['default_seo_title'] ?? '')) ?>" placeholder="Used as a fallback suffix for page titles">
+                            <input class="form-control" type="text" name="default_seo_title" value="<?= e((string) ($settingsInput['default_seo_title'] ?? ($website['theme']['default_seo_title'] ?? ''))) ?>" placeholder="Used as a fallback suffix for page titles">
                         </div>
                         <div class="mb-4">
                             <label class="form-label">Default SEO description</label>
-                            <textarea class="form-control" name="default_seo_description" rows="3" placeholder="Used when a page does not define its own description"><?= e((string) ($website['theme']['default_seo_description'] ?? '')) ?></textarea>
+                            <textarea class="form-control" name="default_seo_description" rows="3" placeholder="Used when a page does not define its own description"><?= e((string) ($settingsInput['default_seo_description'] ?? ($website['theme']['default_seo_description'] ?? ''))) ?></textarea>
                         </div>
                         <h3 class="h6 text-uppercase text-muted mb-3">Business info</h3>
                         <div class="mb-3">
                             <label class="form-label">Business name</label>
-                            <input class="form-control" type="text" name="business_name" value="<?= e((string) (($website['theme']['business_name'] ?: $website['name']))) ?>" placeholder="Displayed in the published footer">
+                            <input class="form-control" type="text" name="business_name" value="<?= e((string) ($settingsInput['business_name'] ?? (($website['theme']['business_name'] ?: $website['name'])))) ?>" placeholder="Displayed in the published footer">
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Phone</label>
-                            <input class="form-control" type="text" name="business_phone" value="<?= e((string) ($website['theme']['business_phone'] ?? '')) ?>" placeholder="(555) 010-0000">
+                            <input class="form-control" type="text" name="business_phone" value="<?= e((string) ($settingsInput['business_phone'] ?? ($website['theme']['business_phone'] ?? ''))) ?>" placeholder="(555) 010-0000">
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Email</label>
-                            <input class="form-control" type="email" name="business_email" value="<?= e((string) ($website['theme']['business_email'] ?? '')) ?>" placeholder="hello@example.com">
+                            <input class="form-control" type="email" name="business_email" value="<?= e((string) ($settingsInput['business_email'] ?? ($website['theme']['business_email'] ?? ''))) ?>" placeholder="hello@example.com">
                         </div>
                         <div class="mb-4">
                             <label class="form-label">Address</label>
-                            <textarea class="form-control" name="business_address" rows="3" placeholder="123 Main Street&#10;Suite 200"><?= e((string) ($website['theme']['business_address'] ?? '')) ?></textarea>
+                            <textarea class="form-control" name="business_address" rows="3" placeholder="123 Main Street&#10;Suite 200"><?= e((string) ($settingsInput['business_address'] ?? ($website['theme']['business_address'] ?? ''))) ?></textarea>
                         </div>
                         <div class="mb-4">
                             <label class="form-label" for="social-links">Social links</label>
-                            <textarea id="social-links" class="form-control" name="social_links" rows="4" placeholder="Facebook | https://facebook.com/example&#10;Instagram | https://instagram.com/example"><?= e((string) ($website['social_links_text'] ?? '')) ?></textarea>
+                            <textarea id="social-links" class="form-control" name="social_links" rows="4" placeholder="Facebook | https://facebook.com/example&#10;Instagram | https://instagram.com/example"><?= e((string) ($settingsInput['social_links'] ?? ($website['social_links_text'] ?? ''))) ?></textarea>
                             <div class="form-text">Use one link per line in the format <code>Label | URL</code>. If you only enter a URL, the platform will derive the label.</div>
                         </div>
-                        <p id="builder-settings-status" class="small text-muted" role="status">No unsaved settings changes.</p>
+                        <p id="builder-settings-status" class="small text-muted" role="status"><?= !empty($settings_unsaved) ? 'Unsaved settings changes. Save before leaving this page.' : 'No unsaved settings changes.' ?></p>
                         <button class="btn btn-primary" type="submit">Save settings</button>
                     </form>
                 </div>
@@ -311,7 +320,7 @@
         if (!form) {
             return;
         }
-        let dirty = false;
+        let dirty = form.dataset.unsaved === 'true';
         let submitting = false;
         const markDirty = () => {
             dirty = true;

@@ -46,6 +46,22 @@ try {
     }
     $app = builder_draft_controller_application($fixture);
     file_put_contents($directory . '/settings.html', '<!doctype html><meta charset="utf-8">' . $fixture->settingsHtml($builder->websiteForCustomerService(1, 10)));
+    foreach (['settings-failed', 'settings-storage-failed'] as $failure) {
+        if ($failure === 'settings-storage-failed') {
+            $app->db()->pdo()->exec("CREATE TRIGGER reject_settings BEFORE UPDATE ON websites BEGIN SELECT RAISE(ABORT, 'PRIVATE-STORAGE-DETAIL'); END");
+        }
+        $response = builder_draft_request($app, '/services/10/builder/settings', [
+            '_csrf' => 'synthetic-browser-token', 'website_name' => $failure === 'settings-failed' ? '' : 'Unconfirmed settings',
+            'footer_text' => '</textarea><script>window.settingsLeaked=true</script>',
+            'default_seo_description' => 'Retained settings SEO.', 'business_address' => 'Retained settings address.',
+            'business_name' => '', 'social_links' => 'Public | https://social.example.test/profile', 'smtp_password' => 'SECRET-SMTP',
+        ]);
+        test_assert_same($failure === 'settings-failed' ? 422 : 503, $response['status']);
+        file_put_contents($directory . '/' . $failure . '.html', $response['body']);
+        if ($failure === 'settings-storage-failed') {
+            $app->db()->pdo()->exec('DROP TRIGGER reject_settings');
+        }
+    }
     foreach (['edit', 'create'] as $mode) {
         foreach (['failed', 'storage-failed'] as $failure) {
             $path = '/services/10/builder/pages' . ($mode === 'edit' ? '/' . $fixture->contactPageId : '');

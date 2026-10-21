@@ -10,7 +10,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 const fixtureDirectory = process.env.BUILDER_TEST_HTML_DIR;
 assert.ok(fixtureDirectory, 'Render fixtures with php tests/Browser/render-editor-fixtures.php DIR first.');
-const fixtures = Object.fromEntries(['edit', 'create', 'settings', 'edit-failed', 'create-failed', 'edit-storage-failed', 'create-storage-failed']
+const fixtures = Object.fromEntries(['edit', 'create', 'settings', 'settings-failed', 'settings-storage-failed', 'edit-failed', 'create-failed', 'edit-storage-failed', 'create-storage-failed']
     .map(mode => [mode, readFileSync(resolve(fixtureDirectory, mode + '.html'), 'utf8')]));
 let browser;
 const test = (name, callback) => browserTest(name, { timeout: 20000 }, callback);
@@ -57,6 +57,30 @@ async function editor(t, mode = 'edit', { pending = false, fixture = mode } = {}
     assert.ok(external.every(url => url.startsWith('https://images.example.test/')
         || url === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css'));
     return { page, requests, external, path, release };
+}
+
+for (const failure of ['settings-failed', 'settings-storage-failed']) {
+    test(failure + ': retained settings stay escaped and unsaved across canceled navigation and corrected save', async t => {
+        const { page, requests } = await editor(t, 'edit', { fixture: failure });
+        assert.equal(await page.locator('[name="footer_text"]').inputValue(), '</textarea><script>window.settingsLeaked=true</script>');
+        assert.equal(await page.locator('[name="business_name"]').inputValue(), '');
+        assert.equal(await page.evaluate(() => window.settingsLeaked), undefined);
+        assert.ok(!(await page.content()).includes('SECRET-SMTP'));
+        assert.match(await page.locator('#builder-settings-status').textContent(), /Unsaved settings/);
+        const canceled = new Promise(resolve => page.once('dialog', async dialog => { await dialog.dismiss(); resolve(); }));
+        await page.getByRole('link', { name: 'Back to service', exact: true }).click();
+        await canceled;
+        assert.equal(await page.locator('[name="business_address"]').inputValue(), 'Retained settings address.');
+        await page.locator('[name="website_name"]').fill('Corrected settings');
+        const saved = page.waitForResponse(response => response.request().method() === 'POST');
+        await page.getByRole('button', { name: 'Save settings', exact: true }).click();
+        await saved;
+        const request = requests.find(request => request.method === 'POST');
+        assert.equal(request.url.pathname, '/services/10/builder/settings');
+        assert.equal(request.data.get('website_name'), 'Corrected settings');
+        assert.equal(request.data.get('default_seo_description'), 'Retained settings SEO.');
+        assert.equal(request.data.has('smtp_password'), false);
+    });
 }
 
 test('site settings warn on canceled navigation and keep authored business/SEO edits available to save', async t => {

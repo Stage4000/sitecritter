@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderPageSubmission;
+use App\Services\BuilderSettingsSubmission;
 use App\Services\BuilderPageValidationException;
 use RuntimeException;
 
@@ -297,29 +298,43 @@ class BuilderController
         if ($user instanceof Response) {
             return $user;
         }
-
+        $serviceId = (int) $request->route('id');
         if (!verify_csrf((string) $request->input('_csrf'))) {
             flash('danger', 'Your session expired. Please try again.');
-
-            return $this->app->redirect('/services/' . $request->route('id') . '/builder');
+            return $this->app->redirect('/services/' . $serviceId . '/builder');
         }
-
         try {
-            $this->app->builder()->updateWebsiteSettings(
-                (int) $user['customer_id'],
-                (int) $request->route('id'),
-                $request->all(),
-                (int) $user['id']
-            );
-        } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
-
-            return $this->app->redirect('/services/' . $request->route('id') . '/builder');
+            $context = $this->app->builder()->websiteForCustomerService((int) $user['customer_id'], $serviceId);
+        } catch (RuntimeException) {
+            flash('danger', 'Unable to open these website settings.');
+            return $this->app->redirect('/services/' . $serviceId);
         }
-
+        $submission = (new BuilderSettingsSubmission())->read($request->all());
+        if ($submission['errors'] !== []) {
+            return $this->settingsSubmissionFailure($context, $submission['values'], $submission['errors'], $submission['too_large'] ? 413 : 422);
+        }
+        try {
+            $this->app->builder()->updateWebsiteSettings((int) $user['customer_id'], $serviceId, $submission['values'], (int) $user['id']);
+        } catch (RuntimeException) {
+            return $this->settingsSubmissionFailure($context, $submission['values'], ['_form' => 'The save could not be confirmed. Some settings may already have been saved. Review the saved settings before trying again.'], 503);
+        }
         flash('success', 'Website settings updated.');
+        return $this->app->redirect('/services/' . $serviceId . '/builder');
+    }
 
-        return $this->app->redirect('/services/' . $request->route('id') . '/builder');
+    /**
+     * @param array<mixed> $context
+     * @param array<string, string> $values
+     * @param array<string, string> $errors
+     */
+    private function settingsSubmissionFailure(array $context, array $values, array $errors, int $status): Response
+    {
+        $context['settings_input'] = $values;
+        $context['settings_errors'] = $errors;
+        $context['settings_unsaved'] = true;
+        return new Response($this->app->view()->render('customer/builder-index', $context), $status, [
+            'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'no-store',
+        ]);
     }
 
     public function publish(Request $request): Response
