@@ -113,6 +113,46 @@ class HostingRuntimeService
         }
     }
 
+    /**
+     * Publish a custom hosting parent's child result with parent-before-child locks.
+     * Callbacks are database-only; external mail effects must precede this boundary.
+     * @param array<mixed> $parent
+     * @param array<mixed> $child
+     * @param callable(): void $write
+     */
+    public function publishChildResult(array $parent, string $operation, ?int $jobId, array $child, callable $write): bool
+    {
+        if (($parent['service_type'] ?? null) !== 'website_hosting'
+            || !in_array($operation, ['suspend', 'reactivate'], true) || (int) $child['id'] === (int) $parent['id']) {
+            throw new HostingIntentChanged('Invalid hosting child lifecycle operation.');
+        }
+        $published = false;
+        $this->publishResult($parent, $operation, $jobId, function() use($parent, $operation, $child, $write, &$published): void {
+            ServiceLifecycleTransaction::run($this->app->db()->pdo(), (int) $child['id'], function(array $current) use($parent, $operation, $child, $write, &$published): void {
+                if ((int) ($current['customer_id'] ?? 0) !== (int) $parent['customer_id']
+                    || (int) ($child['customer_id'] ?? 0) !== (int) $parent['customer_id']
+                    || ($current['service_type'] ?? null) !== 'email_service'
+                    || ($child['service_type'] ?? null) !== 'email_service'
+                    || (int) ($current['parent_service_id'] ?? 0) !== (int) $parent['id']
+                    || (int) ($child['parent_service_id'] ?? 0) !== (int) $parent['id']) {
+                    throw new HostingIntentChanged('Hosting child tenant binding was superseded.');
+                }
+                if ($current['status'] !== $child['status']
+                    || (int) ($current['parent_hold_service_id'] ?? 0) !== (int) ($child['parent_hold_service_id'] ?? 0)) {
+                    throw new HostingIntentChanged('Hosting child lifecycle state changed during reconciliation.');
+                }
+                $eligible = $operation === 'suspend'
+                    ? ($current['status'] === 'active' && empty($current['parent_hold_service_id']))
+                        || ($current['status'] === 'suspended' && (int) ($current['parent_hold_service_id'] ?? 0) === (int) $parent['id'])
+                    : $current['status'] === 'suspended' && (int) ($current['parent_hold_service_id'] ?? 0) === (int) $parent['id'];
+                if (!$eligible) { return; }
+                $write();
+                $published = true;
+            }, true);
+        });
+        return $published;
+    }
+
     /** @param array<mixed> $original */
     private function recordSuperseded(array $original, string $operation, ?int $jobId): void
     {

@@ -56,7 +56,7 @@ class BillingRenewalApplication extends Application
         $pdo->exec('CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT, status TEXT, paid_at TEXT, updated_at TEXT);
             CREATE TABLE invoices (id INTEGER PRIMARY KEY, order_id INTEGER, status TEXT, total_amount INTEGER, paid_at TEXT, updated_at TEXT);
             CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
-            CREATE TABLE services (id INTEGER PRIMARY KEY, status TEXT, suspension_reason TEXT, billing_status TEXT, updated_at TEXT);
+            CREATE TABLE services (parent_hold_service_id INTEGER NULL,id INTEGER PRIMARY KEY, status TEXT, suspension_reason TEXT, billing_status TEXT, updated_at TEXT);
             CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, status TEXT, billing_interval TEXT, interval_count INTEGER,
                 current_period_starts_at TEXT, current_period_ends_at TEXT, next_invoice_at TEXT, last_invoice_id INTEGER, updated_at TEXT);
             CREATE TABLE payments (id INTEGER PRIMARY KEY, invoice_id INTEGER, amount INTEGER, gateway TEXT, reference TEXT, paid_at TEXT, created_at TEXT);

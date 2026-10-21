@@ -101,7 +101,7 @@ class HostingRuntimeApplication extends Application
         $pdo->exec('CREATE TABLE products (id INTEGER PRIMARY KEY,name TEXT);
             CREATE TABLE plans (id INTEGER PRIMARY KEY,product_id INTEGER,name TEXT,builder_enabled INTEGER);
             CREATE TABLE customers (id INTEGER PRIMARY KEY,name TEXT);
-            CREATE TABLE services (id INTEGER PRIMARY KEY,customer_id INTEGER,plan_id INTEGER,parent_service_id INTEGER,service_type TEXT,status TEXT,billing_status TEXT,suspension_reason TEXT,suspended_at TEXT,updated_at TEXT);
+            CREATE TABLE services (parent_hold_service_id INTEGER NULL,id INTEGER PRIMARY KEY,customer_id INTEGER,plan_id INTEGER,parent_service_id INTEGER,service_type TEXT,status TEXT,billing_status TEXT,suspension_reason TEXT,suspended_at TEXT,updated_at TEXT);
             CREATE TABLE websites (id INTEGER PRIMARY KEY,service_id INTEGER UNIQUE,name TEXT,site_path TEXT,publish_status TEXT,theme_json TEXT,published_at TEXT,created_at TEXT,updated_at TEXT,builder_enrolled INTEGER DEFAULT 0);
             CREATE TABLE service_events (service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
             CREATE TABLE provisioning_steps (id INTEGER PRIMARY KEY,service_id INTEGER,job_id INTEGER,step_key TEXT,status TEXT,message TEXT,context_json TEXT,started_at TEXT,completed_at TEXT,created_at TEXT,updated_at TEXT);

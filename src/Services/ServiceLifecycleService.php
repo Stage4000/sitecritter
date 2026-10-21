@@ -66,6 +66,7 @@ class ServiceLifecycleService
         $statement = $this->app->db()->pdo()->prepare(
             'UPDATE services
              SET status = :status,
+                 parent_hold_service_id = NULL,
                  suspension_reason = :suspension_reason,
                  updated_at = NOW()
              WHERE id = :id'
@@ -84,6 +85,7 @@ class ServiceLifecycleService
         $statement = $this->app->db()->pdo()->prepare(
             'UPDATE services
              SET status = :status,
+                 parent_hold_service_id = NULL,
                  suspension_reason = :suspension_reason,
                  suspended_at = NOW(),
                  updated_at = NOW()
@@ -102,7 +104,9 @@ class ServiceLifecycleService
     {
         $statement = $this->app->db()->pdo()->prepare(
             'UPDATE services
-             SET status = :status, updated_at = NOW()
+             SET status = :status,
+                 parent_hold_service_id = NULL,
+                 updated_at = NOW()
              WHERE id = :id'
         );
         $statement->execute([
@@ -118,6 +122,7 @@ class ServiceLifecycleService
         $statement = $this->app->db()->pdo()->prepare(
             'UPDATE services
              SET status = :status,
+                 parent_hold_service_id = NULL,
                  suspension_reason = NULL,
                  suspended_at = NULL,
                  updated_at = NOW()
@@ -133,7 +138,9 @@ class ServiceLifecycleService
 
     private function setState(int $serviceId, string $status, ?string $billingStatus = null): void
     {
-        $sql = 'UPDATE services SET status = :status, updated_at = NOW()';
+        $sql = 'UPDATE services SET status = :status,
+                 parent_hold_service_id = NULL,
+                 updated_at = NOW()';
         $params = [
             'status' => $status,
             'id' => $serviceId,

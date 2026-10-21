@@ -166,6 +166,21 @@ $tests = [
         });
     },
 ];
+$tests['parent hold migration preserves legacy states without assuming reactivation authority'] = static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
+    migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function ($root, $pdo) use ($sourceRoot): void {
+        $pdo->exec("CREATE TABLE services(id BIGINT UNSIGNED PRIMARY KEY,status VARCHAR(40),suspension_reason TEXT);
+            INSERT INTO services VALUES(1,'active',NULL),(2,'suspended','Independent legacy hold'),(3,'failed','Legacy failure')");
+        $before = $pdo->query('SELECT * FROM services ORDER BY id')->fetchAll();
+        copy($sourceRoot . '/migrations/020_parent_cascade_hold.sql', $root . '/migrations/020_parent_cascade_hold.sql');
+        [$status, $output] = run_migration_cli($root);
+        test_assert_same(0, $status, $output);
+        test_assert_same($before, $pdo->query('SELECT id,status,suspension_reason FROM services ORDER BY id')->fetchAll());
+        test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM services WHERE parent_hold_service_id IS NOT NULL')->fetchColumn());
+        [$status, $output] = run_migration_cli($root);
+        test_assert_same(0, $status, $output);
+        test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM migrations')->fetchColumn());
+    });
+};
 $failed = 0;
 foreach ($tests as $name => $test) {
     try { $test(); echo '[PASS] ' . $name . PHP_EOL; }

@@ -81,7 +81,7 @@ class ServiceOperationsService
                 if (BuilderEnrollmentPolicy::allows($service)) {
                     $this->app->builder()->suspendPublishedSiteForService($serviceId, $reason);
                 }
-                $this->cascadeChildSuspension($service, $reason);
+                $this->cascadeChildSuspension($service, $reason, $job);
             }
 
             $this->publishLifecycleResult($service, 'suspend', $job, function() use($serviceId, $reason): void {
@@ -134,7 +134,7 @@ class ServiceOperationsService
                 if (BuilderEnrollmentPolicy::allows($service)) {
                     $this->app->builder()->restorePublishedSiteForService($serviceId);
                 }
-                $this->cascadeChildReactivation($service);
+                $this->cascadeChildReactivation($service, $job);
             }
 
             $this->publishLifecycleResult($service, 'reactivate', $job, function() use($serviceId): void {
@@ -228,8 +228,9 @@ class ServiceOperationsService
 
     /**
      * @param array<mixed> $service
+     * @param array<mixed> $job
      */
-    private function cascadeChildSuspension(array $service, string $reason): void
+    private function cascadeChildSuspension(array $service, string $reason, array $job): void
     {
         $children = (new ServiceHierarchyPolicy())->cascadedChildServices(
             $service,
@@ -238,26 +239,41 @@ class ServiceOperationsService
 
         foreach ($children as $child) {
             $childServiceId = (int) $child['id'];
+            $custom = !BuilderEnrollmentPolicy::allows($service);
+            $jobId = isset($job['id']) ? (int) $job['id'] : null;
+            if ($custom && !$this->app->hostingRuntime()->publishChildResult($service, 'suspend', $jobId, $child, static function(): void {})) {
+                continue;
+            }
             $this->app->email()->applyServiceHold($childServiceId, true);
-            $this->app->serviceLifecycle()->markSuspended($childServiceId, $reason);
-            $this->app->notifications()->notifyService(
-                $childServiceId,
-                'service.suspended',
-                'Email add-on suspended',
-                'Your business email add-on is suspended because the parent website hosting service is suspended.',
-                ['reason' => $reason, 'parent_service_id' => (int) $service['id']]
-            );
-            $this->app->audit()->log(null, 'service.child_suspended', 'service', $childServiceId, [
-                'parent_service_id' => (int) $service['id'],
-                'reason' => $reason,
-            ]);
+            $write = function() use($childServiceId, $service, $reason, $custom): void {
+                $this->app->serviceLifecycle()->markSuspended($childServiceId, $reason);
+                if ($custom) {
+                    $hold = $this->app->db()->pdo()->prepare('UPDATE services SET parent_hold_service_id = :parent_id WHERE id = :id');
+                    $hold->execute(['parent_id' => (int) $service['id'], 'id' => $childServiceId]);
+                }
+                $this->app->notifications()->notifyService(
+                    $childServiceId,
+                    'service.suspended',
+                    'Email add-on suspended',
+                    'Your business email add-on is suspended because the parent website hosting service is suspended.',
+                    ['reason' => $reason, 'parent_service_id' => (int) $service['id']]
+                );
+                $this->app->audit()->log(null, 'service.child_suspended', 'service', $childServiceId, [
+                    'parent_service_id' => (int) $service['id'],
+                    'reason' => $reason,
+                ]);
+            };
+            if ($custom) {
+                $this->app->hostingRuntime()->publishChildResult($service, 'suspend', $jobId, $child, $write);
+            } else { $write(); }
         }
     }
 
     /**
      * @param array<mixed> $service
+     * @param array<mixed> $job
      */
-    private function cascadeChildReactivation(array $service): void
+    private function cascadeChildReactivation(array $service, array $job): void
     {
         $children = (new ServiceHierarchyPolicy())->cascadedChildServices(
             $service,
@@ -266,18 +282,28 @@ class ServiceOperationsService
 
         foreach ($children as $child) {
             $childServiceId = (int) $child['id'];
+            $custom = !BuilderEnrollmentPolicy::allows($service);
+            $jobId = isset($job['id']) ? (int) $job['id'] : null;
+            if ($custom && !$this->app->hostingRuntime()->publishChildResult($service, 'reactivate', $jobId, $child, static function(): void {})) {
+                continue;
+            }
             $this->app->email()->applyServiceHold($childServiceId, false);
-            $this->app->serviceLifecycle()->markReactivated($childServiceId);
-            $this->app->notifications()->notifyService(
-                $childServiceId,
-                'service.reactivated',
-                'Email add-on reactivated',
-                'Your business email add-on has been restored because the parent website hosting service is active again.',
-                ['parent_service_id' => (int) $service['id']]
-            );
-            $this->app->audit()->log(null, 'service.child_reactivated', 'service', $childServiceId, [
-                'parent_service_id' => (int) $service['id'],
-            ]);
+            $write = function() use($childServiceId, $service): void {
+                $this->app->serviceLifecycle()->markReactivated($childServiceId);
+                $this->app->notifications()->notifyService(
+                    $childServiceId,
+                    'service.reactivated',
+                    'Email add-on reactivated',
+                    'Your business email add-on has been restored because the parent website hosting service is active again.',
+                    ['parent_service_id' => (int) $service['id']]
+                );
+                $this->app->audit()->log(null, 'service.child_reactivated', 'service', $childServiceId, [
+                    'parent_service_id' => (int) $service['id'],
+                ]);
+            };
+            if ($custom) {
+                $this->app->hostingRuntime()->publishChildResult($service, 'reactivate', $jobId, $child, $write);
+            } else { $write(); }
         }
     }
 }

@@ -85,7 +85,7 @@ class ServiceQueryService
      */
     public function childrenForParent(int $parentServiceId, ?string $serviceType = null): array
     {
-        $sql = 'SELECT s.id, s.customer_id, s.parent_service_id, s.name, s.service_type, s.status, s.billing_status,
+        $sql = 'SELECT s.id, s.customer_id, s.parent_service_id, s.name, s.service_type, s.status, s.billing_status, s.parent_hold_service_id,
                        (SELECT COUNT(*) FROM mailboxes m WHERE m.service_id = s.id) AS mailbox_count,
                        c.name AS customer_name, p.name AS product_name, pl.name AS plan_name
                 FROM services s

@@ -37,7 +37,7 @@ final class BuilderSocialLinksFixture
                 CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT);
                 CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT);
                 CREATE TABLE plans (id INTEGER PRIMARY KEY, product_id INTEGER, name TEXT, storage_gb INTEGER, email_accounts INTEGER, builder_enabled INTEGER);
-                CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER, plan_id INTEGER, parent_service_id INTEGER, name TEXT, service_type TEXT, status TEXT, billing_status TEXT);
+                CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER, plan_id INTEGER, parent_service_id INTEGER, name TEXT, service_type TEXT, status TEXT, billing_status TEXT, parent_hold_service_id INTEGER NULL);
                 CREATE TABLE websites (builder_enrolled INTEGER NOT NULL DEFAULT 0, id INTEGER PRIMARY KEY, service_id INTEGER, name TEXT, theme_json TEXT, site_path TEXT, publish_status TEXT, published_at TEXT, updated_at TEXT);
                 CREATE TABLE website_pages (id INTEGER PRIMARY KEY, website_id INTEGER, title TEXT, slug TEXT, seo_title TEXT, seo_description TEXT, is_homepage INTEGER, is_published INTEGER, current_revision_id INTEGER, published_revision_id INTEGER, created_at TEXT, updated_at TEXT);
                 CREATE TABLE website_page_revisions (id INTEGER PRIMARY KEY, page_id INTEGER, revision_number INTEGER, content_json TEXT, created_at TEXT);
@@ -61,7 +61,7 @@ final class BuilderSocialLinksFixture
                 INSERT INTO customers VALUES (1, 'Synthetic Customer'), (2, 'Other Synthetic Customer');
                 INSERT INTO products VALUES (1, 'Website Hosting');
                 INSERT INTO plans VALUES (1, 1, 'Synthetic Builder Plan', 5, 0, 1);
-                INSERT INTO services VALUES (10, 1, 1, NULL, 'Synthetic Site', 'website_hosting', 'active', 'paid');
+                INSERT INTO services (id, customer_id, plan_id, parent_service_id, name, service_type, status, billing_status) VALUES (10, 1, 1, NULL, 'Synthetic Site', 'website_hosting', 'active', 'paid');
                 SQL);
 
             $insert = $pdo->prepare(
