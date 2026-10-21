@@ -45,6 +45,7 @@ try {
         }
     }
     $app = builder_draft_controller_application($fixture);
+    file_put_contents($directory . '/settings.html', '<!doctype html><meta charset="utf-8">' . $fixture->settingsHtml($builder->websiteForCustomerService(1, 10)));
     foreach (['edit', 'create'] as $mode) {
         foreach (['failed', 'storage-failed'] as $failure) {
             $path = '/services/10/builder/pages' . ($mode === 'edit' ? '/' . $fixture->contactPageId : '');

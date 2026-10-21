@@ -10,7 +10,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 const fixtureDirectory = process.env.BUILDER_TEST_HTML_DIR;
 assert.ok(fixtureDirectory, 'Render fixtures with php tests/Browser/render-editor-fixtures.php DIR first.');
-const fixtures = Object.fromEntries(['edit', 'create', 'edit-failed', 'create-failed', 'edit-storage-failed', 'create-storage-failed']
+const fixtures = Object.fromEntries(['edit', 'create', 'settings', 'edit-failed', 'create-failed', 'edit-storage-failed', 'create-storage-failed']
     .map(mode => [mode, readFileSync(resolve(fixtureDirectory, mode + '.html'), 'utf8')]));
 let browser;
 const test = (name, callback) => browserTest(name, { timeout: 20000 }, callback);
@@ -58,6 +58,42 @@ async function editor(t, mode = 'edit', { pending = false, fixture = mode } = {}
         || url === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css'));
     return { page, requests, external, path, release };
 }
+
+test('site settings warn on canceled navigation and keep authored business/SEO edits available to save', async t => {
+    const { page, requests } = await editor(t, 'edit', { fixture: 'settings' });
+    await page.locator('#builder-page-filter').fill('home');
+    assert.equal(await page.locator('#builder-settings-status').textContent(), 'No unsaved settings changes.');
+    await page.locator('[name="business_address"]').fill('Retained synthetic address');
+    await page.locator('[name="default_seo_description"]').fill('Retained site SEO.');
+    await page.locator('[name="social_links"]').fill('Synthetic | https://social.example.test/profile');
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const canceled = new Promise(resolve => page.once('dialog', async dialog => { await dialog.dismiss(); resolve(); }));
+        await page.getByRole('link', { name: 'Back to service', exact: true }).click();
+        await canceled;
+        assert.equal(await page.locator('[name="business_address"]').inputValue(), 'Retained synthetic address');
+    }
+    const saved = page.waitForResponse(response => response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Save settings', exact: true }).click();
+    await saved;
+    const request = requests.find(request => request.method === 'POST');
+    assert.equal(request.url.pathname, '/services/10/builder/settings');
+    assert.equal(request.data.get('business_address'), 'Retained synthetic address');
+    assert.equal(request.data.get('default_seo_description'), 'Retained site SEO.');
+    assert.equal(request.data.get('social_links'), 'Synthetic | https://social.example.test/profile');
+});
+
+test('restored settings documents re-enable leave protection after a prior submission', async t => {
+    const { page } = await editor(t, 'edit', { fixture: 'settings' });
+    await page.locator('[name="footer_text"]').fill('Unsaved footer');
+    await page.evaluate(() => {
+        document.getElementById('builder-site-settings').dispatchEvent(new Event('submit', { cancelable: true }));
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    const canceled = new Promise(resolve => page.once('dialog', async dialog => { await dialog.dismiss(); resolve(); }));
+    await page.getByRole('link', { name: 'Back to service', exact: true }).click();
+    await canceled;
+    assert.equal(await page.locator('[name="footer_text"]').inputValue(), 'Unsaved footer');
+});
 
 for (const mode of ['edit', 'create']) {
     for (const failure of ['failed', 'storage-failed']) {

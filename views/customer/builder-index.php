@@ -105,7 +105,7 @@
             <div class="card table-card mb-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Site settings</h2>
-                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/settings">
+                    <form id="builder-site-settings" method="post" action="/services/<?= e((string) $service['id']) ?>/builder/settings">
                         <?= csrf_input() ?>
                         <div class="mb-3">
                             <label class="form-label">Website name</label>
@@ -149,6 +149,7 @@
                             <textarea id="social-links" class="form-control" name="social_links" rows="4" placeholder="Facebook | https://facebook.com/example&#10;Instagram | https://instagram.com/example"><?= e((string) ($website['social_links_text'] ?? '')) ?></textarea>
                             <div class="form-text">Use one link per line in the format <code>Label | URL</code>. If you only enter a URL, the platform will derive the label.</div>
                         </div>
+                        <p id="builder-settings-status" class="small text-muted" role="status">No unsaved settings changes.</p>
                         <button class="btn btn-primary" type="submit">Save settings</button>
                     </form>
                 </div>
@@ -304,6 +305,36 @@
 </div>
 
 <script>
+    (function () {
+        const form = document.getElementById('builder-site-settings');
+        const status = document.getElementById('builder-settings-status');
+        if (!form) {
+            return;
+        }
+        let dirty = false;
+        let submitting = false;
+        const markDirty = () => {
+            dirty = true;
+            if (status) {
+                status.textContent = 'Unsaved settings changes. Save before leaving this page.';
+            }
+        };
+        form.addEventListener('input', markDirty);
+        form.addEventListener('change', markDirty);
+        form.addEventListener('submit', () => {
+            submitting = true;
+        });
+        window.addEventListener('pageshow', () => {
+            submitting = false;
+        });
+        window.addEventListener('beforeunload', (event) => {
+            if (dirty && !submitting) {
+                event.preventDefault();
+                event.returnValue = '';
+            }
+        });
+    })();
+
     (function () {
         const input = document.getElementById('builder-page-filter');
         const state = document.getElementById('builder-page-filter-state');
