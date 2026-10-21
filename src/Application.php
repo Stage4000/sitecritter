@@ -9,6 +9,7 @@ use App\Controllers\AuthController;
 use App\Controllers\BuilderController;
 use App\Controllers\CustomerController;
 use App\Controllers\HomeController;
+use App\Controllers\ProfileController;
 use App\Controllers\PublicFormController;
 use App\Controllers\WebhookController;
 use App\Database\Database;
@@ -386,6 +387,7 @@ class Application
             HomeController::class => new HomeController($this),
             AuthController::class => new AuthController($this),
             CustomerController::class => new CustomerController($this),
+            ProfileController::class => new ProfileController($this),
             BuilderController::class => new BuilderController($this),
             AdminController::class => new AdminController($this),
             PublicFormController::class => new PublicFormController($this),
