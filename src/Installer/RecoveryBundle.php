@@ -153,7 +153,7 @@ class RecoveryBundle
                 $this->write($output, $chunk); hash_update($context, $chunk); $size += strlen($chunk);
             }
             $after = fstat($input);
-            if (!is_array($before) || !is_array($after) || $before['size'] !== $size || $before['size'] !== $after['size']
+            if (!is_array($after) || $before['size'] !== $size || $before['size'] !== $after['size']
                 || $before['mtime'] !== $after['mtime'] || $before['ctime'] !== $after['ctime'] || !fflush($output)) {
                 throw new RuntimeException('Staged recovery artifact changed or copying failed.');
             }

@@ -170,7 +170,10 @@ class ServiceOperationsService
         return $service;
     }
 
-    /** @param array<mixed> $service @param array<mixed> $job */
+    /**
+     * @param array<mixed> $service
+     * @param array<mixed> $job
+     */
     private function checkCustomIntent(array $service, string $operation, array $job): void
     {
         if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
