@@ -7,13 +7,17 @@ use RuntimeException;
 /** Pure grant validator. No privilege creation or mutation. Unknown forms deny. */
 final class NativeGrantPolicy
 {
-    /** @param list<string> $grants @param list<string> $public */
+    /**
+     * @param array<mixed> $grants
+     * @param array<mixed> $public
+     */
     public static function validate(array $grants,array $public,string $database,string $user,string $role): void
     {
         if (!in_array($role,['db','admission'],true)) { throw new RuntimeException('native_grants'); }
         $tables=['services','customers','domains','websites','jobs','job_attempts','hosting_admission_fences','hosting_admission_acceptance'];$seen=[];
-        foreach ($public as $grant) { if (preg_match('/\AGRANT USAGE ON \*\.\* TO PUBLIC\z/D',$grant)!==1) { throw new RuntimeException('native_grants'); } }
+        foreach ($public as $grant) { if (!is_string($grant)||preg_match('/\AGRANT USAGE ON \*\.\* TO PUBLIC\z/D',$grant)!==1) { throw new RuntimeException('native_grants'); } }
         foreach ($grants as $grant) {
+            if (!is_string($grant)) { throw new RuntimeException('native_grants'); }
             if (preg_match('/\AGRANT USAGE ON \*\.\* TO [`\x27]'.preg_quote($user,'/').'[`\x27]@[`\x27]localhost[`\x27](?: IDENTIFIED BY PASSWORD \x27[^\x27]*\x27)?\z/D',$grant)===1) { continue; }
             if (preg_match('/\AGRANT ([A-Z, ]+) ON `'.preg_quote($database,'/').'`\.`([a-z_]+)` TO [`\x27]'.preg_quote($user,'/').'[`\x27]@[`\x27]localhost[`\x27]\z/D',$grant,$m)!==1||!in_array($m[2],$tables,true)) { throw new RuntimeException('native_grants'); }
             foreach (explode(', ',$m[1]) as $privilege) {
@@ -58,11 +62,14 @@ final class ProtectedRootReadiness implements RootReadiness
 final class NativeSqlBridge
 {
     public function __construct(private readonly PDO $pdo,private readonly string $role,private readonly string $host,private readonly int $maximum,private readonly RootReadiness $root) {}
-    /** @param array<mixed> $request @return array<mixed> */
+    /**
+     * @param array<mixed> $request
+     * @return array<mixed>
+     */
     public function dispatch(array $request): array
     {
         $operation=$request['operation']??null;$keys=array_keys($request);sort($keys);
-        if (($request['version']??null)!==1||!is_int($request['version'])||!is_string($operation)||$this->pdo->inTransaction()) { throw new RuntimeException('native_sql'); }
+        if (($request['version']??null)!==1||!is_string($operation)||$this->pdo->inTransaction()) { throw new RuntimeException('native_sql'); }
         if ($this->role==='admission') {
             if ($operation!=='admit') { throw new RuntimeException('native_sql'); }return (new CurrentAdmissionAuthority($this->pdo,$this->host))->current($request);
         }
@@ -113,7 +120,8 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME']??''))===__FILE__) {
         if ($role==='') { throw new RuntimeException('native_disabled'); }$account=posix_getpwnam($role==='db'?'sitecritter-native-db':'sitecritter-admission');
         if (!$account||$account['uid']!==posix_geteuid()||$account['gid']!==posix_getegid()) { throw new RuntimeException('native_disabled'); }
         $allowedGroups=[$account['gid'],$config['readiness_gid']];if ($role==='db') { $allowedGroups[]=$config['control_gid']; }
-        foreach (posix_getgroups() as $group) { if (!in_array($group,$allowedGroups,true)) { throw new RuntimeException('native_disabled'); } }
+        $groups=posix_getgroups();if ($groups===false) { throw new RuntimeException('native_disabled'); }
+        foreach ($groups as $group) { if (!in_array($group,$allowedGroups,true)) { throw new RuntimeException('native_disabled'); } }
         foreach (['current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php'] as $name) {
             if (($accepted['files'][$name]??null)!==hash('sha256',native_bridge_file('/usr/lib/sitecritter/native/'.$name,0644))) { throw new RuntimeException('native_disabled'); }
         }
