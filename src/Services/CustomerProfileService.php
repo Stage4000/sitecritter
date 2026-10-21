@@ -38,8 +38,7 @@ final class CustomerProfileService
     {
         if ($input->errors !== [] || preg_match('/\A[a-f0-9]{64}\z/D', $version) !== 1) { throw new \InvalidArgumentException('Invalid profile submission.'); }
         $pdo = $this->app->db()->pdo();
-        if ($pdo->inTransaction()) { throw new RuntimeException('Profile save cannot join an ambient transaction.'); }
-        $pdo->beginTransaction();
+        $this->beginOwnedTransaction($pdo);
         try {
             $current = $this->read($userId, $customerId, true);
             // Identical repeated/uncertain-commit submissions are a verified no-op.
@@ -58,5 +57,11 @@ final class CustomerProfileService
             if ($pdo->inTransaction()) { $pdo->rollBack(); }
             throw $error;
         }
+    }
+
+    private function beginOwnedTransaction(PDO $pdo): void
+    {
+        if ($pdo->inTransaction()) { throw new RuntimeException('Profile save cannot join an ambient transaction.'); }
+        if (!$pdo->beginTransaction()) { throw new RuntimeException('Profile transaction could not begin.'); }
     }
 }

@@ -82,6 +82,7 @@ try {
     test_assert_same(422, $response['status']); test_assert_true(str_contains($response['body'], '&lt;script&gt;draft&lt;/script&gt;'));
     test_assert_same(false, str_contains($response['body'], '<script>draft</script>')); test_assert_same($version, profile_version($response['body']));
     foreach ([str_repeat('x', 1021), ['nested'], "bad\0name", "\xff"] as $bad) { test_assert_same(422, profile_request($app, profile_submit($version, ['full_name' => $bad]))['status']); }
+    foreach (['', ['bad'], str_repeat('0', 63)] as $bad) { test_assert_same(422, profile_request($app, profile_submit($version, ['profile_version' => $bad]))['status']); }
     test_assert_same($before, profile_names($pdo));
     test_assert_same(false, str_contains(serialize($_SESSION), 'draft')); test_assert_same(false, str_contains(serialize($_SESSION), 'PRIVATE-POST-SECRET'));
     $passed[] = 'Field errors preserve bounded escaped edits and original version inline without session retention or writes';
@@ -99,6 +100,12 @@ try {
     $passed[] = 'Two users/tabs cannot silently overwrite shared account changes even after validation failure; explicit comparison and retry succeeds';
 
     $version = profile_version(profile_request($app, [], 'GET')['body']); $before = profile_names($pdo);
+    $pdo->beginTransaction();
+    $pdo->exec("UPDATE customers SET name='Unrelated pending transaction' WHERE id=2");
+    test_assert_throws(static fn() => $peer->save(1, 1, CustomerProfileInput::fromArray(['full_name' => 'Retained', 'company_name' => 'Retained']), $version), RuntimeException::class, 'ambient');
+    test_assert_same(true, $pdo->inTransaction());
+    test_assert_same('Unrelated pending transaction', $pdo->query('SELECT name FROM customers WHERE id=2')->fetchColumn());
+    $pdo->rollBack();
     foreach (['users', 'audit_logs'] as $table) {
         $event = $table === 'users' ? 'UPDATE' : 'INSERT';
         $pdo->exec("CREATE TRIGGER profile_reject BEFORE $event ON $table FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='PRIVATE-POST-SECRET database rejection'");
