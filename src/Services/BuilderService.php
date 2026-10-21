@@ -207,14 +207,18 @@ class BuilderService
                 'website_id' => $websiteId,
                 'title' => $title,
                 'slug' => $slug,
-                'seo_title' => $title,
-                'seo_description' => null,
+                'seo_title' => trim((string) ($input['seo_title'] ?? $title)) ?: $title,
+                'seo_description' => trim((string) ($input['seo_description'] ?? '')) ?: null,
                 'is_homepage' => $isHomepage,
             ]);
 
             $pageId = (int) $pdo->lastInsertId();
 
-            $schema = $this->blankSchema($title);
+            // The create editor submits the same content fields as Save draft.
+            // Keep the starter schema for internal callers supplying metadata only.
+            $schema = array_intersect_key($input, $this->blankEditorFields()) !== []
+                ? $this->editorFieldsToSchema($input)
+                : $this->blankSchema($title);
             $revisionId = $this->insertRevision($pageId, 1, $schema);
 
             $updatePage = $pdo->prepare(
