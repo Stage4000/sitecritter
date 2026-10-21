@@ -19,6 +19,12 @@ final class ConditionalAdmissionAcceptance
 {
     public function __construct(private readonly PDO $pdo,private readonly RootReadiness $root,private readonly bool $enabled=false) {}
 
+    private function rollbackActive(): void
+    {
+        // Reobserve server state: deadlock/uncertain commit may already end it.
+        if ($this->pdo->inTransaction()) { $this->pdo->rollBack(); }
+    }
+
     /** @return array<string,int|string> */
     public function publish(int $jobId,int $attemptId): array
     {
@@ -66,7 +72,7 @@ final class ConditionalAdmissionAcceptance
             $q->execute(['generation'=>$binding['generation'],'service'=>$sid]);
             $this->pdo->commit();return $binding;
         } catch (\Throwable $error) {
-            if ($this->pdo->inTransaction()) { $this->pdo->rollBack(); }
+            $this->rollbackActive();
             // No automatic replay of proof after deadlock/timeout or uncertain
             // commit. Retry the whole publish with fresh SQL and root refresh.
             throw $error;
