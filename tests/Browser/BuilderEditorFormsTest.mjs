@@ -160,19 +160,24 @@ test('accepted search navigation remains GET and can be repeated', async t => {
     assert.ok(requests.every(request => request.method === 'GET'));
 });
 
-test('pending search does not lock draft controls; stopped navigation can be followed by save', async t => {
+test('stopping a pending search leaves the editor clean, editable and savable', async t => {
     const { page, requests, release } = await editor(t, 'edit', { pending: true });
     await page.locator('#pixabay_q').fill('pending synthetic');
     const requested = page.waitForRequest(request => new URL(request.url()).searchParams.has('pixabay_q'));
     await page.getByRole('button', { name: 'Search', exact: true }).click({ noWaitAfter: true });
     await requested;
-    assert.equal(await page.locator('#builder-save-button').isEnabled(), true);
-    await page.locator('[name="form_heading"]').fill('Edit while search is pending');
-    assert.equal(await page.locator('#builder-save-status').textContent(), 'Unsaved changes');
-    await page.evaluate(() => window.stop());
+    // Stop the pending native navigation before using locator actions, which
+    // otherwise wait for that navigation to finish before resolving elements.
+    const session = await page.context().newCDPSession(page);
+    await session.send('Page.stopLoading');
+    await session.detach();
     release();
+    assert.equal(await page.locator('#builder-save-button').isEnabled(), true);
+    assert.equal(await page.locator('#builder-save-status').textContent(), 'All changes saved');
+    await page.locator('[name="form_heading"]').fill('Edit after stopping search');
+    assert.equal(await page.locator('#builder-save-status').textContent(), 'Unsaved changes');
     const posted = page.waitForResponse(response => response.request().method() === 'POST');
     await page.locator('#builder-save-button').click();
     await posted;
-    assert.equal(requests.find(request => request.method === 'POST').data.get('form_heading'), 'Edit while search is pending');
+    assert.equal(requests.find(request => request.method === 'POST').data.get('form_heading'), 'Edit after stopping search');
 });
