@@ -161,7 +161,7 @@ class Admission:
         return canonical(dict(version=1,status="allow" if self.allow(raw) else "deny")) + b"\n"
 
 
-def authorizer_parameters(params):
+def authorizer_parameters(params, server_ports=("80", "443")):
     """Apache authz integration boundary; vhost IDs are server-set, not headers.
 
     Transport endpoint protection and Apache configuration are NOT installed here.
@@ -172,7 +172,7 @@ def authorizer_parameters(params):
             or "REMOTE_PASSWD" in params): raise Denied("role")
     port=params.get("SERVER_PORT")
     host=params.get("HTTP_HOST", "").lower()
-    if port not in ("80","443"):raise Denied("port")
+    if port not in server_ports:raise Denied("port")
     if ":" in host:
         host,suffix=host.rsplit(":",1)
         if suffix!=port:raise Denied("port")
@@ -186,10 +186,93 @@ def authorizer_parameters(params):
     return raw
 
 
-def handle_authorizer(params, admission):
-    try: allowed=admission.allow(authorizer_parameters(params))
+def handle_authorizer(params, admission, server_ports=("80", "443")):
+    try: allowed=admission.allow(authorizer_parameters(params, server_ports))
     except Exception: allowed=False
     return b"Status: 200\r\n\r\n" if allowed else b"Status: 403\r\n\r\n"
+
+
+def fcgi_parameters(raw):
+    """Bounded FastCGI name/value decoder, rejecting duplicate or truncated keys."""
+    if len(raw)>4096:raise Denied("size")
+    position=0;values={}
+    def length():
+        nonlocal position
+        if position>=len(raw):raise Denied("length")
+        first=raw[position];position+=1
+        if first & 128:
+            if position+3>len(raw):raise Denied("length")
+            value=struct.unpack("!I",raw[position-1:position+3])[0]&0x7fffffff;position+=3
+            if value<128:raise Denied("noncanonical_length")
+            return value
+        return first
+    while position<len(raw):
+        ks,vs=length(),length()
+        if not 0<ks<=128 or vs>4096 or position+ks+vs>len(raw) or len(values)>=64:raise Denied("parameter")
+        key=raw[position:position+ks].decode("ascii");position+=ks
+        value=raw[position:position+vs].decode("utf-8");position+=vs
+        if re.fullmatch(r"[A-Z][A-Z0-9_]*",key) is None or key in values or "\x00" in value:raise Denied("parameter")
+        values[key]=value
+    return values
+
+
+def serve_fastcgi(connection, admission, server_ports=("80", "443")):
+    """One authorizer request on an ALREADY accepted trusted transport.
+
+    No bind/listen/credential policy. Deployment must protect the TCP endpoint
+    against substitution; loopback or request parameters alone cannot do that.
+    The two-second deadline prevents late successes, including after slow SQL;
+    authority implementations must separately bound their own blocking I/O.
+    """
+    deadline=time.clock_gettime_ns(time.CLOCK_BOOTTIME)+2_000_000_000
+    request_id=1
+    def remaining():
+        value=(deadline-time.clock_gettime_ns(time.CLOCK_BOOTTIME))/1_000_000_000
+        if value<=0:raise Denied("timeout")
+        connection.settimeout(value)
+    def exact(size):
+        raw=bytearray()
+        while len(raw)<size:
+            remaining();part=connection.recv(size-len(raw))
+            if not part:raise Denied("truncated")
+            raw.extend(part)
+        return bytes(raw)
+    def record(kind,body):return struct.pack("!BBHHBB",1,kind,request_id,len(body),0,0)+body
+    with connection:
+        try:
+            version,kind,request_id,size,padding,reserved=struct.unpack("!BBHHBB",exact(8))
+            if version!=1 or kind!=1 or not request_id or size!=8 or reserved:raise Denied("begin")
+            begin=exact(size);exact(padding)
+            if begin!=b"\x00\x02"+bytes(6):raise Denied("role_or_keepalive")
+            raw=bytearray()
+            for _ in range(64):
+                version,kind,rid,size,padding,reserved=struct.unpack("!BBHHBB",exact(8))
+                if version!=1 or kind!=4 or rid!=request_id or reserved or len(raw)+size>4096:raise Denied("record")
+                raw.extend(exact(size));exact(padding)
+                if size==0:break
+            else:raise Denied("record_count")
+            params=fcgi_parameters(bytes(raw))
+            # Reject already-buffered multiplexed requests or unsolicited bodies.
+            connection.setblocking(False)
+            try:
+                extra=connection.recv(1,socket.MSG_PEEK)
+                if extra:raise Denied("extra_record")
+            except BlockingIOError:pass
+            if params.get("FCGI_APACHE_ROLE")=="AUTHENTICATOR":
+                # Apache authz requires a request user even for public sites.
+                # This separate authn phase only permits a fixed server-defined
+                # guest identity; it NEVER performs/caches an admission decision.
+                authorizer_parameters(dict(params,FCGI_APACHE_ROLE="AUTHORIZER"),server_ports)
+                response=b"Status: 200\r\n\r\n" if admission.enabled is True else b"Status: 403\r\n\r\n"
+            else:
+                response=handle_authorizer(params,admission,server_ports)
+            remaining()  # Never send a late allow after blocking authority I/O.
+        except Exception:
+            response=b"Status: 403\r\n\r\n"
+        try:
+            connection.settimeout(0.25)
+            connection.sendall(record(6,response)+record(6,b"")+record(3,bytes(8)))
+        except OSError:pass
 
 
 if __name__ == "__main__":

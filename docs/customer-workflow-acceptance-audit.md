@@ -255,3 +255,21 @@ conditional lifecycle publication and real isolated FPM remain missing integrati
 and acceptance. Existing unavailable runtime/update gates and the offline recovery
 lane are unchanged. New SQL acceptance rows alone cannot authorize a request;
 the separate root readiness binding must match and remain current.
+
+## FastCGI and Apache source integration
+
+The native admission module now parses bounded FastCGI authorizer frames and
+returns fixed allow/deny CGI status, while the new default-held
+`ApacheAdmissionConfig` requires fresh admission for both static and PHP mappings.
+Separate fixed-guest authentication and fresh authorization avoid combined authnz
+decision reuse. Missing modules, failed transport or denied authority never grant
+fallback access. The existing application/installer/runtime gates are unchanged.
+
+Wire fixtures exercise real framing and owned sockets. The existing CI Apache
+fixture now tests actual HTTP requests through the transport/core using synthetic
+SQL/readiness and PHP responder state, with only unprivileged ephemeral endpoints.
+This is not protected endpoint-substitution acceptance or real FPM health. The
+legacy read-only site renderer remains source-only and unaccepted for installation.
+Protected listener/service lifecycle, root health publication, primary composition,
+conditional lifecycle acceptance and privileged isolation acceptance remain open;
+see the [native assessment](native-hosting-source-assessment.md#fastcgi-transport-and-apache-enforcement-source).

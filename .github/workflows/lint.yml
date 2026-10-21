@@ -46,6 +46,7 @@ jobs:
           php -l native/current-authority.php
           python3 tests/Integration/NativePreparationBrokerTest.py
           python3 tests/Integration/NativeAdmissionTest.py
+          python3 tests/Integration/FastCgiAdmissionTest.py
 
       - name: Run primary MariaDB preparation authority regressions
         env:

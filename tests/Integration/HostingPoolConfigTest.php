@@ -172,6 +172,15 @@ try {
     fclose($pipes[1]); fclose($pipes[2]);
     echo $output;
     test_assert_same(0, proc_close($process), $error);
+    $target=App\Hosting\RuntimeTarget::fromService(['id'=>1,'customer_id'=>1,'service_type'=>'website_hosting'],$root.'/sites');
+    $domains=$pdo->query('SELECT * FROM domains ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+    $admission=new App\Hosting\ApacheAdmissionConfig();
+    file_put_contents($root.'/admitted.conf',$admission->render($target,$domains,'panel.control.invalid','active',true));
+    file_put_contents($root.'/admission-disabled.conf',$admission->render($target,$domains,'panel.control.invalid','active'));
+    file_put_contents($root.'/admission-held.conf',$admission->render($target,$domains,'panel.control.invalid','suspended',true));
+    $process=proc_open(['python3',$source.'/tests/Integration/ApacheAdmissionAcceptance.py',$root,$root.'/admitted.conf',$root.'/admission-disabled.conf',$root.'/admission-held.conf'],[['pipe','r'],['pipe','w'],['pipe','w']],$pipes);
+    test_assert_true(is_resource($process));fclose($pipes[0]);$output=stream_get_contents($pipes[1]);$error=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);echo $output;
+    test_assert_same(0,proc_close($process),$error);
 } finally {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');

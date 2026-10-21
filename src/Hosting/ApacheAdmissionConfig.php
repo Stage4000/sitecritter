@@ -1,0 +1,28 @@
+<?php
+declare(strict_types=1);
+namespace App\Hosting;
+
+/** Source-only opt-in renderer. No Application/installer wiring or activation. */
+final class ApacheAdmissionConfig
+{
+    /** @param array<mixed> $domains */
+    public function render(RuntimeTarget $target, array $domains, string $panel, string $state, bool $sourceEnabled = false): string
+    {
+        $base=(new ApacheSiteConfig())->render($target,$domains,$panel,$sourceEnabled?$state:'suspended');
+        if (!$sourceEnabled || $state!=='active') { return $base; }
+        $provider='SiteCritterAdmission_'.$target->serviceId.'_'.$target->customerId;
+        $identity='SiteCritterIdentity_'.$target->serviceId.'_'.$target->customerId;
+        // DefineProvider is server scope, never inside a vhost/directory. A future
+        // accepted root-owned global config must provide this protected endpoint.
+        $header="<IfModule authnz_fcgi_module>\nAuthnzFcgiDefineProvider authn $identity fcgi://127.0.0.1:991/\nAuthnzFcgiDefineProvider authz $provider fcgi://127.0.0.1:991/\n</IfModule>\n";
+        $base=str_replace("    DocumentRoot", "    <IfModule setenvif_module>\n        SetEnvIfExpr true SITECRITTER_SERVICE_ID=".$target->serviceId." SITECRITTER_CUSTOMER_ID=".$target->customerId."\n    </IfModule>\n    DocumentRoot",$base);
+        // Replace EVERY allowed Directory/LocationMatch requirement. A final
+        // catch-all Location would be overridden by the PHP LocationMatch.
+        $base=preg_replace_callback('/^(\s*)Require expr (.+)$/m',static function(array $m) use($provider,$identity): string {
+            $i=$m[1];$expression=$m[2];
+            return $i."<IfModule authnz_fcgi_module>\n".$i."    <IfModule setenvif_module>\n".$i."        <IfModule authn_core_module>\n".$i."        AuthType SiteCritterPublic\n".$i."        AuthName \"SiteCritter public admission\"\n".$i."        AuthnzFcgiCheckAuthnProvider ".$identity." Authoritative On RequireBasicAuth Off UserExpr \"'sitecritter-public'\"\n".$i."        <RequireAll>\n".$i."            Require expr ".$expression."\n".$i."            Require ".$provider."\n".$i."        </RequireAll>\n".$i."        </IfModule>\n".$i."        <IfModule !authn_core_module>\n".$i."            Require all denied\n".$i."        </IfModule>\n".$i."    </IfModule>\n".$i."    <IfModule !setenvif_module>\n".$i."        Require all denied\n".$i."    </IfModule>\n".$i."</IfModule>\n".$i."<IfModule !authnz_fcgi_module>\n".$i."    Require all denied\n".$i."</IfModule>";
+        },$base);
+        if ($base===null) { throw new \RuntimeException('Unable to render admission configuration.'); }
+        return $header.$base;
+    }
+}

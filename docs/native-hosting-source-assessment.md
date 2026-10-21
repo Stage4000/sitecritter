@@ -436,3 +436,68 @@ documents authorizer roles and its TCP-only backend limitation;
 [Python BOOTTIME](https://docs.python.org/3/library/time.html#time.CLOCK_BOOTTIME)
 documents suspend-aware clock behavior. Source decisions do not establish a
 working protected Apache/FastCGI transport.
+
+## FastCGI transport and Apache enforcement source
+
+Baseline `e27da33e53feadd80541a76b4a8f013279607573`. The existing admission
+module now handles one FastCGI AUTHORIZER-role request on an already accepted
+connection. It does not bind/listen, create sockets, configure services or load
+credentials. It requires version 1, a nonzero consistent request ID, no keepalive,
+strict BEGIN/PARAMS ordering, bounded records/4096 parameter bytes/64 unique keys,
+canonical lengths and valid encoded values. Duplicate/truncated/oversized records,
+wrong roles, buffered multiplexing and malformed parameters deny. Late extra
+requests are never processed. A suspend-aware absolute two-second framing/decision
+deadline suppresses late allows; a bounded deny write is attempted on failure.
+Authority implementations still must separately bound blocking SQL I/O: this
+function cannot forcibly interrupt an injected blocking Python callback.
+
+`ApacheAdmissionConfig` is a new source-only renderer, defaulting to a held site.
+It is not wired into the application, installer or legacy read-only CLI. Explicit
+source opt-in adds admission to both public Directory and PHP LocationMatch
+requirements, alongside exact Host validation. It preserves existing extension,
+dotfile, symlink, proxy/module and held-state denial. Missing authnz_fcgi,
+setenvif or authn_core modules deny rather than falling back to host-only access.
+The source endpoint is fixed loopback port 991, never bound by this work. Future
+root installation must verify protected-port policy and retain the socket across
+service failures; loopback itself does not prevent endpoint substitution.
+
+Apache's authz provider requires a request user. Therefore separate `authn` and
+`authz` providers use the same transport: a bounded fixed-guest identity handshake
+sets only a server-defined guest user, then authz performs the fresh SQL/root
+decision. The identity handshake validates role/metadata but cannot grant site
+access or cache admission. Combined `authnz` mode is deliberately not used because
+Apache can reuse its authentication result during authorization. No user password
+or customer identity is established by this public-guest handshake. Server-set
+vhost service/customer variables are created before authorization via SetEnvIfExpr;
+client HTTP-prefixed lookalikes cannot replace them.
+
+The normal server-port policy remains 80/443. Controlled fixtures supply a trusted
+alternate allowed-port tuple to relocate the HTTP listener; no request can change
+that policy. Authorizer response data is fixed status-only CGI output, without
+headers/variables supplied by SQL, the request or readiness. Root health and
+primary credentials remain uninstalled, so the default source CLI still denies.
+
+Owned socketpair tests verify actual FastCGI wire allow/deny, separate identity
+and fresh authorization, framing/length/role/request rejection, trickle deadlines
+and suppression of late authority success. `ApacheAdmissionAcceptance.py` uses
+only already-installed Apache modules, a temporary owned configuration, an
+unprivileged loopback HTTP listener and ephemeral authorizer TCP port. It invokes
+the actual transport and admission core with synthetic SQL/readiness and a
+synthetic PHP FastCGI responder. Real HTTP checks cover static/PHP/index access,
+both phases, wrong Host/header spoofing, held/stale/expired/failed/slow authority,
+absent authorizer, missing modules, disabled rendering and suspension/reactivation.
+Unavailable modules are reported unverified; no package installation is attempted.
+
+This closes source transport/configuration integration, not protected endpoint
+acceptance, deployed enforcement, actual PHP/FPM health or OS isolation. Apache
+documents per-configuration reuse for internal subrequests, so a fresh decision
+is required for each external request but not claimed for every internal dispatch
+within an already admitted response. Existing active legacy source output remains
+unaccepted for installation. Remaining work includes protected listener lifecycle,
+trusted primary authority composition, root health/generation publication,
+conditional SQL acceptance and authorized disposable-host failure/reboot proof.
+
+Primary behavior references: [Apache FastCGI authorizer limitations](https://httpd.apache.org/docs/2.4/mod/mod_authnz_fcgi.html#limitations)
+and [Apache module source](https://github.com/apache/httpd/blob/2.4.x/modules/aaa/mod_authnz_fcgi.c)
+(`fcgi_authz_check` requires a user; separate authz invokes the backend rather
+than reusing a combined authnz success).
