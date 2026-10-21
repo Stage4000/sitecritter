@@ -1,0 +1,137 @@
+<?php
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/bootstrap.php';
+
+use App\Application;
+use App\Controllers\AdminController;
+use App\Controllers\CustomerController;
+use App\Http\Request;
+use App\Http\Response;
+
+$dsn = getenv('MIGRATION_TEST_DSN');
+if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn) || $dsn === '' || preg_match('/(?:^|;)dbname\s*=/i', $dsn)) {
+    fwrite(STDERR, "Explicit disposable MariaDB fixture configuration is required.\n"); exit(1);
+}
+$server = new PDO($dsn, (string) getenv('MIGRATION_TEST_USER'), (string) getenv('MIGRATION_TEST_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$database = 'sitecritter_catalog_test_' . bin2hex(random_bytes(8));
+$server->exec('CREATE DATABASE `' . $database . '`');
+$previous = $_SESSION ?? [];
+$_SESSION = ['_csrf_token' => 'synthetic-catalog-csrf'];
+
+function catalog_request(Application $app, string $path, array $input): array
+{
+    $response = $app->router()->dispatch(new Request('POST', $path, [], $input, '', ['REMOTE_ADDR' => '192.0.2.99']), $app);
+    $field = static fn(string $name): mixed => (new ReflectionProperty(Response::class, $name))->getValue($response);
+    return ['headers' => $field('headers'), 'status' => $field('status')];
+}
+function catalog_counts(PDO $pdo): array
+{
+    $counts = [];
+    foreach (['products','plans','orders','order_items','invoices','invoice_items','services','subscriptions','jobs','notifications','audit_logs'] as $table) {
+        $counts[$table] = (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn();
+    }
+    return $counts;
+}
+function catalog_identity(Application $app, ?int $user): void
+{
+    $app->auth()->logout();
+    if ($user !== null) { $_SESSION['auth_user_id'] = $user; }
+    consume_flashes();
+}
+
+try {
+    $app = new Application(['url' => 'https://fixture.invalid', 'db' => ['dsn' => $dsn . ';dbname=' . $database,
+        'user' => (string) getenv('MIGRATION_TEST_USER'), 'pass' => (string) getenv('MIGRATION_TEST_PASSWORD'),
+        'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
+        'notifications' => ['email_transport' => 'log']]);
+    $pdo = $app->db()->pdo();
+    foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
+        $sql = file_get_contents($migration); test_assert_true(is_string($sql)); $pdo->exec($sql);
+    }
+    $pdo->exec("INSERT INTO roles(id,name) VALUES(1,'admin'),(2,'customer');
+        INSERT INTO customers(id,name,billing_email,created_at,updated_at) VALUES(1,'Synthetic customer','customer@example.invalid',NOW(),NOW());
+        INSERT INTO users(id,customer_id,name,email,password_hash,is_active,created_at,updated_at) VALUES
+        (1,NULL,'Synthetic admin','admin@example.invalid','unused-synthetic-hash',1,NOW(),NOW()),
+        (2,1,'Synthetic customer','customer@example.invalid','unused-synthetic-hash',1,NOW(),NOW());
+        INSERT INTO user_roles(user_id,role_id,created_at) VALUES(1,1,NOW()),(2,2,NOW())");
+    $app->router()->post('/admin/products', [AdminController::class, 'storeProduct']);
+    $app->router()->post('/orders', [CustomerController::class, 'createOrder']);
+    $input = ['_csrf' => 'synthetic-catalog-csrf', 'product_name' => 'Synthetic product', 'description' => 'Synthetic catalog',
+        'service_type' => 'website_hosting', 'plan_name' => 'Synthetic plan', 'price_monthly' => '19.99', 'storage_gb' => '10', 'email_accounts' => '1'];
+    $before = catalog_counts($pdo);
+    foreach ([null, 2] as $user) {
+        catalog_identity($app, $user);
+        $response = catalog_request($app, '/admin/products', $input);
+        test_assert_true($response['headers']['Location'] !== '/admin/products' || $response['status'] === 403);
+        test_assert_same($before, catalog_counts($pdo));
+    }
+    catalog_identity($app, 1);
+    catalog_request($app, '/admin/products', array_replace($input, ['_csrf' => 'wrong']));
+    test_assert_same($before, catalog_counts($pdo));
+    foreach (['19.999', '-1', '1e2', 'NaN', 'INF', '100000000', '', ['19.99']] as $invalid) {
+        catalog_request($app, '/admin/products', array_replace($input, ['price_monthly' => $invalid]));
+        test_assert_same($before, catalog_counts($pdo));
+        test_assert_true(str_contains(serialize(consume_flashes()), 'Price must be'));
+        test_assert_same(false, $pdo->inTransaction());
+    }
+    foreach ([['currency' => 'EUR'], ['currency' => null], ['price_monthly' => INF], ['price_monthly' => new stdClass()]] as $invalid) {
+        test_assert_throws(static fn() => $app->catalog()->createProductWithPlan(array_replace($input, $invalid), 1), RuntimeException::class);
+        test_assert_same($before, catalog_counts($pdo));
+    }
+    echo "[PASS] Admin authorization CSRF and exact price validation reject requests before any catalog audit or billing writes\n";
+
+    $plans = [];
+    foreach (['0.00', '0.01', '19.99', '99999999.99'] as $price) {
+        catalog_request($app, '/admin/products', array_replace($input, ['price_monthly' => $price]));
+        $id = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn(); $plans[$price] = $id;
+        test_assert_same($price, $pdo->query("SELECT price_monthly FROM plans WHERE id=$id")->fetchColumn());
+        test_assert_same('USD', $pdo->query("SELECT currency FROM plans WHERE id=$id")->fetchColumn());
+    }
+    test_assert_count(4, $app->catalog()->listPlans());
+    $before = catalog_counts($pdo);
+    $pdo->exec("CREATE TRIGGER reject_catalog_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic catalog audit failure'");
+    test_assert_throws(static fn() => $app->catalog()->createProductWithPlan($input, 1), PDOException::class);
+    test_assert_same($before, catalog_counts($pdo));
+    $pdo->exec('DROP TRIGGER reject_catalog_audit');
+    echo "[PASS] Zero cent and full DECIMAL storage prices are preserved exactly; late SQL failure leaves no partial product or plan\n";
+
+    catalog_identity($app, 2);
+    $plan = $plans['19.99'];
+    $response = catalog_request($app, '/orders', ['_csrf' => 'synthetic-catalog-csrf', 'plan_id' => (string) $plan, 'price_monthly' => '0.01', 'currency' => 'JPY']);
+    test_assert_same('/dashboard', $response['headers']['Location']);
+    foreach (['orders' => 'total_amount', 'order_items' => 'unit_amount', 'invoices' => 'total_amount', 'invoice_items' => 'amount', 'subscriptions' => 'current_amount'] as $table => $field) {
+        test_assert_same('19.99', $pdo->query("SELECT $field FROM $table ORDER BY id DESC LIMIT 1")->fetchColumn());
+    }
+    test_assert_same('19.99', $pdo->query("SELECT price_monthly FROM plans WHERE id=$plan")->fetchColumn());
+    echo "[PASS] Real customer purchase ignores submitted price and currency and copies the trusted exact plan amount through every invoice record\n";
+
+    $before = catalog_counts($pdo);
+    foreach ([['0.00', 'USD'], ['1000000.00', 'USD'], ['-1.00', 'USD'], ['19.99', 'JPY']] as [$price, $currency]) {
+        $pdo->exec("UPDATE plans SET price_monthly=$price,currency='$currency' WHERE id=$plan");
+        catalog_request($app, '/orders', ['_csrf' => 'synthetic-catalog-csrf', 'plan_id' => (string) $plan]);
+        test_assert_same($before, catalog_counts($pdo));
+        test_assert_same(false, $pdo->inTransaction());
+    }
+    $pdo->exec("UPDATE plans SET price_monthly=19.99,currency='USD' WHERE id=$plan");
+    // Only this synthetic subscription is due; no provider or lifecycle worker runs.
+    $pdo->exec("UPDATE invoices SET status='paid'; UPDATE subscriptions SET status='active',next_invoice_at='2000-01-01 00:00:00'");
+    $before = catalog_counts($pdo);
+    foreach ([['0.00', 'USD'], ['1000000.00', 'USD'], ['-1.00', 'USD'], ['19.99', 'EUR']] as [$price, $currency]) {
+        $pdo->exec("UPDATE subscriptions SET current_amount=$price,currency='$currency'");
+        test_assert_throws(static fn() => $app->billing()->handleRenewalSweep([]), RuntimeException::class);
+        test_assert_same($before, catalog_counts($pdo));
+        test_assert_same(false, $pdo->inTransaction());
+    }
+    $pdo->exec("UPDATE subscriptions SET current_amount=19.99,currency='USD'");
+    $app->billing()->handleRenewalSweep([]);
+    test_assert_same('19.99', $pdo->query('SELECT total_amount FROM invoices ORDER BY id DESC LIMIT 1')->fetchColumn());
+    test_assert_same($before['invoices'] + 1, catalog_counts($pdo)['invoices']);
+    test_assert_same(false, $app->hostingRuntime()->capabilities()->supports('provision'));
+    echo "[PASS] Purchase and renewal reject unpayable or unsupported stored values before invoice writes and corrected renewal preserves exact cents\n";
+} finally {
+    $_SESSION = $previous;
+    if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
+    $server->exec('DROP DATABASE `' . $database . '`');
+}
+echo "Passed: 4; Failed: 0\n";

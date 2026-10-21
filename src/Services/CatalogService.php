@@ -35,6 +35,7 @@ class CatalogService
      */
     public function createProductWithPlan(array $input, ?int $actorUserId): void
     {
+        $price = UsdAmount::decimal($input['price_monthly'] ?? null, array_key_exists('currency', $input) ? $input['currency'] : 'USD');
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
 
@@ -60,7 +61,7 @@ class CatalogService
             $planStatement->execute([
                 'product_id' => $productId,
                 'name' => trim((string) $input['plan_name']),
-                'price_monthly' => (float) $input['price_monthly'],
+                'price_monthly' => $price,
                 'currency' => 'USD',
                 'storage_gb' => (int) $input['storage_gb'],
                 'email_accounts' => (int) $input['email_accounts'],

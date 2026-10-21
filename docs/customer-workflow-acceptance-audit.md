@@ -92,10 +92,43 @@ mocked Checkout failure/retry, signed amount/currency mismatch, duplicate delive
 unsupported/mismatched money and rollback/retry of initial or renewal subscription
 currency conflicts. Checks before Checkout are snapshots; signed settlement
 revalidates authoritative invoice/order state under its existing transaction.
-There is no lock held across provider I/O. Catalog authoring still has its existing
-float/DECIMAL input conversion; this change does not claim to reject every authored
-partial-cent plan price. Multi-currency catalog/display/ledger support requires an
+There is no lock held across provider I/O. Catalog authoring now validates exact USD decimals before opening its transaction,
+stores canonical DECIMAL strings and rejects partial cents, overflow, malformed or
+non-finite values without partial product/plan/audit writes. Zero and the full
+DECIMAL(10,2) storage range retain their exact values. Purchase and renewal entry
+paths independently reject unsupported currency or amounts outside the existing
+payable range before creating orders, services or invoices; stored prices are
+never rewritten. Zero-price/free activation and larger-charge payment policies
+are not invented by this guard. Real MariaDB acceptance drives the actual admin
+and customer POST routes, authorization/CSRF, catalog rollback, client price
+spoofing, stored-price rejection and corrected renewal retry. Multi-currency catalog/display/ledger support requires an
 explicit product decision and implementation, rather than a generic exponent map.
+
+## Remaining workflows ranked by customer impact
+
+1. **Paid purchase to a live isolated site:** default hosting runtime is unavailable;
+   native identities, PHP/database/resource isolation and customer vhost/TLS binding
+   still need implementation and authorized isolated-host acceptance. A durable
+   provisioning job does not close this primary service-delivery gap.
+2. **Usable business mail:** native Postfix/Dovecot authentication, routing, holds,
+   forwarders/responders and accepted send/receive remain missing/unverified.
+   Current Maildir/SQL/JSON state does not establish a functioning mailbox.
+3. **Complete service recovery and safe updates:** reconcile the offline database
+   recovery work with current main, review/integrate it, then prove full files,
+   databases, uploads/mail and offsite restoration/interruption on an authorized
+   target. Runtime/update activation stays closed.
+4. **Real billing lifecycle:** controlled Stripe test-mode checkout/webhook/delayed
+   payment acceptance remains; cancellation/refunds/payment-method management and
+   immediate payment-failure handling are missing customer operations. No real
+   payment, refund or provider action has been performed here.
+5. **Installation and domain delivery:** privileged minimal-machine/reboot rehearsal,
+   legitimate release handoff, controlled registrar/DNS/ACME staging and real-domain
+   serving acceptance remain. Existing components/adapter tests are not full install
+   or live-domain proof.
+6. **Account and operator self-service:** password recovery, profile/contact and
+   verification journeys; staff/RBAC/account management, failed-job retry UI and
+   broader plan management remain source-implementable gaps. Recovery must be
+   designed without claiming mail delivery from queued/logged notifications.
 
 ## Grouped remaining dependencies
 

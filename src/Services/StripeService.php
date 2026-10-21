@@ -178,30 +178,13 @@ class StripeService
     /** The current catalog and dollar-only views support USD, not arbitrary exponents. */
     public function normalizeCurrency(string $currency): string
     {
-        if (strtolower($currency) !== 'usd') {
-            throw new RuntimeException('Stripe billing currently supports USD invoices only.');
-        }
-        return 'usd';
+        return UsdAmount::currency($currency);
     }
 
     /** Exact positive cents; never round, truncate, coerce malformed input or convert currencies. */
     public function toMinorUnits(int|float|string $amount, string $currency = 'USD'): int
     {
-        $this->normalizeCurrency($currency);
-        // Preserve the existing numeric call interface, but reject a lossy float
-        // stringification. Database DECIMAL values must reach here as strings.
-        if (is_float($amount) && (!is_finite($amount) || (float) (string) $amount !== $amount)) {
-            throw new RuntimeException('Invoice amount must be an exact USD decimal.');
-        }
-        $decimal = (string) $amount;
-        if (preg_match('/\A(0|[1-9][0-9]{0,5})(?:\.([0-9]{1,2}))?\z/D', $decimal, $parts) !== 1) {
-            throw new RuntimeException('Invoice amount must be an exact USD decimal within the supported payment range.');
-        }
-        $cents = (int) $parts[1] * 100 + (int) str_pad($parts[2] ?? '', 2, '0');
-        if ($cents < 1 || $cents > 99_999_999) {
-            throw new RuntimeException('Invoice amount must be between 1 and 99999999 USD cents.');
-        }
-        return $cents;
+        return UsdAmount::minorUnits($amount, $currency);
     }
 
     /**

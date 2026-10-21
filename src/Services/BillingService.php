@@ -31,6 +31,10 @@ class BillingService
         if (!$plan) {
             throw new RuntimeException('The selected plan is not available.');
         }
+        // Reject imported/corrupted or unpayable prices before any order, service
+        // or invoice exists. Never silently repair or reprice stored plans.
+        UsdAmount::minorUnits($plan['price_monthly'], $plan['currency']);
+        $plan['price_monthly'] = UsdAmount::decimal($plan['price_monthly'], $plan['currency']);
 
         $parentService = $this->resolveOrderParentService(
             $customerId,
@@ -710,6 +714,8 @@ class BillingService
      */
     private function createRenewalInvoice(array $subscription): void
     {
+        UsdAmount::minorUnits($subscription['current_amount'], $subscription['currency']);
+        $subscription['current_amount'] = UsdAmount::decimal($subscription['current_amount'], $subscription['currency']);
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
 

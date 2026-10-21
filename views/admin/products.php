@@ -28,8 +28,8 @@
                         </div>
                         <div class="row g-3 mb-3">
                             <div class="col-md-6">
-                                <label class="form-label">Monthly price</label>
-                                <input class="form-control" type="number" step="0.01" min="0" name="price_monthly" required>
+                                <label class="form-label">Monthly price (USD)</label>
+                                <input class="form-control" type="number" step="0.01" min="0" max="99999999.99" name="price_monthly" required>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label">Storage (GB)</label>
