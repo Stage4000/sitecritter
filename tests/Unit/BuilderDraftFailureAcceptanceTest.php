@@ -35,6 +35,15 @@ foreach (['create', 'edit'] as $mode) {
             }
             test_assert_same($before, $app->db()->pdo()->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());
             test_assert_same(2, (int) $app->db()->pdo()->query('SELECT COUNT(*) FROM website_pages')->fetchColumn());
+            $saved = builder_draft_request($app, $path, array_replace($input, ['slug' => '/recovered-' . $mode]));
+            test_assert_same(302, $saved['status']);
+            $reloaded = builder_draft_request($app, $saved['headers']['Location'], [], 'GET');
+            test_assert_same(200, $reloaded['status']);
+            test_assert_true(str_contains($reloaded['body'], 'Edited starter heading'));
+            test_assert_true(str_contains($reloaded['body'], 'Retained SEO'));
+            test_assert_true(!str_contains($reloaded['body'], 'builder-draft-errors'));
+            test_assert_true(str_contains($reloaded['body'], 'data-unsaved="false"'));
+            test_assert_same($session, $_SESSION, 'Success must leave no retained draft state after consuming its status flash.');
         });
     };
     $tests[$mode . ' unexpected database write failure retains edits without exposing driver details or partial writes'] = static function () use ($mode): void {
@@ -52,6 +61,11 @@ foreach (['create', 'edit'] as $mode) {
             test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM website_pages')->fetchColumn());
             test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());
             test_assert_true(!$pdo->inTransaction());
+            $pdo->exec('DROP TRIGGER reject_revision');
+            $retried = builder_draft_request($app, $path, ['_csrf' => 'synthetic-browser-token', 'title' => 'Storage failure title',
+                'slug' => '/storage-failure', 'hero_body' => 'Keep this authored content.', 'seo_description' => 'Keep this SEO.']);
+            test_assert_same(302, $retried['status']);
+            test_assert_same(3, (int) $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());
         });
     };
 }
@@ -89,8 +103,11 @@ $tests['multiple tabs failures and successful saves never reuse edits across pag
         $token = ['_csrf' => 'synthetic-browser-token'];
         $tabA = builder_draft_request($app, $first, $token + ['title' => 'Tab A', 'slug' => '/contact', 'hero_body' => 'Only tab A text']);
         $tabB = builder_draft_request($app, $second, $token + ['title' => 'Tab B', 'slug' => '/', 'hero_body' => 'Only tab B text']);
+        $samePageTab = builder_draft_request($app, $first, $token + ['title' => 'Tab A second window', 'slug' => '/contact', 'hero_body' => 'Separate same-page tab text']);
         test_assert_true(str_contains($tabA['body'], 'Only tab A text') && !str_contains($tabA['body'], 'Only tab B text'));
         test_assert_true(str_contains($tabB['body'], 'Only tab B text') && !str_contains($tabB['body'], 'Only tab A text'));
+        test_assert_true(str_contains($samePageTab['body'], 'Separate same-page tab text') && !str_contains($samePageTab['body'], 'Only tab A text'));
+        test_assert_true(!str_contains($tabA['body'], 'Separate same-page tab text'));
         $saved = builder_draft_request($app, $first, $token + ['title' => 'Saved A', 'slug' => '/', 'hero_heading' => 'Saved heading', 'hero_body' => 'Corrected tab A text']);
         test_assert_same(302, $saved['status']);
         $reload = builder_draft_request($app, $first, [], 'GET');
@@ -107,6 +124,9 @@ $tests['foreign pages users guest and invalid csrf never receive a retained edit
     with_builder_draft_controller(static function ($app, $fixture): void {
         $path = '/services/10/builder/pages/' . $fixture->homePageId;
         $body = ['_csrf' => 'synthetic-browser-token', 'title' => 'PRIVATE-POST', 'slug' => '/', 'hero_body' => 'PRIVATE-POST'];
+        $app->db()->pdo()->exec("INSERT INTO services (id, customer_id, plan_id, name, service_type, status, billing_status) VALUES (11, 2, 1, 'Foreign service', 'website_hosting', 'active', 'paid');
+            INSERT INTO websites (id, service_id, name, theme_json, site_path, publish_status, builder_enrolled) VALUES (21, 11, 'Foreign site', '{}', '/synthetic-unused-path', 'draft', 1);
+            INSERT INTO website_pages (id, website_id, title, slug, is_homepage, is_published) VALUES (99, 21, 'Foreign page', '/foreign', 0, 0)");
         foreach ([2, null] as $customer) {
             $app->signedIn = $customer === null ? null : ['id' => 8, 'customer_id' => $customer, 'name' => 'Other', 'roles' => ['customer']];
             $response = builder_draft_request($app, $path, $body);
@@ -114,13 +134,17 @@ $tests['foreign pages users guest and invalid csrf never receive a retained edit
             test_assert_true(!str_contains($response['body'], 'PRIVATE-POST'));
         }
         $app->signedIn = ['id' => 7, 'customer_id' => 1, 'name' => 'Owner', 'roles' => ['customer']];
-        foreach ([$path, '/services/10/builder/pages/999'] as $target) {
+        foreach ([$path, '/services/10/builder/pages/999', '/services/10/builder/pages/99', '/services/11/builder/pages/99'] as $target) {
             $response = builder_draft_request($app, $target, array_replace($body, $target === $path ? ['_csrf' => 'wrong'] : []));
             test_assert_same(302, $response['status']);
             test_assert_true(!str_contains($response['body'], 'PRIVATE-POST'));
         }
         test_assert_true(!isset($_SESSION['_old_input']));
         test_assert_same(2, (int) $app->db()->pdo()->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());
+        $app->signedIn = ['id' => 8, 'customer_id' => 2, 'name' => 'Other', 'roles' => ['customer']];
+        $otherUser = builder_draft_request($app, '/services/11/builder/pages/99', [], 'GET');
+        test_assert_same(200, $otherUser['status']);
+        test_assert_true(!str_contains($otherUser['body'], 'PRIVATE-POST'));
     });
 };
 return $tests;
