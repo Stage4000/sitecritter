@@ -41,6 +41,9 @@ jobs:
       - name: Run unit tests
         run: php bin/test.php
 
+      - name: Run builder editor interaction regressions
+        run: node --test tests/Browser/BuilderSectionOrderTest.mjs
+
       - name: Run real MariaDB migration CLI regressions
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'

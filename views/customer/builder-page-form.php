@@ -194,15 +194,19 @@
                 <div class="card table-card mb-4">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Visual Section Layout</h2>
-                        <p class="text-muted small mb-3">Drag blocks to reorder how this page renders in preview and publish output.</p>
+                        <p class="text-muted small mb-3">Drag blocks or use the move buttons to reorder this page. Save the draft to update preview and publish output.</p>
                         <div class="list-group" id="section-layout-list">
                             <?php foreach ($orderedTypes as $type): ?>
-                                <div class="list-group-item d-flex align-items-center justify-content-between section-layout-item" draggable="true" data-section-type="<?= e($type) ?>">
+                                <div class="list-group-item d-flex align-items-center justify-content-between section-layout-item" draggable="true" data-section-type="<?= e($type) ?>" data-section-label="<?= e($sectionLabels[$type] ?? ucfirst($type)) ?>">
                                     <span><?= e($sectionLabels[$type] ?? ucfirst($type)) ?></span>
-                                    <span class="text-muted small">Drag</span>
+                                    <div class="btn-group btn-group-sm" role="group" aria-label="Move <?= e($sectionLabels[$type] ?? ucfirst($type)) ?> section">
+                                        <button type="button" class="btn btn-outline-secondary" data-section-move="up" aria-label="Move <?= e($sectionLabels[$type] ?? ucfirst($type)) ?> up">Up</button>
+                                        <button type="button" class="btn btn-outline-secondary" data-section-move="down" aria-label="Move <?= e($sectionLabels[$type] ?? ucfirst($type)) ?> down">Down</button>
+                                    </div>
                                 </div>
                             <?php endforeach; ?>
                         </div>
+                        <p class="visually-hidden" id="section-order-status" role="status" aria-live="polite"></p>
                     </div>
                 </div>
 
@@ -612,12 +616,33 @@
         }
 
         let dragging = null;
+        const announcement = document.getElementById('section-order-status');
 
         const syncOrder = () => {
-            const order = Array.from(list.querySelectorAll('[data-section-type]'))
+            const items = Array.from(list.querySelectorAll('[data-section-type]'));
+            const order = items
                 .map((item) => item.getAttribute('data-section-type'))
                 .filter((value) => typeof value === 'string' && value.length > 0);
-            input.value = order.join(',');
+            const value = order.join(',');
+            if (input.value !== value) {
+                input.value = value;
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+            items.forEach((item, index) => {
+                item.querySelectorAll('[data-section-move]').forEach((button) => {
+                    button.disabled = button.getAttribute('data-section-move') === 'up'
+                        ? index === 0
+                        : index === items.length - 1;
+                });
+            });
+        };
+
+        const announcePosition = (item) => {
+            if (announcement) {
+                const items = Array.from(list.querySelectorAll('[data-section-type]'));
+                announcement.textContent = item.getAttribute('data-section-label')
+                    + ' moved to position ' + (items.indexOf(item) + 1) + ' of ' + items.length + '.';
+            }
         };
 
         const getDropTarget = (container, y) => {
@@ -638,6 +663,30 @@
         };
 
         list.querySelectorAll('.section-layout-item').forEach((item) => {
+            item.querySelectorAll('[data-section-move]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    const items = Array.from(list.querySelectorAll('[data-section-type]'));
+                    const index = items.indexOf(item);
+                    const moveUp = button.getAttribute('data-section-move') === 'up';
+                    const target = items[index + (moveUp ? -1 : 1)];
+                    if (!target) {
+                        return;
+                    }
+                    if (moveUp) {
+                        list.insertBefore(item, target);
+                    } else {
+                        list.insertBefore(target, item);
+                    }
+                    syncOrder();
+                    announcePosition(item);
+                    // Keep keyboard focus on an enabled control at either end.
+                    const controls = Array.from(item.querySelectorAll('[data-section-move]'));
+                    const focusTarget = button.disabled ? controls.find((control) => !control.disabled) : button;
+                    if (focusTarget) {
+                        focusTarget.focus();
+                    }
+                });
+            });
             item.addEventListener('dragstart', () => {
                 dragging = item;
                 item.classList.add('dragging');
@@ -647,6 +696,7 @@
                 item.classList.remove('dragging');
                 dragging = null;
                 syncOrder();
+                announcePosition(item);
             });
         });
 
@@ -753,6 +803,12 @@
                 setSaveState('dirty');
             }
         };
+
+        // Section order is a hidden field changed by drag and move controls.
+        const sectionOrderInput = document.getElementById('section_order');
+        if (sectionOrderInput) {
+            sectionOrderInput.addEventListener('input', markDirty);
+        }
 
         editingControls.forEach((control) => {
             if (!(control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement || control instanceof HTMLSelectElement)) {
