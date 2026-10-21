@@ -125,6 +125,7 @@ APACHE;
     </LocationMatch>
     <IfModule proxy_module>
         <IfModule proxy_fcgi_module>
+            ProxyFCGIBackendType FPM
             ProxyPassMatch "{$pattern}" "unix:{$socket}|fcgi://localhost/public/\$1"
         </IfModule>
     </IfModule>

@@ -145,6 +145,9 @@ starts only the already installed Apache binary/modules as the current non-root
 user. Its private configuration listens on a temporary loopback port above 1023;
 only the rendered vhost port, explicit Host port and Unix socket are relocated.
 The `/public/$1` mapping and authorization directives remain the generated source.
+The renderer explicitly selects FPM backend mode; the request fixture supplies a
+conflicting global GENERIC mode to verify that inheritance cannot change the
+documented `proxy:fcgi://localhost/public/...` SCRIPT_FILENAME wire convention.
 It checks static delivery, exact Host rejection, PHP SCRIPT_FILENAME/query mapping,
 traversal/dotfile/backup/alternate-extension/symlink denial, suspended delivery,
 reactivation and denial with missing proxy modules. Processes and owned fixtures

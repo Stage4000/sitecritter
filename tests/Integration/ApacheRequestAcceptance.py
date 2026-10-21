@@ -124,6 +124,9 @@ def server(root, rendered, socket_path, modules):
               f'DefaultRuntimeDir "{root}"\nTimeout 3\n')
     for module in modules:
         header += f'LoadModule {module}_module "/usr/lib/apache2/modules/mod_{module}.so"\n'
+    if "proxy_fcgi" in modules:
+        # A tenant mapping must not inherit an incompatible host-wide mode.
+        header += "ProxyFCGIBackendType GENERIC\n"
     config.write_text(header + rendered)
     with (root / "request-process.log").open("ab") as log:
         process = subprocess.Popen(["/usr/sbin/apache2", "-X", "-f", str(config)], stdout=log, stderr=log)
@@ -183,7 +186,9 @@ def main():
                 for path in ["/index.php?probe=1", "/nested/script.php"]:
                     status, body = request(port, host, path)
                     values = json.loads(body) if status == 200 else {}
-                    expected = "/public/" + path.split("?", 1)[0].lstrip("/")
+                    # Apache's default FPM backend deliberately retains this
+                    # marker; PHP-FPM strips it when resolving the jail path.
+                    expected = "proxy:fcgi://localhost/public/" + path.split("?", 1)[0].lstrip("/")
                     assert status == 200 and values.get("SCRIPT_FILENAME") == expected, (path, status, body)
                     assert not values.get("PATH_INFO"), values
                     assert values.get("QUERY_STRING") == ("probe=1" if "?" in path else ""), values

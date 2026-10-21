@@ -117,11 +117,15 @@ Tenant Apache HTTP configuration and ownership-bound read-only rendering are now
 implemented as the next source component: canonical document roots, fixed chroot
 FastCGI mapping, explicit domains/Host checks, conservative cross-service/control-
 plane origin exclusion, and deny-only held lifecycle output. Domain/path/injection
-and database lifecycle rendering regressions do not prove real request handling.
-Only an already installed trusted Apache parser is used for optional syntax
-validation; missing parser evidence is reported as unverified, with no package
-installation. Privileged publication, TLS, native execution and negative OS/HTTP
-isolation acceptance remain open.
+and database lifecycle rendering regressions are supplemented by an unprivileged
+request fixture using already installed Apache modules and a synthetic FastCGI
+wire responder. An explicit request PASS in CI establishes static delivery, exact
+Host denial, actual forwarded script/query parameters, traversal/symlink denial
+and held/reactivated behavior for that temporary configuration. Missing tools
+are reported as unverified with no package installation. The fixture relocates
+only the port and socket; it does not execute PHP-FPM or establish OS isolation.
+Privileged publication, TLS, native execution and negative OS isolation acceptance
+remain open.
 
 1. **Paid purchase to a live isolated site:** default hosting runtime is unavailable;
    native identities, PHP/database/resource isolation and customer vhost/TLS binding

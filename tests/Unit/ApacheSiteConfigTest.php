@@ -38,6 +38,7 @@ return [
             test_assert_true(str_contains($config, 'AllowOverrideList None'));
             test_assert_true(str_contains($config, 'Options None'));
             test_assert_true(str_contains($config, 'ProxyPassInherit Off'));
+            test_assert_true(str_contains($config, 'ProxyFCGIBackendType FPM'));
             test_assert_true(str_contains($config, '<IfModule !proxy_fcgi_module>'));
             test_assert_true(str_contains($config, '<IfModule php_module>'));
             test_assert_same(false, str_contains($config, 'AllowOverride All'));
