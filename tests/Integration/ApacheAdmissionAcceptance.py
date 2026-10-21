@@ -53,13 +53,14 @@ def main():
         return dict(fixture.target,host=host)
     fixture.authority.current.side_effect=authority
     auth=Authorizer(fixture);php=Backend(root/"admission-php.sock");checks=0
-    observed=[];original_parameters=a.authorizer_parameters
-    def inspect(params,ports=("80","443")):
+    observed=[];original_parameters=a.fcgi_parameters
+    def inspect(raw):
+        params=original_parameters(raw)
         # Synthetic fixture metadata only; never install this observer or log
         # arbitrary request/credential values in the production handler.
         observed.append({k:params.get(k) for k in ("FCGI_ROLE","FCGI_APACHE_ROLE","HTTP_HOST","SERVER_PORT","SITECRITTER_SERVICE_ID","SITECRITTER_CUSTOMER_ID")})
-        return original_parameters(params,ports)
-    a.authorizer_parameters=inspect
+        return params
+    a.fcgi_parameters=inspect
     try:
         rendered=active.read_text().replace("fcgi://127.0.0.1:991/",f"fcgi://127.0.0.1:{auth.port}/")
         for phase in ("allow","root-held","stale-generation","expired","sql-failure","slow-authority","authorizer-absence","allow-again","missing-authorizer-module","missing-setenvif-module","missing-authn-module","disabled","suspended"):
@@ -90,6 +91,23 @@ def main():
                     else:assert len(php.calls)==count,(phase,path,"denied PHP executed")
                     checks+=1
                 if phase=="allow":
+                    # Keep this Apache process alive while authority changes.
+                    # Restarting Apache for every phase cannot prove no reuse.
+                    for change in ("held","generation","expiry","sql"):
+                        fixture.evidence=a.lease_evidence(fixture.target,fixture_module.BOOT,10_000_000_000,10_000_000_000,True)
+                        fixture.clock.now=10_000_000_000;fixture.authority.current.side_effect=authority
+                        if change=="held":fixture.evidence['held']=True
+                        if change=="generation":fixture.evidence['binding']['generation']+=1
+                        if change=="expiry":fixture.clock.now+=a.LEASE_NS
+                        if change=="sql":fixture.authority.current.side_effect=RuntimeError("synthetic SQL revoked")
+                        for path in ("/hello.txt","/index.php"):
+                            count=len(php.calls);before=auth.calls;status,body=request(port,host,path)
+                            assert status!=200 and len(php.calls)==count and auth.calls>=before+2,("same-process",change,path,status,body);checks+=1
+                    fixture.evidence=a.lease_evidence(fixture.target,fixture_module.BOOT,10_000_000_000,10_000_000_000,True)
+                    fixture.clock.now=10_000_000_000;fixture.authority.current.side_effect=authority
+                    for path in ("/hello.txt","/index.php"):
+                        before=auth.calls;status,body=request(port,host,path)
+                        assert status==200 and auth.calls>=before+2,("same-process-reallow",path,status,body);checks+=1
                     for wrong in ("other.customer-2.invalid","panel.control.invalid",host+":81"):
                         for path in ("/hello.txt","/index.php"):
                             count=len(php.calls);status,body=request(port,wrong,path)
@@ -100,7 +118,7 @@ def main():
         print(f"[PASS] {checks} real rootless Apache admission HTTP checks: static PHP index, exact Host, header spoofing, held/stale/expired/SQL/absent/module/disabled/suspended denial and reallow")
         print(f"[PASS] Observed first synthetic Apache identity/authorization metadata: {observed[:2]}")
         print("[UNVERIFIED] Ephemeral authorizer endpoint is NOT substitution-protected; readiness SQL and PHP health remain synthetic; no FPM isolation or protected-port acceptance")
-    finally:auth.close();php.close();a.authorizer_parameters=original_parameters
+    finally:auth.close();php.close();a.fcgi_parameters=original_parameters
 
 
 if __name__=="__main__":main()
