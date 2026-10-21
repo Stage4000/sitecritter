@@ -49,10 +49,15 @@ final class BuilderSettingsTransaction
             }
             return $result;
         } catch (\Throwable $error) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
+            self::rollBackIfActive($pdo);
             throw $error;
+        }
+    }
+
+    private static function rollBackIfActive(PDO $pdo): void
+    {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
         }
     }
 }
