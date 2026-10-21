@@ -4,6 +4,7 @@ Ephemeral TCP endpoint is deliberately NOT substitution-protected. Readiness,
 primary authority and PHP responder remain synthetic; no PHP/FPM is executed.
 """
 import http.client
+import json
 import os
 from pathlib import Path
 import socket
@@ -87,7 +88,11 @@ def main():
                     status,body=request(port,host,path)
                     allowed=phase in ("allow","allow-again")
                     assert (status==200)==allowed,(phase,path,status,body,observed[-2:],(root/"request-error.log").read_text()[-4000:])
-                    if allowed:assert auth.calls>=before+2,(phase,path,"authorizer bypass")
+                    if allowed:
+                        assert auth.calls>=before+2,(phase,path,"authorizer bypass")
+                        if path!="/hello.txt":
+                            values=json.loads(body)
+                            assert not set(values)&{"REMOTE_USER","AUTH_TYPE","FCGI_ROLE","FCGI_APACHE_ROLE","SITECRITTER_SERVICE_ID","SITECRITTER_CUSTOMER_ID"},("guest identity leaked into PHP",values)
                     else:assert len(php.calls)==count,(phase,path,"denied PHP executed")
                     checks+=1
                 if phase=="allow":

@@ -470,6 +470,10 @@ Apache can reuse its authentication result during authorization. No user passwor
 or customer identity is established by this public-guest handshake. Server-set
 vhost service/customer variables are created before authorization via SetEnvIfExpr;
 client HTTP-prefixed lookalikes cannot replace them.
+Before forwarding to tenant PHP, `ProxyFCGISetEnvIf` removes the plumbing guest's
+REMOTE_USER/AUTH_TYPE plus authorizer-only role and binding variables. This
+prevents application code mistaking the fixed guest for a signed-in user; real
+FastCGI responder metadata tests verify the variables are absent.
 
 The normal server-port policy remains 80/443. Controlled fixtures supply a trusted
 alternate allowed-port tuple to relocate the HTTP listener; no request can change

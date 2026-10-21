@@ -23,6 +23,15 @@ final class ApacheAdmissionConfig
             return $i."<IfModule authnz_fcgi_module>\n".$i."    <IfModule setenvif_module>\n".$i."        <IfModule authn_core_module>\n".$i."        AuthType SiteCritterPublic\n".$i."        AuthName \"SiteCritter public admission\"\n".$i."        AuthnzFcgiCheckAuthnProvider ".$identity." Authoritative On RequireBasicAuth Off UserExpr \"'sitecritter-public'\"\n".$i."        <RequireAll>\n".$i."            Require expr ".$expression."\n".$i."            Require ".$provider."\n".$i."        </RequireAll>\n".$i."        </IfModule>\n".$i."        <IfModule !authn_core_module>\n".$i."            Require all denied\n".$i."        </IfModule>\n".$i."    </IfModule>\n".$i."    <IfModule !setenvif_module>\n".$i."        Require all denied\n".$i."    </IfModule>\n".$i."</IfModule>\n".$i."<IfModule !authnz_fcgi_module>\n".$i."    Require all denied\n".$i."</IfModule>";
         },$base);
         if ($base===null) { throw new \RuntimeException('Unable to render admission configuration.'); }
+        // The fixed guest exists only for Apache's authz plumbing. Never make
+        // tenant PHP mistake it for an authenticated application user, or leak
+        // authorizer-only role/binding variables into the responder environment.
+        $filter="    <IfModule proxy_fcgi_module>\n";
+        foreach (['REMOTE_USER','AUTH_TYPE','FCGI_ROLE','FCGI_APACHE_ROLE','SITECRITTER_SERVICE_ID','SITECRITTER_CUSTOMER_ID'] as $variable) {
+            $filter.='        ProxyFCGISetEnvIf true !'.$variable."\n";
+        }
+        $filter.="    </IfModule>\n";
+        $base=str_replace("</VirtualHost>",$filter."</VirtualHost>",$base);
         return $header.$base;
     }
 }

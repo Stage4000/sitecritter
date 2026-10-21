@@ -18,6 +18,9 @@ return [
             test_assert_true(strpos($source,'AuthnzFcgiDefineProvider')<strpos($source,'<VirtualHost'));
             test_assert_true(str_contains($source,'SetEnvIfExpr true SITECRITTER_SERVICE_ID=1 SITECRITTER_CUSTOMER_ID=2'));
             test_assert_true(str_contains($source,'fcgi://127.0.0.1:991/'));
+            foreach (['REMOTE_USER','AUTH_TYPE','FCGI_ROLE','FCGI_APACHE_ROLE','SITECRITTER_SERVICE_ID','SITECRITTER_CUSTOMER_ID'] as $variable) {
+                test_assert_true(str_contains($source,'ProxyFCGISetEnvIf true !'.$variable));
+            }
             test_assert_same(false,str_contains($renderer->render($target,$domains,'panel.control.invalid','suspended',true),'ProxyPassMatch'));
         } finally { rmdir($root); }
     },
