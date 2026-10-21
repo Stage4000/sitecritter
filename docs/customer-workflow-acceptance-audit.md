@@ -237,3 +237,21 @@ artifact publication. Existing/unmanaged application directories require explici
 reconciliation; no name-based adoption or file rollback is provided. No host,
 credential, runtime/update gate or provider setting changed. Offline database
 recovery work remains separate and must reconcile the new main before publishing.
+
+## Request-admission decision source milestone
+
+The [native assessment](native-hosting-source-assessment.md#request-admission-source-milestone-disabled-and-not-installed)
+now documents a default-disabled bounded admission handler, root-owned readiness
+reader, standalone primary PDO authority and empty acceptance-generation table.
+It requires exact current host/service/customer/lifecycle bindings and matching
+root readiness generation, with no positive cache. Held/missing/malformed/stale
+evidence denies; health leases expire after five suspend-aware seconds from the
+observation start and cannot cross boot IDs. Real MariaDB and owned-file tests
+exercise this decision logic; readiness/health remains synthetic.
+
+No customer workflow is activated by this source milestone. Protected FastCGI
+transport, Apache enforcement for all static/PHP requests, root health producer,
+conditional lifecycle publication and real isolated FPM remain missing integration
+and acceptance. Existing unavailable runtime/update gates and the offline recovery
+lane are unchanged. New SQL acceptance rows alone cannot authorize a request;
+the separate root readiness binding must match and remain current.

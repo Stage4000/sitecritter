@@ -352,3 +352,87 @@ Primary implementation references: [Unix peer credentials](https://man7.org/linu
 and the [supported shadow system-account implementation](https://github.com/shadow-maint/shadow/blob/4.13/src/useradd.c)
 (system accounts skip mail creation). Actual Ubuntu package and power-loss behavior
 still require the separately authorized rehearsal.
+
+## Request-admission source milestone (disabled and not installed)
+
+From baseline `e876473b116e103c07a0f21b5bd4c51b373ca264`,
+`native/request_admission.py` implements a bounded JSON decision handler and an
+Apache authz parameter/CGI-response interface. It never listens, installs
+configuration, probes health or publishes readiness. `Admission` defaults disabled;
+its CLI always denies with exit 78. No application, Apache, installer or runtime
+gate invokes it. This implements the decision core, not an installed FastCGI
+server or authoritative enforcement on a host.
+
+The exact five-field version-1 JSON request supplies operation `admit`, canonical
+DNS host and positive signed-64-bit service/customer IDs. Inputs are capped at
+4096 bytes, duplicate keys/extra fields/nonfinite values are rejected, and errors
+return only a constant deny response. The Apache interface requires explicit
+AUTHORIZER/authz roles, no password, matching Host port and server-set vhost
+service/customer variables. These IDs must never come from HTTP headers. An
+eventual protected transport must enforce byte/framing/deadline limits before
+materializing parameter maps; the map interface itself caps fields and bytes.
+
+`native/current-admission.php` is a standalone PDO reader without executable
+entry, credentials or application bootstrap. Each decision needs one fresh
+primary SQL statement and refuses ambient transactions. The empty-by-default
+`021_hosting_admission_acceptance.sql` table records accepted root generation,
+job/attempt/customer/path fingerprint and complete host-set hash. Nothing writes
+it here. A future lifecycle publisher must independently verify matching root
+readiness before conditional publication; application state alone cannot mint
+readiness or permit admission.
+
+The primary statement binds active customer/hosting service, paid/current billing,
+no manual/parent hold, exact website destination, latest lifecycle intent and
+latest completed matching attempt, canonical payload with mandatory expected
+customer, accepted generation and bounded complete domain inventory. Only a
+completed provision/reactivation can admit. Every own domain must be ready and
+owned, primary flags must individually be 0/1 with exactly one primary, and the
+requested host must be present exactly. Renames/additions/ownership changes alter
+the recomputed host-set hash or binding and deny stale acceptance. Cookie-origin
+separation follows the renderer's conservative final-two-label rule, including
+the trusted control-plane hostname. It is not public-suffix resolution.
+
+The read-only readiness store opens the fixed root-owned evidence tree by
+descriptor with no symlink traversal, rejects writable/nonregular/hardlinked or
+oversized files, and reads no caller-provided path. Production evidence may be
+root-owned 0600/0640/0644 beneath immutable root-owned ancestors; future installation
+must grant only the intended admission identity read/traverse access. Owned
+fixtures inject their own root and UID. No secret is stored in these records.
+Every decision reads readiness before and after SQL, requires unchanged bytes,
+and matches the full service/customer/job/attempt/generation/fingerprint/host hash.
+Root hold, failed health, malformed/missing/changed evidence or either read failure
+denies. No positive authorization or readiness cache exists.
+
+Readiness has an exact maximum five-second lease from health observation **start**,
+bound to kernel boot UUID and `CLOCK_BOOTTIME` nanoseconds (including suspend).
+Expiry is exclusive; future observations, reboot, bad clock values or checks that
+consume the entire lease deny. The pure producer interface copies the binding
+and validates timing; it does not perform health checks, refresh files or accept
+health information from an admission request. A future trusted root monitor must
+perform new observations about once per second, publish atomically, persist
+generation/hold fences, and never release a hold using an old generation.
+The preparation broker's `prepared_unpublished` receipt is not readiness and
+cannot pass this schema. All health evidence used in current tests is synthetic.
+
+Owned tests cover evidence metadata/link/FIFO/size rejection and atomic file
+replacement; controlled-clock tests cover exact expiry, suspend/reboot, slow
+observations, expiry during SQL, holds and changed evidence. Real MariaDB tests
+cover missing/stale acceptance, lifecycle/attempt fences, tenant/path/domain/billing
+revocation, malformed primary flags/payloads, origin separation and repeated fresh
+reads. They do not prove real service health, protected transport or Apache
+enforcement. SQL and host observations are not one atomic transaction: revocation
+after the final observation can race the current decision, and previously admitted
+responses may finish. Future integration must measure that boundary honestly.
+
+Remaining implementation/acceptance: protected FastCGI listener/decoder and Apache
+authz-only integration (covering static and PHP requests without bypass), accepted
+primary transport/credentials, root health producer and durable hold generations,
+conditional lifecycle acceptance publication, real FPM isolation/liveness and
+authorized disposable-host negative/reboot/suspend acceptance. No protected port,
+socket, credential, service, host/security setting or activation was changed.
+
+Primary references: [Apache authz invocation](https://httpd.apache.org/docs/2.4/mod/mod_authnz_fcgi.html)
+documents authorizer roles and its TCP-only backend limitation;
+[Python BOOTTIME](https://docs.python.org/3/library/time.html#time.CLOCK_BOOTTIME)
+documents suspend-aware clock behavior. Source decisions do not establish a
+working protected Apache/FastCGI transport.
