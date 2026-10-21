@@ -12,7 +12,7 @@ final class ApacheSiteConfig
     // fixed backend authority/socket cannot be influenced by a request capture.
     public const PHP_PATH = '^/((?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.php)\z';
 
-    /** @param list<array<mixed>> $domainInventory Complete trusted database domain inventory. */
+    /** @param array<mixed> $domainInventory Complete trusted database domain inventory, validated before use. */
     public function render(RuntimeTarget $target, array $domainInventory, string $controlPlaneHost, string $state): string
     {
         $target->assertConfigurationSafe();
@@ -49,7 +49,7 @@ final class ApacheSiteConfig
                     throw new RuntimeException('Domain cookie origin overlaps another service.');
                 }
             }
-            if (in_array($domain['is_primary'] ?? null, [1, '1', true], true)) {
+            if (in_array($domain['is_primary'], [1, '1', true], true)) {
                 if ($primary !== null) { throw new RuntimeException('Site has multiple primary domain bindings.'); }
                 $primary = $name;
             }
