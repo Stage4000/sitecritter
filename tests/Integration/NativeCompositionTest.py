@@ -197,6 +197,15 @@ class CompositionTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 with c.root_factory(policy,loaded)('refresh'):pass
             journal.return_value.close.assert_called_once()
+    def test_composed_root_runner_cannot_reenable_legacy_root_php_authority(self):
+        policy=self.policy();loaded={'preparation_broker':prep,'fpm_lifecycle':fpm}
+        with mock.patch.object(prep,'Registry'),mock.patch.object(prep,'NativeFilesystem'),mock.patch.object(prep,'Broker') as broker:
+            with c.root_factory(policy,loaded)('prepare'):
+                runner=broker.call_args.args[3].runner
+                argv=['/usr/bin/php','-n','-d','extension=pdo','-d','extension=pdo_mysql','-d','extension=posix','-d','display_errors=0','-d','log_errors=0',str(Path(prep.__file__).with_name('current-authority.php').resolve())]
+                self.assertFalse(runner.allowed(argv,prep.Request(1,2).encoded()))
+                self.assertFalse(runner.allowed(['/bin/sh','-c','id'],b''))
+
     def test_preparation_inventory_mismatch_never_opens_registry(self):
         policy=self.policy();policy.accepted['unpublished_root']['inode']=100
         with mock.patch.object(prep,'Registry') as registry,self.assertRaises(c.Unavailable):

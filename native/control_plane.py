@@ -304,7 +304,11 @@ def readiness_client(policy,job,attempt,operation,admission):
 def root_factory(policy,loaded):
     p=loaded['preparation_broker'];f=loaded['fpm_lifecycle'];sql=Sql(policy)
     class Runner(f.FpmCommandRunner):
-        def allowed(self,argv,payload):return super().allowed(argv,payload) or p.CommandRunner.allowed(self,argv,payload)
+        def allowed(self,argv,payload):
+            # The legacy preparation runner also permits a root PHP reader.
+            # Composition always drops SQL helpers to the restricted DB role.
+            if argv and argv[0]=='/usr/bin/php':return False
+            return super().allowed(argv,payload) or p.CommandRunner.allowed(self,argv,payload)
     @contextlib.contextmanager
     def factory(operation):
         policy.assert_enabled();runner=Runner(policy)
