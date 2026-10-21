@@ -47,6 +47,7 @@ class IO:
     def directory(self,path,mode,gid=0):
         if path==self.bad_directory:raise c.Unavailable('directory')
     def inventory(self):return dict(device=4,inode=99,inventory_confirmed=True)
+    def local_identities(self):pass
     def account(self,name):return self.accounts[name]
     def group(self,name):return self.groups[name]
     def endpoint_floor(self):return self.floor
@@ -102,6 +103,19 @@ class PolicyTest(unittest.TestCase):
             # A new process may validate the newly accepted source; the old
             # process must never keep executing old imports under new approval.
             c.Policy('root',io)
+
+    def test_identity_backend_and_uid_gid_aliases_cannot_broaden_native_roles(self):
+        io=IO()
+        with role('root',io),mock.patch.object(io,'local_identities',side_effect=c.Unavailable('remote_nss')),self.assertRaises(c.Unavailable):c.Policy('root',io)
+        reader=c.RootIO();local=b'passwd: files systemd\ngroup: files systemd\nshadow: files\n'
+        with mock.patch.object(reader,'file',return_value=local):reader.local_identities()
+        with mock.patch.object(reader,'file',return_value=local.replace(b'passwd: files systemd',b'passwd: files ldap')),self.assertRaises(c.Unavailable):reader.local_identities()
+        account=types.SimpleNamespace(pw_name='sitecritter-native-db',pw_uid=1002,pw_gid=1002)
+        alias=types.SimpleNamespace(pw_name='mysql',pw_uid=1002,pw_gid=1002)
+        with mock.patch.object(c.pwd,'getpwnam',return_value=account),mock.patch.object(c.pwd,'getpwall',return_value=[account,alias]),self.assertRaises(c.Unavailable):reader.account('sitecritter-native-db')
+        group=types.SimpleNamespace(gr_name='sitecritter-readiness',gr_gid=2002)
+        extra=types.SimpleNamespace(gr_name='other-service',gr_gid=2002)
+        with mock.patch.object(c.grp,'getgrnam',return_value=group),mock.patch.object(c.grp,'getgrall',return_value=[group,extra]),self.assertRaises(c.Unavailable):reader.group('sitecritter-readiness')
 
     def test_sql_adapter_exact_drop_groups_and_role_operation_allowlist(self):
         io=IO()

@@ -89,9 +89,19 @@ class RootIO:
             if stat.S_IMODE(info.st_mode)!=mode or info.st_gid!=gid:raise Unavailable('directory')
         finally:os.close(fd)
     def names(self):return sorted(os.listdir(BUNDLE))
+    def local_identities(self):
+        text=self.file('/etc/nsswitch.conf').decode()
+        for database in ('passwd','group','shadow'):
+            entries=[line.split(':',1)[1].split('#',1)[0].split() for line in text.splitlines() if line.startswith(database+':')]
+            if len(entries)!=1 or not entries[0] or any(value not in ('files','systemd') for value in entries[0]):raise Unavailable('identity_backend')
     def account(self,name):
-        value=pwd.getpwnam(name);return value.pw_uid,value.pw_gid
-    def group(self,name):return grp.getgrnam(name).gr_gid
+        value=pwd.getpwnam(name);inventory=pwd.getpwall()
+        if len(inventory)>100000 or [entry.pw_name for entry in inventory if entry.pw_uid==value.pw_uid]!=[name]:raise Unavailable('identity_alias')
+        return value.pw_uid,value.pw_gid
+    def group(self,name):
+        value=grp.getgrnam(name);inventory=grp.getgrall()
+        if len(inventory)>100000 or [entry.gr_name for entry in inventory if entry.gr_gid==value.gr_gid]!=[name]:raise Unavailable('group_alias')
+        return value.gr_gid
     def inventory(self):
         info=os.stat('/var/lib/sitecritter/tenants',follow_symlinks=False)
         return dict(device=info.st_dev,inode=info.st_ino,inventory_confirmed=True)
@@ -109,6 +119,7 @@ class Policy:
                 or not 10000<=config['uid_min']<=config['uid_max']<=2**31-2 or config['uid_max']-config['uid_min']>1000000 or config['max_services']>64
                 or not isinstance(config['control_plane_host'],str) or re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]',config['control_plane_host']) is None):raise Unavailable('disabled')
         if self.role not in ('root','db','admission'):raise Unavailable('role')
+        self.io.local_identities()
         identities={key:self.io.account(name) for key,name in ROLES.items()}
         if (not all(positive(v) for pair in identities.values() for v in pair) or len({value[0] for value in identities.values()}|{0,self.io.account('www-data')[0]})!=5
                 or any(identities[key][0]!=config[key+'_uid'] for key in identities)
