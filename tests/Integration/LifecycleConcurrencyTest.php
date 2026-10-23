@@ -115,7 +115,14 @@ try {
     test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM events')->fetchColumn());
     echo "[PASS] New committed intent rejects stale publication without writes\n";
 
+    // queueProvisioning enqueues its notification first; acknowledge only the synthetic job, without delivery.
+    $notificationClaim = $app->queue()->claimNext('synthetic-notification-worker');
+    test_assert_true(is_array($notificationClaim));
+    test_assert_same('notification.deliver', $notificationClaim['type']);
+    test_assert_same(true, $app->queue()->complete((int) $notificationClaim['id'], (int) $notificationClaim['attempt_id']));
     $newClaim = $app->queue()->claimNext('synthetic-new-worker');
+    test_assert_true(is_array($newClaim));
+    test_assert_same($newJob, (int) $newClaim['id']);
     $newAttempt = App\Hosting\ClaimedJobAttempt::fromJob($newClaim);
     test_assert_throws(static fn() => $runtime->publishResult($original, 'provision', $newJob, static function () use ($pdo): void {
         $pdo->exec("UPDATE services SET status='suspended' WHERE id=1; INSERT INTO events VALUES('suspended')");
@@ -126,6 +133,8 @@ try {
     test_assert_same(false, $pdo->inTransaction());
     test_assert_same('queued', $app->queue()->recoverInterrupted($newJob, $newAttempt->attemptId, true));
     $replacement = $app->queue()->claimNext('synthetic-replacement-worker');
+    test_assert_true(is_array($replacement));
+    test_assert_same($newJob, (int) $replacement['id']);
     test_assert_true((int) $replacement['attempt_id'] !== $newAttempt->attemptId);
     $called = false;
     test_assert_throws(static function () use ($runtime, $original, $newJob, $newAttempt, &$called): void {
