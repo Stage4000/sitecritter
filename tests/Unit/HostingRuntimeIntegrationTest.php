@@ -42,7 +42,7 @@ function hosting_runtime_files(string $root): array
 $tests = [
     'Custom lifecycle queue failure rolls back status and durable events' => static function(): void {
         hosting_runtime_fixture(static function($app,$root): void {
-            $app->provisioning()->handle(['id'=>10,'payload'=>['service_id'=>1]]);
+            $app->provisioning()->handle($app->claimedJob(10, ['service_id'=>1]));
             $pdo=$app->db()->pdo();
             $before=$pdo->query('SELECT * FROM services ORDER BY id')->fetchAll();
             $events=$pdo->query('SELECT * FROM service_events')->fetchAll();
@@ -58,14 +58,14 @@ $tests = [
     },
     'Latest failed custom suspension retries without duplicating or editing customer files' => static function(): void {
         hosting_runtime_fixture(static function($app,$root): void {
-            $app->provisioning()->handle(['id'=>10,'payload'=>['service_id'=>1]]);
+            $app->provisioning()->handle($app->claimedJob(10, ['service_id'=>1]));
             $job=$app->operations()->queueSuspend(1,'Synthetic hold',null);
             $before=hosting_runtime_files($root);
             $app->backend->fail=true;
-            test_assert_throws(static fn()=>$app->operations()->handleSuspend(['id'=>$job,'payload'=>['service_id'=>1]]),RuntimeException::class);
+            test_assert_throws(static fn()=>$app->operations()->handleSuspend($app->claimedJob($job, ['service_id'=>1])),RuntimeException::class);
             test_assert_same('failed',$app->db()->pdo()->query('SELECT status FROM services WHERE id=1')->fetchColumn());
             $app->backend->fail=false;
-            $app->operations()->handleSuspend(['id'=>$job,'payload'=>['service_id'=>1]]);
+            $app->operations()->handleSuspend($app->claimedJob($job, ['service_id'=>1]));
             test_assert_same('suspended',$app->db()->pdo()->query('SELECT status FROM services WHERE id=1')->fetchColumn());
             test_assert_same('suspended',$app->db()->pdo()->query('SELECT state FROM fixture_runtime WHERE service_id=1')->fetchColumn());
             test_assert_same($before,hosting_runtime_files($root));
@@ -73,21 +73,21 @@ $tests = [
     },
     'Old provisioning and suspension deliveries cannot undo newer lifecycle intent' => static function(): void {
         hosting_runtime_fixture(static function($app,$root): void {
-            $app->provisioning()->handle(['id'=>10,'payload'=>['service_id'=>1]]);
+            $app->provisioning()->handle($app->claimedJob(10, ['service_id'=>1]));
             $suspend=$app->operations()->queueSuspend(1,'Synthetic hold',null);
-            $app->operations()->handleSuspend(['id'=>$suspend,'payload'=>['service_id'=>1]]);
+            $app->operations()->handleSuspend($app->claimedJob($suspend, ['service_id'=>1]));
             $pdo=$app->db()->pdo();
             $before=$pdo->query('SELECT * FROM services ORDER BY id')->fetchAll();
             $calls=$app->backend->calls;
-            test_assert_throws(static fn()=>$app->provisioning()->handle(['id'=>10,'payload'=>['service_id'=>1]]),RuntimeException::class,'superseded');
+            test_assert_throws(static fn()=>$app->provisioning()->handle($app->claimedJob(10, ['service_id'=>1])),RuntimeException::class,'superseded');
             test_assert_same($before,$pdo->query('SELECT * FROM services ORDER BY id')->fetchAll());
             test_assert_same($calls,$app->backend->calls);
             $reactivate=$app->operations()->queueReactivate(1,null);
-            $app->operations()->handleReactivate(['id'=>$reactivate,'payload'=>['service_id'=>1]]);
+            $app->operations()->handleReactivate($app->claimedJob($reactivate, ['service_id'=>1]));
             $before=$pdo->query('SELECT * FROM services ORDER BY id')->fetchAll();
             $calls=$app->backend->calls;
             $mail=$app->mail->holds;
-            test_assert_throws(static fn()=>$app->operations()->handleSuspend(['id'=>$suspend,'payload'=>['service_id'=>1]]),RuntimeException::class,'superseded');
+            test_assert_throws(static fn()=>$app->operations()->handleSuspend($app->claimedJob($suspend, ['service_id'=>1])),RuntimeException::class,'superseded');
             test_assert_same($before,$pdo->query('SELECT * FROM services ORDER BY id')->fetchAll());
             test_assert_same($calls,$app->backend->calls);
             test_assert_same($mail,$app->mail->holds);
@@ -108,7 +108,7 @@ $tests = [
     'Runtime unavailable blocks provisioning before status, website, directories or mail changes' => static function(): void {
         hosting_runtime_fixture(static function($app, $root): void {
             $before = hosting_runtime_files($root);
-            test_assert_throws(static fn() => $app->provisioning()->handle(['id' => 10, 'payload' => ['service_id' => 1]]), RuntimeException::class, 'hosting runtime adapter');
+            test_assert_throws(static fn() => $app->provisioning()->handle($app->claimedJob(10, ['service_id' => 1])), RuntimeException::class, 'hosting runtime adapter');
             test_assert_same('queued', $app->db()->pdo()->query('SELECT status FROM services WHERE id=1')->fetchColumn());
             test_assert_same(0, (int) $app->db()->pdo()->query('SELECT COUNT(*) FROM websites')->fetchColumn());
             test_assert_same(0, (int) $app->db()->pdo()->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
@@ -120,7 +120,7 @@ $tests = [
     'Hosting provisioning and 20 retries preserve files and enrollment with observed runtime before active' => static function(): void {
         hosting_runtime_fixture(static function($app, $root): void {
             $before = hosting_runtime_files($root);
-            for ($i=0; $i<20; $i++) { $app->provisioning()->handle(['id'=>10,'payload'=>['service_id'=>1]]); }
+            for ($i=0; $i<20; $i++) { $app->provisioning()->handle($app->claimedJob(10, ['service_id'=>1])); }
             $pdo=$app->db()->pdo();
             test_assert_same('active', $pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());
             test_assert_same('active', $pdo->query('SELECT state FROM fixture_runtime WHERE service_id=1')->fetchColumn());
@@ -134,14 +134,14 @@ $tests = [
     },
     'Custom-site suspend and reactivate reconcile backend, preserve source, and cascade mail' => static function(): void {
         hosting_runtime_fixture(static function($app, $root): void {
-            $app->provisioning()->handle(['id'=>10,'payload'=>['service_id'=>1]]);
+            $app->provisioning()->handle($app->claimedJob(10, ['service_id'=>1]));
             $before=hosting_runtime_files($root);
             $suspendJob=$app->operations()->queueSuspend(1, 'Synthetic hold', null);
-            $app->operations()->handleSuspend(['id'=>$suspendJob,'payload'=>['service_id'=>1,'reason'=>'Synthetic hold']]);
+            $app->operations()->handleSuspend($app->claimedJob($suspendJob, ['service_id'=>1,'reason'=>'Synthetic hold']));
             test_assert_same('suspended',$app->db()->pdo()->query('SELECT state FROM fixture_runtime WHERE service_id=1')->fetchColumn());
             test_assert_same(['suspended','active','suspended'],$app->db()->pdo()->query('SELECT status FROM services ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
             $reactivateJob=$app->operations()->queueReactivate(1, null);
-            $app->operations()->handleReactivate(['id'=>$reactivateJob,'payload'=>['service_id'=>1]]);
+            $app->operations()->handleReactivate($app->claimedJob($reactivateJob, ['service_id'=>1]));
             test_assert_same('active',$app->db()->pdo()->query('SELECT state FROM fixture_runtime WHERE service_id=1')->fetchColumn());
             test_assert_same(['active','active','active'],$app->db()->pdo()->query('SELECT status FROM services ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
             test_assert_same([true,true,false,false],array_column($app->mail->holds,'held'));
@@ -155,7 +155,7 @@ $tests = [
             $before=hosting_runtime_files($root);
             $app->backend->fail=true;
             $app->backend->failureMessage='Synthetic secret: do-not-log-fixture-value';
-            test_assert_throws(static fn()=>$app->provisioning()->handle(['id'=>10,'payload'=>['service_id'=>1]]), RuntimeException::class, 'not confirmed');
+            test_assert_throws(static fn()=>$app->provisioning()->handle($app->claimedJob(10, ['service_id'=>1])), RuntimeException::class, 'not confirmed');
             $pdo=$app->db()->pdo();
             test_assert_same('failed',$pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());
             test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='active'")->fetchColumn());
@@ -164,18 +164,18 @@ $tests = [
             $reported=json_encode([$app->messages->notifications,$app->auditLog->logs,$pdo->query('SELECT * FROM service_events')->fetchAll()],JSON_THROW_ON_ERROR);
             test_assert_true(!str_contains($reported,'do-not-log-fixture-value'));
             $app->backend->fail=false;
-            $app->provisioning()->handle(['id'=>10,'payload'=>['service_id'=>1]]);
+            $app->provisioning()->handle($app->claimedJob(10, ['service_id'=>1]));
             test_assert_same('active',$pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());
             test_assert_same($before,hosting_runtime_files($root));
         });
     },
     'Runtime failure leaves mail and child lifecycle untouched during custom suspension' => static function(): void {
         hosting_runtime_fixture(static function($app,$root): void {
-            $app->provisioning()->handle(['payload'=>['service_id'=>1]]);
+            $app->provisioning()->handle($app->claimedJob(10));
             $job=$app->operations()->queueSuspend(1,'Synthetic hold',null);
             $app->backend->fail=true;
             $before=hosting_runtime_files($root);
-            test_assert_throws(static fn()=>$app->operations()->handleSuspend(['id'=>$job,'payload'=>['service_id'=>1]]), RuntimeException::class);
+            test_assert_throws(static fn()=>$app->operations()->handleSuspend($app->claimedJob($job, ['service_id'=>1])), RuntimeException::class);
             test_assert_same([],$app->mail->holds);
             test_assert_same('active',$app->db()->pdo()->query('SELECT status FROM services WHERE id=3')->fetchColumn());
             test_assert_same('failed',$app->db()->pdo()->query('SELECT status FROM services WHERE id=1')->fetchColumn());

@@ -128,22 +128,23 @@ $tests['Recovered partial reactivation converges synthetic runtime and child mai
     mkdir($root . '/service-1/public', 0700, true);
     try {
         $app = new Tests\Support\HostingRuntimeApplication($root); $pdo = $app->db()->pdo();
-        test_assert_throws(static fn() => $app->provisioning()->handle(['id' => 10, 'payload' => ['service_id' => 1, 'expected_customer_id' => 2]]), App\Hosting\HostingIntentChanged::class);
+        test_assert_throws(static fn() => $app->provisioning()->handle($app->claimedJob(10, ['service_id' => 1, 'expected_customer_id' => 2])), App\Hosting\HostingIntentChanged::class);
         test_assert_same([], $app->backend->calls);
-        $app->provisioning()->handle(['id' => 10, 'payload' => ['service_id' => 1]]);
+        $app->provisioning()->handle($app->claimedJob(10, ['service_id' => 1]));
         $pdo->exec("UPDATE jobs SET status='completed'");
         $hold = $app->operations()->queueSuspend(1, 'Synthetic parent hold', null);
-        $app->operations()->handleSuspend(['id' => $hold, 'payload' => ['service_id' => 1]]);
+        $app->operations()->handleSuspend($app->claimedJob($hold, ['service_id' => 1]));
         $pdo->exec("UPDATE jobs SET status='completed'");
         $id = $app->operations()->queueReactivate(1, null);
         $calls = $app->backend->calls;
-        test_assert_throws(static fn() => $app->operations()->handleReactivate(['id' => $id, 'payload' => ['service_id' => 1, 'expected_customer_id' => 2]]), App\Hosting\HostingIntentChanged::class);
+        test_assert_throws(static fn() => $app->operations()->handleReactivate($app->claimedJob($id, ['service_id' => 1, 'expected_customer_id' => 2])), App\Hosting\HostingIntentChanged::class);
         test_assert_same($calls, $app->backend->calls);
-        $job = $app->queue()->claimNext('synthetic-interrupted-worker'); test_assert_true(is_array($job));
+        // The malformed-payload check above already claimed this queued job.
+        $job = $app->claimedJob($id); test_assert_true(is_array($job));
         $service = $app->services()->forAdmin(1); test_assert_true(is_array($service));
         // Simulate death after confirmed external effects but before DB publication.
         $target = $app->hostingRuntime()->preflight($service, 'reactivate');
-        $app->hostingRuntime()->reconcile($target, 'reactivate', $id);
+        $app->hostingRuntime()->reconcile($target, 'reactivate', $id, \App\Hosting\ClaimedJobAttempt::fromJob($job));
         $app->mail->applyServiceHold(1, false); $app->mail->applyServiceHold(3, false);
         test_assert_same('reactivating', $pdo->query('SELECT status FROM services WHERE id=1')->fetchColumn());
         test_assert_same('suspended', $pdo->query('SELECT status FROM services WHERE id=3')->fetchColumn());

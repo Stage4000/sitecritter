@@ -16,6 +16,23 @@ same generation fail before invoking the backend. This relies on durable,
 monotonically increasing job IDs; database restore/reseed requires operator
 reconciliation rather than automatic ledger deletion.
 
+Queued lifecycle execution also carries an immutable `ClaimedJobAttempt` containing
+both the claimed job ID and attempt ID. This is separate from the stable operation
+ID: retrying a job changes the attempt ID while keeping its operation ID. The
+runtime service validates the running job, latest running attempt, attempt number,
+payload, operation, service and tenant binding before reconciliation and again
+before publishing success or failure. Publication locks the service, job and
+attempt rows in the same order as interrupted-job recovery. An interrupted or
+replaced attempt cannot borrow a replacement worker's authority.
+
+The wrapper requires a context bound to the operation's job generation and passes
+the same object to its backend. The context is identity, not an authorization
+lease: an effectful backend must independently check current authority using that
+exact pair immediately before its effects. No runtime coordination record or
+receipt establishes that an attempt is still running. Explicit manual calls to
+the runtime service retain null context and their manual operation ID; this
+durable-job wrapper continues to reject manual operations.
+
 A bounded, checksummed record stores only the target fingerprint, job generation,
 operation and desired state. The record is flushed and synced **before** invoking
 the backend. Unknown results and worker exits therefore retain the generation

@@ -10,7 +10,7 @@ final class UnavailableHostingRuntime implements HostingRuntimeAdapter
 {
     public function capabilities(): RuntimeCapabilities { return new RuntimeCapabilities(); }
 
-    public function reconcile(RuntimeTarget $target, string $state, string $operationId): RuntimeReceipt
+    public function reconcile(RuntimeTarget $target, string $state, string $operationId, ?ClaimedJobAttempt $attempt = null): RuntimeReceipt
     {
         throw new RuntimeException('An accepted hosting runtime adapter is not available.');
     }

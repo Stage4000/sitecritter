@@ -35,13 +35,13 @@ class ProvisioningService
 
         $expectedCustomerId = isset($payload['expected_customer_id']) ? (int) $payload['expected_customer_id'] : null;
         match ($service['service_type']) {
-            'website_hosting' => $this->provisionWebsiteService($serviceId, $jobId, $expectedCustomerId),
+            'website_hosting' => $this->provisionWebsiteService($serviceId, $jobId, $expectedCustomerId, \App\Hosting\ClaimedJobAttempt::fromJob($job)),
             'email_service' => $this->provisionEmailService($serviceId, $jobId, $expectedCustomerId),
             default => $this->provisionGenericService($serviceId, $jobId, $expectedCustomerId),
         };
     }
 
-    public function provisionWebsiteService(int $serviceId, ?int $jobId = null, ?int $expectedCustomerId = null): void
+    public function provisionWebsiteService(int $serviceId, ?int $jobId = null, ?int $expectedCustomerId = null, ?\App\Hosting\ClaimedJobAttempt $attempt = null): void
     {
         $pdo = $this->app->db()->pdo();
         $service = $this->fetchService($serviceId);
@@ -51,11 +51,17 @@ class ProvisioningService
         $existing = $pdo->prepare('SELECT * FROM websites WHERE service_id = :service_id LIMIT 1');
         $existing->execute(['service_id' => $serviceId]);
         $target = $this->app->hostingRuntime()->preflight($service, 'provision', $existing->fetch(PDO::FETCH_ASSOC) ?: null);
-        $this->app->hostingRuntime()->assertCurrentIntent($service, 'provision', $jobId);
+        $this->app->hostingRuntime()->assertCurrentIntent($service, 'provision', $jobId, false, $attempt);
         $publicPath = $target->publicPath;
         $dataPath = $target->dataPath;
         $siteRoot = dirname($publicPath);
 
+        $guard = function() use($service, $jobId, $attempt): void {
+            $this->app->hostingRuntime()->assertStillCurrent($service, 'provision', $jobId, false, true, $attempt);
+        };
+        $publish = function(callable $write) use($service, $jobId, $attempt): void {
+            $this->app->hostingRuntime()->publishResult($service, 'provision', $jobId, $write, $attempt);
+        };
         $websiteId = 0;
 
         try {
@@ -67,11 +73,13 @@ class ProvisioningService
                 'lifecycle.mark_provisioning',
                 'Marking service as provisioning.',
                 'Service status set to provisioning.',
-                function () use ($serviceId, $service, $jobId): void {
+                function () use ($serviceId, $service, $jobId, $attempt): void {
                     $this->app->hostingRuntime()->publishResult($service, 'provision', $jobId, function() use($serviceId): void {
                         $this->app->serviceLifecycle()->markProvisioning($serviceId);
-                    });
-                }
+                    }, $attempt);
+                },
+                $guard,
+                $publish
             );
 
             $this->runProvisioningStep(
@@ -88,7 +96,9 @@ class ProvisioningService
                     if (!is_dir($dataPath) && !mkdir($dataPath, 0775, true) && !is_dir($dataPath)) {
                         throw new RuntimeException('Failed to create website data directory.');
                     }
-                }
+                },
+                $guard,
+                $publish
             );
 
             $this->runProvisioningStep(
@@ -97,10 +107,8 @@ class ProvisioningService
                 'website.ensure_baseline_content',
                 'Creating website metadata without enrolling the builder.',
                 'Website metadata is ready; existing content and builder ownership are preserved.',
-                function () use ($pdo, $serviceId, $service, $publicPath, &$websiteId): void {
-                    $pdo->beginTransaction();
-
-                    try {
+                function () use ($pdo, $serviceId, $service, $publicPath, &$websiteId, $publish): void {
+                    $publish(function() use($pdo, $serviceId, $service, $publicPath, &$websiteId): void {
                         $websiteStatement = $pdo->prepare(
                             'SELECT id FROM websites WHERE service_id = :service_id LIMIT 1'
                         );
@@ -122,16 +130,10 @@ class ProvisioningService
 
                             $websiteId = (int) $pdo->lastInsertId();
                         }
-
-                        $pdo->commit();
-                    } catch (\Throwable $throwable) {
-                        if ($pdo->inTransaction()) {
-                            $pdo->rollBack();
-                        }
-
-                        throw $throwable;
-                    }
-                }
+                    });
+                },
+                $guard,
+                $publish
             );
 
             $this->runProvisioningStep(
@@ -146,7 +148,9 @@ class ProvisioningService
                     if (!is_dir($backupRoot) && !mkdir($backupRoot, 0775, true) && !is_dir($backupRoot)) {
                         throw new RuntimeException('Failed to create website backup directory.');
                     }
-                }
+                },
+                $guard,
+                $publish
             );
 
             $this->runProvisioningStep(
@@ -155,9 +159,11 @@ class ProvisioningService
                 'runtime.ensure_active',
                 'Reconciling isolated hosting runtime.',
                 'Hosting runtime confirmed active for this service.',
-                function () use ($target, $jobId): void {
-                    $this->app->hostingRuntime()->reconcile($target, 'provision', $jobId);
-                }
+                function () use ($target, $jobId, $attempt): void {
+                    $this->app->hostingRuntime()->reconcile($target, 'provision', $jobId, $attempt);
+                },
+                $guard,
+                $publish
             );
 
             $this->runProvisioningStep(
@@ -166,18 +172,22 @@ class ProvisioningService
                 'lifecycle.mark_active',
                 'Marking service as active.',
                 'Service status set to active.',
-                function () use ($serviceId, $service, $jobId): void {
+                function () use ($serviceId, $service, $jobId, $attempt): void {
                     $this->app->hostingRuntime()->publishResult($service, 'provision', $jobId, function() use($serviceId): void {
                         $this->app->serviceLifecycle()->markActive($serviceId);
-                    });
-                }
+                    }, $attempt);
+                },
+                $guard,
+                $publish
             );
 
-            $this->app->audit()->log(null, 'provisioning.completed', 'service', $serviceId, [
-                'website_id' => $websiteId,
-                'path' => $publicPath,
-                'job_id' => $jobId,
-            ]);
+            $publish(function() use($serviceId, $websiteId, $publicPath, $jobId): void {
+                $this->app->audit()->log(null, 'provisioning.completed', 'service', $serviceId, [
+                    'website_id' => $websiteId,
+                    'path' => $publicPath,
+                    'job_id' => $jobId,
+                ]);
+            });
         } catch (\Throwable $throwable) {
             // A late failure belongs to this attempt, never to a newer request.
             $this->app->hostingRuntime()->publishResult($service, 'provision', $jobId, function() use($serviceId, $throwable, $jobId): void {
@@ -185,7 +195,7 @@ class ProvisioningService
                 $this->app->audit()->log(null, 'provisioning.failed', 'service', $serviceId, [
                     'error' => $throwable->getMessage(), 'job_id' => $jobId,
                 ]);
-            });
+            }, $attempt);
 
             throw $throwable;
         }
@@ -306,6 +316,8 @@ class ProvisioningService
 
     /**
      * @param callable(): void $step
+     * @param (callable(): void)|null $guard
+     * @param (callable(callable(): void): void)|null $publish
      */
     private function runProvisioningStep(
         int $serviceId,
@@ -313,20 +325,31 @@ class ProvisioningService
         string $stepKey,
         string $startMessage,
         string $successMessage,
-        callable $step
+        callable $step,
+        ?callable $guard = null,
+        ?callable $publish = null
     ): void {
-        $stepId = $this->app->provisioningSteps()->start(
-            $serviceId,
-            $jobId,
-            $stepKey,
-            $startMessage
-        );
+        if ($guard !== null) { $guard(); }
+        $stepId = 0;
+        $start = function() use($serviceId, $jobId, $stepKey, $startMessage, &$stepId): void {
+            $stepId = $this->app->provisioningSteps()->start($serviceId, $jobId, $stepKey, $startMessage);
+        };
+        if ($publish !== null) { $publish($start); } else { $start(); }
 
         try {
+            if ($guard !== null) { $guard(); }
             $step();
-            $this->app->provisioningSteps()->complete($stepId, $successMessage);
+            if ($guard !== null) { $guard(); }
+            $complete = function() use($stepId, $successMessage): void {
+                $this->app->provisioningSteps()->complete($stepId, $successMessage);
+            };
+            if ($publish !== null) { $publish($complete); } else { $complete(); }
         } catch (\Throwable $throwable) {
-            $this->app->provisioningSteps()->fail($stepId, $throwable->getMessage());
+            if ($guard !== null) { $guard(); }
+            $fail = function() use($stepId, $throwable): void {
+                $this->app->provisioningSteps()->fail($stepId, $throwable->getMessage());
+            };
+            if ($publish !== null) { $publish($fail); } else { $fail(); }
             throw $throwable;
         }
     }
