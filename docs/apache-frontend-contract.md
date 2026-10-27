@@ -373,3 +373,108 @@ routing proof. Full trusted rendering still needs the independently pinned sourc
 bundle and profile/epoch-bracketed inventory reader, verified envelope, complete
 TLS profile and frontend-proof authorizer integration before coordinator work can
 publish a serving generation. Those gates and later real acceptance remain open.
+
+## 9. Disabled candidate input provider and staged-source validator
+
+`native/frontend_inputs.py` adds a class-only source dependency, with a direct
+entry that exits78 before imports. `Provider` defaults to an unavailable policy
+and unavailable source/target/staging adapters. No constructor or request field
+turns it into a native activation/serving path. The existing native application,
+control-plane source/dependency lists, SQL bridge operation/grant allowlists,
+installer, unavailable runtime adapter and permanently denied renderer are
+unchanged. The provider does not execute PHP, render/write candidate files, load
+Apache modules, publish a selector/proof, or perform service operations.
+
+The provider accepts one constructor-only combined primary source, never separate
+worker-selected authority and inventory sources. The PHP source model
+`CurrentFrontendInventory` keeps one private PDO for `current()` and `read()`:
+`current()` delegates to the existing `CurrentFpmAuthority`; `read()` brackets one
+bounded `domains` query with two calls to that same existing authority on that
+same PDO and requires exact snapshot equality. It opens no transaction and rejects
+ambient transactions. Its fixed global query uses LIMIT10001 and rejects over10000,
+normalizes legitimate PDO integer strings, reuses `ApacheSiteConfig` hostname
+validation and returns canonical scalar rows sorted by hostname. It neither copies
+the exact-pair authority SQL nor treats a completed/refresh job as current start or
+stop authority. All lifecycle status/billing/customer/attempt checks remain with
+the existing authority model.
+
+Migration022 already bumps service epochs for all global-domain insert/update/
+delete changes, including ownership changes and ABA restoration. The provider uses
+`fpm_lifecycle.current_snapshot` for its outer fresh reads, validates the inner
+same-PDO snapshot against the first outer snapshot with canonical serialized
+identity (so boolean/float values cannot masquerade as integer IDs/epochs), and
+requires the final fresh outer snapshot to match. It checks the entire global
+inventory's unique canonical names, service/customer bindings, strict scalar
+schema and conservative cookie-origin separation against the staged panel host.
+For start it recomputes the target's complete sorted ready-host digest, bounded
+host count and exactly one primary. Stop does not require current DNS readiness or
+healthy website paths and does not invent historical host ownership from its empty
+current host digest. Retained verified history/tombstones remain a separate future
+coordinator dependency. Provider failure is not wired as a prerequisite for the
+existing native FPM stop/denial path and must not block that separate path.
+
+The existing `PreparedTargets.resolve` boundary is reused for root-approved tenant
+identity/Unix IDs/paths and preparation validation, rather than duplicating its
+registry/account/filesystem rules. Resolution is repeated after input/staging work
+and must equal the first target before the final fresh authority read. The result
+is frozen scalar-byte input data and the existing frozen target model, not a lease:
+any later rendering/publication/effect must independently revalidate current
+primary, preparation and staging evidence. A returned capsule cannot authorize a
+later effect after an intervening change.
+
+`RootStaging` has fixed proposed paths, not caller-selected files:
+
+- `/etc/sitecritter/frontend-source.accepted.json` — root-staging pin manifest,
+  purpose `disabled-apache-source-staging`, integer version1 and positive revision;
+- `/etc/sitecritter/frontend-source-profile.json` — stable panel source fields
+  version/panel_host/panel_public/panel_socket, without generation/enablement or
+  asserted accepted/native flags;
+- `/usr/lib/sitecritter/frontend-source/` — explicit pinned bodies for
+  ApacheAdmissionConfig.php, ApacheFrontendCandidate.php, ApacheRenderTarget.php,
+  ApacheSiteConfig.php, RuntimeTarget.php and current-frontend-inventory.php.
+
+Its reader defaults unavailable. A future reviewed root composition must supply
+existing `fpm_artifacts.Files('/',0,0)` descriptor-relative reads: independent root
+ownership, immutable/no-follow parents, regular single-link files, exact mode0644,
+identity/name/parent stability and bounded complete bytes. RootStaging compares
+actual profile/source bytes to that separately provisioned root manifest, rejects
+unknown/missing/duplicate fields and malformed hashes/revisions, rereads the anchor
+after each set and repeats full verification before returning provider inputs.
+There is no fallback to application source, worker path/hash/profile, `.env`,
+legacy autoload, wildcard include or automatic acceptance. No staging files or
+acceptance manifests are created by this increment.
+
+These checks identify **independently root-staged source bytes only** when used
+with that trusted reader. The test memory reader is synthetic, not root evidence.
+Matching root-staging pins, a purpose string, profile field or revision do not
+prove that the current process loaded those PHP bodies, that installed panel URL/
+identity/FPM/modules/certificates match, or that any Apache configuration works.
+The source revision is not a persisted monotonic serving-generation floor. No
+native profile/renderer/serving trust is minted by this component; its result's
+`activation_allowed` property is always false. The panel source paths are narrow
+syntax, not observed host paths, and must not overlap the native tenant-root
+namespace, including `/public` whose base is `/`.
+
+No real combined-primary transport is composed here. Future composition must pin
+the source implementation and both methods to the same independently accepted
+primary connection/configuration. Two coincident snapshot dictionaries do not
+establish server identity. The same-PDO PHP model supplies the source contract;
+constructor-only synthetic adapters exercise it without database credentials or
+service operations. The existing16KiB SQL bridge is not an adequate full10000-row
+inventory transport and has no new operation in this increment. Its independently
+verified bounded framing/connection identity, timeout/capacity and accepted source
+bundle composition must be implemented/reviewed before this provider can enter a
+native process. Do not silently add an operation or enlarge an existing allowlist.
+
+The new Python suite uses pure in-memory source/profile/preparation adapters plus
+SQLite `:memory:` synthetic domain rows. It covers exact pairs, retries, malformed
+evidence, epoch/ABA changes, root-source/profile/revision drift, prepared-target
+rebinding, default unavailable and manual stop semantics. Six PHP unit cases use
+only SQLite `:memory:` fixtures with the existing authority query body; fixture-only
+scalar JSON adapters accommodate MySQL function spelling; a fixture-only statement
+explicitly binds integers so SQLite does not compare parameter text '1' unequal to
+numeric1. Neither fixture adaptation becomes a production compatibility policy. They exercise the actual same-PDO model, strict
+requests, ambient and mid-query snapshot refusal, foreign-domain ABA, stopped/deleted domains,
+canonical rows and overflow. These are source/unit tests, not real MariaDB trigger,
+protected-transport, root metadata, Apache parser, native profile or fresh-server
+acceptance. Existing gates and later owner-supplied fresh-server acceptance remain.

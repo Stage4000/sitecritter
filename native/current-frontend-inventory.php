@@ -1,0 +1,77 @@
+<?php
+declare(strict_types=1);
+namespace SiteCritter\Native;
+use App\Hosting\ApacheSiteConfig;
+use PDO;
+use RuntimeException;
+
+/** Read-only global inventory source. No credentials, bridge operation or authority SQL.
+ * current() and internally bracketed read() share one private PDO and existing
+ * CurrentFpmAuthority. Future composition must bind it to the accepted primary
+ * with migration022 epoch triggers. Never use a replica.
+ * No transaction is opened or held across filesystem/renderer work.
+ */
+final class CurrentFrontendInventory
+{
+    public function __construct(private readonly PDO $pdo) {}
+
+    /** @return array<string,int|string|null> */
+    public function current(mixed $jobId,mixed $attemptId,mixed $operation): array
+    {
+        if (!is_int($jobId) || $jobId<1 || !is_int($attemptId) || $attemptId<1 || !in_array($operation,['start','stop'],true)) {
+            throw new RuntimeException('frontend_inventory_request');
+        }
+        return (new CurrentFpmAuthority($this->pdo))->current($jobId,$attemptId,$operation);
+    }
+
+    /**
+     * @return array{authority:array<string,int|string|null>,inventory:list<array{domain_name:string,service_id:int,customer_id:int,status:string,is_primary:int}>}
+     */
+    public function read(mixed $jobId,mixed $attemptId,mixed $operation): array
+    {
+        // Same PDO instance is essential: an independently injected replica/global
+        // reader cannot borrow the current epoch of another primary connection.
+        $before=$this->current($jobId,$attemptId,$operation);
+        $rows=$this->inventory();
+        $after=$this->current($jobId,$attemptId,$operation);
+        if ($before!==$after) { throw new RuntimeException('frontend_inventory_epoch_changed'); }
+        return ['authority'=>$before,'inventory'=>$rows];
+    }
+
+    /** @return list<array{domain_name:string,service_id:int,customer_id:int,status:string,is_primary:int}> */
+    private function inventory(): array
+    {
+        if ($this->inTransaction()) { throw new RuntimeException('frontend_inventory_snapshot'); }
+        $q=$this->pdo->query('SELECT domain_name,service_id,customer_id,status,is_primary FROM domains ORDER BY id LIMIT 10001');
+        if ($q===false) { throw new RuntimeException('frontend_inventory_unavailable'); }
+        $rows=$q->fetchAll(PDO::FETCH_ASSOC);
+        if (count($rows)>10000 || $this->inTransaction()) { throw new RuntimeException('frontend_inventory_limit'); }
+        $result=[];
+        foreach ($rows as $row) {
+            $keys=array_keys($row);sort($keys);
+            if ($keys!==['customer_id','domain_name','is_primary','service_id','status']
+                || !is_string($row['domain_name']) || (new ApacheSiteConfig())->hostname($row['domain_name'])!==$row['domain_name']
+                || !is_string($row['status']) || strlen($row['status'])>64 || !in_array($row['is_primary'],[0,1,'0','1'],true)
+                || isset($result[$row['domain_name']])) { throw new RuntimeException('frontend_inventory_row'); }
+            $result[$row['domain_name']]=['domain_name'=>$row['domain_name'],'service_id'=>$this->id($row['service_id']),
+                'customer_id'=>$this->id($row['customer_id']),'status'=>$row['status'],'is_primary'=>(int)$row['is_primary']];
+        }
+        ksort($result,SORT_STRING);
+        return array_values($result);
+    }
+
+    /** @phpstan-impure Reads mutable connection state; query/fetch may change it. */
+    private function inTransaction(): bool
+    {
+        return $this->pdo->inTransaction();
+    }
+
+    private function id(mixed $value): int
+    {
+        if ((!is_int($value) && !is_string($value)) || preg_match('/\A[1-9][0-9]*\z/D',(string)$value)!==1) { throw new RuntimeException('frontend_inventory_id'); }
+        $id=filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+        if ($id===false) { throw new RuntimeException('frontend_inventory_id'); }
+        return $id;
+    }
+}
+// Class-only source; no Application/bootstrap/env/SQL-bridge or executable entry.
