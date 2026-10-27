@@ -241,6 +241,16 @@ class InputsTest(unittest.TestCase):
         x.authority.snapshot['status']='completed'
         result=x.run('refresh');self.assertFalse(result.activation_allowed)
         self.assertEqual('completed',prep.decode(result.authority_json)['status'])
+    def test_reproof_predecessor_is_frontend_only_strict_and_requires_ninth_pinned_body(self):
+        x=Fixture();x.authority.snapshot.update(type='service.frontend_publish',runtime_job_id=1,runtime_attempt_id=2,previous_activation_id=1)
+        result=x.run();self.assertEqual(1,prep.decode(result.authority_json)['previous_activation_id']);self.assertFalse(result.activation_allowed)
+        with self.assertRaises(prep.Refused):f.current_snapshot(x.primary,prep.Request(10,20),'start')
+        for value in (0,True,'1',-1,2**63):
+            x.authority.snapshot['previous_activation_id']=value
+            with self.assertRaises(prep.Refused):x.run()
+        x=Fixture();approval=prep.decode(x.files.data[a.APPROVAL],65536);del approval['files']['frontend-activation.php'];x.files.data[a.APPROVAL]=encoded(approval)
+        with self.assertRaises(prep.Refused):x.run()
+
     def test_no_refresh_or_unavailable_adapter_is_a_valid_source_input(self):
         for operation in ('renew','admit','restart',None,True):
             x=Fixture()

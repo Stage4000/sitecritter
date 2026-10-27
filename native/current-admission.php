@@ -42,10 +42,10 @@ final class CurrentAdmissionAuthority
         if (strlen($this->controlPlaneHost)>253 || preg_match('/\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]\z/D',$this->controlPlaneHost)!==1) { throw new RuntimeException('admission_denied'); }
         // One primary snapshot includes complete bounded global domain inventory,
         // acceptance, current intent/attempt and service/customer/website state.
-        $activationFields=$activated?",z.id AS activation_id,z.job_id AS activation_job_id,z.attempt_id AS activation_attempt_id,z.context_json AS activation_context,z.receipt_json AS activation_receipt,
+        $activationFields=$activated?",z.id AS activation_id,z.lease_sequence AS activation_lease_sequence,z.job_id AS activation_job_id,z.attempt_id AS activation_attempt_id,z.context_json AS activation_context,z.receipt_json AS activation_receipt,
             zj.status AS activation_status,zj.payload_json AS activation_payload,zj.attempts AS activation_attempts,zj.reserved_by AS activation_worker,
             za.status AS activation_attempt_status,za.payload_json AS activation_attempt_payload,za.attempt_number AS activation_attempt_number,za.worker_name AS activation_attempt_worker":'';
-        $activationJoins=$activated?" JOIN hosting_frontend_activations z ON z.service_id=h.service_id AND z.phase='accepted'
+        $activationJoins=$activated?" JOIN hosting_frontend_activations z ON z.service_id=h.service_id AND z.phase='accepted' AND z.renewal_state='clear'
             AND z.id=(SELECT MAX(z2.id) FROM hosting_frontend_activations z2 WHERE z2.service_id=h.service_id)
             JOIN jobs zj ON zj.id=z.job_id AND zj.type='service.frontend_publish'
             AND zj.id=(SELECT MAX(zj2.id) FROM jobs zj2 WHERE zj2.type='service.frontend_publish' AND CAST(JSON_UNQUOTE(JSON_EXTRACT(zj2.payload_json,'$.service_id')) AS UNSIGNED)=h.service_id)
@@ -106,12 +106,12 @@ final class CurrentAdmissionAuthority
             $publication=(new CurrentFpmAuthority($this->pdo))->claimedPayload($claim);
             if ($context['job_id']!==$this->id($row['activation_job_id'])||$context['attempt_id']!==$this->id($row['activation_attempt_id'])||$publication!==$context['payload']||$context['activation_id']!==$this->id($row['activation_id'])||$context['service_id']!==$service||$context['customer_id']!==$customer
                 ||$context['runtime_job_id']!==$this->id($row['job_id'])||$context['runtime_attempt_id']!==$this->id($row['attempt_id'])
-                ||$context['origin']['hosts_sha256']!==$hash||$context['origin']['website_path']!==$row['site_path']||$context['epoch_after']!==$this->id($row['intent_epoch'])||$context['epoch_before']>=PHP_INT_MAX||$context['epoch_after']!==$context['epoch_before']+1
+                ||$context['origin']['hosts_sha256']!==$hash||$context['origin']['website_path']!==$row['site_path']||$context['epoch_after']!==$this->id($row['intent_epoch'])||!FrontendActivationLedger::epochEdge($context)
                 ||($receipt['purpose']??null)!=='serving-frontend-v2'||$receipt['version']!==2||$receipt['context_sha256']!==hash('sha256',FrontendActivationLedger::json($context))||$receipt['generation']!==$context['pins']['generation']) { throw new RuntimeException('activation_admission_denied'); }
             foreach (['service_id','customer_id','job_id','attempt_id','generation','target_fingerprint','hosts_sha256','intent_epoch'] as $key) {
                 if (!is_array($context['fpm_binding'])||!array_key_exists($key,$context['fpm_binding'])||(string)$context['fpm_binding'][$key]!== (string)$row[$key]) { throw new RuntimeException('activation_fpm_revoked'); }
             }
-            $activation=['activation_id'=>$this->id($row['activation_id']),'activation_context_sha256'=>$receipt['context_sha256'],'activation_claim_status'=>(string)$row['activation_status']];
+            $activation=['activation_id'=>$this->id($row['activation_id']),'activation_lease_sequence'=>FrontendActivationLedger::counter($row['activation_lease_sequence']),'activation_context_sha256'=>$receipt['context_sha256'],'activation_claim_status'=>(string)$row['activation_status']];
         }
         return $activation+['intent_epoch'=>$this->id($row['intent_epoch']),'host'=>$request['host'],'service_id'=>$service,'customer_id'=>$customer,'job_id'=>$this->id($row['job_id']),
             'attempt_id'=>$this->id($row['attempt_id']),'generation'=>$this->id($row['generation']),'target_fingerprint'=>$fingerprint,'hosts_sha256'=>$hash];

@@ -10,6 +10,9 @@ CREATE TABLE hosting_frontend_activations (
     context_json MEDIUMTEXT NOT NULL,
     receipt_json MEDIUMTEXT NULL,
     notified TINYINT NOT NULL DEFAULT 0,
+    renewal_state VARCHAR(16) NOT NULL DEFAULT 'clear',
+    lease_sequence BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    lease_json MEDIUMTEXT NULL,
     UNIQUE KEY activation_claim (job_id,attempt_id),
     KEY activation_service (service_id,id)
 ) ENGINE=InnoDB;

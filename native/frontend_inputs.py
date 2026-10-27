@@ -18,7 +18,7 @@ prep=f.prep
 BUNDLE='/usr/lib/sitecritter/frontend-source'
 APPROVAL='/etc/sitecritter/frontend-source.accepted.json'
 PROFILE='/etc/sitecritter/frontend-source-profile.json'
-FILES=('ApacheAdmissionConfig.php','ApacheFrontendCandidate.php','ApacheRenderTarget.php','ApacheSiteConfig.php','RuntimeTarget.php','current-frontend-inventory.php','current-fpm.php','frontend-bridge.php')
+FILES=('ApacheAdmissionConfig.php','ApacheFrontendCandidate.php','ApacheRenderTarget.php','ApacheSiteConfig.php','RuntimeTarget.php','current-frontend-inventory.php','current-fpm.php','frontend-activation.php','frontend-bridge.php')
 
 
 def digest(raw):

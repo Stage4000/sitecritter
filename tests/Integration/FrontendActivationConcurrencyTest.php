@@ -25,15 +25,36 @@ function activation_database(string $serverDsn,string $database): PDO
     $pdo->exec('SET SESSION innodb_lock_wait_timeout=1');return $pdo;
 }
 
+function activation_reproof_maintenance(App\Application $app): FrontendMaintenance
+{
+    $executor=new class implements SiteCritter\Native\FrontendMaintenanceExecutor {
+        public function assertAvailable(): void {}
+        public function publish(ClaimedJobAttempt $claim): array { throw new RuntimeException('synthetic_unused_reproof_executor'); }
+    };return new FrontendMaintenance($app,$executor);
+}
+function activation_global_aba(PDO $pdo): void
+{
+    // Both real domain updates run migration022's global trigger; the route is
+    // restored so own-host equality cannot hide epoch revocation.
+    $pdo->exec("UPDATE domains SET domain_name='temporary.customer.invalid' WHERE id=1; UPDATE domains SET domain_name='site.customer.invalid' WHERE id=1");
+}
+function activation_claim_reproof($app,PDO $pdo,$observer,int $previous=1): array
+{
+    $observer->generation++;$id=activation_reproof_maintenance($app)->enqueueReproof(1,$previous);$job=$app->queue()->claimNext('synthetic-mariadb-reproof');test_assert_true(is_array($job));test_assert_same($id,(int)$job['id']);return $job;
+}
+
 if (($argv[1]??'')==='--worker') {
     $raw=stream_get_contents(STDIN,16385);test_assert_true(is_string($raw)&&strlen($raw)<=16384);
     $input=json_decode($raw,true,32,JSON_THROW_ON_ERROR);$action=$input['action'];
-    test_assert_true(in_array($action,['activate','phase','suspend','deliver'],true));
+    test_assert_true(in_array($action,['activate','phase','suspend','delete','deliver','renew','reproof-enqueue'],true));
     $pdo=activation_database($serverDsn,$input['database']);$app=new FrontendMaintenanceApplication($pdo);
     // Explicit fake OS/profile/TLS/cohort observations. All database statements,
     // row locks, migration022 triggers and queue operations below are real MariaDB.
     $observer=new ActivationFixtureObserver($pdo);$activation=new FrontendActivation($app,$observer);$sink=new ActivationFixtureNoticeSink();
     try {
+        if ($action==='activate'&&isset($input['job']['payload']['previous_activation_id'])) {
+            $prior=(new FrontendActivationLedger($pdo))->historical((int)$input['job']['payload']['previous_activation_id']);$priorContext=FrontendActivationLedger::decode($prior['context_json']);$observer->generation=$priorContext['pins']['generation']+1;
+        }
         if ($action==='activate') { $activation->run($input['job']); }
         elseif ($action==='phase') {
             ServiceLifecycleTransaction::run($pdo,1,static function(array $service) use($pdo,$input): void {
@@ -42,11 +63,13 @@ if (($argv[1]??'')==='--worker') {
                 // timeout must roll back every row acquired by this transaction.
                 $ledger->phase((int)$input['activation_id'],'active-held','reproved',[]);
             });
-        } elseif ($action==='suspend') {
-            ServiceLifecycleTransaction::run($pdo,1,static function(array $service) use($pdo,$app): void {
+        } elseif ($action==='reproof-enqueue') {
+            activation_reproof_maintenance($app)->enqueueReproof(1,(int)$input['activation_id']);
+        } elseif ($action==='suspend'||$action==='delete') {
+            ServiceLifecycleTransaction::run($pdo,1,static function(array $service) use($pdo,$app,$action): void {
                 (new FrontendActivationLedger($pdo))->lockFence(1);
-                $pdo->exec("UPDATE services SET status='suspending' WHERE id=1");
-                $app->queue()->dispatch('service.suspend',['service_id'=>1,'expected_customer_id'=>2]);
+                if ($action==='delete') { $pdo->exec('DELETE FROM services WHERE id=1'); }
+                else { $pdo->exec("UPDATE services SET status='suspending' WHERE id=1");$app->queue()->dispatch('service.suspend',['service_id'=>1,'expected_customer_id'=>2]); }
             });
         } else {
             // Rehydrate only the explicitly synthetic observation seam in this
@@ -54,17 +77,18 @@ if (($argv[1]??'')==='--worker') {
             $row=(new FrontendActivationLedger($pdo))->record((int)$input['activation_id']);
             $observer->published=FrontendActivationLedger::decode($row['receipt_json']);
             $observer->observed=$observer->published;$observer->observed['purpose']='observed-frontend-v2';
-            $activation->deliverNotice((int)$input['activation_id'],$sink);
+            if ((int)$row['lease_sequence']>0) { $observer->renewed=FrontendActivationLedger::decode($row['lease_json']);$observer->now=$observer->renewed['observed_ns']; }
+            if ($action==='renew') { $activation->renew((int)$input['activation_id']); }else { $activation->deliverNotice((int)$input['activation_id'],$sink); }
         }
         $status='COMMITTED';
     } catch (PDOException $error) {
         if (($error->errorInfo[1]??null)!==1205) { throw $error; }
         test_assert_same(false,$pdo->inTransaction());$status='LOCKED';
     } catch (RuntimeException $error) {
-        if (!in_array($error->getMessage(),['frontend_claim_refused','activation_claim','activation_revoked','activation_reconciliation_required','fpm_authority_refused','activation_fpm_revoked'],true)) { throw $error; }
+        if (!in_array($error->getMessage(),['frontend_claim_refused','activation_claim','activation_revoked','activation_reconciliation_required','fpm_authority_refused','activation_fpm_revoked','activation_renewal_reconciliation','activation_renewal_changed','activation_reproof_not_revoked','activation_reproof_origin','activation_reproof_claim','activation_reproof_revoked','activation_reproof_rebinding','activation_ancestor_missing','activation_notice_reconciliation','frontend_ancestor_refused','activation_missing_or_superseded','frontend_maintenance_already_pending'],true)) { throw $error; }
         test_assert_same(false,$pdo->inTransaction());$status='REFUSED';
     }
-    echo json_encode(['status'=>$status,'hold_called'=>in_array('hold',$observer->events,true),'sent'=>count($sink->sent)],JSON_THROW_ON_ERROR)."\n";exit(0);
+    echo json_encode(['status'=>$status,'hold_called'=>in_array('hold',$observer->events,true),'sent'=>count($sink->sent),'renewal_published'=>in_array('renewal-publish',$observer->events,true)],JSON_THROW_ON_ERROR)."\n";exit(0);
 }
 if (count($argv)!==1) { throw new RuntimeException('synthetic_test_arguments'); }
 
@@ -231,4 +255,71 @@ activation_scenario($server,$serverDsn,static function(string $database,$app,PDO
     test_assert_same('completed',$pdo->query('SELECT status FROM job_attempts WHERE id='.(int)$next['attempt_id'])->fetchColumn());
     echo "[PASS] Real queue lock fences old worker; replacement exact attempt alone creates accepted activation\n";
 });
-echo "Passed: 5; Failed: 0 (MariaDB SQL contention with synthetic OS observations only)\n";
+activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation): void {
+    $activation->run($job);$context=$pdo->query('SELECT context_json FROM hosting_frontend_activations WHERE id=1')->fetchColumn();$fpm=$pdo->query('SELECT * FROM hosting_admission_acceptance')->fetch(PDO::FETCH_ASSOC);$observer->expired=true;
+    $observer->hook=static function(string $stage) use($database,$pdo): void {
+        if ($stage==='renewal-observe') {
+            ServiceLifecycleTransaction::run($pdo,1,static function(array $service) use($pdo,$database): void {
+                (new FrontendActivationLedger($pdo))->lockFence(1);$reply=activation_competitor($database,'renew');test_assert_same('LOCKED',$reply['status']);test_assert_same(false,$reply['renewal_published']);
+            });
+        } elseif ($stage==='renewal-publish') {
+            test_assert_same('pending',$pdo->query('SELECT renewal_state FROM hosting_frontend_activations WHERE id=1')->fetchColumn());
+            foreach (['renew','reproof-enqueue'] as $action) { $reply=activation_competitor($database,$action);test_assert_same('REFUSED',$reply['status']);test_assert_same(false,$reply['renewal_published']); }
+        }
+    };
+    test_assert_same(1,$activation->renew(1));$observer->hook=null;test_assert_same('accepted',$activation->deliveryStatus(1));
+    test_assert_same($context,$pdo->query('SELECT context_json FROM hosting_frontend_activations WHERE id=1')->fetchColumn());test_assert_same($fpm,$pdo->query('SELECT * FROM hosting_admission_acceptance')->fetch(PDO::FETCH_ASSOC));
+    test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+    echo "[PASS] Completed expired-lease renewal uses real SQL reservation locks and excludes competing renewal/reproof\n";
+});
+
+activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation): void {
+    $activation->run($job);$sink=new ActivationFixtureNoticeSink();$activation->deliverNotice(1,$sink);$activation->renew(1);activation_global_aba($pdo);
+    ServiceLifecycleTransaction::run($pdo,1,static function(array $service) use($pdo,$database): void {
+        (new FrontendActivationLedger($pdo))->lockFence(1);$reply=activation_competitor($database,'reproof-enqueue');test_assert_same('LOCKED',$reply['status']);
+    });
+    $first=activation_competitor($database,'reproof-enqueue');test_assert_same('COMMITTED',$first['status']);
+    $second=activation_competitor($database,'reproof-enqueue');test_assert_same('REFUSED',$second['status']);
+    $next=$app->queue()->claimNext('synthetic-new-reproof');test_assert_true(is_array($next));$observer->generation=10;
+    $epoch=(int)$pdo->query('SELECT intent_epoch FROM hosting_admission_fences WHERE service_id=1')->fetchColumn();$activation->run($next);
+    $context=FrontendActivationLedger::decode($pdo->query('SELECT context_json FROM hosting_frontend_activations WHERE id=2')->fetchColumn());test_assert_same($epoch,$context['epoch_before']);test_assert_same($epoch,$context['epoch_after']);
+    $observer->now+=1000000000;test_assert_same(1,$activation->renew(2));test_assert_same('accepted',$activation->deliveryStatus(2));
+    test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());test_assert_same('sent',$pdo->query('SELECT status FROM hosting_frontend_activation_notices')->fetchColumn());
+    test_assert_throws(static fn()=>$activation->deliverNotice(1,$sink),RuntimeException::class);test_assert_same(1,count($sink->sent));
+    echo "[PASS] Global trigger ABA requires one claimed active reproof; successor renews without duplicate sent notice\n";
+});
+
+foreach (['suspend','delete'] as $action) {
+    activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation) use($action): void {
+        $activation->run($job);$observer->hook=static function(string $stage) use($database,$action): void {
+            if ($stage==='renewal-publish') { $reply=activation_competitor($database,$action);test_assert_same('COMMITTED',$reply['status']); }
+        };
+        test_assert_throws(static fn()=>$activation->renew(1),RuntimeException::class);test_assert_same('held',$activation->deliveryStatus(1));
+        test_assert_same('pending',$pdo->query('SELECT renewal_state FROM hosting_frontend_activations WHERE id=1')->fetchColumn());
+        $observer->hook=null;test_assert_throws(static fn()=>$activation->renew(1),RuntimeException::class);
+        echo "[PASS] Concurrent $action during renewal retains pending uncertainty and denied delivery\n";
+    });
+    activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation) use($action): void {
+        $activation->run($job);activation_global_aba($pdo);$next=activation_claim_reproof($app,$pdo,$observer);$observer->hook=static function(string $stage) use($database,$action): void {
+            if ($stage==='observe') { $reply=activation_competitor($database,$action);test_assert_same('COMMITTED',$reply['status']); }
+        };
+        test_assert_throws(static fn()=>$activation->run($next),RuntimeException::class);test_assert_same('held',$activation->deliveryStatus(2));
+        test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+        echo "[PASS] Concurrent $action revokes running reproof before accepted successor or new notice\n";
+    });
+}
+
+activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation): void {
+    $activation->run($job);activation_global_aba($pdo);$next=activation_claim_reproof($app,$pdo,$observer);
+    test_assert_true($app->queue()->fail((int)$next['id'],'Known before-effect reproof refusal',true,(int)$next['attempt_id']));$pdo->exec('UPDATE jobs SET available_at=NOW() WHERE id='.(int)$next['id']);
+    $retry=$app->queue()->claimNext('synthetic-reproof-replacement');test_assert_true(is_array($retry));test_assert_true((int)$retry['attempt_id']!==(int)$next['attempt_id']);
+    $old=activation_competitor($database,'activate',$next);test_assert_same('REFUSED',$old['status']);test_assert_same(false,$old['hold_called']);
+    $observer->hook=static function(string $stage) use($database,$retry): void {
+        if ($stage==='hold') { $competing=activation_competitor($database,'activate',$retry);test_assert_same('REFUSED',$competing['status']);test_assert_same(false,$competing['hold_called']); }
+    };
+    $activation->run($retry);test_assert_same(false,$app->queue()->complete((int)$next['id'],(int)$next['attempt_id']));
+    test_assert_same((int)$retry['attempt_id'],(int)$pdo->query('SELECT attempt_id FROM hosting_frontend_activations WHERE id=2')->fetchColumn());
+    test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+    echo "[PASS] Competing/replacement reproof attempts cannot adopt old or prepared successor work\n";
+});
+echo "Passed: 12; Failed: 0 (MariaDB activation/renewal/reproof SQL contention with synthetic OS observations only)\n";

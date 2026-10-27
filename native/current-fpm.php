@@ -98,9 +98,21 @@ final class CurrentFrontendPublicationAuthority
             'runtime_job_id'=>$payload['origin_job_id'],'runtime_attempt_id'=>$payload['origin_attempt_id']]);
     }
     /** @return array<mixed> */
-    public function claim(int $jobId,int $attemptId,bool $locked): array
+    public function claim(int $jobId,int $attemptId,bool $locked): array { return $this->readClaim($jobId,$attemptId,$locked,true); }
+    /** Exact completed predecessor identity only, NEVER mutation authority.
+     * @return array<mixed>
+     */
+    public function completedAncestor(int $jobId,int $attemptId,bool $locked): array
+    {
+        $row=$this->readClaim($jobId,$attemptId,$locked,false);(new CurrentFpmAuthority($this->pdo))->claimedPayload($row);
+        if ($row['job_status']!=='completed') { throw new RuntimeException('frontend_ancestor_refused'); }return $row;
+    }
+    /** @return array<mixed> */
+    private function readClaim(int $jobId,int $attemptId,bool $locked,bool $latest): array
     {
         if ($jobId<1 || $attemptId<1 || $this->pdo->inTransaction()!==$locked) { throw new RuntimeException('frontend_claim_refused'); }
+        $latestClause=$latest?" AND j.id=(SELECT MAX(j2.id) FROM jobs j2 WHERE j2.type='service.frontend_publish'
+                AND CAST(JSON_UNQUOTE(JSON_EXTRACT(j2.payload_json,'$.service_id')) AS UNSIGNED)=s.id)":'';
         $q=$this->pdo->prepare("SELECT j.status AS job_status,j.payload_json,j.attempts,j.reserved_by,
             a.status AS attempt_status,a.attempt_number,a.worker_name,a.payload_json AS attempt_payload,s.status AS service_status,w.builder_enrolled
             FROM jobs j JOIN job_attempts a ON a.job_id=j.id
@@ -109,8 +121,7 @@ final class CurrentFrontendPublicationAuthority
             WHERE j.id=:job AND a.id=:attempt AND j.type='service.frontend_publish'
             AND OCTET_LENGTH(j.payload_json)<=4096 AND OCTET_LENGTH(a.payload_json)<=4096
             AND a.id=(SELECT MAX(a2.id) FROM job_attempts a2 WHERE a2.job_id=j.id)
-            AND j.id=(SELECT MAX(j2.id) FROM jobs j2 WHERE j2.type='service.frontend_publish'
-                AND CAST(JSON_UNQUOTE(JSON_EXTRACT(j2.payload_json,'$.service_id')) AS UNSIGNED)=s.id)".($locked && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?' LOCK IN SHARE MODE':''));
+            ".$latestClause.($locked && $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?' LOCK IN SHARE MODE':''));
         $q->execute(['job'=>$jobId,'attempt'=>$attemptId]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
         if (count($rows)!==1) { throw new RuntimeException('frontend_claim_refused'); }return $rows[0];
     }

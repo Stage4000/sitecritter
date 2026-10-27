@@ -12,14 +12,14 @@ require_once dirname(__DIR__,2).'/native/sql-bridge.php';
 function frontend_cross_language(string $case,?PDO $fixture=null,?array $claim=null): array
 {
     $pdo=$fixture??frontend_primary_fixture(native_factory_fixture_pdo());$secondary=frontend_primary_fixture(native_factory_fixture_pdo());
-    $pdo->exec('ALTER TABLE hosting_admission_fences ADD COLUMN generation_floor INTEGER DEFAULT 0; CREATE TABLE hosting_admission_acceptance(service_id INTEGER PRIMARY KEY,customer_id INTEGER,job_id INTEGER,attempt_id INTEGER,generation INTEGER,target_fingerprint TEXT,hosts_sha256 TEXT,intent_epoch INTEGER)');
+    if ($case!=='reproof-render') { $pdo->exec('ALTER TABLE hosting_admission_fences ADD COLUMN generation_floor INTEGER DEFAULT 0; CREATE TABLE hosting_admission_acceptance(service_id INTEGER PRIMARY KEY,customer_id INTEGER,job_id INTEGER,attempt_id INTEGER,generation INTEGER,target_fingerprint TEXT,hosts_sha256 TEXT,intent_epoch INTEGER)'); }
     if ($case==='completed') { $pdo->exec("UPDATE services SET status='runtime_ready'; UPDATE jobs SET status='completed'; UPDATE job_attempts SET status='completed'"); }
     if ($case==='large') {
         $q=$pdo->prepare("INSERT INTO domains VALUES(:id,:name,3,4,'dns_ready',:primary)");
         for ($n=0;$n<99;$n++) { $q->execute(['id'=>$n+2,'name'=>str_repeat('h',60).$n.'.'.str_repeat('h',60).'.other.invalid','primary'=>(int)($n===0)]); }
     }
     $profile=['version'=>1,'panel_host'=>'panel.control.invalid','panel_public'=>'/panel/app/public','panel_socket'=>'/run/sitecritter-panel/control.sock'];
-    $paths=['ApacheAdmissionConfig.php','ApacheFrontendCandidate.php','ApacheRenderTarget.php','ApacheSiteConfig.php','RuntimeTarget.php','current-frontend-inventory.php','current-fpm.php','frontend-bridge.php'];$hashes=[];
+    $paths=['ApacheAdmissionConfig.php','ApacheFrontendCandidate.php','ApacheRenderTarget.php','ApacheSiteConfig.php','RuntimeTarget.php','current-frontend-inventory.php','current-fpm.php','frontend-activation.php','frontend-bridge.php'];$hashes=[];
     foreach ($paths as $name) { $path=dirname(__DIR__,2).(in_array($name,['ApacheAdmissionConfig.php','ApacheFrontendCandidate.php','ApacheRenderTarget.php','ApacheSiteConfig.php','RuntimeTarget.php'],true)?'/src/Hosting/':'/native/').$name;$hashes[$name]=hash_file('sha256',$path); }
     [$context,$sourceIO]=native_factory_fixture_context($pdo);
     $bridge=new SiteCritter\Native\NativeFrontendSourceFactory($context,$sourceIO);

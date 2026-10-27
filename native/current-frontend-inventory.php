@@ -24,7 +24,9 @@ final class CurrentFrontendInventory
         $q=$this->pdo->prepare('SELECT type FROM jobs WHERE id=:id');$q->execute(['id'=>$jobId]);
         if ($q->fetchColumn()==='service.frontend_publish') {
             if ($operation!=='start') { throw new RuntimeException('frontend_claim_operation'); }
-            return (new CurrentFrontendPublicationAuthority($this->pdo))->current($jobId,$attemptId);
+            $reader=new CurrentFrontendPublicationAuthority($this->pdo);$claim=$reader->claim($jobId,$attemptId,false);
+            $payload=(new CurrentFpmAuthority($this->pdo))->claimedPayload($claim);
+            return isset($payload['previous_activation_id'])?(new FrontendActivationLedger($this->pdo))->reproofAuthority($jobId,$attemptId):$reader->current($jobId,$attemptId);
         }
         $value=(new CurrentFpmAuthority($this->pdo))->current($jobId,$attemptId,$operation);
         if ($operation==='refresh' && $value['status']!=='completed') { throw new RuntimeException('frontend_refresh_requires_completed'); }

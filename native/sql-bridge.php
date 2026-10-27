@@ -227,7 +227,7 @@ final class NativePrimaryFactory
 final class NativeFrontendSourceFactory
 {
     public const BUNDLE='/usr/lib/sitecritter/frontend-source';
-    public const FILES=['ApacheAdmissionConfig.php','ApacheFrontendCandidate.php','ApacheRenderTarget.php','ApacheSiteConfig.php','RuntimeTarget.php','current-frontend-inventory.php','current-fpm.php','frontend-bridge.php'];
+    public const FILES=['ApacheAdmissionConfig.php','ApacheFrontendCandidate.php','ApacheRenderTarget.php','ApacheSiteConfig.php','RuntimeTarget.php','current-frontend-inventory.php','current-fpm.php','frontend-activation.php','frontend-bridge.php'];
     public function __construct(private readonly NativePrimaryContext $primary,private readonly NativePrimaryIO $io) {}
     /**
      * @param array<mixed> $request
@@ -245,7 +245,7 @@ final class NativeFrontendSourceFactory
         $names=array_keys($approval['files']);sort($names);$expected=self::FILES;sort($expected);if ($names!==$expected) { throw new RuntimeException('frontend_source_staging'); }
         $classes=['RuntimeTarget.php'=>'App\\Hosting\\RuntimeTarget','ApacheSiteConfig.php'=>'App\\Hosting\\ApacheSiteConfig','ApacheRenderTarget.php'=>'App\\Hosting\\ApacheRenderTarget',
             'ApacheAdmissionConfig.php'=>'App\\Hosting\\ApacheAdmissionConfig','ApacheFrontendCandidate.php'=>'App\\Hosting\\ApacheFrontendCandidate',
-            'current-fpm.php'=>__NAMESPACE__.'\\CurrentFpmAuthority','current-frontend-inventory.php'=>__NAMESPACE__.'\\CurrentFrontendInventory','frontend-bridge.php'=>__NAMESPACE__.'\\FrontendSourceBridge'];
+            'current-fpm.php'=>__NAMESPACE__.'\\CurrentFpmAuthority','frontend-activation.php'=>__NAMESPACE__.'\\FrontendActivationLedger','current-frontend-inventory.php'=>__NAMESPACE__.'\\CurrentFrontendInventory','frontend-bridge.php'=>__NAMESPACE__.'\\FrontendSourceBridge'];
         foreach ($classes as $name=>$class) {
             $path=self::BUNDLE.'/'.$name;$bytes=$this->io->file($path);
             if (!is_string($approval['files'][$name])||$approval['files'][$name]!==hash('sha256',$bytes)

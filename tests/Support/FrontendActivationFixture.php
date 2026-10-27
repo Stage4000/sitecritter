@@ -7,7 +7,7 @@ require_once dirname(__DIR__,2).'/native/frontend-activation.php';
  * acceptance execute; these explicit dialect/engine adapters are NOT runtime
  * compatibility, MariaDB locks, grants, triggers or host acceptance evidence.
  */
-final class ActivationFixturePDO extends FrontendInventoryFixturePDO
+final class ActivationFixturePDO extends NativeFactoryFixturePDO
 {
     public ?Closure $commitHook=null;
     public bool $uncertainCommit=false;
@@ -37,9 +37,18 @@ final class ActivationFixturePDO extends FrontendInventoryFixturePDO
 }
 
 /** Explicit fake observations only. Never host proof, real listener or service. */
-final class ActivationFixtureObserver implements SiteCritter\Native\FrontendActivationObserver
+final class ActivationFixtureObserver implements SiteCritter\Native\FrontendActivationObserver, SiteCritter\Native\FrontendObservationRenewal
 {
     public array $events=[];
+    public int $generation=9;
+    public array $inputOverrides=[];
+    public int $now=100000000000;
+    public string $boot='11111111-1111-4111-8111-111111111111';
+    public string $acceptedBoot='11111111-1111-4111-8111-111111111111';
+    public ?array $renewed=null;
+    public array $renewalFloors=[];
+    public ?Closure $renewalTransform=null;
+    public ?Closure $renewalSampleTransform=null;
     public ?Closure $hook=null;
     public bool $expired=false;
     public bool $profileChanged=false;
@@ -53,12 +62,14 @@ final class ActivationFixtureObserver implements SiteCritter\Native\FrontendActi
         if ($this->hook!==null) { ($this->hook)($stage,$this); }
     }
     public function assertAvailable(): void { $this->event('available'); }
-    public function inputs(array $authority): array { $this->event('inputs');return ['profile_sha256'=>str_repeat('a',64),'bundle_sha256'=>str_repeat('b',64),'source_sha256'=>str_repeat('c',64),'inventory_sha256'=>str_repeat('d',64),'generation'=>9]; }
+    public function inputs(array $authority): array { $this->event('inputs');return array_replace(['profile_sha256'=>str_repeat('a',64),'bundle_sha256'=>str_repeat('b',64),'source_sha256'=>str_repeat('c',64),'inventory_sha256'=>str_repeat('d',64),'generation'=>$this->generation],$this->inputOverrides); }
     public function hold(array $context): void { $this->event('hold'); }
     public function refresh(int $jobId,int $attemptId): array
     {
         $this->event('refresh');$s=(new SiteCritter\Native\CurrentFpmAuthority($this->pdo))->current($jobId,$attemptId,'refresh');$sid=$s['service_id'];$cid=$s['customer_id'];
-        return ['service_id'=>$sid,'customer_id'=>$cid,'job_id'=>$jobId,'attempt_id'=>$attemptId,'generation'=>5,'target_fingerprint'=>hash('sha256',json_encode([$sid,$cid,"/var/lib/sitecritter/tenants/service-$sid/public","/var/lib/sitecritter/tenants/service-$sid/data"],JSON_THROW_ON_ERROR)),
+        $q=$this->pdo->prepare('SELECT generation,intent_epoch FROM hosting_admission_acceptance WHERE service_id=:id');$q->execute(['id'=>$sid]);$old=$q->fetch(PDO::FETCH_ASSOC);
+        $generation=$old&&((int)$old['intent_epoch']===$s['intent_epoch'])?(int)$old['generation']:max(5,$old?(int)$old['generation']+1:5);
+        return ['service_id'=>$sid,'customer_id'=>$cid,'job_id'=>$jobId,'attempt_id'=>$attemptId,'generation'=>$generation,'target_fingerprint'=>hash('sha256',json_encode([$sid,$cid,"/var/lib/sitecritter/tenants/service-$sid/public","/var/lib/sitecritter/tenants/service-$sid/data"],JSON_THROW_ON_ERROR)),
             'hosts_sha256'=>$s['hosts_sha256'],'intent_epoch'=>$s['intent_epoch']];
     }
     public function observe(array $context): array
@@ -67,12 +78,35 @@ final class ActivationFixtureObserver implements SiteCritter\Native\FrontendActi
     }
     public function publish(array $context,array $observation): array
     {
-        $this->event('publish');$this->published=$observation;$this->published['purpose']='serving-frontend-v2';return $this->published;
+        $this->event('publish');$this->published=$observation;$this->published['purpose']='serving-frontend-v2';$this->renewed=null;return $this->published;
     }
     public function assertCurrent(array $context,array $receipt): void
     {
         $this->event('current');if ($this->expired||$this->profileChanged||!in_array($receipt,[$this->observed,$this->published],true)) { throw new RuntimeException('synthetic_observation_unavailable'); }
     }
+    public function renewalSample(): array { $this->event('renewal-clock');$sample=['boot_id'=>$this->boot,'now_ns'=>$this->now];return $this->renewalSampleTransform===null?$sample:($this->renewalSampleTransform)($sample); }
+    public function observeRenewal(array $context,array $receipt,int $sequence): array
+    {
+        $this->event('renewal-observe');
+        if ($this->profileChanged||$this->boot!==$this->acceptedBoot||$receipt!==$this->published) { throw new RuntimeException('synthetic_renewal_observation_refused'); }
+        $lease=['version'=>1,'purpose'=>'frontend-observation-renewal','context_sha256'=>hash('sha256',SiteCritter\Native\FrontendActivationLedger::json($context)),
+            'receipt_sha256'=>hash('sha256',SiteCritter\Native\FrontendActivationLedger::json($receipt)),'generation'=>$context['pins']['generation'],'sequence'=>$sequence,
+            'boot_id'=>$this->boot,'observed_ns'=>$this->now,'expires_ns'=>$this->now+5000000000];
+        return $this->renewalTransform===null?$lease:($this->renewalTransform)($lease);
+    }
+    public function publishRenewal(array $context,array $receipt,array $lease): void
+    {
+        $this->event('renewal-publish');
+        $key=$lease['context_sha256'].':'.$lease['generation'];
+        if ($lease['sequence']<=($this->renewalFloors[$key]??0)) { throw new RuntimeException('synthetic_root_lease_floor'); }
+        $this->renewalFloors[$key]=$lease['sequence'];$this->renewed=$lease;$this->expired=false;
+    }
+    public function assertRenewalCurrent(array $context,array $receipt,array $lease): void
+    {
+        $this->event('renewal-current');
+        if ($this->renewed!==$lease||$this->profileChanged||$this->boot!==$this->acceptedBoot||$this->now>=$lease['expires_ns']) { throw new RuntimeException('synthetic_renewal_stale'); }
+    }
+
 }
 function frontend_activation_fixture(): array
 {
@@ -85,7 +119,7 @@ function frontend_activation_fixture(): array
         ALTER TABLE websites ADD COLUMN builder_enrolled INTEGER DEFAULT 0; ALTER TABLE hosting_admission_fences ADD COLUMN generation_floor INTEGER DEFAULT 0;
         CREATE TABLE hosting_admission_acceptance(service_id INTEGER PRIMARY KEY,customer_id INTEGER,job_id INTEGER,attempt_id INTEGER,generation INTEGER,target_fingerprint TEXT,hosts_sha256 TEXT,intent_epoch INTEGER);
         CREATE TABLE hosting_frontend_activation_notices(activation_id INTEGER PRIMARY KEY,status TEXT NOT NULL,payload_json TEXT NOT NULL);
-        CREATE TABLE hosting_frontend_activations(id INTEGER PRIMARY KEY,service_id INTEGER NOT NULL,job_id INTEGER NOT NULL,attempt_id INTEGER NOT NULL,phase TEXT NOT NULL,context_json TEXT NOT NULL,receipt_json TEXT,notified INTEGER NOT NULL DEFAULT 0,UNIQUE(job_id,attempt_id));
+        CREATE TABLE hosting_frontend_activations(id INTEGER PRIMARY KEY,service_id INTEGER NOT NULL,job_id INTEGER NOT NULL,attempt_id INTEGER NOT NULL,phase TEXT NOT NULL,context_json TEXT NOT NULL,receipt_json TEXT,notified INTEGER NOT NULL DEFAULT 0,renewal_state TEXT NOT NULL DEFAULT 'clear',lease_sequence INTEGER NOT NULL DEFAULT 0,lease_json TEXT,UNIQUE(job_id,attempt_id));
         UPDATE services SET status='runtime_ready'; UPDATE jobs SET status='completed',reserved_by=NULL; UPDATE job_attempts SET status='completed';
         INSERT INTO websites(service_id,site_path) VALUES(1,'/var/lib/sitecritter/tenants/service-1/public');
         CREATE TRIGGER activation_status_epoch AFTER UPDATE OF status ON services WHEN OLD.status<>NEW.status BEGIN UPDATE hosting_admission_fences SET intent_epoch=intent_epoch+1 WHERE service_id=NEW.id; END;");

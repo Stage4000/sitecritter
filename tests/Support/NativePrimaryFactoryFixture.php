@@ -10,7 +10,7 @@ require_once dirname(__DIR__,2).'/native/frontend-bridge.php';
 
 // Virtual metadata only. No files under /etc or /usr, accounts, credentials,
 // connections, grants or settings are created. SQLite adapts metadata SELECTs.
-final class NativeFactoryFixturePDO extends FrontendInventoryFixturePDO
+class NativeFactoryFixturePDO extends FrontendInventoryFixturePDO
 {
     public array $grants=[];
     public ?string $activeRole=null;

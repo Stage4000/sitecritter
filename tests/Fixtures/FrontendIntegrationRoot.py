@@ -47,6 +47,19 @@ def main(case):
             return raw
     channel=t.Channel(staging,policy,Runner());primary=t.Primary(channel)
     provider=i.Provider(primary,Targets(),staging,policy);pipeline=t.Pipeline(provider,channel)
+    if case=='reproof-render':
+        claim=json.loads(sys.argv[2]);request=t.p.Request(claim['job_id'],claim['attempt_id'])
+        snapshot=primary.current(request,'start')
+        assert snapshot['previous_activation_id']==1 and snapshot['status']=='running'
+        import fpm_lifecycle
+        try:fpm_lifecycle.current_snapshot(primary,request,'start')
+        except t.p.Refused:pass
+        else:raise AssertionError('reproof borrowed FPM mutation authority')
+        result=pipeline.render(request,'start',10)
+        context=t.p.decode(result.context_json);candidate=t.p.decode(result.candidate_json,8*1024*1024)
+        assert context['authority']['previous_activation_id']==1 and context['authority']['job_id']==request.job_id
+        assert candidate['activation_allowed'] is False and result.activation_allowed is False
+        print(json.dumps(dict(done=dict(reproof_rendered=True,serving_proof=None))),flush=True);return
     if case=='maintenance':
         import FrontendGenerationTest as generation_tests
         import frontend_generation as g

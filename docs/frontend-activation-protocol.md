@@ -362,3 +362,110 @@ metadata; a fixture status trigger models epoch rotation. They do not establish
 MariaDB locks/trigger/concurrency behavior or any OS observation. Pure 26-case
 protocol tests are now wired alongside the existing contract tests in CI. PHP
 execution/analysis must be independently validated before source publication.
+
+## Dormant observation renewal and active-service reproof source
+
+This source increment supplies explicit `FrontendActivation::renew` and
+`FrontendMaintenance::enqueueReproof` paths. No scheduler/worker/production
+observer, lease writer, transport, grant or enable switch selects them. The
+updated dormant schema remains outside migrations and installers. Existing
+migration022 is unchanged. These are SQL/control integration paths behind trusted
+observation interfaces, not a real Apache/TLS/worker/drain evidence producer.
+
+Renewal requires a separately implemented `FrontendObservationRenewal` capability,
+the latest accepted activation and exact completed claim, fresh primary/FPM
+acceptance, unchanged core/manifests/generation/profile, same accepted boot and
+fresh complete observations. The old lease may be expired; the observer must read
+actual current state, never extend cached timestamps. The source validates a
+five-second monotonic boot-bound envelope and its exact receipt/context/generation
+and sequence. The independently accepted observer must also compare first renewal
+against the original root acceptance boot and verify the full observation scope;
+compact SQL receipt hashes alone cannot establish those facts.
+
+After readonly observation, an owned service/fence transaction reserves the next
+sequence and persists `renewal_state=pending` with the exact candidate envelope
+before any lease write. All ordinary native-v2 admission/status/notice paths deny
+pending. Only the narrowly scoped completed observation operation can check its
+own exact pending sequence. The provider may atomically replace an owned readiness
+lease only; it must enforce a durable ROOT sequence floor per accepted core/current
+generation too. It cannot render, reload, start/stop, alter manifests/generation,
+change SQL FPM acceptance or emit notices. Root freshness and primary binding are
+rechecked before SQL clears the pending reservation. Unknown writes or pending
+commits block retry/reproof; no automatic repair or floor reset is added. An
+uncertain final clear commit is resolved from exact durable SQL/root truth, never
+by replaying the old envelope. Expiry still denies even if SQL says clear.
+
+A global domain change invalidates accepted epochs even if the service's own
+hosts are unchanged or later restored. Explicit reproof enqueue requires a latest
+accepted predecessor, its exact completed maintenance attempt and unchanged
+current customer/service/website/runtime-origin/own-host binding; it does NOT call
+ordinary current(oldActivation), which correctly rejects revoked E1. It uses a
+separate readonly ancestor identity reader sharing the same canonical claim and
+latest-attempt SQL. Ancestor identity never authorizes configuration effects.
+Current service must still be active and eligible; an unrevoked activation,
+changed own route/owner/origin, builder enrollment, unknown generation/renewal
+state or uncertain sending notice cannot silently enter this path.
+
+Enqueue explicitly rotates the primary fence under the service lock and dispatches
+a NEW `service.frontend_publish` job whose immutable payload pins the observed new
+epoch, mode `reproof` and predecessor activation ID. The new job's actual latest
+running attempt/worker is the sole frontend mutation authority. Its lineage binds
+immutable predecessor context and receipt hashes. A reproof may advance the
+frontend generation only, retaining the same profile/bundle/source contract;
+profile cutover and hostname reassignment remain separate reviewed operations.
+The service is already active, so reproof makes no status update: Eafter equals
+its actual pinned enqueue epoch exactly. Initial runtime_ready activation still
+requires the normal status-trigger Eafter=Ebefore+1. There is no generic epoch
+exception, trigger suppression or predicted future proof.
+
+The same activation phases and existing conditional acceptance re-observe FPM at
+the new epoch using the completed origin's existing readonly refresh capability.
+That origin cannot start/install/stop a pool or authorize frontend mutation. A
+reproof must acquire a new readiness generation if the conditional FPM floor has
+advanced; stale binding/floor refusals remain. Each reproof step checks current
+claim/worker/epoch/lineage and all existing revocation rules. SQL pending renewal
+and running reproof mutually exclude one another under service/fence guards.
+Interrupted/prepared/uncertain successor work cannot be adopted by a replacement
+attempt. No automatic recovery command is introduced.
+
+The actual frontend-only inventory router now accepts this validated claimed
+reproof mode. The pinned read/render bundle grows from eight to **nine** required
+bodies by adding frontend-activation.php; strict approvals, body hashes and class
+location checks still apply. Old eight-body approvals refuse. The Provider and
+Pipeline preserve the positive predecessor ID along with runtime and mutation
+pairs, while ordinary FPM effect parsing still rejects maintenance claims. The
+connected PHP→Python fixture exercises the real source factory/dispatcher/
+provider/renderer; all resulting fragments remain permanently denied.
+
+This does not broaden real native SQL access: `NativeGrantPolicy` still describes
+the existing eight-table contract, and a real restricted helper cannot read the
+two activation tables without a separately reviewed versioned grant/policy and
+protected readonly composition. Missing privileges or unapproved extra grants
+refuse. Synthetic PDO metadata does not enforce grants and must not be presented
+as proof of that access. No security/access settings are changed here. The
+production producer/v2 serving reader, protected factory, status/UI integration
+and real server acceptance remain separate enablement prerequisites.
+
+A stable `notice_activation_id` retains the initial outbox key across successors.
+After current serving acceptance and exact completion, a still-pending notice is
+rebound to the exact newly derived context under the same service/fence guard;
+no second notice row is inserted. A sent notice is never resent; an uncertain
+sending predecessor blocks new reproof. Delivery resolves the stable key through
+immutable history to the latest accepted activation and requires its exact typed
+canonical payload plus all current primary/root guards before the sink boundary.
+Readonly accepted lineage permits its own sending reservation; mutation/ancestor
+validation does not bypass sending uncertainty. Renewal never changes notices.
+Historical sends cannot be undone by a later raced revocation; no exactly-once
+external-delivery guarantee is claimed.
+
+New connected PHP cases cover expired/post-completion renewal, lease shape/boot/
+sequence/profile drift, pending/uncertain commits, mutual exclusion, actual new
+queue claims, global-domain ABA, exact worker/attempt ownership, rejected own-route
+changes, reproof lineage, coalesced/sent notices and renew→reproof→renew floors.
+The dedicated disposable MariaDB script is extended from five to twelve authored
+scenarios, using actual migrations/transactions/row locks and separate processes
+with explicit fake OS observations. Those extensions require their own CI result;
+passing older SQL cases is not evidence that they ran. Local PHP/MariaDB execution
+is unavailable in this executor; parent validation precedes publication. No fresh
+server observations, host installation, production migration or acceptance is
+inferred from any fixture result.
