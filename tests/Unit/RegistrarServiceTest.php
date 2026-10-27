@@ -61,6 +61,7 @@ return [
                     'body' => <<<'XML'
 <?xml version="1.0"?>
 <namesilo>
+  <request><operation>checkRegisterAvailability</operation></request>
   <reply>
     <code>300</code>
     <detail>success</detail>
@@ -97,6 +98,7 @@ XML
                     'body' => <<<'XML'
 <?xml version="1.0"?>
 <namesilo>
+  <request><operation>getDomainInfo</operation></request>
   <reply>
     <code>300</code>
     <detail>success</detail>

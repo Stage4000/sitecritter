@@ -551,6 +551,10 @@ class DomainService
             return;
         }
 
+        if ((string) $domain['registrar_provider'] !== $this->registrar()->provider()) {
+            throw new RuntimeException('Registrar provider mismatch; synchronization was not attempted.');
+        }
+
         try {
             $result = $this->registrar()->sync(
                 (string) $domain['domain_name'],
