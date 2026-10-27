@@ -469,3 +469,69 @@ passing older SQL cases is not evidence that they ran. Local PHP/MariaDB executi
 is unavailable in this executor; parent validation precedes publication. No fresh
 server observations, host installation, production migration or acceptance is
 inferred from any fixture result.
+
+## Root renewal sequence and restricted read composition (source only)
+
+`frontend_renewal.Coordinator` composes the existing fixed source channel's new
+bounded pending-only `renewal` and clear-only `renewal-check` projections with `FrontendActivationLedger::renewalState`. It
+reads only an accepted ledger row with a currently pending exact sequence, the
+latest completed maintenance job/attempt, current epoch/FPM acceptance and stable
+lineage. Fresh repeated reads bracket every root write; no application-provided
+context, lease, path or proof is input to this coordinator's request API.
+
+The explicit `activation-read-v1` grant policy is config/acceptance-hash pinned.
+It requires SELECT on exactly the original eight tables plus both activation
+ledger/outbox tables, rejects every write (including legacy acceptance/fence
+writes), active roles and excess grants, and is valid only for the DB identity.
+The existing `legacy-v1` eight-table policy is unchanged. Readonly composition
+cannot enter the ordinary SQL mutation bridge. This is source policy validation,
+not SQL GRANT execution, account provisioning or proof of server enforcement.
+No installer selects it or changes privileges. Applying an independently reviewed
+future principal/profile and proving its actual permissions remains a server gate.
+
+Root sequence state reuses private Registry SQLite/leases (`synchronous=EXTRA`)
+and owned no-follow Files primitives. Shared ArtifactJournal global then service leases exclude configuration/FPM
+coordination, followed by renewal-journal global then service leases for renewal
+serialization. Shared artifact/frontend uncertainty refuses before reservation. Reservation persists a pending per-service generation/core floor
+before an exclusive immutable sequence lease file is written and fsynced. A
+same-generation request requires the identical context core, exact next sequence,
+same boot and strictly later observation. A new generation starts at sequence1;
+old generations and missing-floor sequence jumps refuse. Every incomplete
+reservation blocks automatic renewal across this journal. No adoption, deletion,
+cleanup or automatic reconciliation is provided. Immutable older lease files may
+remain; currentness requires the journal's exact completed floor and matching
+bytes, plus fresh SQL and independent observations, never a file alone.
+
+The constructor-injected root observer must independently verify an already
+accepted v2 serving core/receipt/profile/bundle/route/generation/boot and every
+fresh parser/worker/drain/TLS/serving observation. SQL hashes are assertions to
+compare against those independent roots, not trust anchors. There is no production
+observer, v2 serving producer/reader registration, root transport entry point or
+activation switch. Default composition refuses. The existing v1 evidence consumer
+is unchanged and cannot consume these renewal artifacts or establish v2 trust.
+The store writes only the derived readiness renewal namespace in explicitly
+provided owned trees, never Apache configuration or services. Production packaging,
+prior-root acquisition, peer authorization and consumer wiring remain held.
+
+Fifteen Python owned-tree/policy cases and four authored PHP unit groups cover connected
+source/channel/store boundaries, restart/floors, malformed/stale identities,
+revocation, role/source drift and uncertain writes. The PHP connected fixture uses
+actual SQLite authority and dispatcher calls through a Python pipe, explicit fake
+prior-root observations and owned temporary files; it is not host acceptance.
+Five additional disposable MariaDB policy scenarios consume synthetic grant rows,
+verify actual dormant table availability and refuse the actual privileged fixture
+identity. They create no principals or privileges and do not prove permission
+enforcement under a restricted account. PHP/MariaDB execution is pending parent
+validation/CI; local Python results are recorded in the handoff.
+
+The optional `grant_policy=activation-read-v1` config field is recognized by both
+PHP primary and Python root source policy only under the independently pinned
+config/acceptance hashes. It is an explicit **readonly source profile**, not a
+production activation switch: ordinary Python SQL and PHP mutation bridge entry
+paths refuse this profile. It cannot simultaneously serve as the legacy writable
+DB principal, and an installer must not replace the active legacy grants with it.
+No account/grant migration or coexisting-writer configuration is supplied. A
+future runtime rollout must compose an independently approved readonly source
+principal/profile alongside the separately authorized conditional-acceptance
+writer; the current source profile is sufficient for isolated renewal reads and
+is intentionally incapable of those writes. Admission-role borrowing refuses.

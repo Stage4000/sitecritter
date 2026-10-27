@@ -114,6 +114,9 @@ class Policy:
     def assert_enabled(self):
         config_raw=self.io.file(CONFIG);config=decode(config_raw)
         keys={'version','enabled','mode','worker_uid','db_uid','admission_uid','control_gid','readiness_gid','frontend_gid','uid_min','uid_max','control_plane_host','max_services'}
+        if type(config) is dict and 'grant_policy' in config:
+            if config['grant_policy']!='activation-read-v1':raise Unavailable('grant_policy')
+            keys=keys|{'grant_policy'}
         if (type(config) is not dict or set(config)!=keys or type(config['version']) is not int or config['version']!=1 or config['enabled'] is not True or config['mode']!='accepted-native-source'
                 or not all(positive(config[key]) for key in ('worker_uid','db_uid','admission_uid','control_gid','readiness_gid','frontend_gid','uid_min','uid_max','max_services'))
                 or not 10000<=config['uid_min']<=config['uid_max']<=2**31-2 or config['uid_max']-config['uid_min']>1000000 or config['max_services']>64
@@ -205,6 +208,7 @@ class Sql:
     def __init__(self,policy):self.policy=policy
     def call(self,operation,request,seconds=1.0):
         started=time.monotonic();self.policy.assert_enabled()
+        if self.policy.config.get('grant_policy','legacy-v1')!='legacy-v1':raise Unavailable('readonly_primary')
         allowed={'root':{'prepare','start','stop','refresh'},'admission':{'admit'},'db':{'candidates','publish'}}
         if operation not in allowed[self.policy.role]:raise Unavailable('sql_operation')
         args=php_argv()

@@ -220,6 +220,23 @@ final class FrontendActivationLedger
         elseif ($row['phase']!=='active-held') { throw new RuntimeException('activation_fpm_missing'); }
         return $context;
     }
+    /** Bounded readonly protected-primary projection. Request identity never supplies proof.
+     * @param array<mixed> $request
+     * @return array<mixed>
+     */
+    public function renewalState(array $request): array
+    {
+        $keys=array_keys($request);sort($keys);
+        if ($keys!==['activation_id','attempt_id','job_id','operation','sequence','version']||$request['version']!==1||!in_array($request['operation'],['renewal','renewal-check'],true)) { throw new RuntimeException('activation_renewal_request'); }
+        foreach (['activation_id','attempt_id','job_id','sequence'] as $key) { if (!is_int($request[$key])||$request[$key]<1) { throw new RuntimeException('activation_renewal_request'); } }
+        $id=$request['activation_id'];$sequence=$request['sequence'];$before=$this->record($id);
+        $pending=$request['operation']==='renewal';$context=$this->current($id,false,true,$pending?$sequence:null);
+        if ($before['phase']!=='accepted'||$before['renewal_state']!==($pending?'pending':'clear')||self::counter($before['lease_sequence'])!==$sequence
+            ||$context['job_id']!==$request['job_id']||$context['attempt_id']!==$request['attempt_id']) { throw new RuntimeException('activation_renewal_changed'); }
+        $result=['context'=>$context,'receipt'=>self::decode($before['receipt_json']),'lease'=>self::decode($before['lease_json'])];
+        if (strlen(self::json($result))>49152||$before!==$this->record($id)||$context!==$this->current($id,false,true,$pending?$sequence:null)) { throw new RuntimeException('activation_renewal_changed'); }
+        return $result;
+    }
     public function lockFence(int $service): void
     {
         if (!$this->pdo->inTransaction()) { throw new RuntimeException('activation_transaction'); }

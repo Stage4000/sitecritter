@@ -11,22 +11,22 @@ final class NativeGrantPolicy
      * @param array<mixed> $grants
      * @param array<mixed> $public
      */
-    public static function validate(array $grants,array $public,string $database,string $user,string $role): void
+    public static function validate(array $grants,array $public,string $database,string $user,string $role,string $policy='legacy-v1'): void
     {
-        if (!in_array($role,['db','admission'],true)) { throw new RuntimeException('native_grants'); }
-        $tables=['services','customers','domains','websites','jobs','job_attempts','hosting_admission_fences','hosting_admission_acceptance'];$seen=[];
+        if (!in_array($role,['db','admission'],true)||!in_array($policy,['legacy-v1','activation-read-v1'],true)||($policy==='activation-read-v1'&&$role!=='db')) { throw new RuntimeException('native_grants'); }
+        $tables=['services','customers','domains','websites','jobs','job_attempts','hosting_admission_fences','hosting_admission_acceptance'];if ($policy==='activation-read-v1') { $tables=[...$tables,'hosting_frontend_activations','hosting_frontend_activation_notices']; }$seen=[];
         foreach ($public as $grant) { if (!is_string($grant)||preg_match('/\AGRANT USAGE ON \*\.\* TO PUBLIC\z/D',$grant)!==1) { throw new RuntimeException('native_grants'); } }
         foreach ($grants as $grant) {
             if (!is_string($grant)) { throw new RuntimeException('native_grants'); }
             if (preg_match('/\AGRANT USAGE ON \*\.\* TO [`\x27]'.preg_quote($user,'/').'[`\x27]@[`\x27]localhost[`\x27](?: IDENTIFIED BY PASSWORD \x27[^\x27]*\x27)?\z/D',$grant)===1) { continue; }
             if (preg_match('/\AGRANT ([A-Z, ]+) ON `'.preg_quote($database,'/').'`\.`([a-z_]+)` TO [`\x27]'.preg_quote($user,'/').'[`\x27]@[`\x27]localhost[`\x27]\z/D',$grant,$m)!==1||!in_array($m[2],$tables,true)) { throw new RuntimeException('native_grants'); }
             foreach (explode(', ',$m[1]) as $privilege) {
-                if ($privilege!=='SELECT'&& !($role==='db'&&(($m[2]==='hosting_admission_acceptance'&&in_array($privilege,['INSERT','UPDATE'],true))||($m[2]==='hosting_admission_fences'&&$privilege==='UPDATE')))) { throw new RuntimeException('native_grants'); }
+                if ($privilege!=='SELECT'&& !($policy==='legacy-v1'&&$role==='db'&&(($m[2]==='hosting_admission_acceptance'&&in_array($privilege,['INSERT','UPDATE'],true))||($m[2]==='hosting_admission_fences'&&$privilege==='UPDATE')))) { throw new RuntimeException('native_grants'); }
                 $seen[$m[2]][$privilege]=true;
             }
         }
         foreach ($tables as $table) { if (!isset($seen[$table]['SELECT'])) { throw new RuntimeException('native_grants'); } }
-        if ($role==='db') { foreach (['hosting_admission_acceptance'=>['INSERT','UPDATE'],'hosting_admission_fences'=>['UPDATE']] as $table=>$privileges) {
+        if ($policy==='legacy-v1'&&$role==='db') { foreach (['hosting_admission_acceptance'=>['INSERT','UPDATE'],'hosting_admission_fences'=>['UPDATE']] as $table=>$privileges) {
             foreach ($privileges as $privilege) { if (!isset($seen[$table][$privilege])) { throw new RuntimeException('native_grants'); } }
         } }
     }
@@ -161,6 +161,12 @@ final class NativePrimaryContext
      */
     public function __construct(public readonly PDO $pdo,public readonly string $role,public readonly array $config,
         public readonly array $accepted,public readonly string $sourceSha256,private readonly NativePrimaryIO $io,private readonly array $anchors,private readonly string $database,private readonly string $user) {}
+    public function grantPolicy(): string
+    {
+        $policy=$this->config['grant_policy']??'legacy-v1';
+        if (!is_string($policy)||!in_array($policy,['legacy-v1','activation-read-v1'],true)) { throw new RuntimeException('native_grants'); }
+        return $policy;
+    }
     public function assertCurrent(): void
     {
         foreach ($this->anchors as $anchor) {
@@ -174,7 +180,7 @@ final class NativePrimaryContext
         if ($this->inTransaction()) { throw new RuntimeException('native_primary_snapshot'); }
         $roles=$this->pdo->query('SELECT CURRENT_ROLE()');$grants=$this->pdo->query('SHOW GRANTS FOR CURRENT_USER');$public=$this->pdo->query('SHOW GRANTS FOR PUBLIC');
         if (!$roles||$roles->fetchColumn()!==null||!$grants||!$public) { throw new RuntimeException('native_grants'); }
-        NativeGrantPolicy::validate($grants->fetchAll(PDO::FETCH_COLUMN),$public->fetchAll(PDO::FETCH_COLUMN),$this->database,$this->user,$this->role);
+        NativeGrantPolicy::validate($grants->fetchAll(PDO::FETCH_COLUMN),$public->fetchAll(PDO::FETCH_COLUMN),$this->database,$this->user,$this->role,$this->grantPolicy());
         if ($this->inTransaction()||$this->io->identity()!==$identity) { throw new RuntimeException('native_primary_changed'); }
         foreach ($this->anchors as $anchor) { if (hash('sha256',$this->io->file($anchor['path'],$anchor['mode'],$anchor['gid']))!==$anchor['sha256']) { throw new RuntimeException('native_primary_changed'); } }
     }
@@ -204,6 +210,7 @@ final class NativePrimaryFactory
             ||!is_array($accepted['files']??null)||!is_array($accepted['db_configs']??null)) { throw new RuntimeException('native_disabled'); }
         foreach (['db_uid','admission_uid','control_gid','readiness_gid'] as $key) { if (!is_int($config[$key]??null)||$config[$key]<1) { throw new RuntimeException('native_disabled'); } }
         if ($config['db_uid']===$config['admission_uid']) { throw new RuntimeException('native_disabled'); }
+        if (array_key_exists('grant_policy',$config)&&$config['grant_policy']!=='activation-read-v1') { throw new RuntimeException('native_grants'); }
         $identity=$this->io->identity();$role=$identity['uid']===$config['db_uid']?'db':($identity['uid']===$config['admission_uid']?'admission':'');
         if ($role==='') { throw new RuntimeException('native_disabled'); }$account=$this->io->account($role==='db'?'sitecritter-native-db':'sitecritter-admission');
         if ($account['uid']!==$identity['uid']||$account['gid']!==$identity['gid']) { throw new RuntimeException('native_disabled'); }
@@ -261,7 +268,13 @@ final class NativeFrontendSourceFactory
         if (FrontendSourceBridge::canonical($approval)!==$approvalRaw||FrontendSourceBridge::canonical($profile)!==$profileRaw) { throw new RuntimeException('frontend_source_encoding'); }
         if ($canonicalRequest!==null && FrontendSourceBridge::canonical($request)!==$canonicalRequest) { throw new RuntimeException('frontend_source_request_encoding'); }
         $pins=['source_sha256'=>$this->primary->sourceSha256,'profile_sha256'=>hash('sha256',$profileRaw),'bundle_sha256'=>hash('sha256',FrontendSourceBridge::canonical($approval['files']))];
-        $result=(new FrontendSourceBridge(new CurrentFrontendInventory($this->primary->pdo),$profile,$pins))->dispatch($request);
+        if (in_array($request['operation']??null,['renewal','renewal-check'],true)) {
+            if ($this->primary->grantPolicy()!=='activation-read-v1') { throw new RuntimeException('frontend_renewal_grants'); }
+            $result=['version'=>1,'operation'=>$request['operation'],...$pins,'result'=>(new FrontendActivationLedger($this->primary->pdo))->renewalState($request)];
+            if (strlen(FrontendSourceBridge::canonical($result))>65536) { throw new RuntimeException('frontend_renewal_limit'); }
+        } else {
+            $result=(new FrontendSourceBridge(new CurrentFrontendInventory($this->primary->pdo),$profile,$pins))->dispatch($request);
+        }
         if ($this->io->file('/etc/sitecritter/frontend-source.accepted.json')!==$approvalRaw||$this->io->file('/etc/sitecritter/frontend-source-profile.json')!==$profileRaw) { throw new RuntimeException('frontend_source_changed'); }
         foreach (self::FILES as $name) { if (hash('sha256',$this->io->file(self::BUNDLE.'/'.$name))!==$approval['files'][$name]) { throw new RuntimeException('frontend_source_changed'); } }
         $this->primary->assertCurrent();return $result;
@@ -275,7 +288,7 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME']??''))===__FILE__) {
         $mode=$_SERVER['argv'][1]??'sql';
         if ($mode==='frontend-source') {
             $operation=$_SERVER['argv'][2]??'';
-            if (!in_array($operation,['current','inventory','render'],true)||count($_SERVER['argv'])!==3) { throw new RuntimeException('frontend_source_request'); }
+            if (!in_array($operation,['current','inventory','render','renewal','renewal-check'],true)||count($_SERVER['argv'])!==3) { throw new RuntimeException('frontend_source_request'); }
             $limit=$operation==='render'?8388608:4096;$input=stream_get_contents(STDIN,$limit+1);
             if (!is_string($input)||strlen($input)>$limit) { throw new RuntimeException('frontend_source_request'); }
             $request=json_decode($input,true,32,JSON_THROW_ON_ERROR);
@@ -284,7 +297,7 @@ if (realpath((string)($_SERVER['SCRIPT_FILENAME']??''))===__FILE__) {
             // Class loading and canonical validation happen inside the pinned factory.
             $result=(new NativeFrontendSourceFactory($primary,$io))->dispatch($request,$input);
             echo json_encode($result,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES);
-        } elseif ($mode==='sql'&&count($_SERVER['argv'])===1) {
+        } elseif ($mode==='sql'&&count($_SERVER['argv'])===1&&$primary->grantPolicy()==='legacy-v1') {
             foreach (['current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php'] as $name) { require __DIR__.'/'.$name; }
             $input=stream_get_contents(STDIN,4097);if (!is_string($input)||strlen($input)>4096) { throw new RuntimeException('native_sql'); }
             $request=json_decode($input,true,16,JSON_THROW_ON_ERROR);if (!is_array($request)) { throw new RuntimeException('native_sql'); }

@@ -16,8 +16,8 @@ import control_plane as control
 import frontend_inputs as inputs
 
 p=inputs.prep
-REQUEST_LIMITS={'current':4096,'inventory':4096,'render':8*1024*1024}
-LIMITS={'current':4096,'inventory':8*1024*1024,'render':8*1024*1024}
+REQUEST_LIMITS={'current':4096,'inventory':4096,'render':8*1024*1024,'renewal':4096,'renewal-check':4096}
+LIMITS={'current':4096,'inventory':8*1024*1024,'render':8*1024*1024,'renewal':65536,'renewal-check':65536}
 
 
 class Unavailable:
@@ -100,10 +100,11 @@ class Channel:
         anchor=(staged,source)
         if self.anchor is not None and self.anchor!=anchor:raise p.Refused('frontend_channel_changed')
         self.anchor=anchor
-        keys={'job_id','attempt_id','mode'}
+        keys={'job_id','attempt_id','activation_id','sequence'} if operation in ('renewal','renewal-check') else {'job_id','attempt_id','mode'}
         if operation=='render':keys|={'expected_authority','inventory_sha256','profile_sha256','bundle_sha256','generation','retained_routes'}
         if (set(fields)!=keys or not p.positive(fields['job_id']) or not p.positive(fields['attempt_id'])
-                or fields['mode'] not in ('start','stop','refresh')):raise p.Refused('frontend_request')
+                or (operation not in ('renewal','renewal-check') and fields['mode'] not in ('start','stop','refresh'))
+                or (operation in ('renewal','renewal-check') and not all(p.positive(fields[k]) for k in ('activation_id','sequence')))):raise p.Refused('frontend_request')
         request=dict(fields,version=1,operation=operation);payload=p.canonical(request).encode()
         if len(payload)>REQUEST_LIMITS[operation]:raise p.Refused('frontend_request_limit')
         argv=source_argv(self.policy,operation)
