@@ -27,8 +27,6 @@ final class ApacheAdmissionConfig
         $base=str_replace('<RequireAll>', "<RequireAll>\n            Require all denied", $base);
         $base=str_replace('SITECRITTER_CUSTOMER_ID='.$target->customerId."\n",
             'SITECRITTER_CUSTOMER_ID='.$target->customerId.' SITECRITTER_FRONTEND_GENERATION='.$generation."\n",$base);
-        $base=str_replace('        ProxyFCGISetEnvIf true !REMOTE_USER',
-            "        ProxyFCGISetEnvIf true !SITECRITTER_FRONTEND_GENERATION\n        ProxyFCGISetEnvIf true !REMOTE_USER",$base);
         return "# UNVERIFIED DISABLED CANDIDATE: mandatory denial; no installed frontend proof.\n".$base;
     }
 
@@ -51,7 +49,7 @@ final class ApacheAdmissionConfig
         // tenant PHP mistake it for an authenticated application user, or leak
         // authorizer-only role/binding variables into the responder environment.
         $filter="    <IfModule proxy_fcgi_module>\n";
-        foreach (['REMOTE_USER','AUTH_TYPE','FCGI_ROLE','FCGI_APACHE_ROLE','SITECRITTER_SERVICE_ID','SITECRITTER_CUSTOMER_ID'] as $variable) {
+        foreach (['REMOTE_USER','AUTH_TYPE','FCGI_ROLE','FCGI_APACHE_ROLE','SITECRITTER_SERVICE_ID','SITECRITTER_CUSTOMER_ID','SITECRITTER_FRONTEND_GENERATION'] as $variable) {
             $filter.='        ProxyFCGISetEnvIf true !'.$variable."\n";
         }
         $filter.="    </IfModule>\n";

@@ -1,5 +1,6 @@
 """Admission source tests; root readiness/health are synthetic, never activated."""
 import copy
+import hashlib
 import importlib.util
 import os
 from pathlib import Path
@@ -11,6 +12,8 @@ from unittest import mock
 sys.dont_write_bytecode=True
 spec=importlib.util.spec_from_file_location("admission",Path(__file__).resolve().parents[2]/"native/request_admission.py")
 a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"Fixtures"))
+from FrontendEvidenceFixture import gate
 BOOT="11111111-1111-1111-1111-111111111111"
 
 
@@ -21,13 +24,14 @@ class Clock:
 
 class AdmissionTest(unittest.TestCase):
     def setUp(self):
-        self.target=dict(intent_epoch=1,service_id=1,customer_id=2,job_id=3,attempt_id=4,generation=5,target_fingerprint="a"*64,hosts_sha256="b"*64)
-        self.req=a.canonical(dict(version=1,operation="admit",host="site.customer.invalid",service_id=1,customer_id=2))
+        self.target=dict(intent_epoch=1,service_id=1,customer_id=2,job_id=3,attempt_id=4,generation=5,target_fingerprint="a"*64,hosts_sha256=hashlib.sha256(b'["site.customer.invalid"]').hexdigest())
+        self.req=a.canonical(dict(version=1,operation="admit",host="site.customer.invalid",service_id=1,customer_id=2,frontend_generation=7))
         self.clock=Clock()
         self.evidence=a.lease_evidence(self.target,BOOT,self.clock.now,self.clock.now,True)
         self.store=mock.Mock();self.store.read.side_effect=lambda service:a.canonical(self.evidence)
         self.authority=mock.Mock();self.authority.current.side_effect=lambda req:dict(self.target,host=req["host"])
-        self.engine=a.Admission(self.authority,self.store,self.clock,enabled=True)
+        self.frontend=gate(self.target,"site.customer.invalid",self.clock)
+        self.engine=a.Admission(self.authority,self.store,self.clock,enabled=True,frontend=self.frontend)
 
     def test_disabled_default_never_queries_or_reads(self):
         engine=a.Admission(self.authority,self.store,self.clock)
@@ -94,7 +98,7 @@ class AdmissionTest(unittest.TestCase):
 
     def test_authorizer_role_ports_server_bindings_and_no_output_variables(self):
         params=dict(FCGI_ROLE="AUTHORIZER",FCGI_APACHE_ROLE="AUTHORIZER",HTTP_HOST="SITE.CUSTOMER.INVALID:80",SERVER_PORT="80",
-                    SITECRITTER_SERVICE_ID="1",SITECRITTER_CUSTOMER_ID="2")
+                    SITECRITTER_SERVICE_ID="1",SITECRITTER_CUSTOMER_ID="2",SITECRITTER_FRONTEND_GENERATION="7")
         self.assertEqual(b"Status: 200\r\n\r\n",a.handle_authorizer(params,self.engine))
         for change in (dict(FCGI_ROLE="RESPONDER"),dict(FCGI_APACHE_ROLE="AUTHENTICATOR"),dict(REMOTE_PASSWD="secret"),
                        dict(HTTP_HOST="site.customer.invalid:443"),dict(SITECRITTER_SERVICE_ID="01"),dict(SITECRITTER_CUSTOMER_ID="3"),

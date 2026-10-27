@@ -295,13 +295,18 @@ class LifecycleTest(unittest.TestCase):
         self.assertEqual(['start'],self.backend.effects)
 
     def test_published_schema_integrates_with_real_admission_reader_and_stop_denies(self):
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'Fixtures'))
+        from FrontendEvidenceFixture import gate
+        current=self.authority.current
+        self.authority.current=lambda request,op:dict(current(request,op),hosts_sha256=hashlib.sha256(b'["site.customer.invalid"]').hexdigest())
         bind=self.lifecycle.run(f.prep.Request(10,20),'start')
         sql=mock.Mock();sql.current.side_effect=lambda req:dict(bind,host=req['host'])
         reader=f.admission.ReadinessStore(str(self.root/'public'),os.getuid())
-        decision=f.admission.Admission(sql,reader,self.clock,enabled=True)
-        raw=f.admission.canonical(dict(version=1,operation='admit',service_id=1,customer_id=2,host='site.customer.invalid'))
+        decision=f.admission.Admission(sql,reader,self.clock,enabled=True,frontend=gate(bind,'site.customer.invalid',self.clock))
+        raw=f.admission.canonical(dict(version=1,operation='admit',service_id=1,customer_id=2,host='site.customer.invalid',frontend_generation=7))
         self.assertTrue(decision.allow(raw));self.clock.now+=f.admission.LEASE_NS;self.assertFalse(decision.allow(raw))
-        bind=self.lifecycle.run(f.prep.Request(10,20),'refresh');self.assertTrue(decision.allow(raw))
+        bind=self.lifecycle.run(f.prep.Request(10,20),'refresh');self.assertFalse(decision.allow(raw))
+        decision.frontend=gate(bind,'site.customer.invalid',self.clock);self.assertTrue(decision.allow(raw))
         self.lifecycle.run(f.prep.Request(11,21),'stop');self.assertFalse(decision.allow(raw))
 
     def test_service_lease_covers_probe_and_publication_but_other_tenant_progresses(self):

@@ -1,7 +1,8 @@
 """Disabled candidate input validation; no renderer execution or host effects.
 
 Root staging hashes identify source bytes, never live Apache/panel acceptance.
-No SQL transport, native composition, activation or serving-proof API is added.
+The separate source transport can compose this provider, with defaults unavailable.
+Readonly refresh consumes completed exact pairs; it grants no lifecycle effect.
 """
 if __name__ == '__main__':
     print('{"version":1,"status":"execution_disabled"}')
@@ -17,7 +18,7 @@ prep=f.prep
 BUNDLE='/usr/lib/sitecritter/frontend-source'
 APPROVAL='/etc/sitecritter/frontend-source.accepted.json'
 PROFILE='/etc/sitecritter/frontend-source-profile.json'
-FILES=('ApacheAdmissionConfig.php','ApacheFrontendCandidate.php','ApacheRenderTarget.php','ApacheSiteConfig.php','RuntimeTarget.php','current-frontend-inventory.php')
+FILES=('ApacheAdmissionConfig.php','ApacheFrontendCandidate.php','ApacheRenderTarget.php','ApacheSiteConfig.php','RuntimeTarget.php','current-frontend-inventory.php','current-fpm.php','frontend-bridge.php')
 
 
 def digest(raw):
@@ -55,6 +56,7 @@ class RootStaging:
         if digest(profile_raw)!=value['profile_sha256']:raise prep.Refused('frontend_profile_drift')
         profile=prep.decode(profile_raw)
         validate_profile(profile)
+        if profile_raw!=prep.canonical(profile).encode():raise prep.Refused('frontend_profile_encoding')
         for name in FILES:
             if digest(self.files.read(BUNDLE+'/'+name,0o644))!=value['files'][name]:raise prep.Refused('frontend_bundle_drift')
         if self.files.read(APPROVAL,0o644)!=anchor:raise prep.Refused('frontend_staging_changed')
@@ -135,23 +137,24 @@ class Provider:
         self.policy=policy if policy is not None else Unavailable()
     def collect(self,request,operation):
         self.policy.assert_enabled()
-        if operation not in ('start','stop'):raise prep.Refused('frontend_operation')
+        if operation not in ('start','stop','refresh'):raise prep.Refused('frontend_operation')
         # Existing validation rejects stale/foreign/missing attempts and refresh
         # authority; no duplicate intent SQL, completed-job authority or cached read.
         request=prep.Request(getattr(request,'job_id',None),getattr(request,'attempt_id',None))
         before=prep.decode(prep.canonical(f.current_snapshot(self.primary,request,operation)).encode())
+        if operation=='refresh' and before['status']!='completed':raise prep.Refused('frontend_refresh_requires_completed')
         if before['website_path'] is not None and type(before['website_path']) is not str:raise prep.Refused('frontend_authority_path')
         staged=self.staging.read()
         if type(staged) is not Staged:raise prep.Refused('frontend_staging_required')
         target=self.targets.resolve(dict(before),operation)
         if (type(target) is not f.Target or (target.service_id,target.customer_id)!=(before['service_id'],before['customer_id'])
-                or (operation=='start' and before['website_path'] not in (None,target.runtime.base+'/public'))):raise prep.Refused('frontend_target_binding')
+                or (operation!='stop' and before['website_path'] not in (None,target.runtime.base+'/public'))):raise prep.Refused('frontend_target_binding')
         profile=prep.decode(staged.profile_json);validate_profile(profile)
         source=self.primary.read(request,operation)
         if (type(source) is not dict or set(source)!={'authority','inventory'} or type(source['authority']) is not dict or prep.canonical(source['authority'])!=prep.canonical(before)):raise prep.Refused('frontend_inventory_epoch_changed')
         rows=canonical_inventory(source['inventory'],profile['panel_host'])
         own=[row for row in rows if row['service_id']==target.service_id]
-        if operation=='start':
+        if operation!='stop':
             if (not 1<=len(own)<=100 or any(row['customer_id']!=target.customer_id or row['status']!='dns_ready' for row in own)
                     or sum(row['is_primary'] for row in own)!=1
                     or digest(json.dumps([row['domain_name'] for row in own],separators=(',',':')).encode())!=before['hosts_sha256']):raise prep.Refused('frontend_host_binding')

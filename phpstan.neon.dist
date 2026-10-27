@@ -8,6 +8,7 @@ parameters:
         - native/current-admission.php
         - native/current-fpm.php
         - native/current-frontend-inventory.php
+        - native/frontend-bridge.php
         - native/conditional-acceptance.php
         - native/sql-bridge.php
     ignoreErrors:

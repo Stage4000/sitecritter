@@ -802,3 +802,21 @@ or executable coordinator changes are introduced. No new owner preference blocks
 source design. Remaining work is reviewed implementation, integration with the
 specified native cutover preconditions, and later owner-supplied fresh-server
 acceptance. Publication of this proposal is held for parent review.
+
+
+## Bounded frontend source integration (disabled)
+
+The staged renderer/provider now have one fixed source channel and a same-primary
+PHP dispatcher (`native/frontend_transport.py`, `native/frontend-bridge.php`).
+The admission decision consumes a separate frontend-generation/evidence gate
+(`native/frontend_evidence.py`) in addition to existing FPM and SQL authority.
+See [the detailed source contract](apache-frontend-contract.md#source-integration-bounded-rendering-channel-and-admission-consumer).
+
+This completes synthetic source composition only. Default source/evidence
+factories remain unavailable; output remains denied. Production accepted PDO and
+protected transport composition, trusted descriptor-relative frontend evidence
+reader/producer, coordinated generation publication/removal, actual serving
+worker acceptance and TLS remain dependencies. No source hash or opaque external
+attestation identifier substitutes for live trust evidence. Fresh-server
+acceptance remains owner-supplied. Unknown lifecycle phases still require operator
+reconciliation and can block later stop; this increment does not repair them.

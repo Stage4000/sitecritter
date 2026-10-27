@@ -50,6 +50,8 @@ jobs:
           python3 tests/Integration/FpmLifecycleTest.py
           python3 tests/Integration/FpmArtifactInstallTest.py
           python3 tests/Integration/FrontendInputsTest.py
+          python3 tests/Integration/FrontendTransportTest.py
+          python3 tests/Integration/FrontendEvidenceTest.py
           python3 tests/Integration/HeldProvisioningTest.py
           python3 tests/Contracts/ApacheFrontendContractTest.py
           python3 tests/Integration/NativeCompositionTest.py

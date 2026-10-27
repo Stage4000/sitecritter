@@ -382,7 +382,7 @@ and unavailable source/target/staging adapters. No constructor or request field
 turns it into a native activation/serving path. The existing native application,
 control-plane source/dependency lists, SQL bridge operation/grant allowlists,
 installer, unavailable runtime adapter and permanently denied renderer are
-unchanged. The provider does not execute PHP, render/write candidate files, load
+unchanged. The provider itself does not execute PHP, render/write candidate files, load
 Apache modules, publish a selector/proof, or perform service operations.
 
 The provider accepts one constructor-only combined primary source, never separate
@@ -395,7 +395,8 @@ ambient transactions. Its fixed global query uses LIMIT10001 and rejects over100
 normalizes legitimate PDO integer strings, reuses `ApacheSiteConfig` hostname
 validation and returns canonical scalar rows sorted by hostname. It neither copies
 the exact-pair authority SQL nor treats a completed/refresh job as current start or
-stop authority. All lifecycle status/billing/customer/attempt checks remain with
+stop authority. Readonly completed-pair refresh is supported by the separate source
+integration described below. All lifecycle status/billing/customer/attempt checks remain with
 the existing authority model.
 
 Migration022 already bumps service epochs for all global-domain insert/update/
@@ -431,7 +432,8 @@ later effect after an intervening change.
   asserted accepted/native flags;
 - `/usr/lib/sitecritter/frontend-source/` — explicit pinned bodies for
   ApacheAdmissionConfig.php, ApacheFrontendCandidate.php, ApacheRenderTarget.php,
-  ApacheSiteConfig.php, RuntimeTarget.php and current-frontend-inventory.php.
+  ApacheSiteConfig.php, RuntimeTarget.php, current-frontend-inventory.php,
+  current-fpm.php and frontend-bridge.php.
 
 Its reader defaults unavailable. A future reviewed root composition must supply
 existing `fpm_artifacts.Files('/',0,0)` descriptor-relative reads: independent root
@@ -455,21 +457,19 @@ native profile/renderer/serving trust is minted by this component; its result's
 syntax, not observed host paths, and must not overlap the native tenant-root
 namespace, including `/public` whose base is `/`.
 
-No real combined-primary transport is composed here. Future composition must pin
-the source implementation and both methods to the same independently accepted
-primary connection/configuration. Two coincident snapshot dictionaries do not
-establish server identity. The same-PDO PHP model supplies the source contract;
-constructor-only synthetic adapters exercise it without database credentials or
-service operations. The existing16KiB SQL bridge is not an adequate full10000-row
-inventory transport and has no new operation in this increment. Its independently
-verified bounded framing/connection identity, timeout/capacity and accepted source
-bundle composition must be implemented/reviewed before this provider can enter a
-native process. Do not silently add an operation or enlarge an existing allowlist.
+The source-only channel described below now composes both methods with one pinned
+configuration identity and a dedicated bounded inventory protocol. Its production
+factory remains unavailable: two coincident snapshot dictionaries do not establish
+server identity. The same-PDO PHP model supplies the source contract; synthetic
+adapters exercise it without credentials or service operations. The existing16KiB
+SQL bridge retains its independent limit and operation/grant allowlists. Protected
+framing, accepted primary connection identity and capacity still require reviewed
+production composition and real runtime evidence before native activation.
 
 The new Python suite uses pure in-memory source/profile/preparation adapters plus
 SQLite `:memory:` synthetic domain rows. It covers exact pairs, retries, malformed
 evidence, epoch/ABA changes, root-source/profile/revision drift, prepared-target
-rebinding, default unavailable and manual stop semantics. Six PHP unit cases use
+rebinding, default unavailable and manual stop semantics. The inventory PHP cases use
 only SQLite `:memory:` fixtures with the existing authority query body; fixture-only
 scalar JSON adapters accommodate MySQL function spelling; a fixture-only statement
 explicitly binds integers so SQLite does not compare parameter text '1' unequal to
@@ -478,3 +478,59 @@ requests, ambient and mid-query snapshot refusal, foreign-domain ABA, stopped/de
 canonical rows and overflow. These are source/unit tests, not real MariaDB trigger,
 protected-transport, root metadata, Apache parser, native profile or fresh-server
 acceptance. Existing gates and later owner-supplied fresh-server acceptance remain.
+
+
+## Source integration: bounded rendering channel and admission consumer
+
+The source profile file has one required byte encoding: recursively sorted JSON
+object keys, compact separators, ASCII escapes, unescaped slashes and no trailing
+newline. Staging pins those exact bytes; the PHP dispatcher recomputes the same
+canonical profile hash. Approved but noncanonical formatting refuses explicitly.
+
+The disabled source pipeline in `native/frontend_transport.py` composes the
+existing prepared-target provider with `native/frontend-bridge.php`. A single
+channel pins one accepted database-config identity and one immutable root-staged
+profile/bundle revision. Current authority, combined inventory and renderer calls
+cannot switch channels. The dispatcher uses the same injected primary PDO for
+both exact-pair authority and epoch-bracketed global domain inventory. Root-side
+inputs are rechecked after rendering. Current responses remain 4 KiB; inventory
+and denied-render responses have their own 8 MiB ceiling. The ordinary SQL bridge
+retains its 16 KiB response ceiling and every channel request remains 4 KiB.
+
+A completed provision/reactivate pair may supply **readonly refresh** inputs,
+including the held `runtime_ready` state. This never invents a running attempt,
+starts a pool, writes a generation, or grants publication authority. Stop input
+still does not infer retired routes or historical ownership. All candidate
+fragments retain unconditional denial and `activation_allowed=false`.
+
+`native/frontend_evidence.py` is a separate admission consumer. Every actual
+request requires the immutable server-set frontend generation, an accepted
+profile/bundle identity, matching generation floor, content-addressed route
+manifest and fresh non-held observed-serving evidence on the current boot.
+Snapshots are checked before and after the existing exact eight-field FPM/SQL
+admission decision. HTTP header lookalikes cannot supply the generation. Route
+manifests bind static tenant identity/target/hosts; current FPM job, attempt,
+generation and intent epoch are independently checked on every request, so a
+health renewal does not itself imply an Apache routing reload. An old frontend
+worker still fails the frontend generation floor even with healthy current FPM.
+
+These classes do **not** establish host trust. Their default runners, staging
+readers and serving-evidence readers refuse. The fixed PHP entry exits 78 because
+no accepted production PDO/profile factory is supplied. Source hashes identify
+bytes, not a server or a live database connection. The accepted serving record's
+`evidence_sha256` is an opaque identifier of external independently accepted
+attestation; this consumer validates its syntax only, and does not retrieve or
+verify that attestation's contents. A future approved factory must establish
+root-owned no-follow metadata/transport and actual primary connection identity;
+a separately accepted producer must establish live worker proof. There is no
+proof producer, generation file publication, TLS lifecycle or activation wiring
+in this increment. Native admission without an injected serving-evidence gate
+now fails closed. Legacy builder/manual lifecycle behavior remains separate.
+
+Regression suites use synthetic primary SQLite fixtures, an RPC fake command
+adapter, real repository source hashes, the actual PHP dispatcher/renderer and
+Python provider, and an in-memory FastCGI stream. They exercise mixed sources,
+foreign-domain ABA, bundle/profile drift, inventory larger than ordinary SQL
+limits, completed-pair refresh, healthy-FPM/old-frontend rejection, spoofed,
+held and expired evidence. Their metadata and serving proof are explicitly fake;
+they establish protocol composition, never host or fresh-server acceptance.

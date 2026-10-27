@@ -51,9 +51,9 @@ def hostname(value):
 
 def request(raw):
     value = decode(raw)
-    if (type(value) is not dict or set(value) != {"version", "operation", "host", "service_id", "customer_id"}
+    if (type(value) is not dict or set(value) != {"version", "operation", "host", "service_id", "customer_id", "frontend_generation"}
             or type(value["version"]) is not int or value["version"] != 1 or value["operation"] != "admit"
-            or not positive(value["service_id"]) or not positive(value["customer_id"])): raise Denied("request")
+            or not positive(value["service_id"]) or not positive(value["customer_id"]) or not positive(value["frontend_generation"])): raise Denied("request")
     hostname(value["host"])
     return value
 
@@ -137,20 +137,25 @@ class ReadinessStore:
 
 
 class Admission:
-    def __init__(self, authority=None, readiness=None, clock=None, enabled=False):
-        self.authority = authority; self.readiness = readiness; self.clock = clock or BootClock(); self.enabled = enabled
+    def __init__(self, authority=None, readiness=None, clock=None, enabled=False,frontend=None):
+        self.authority = authority; self.readiness = readiness; self.clock = clock or BootClock(); self.enabled = enabled;self.frontend=frontend
 
     def allow(self, raw):
         try:
-            if self.enabled is not True or self.authority is None or self.readiness is None: raise Denied("disabled")
+            if self.enabled is not True or self.authority is None or self.readiness is None or self.frontend is None: raise Denied("disabled")
             req = request(raw)
             before = self.readiness.read(req["service_id"])
             root = validate_evidence(before,self.clock)
             if root["service_id"] != req["service_id"] or root["customer_id"] != req["customer_id"]: raise Denied("tenant")
-            # Exactly one NEW primary statement per decision. No positive cache.
-            current = self.authority.current(req)
+            frontend=self.frontend.read();self.frontend.check(frontend,req,root,self.clock)
+            # Exactly one NEW primary statement per decision. Generation is a
+            # server/frontend condition, never a replacement SQL authority field.
+            current = self.authority.current({k:v for k,v in req.items() if k!='frontend_generation'})
             if type(current) is not dict or set(current) != BINDING | {"host"} or current["host"] != req["host"]: raise Denied("authority")
             if binding({key:current[key] for key in BINDING}) != root: raise Denied("generation")
+            frontend_after=self.frontend.read()
+            if frontend_after!=frontend:raise Denied('frontend_changed')
+            self.frontend.check(frontend_after,req,root,self.clock)
             after = self.readiness.read(req["service_id"])
             if before != after or validate_evidence(after,self.clock) != root: raise Denied("changed")
             return True
@@ -177,11 +182,11 @@ def authorizer_parameters(params, server_ports=("80", "443")):
         host,suffix=host.rsplit(":",1)
         if suffix!=port:raise Denied("port")
     ids=[]
-    for key in ("SITECRITTER_SERVICE_ID","SITECRITTER_CUSTOMER_ID"):
+    for key in ("SITECRITTER_SERVICE_ID","SITECRITTER_CUSTOMER_ID","SITECRITTER_FRONTEND_GENERATION"):
         value=params.get(key,"")
         if re.fullmatch(r"[1-9][0-9]{0,18}",value) is None or not positive(int(value)):raise Denied("identity")
         ids.append(int(value))
-    raw=canonical(dict(version=1,operation="admit",host=host,service_id=ids[0],customer_id=ids[1]))
+    raw=canonical(dict(version=1,operation="admit",host=host,service_id=ids[0],customer_id=ids[1],frontend_generation=ids[2]))
     request(raw)
     return raw
 

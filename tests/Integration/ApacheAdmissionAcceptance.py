@@ -4,6 +4,7 @@ Ephemeral TCP endpoint is deliberately NOT substitution-protected. Readiness,
 primary authority and PHP responder remain synthetic; no PHP/FPM is executed.
 """
 import http.client
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -47,6 +48,9 @@ def main():
     fixture.target.update(service_id=1,customer_id=1)
     fixture.evidence=a.lease_evidence(fixture.target,fixture_module.BOOT,fixture.clock.now,fixture.clock.now,True)
     host="site.customer-1.invalid"
+    fixture.target['hosts_sha256']=hashlib.sha256(a.canonical([host])).hexdigest()
+    fixture.evidence=a.lease_evidence(fixture.target,fixture_module.BOOT,fixture.clock.now,fixture.clock.now,True)
+    fixture.engine.frontend=fixture_module.gate(fixture.target,host,fixture.clock)
     # SQL substitute independently requires the actual fixture host, never echoes
     # an arbitrary caller host into an accepted binding.
     def authority(req):
@@ -64,6 +68,7 @@ def main():
     a.fcgi_parameters=inspect
     try:
         rendered=active.read_text().replace("fcgi://127.0.0.1:991/",f"fcgi://127.0.0.1:{auth.port}/")
+        rendered=rendered.replace('SITECRITTER_CUSTOMER_ID=1\n','SITECRITTER_CUSTOMER_ID=1 SITECRITTER_FRONTEND_GENERATION=7\n')
         for phase in ("allow","root-held","stale-generation","expired","sql-failure","slow-authority","authorizer-absence","allow-again","missing-authorizer-module","missing-setenvif-module","missing-authn-module","disabled","suspended"):
             fixture.evidence=a.lease_evidence(fixture.target,fixture_module.BOOT,10_000_000_000,10_000_000_000,True)
             fixture.clock.now=10_000_000_000;fixture.authority.current.side_effect=authority;auth.absent=False

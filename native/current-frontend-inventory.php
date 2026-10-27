@@ -18,10 +18,12 @@ final class CurrentFrontendInventory
     /** @return array<string,int|string|null> */
     public function current(mixed $jobId,mixed $attemptId,mixed $operation): array
     {
-        if (!is_int($jobId) || $jobId<1 || !is_int($attemptId) || $attemptId<1 || !in_array($operation,['start','stop'],true)) {
+        if (!is_int($jobId) || $jobId<1 || !is_int($attemptId) || $attemptId<1 || !in_array($operation,['start','stop','refresh'],true)) {
             throw new RuntimeException('frontend_inventory_request');
         }
-        return (new CurrentFpmAuthority($this->pdo))->current($jobId,$attemptId,$operation);
+        $value=(new CurrentFpmAuthority($this->pdo))->current($jobId,$attemptId,$operation);
+        if ($operation==='refresh' && $value['status']!=='completed') { throw new RuntimeException('frontend_refresh_requires_completed'); }
+        return $value;
     }
 
     /**

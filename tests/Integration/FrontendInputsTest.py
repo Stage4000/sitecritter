@@ -190,6 +190,12 @@ class InputsTest(unittest.TestCase):
                 with self.assertRaises(prep.Refused):x.run()
         x=Fixture();x.files.data[a.PROFILE]=encoded(dict(x.files.profile,panel_host='changed.invalid'))
         with self.assertRaisesRegex(prep.Refused,'profile_drift'):x.run()
+    def test_profile_bytes_have_one_cross_language_hash_encoding(self):
+        for raw in [json.dumps(MemoryFiles().profile,indent=2).encode(),encoded(MemoryFiles().profile)+b'\n',
+                    json.dumps(MemoryFiles().profile,separators=(',',':')).encode()]:
+            x=Fixture();x.files.data[a.PROFILE]=raw;x.files.approve()
+            with self.assertRaisesRegex(prep.Refused,'profile_encoding'):x.run()
+        x=Fixture();self.assertEqual(a.digest(encoded(x.files.profile)),x.run().staging.profile_sha256)
     def test_exact_bundle_and_approval_schema_reject_unknown_missing_or_drift(self):
         for name in a.FILES:
             x=Fixture();x.files.data[a.BUNDLE+'/'+name]+=b' changed'
@@ -226,8 +232,14 @@ class InputsTest(unittest.TestCase):
                 if calls==2:x.authority.snapshot['intent_epoch']+=1
         x.files.hook=changed_during_reread
         with self.assertRaisesRegex(prep.Refused,'epoch_changed'):x.run()
+    def test_readonly_refresh_requires_completed_exact_pair_and_never_grants_activation(self):
+        x=Fixture()
+        with self.assertRaises(prep.Refused):x.run('refresh')
+        x.authority.snapshot['status']='completed'
+        result=x.run('refresh');self.assertFalse(result.activation_allowed)
+        self.assertEqual('completed',prep.decode(result.authority_json)['status'])
     def test_no_refresh_or_unavailable_adapter_is_a_valid_source_input(self):
-        for operation in ('refresh','renew','admit','restart',None,True):
+        for operation in ('renew','admit','restart',None,True):
             x=Fixture()
             with self.assertRaises(prep.Refused):x.run(operation)
             self.assertEqual([],x.authority.calls)
