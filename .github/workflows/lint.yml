@@ -53,6 +53,7 @@ jobs:
           python3 tests/Integration/FrontendTransportTest.py
           python3 tests/Integration/FrontendEvidenceTest.py
           python3 tests/Integration/FrontendGenerationTest.py
+          python3 tests/Integration/FrontendRunnerTest.py
           python3 tests/Integration/HeldProvisioningTest.py
           python3 tests/Contracts/ApacheFrontendContractTest.py
           python3 tests/Integration/NativeCompositionTest.py

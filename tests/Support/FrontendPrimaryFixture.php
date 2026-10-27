@@ -18,7 +18,7 @@ final class FrontendInventoryFixtureStatement extends PDOStatement
         return parent::execute();
     }
 }
-final class FrontendInventoryFixturePDO extends PDO
+class FrontendInventoryFixturePDO extends PDO
 {
     public ?Closure $afterInventory=null;
     public function query(string $query,?int $fetchMode=null,mixed ...$fetchModeArgs): PDOStatement|false
@@ -31,9 +31,9 @@ final class FrontendInventoryFixturePDO extends PDO
         return $result;
     }
 }
-function frontend_primary_fixture(): FrontendInventoryFixturePDO
+function frontend_primary_fixture(?FrontendInventoryFixturePDO $pdo=null): FrontendInventoryFixturePDO
 {
-    $pdo=new FrontendInventoryFixturePDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_STATEMENT_CLASS=>[FrontendInventoryFixtureStatement::class]]);
+    $pdo??=new FrontendInventoryFixturePDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_STATEMENT_CLASS=>[FrontendInventoryFixtureStatement::class]]);
     // Exercise the existing authority SQL body without copying its intent policy.
     // These scalar functions adapt its MySQL JSON spelling to a synthetic SQLite
     // fixture only; they are never production compatibility/transport functions.

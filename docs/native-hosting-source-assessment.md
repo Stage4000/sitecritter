@@ -854,3 +854,22 @@ reconciliation; new attempts do not bypass root journal uncertainty. Actual
 production primary/transport/access wiring, serving-worker/profile/TLS evidence,
 final accepted activation/handoff and fresh-server acceptance remain prerequisites.
 No real queue, host operation, credentials or configuration are changed here.
+
+
+## Read/render transport implementation ready, server acceptance absent
+
+The existing primary SQL setup is now reusable in NativePrimaryFactory, and the
+pinned frontend source factory shares its verified PDO/config identity. The
+explicit frontend_source mode has its own request/response bounds; the source
+Pipeline has a fixed-argv full-duplex runner under existing native root policy.
+See [the read/render composition contract](apache-frontend-contract.md#fixed-primary-readrender-subprocess-composition).
+No services, worker scheduling, grants, network settings or live installation are
+changed; native default configuration and publication entry points remain closed.
+
+The next positive path cannot honestly use current denied HTTP fragments. A real
+complete Apache/TLS profile and parser, effective generation/drain observations
+and serving-proof producer need owner-supplied server acceptance. Protected
+publication peer orchestration and the final guarded runtime_ready-to-active SQL
+handoff remain source integration work once those trusted observation semantics
+are established; they are not represented by dummy success adapters. Read/render
+implementation ready does not mean the service is server-accepted or deployable.

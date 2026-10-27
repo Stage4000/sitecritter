@@ -196,6 +196,9 @@ class InputsTest(unittest.TestCase):
             x=Fixture();x.files.data[a.PROFILE]=raw;x.files.approve()
             with self.assertRaisesRegex(prep.Refused,'profile_encoding'):x.run()
         x=Fixture();self.assertEqual(a.digest(encoded(x.files.profile)),x.run().staging.profile_sha256)
+    def test_approval_bytes_match_the_php_factory_canonical_format(self):
+        x=Fixture();x.files.data[a.APPROVAL]+=b'\n'
+        with self.assertRaisesRegex(prep.Refused,'staging_encoding'):x.run()
     def test_exact_bundle_and_approval_schema_reject_unknown_missing_or_drift(self):
         for name in a.FILES:
             x=Fixture();x.files.data[a.BUNDLE+'/'+name]+=b' changed'

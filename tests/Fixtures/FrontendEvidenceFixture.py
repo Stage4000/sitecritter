@@ -45,3 +45,20 @@ def fastcgi(params,engine):
             part=self.data[:n];self.data=self.data[n:];return part
         def sendall(self,value):self.sent+=value
     connection=Connection();e.a.serve_fastcgi(connection,engine);return connection.sent
+
+
+def owned_store(synthetic_gate,root):
+    """Copy explicitly synthetic records into an owned tree; never host evidence.
+
+    Exercises the production readonly metadata adapter, not a proof producer.
+    Caller closes returned Files before deleting its owned temporary directory.
+    """
+    import os
+    import fpm_artifacts
+    files=fpm_artifacts.Files(str(root),os.getuid(),os.getgid())
+    try:
+        for path,raw in synthetic_gate.reader.values.items():
+            (Path(root)/path.lstrip('/')).parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+            files.write(path,raw,0o644)
+        return e.Store(e.OwnedReader(files)),files
+    except BaseException:files.close();raise

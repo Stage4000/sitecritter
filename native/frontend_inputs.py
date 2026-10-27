@@ -52,6 +52,7 @@ class RootStaging:
                 or not prep.positive(value['revision']) or not sha(value['profile_sha256'])
                 or type(value['files']) is not dict or set(value['files'])!=set(FILES)
                 or not all(sha(v) for v in value['files'].values())):raise prep.Refused('frontend_staging_approval')
+        if anchor!=prep.canonical(value).encode():raise prep.Refused('frontend_staging_encoding')
         profile_raw=self.files.read(PROFILE,0o644)
         if digest(profile_raw)!=value['profile_sha256']:raise prep.Refused('frontend_profile_drift')
         profile=prep.decode(profile_raw)

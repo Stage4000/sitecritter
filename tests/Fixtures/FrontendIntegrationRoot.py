@@ -15,7 +15,7 @@ import frontend_transport as t
 import request_admission as a
 import frontend_inputs as i
 from FrontendInputsTest import MemoryFiles,Targets,Policy
-from FrontendEvidenceFixture import gate,fastcgi,e
+from FrontendEvidenceFixture import gate,fastcgi,e,owned_store
 
 REPO=Path(__file__).resolve().parents[2]
 
@@ -33,10 +33,10 @@ def main(case):
         source=REPO/('src/Hosting/'+name if name in ('ApacheAdmissionConfig.php','ApacheFrontendCandidate.php','ApacheRenderTarget.php','ApacheSiteConfig.php','RuntimeTarget.php') else 'native/'+name)
         files.data[i.BUNDLE+'/'+name]=source.read_bytes()
     files.approve();staging=i.RootStaging(files)
-    policy=Policy();policy.role='root';policy.accepted=dict(db_configs=dict(db='d'*64));policy.identities=dict(db=(1002,1002));policy.config=dict(control_gid=2001,readiness_gid=2002)
+    policy=Policy();policy.role='root';policy.accepted=dict(db_configs=dict(db=sys.argv[3]));policy.identities=dict(db=(1002,1002));policy.config=dict(control_gid=2001,readiness_gid=2002)
     class Runner:
         def run(self,argv,payload,limit):
-            assert argv[0]=='/usr/bin/setpriv' and argv[-1]==i.BUNDLE+'/frontend-bridge.php'
+            assert argv[0]=='/usr/bin/setpriv' and argv[-3:]==[t.control.BUNDLE+'/sql-bridge.php','frontend-source',t.p.decode(payload,8*1024*1024)['operation']]
             request=t.p.decode(payload,8*1024*1024)
             response=rpc(dict(fixture_call=request,limit=limit))
             if case in ('profile-drift','bundle-drift'):
@@ -58,7 +58,7 @@ def main(case):
         try:g.artifacts.f.current_snapshot(primary,request,'start')
         except g.p.Refused:pass
         else:raise AssertionError('maintenance borrowed FPM effect authority')
-        fixture=generation_tests.Fixture()
+        fixture=generation_tests.Fixture();evidence_files=None
         try:
             fixture.source=types.SimpleNamespace(provider=provider,pipeline=pipeline);fixture.coordinator.pipeline=pipeline;fixture.coordinator.policy=policy
             fixture.approve('start',request.job_id,request.attempt_id);result=fixture.coordinator.run(request,'start')
@@ -73,6 +73,7 @@ def main(case):
             readiness=types.SimpleNamespace(read=lambda service:a.canonical(root))
             authority=types.SimpleNamespace(current=lambda value:rpc(dict(fixture_admit=value)))
             frontend=gate(binding,'site.customer.invalid',clock,generation=result['generation'],profile=context['profile_sha256'],bundle=context['bundle_sha256'],candidate=context['candidate_sha256'])
+            frontend,evidence_files=owned_store(frontend,fixture.root)
             params=dict(FCGI_ROLE='AUTHORIZER',FCGI_APACHE_ROLE='AUTHORIZER',SERVER_PORT='80',HTTP_HOST='site.customer.invalid',SITECRITTER_SERVICE_ID='1',SITECRITTER_CUSTOMER_ID='2',SITECRITTER_FRONTEND_GENERATION=str(result['generation']))
             # Even synthetic externally accepted frontend evidence cannot make a
             # runtime_ready SQL service active. Default evidence also denies.
@@ -80,7 +81,9 @@ def main(case):
             assert b'Status: 403' in fastcgi(params,a.Admission(authority,readiness,clock,enabled=True))
             assert result['serving_proof'] is None and result['activation_allowed'] is False
             print(json.dumps(dict(done=result)),flush=True);return
-        finally:fixture.close()
+        finally:
+            if evidence_files is not None:evidence_files.close()
+            fixture.close()
     if case in ('generation','generation-rebind'):
         import FrontendGenerationTest as generation_tests
         import frontend_generation as g

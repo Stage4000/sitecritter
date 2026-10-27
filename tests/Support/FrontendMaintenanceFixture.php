@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__.'/FrontendPrimaryFixture.php';
+require_once __DIR__.'/NativePrimaryFactoryFixture.php';
 require_once dirname(__DIR__,2).'/native/current-fpm.php';
 require_once dirname(__DIR__,2).'/native/frontend-maintenance.php';
 final class FrontendMaintenanceDatabase extends App\Database\Database
@@ -25,7 +25,7 @@ final class FrontendMaintenanceApplication extends App\Application
 }
 function frontend_maintenance_fixture(): array
 {
-    $pdo=frontend_primary_fixture();$pdo->sqliteCreateFunction('NOW',static fn()=>date('Y-m-d H:i:s'));
+    $pdo=frontend_primary_fixture(native_factory_fixture_pdo());$pdo->sqliteCreateFunction('NOW',static fn()=>date('Y-m-d H:i:s'));
     $pdo->exec("ALTER TABLE jobs ADD COLUMN max_attempts INTEGER DEFAULT 5; ALTER TABLE jobs ADD COLUMN available_at TEXT DEFAULT '2000-01-01';
         ALTER TABLE jobs ADD COLUMN created_at TEXT; ALTER TABLE jobs ADD COLUMN updated_at TEXT; ALTER TABLE jobs ADD COLUMN reserved_at TEXT;
         ALTER TABLE jobs ADD COLUMN completed_at TEXT; ALTER TABLE jobs ADD COLUMN last_error TEXT;

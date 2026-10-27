@@ -21,7 +21,7 @@ class Fixture:
     def run(self,argv,payload,limit):
         request=t.p.decode(payload,8*1024*1024);op=request['operation'];self.calls.append((argv,payload,limit))
         assert argv[:2]==['/usr/bin/setpriv','--reuid=1002']
-        assert argv[-1]==t.inputs.BUNDLE+'/frontend-bridge.php'
+        assert argv[-3:]==[t.control.BUNDLE+'/sql-bridge.php','frontend-source',request['operation']]
         current=self.old.authority.current(t.p.Request(request['job_id'],request['attempt_id']),request['mode'])
         if op=='current':result=current
         elif op=='inventory':result=self.old.db.read(t.p.Request(request['job_id'],request['attempt_id']),request['mode'])

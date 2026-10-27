@@ -33,8 +33,12 @@ final class NativeGrantPolicy
 }
 
 /** Fixed protected Python client; verifies actual kernel peer and root lease. */
-final class ProtectedRootReadiness implements RootReadiness
+function native_root_readiness(PDO $pdo): RootReadiness
 {
+    // Declare the interface implementation only after the caller loaded the
+    // independently pinned conditional-acceptance source.
+    return new class($pdo) implements RootReadiness
+    {
     public function __construct(private readonly PDO $pdo) {}
     public function refresh(int $jobId,int $attemptId): array
     {
@@ -57,6 +61,7 @@ final class ProtectedRootReadiness implements RootReadiness
             fclose($pipes[1]);fclose($pipes[2]);proc_close($child);
         }
     }
+    };
 }
 
 final class NativeSqlBridge
@@ -109,35 +114,181 @@ function native_bridge_file(string $path,int $mode,?int $gid=null): string
     $raw=file_get_contents($path);if (!is_string($raw)) { throw new RuntimeException('native_disabled'); }return $raw;
 }
 
-if (realpath((string)($_SERVER['SCRIPT_FILENAME']??''))===__FILE__) {
-    try {
-        if (__FILE__!=='/usr/lib/sitecritter/native/sql-bridge.php'||!function_exists('posix_geteuid')||!function_exists('proc_open')) { throw new RuntimeException('native_disabled'); }
-        $raw=native_bridge_file('/etc/sitecritter/native.json',0644);$config=json_decode($raw,true,16,JSON_THROW_ON_ERROR);
-        $accepted=json_decode(native_bridge_file('/etc/sitecritter/native.accepted.json',0644),true,16,JSON_THROW_ON_ERROR);
-        if (!is_array($config)||!is_array($accepted)||($config['enabled']??null)!==true||($config['version']??null)!==1||($config['mode']??null)!=='accepted-native-source'
-            ||($accepted['purpose']??null)!=='native-runtime-acceptance'||($accepted['config_sha256']??null)!==hash('sha256',$raw)) { throw new RuntimeException('native_disabled'); }
-        $role=posix_geteuid()===($config['db_uid']??null)?'db':(posix_geteuid()===($config['admission_uid']??null)?'admission':'');
-        if ($role==='') { throw new RuntimeException('native_disabled'); }$account=posix_getpwnam($role==='db'?'sitecritter-native-db':'sitecritter-admission');
-        if (!$account||$account['uid']!==posix_geteuid()||$account['gid']!==posix_getegid()) { throw new RuntimeException('native_disabled'); }
-        $allowedGroups=[$account['gid'],$config['readiness_gid']];if ($role==='db') { $allowedGroups[]=$config['control_gid']; }
+/** Trusted constructor seams for owned synthetic fixtures; never request fields. */
+interface NativePrimaryIO
+{
+    public function file(string $path,int $mode=0644,?int $gid=null): string;
+    /** @return array{uid:int,gid:int,groups:list<int>} */
+    public function identity(): array;
+    /** @return array{uid:int,gid:int} */
+    public function account(string $name): array;
+    public function codePath(string $fixedPath): string;
+}
+final class LocalNativePrimaryIO implements NativePrimaryIO
+{
+    public function file(string $path,int $mode=0644,?int $gid=null): string { return native_bridge_file($path,$mode,$gid); }
+    public function identity(): array
+    {
+        if (!function_exists('posix_geteuid')||!function_exists('proc_open')) { throw new RuntimeException('native_disabled'); }
         $groups=posix_getgroups();if ($groups===false) { throw new RuntimeException('native_disabled'); }
-        foreach ($groups as $group) { if (!in_array($group,$allowedGroups,true)) { throw new RuntimeException('native_disabled'); } }
-        foreach (['current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php'] as $name) {
-            if (($accepted['files'][$name]??null)!==hash('sha256',native_bridge_file('/usr/lib/sitecritter/native/'.$name,0644))) { throw new RuntimeException('native_disabled'); }
+        return ['uid'=>posix_geteuid(),'gid'=>posix_getegid(),'groups'=>$groups];
+    }
+    public function account(string $name): array
+    {
+        $account=posix_getpwnam($name);if (!$account) { throw new RuntimeException('native_disabled'); }
+        return ['uid'=>$account['uid'],'gid'=>$account['gid']];
+    }
+    public function codePath(string $fixedPath): string { return $fixedPath; }
+}
+interface NativePrimaryConnector
+{
+    /** @param array{database:string,user:string,password:string} $db */
+    public function connect(array $db): PDO;
+}
+final class LocalNativePrimaryConnector implements NativePrimaryConnector
+{
+    public function connect(array $db): PDO
+    {
+        return new PDO('mysql:unix_socket=/run/mysqld/mysqld.sock;dbname='.$db['database'].';charset=utf8mb4',$db['user'],$db['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_TIMEOUT=>1]);
+    }
+}
+final class NativePrimaryContext
+{
+    /** Source identity is the verified DB-config byte hash, not live-host proof.
+     * @param array<mixed> $config
+     * @param array<mixed> $accepted
+     * @param list<array{path:string,mode:int,gid:?int,sha256:string}> $anchors
+     */
+    public function __construct(public readonly PDO $pdo,public readonly string $role,public readonly array $config,
+        public readonly array $accepted,public readonly string $sourceSha256,private readonly NativePrimaryIO $io,private readonly array $anchors,private readonly string $database,private readonly string $user) {}
+    public function assertCurrent(): void
+    {
+        foreach ($this->anchors as $anchor) {
+            if (hash('sha256',$this->io->file($anchor['path'],$anchor['mode'],$anchor['gid']))!==$anchor['sha256']) { throw new RuntimeException('native_primary_changed'); }
         }
-        $dbRaw=native_bridge_file('/etc/sitecritter/native-'.$role.'-db.json',0640,$account['gid']);
+        $identity=$this->io->identity();$account=$this->io->account($this->role==='db'?'sitecritter-native-db':'sitecritter-admission');
+        $allowed=[$account['gid'],$this->config['readiness_gid']];if ($this->role==='db') { $allowed[]=$this->config['control_gid']; }
+        if ($identity['uid']!==$this->config[$this->role.'_uid']||$account['uid']!==$identity['uid']||$account['gid']!==$identity['gid']) { throw new RuntimeException('native_primary_identity'); }
+        foreach ([$this->config['readiness_gid'],...($this->role==='db'?[$this->config['control_gid']]:[])] as $group) { if (!in_array($group,$identity['groups'],true)) { throw new RuntimeException('native_primary_groups'); } }
+        foreach ($identity['groups'] as $group) { if (!in_array($group,$allowed,true)) { throw new RuntimeException('native_primary_groups'); } }
+        if ($this->inTransaction()) { throw new RuntimeException('native_primary_snapshot'); }
+        $roles=$this->pdo->query('SELECT CURRENT_ROLE()');$grants=$this->pdo->query('SHOW GRANTS FOR CURRENT_USER');$public=$this->pdo->query('SHOW GRANTS FOR PUBLIC');
+        if (!$roles||$roles->fetchColumn()!==null||!$grants||!$public) { throw new RuntimeException('native_grants'); }
+        NativeGrantPolicy::validate($grants->fetchAll(PDO::FETCH_COLUMN),$public->fetchAll(PDO::FETCH_COLUMN),$this->database,$this->user,$this->role);
+        if ($this->inTransaction()||$this->io->identity()!==$identity) { throw new RuntimeException('native_primary_changed'); }
+        foreach ($this->anchors as $anchor) { if (hash('sha256',$this->io->file($anchor['path'],$anchor['mode'],$anchor['gid']))!==$anchor['sha256']) { throw new RuntimeException('native_primary_changed'); } }
+    }
+    /** @phpstan-impure Reads mutable connection state; metadata queries may change it. */
+    private function inTransaction(): bool
+    {
+        return $this->pdo->inTransaction();
+    }
+}
+final class NativePrimaryFactory
+{
+    public const FILES=['current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php'];
+    private readonly NativePrimaryIO $io;
+    private readonly NativePrimaryConnector $connector;
+    public function __construct(?NativePrimaryIO $io=null,?NativePrimaryConnector $connector=null)
+    { $this->io=$io??new LocalNativePrimaryIO();$this->connector=$connector??new LocalNativePrimaryConnector(); }
+    public function open(): NativePrimaryContext
+    {
+        $anchors=[];
+        $read=function(string $path,int $mode=0644,?int $gid=null) use(&$anchors): string {
+            $raw=$this->io->file($path,$mode,$gid);$anchors[]=['path'=>$path,'mode'=>$mode,'gid'=>$gid,'sha256'=>hash('sha256',$raw)];return $raw;
+        };
+        $raw=$read('/etc/sitecritter/native.json');$config=json_decode($raw,true,16,JSON_THROW_ON_ERROR);
+        $accepted=json_decode($read('/etc/sitecritter/native.accepted.json'),true,16,JSON_THROW_ON_ERROR);
+        if (!is_array($config)||!is_array($accepted)||($config['enabled']??null)!==true||($config['version']??null)!==1||($config['mode']??null)!=='accepted-native-source'
+            ||($accepted['version']??null)!==1||($accepted['purpose']??null)!=='native-runtime-acceptance'||($accepted['config_sha256']??null)!==hash('sha256',$raw)
+            ||!is_array($accepted['files']??null)||!is_array($accepted['db_configs']??null)) { throw new RuntimeException('native_disabled'); }
+        foreach (['db_uid','admission_uid','control_gid','readiness_gid'] as $key) { if (!is_int($config[$key]??null)||$config[$key]<1) { throw new RuntimeException('native_disabled'); } }
+        if ($config['db_uid']===$config['admission_uid']) { throw new RuntimeException('native_disabled'); }
+        $identity=$this->io->identity();$role=$identity['uid']===$config['db_uid']?'db':($identity['uid']===$config['admission_uid']?'admission':'');
+        if ($role==='') { throw new RuntimeException('native_disabled'); }$account=$this->io->account($role==='db'?'sitecritter-native-db':'sitecritter-admission');
+        if ($account['uid']!==$identity['uid']||$account['gid']!==$identity['gid']) { throw new RuntimeException('native_disabled'); }
+        $allowed=[$account['gid'],$config['readiness_gid']];if ($role==='db') { $allowed[]=$config['control_gid']; }
+        foreach ([$config['readiness_gid'],...($role==='db'?[$config['control_gid']]:[])] as $group) { if (!in_array($group,$identity['groups'],true)) { throw new RuntimeException('native_disabled'); } }
+        foreach ($identity['groups'] as $group) { if (!in_array($group,$allowed,true)) { throw new RuntimeException('native_disabled'); } }
+        foreach (self::FILES as $name) {
+            if (($accepted['files'][$name]??null)!==hash('sha256',$read('/usr/lib/sitecritter/native/'.$name))) { throw new RuntimeException('native_disabled'); }
+        }
+        $dbRaw=$read('/etc/sitecritter/native-'.$role.'-db.json',0640,$account['gid']);
         if (($accepted['db_configs'][$role]??null)!==hash('sha256',$dbRaw)) { throw new RuntimeException('native_disabled'); }
         $db=json_decode($dbRaw,true,16,JSON_THROW_ON_ERROR);$keys=is_array($db)?array_keys($db):[];sort($keys);
         if ($keys!==['database','password','user']||!is_string($db['database'])||preg_match('/\A[a-zA-Z0-9_]{1,64}\z/D',$db['database'])!==1
             ||$db['user']!==($role==='db'?'sitecritter_native':'sitecritter_admission')||!is_string($db['password'])||$db['password']==='') { throw new RuntimeException('native_disabled'); }
-        foreach (['current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php'] as $name) { require __DIR__.'/'.$name; }
-        $pdo=new PDO('mysql:unix_socket=/run/mysqld/mysqld.sock;dbname='.$db['database'].';charset=utf8mb4',$db['user'],$db['password'],[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_TIMEOUT=>1]);
-        $roles=$pdo->query('SELECT CURRENT_ROLE()');if (!$roles||$roles->fetchColumn()!==null) { throw new RuntimeException('native_grants'); }
-        $q=$pdo->query('SHOW GRANTS FOR CURRENT_USER');$public=$pdo->query('SHOW GRANTS FOR PUBLIC');
-        if (!$q||!$public) { throw new RuntimeException('native_grants'); }
-        NativeGrantPolicy::validate($q->fetchAll(PDO::FETCH_COLUMN),$public->fetchAll(PDO::FETCH_COLUMN),$db['database'],$db['user'],$role);
-        $input=stream_get_contents(STDIN,4097);if (!is_string($input)||strlen($input)>4096) { throw new RuntimeException('native_sql'); }
-        $request=json_decode($input,true,16,JSON_THROW_ON_ERROR);if (!is_array($request)) { throw new RuntimeException('native_sql'); }
-        echo json_encode((new NativeSqlBridge($pdo,$role,(string)$config['control_plane_host'],(int)$config['max_services'],new ProtectedRootReadiness($pdo)))->dispatch($request),JSON_THROW_ON_ERROR);
+        $pdo=$this->connector->connect($db);
+        $context=new NativePrimaryContext($pdo,$role,$config,$accepted,hash('sha256',$dbRaw),$this->io,$anchors,$db['database'],$db['user']);$context->assertCurrent();return $context;
+    }
+}
+
+/** Framework-free verified read/render composition. No application bootstrap. */
+final class NativeFrontendSourceFactory
+{
+    public const BUNDLE='/usr/lib/sitecritter/frontend-source';
+    public const FILES=['ApacheAdmissionConfig.php','ApacheFrontendCandidate.php','ApacheRenderTarget.php','ApacheSiteConfig.php','RuntimeTarget.php','current-frontend-inventory.php','current-fpm.php','frontend-bridge.php'];
+    public function __construct(private readonly NativePrimaryContext $primary,private readonly NativePrimaryIO $io) {}
+    /**
+     * @param array<mixed> $request
+     * @return array<mixed>
+     */
+    public function dispatch(array $request,?string $canonicalRequest=null): array
+    {
+        if ($this->primary->role!=='db') { throw new RuntimeException('frontend_primary_role'); }$this->primary->assertCurrent();
+        $approvalRaw=$this->io->file('/etc/sitecritter/frontend-source.accepted.json');$profileRaw=$this->io->file('/etc/sitecritter/frontend-source-profile.json');
+        $approval=json_decode($approvalRaw,true,16,JSON_THROW_ON_ERROR);$profile=json_decode($profileRaw,true,16,JSON_THROW_ON_ERROR);
+        $keys=is_array($approval)?array_keys($approval):[];sort($keys);
+        if ($keys!==['files','profile_sha256','purpose','revision','version']||($approval['version']??null)!==1||($approval['purpose']??null)!=='disabled-apache-source-staging'
+            ||!is_int($approval['revision']??null)||$approval['revision']<1||!is_array($approval['files'])||!is_array($profile)
+            ||$approval['profile_sha256']!==hash('sha256',$profileRaw)) { throw new RuntimeException('frontend_source_staging'); }
+        $names=array_keys($approval['files']);sort($names);$expected=self::FILES;sort($expected);if ($names!==$expected) { throw new RuntimeException('frontend_source_staging'); }
+        $classes=['RuntimeTarget.php'=>'App\\Hosting\\RuntimeTarget','ApacheSiteConfig.php'=>'App\\Hosting\\ApacheSiteConfig','ApacheRenderTarget.php'=>'App\\Hosting\\ApacheRenderTarget',
+            'ApacheAdmissionConfig.php'=>'App\\Hosting\\ApacheAdmissionConfig','ApacheFrontendCandidate.php'=>'App\\Hosting\\ApacheFrontendCandidate',
+            'current-fpm.php'=>__NAMESPACE__.'\\CurrentFpmAuthority','current-frontend-inventory.php'=>__NAMESPACE__.'\\CurrentFrontendInventory','frontend-bridge.php'=>__NAMESPACE__.'\\FrontendSourceBridge'];
+        foreach ($classes as $name=>$class) {
+            $path=self::BUNDLE.'/'.$name;$bytes=$this->io->file($path);
+            if (!is_string($approval['files'][$name])||$approval['files'][$name]!==hash('sha256',$bytes)
+                ||($name==='current-fpm.php' && ($this->primary->accepted['files'][$name]??null)!==$approval['files'][$name])) { throw new RuntimeException('frontend_source_bundle'); }
+            $code=$this->io->codePath($path);
+            if (!class_exists($class,false)) { require $code; }
+            $loaded=(new \ReflectionClass($class))->getFileName();
+            // CurrentFpmAuthority may already be loaded from the independently
+            // native-pinned copy; all other classes must be this exact bundle.
+            $allowed=[$code];if ($name==='current-fpm.php') { $allowed[]=$this->io->codePath('/usr/lib/sitecritter/native/'.$name); }
+            if (!in_array($loaded,$allowed,true)||hash('sha256',$this->io->file($path))!==$approval['files'][$name]) { throw new RuntimeException('frontend_source_loaded'); }
+        }
+        if (FrontendSourceBridge::canonical($approval)!==$approvalRaw||FrontendSourceBridge::canonical($profile)!==$profileRaw) { throw new RuntimeException('frontend_source_encoding'); }
+        if ($canonicalRequest!==null && FrontendSourceBridge::canonical($request)!==$canonicalRequest) { throw new RuntimeException('frontend_source_request_encoding'); }
+        $pins=['source_sha256'=>$this->primary->sourceSha256,'profile_sha256'=>hash('sha256',$profileRaw),'bundle_sha256'=>hash('sha256',FrontendSourceBridge::canonical($approval['files']))];
+        $result=(new FrontendSourceBridge(new CurrentFrontendInventory($this->primary->pdo),$profile,$pins))->dispatch($request);
+        if ($this->io->file('/etc/sitecritter/frontend-source.accepted.json')!==$approvalRaw||$this->io->file('/etc/sitecritter/frontend-source-profile.json')!==$profileRaw) { throw new RuntimeException('frontend_source_changed'); }
+        foreach (self::FILES as $name) { if (hash('sha256',$this->io->file(self::BUNDLE.'/'.$name))!==$approval['files'][$name]) { throw new RuntimeException('frontend_source_changed'); } }
+        $this->primary->assertCurrent();return $result;
+    }
+}
+
+if (realpath((string)($_SERVER['SCRIPT_FILENAME']??''))===__FILE__) {
+    try {
+        if (__FILE__!=='/usr/lib/sitecritter/native/sql-bridge.php') { throw new RuntimeException('native_disabled'); }
+        $io=new LocalNativePrimaryIO();$primary=(new NativePrimaryFactory($io))->open();
+        $mode=$_SERVER['argv'][1]??'sql';
+        if ($mode==='frontend-source') {
+            $operation=$_SERVER['argv'][2]??'';
+            if (!in_array($operation,['current','inventory','render'],true)||count($_SERVER['argv'])!==3) { throw new RuntimeException('frontend_source_request'); }
+            $limit=$operation==='render'?8388608:4096;$input=stream_get_contents(STDIN,$limit+1);
+            if (!is_string($input)||strlen($input)>$limit) { throw new RuntimeException('frontend_source_request'); }
+            $request=json_decode($input,true,32,JSON_THROW_ON_ERROR);
+            if (!is_array($request)||($request['operation']??null)!==$operation) { throw new RuntimeException('frontend_source_request'); }
+            // Canonical framing rejects duplicate fields and ambiguous encoding.
+            // Class loading and canonical validation happen inside the pinned factory.
+            $result=(new NativeFrontendSourceFactory($primary,$io))->dispatch($request,$input);
+            echo json_encode($result,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES);
+        } elseif ($mode==='sql'&&count($_SERVER['argv'])===1) {
+            foreach (['current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php'] as $name) { require __DIR__.'/'.$name; }
+            $input=stream_get_contents(STDIN,4097);if (!is_string($input)||strlen($input)>4096) { throw new RuntimeException('native_sql'); }
+            $request=json_decode($input,true,16,JSON_THROW_ON_ERROR);if (!is_array($request)) { throw new RuntimeException('native_sql'); }
+            echo json_encode((new NativeSqlBridge($primary->pdo,$primary->role,(string)$primary->config['control_plane_host'],(int)$primary->config['max_services'],native_root_readiness($primary->pdo)))->dispatch($request),JSON_THROW_ON_ERROR);
+        } else { throw new RuntimeException('native_sql'); }
     } catch (\Throwable) { fwrite(STDERR,"Native SQL unavailable.\n");exit(78); }
 }

@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__.'/FrontendPrimaryFixture.php';
+require_once __DIR__.'/NativePrimaryFactoryFixture.php';
 require_once dirname(__DIR__,2).'/native/current-fpm.php';
 require_once dirname(__DIR__,2).'/native/current-frontend-inventory.php';
 require_once dirname(__DIR__,2).'/native/frontend-bridge.php';
@@ -11,7 +11,7 @@ require_once dirname(__DIR__,2).'/native/sql-bridge.php';
 
 function frontend_cross_language(string $case,?PDO $fixture=null,?array $claim=null): array
 {
-    $pdo=$fixture??frontend_primary_fixture();$secondary=frontend_primary_fixture();
+    $pdo=$fixture??frontend_primary_fixture(native_factory_fixture_pdo());$secondary=frontend_primary_fixture(native_factory_fixture_pdo());
     $pdo->exec('ALTER TABLE hosting_admission_fences ADD COLUMN generation_floor INTEGER DEFAULT 0; CREATE TABLE hosting_admission_acceptance(service_id INTEGER PRIMARY KEY,customer_id INTEGER,job_id INTEGER,attempt_id INTEGER,generation INTEGER,target_fingerprint TEXT,hosts_sha256 TEXT,intent_epoch INTEGER)');
     if ($case==='completed') { $pdo->exec("UPDATE services SET status='runtime_ready'; UPDATE jobs SET status='completed'; UPDATE job_attempts SET status='completed'"); }
     if ($case==='large') {
@@ -21,13 +21,14 @@ function frontend_cross_language(string $case,?PDO $fixture=null,?array $claim=n
     $profile=['version'=>1,'panel_host'=>'panel.control.invalid','panel_public'=>'/panel/app/public','panel_socket'=>'/run/sitecritter-panel/control.sock'];
     $paths=['ApacheAdmissionConfig.php','ApacheFrontendCandidate.php','ApacheRenderTarget.php','ApacheSiteConfig.php','RuntimeTarget.php','current-frontend-inventory.php','current-fpm.php','frontend-bridge.php'];$hashes=[];
     foreach ($paths as $name) { $path=dirname(__DIR__,2).(in_array($name,['ApacheAdmissionConfig.php','ApacheFrontendCandidate.php','ApacheRenderTarget.php','ApacheSiteConfig.php','RuntimeTarget.php'],true)?'/src/Hosting/':'/native/').$name;$hashes[$name]=hash_file('sha256',$path); }
-    $pins=['profile_sha256'=>hash('sha256',SiteCritter\Native\FrontendSourceBridge::canonical($profile)),'bundle_sha256'=>hash('sha256',SiteCritter\Native\FrontendSourceBridge::canonical($hashes)),'source_sha256'=>str_repeat('d',64)];
-    $bridge=new SiteCritter\Native\FrontendSourceBridge(new SiteCritter\Native\CurrentFrontendInventory($pdo),$profile,$pins);
-    $otherPins=$pins;$otherPins['source_sha256']=str_repeat('f',64);$other=new SiteCritter\Native\FrontendSourceBridge(new SiteCritter\Native\CurrentFrontendInventory($secondary),$profile,$otherPins);
+    [$context,$sourceIO]=native_factory_fixture_context($pdo);
+    $bridge=new SiteCritter\Native\NativeFrontendSourceFactory($context,$sourceIO);
+    [$otherContext,$otherIO]=native_factory_fixture_context($secondary,new NativeFactoryFixtureIO('secondary'));
+    $other=new SiteCritter\Native\NativeFrontendSourceFactory($otherContext,$otherIO);
     $root=new class implements SiteCritter\Native\RootReadiness { public function refresh(int $jobId,int $attemptId): array { throw new RuntimeException('unused_root'); } };
     $admission=new SiteCritter\Native\NativeSqlBridge($pdo,'admission','panel.control.invalid',4,$root);
     if ($case==='stale-epoch') { $pdo->afterInventory=static function() use($pdo): void { $pdo->exec("INSERT INTO domains VALUES(2,'foreign.other.invalid',3,4,'dns_ready',1); DELETE FROM domains WHERE id=2"); }; }
-    $process=proc_open(['python3',dirname(__DIR__).'/Fixtures/FrontendIntegrationRoot.py',$case,json_encode($claim,JSON_THROW_ON_ERROR)],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
+    $process=proc_open(['python3',dirname(__DIR__).'/Fixtures/FrontendIntegrationRoot.py',$case,json_encode($claim,JSON_THROW_ON_ERROR),$context->sourceSha256],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
     if (!is_resource($process)) { throw new RuntimeException('synthetic_child'); }
     stream_set_timeout($pipes[1],20);stream_set_blocking($pipes[2],false);$errors=[];$large=false;
     try {

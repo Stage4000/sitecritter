@@ -516,8 +516,9 @@ health renewal does not itself imply an Apache routing reload. An old frontend
 worker still fails the frontend generation floor even with healthy current FPM.
 
 These classes do **not** establish host trust. Their default runners, staging
-readers and serving-evidence readers refuse. The fixed PHP entry exits 78 because
-no accepted production PDO/profile factory is supplied. Source hashes identify
+readers and serving-evidence readers refuse. The standalone frontend-bridge.php entry still exits78. The independently
+gated native SQL helper now has the explicit read/render factory described below;
+its default installed configuration remains disabled. Source hashes identify
 bytes, not a server or a live database connection. The accepted serving record's
 `evidence_sha256` is an opaque identifier of external independently accepted
 attestation; this consumer validates its syntax only, and does not retrieve or
@@ -590,9 +591,9 @@ only disabled_observed, and writes no frontend-readiness Store evidence. A real
 host-proof producer with independently accepted profile/worker observations is
 still absent. The generic owned/no-follow read-only adapter in frontend_evidence.py
 can consume fixed metadata paths in owned trees, but Store does not select it by
-default and it cannot create evidence. Production primary PDO/protected transport,
-permission/access composition and real worker/TLS/profile observations remain
-unaccepted; no settings are changed here.
+default and it cannot create evidence. Primary read/render factory composition is implemented below but not
+server-accepted. Protected publication peer composition, permission/access and
+real worker/TLS/profile observations remain unaccepted; no settings are changed here.
 
 Physical retirement requires the same still-running stop pair/epoch and separate
 root retirement approval, a newer confirmed disabled tombstone generation, exact
@@ -668,3 +669,58 @@ deletion/rebinding, newer maintenance, origin drift and post-effect revocation.
 These are source-model tests; production PDO/transport/access composition, actual
 profile/worker/drain/TLS proof and owner-supplied fresh-server acceptance remain
 unmet. Default factories stay unavailable and every public fragment stays denied.
+
+
+## Fixed primary read/render subprocess composition
+
+`NativePrimaryFactory` in native/sql-bridge.php factors the existing fixed primary
+setup: native root-owned configuration/source pins, actual Unix account and group
+identity, fixed local MariaDB socket/schema/user, no active roles and exact native
+grants. Contexts retain configuration digests and nonsecret schema/user identity,
+not raw database authentication bytes. Configuration, source, identity, grants and
+transaction state are rechecked before/after source work. Constructor IO/connector
+seams are explicit owned synthetic fixture adapters, never protocol parameters.
+The existing native root Policy remains the independently checked outer gate; this
+PHP context is a primary/source binding, not Apache/profile/server acceptance.
+
+The same fixed SQL helper has a separate `frontend-source current|inventory|render`
+CLI mode, restricted to the DB role. Ordinary no-argument SQL behavior, its4KiB
+request and16KiB response ceiling, grants and control peer operations are unchanged.
+Frontend current/inventory requests stay4KiB; only the dedicated render request
+can be8MiB. NativeFrontendSourceFactory composes CurrentFrontendInventory and the
+actual FrontendSourceBridge from the same PDO, deriving source_sha256 from verified
+DB-config bytes. It validates exact8-body staging, canonical profile/approval,
+matching native/frontend current-fpm bodies and reflected loaded class locations;
+all pins are rechecked before result publication. Canonical request framing rejects
+duplicate/ambiguous JSON. No application bootstrap, release autoload or caller path
+is used by the installed helper. Staging approvals now have one canonical byte
+encoding, matching the profile and PHP factory, rather than interchangeable raw
+and canonical hashes.
+
+The explicit Python source_factory context composes RootStaging, one Channel and
+Primary, PreparedTargets, Provider and Pipeline under the native root policy. Its
+fixed argv drops to the DB identity using the existing setpriv/PHP extension list,
+then invokes `/usr/lib/sitecritter/native/sql-bridge.php frontend-source OP`.
+The new Runner writes stdin while draining stdout/stderr, bounds combined output,
+uses one deadline including writes, rejects stderr/nonzero outcomes and kills/
+reaps the private process group. waitid(WNOWAIT) keeps the leader PID unreaped until
+cleanup, avoiding a stale PID signal after reuse. Default factory policy still
+refuses before opening files or spawning. Ordinary SQL process limits are untouched.
+No socket, listener, unit, worker or scheduler is installed or enabled here.
+
+Owned Python child tests exercise the real pipe machinery with large input/output,
+blocked input, short/interrupted writes, error floods, timeout and revocation.
+They never execute the fixed native argv. PHP factory fixtures use explicit virtual
+root metadata and synthetic SQLite metadata statements; source class bytes are
+real repository bytes. Existing connected queue/dispatcher/coordinator/FastCGI
+fixtures now traverse these factories, including the owned readonly evidence
+adapter over explicitly synthetic records. Those observations are not host proof.
+
+This completes the read/render source transport, not live publication. Current
+fragments remain permanently denied. A positive publication/active handoff still
+needs a trusted complete Apache/TLS profile/parser, effective worker generations,
+old-cohort drain observations, a serving-proof producer and reviewed protected
+publication peer/final SQL transition semantics. Those interfaces cannot be filled
+with successful reload exits, source hashes or synthetic accepted flags. No such
+proof or transition is produced here. Production defaults remain unavailable;
+owner-supplied fresh-server evidence and later explicit acceptance remain gates.
