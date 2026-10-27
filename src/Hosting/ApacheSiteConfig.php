@@ -16,6 +16,30 @@ final class ApacheSiteConfig
     public function render(RuntimeTarget $target, array $domainInventory, string $controlPlaneHost, string $state): string
     {
         $target->assertConfigurationSafe();
+        return $this->renderBody($target, $domainInventory, $controlPlaneHost, $state);
+    }
+
+    /** Pure source candidate: no path observations and no claim of installed ownership.
+     * @param array<mixed> $domainInventory
+     */
+    public function renderCandidate(ApacheRenderTarget $target, array $domainInventory, string $controlPlaneHost, string $state): string
+    {
+        $body=$this->renderBody($target, $domainInventory, $controlPlaneHost, $state);
+        // A pure candidate has no authority/ownership evidence. Keep every allow
+        // branch denied even if a caller bypasses the frontend fragment composer.
+        $body=preg_replace_callback('/^(\s*)Require expr "(.+)"$/m', static function(array $match): string {
+            // Keep the requirement at its original Directory/LocationMatch scope.
+            // Admission decoration can then add authentication there, rather than
+            // placing authn directives inside an outer authorization container.
+            return $match[1].'Require expr "false && ('.$match[2].')"';
+        }, $body);
+        if ($body===null) { throw new RuntimeException('Unable to render disabled candidate.'); }
+        return $body;
+    }
+
+    /** @param array<mixed> $domainInventory */
+    private function renderBody(RuntimeTarget|ApacheRenderTarget $target, array $domainInventory, string $controlPlaneHost, string $state): string
+    {
         if (!in_array($state, ['active', 'suspended'], true)) { throw new RuntimeException('Unsupported site configuration state.'); }
         $panel = $this->hostname($controlPlaneHost);
         if (count($domainInventory) > 10_000) { throw new RuntimeException('Domain inventory exceeds the source renderer limit.'); }
@@ -146,7 +170,8 @@ APACHE;
         return $body . "</VirtualHost>\n";
     }
 
-    private function hostname(string $name): string
+    /** Shared pure hostname policy; normalization never attests ownership. */
+    public function hostname(string $name): string
     {
         $name = strtolower($name);
         if (strlen($name) > 253 || filter_var($name, FILTER_VALIDATE_IP) !== false

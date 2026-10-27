@@ -297,3 +297,79 @@ Primary references:
 - [Apache graceful restart and old worker behavior](https://httpd.apache.org/docs/2.4/stopping.html).
 - [Apache FastCGI authorizer limitations](https://httpd.apache.org/docs/2.4/mod/mod_authnz_fcgi.html#limitations).
 - [Apache TLS/SNI configuration](https://httpd.apache.org/docs/2.4/mod/mod_ssl.html).
+
+## 8. Disabled pure HTTP candidate component
+
+`ApacheFrontendCandidate` is a bounded source step toward the rendering bundle,
+not that trusted bundle or an installed profile. It consumes already decoded,
+unverified source values and returns an ordered map of fragment names/bytes and a
+content digest. There is no JSON/file reader, application/installer entry point,
+selector/include, listener/module configuration, filesystem observation, authority
+lookup, command adapter, service operation or activation flag. No runtime imports
+this component. Its `activation_allowed` result is always false. The digest
+identifies candidate bytes only; neither the profile fields nor that digest attest
+root ownership, accepted modules, panel identity, current job/attempt, epoch,
+serving generation or TLS. Duplicate-key rejection belongs to the future trusted
+reader, before these decoded arrays can enter a verified rendering envelope.
+
+The only profile input schema is integer version1, positive integer generation,
+canonical panel hostname, panel public path and panel socket. Unknown fields
+(including `accepted`, certificate/HTTPS or claimed approval/bundle digests) reject.
+The fixed candidate socket namespace `/run/sitecritter-panel/*.sock` is a proposed
+reserved name, not evidence that a pool exists. No actual host layout is inferred.
+Paths use a narrow absolute ASCII grammar without traversal, empty components,
+quotes, interpolation, whitespace or dot directories; syntax acceptance is not
+`realpath`, permissions, filesystem ownership or isolation validation.
+
+This component reuses `ApacheSiteConfig`'s tenant validation/body and
+`ApacheAdmissionConfig`'s admission decoration. The legacy RuntimeTarget APIs still
+perform their existing path observations and preserve their previous output and
+opt-in/default behavior. A separate `ApacheRenderTarget` contains strict integer
+identities and syntactic service-bound public/data paths without any filesystem
+I/O. All new pure candidate APIs, including the lower-level entry points, retain
+unconditional denial in every otherwise allowed directory/PHP branch. The pure
+tenant base adds a constant-false conjunct to each host expression at its original
+section scope. Admission decoration then adds its authentication directives at
+that same scope and a literal denial inside each resulting flat RequireAll block,
+avoiding authentication directives nested in authorization containers.
+The planned server generation variable is emitted and stripped from tenant PHP,
+but existing authorizers do not implement the additional frontend-proof protocol.
+Consequently **no new candidate is a serving configuration**, even when the
+unverified route mode is called `admission`. Removing the denial latch requires a
+separate reviewed implementation of the authority/profile/proof gates; no boolean
+input removes it.
+
+Fragment order is permanent deny-default, exact panel, then numeric service ID.
+The default uses `localhost`, outside the accepted dotted panel/tenant grammar,
+so it cannot collide with an explicit route. It has no DocumentRoot, PHP/proxy
+handler or panel redirect. The panel candidate has its own exact Host/port guard,
+explicit front-controller rewrite equivalent to current `public/.htaccess`, fixed
+index.php mapping and disjoint panel FPM socket. It has no tenant authorizer or
+tenant-generation dependency, and is also unconditionally denied until independent
+panel/profile acceptance exists. This source fragment does not assert that panel
+sessions/uploads/routes, module availability, rewrite semantics or PHP execution
+have been accepted. Panel/tenant base-directory ancestor overlap and all pairs of
+admission tenant-root ancestor overlap reject.
+
+The complete inventory is canonical, bounded and ownership-consistent; exactly
+one route covers every current domain. It reuses existing primary/DNS-readiness
+and conservative suffix rules for admission. Strict schema/type checks additionally
+reject boolean/string/float IDs, noncanonical hostnames, duplicate names/routes,
+foreign ownership, uncovered inventory and panel/cross-service cookie origins.
+Held/retired routes accept a bounded explicit historical hostname list, with no
+path fields or target construction; they emit path-free denial tombstones even
+when the current domain inventory is empty. They reject cross-service rebinding
+and retain coverage of any current domain. This syntax model cannot prove the
+history came from the root ledger: the future coordinator must supply independently
+verified ledger/authority input. Inventories/routes are limited to10000, service
+host sets to100, status strings to64 bytes, paths to4096 bytes and candidate output
+to16MiB. Input order does not affect fragment bytes or their manifest digest.
+
+`tests/Unit/ApacheFrontendCandidateTest.php` exercises this component with pure
+values only, including malformed/coercible values, generation changes, root and
+origin conflicts, historical rebinding, last-tenant removal, output ordering and
+mandatory denial. It is not an Apache syntax/configuration/parser test or a live
+routing proof. Full trusted rendering still needs the independently pinned source
+bundle and profile/epoch-bracketed inventory reader, verified envelope, complete
+TLS profile and frontend-proof authorizer integration before coordinator work can
+publish a serving generation. Those gates and later real acceptance remain open.
