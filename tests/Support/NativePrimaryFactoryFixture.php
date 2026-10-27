@@ -36,6 +36,7 @@ final class NativeFactoryFixtureIO implements SiteCritter\Native\NativePrimaryIO
 {
     public array $data=[];
     public array $paths=[];
+    public array $accounts=[];
     public array $process=['uid'=>1002,'gid'=>1002,'groups'=>[1002,2001,2002]];
     public ?Closure $onRead=null;
     public function __construct(string $identity='primary',string $role='db')
@@ -65,7 +66,7 @@ final class NativeFactoryFixtureIO implements SiteCritter\Native\NativePrimaryIO
         return $this->data[$path];
     }
     public function identity(): array { return $this->process; }
-    public function account(string $name): array { return $name==='sitecritter-native-db'?['uid'=>1002,'gid'=>1002]:['uid'=>1003,'gid'=>1003]; }
+    public function account(string $name): array { return $this->accounts[$name]??($name==='sitecritter-native-db'?['uid'=>1002,'gid'=>1002]:['uid'=>1003,'gid'=>1003]); }
     public function codePath(string $fixedPath): string { return $this->paths[$fixedPath]??throw new RuntimeException('synthetic_path'); }
 }
 final class NativeFactoryFixtureConnector implements SiteCritter\Native\NativePrimaryConnector

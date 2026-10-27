@@ -11,6 +11,7 @@ parameters:
         - native/frontend-bridge.php
         - native/frontend-maintenance.php
         - native/frontend-activation.php
+        - native/frontend-renewal-peer.php
         - native/conditional-acceptance.php
         - native/sql-bridge.php
     ignoreErrors:

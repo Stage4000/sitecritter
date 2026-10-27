@@ -37,9 +37,7 @@ function frontend_primary_fixture(?FrontendInventoryFixturePDO $pdo=null): Front
     // Exercise the existing authority SQL body without copying its intent policy.
     // These scalar functions adapt its MySQL JSON spelling to a synthetic SQLite
     // fixture only; they are never production compatibility/transport functions.
-    $pdo->sqliteCreateFunction('OCTET_LENGTH',static fn($v)=>strlen((string)$v),1);
-    $pdo->sqliteCreateFunction('JSON_EXTRACT',static function($raw,$path): string { $value=json_decode((string)$raw,true,16,JSON_THROW_ON_ERROR);return json_encode($value[substr((string)$path,2)]??null,JSON_THROW_ON_ERROR); },2);
-    $pdo->sqliteCreateFunction('JSON_UNQUOTE',static fn($v)=>json_decode((string)$v,true,16,JSON_THROW_ON_ERROR),1);
+    frontend_primary_functions($pdo);
     $pdo->exec("CREATE TABLE jobs(id INTEGER PRIMARY KEY,type TEXT,status TEXT,payload_json TEXT,attempts INTEGER,reserved_by TEXT);
         CREATE TABLE job_attempts(id INTEGER PRIMARY KEY,job_id INTEGER,status TEXT,attempt_number INTEGER,worker_name TEXT,payload_json TEXT);
         CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,service_type TEXT,status TEXT,billing_status TEXT,parent_hold_service_id INTEGER,suspension_reason TEXT);
@@ -58,4 +56,11 @@ function frontend_primary_fixture(?FrontendInventoryFixturePDO $pdo=null): Front
     $q=$pdo->prepare("INSERT INTO jobs VALUES(10,'service.provision','running',:payload,1,'synthetic-worker')");$q->execute(['payload'=>$payload]);
     $q=$pdo->prepare("INSERT INTO job_attempts VALUES(20,10,'running',1,'synthetic-worker',:payload)");$q->execute(['payload'=>$payload]);
     return $pdo;
+}
+
+function frontend_primary_functions(PDO $pdo): void
+{
+    $pdo->sqliteCreateFunction('OCTET_LENGTH',static fn($v)=>strlen((string)$v),1);
+    $pdo->sqliteCreateFunction('JSON_EXTRACT',static function($raw,$path): string { $value=json_decode((string)$raw,true,16,JSON_THROW_ON_ERROR);return json_encode($value[substr((string)$path,2)]??null,JSON_THROW_ON_ERROR); },2);
+    $pdo->sqliteCreateFunction('JSON_UNQUOTE',static fn($v)=>json_decode((string)$v,true,16,JSON_THROW_ON_ERROR),1);
 }

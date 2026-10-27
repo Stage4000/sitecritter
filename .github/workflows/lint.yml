@@ -55,6 +55,7 @@ jobs:
           python3 tests/Integration/FrontendGenerationTest.py
           python3 tests/Integration/FrontendRunnerTest.py
           python3 tests/Integration/FrontendRenewalRootTest.py
+          python3 tests/Integration/FrontendRenewalPeerTest.py
           python3 tests/Integration/HeldProvisioningTest.py
           python3 tests/Contracts/ApacheFrontendContractTest.py
           python3 tests/Contracts/FrontendActivationProtocolTest.py

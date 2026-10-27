@@ -13,7 +13,7 @@ final class NativeGrantPolicy
      */
     public static function validate(array $grants,array $public,string $database,string $user,string $role,string $policy='legacy-v1'): void
     {
-        if (!in_array($role,['db','admission'],true)||!in_array($policy,['legacy-v1','activation-read-v1'],true)||($policy==='activation-read-v1'&&$role!=='db')) { throw new RuntimeException('native_grants'); }
+        if (!in_array($role,['db','admission','frontend'],true)||!in_array($policy,['legacy-v1','activation-read-v1'],true)||($policy==='activation-read-v1'&&!in_array($role,['db','frontend'],true))||($role==='frontend'&&$policy!=='activation-read-v1')) { throw new RuntimeException('native_grants'); }
         $tables=['services','customers','domains','websites','jobs','job_attempts','hosting_admission_fences','hosting_admission_acceptance'];if ($policy==='activation-read-v1') { $tables=[...$tables,'hosting_frontend_activations','hosting_frontend_activation_notices']; }$seen=[];
         foreach ($public as $grant) { if (!is_string($grant)||preg_match('/\AGRANT USAGE ON \*\.\* TO PUBLIC\z/D',$grant)!==1) { throw new RuntimeException('native_grants'); } }
         foreach ($grants as $grant) {
@@ -163,7 +163,7 @@ final class NativePrimaryContext
         public readonly array $accepted,public readonly string $sourceSha256,private readonly NativePrimaryIO $io,private readonly array $anchors,private readonly string $database,private readonly string $user) {}
     public function grantPolicy(): string
     {
-        $policy=$this->config['grant_policy']??'legacy-v1';
+        $policy=$this->role==='frontend'?'activation-read-v1':($this->config['grant_policy']??'legacy-v1');
         if (!is_string($policy)||!in_array($policy,['legacy-v1','activation-read-v1'],true)) { throw new RuntimeException('native_grants'); }
         return $policy;
     }
@@ -172,7 +172,7 @@ final class NativePrimaryContext
         foreach ($this->anchors as $anchor) {
             if (hash('sha256',$this->io->file($anchor['path'],$anchor['mode'],$anchor['gid']))!==$anchor['sha256']) { throw new RuntimeException('native_primary_changed'); }
         }
-        $identity=$this->io->identity();$account=$this->io->account($this->role==='db'?'sitecritter-native-db':'sitecritter-admission');
+        $identity=$this->io->identity();$account=$this->io->account($this->role==='db'?'sitecritter-native-db':($this->role==='frontend'?'sitecritter-frontend-read':'sitecritter-admission'));
         $allowed=[$account['gid'],$this->config['readiness_gid']];if ($this->role==='db') { $allowed[]=$this->config['control_gid']; }
         if ($identity['uid']!==$this->config[$this->role.'_uid']||$account['uid']!==$identity['uid']||$account['gid']!==$identity['gid']) { throw new RuntimeException('native_primary_identity'); }
         foreach ([$this->config['readiness_gid'],...($this->role==='db'?[$this->config['control_gid']]:[])] as $group) { if (!in_array($group,$identity['groups'],true)) { throw new RuntimeException('native_primary_groups'); } }
@@ -211,8 +211,21 @@ final class NativePrimaryFactory
         foreach (['db_uid','admission_uid','control_gid','readiness_gid'] as $key) { if (!is_int($config[$key]??null)||$config[$key]<1) { throw new RuntimeException('native_disabled'); } }
         if ($config['db_uid']===$config['admission_uid']) { throw new RuntimeException('native_disabled'); }
         if (array_key_exists('grant_policy',$config)&&$config['grant_policy']!=='activation-read-v1') { throw new RuntimeException('native_grants'); }
-        $identity=$this->io->identity();$role=$identity['uid']===$config['db_uid']?'db':($identity['uid']===$config['admission_uid']?'admission':'');
-        if ($role==='') { throw new RuntimeException('native_disabled'); }$account=$this->io->account($role==='db'?'sitecritter-native-db':'sitecritter-admission');
+        $coexist=array_key_exists('frontend_read_version',$config)||array_key_exists('frontend_uid',$config);
+        if ($coexist) {
+            if (($config['frontend_read_version']??null)!==1||!is_int($config['frontend_uid']??null)||$config['frontend_uid']<1||$config['frontend_uid']>2147483646
+                ||in_array($config['frontend_uid'],[$config['db_uid'],$config['admission_uid'],$config['worker_uid']??null],true)||array_key_exists('grant_policy',$config)) { throw new RuntimeException('native_frontend_identity'); }
+            $dbKeys=array_keys($accepted['db_configs']);sort($dbKeys);
+            $frontend=$this->io->account('sitecritter-frontend-read');$worker=$this->io->account('sitecritter-worker');$www=$this->io->account('www-data');
+            if (!is_int($config['worker_uid']??null)||$config['worker_uid']!==$worker['uid']) { throw new RuntimeException('native_frontend_identity'); }
+            $dbAccount=$this->io->account('sitecritter-native-db');$admissionAccount=$this->io->account('sitecritter-admission');
+            if ($frontend['uid']!==$config['frontend_uid']||$frontend['gid']<1||in_array($frontend['uid'],[0,$worker['uid'],$www['uid']],true)
+                ||in_array($frontend['gid'],[0,$dbAccount['gid'],$admissionAccount['gid'],$worker['gid'],$www['gid'],$config['control_gid'],$config['readiness_gid']],true)
+                ||$dbKeys!==['admission','db','frontend']) { throw new RuntimeException('native_frontend_identity'); }
+            if (!is_string($accepted['db_configs']['frontend'])||preg_match('/\A[a-f0-9]{64}\z/D',$accepted['db_configs']['frontend'])!==1) { throw new RuntimeException('native_frontend_source'); }
+        } elseif (isset($accepted['db_configs']['frontend'])) { throw new RuntimeException('native_frontend_identity'); }
+        $identity=$this->io->identity();$role=$coexist&&$identity['uid']===$config['frontend_uid']?'frontend':($identity['uid']===$config['db_uid']?'db':($identity['uid']===$config['admission_uid']?'admission':''));
+        if ($role==='') { throw new RuntimeException('native_disabled'); }$account=$this->io->account($role==='db'?'sitecritter-native-db':($role==='frontend'?'sitecritter-frontend-read':'sitecritter-admission'));
         if ($account['uid']!==$identity['uid']||$account['gid']!==$identity['gid']) { throw new RuntimeException('native_disabled'); }
         $allowed=[$account['gid'],$config['readiness_gid']];if ($role==='db') { $allowed[]=$config['control_gid']; }
         foreach ([$config['readiness_gid'],...($role==='db'?[$config['control_gid']]:[])] as $group) { if (!in_array($group,$identity['groups'],true)) { throw new RuntimeException('native_disabled'); } }
@@ -224,7 +237,7 @@ final class NativePrimaryFactory
         if (($accepted['db_configs'][$role]??null)!==hash('sha256',$dbRaw)) { throw new RuntimeException('native_disabled'); }
         $db=json_decode($dbRaw,true,16,JSON_THROW_ON_ERROR);$keys=is_array($db)?array_keys($db):[];sort($keys);
         if ($keys!==['database','password','user']||!is_string($db['database'])||preg_match('/\A[a-zA-Z0-9_]{1,64}\z/D',$db['database'])!==1
-            ||$db['user']!==($role==='db'?'sitecritter_native':'sitecritter_admission')||!is_string($db['password'])||$db['password']==='') { throw new RuntimeException('native_disabled'); }
+            ||$db['user']!==($role==='db'?'sitecritter_native':($role==='frontend'?'sitecritter_frontend':'sitecritter_admission'))||!is_string($db['password'])||$db['password']==='') { throw new RuntimeException('native_disabled'); }
         $pdo=$this->connector->connect($db);
         $context=new NativePrimaryContext($pdo,$role,$config,$accepted,hash('sha256',$dbRaw),$this->io,$anchors,$db['database'],$db['user']);$context->assertCurrent();return $context;
     }
@@ -242,7 +255,7 @@ final class NativeFrontendSourceFactory
      */
     public function dispatch(array $request,?string $canonicalRequest=null): array
     {
-        if ($this->primary->role!=='db') { throw new RuntimeException('frontend_primary_role'); }$this->primary->assertCurrent();
+        if (!in_array($this->primary->role,['db','frontend'],true)) { throw new RuntimeException('frontend_primary_role'); }$this->primary->assertCurrent();
         $approvalRaw=$this->io->file('/etc/sitecritter/frontend-source.accepted.json');$profileRaw=$this->io->file('/etc/sitecritter/frontend-source-profile.json');
         $approval=json_decode($approvalRaw,true,16,JSON_THROW_ON_ERROR);$profile=json_decode($profileRaw,true,16,JSON_THROW_ON_ERROR);
         $keys=is_array($approval)?array_keys($approval):[];sort($keys);

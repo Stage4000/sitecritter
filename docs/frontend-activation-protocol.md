@@ -535,3 +535,61 @@ future runtime rollout must compose an independently approved readonly source
 principal/profile alongside the separately authorized conditional-acceptance
 writer; the current source profile is sufficient for isolated renewal reads and
 is intentionally incapable of those writes. Admission-role borrowing refuses.
+
+## Coexisting reader and protected renewal peer (source only)
+
+The optional `frontend_read_version` integer1 plus distinct positive
+`frontend_uid` are an all-or-nothing coexistence contract. They cannot be mixed
+with the earlier isolated `grant_policy` profile. Native acceptance must pin
+exactly db/admission/frontend configuration hashes. The writer retains its
+existing `sitecritter-native-db` Unix identity, fixed `sitecritter_native` DB
+principal, eight-table policy and conditional-acceptance permissions. The
+frontend reader uses distinct `sitecritter-frontend-read` Unix UID/primary GID,
+fixed `sitecritter_frontend` DB principal and only
+`/etc/sitecritter/native-frontend-db.json`; its policy is SELECT-only ten tables.
+The reader gets only its primary/readiness groups, never control or writer
+membership. The PHP process reads only its own credential file. Root validates
+all credential hashes and identities before fixed-argv reader execution. No
+request chooses role, credentials, path, source, groups or policy.
+
+The new reader's config-byte hash is a new source identity. Existing activation
+cores pinned to an old credential config deliberately refuse this channel, even
+if both connect to the same database. A new coexistence activation must acquire
+its pins through the new reader from the outset. A held old-core transition or
+reinstallation/cutover policy is not implemented or silently inferred.
+
+The existing control frame/connection handler now recognizes three additional
+strict version1 identity-only operations: `frontend-renewal-write`,
+`frontend-renewal-pending`, and `frontend-renewal-current`. Their entire payload
+is operation/version plus positive activation_id/job_id/attempt_id/sequence.
+Only the configured worker peer may request them, only in the coexistence
+profile. DB and frontend-read peers cannot impersonate this client. The client
+requires kernel root peer identity, bounded framing/deadlines and an exact
+operation/identity/hash/generation confirmation. Pending confirmations cannot
+stand in for clear-state confirmations or public serving acceptance.
+
+`frontend_renewal.peer_factory` explicitly composes the existing Coordinator.
+It derives every core/lease from fresh protected SQL and requires the independent
+root observer and durable journal/floors/owned files. The ordinary installed
+root factory refuses these operations before opening state. No listener, default
+connector, service registration, worker activation or observation implementation
+is enabled. `PeerFrontendActivationObserver` keeps observation production in its
+separate trusted delegate, while publication/current checks use the identity-only
+peer. The default peer and ordinary observation provider stay unavailable.
+All root effects remain readiness-only, with existing shared configuration leases
+and uncertain-state fencing. PHP rechecks the exact pending/clear SQL projection
+before and after each confirmation; SQL clear occurs only after pending-root
+verification, followed by clear-root verification.
+
+Connected fixtures use two PDO connections to one owned temporary SQLite file,
+synthetic process/grant metadata, actual PHP authority/ledger/source dispatch,
+Python fixed-source transport, an owned Unix socketpair with explicitly faked
+kernel-role mapping, and actual owned root sequence journal/files. They exercise
+writer/read separation, pending-to-clear checks, unknown acknowledgements and
+retry denial. These are software boundary tests, not actual restricted-account,
+protected-host-socket, observation or deployment acceptance. No users, privileges,
+security settings, credentials, production data or host paths are created/changed.
+Fresh-server privilege/peer/isolation/Apache/TLS/worker/drain/reboot acceptance
+remains external. Production packaging/connector registration, a genuine observation
+producer and any reviewed old-core cutover remain source/rollout work outside this
+increment; none is enabled here. No main merge, deployment or native enablement is implied.

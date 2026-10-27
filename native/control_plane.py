@@ -35,6 +35,7 @@ EXTENSIONS=('/usr/lib/php/20230831/pdo.so','/usr/lib/php/20230831/pdo_mysql.so',
 DEPENDENCIES=('/usr/bin/python3.12','/usr/bin/php8.3','/usr/bin/setpriv','/usr/bin/systemctl','/usr/sbin/php-fpm8.3','/usr/sbin/groupadd','/usr/sbin/useradd')+EXTENSIONS
 ROLES={'admission':'sitecritter-admission','db':'sitecritter-native-db','worker':'sitecritter-worker'}
 INSTALLATION=tuple('/etc/systemd/system/sitecritter-native-'+name for name in ('control.socket','control.service','admission.socket','admission.service','monitor.service'))+('/usr/lib/tmpfiles.d/sitecritter-native.conf',)
+RENEWAL_OPERATIONS=('frontend-renewal-write','frontend-renewal-pending','frontend-renewal-current')
 ATTESTATIONS=['capacity','fpm_isolation','primary_grants','protected_endpoint','reboot']
 
 
@@ -114,6 +115,10 @@ class Policy:
     def assert_enabled(self):
         config_raw=self.io.file(CONFIG);config=decode(config_raw)
         keys={'version','enabled','mode','worker_uid','db_uid','admission_uid','control_gid','readiness_gid','frontend_gid','uid_min','uid_max','control_plane_host','max_services'}
+        coexist=type(config) is dict and bool({'frontend_read_version','frontend_uid'}&set(config))
+        if coexist:
+            if type(config.get('frontend_read_version')) is not int or config.get('frontend_read_version')!=1 or not positive(config.get('frontend_uid')) or config['frontend_uid']>2**31-2 or 'grant_policy' in config:raise Unavailable('frontend_identity')
+            keys=keys|{'frontend_read_version','frontend_uid'}
         if type(config) is dict and 'grant_policy' in config:
             if config['grant_policy']!='activation-read-v1':raise Unavailable('grant_policy')
             keys=keys|{'grant_policy'}
@@ -121,18 +126,20 @@ class Policy:
                 or not all(positive(config[key]) for key in ('worker_uid','db_uid','admission_uid','control_gid','readiness_gid','frontend_gid','uid_min','uid_max','max_services'))
                 or not 10000<=config['uid_min']<=config['uid_max']<=2**31-2 or config['uid_max']-config['uid_min']>1000000 or config['max_services']>64
                 or not isinstance(config['control_plane_host'],str) or re.fullmatch(r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]',config['control_plane_host']) is None):raise Unavailable('disabled')
-        if self.role not in ('root','db','admission'):raise Unavailable('role')
+        if self.role not in ('root','db','admission','worker'):raise Unavailable('role')
         self.io.local_identities()
         identities={key:self.io.account(name) for key,name in ROLES.items()}
-        if (not all(positive(v) for pair in identities.values() for v in pair) or len({value[0] for value in identities.values()}|{0,self.io.account('www-data')[0]})!=5
+        if coexist:identities['frontend']=self.io.account('sitecritter-frontend-read')
+        if (not all(positive(v) for pair in identities.values() for v in pair) or len({value[0] for value in identities.values()}|{0,self.io.account('www-data')[0]})!=(6 if coexist else 5)
                 or any(identities[key][0]!=config[key+'_uid'] for key in identities)
                 or len({identities['db'][1],identities['admission'][1],config['control_gid'],config['readiness_gid'],config['frontend_gid']})!=5
                 or self.io.group('sitecritter-control')!=config['control_gid'] or self.io.group('sitecritter-readiness')!=config['readiness_gid']
                 or self.io.group('www-data')!=config['frontend_gid'] or any(self.io.group(ROLES[role])!=identities[role][1] for role in ('db','admission'))):raise Unavailable('identities')
+        if coexist and (identities['frontend'][1] in {0,identities['worker'][1],identities['db'][1],identities['admission'][1],config['control_gid'],config['readiness_gid'],config['frontend_gid']} or self.io.group('sitecritter-frontend-read')!=identities['frontend'][1]):raise Unavailable('frontend_groups')
         expected_uid=0 if self.role=='root' else config[self.role+'_uid']
         if os.geteuid()!=expected_uid:raise Unavailable('identity')
         if self.role!='root':
-            primary=identities[self.role][1];required={config['readiness_gid']}|({config['control_gid']} if self.role=='db' else set())
+            primary=identities[self.role][1];required=({config['control_gid']} if self.role=='worker' else {config['readiness_gid']}|({config['control_gid']} if self.role=='db' else set()))
             if os.getegid()!=primary or not required<=set(os.getgroups()) or not set(os.getgroups())<=required|{primary}:raise Unavailable('groups')
         accepted_raw=self.io.file(ACCEPTED);accepted=decode(accepted_raw)
         anchor=(hashlib.sha256(config_raw).hexdigest(),hashlib.sha256(accepted_raw).hexdigest())
@@ -144,7 +151,7 @@ class Policy:
                 or type(accepted['files']) is not dict or set(accepted['files'])!=set(FILES)
                 or type(accepted['dependencies']) is not dict or set(accepted['dependencies'])!=set(DEPENDENCIES)
                 or type(accepted['installation']) is not dict or set(accepted['installation'])!=set(INSTALLATION)
-                or type(accepted['db_configs']) is not dict or set(accepted['db_configs'])!={'db','admission'}):raise Unavailable('acceptance')
+                or type(accepted['db_configs']) is not dict or set(accepted['db_configs'])!=({'db','admission','frontend'} if coexist else {'db','admission'})):raise Unavailable('acceptance')
         for name in FILES:
             if accepted['files'][name]!=hashlib.sha256(self.io.file(BUNDLE+'/'+name,limit=262144)).hexdigest():raise Unavailable('code')
         for path in DEPENDENCIES:
@@ -154,11 +161,11 @@ class Policy:
         for path in INSTALLATION:
             if accepted['installation'][path]!=hashlib.sha256(self.io.file(path)).hexdigest():raise Unavailable('installation')
         self.io.directory(BUNDLE,0o755)
-        self.io.directory(READY,0o750,config['readiness_gid'])
-        if self.role in ('root','db'):self.io.directory('/run/sitecritter-native',0o750,config['control_gid'])
+        if self.role!='worker':self.io.directory(READY,0o750,config['readiness_gid'])
+        if self.role in ('root','db','worker'):self.io.directory('/run/sitecritter-native',0o750,config['control_gid'])
         if self.role=='root':
             for path,mode in [('/var/lib/sitecritter/tenants',0o711),('/var/lib/sitecritter/preparation',0o700),('/var/lib/sitecritter/tenants/.prepare-staging',0o700),(FPM_STATE,0o700),('/var/lib/sitecritter/fpm-artifacts',0o700),('/run/sitecritter-fpm',0o755),('/etc/sitecritter/fpm',0o755),('/etc/sitecritter/fpm-targets',0o700),('/var/log/sitecritter/fpm',0o755)]:self.io.directory(path,mode)
-        for role in (('db','admission') if self.role=='root' else (self.role,)):
+        for role in (tuple(accepted['db_configs']) if self.role=='root' else () if self.role=='worker' else (self.role,)):
             raw=self.io.file('/etc/sitecritter/native-'+role+'-db.json',0o640,identities[role][1])
             if accepted['db_configs'][role]!=hashlib.sha256(raw).hexdigest():raise Unavailable('database')
         if not 991<self.io.endpoint_floor()<=65535:raise Unavailable('unprotected_endpoint')
@@ -210,7 +217,7 @@ class Sql:
         started=time.monotonic();self.policy.assert_enabled()
         if self.policy.config.get('grant_policy','legacy-v1')!='legacy-v1':raise Unavailable('readonly_primary')
         allowed={'root':{'prepare','start','stop','refresh'},'admission':{'admit'},'db':{'candidates','publish'}}
-        if operation not in allowed[self.policy.role]:raise Unavailable('sql_operation')
+        if operation not in allowed.get(self.policy.role,set()):raise Unavailable('sql_operation')
         args=php_argv()
         if self.policy.role=='root':
             uid,gid=self.policy.identities['db'];c=self.policy.config
@@ -241,8 +248,11 @@ def frame(connection):
         raw.extend(part)
     if not raw.endswith(b'\n') or raw.count(b'\n')!=1:raise Unavailable('frame')
     value=decode(bytes(raw[:-1]),4096)
-    if (type(value) is not dict or set(value)!={'version','operation','job_id','attempt_id'} or type(value['version']) is not int or value['version']!=1
-            or value['operation'] not in ('prepare','provision-held','start','stop','refresh','renew') or not positive(value['job_id']) or not positive(value['attempt_id'])):raise Unavailable('request')
+    if type(value) is not dict or type(value.get('version')) is not int or value.get('version')!=1 or type(value.get('operation')) is not str:raise Unavailable('request')
+    renewal=value['operation'] in RENEWAL_OPERATIONS
+    keys={'version','operation','job_id','attempt_id'}|({'activation_id','sequence'} if renewal else set())
+    if (set(value)!=keys or value['operation'] not in RENEWAL_OPERATIONS+('prepare','provision-held','start','stop','refresh','renew')
+            or not all(positive(value[k]) for k in keys-{'version','operation'})):raise Unavailable('request')
     return value
 
 
@@ -256,7 +266,7 @@ def control_connection(connection,policy,factory):
     with connection:
         try:
             policy.assert_enabled();uid=peer(connection);request=frame(connection);operation=request['operation']
-            permitted=('prepare','provision-held','start','stop') if uid==policy.config['worker_uid'] else ('refresh','renew') if uid==policy.config['db_uid'] else ()
+            permitted=('prepare','provision-held','start','stop')+(RENEWAL_OPERATIONS if policy.config.get('frontend_read_version')==1 else ()) if uid==policy.config['worker_uid'] else ('refresh','renew') if uid==policy.config['db_uid'] else ()
             if operation not in permitted:raise Unavailable('peer')
             with factory(operation) as handler:
                 result=handler(request)
@@ -338,6 +348,7 @@ def root_factory(policy,loaded):
             return super().allowed(argv,payload) or p.CommandRunner.allowed(self,argv,payload)
     @contextlib.contextmanager
     def factory(operation):
+        if operation in RENEWAL_OPERATIONS:raise Unavailable('frontend_observer_unavailable')
         policy.assert_enabled();runner=Runner(policy)
         if operation=='provision-held':
             def held(request):

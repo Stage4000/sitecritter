@@ -108,9 +108,9 @@ final class ActivationFixtureObserver implements SiteCritter\Native\FrontendActi
     }
 
 }
-function frontend_activation_fixture(): array
+function frontend_activation_fixture(?ActivationFixturePDO $pdo=null): array
 {
-    $pdo=new ActivationFixturePDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_STATEMENT_CLASS=>[FrontendInventoryFixtureStatement::class]]);
+    $pdo??=new ActivationFixturePDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_STATEMENT_CLASS=>[FrontendInventoryFixtureStatement::class]]);
     frontend_primary_fixture($pdo);$pdo->sqliteCreateFunction('NOW',static fn()=>date('Y-m-d H:i:s'));
     $pdo->exec("ALTER TABLE jobs ADD COLUMN max_attempts INTEGER DEFAULT 5; ALTER TABLE jobs ADD COLUMN available_at TEXT DEFAULT '2000-01-01';
         ALTER TABLE jobs ADD COLUMN created_at TEXT; ALTER TABLE jobs ADD COLUMN updated_at TEXT; ALTER TABLE jobs ADD COLUMN reserved_at TEXT;

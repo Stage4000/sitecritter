@@ -27,9 +27,10 @@ class Unavailable:
 
 def source_argv(policy,operation):
     if policy.role!='root' or operation not in LIMITS:raise p.Refused('frontend_command')
-    uid,gid=policy.identities['db'];config=policy.config
+    config=policy.config;role='frontend' if config.get('frontend_read_version')==1 else 'db'
+    uid,gid=policy.identities[role];groups=[config['readiness_gid']] if role=='frontend' else [config['control_gid'],config['readiness_gid']]
     if not all(p.positive(v) and v<=2**31-2 for v in (uid,gid,config['control_gid'],config['readiness_gid'])):raise p.Refused('frontend_identity')
-    return ['/usr/bin/setpriv','--reuid='+str(uid),'--regid='+str(gid),'--groups='+str(config['control_gid'])+','+str(config['readiness_gid']),'--no-new-privs','--']+control.php_argv()+['frontend-source',operation]
+    return ['/usr/bin/setpriv','--reuid='+str(uid),'--regid='+str(gid),'--groups='+','.join(map(str,groups)),'--no-new-privs','--']+control.php_argv()+['frontend-source',operation]
 
 
 def exchange(argv,payload,seconds,limit,spawn=None):
@@ -95,7 +96,7 @@ class Channel:
     def call(self,operation,fields):
         self.policy.assert_enabled()
         if operation not in LIMITS or type(fields) is not dict:raise p.Refused('frontend_operation')
-        staged=self.staging.read();source=self.policy.accepted['db_configs']['db']
+        staged=self.staging.read();source=self.policy.accepted['db_configs']['frontend' if self.policy.config.get('frontend_read_version')==1 else 'db']
         if type(staged) is not inputs.Staged or not inputs.sha(source) or self.policy.role!='root':raise p.Refused('frontend_source_required')
         anchor=(staged,source)
         if self.anchor is not None and self.anchor!=anchor:raise p.Refused('frontend_channel_changed')
@@ -116,7 +117,7 @@ class Channel:
                 or reply['source_sha256']!=source or reply['profile_sha256']!=staged.profile_sha256 or reply['bundle_sha256']!=staged.bundle_sha256
                 or type(reply['result']) is not dict):raise p.Refused('frontend_response_binding')
         self.policy.assert_enabled()
-        if self.staging.read()!=staged or self.policy.accepted['db_configs']['db']!=source:raise p.Refused('frontend_channel_changed')
+        if self.staging.read()!=staged or self.policy.accepted['db_configs']['frontend' if self.policy.config.get('frontend_read_version')==1 else 'db']!=source:raise p.Refused('frontend_channel_changed')
         return reply['result']
 
 

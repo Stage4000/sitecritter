@@ -123,3 +123,52 @@ class Coordinator:
         if row!=(ctx['pins']['generation'],lease['context_sha256'],lease['sequence'],'complete',php_json(state).decode()):raise p.Refused('renewal_floor_changed')
         if self.files.read(self.path(state),0o644)!=php_json(lease):raise p.Refused('renewal_file_changed')
         self.fresh(state,request,completed=not pending);self.global_journal.assert_clear()
+
+
+# Extends the existing protected connection handler; no new listener or service.
+def peer_factory(coordinator=None):
+    import contextlib
+    c=g.transport.control
+    @contextlib.contextmanager
+    def factory(operation):
+        if operation not in c.RENEWAL_OPERATIONS or coordinator is None:raise p.Refused('frontend_renewal_unavailable')
+        def handle(request):
+            fields={k:request[k] for k in ('activation_id','job_id','attempt_id','sequence')}
+            if operation=='frontend-renewal-write':coordinator.run(fields)
+            pending=operation!='frontend-renewal-current'
+            state=coordinator.primary.read(fields) if pending else coordinator.primary.read_current(fields)
+            coordinator.assert_current(state,fields,pending=pending)
+            return dict(version=1,purpose='frontend-renewal-confirmation',operation=operation,**fields,
+                context_sha256=state['lease']['context_sha256'],receipt_sha256=state['lease']['receipt_sha256'],generation=state['lease']['generation'])
+        yield handle
+    return factory
+
+
+def peer_exchange(connection,policy,request):
+    """Connection is trusted composition; default connector/entry remains absent.
+
+    Only fixed operation/identities cross the peer. A confirmation is scoped to
+    the selected pending/clear SQL phase; it is not public serving acceptance.
+    """
+    import time
+    c=g.transport.control
+    policy.assert_enabled()
+    if (policy.role!='worker' or policy.config.get('frontend_read_version')!=1 or type(request) is not dict
+            or set(request)!={'version','operation','activation_id','job_id','attempt_id','sequence'} or type(request['version']) is not int or request['version']!=1
+            or request['operation'] not in c.RENEWAL_OPERATIONS or not all(p.positive(request[k]) for k in ('activation_id','job_id','attempt_id','sequence'))):raise p.Refused('renewal_peer_request')
+    if c.peer(connection)!=0:raise p.Refused('renewal_root_peer')
+    deadline=time.monotonic()+2;connection.settimeout(2);connection.sendall(php_json(request)+b'\n');raw=bytearray()
+    while b'\n' not in raw and len(raw)<=4096:
+        remaining=deadline-time.monotonic()
+        if remaining<=0:raise p.Refused('renewal_peer_timeout')
+        connection.settimeout(remaining);part=connection.recv(4097-len(raw))
+        if not part:raise p.Refused('renewal_peer_incomplete')
+        raw.extend(part)
+    if not raw.endswith(b'\n') or raw.count(b'\n')!=1:raise p.Refused('renewal_peer_frame')
+    response=p.decode(bytes(raw[:-1]),4096)
+    if (type(response) is not dict or set(response)!={'version','status','binding'} or type(response['version']) is not int or response['version']!=1 or response['status']!='confirmed'):raise p.Refused('renewal_peer_unconfirmed')
+    binding=response['binding'];keys=set(request)|{'purpose','context_sha256','receipt_sha256','generation'}
+    if (type(binding) is not dict or set(binding)!=keys or binding['purpose']!='frontend-renewal-confirmation'
+            or not all(type(binding[k]) is type(v) and binding[k]==v for k,v in request.items())
+            or not g.transport.inputs.sha(binding['context_sha256']) or not g.transport.inputs.sha(binding['receipt_sha256']) or not p.positive(binding['generation'])):raise p.Refused('renewal_peer_binding')
+    policy.assert_enabled();return binding
