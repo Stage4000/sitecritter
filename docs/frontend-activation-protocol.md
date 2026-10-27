@@ -646,3 +646,51 @@ grants, credentials, service, security setting, host files or production state i
 created or changed. Real privilege/peer/isolation/Apache/TLS/worker/drain/reboot
 acceptance and deliberate runtime wiring remain held for the owner-supplied
 fresh server and subsequent reviewed source integration.
+
+## Alternative measured runtime coverage (test only)
+
+The cloud coding executor has Python but no Apache/PHP/MariaDB; it makes no new
+Apache result claim. Existing exact-head CI already measured54 rootless Apache
+mapping requests and56 admission requests for the single-tenant renderer. The
+new test-only suite targets the previously unmeasured complete
+`ApacheFrontendCandidate` output: multiple vhosts, permanent default/panel denial,
+held/retired tombstones, removal of the last tenant, and hostname rebinding.
+
+`ApacheFrontendParserFixture.php` invokes the actual pure renderer without an
+Application/database and emits five source candidates. Python validates their
+framing/disabled latch/digest and uses already installed Apache/PHP only. CI uses
+`--require-tools`: a missing parser or module fails that step; it never installs
+packages or changes host policy. Local capability mode explicitly reports
+UNVERIFIED instead of counting unavailable parsing/HTTP probes as passes.
+
+The harness uses Apache's documented `-t` syntax test and `-S` vhost dump,
+then a separate rootless `-X` process with owned config/log/runtime files and a
+loopback ephemeral listener. See the [Apache command reference](https://httpd.apache.org/docs/2.4/programs/httpd.html).
+It verifies a deliberately invalid directive is rejected, observes the actual
+deny-first default, and checks the selected vhost's fixture response header
+alongside403 denial for static/PHP/index/hidden paths and case/port Host variants.
+The full candidate is also exercised without authorizer, setenvif, authn, proxy,
+or rewrite modules. All normal vhost/Require ordering and requirements remain;
+only exact fixture ports/backend endpoints are relocated and a response-header
+marker is added. No production path, port991 or tenant FPM socket is contacted.
+A separately rendered admission-enabled single-vhost positive control must first
+reach both the permissive synthetic authorizer and responder canary through real
+Apache. Only then are counters reset for the unchanged disabled candidates. This
+excludes unavailable apparatus as a reason for apparent denial. Candidate
+responder contacts and content exposure fail. The control is test apparatus, not
+a production acceptance or a modification of any candidate authorization.
+
+These assertions measure the actual installed parser, vhost selection and source
+candidate's permanent denial. They do NOT prove positive serving acceptance,
+TLS/SNI/certificates, real tenant PHP/FPM, kernel identity separation, protected
+endpoint ownership, SQL freshness, graceful worker drain or fresh-server install.
+No native activation, system service/configuration, users/grants/credentials,
+security/network settings or production resources are touched.
+
+`AlternativeRuntimeEvidenceTest.py` separately measures real SO_PEERCRED over an
+owned Unix socket and child process: observed PID/UID/GID must match the child,
+not a forged payload. A real unprivileged socketpair is rejected by the existing
+root-peer check before transmission. These positive kernel measurements do not
+claim a root daemon or cross-account isolation. The remaining tests self-check
+the Apache harness digest, instrumentation and synthetic FastCGI wire endpoint.
+Runtime source and unavailable defaults are unchanged by this test increment.

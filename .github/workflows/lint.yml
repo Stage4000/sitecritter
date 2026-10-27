@@ -57,10 +57,14 @@ jobs:
           python3 tests/Integration/FrontendRenewalRootTest.py
           python3 tests/Integration/FrontendRenewalPeerTest.py
           python3 tests/Integration/FrontendRenewalConnectorTest.py
+          python3 tests/Integration/AlternativeRuntimeEvidenceTest.py
           python3 tests/Integration/HeldProvisioningTest.py
           python3 tests/Contracts/ApacheFrontendContractTest.py
           python3 tests/Contracts/FrontendActivationProtocolTest.py
           python3 tests/Integration/NativeCompositionTest.py
+
+      - name: Parse and probe complete denied Apache frontend candidates
+        run: python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
 
       - name: Run primary MariaDB preparation authority regressions
         env:
