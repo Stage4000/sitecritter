@@ -68,7 +68,7 @@ class Authority:
 
 class Targets:
     def __init__(self):self.value=f.Target(1,2,20001,20001,33,33,'a'*64);self.calls=[];self.hook=lambda snapshot:None
-    def resolve(self,snapshot,operation):
+    def resolve(self,snapshot,operation,*,frontend_generation=None):
         self.calls.append((dict(snapshot),operation));self.hook(snapshot);return self.value
 
 

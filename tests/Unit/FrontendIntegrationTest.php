@@ -31,7 +31,7 @@ function frontend_cross_language(string $case): array
     if (!is_resource($process)) { throw new RuntimeException('synthetic_child'); }
     stream_set_timeout($pipes[1],20);stream_set_blocking($pipes[2],false);$errors=[];$large=false;
     try {
-        for ($i=0;$i<100;$i++) {
+        for ($i=0;$i<1000;$i++) {
             $line=fgets($pipes[1],9*1024*1024);
             if (!is_string($line) || stream_get_meta_data($pipes[1])['timed_out']) { throw new RuntimeException('synthetic_protocol: '.stream_get_contents($pipes[2])); }
             $message=json_decode($line,true,32,JSON_THROW_ON_ERROR);
@@ -41,6 +41,13 @@ function frontend_cross_language(string $case): array
                     $request=$message['fixture_call'];$op=$request['operation'];$limit=$op==='current'?4096:8388608;test_assert_same($limit,$message['limit']);
                     $result=($case==='mixed-source' && $op==='inventory'?$other:$bridge)->dispatch($request);
                     if ($op==='inventory' && strlen(json_encode($result,JSON_THROW_ON_ERROR))>16384) { $large=true; }
+                } elseif (isset($message['fixture_stop'])) {
+                    $payload=json_encode(['service_id'=>1,'expected_customer_id'=>2],JSON_THROW_ON_ERROR);
+                    $pdo->exec("UPDATE services SET status='suspending'; UPDATE jobs SET status='completed'; UPDATE job_attempts SET status='completed'; DELETE FROM domains");
+                    $q=$pdo->prepare("INSERT INTO jobs VALUES(11,'service.suspend','running',:payload,1,'synthetic-worker')");$q->execute(['payload'=>$payload]);
+                    $q=$pdo->prepare("INSERT INTO job_attempts VALUES(21,11,'running',1,'synthetic-worker',:payload)");$q->execute(['payload'=>$payload]);
+                    if ($message['fixture_stop']==='rebind') { $pdo->exec("INSERT INTO domains VALUES(1,'site.customer.invalid',3,4,'dns_ready',1)"); }
+                    $result=true;
                 } elseif (isset($message['fixture_transition'])) {
                     $pdo->exec("UPDATE services SET status='active'; UPDATE jobs SET status='completed',reserved_by=NULL; UPDATE job_attempts SET status='completed'; UPDATE hosting_admission_fences SET intent_epoch=intent_epoch+1; INSERT INTO websites VALUES(1,'/var/lib/sitecritter/tenants/service-1/public')");$result=true;
                 } elseif (isset($message['fixture_accept'])) {
@@ -67,6 +74,12 @@ return [
     'Foreign-domain ABA rejects the actual combined PDO source snapshot' => static function(): void { test_assert_same(true,frontend_cross_language('stale-epoch')['rejected']); },
     'Profile and bundle replacement during the source call reject the entire render' => static function(): void {
         foreach (['profile-drift','bundle-drift'] as $case) { test_assert_same(true,frontend_cross_language($case)['rejected']); }
+    },
+    'Actual renderer coordinator retains last tenant tombstone through guarded reload and retirement without serving proof' => static function(): void {
+        $result=frontend_cross_language('generation');test_assert_same(true,$result['generation_held']);test_assert_same(true,$result['tombstone']);test_assert_same(true,$result['retired']);test_assert_same(true,$result['no_serving_proof']);
+    },
+    'Retained old host ownership cannot be rebound by current SQL during stop generation rendering' => static function(): void {
+        test_assert_same(true,frontend_cross_language('generation-rebind')['rebinding_refused']);
     },
     'Direct PHP frontend source entry refuses without an accepted production factory' => static function(): void {
         $process=proc_open([PHP_BINARY,'-n',dirname(__DIR__,2).'/native/frontend-bridge.php'],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);

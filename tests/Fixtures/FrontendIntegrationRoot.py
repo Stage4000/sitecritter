@@ -37,7 +37,7 @@ def main(case):
     class Runner:
         def run(self,argv,payload,limit):
             assert argv[0]=='/usr/bin/setpriv' and argv[-1]==i.BUNDLE+'/frontend-bridge.php'
-            request=t.p.decode(payload)
+            request=t.p.decode(payload,8*1024*1024)
             response=rpc(dict(fixture_call=request,limit=limit))
             if case in ('profile-drift','bundle-drift'):
                 key=i.PROFILE if case=='profile-drift' else i.BUNDLE+'/'+i.FILES[0]
@@ -47,6 +47,35 @@ def main(case):
             return raw
     channel=t.Channel(staging,policy,Runner());primary=t.Primary(channel)
     provider=i.Provider(primary,Targets(),staging,policy);pipeline=t.Pipeline(provider,channel)
+    if case in ('generation','generation-rebind'):
+        import FrontendGenerationTest as generation_tests
+        import frontend_generation as g
+        fixture=generation_tests.Fixture()
+        try:
+            fixture.source=types.SimpleNamespace(provider=provider,pipeline=pipeline)
+            fixture.coordinator.pipeline=pipeline;fixture.coordinator.policy=policy
+            request=fixture.approve();first=fixture.coordinator.run(request,'start')
+            assert first['serving_proof'] is None and first['activation_allowed'] is False
+            rpc(dict(fixture_stop='rebind' if case=='generation-rebind' else True))
+            if case=='generation-rebind':
+                try:fixture.approve('stop',11,21)
+                except g.p.Refused:
+                    assert len(fixture.journal.rows())==1
+                    print(json.dumps(dict(done=dict(rebinding_refused=True))),flush=True);return
+                raise AssertionError('retained host rebound accepted')
+            request=fixture.approve('stop',11,21);second=fixture.coordinator.run(request,'stop')
+            record=g.p.decode(fixture.journal.rows()[-1][5].encode(),8*1024*1024)
+            fragments={Path(item['path']).name:fixture.files.read(item['path'],0o644).decode() for item in record['fragments']}
+            tombstone=fragments['100-service-1.conf']
+            assert 'site.customer.invalid' in tombstone and 'Require all denied' in tombstone
+            assert all(word not in tombstone for word in ('DocumentRoot','SetHandler','ProxyPass','RewriteRule','/tenants/'))
+            assert '000-deny.conf' in fragments and '010-panel.conf' in fragments
+            retired=fixture.coordinator.retire(fixture.retirement(),1)
+            assert retired['serving_proof'] is None and fixture.journal.rows()[0][4]=='retired_disabled'
+            assert fixture.journal.rows()[-1][4]=='disabled_observed'
+            assert not (fixture.root/'var/lib/sitecritter/frontend-readiness/current.json').exists()
+            print(json.dumps(dict(done=dict(generation_held=True,tombstone=True,retired=True,no_serving_proof=True))),flush=True);return
+        finally:fixture.close()
     mode='refresh' if case=='completed' else 'start'
     try:rendered=pipeline.render(t.p.Request(10,20),mode,7)
     except Exception:

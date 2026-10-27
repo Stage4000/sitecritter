@@ -495,7 +495,8 @@ cannot switch channels. The dispatcher uses the same injected primary PDO for
 both exact-pair authority and epoch-bracketed global domain inventory. Root-side
 inputs are rechecked after rendering. Current responses remain 4 KiB; inventory
 and denied-render responses have their own 8 MiB ceiling. The ordinary SQL bridge
-retains its 16 KiB response ceiling and every channel request remains 4 KiB.
+retains its 16 KiB response ceiling and current/inventory requests remain 4 KiB. The dedicated render request
+permits up to 8 MiB to carry bounded retained history; no SQL operation limit grows.
 
 A completed provision/reactivate pair may supply **readonly refresh** inputs,
 including the held `runtime_ready` state. This never invents a running attempt,
@@ -534,3 +535,76 @@ foreign-domain ABA, bundle/profile drift, inventory larger than ordinary SQL
 limits, completed-pair refresh, healthy-FPM/old-frontend rejection, spoofed,
 held and expired evidence. Their metadata and serving proof are explicitly fake;
 they establish protocol composition, never host or fresh-server acceptance.
+
+
+## Disabled complete-generation coordinator source
+
+`native/frontend_generation.py` composes the actual provider/renderer pipeline
+with the existing retained artifact global/service leases and owned/no-follow
+filesystem primitives. It remains a class-only source component: direct entry
+exits78; no installer, service or application factory activates it. Default policy,
+approval and backend adapters refuse. A separately supplied bootstrap Owned record
+must establish the exact existing regular selector before any replacement; merely
+finding an equal unjournalled file is not adoption authority. Root approval binds
+the exact current running job/attempt, epoch, parent/new generation, profile,
+bundle, database-source identity, global inventory, retained routes, complete
+candidate and prior selector digest. It is not live-host acceptance.
+
+Mutation accepts start/stop only. Completed-pair refresh stays readonly; publishing
+a frontend for the previously completed held provision therefore still requires a
+separately reviewed current running maintenance/lifecycle authority path. This
+increment does not invent that job or attempt. A running provisioning integration
+may stage a generation before completion; final native acceptance remains closed.
+
+Complete retained history is preflighted before floor reservation (at most64
+services,100 names each,32KiB total canonical retained history; each fragment and
+complete manifest is at most64KiB, matching reused Files bounds). All storage
+capacity checks run before reservation. The dedicated render request permits8MiB; inventory/
+current requests remain4KiB and the ordinary SQL reply stays16KiB. The PHP renderer
+validates retained old/new owner collisions and emits path-free tombstones when
+names vanish from SQL. A live target whose historical names disappeared cannot
+silently replace their tombstones with an admission route. Unsupported capacity
+refuses before durable reservation. There is no automatic hostname reassignment.
+
+The private journal reserves monotonic generation and exact request floors before
+filesystem effects. It writes immutable fragments and complete content manifests,
+fsyncs files/parents, tests via an injected offline parser interface, then replaces
+only the positively owned unchanged selector with explicit ordered includes.
+Fragment/manifest ownership, identities and bytes are rechecked across parser,
+selector, reload and observation boundaries. All participating root writers must
+honor the shared global lease: rename/unlink is not a kernel inode-CAS against a
+hostile root. Ancestors must remain independently trusted.
+
+Pending frontend work is also fenced in the shared ArtifactJournal, so existing
+coordinated FPM reload/installation paths refuse frontend uncertainty after reopen.
+The frontend coordinator bypasses only its own exact-generation pending guard,
+including explicitly threaded readonly prepared-target revalidation. Existing
+FPM mutation/lease calls do not receive that token and remain blocked,
+while all FPM uncertainty continues to block it. Failed writes, syncs, parser,
+selector replacement, reload, authority, observation or retirement preserve
+pending/uncertain state; there is no automatic replay, rollback or cleanup.
+
+Backend receipts are explicitly named DisabledObservation. Even a matching fake
+reload/observation returns activation_allowed=false and serving_proof=null, records
+only disabled_observed, and writes no frontend-readiness Store evidence. A real
+host-proof producer with independently accepted profile/worker observations is
+still absent. The generic owned/no-follow read-only adapter in frontend_evidence.py
+can consume fixed metadata paths in owned trees, but Store does not select it by
+default and it cannot create evidence. Production primary PDO/protected transport,
+permission/access composition and real worker/TLS/profile observations remain
+unaccepted; no settings are changed here.
+
+Physical retirement requires the same still-running stop pair/epoch and separate
+root retirement approval, a newer confirmed disabled tombstone generation, exact
+current selector and explicit old-cohort drain interface receipt. Only exact
+unchanged obsolete .conf fragment bodies may be unlinked, with sync after every
+unlink; directories, immutable manifests, history and floors are retained. Last-
+tenant removal keeps deny-default, panel guard and tombstones. Drain/unlink failure
+leaves uncertainty. This source-only receipt never proves real cohorts drained.
+
+Owned-tree fault tests cover writes/sync, parser/observation/authority drift,
+selector substitution and post-rename failures, shared lock exclusion, request
+floors, large retained-history transport, last-tenant removal, drain/unlink and
+restart fencing. Connected PHP cases use the actual same-PDO dispatcher, renderer,
+Python provider/coordinator and synthetic root approvals with fake backend only.
+Their outputs establish source composition, never fresh-server acceptance.

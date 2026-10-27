@@ -820,3 +820,20 @@ worker acceptance and TLS remain dependencies. No source hash or opaque external
 attestation identifier substitutes for live trust evidence. Fresh-server
 acceptance remains owner-supplied. Unknown lifecycle phases still require operator
 reconciliation and can block later stop; this increment does not repair them.
+
+
+## Disabled frontend complete-generation coordinator
+
+The source coordinator now composes the provider/renderer with durable generation
+and request floors, shared FPM artifact leases/uncertainty fencing, immutable
+complete manifests, owned selector replacement, retained tombstones and bounded
+retirement. See [the source contract](apache-frontend-contract.md#disabled-complete-generation-coordinator-source).
+All backend observations remain disabled receipts; no serving proof is produced.
+
+A completed held provisioning job is readonly authority, so this coordinator
+cannot mutate using it. Connecting that handoff to publication needs a separately
+reviewed current running lifecycle/maintenance authority; no attempt is invented.
+Production transport/PDO/access composition and accepted root bootstrap/profile,
+actual worker-generation/drain proof and TLS still require implementation and/or
+owner-supplied fresh-server evidence. Defaults remain unavailable, all fragments
+denied, main/deployment closed. Unknown lifecycle operator reconciliation remains.

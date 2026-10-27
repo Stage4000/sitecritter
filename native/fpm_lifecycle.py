@@ -183,13 +183,13 @@ class PreparedTargets:
     The manifest and registry must be separately installed/accepted; this task
     never creates either. Application-writable code is never loaded as root.
     """
-    def resolve(self,snapshot,operation):
+    def resolve(self,snapshot,operation,*,frontend_generation=None):
         if operation not in ('start','stop','refresh'):raise prep.Refused("invalid_operation")
         sid=snapshot['service_id']
         if not prep.positive(sid):raise prep.Refused("invalid_target")
         manifest=prep.decode(prep.trusted_file(f"/etc/sitecritter/fpm-targets/service-{sid}.json"))
         target=self.resolve_manifest(snapshot,operation,manifest)
-        if operation!='stop':require_installed_artifacts(target)
+        if operation!='stop':require_installed_artifacts(target,frontend_generation=frontend_generation)
         return target
 
     @contextlib.contextmanager
@@ -421,8 +421,19 @@ class ArtifactJournal(prep.Registry):
             elif self.db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='artifacts'").fetchall()!=[('artifacts',)]:raise prep.ReconciliationRequired('artifact_journal_reconciliation_required')
         except BaseException:self.close();raise
     def row(self,service):return self.db.execute('SELECT job,attempt,plan,phase FROM artifacts WHERE service=?',(service,)).fetchone()
-    def assert_clear(self):
+    def assert_clear(self,frontend_generation=None):
+        if frontend_generation is not None and not prep.positive(frontend_generation):raise prep.Refused('frontend_guard_token')
+        if self.db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='frontend_guard'").fetchone():
+            rows=self.db.execute('SELECT generation,phase FROM frontend_guard').fetchall()
+            if len(rows)>1 or any(phase!='clear' and (phase!='pending' or generation!=frontend_generation) for generation,phase in rows):raise prep.ReconciliationRequired('frontend_generation_uncertain')
         if self.db.execute("SELECT 1 FROM artifacts WHERE phase!='installed_disabled' LIMIT 1").fetchone():raise prep.ReconciliationRequired('artifact_installation_uncertain')
+    def frontend_begin(self,generation):
+        self.assert_clear()
+        self.db.execute('CREATE TABLE IF NOT EXISTS frontend_guard(id INTEGER PRIMARY KEY CHECK(id=1),generation INTEGER NOT NULL,phase TEXT NOT NULL)')
+        self.db.execute("INSERT OR REPLACE INTO frontend_guard VALUES(1,?,'pending')",(generation,))
+    def frontend_clear(self,generation):
+        q=self.db.execute("UPDATE frontend_guard SET phase='clear' WHERE id=1 AND generation=? AND phase='pending'",(generation,))
+        if q.rowcount!=1:raise prep.Refused('frontend_guard_fenced')
     def begin(self,target,request):
         self.db.execute('INSERT INTO artifacts VALUES(?,?,?,?,?)',(target.service_id,request.job_id,request.attempt_id,prep.canonical(artifact_plan(target)),'writing'))
     def phase(self,target,request,phase):
@@ -445,11 +456,11 @@ def open_artifact_journal():
     return ArtifactJournal(ARTIFACT_STATE)
 
 
-def require_installed_artifacts(target):
+def require_installed_artifacts(target,*,frontend_generation=None):
     # A manifest published just before an installer crash is not a completion.
     journal=open_artifact_journal()
     try:
-        journal.assert_clear()
+        journal.assert_clear(frontend_generation=frontend_generation)
         if not journal.installed(target):raise prep.Refused('artifact_installation_not_confirmed')
     finally:journal.close()
 

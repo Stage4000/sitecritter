@@ -135,7 +135,7 @@ class Provider:
         self.targets=targets if targets is not None else Unavailable()
         self.staging=staging if staging is not None else RootStaging()
         self.policy=policy if policy is not None else Unavailable()
-    def collect(self,request,operation):
+    def collect(self,request,operation,*,frontend_generation=None):
         self.policy.assert_enabled()
         if operation not in ('start','stop','refresh'):raise prep.Refused('frontend_operation')
         # Existing validation rejects stale/foreign/missing attempts and refresh
@@ -146,7 +146,7 @@ class Provider:
         if before['website_path'] is not None and type(before['website_path']) is not str:raise prep.Refused('frontend_authority_path')
         staged=self.staging.read()
         if type(staged) is not Staged:raise prep.Refused('frontend_staging_required')
-        target=self.targets.resolve(dict(before),operation)
+        target=self.targets.resolve(dict(before),operation,**({} if frontend_generation is None else {'frontend_generation':frontend_generation}))
         if (type(target) is not f.Target or (target.service_id,target.customer_id)!=(before['service_id'],before['customer_id'])
                 or (operation!='stop' and before['website_path'] not in (None,target.runtime.base+'/public'))):raise prep.Refused('frontend_target_binding')
         profile=prep.decode(staged.profile_json);validate_profile(profile)
@@ -163,7 +163,7 @@ class Provider:
         if any(row['customer_id']!=target.customer_id for row in own):raise prep.Refused('frontend_target_binding')
         self.policy.assert_enabled()
         if self.staging.read()!=staged:raise prep.Refused('frontend_staging_changed')
-        if self.targets.resolve(dict(before),operation)!=target:raise prep.Refused('frontend_preparation_changed')
+        if self.targets.resolve(dict(before),operation,**({} if frontend_generation is None else {'frontend_generation':frontend_generation}))!=target:raise prep.Refused('frontend_preparation_changed')
         self.policy.assert_enabled()
         after=prep.decode(prep.canonical(f.current_snapshot(self.primary,request,operation)).encode())
         if prep.canonical(before)!=prep.canonical(after):raise prep.Refused('frontend_epoch_changed')

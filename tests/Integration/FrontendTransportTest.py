@@ -19,7 +19,7 @@ class Fixture:
         self.provider=t.inputs.Provider(t.Primary(self.channel),self.old.targets,self.staging,self.policy)
         self.pipeline=t.Pipeline(self.provider,self.channel)
     def run(self,argv,payload,limit):
-        request=t.p.decode(payload);op=request['operation'];self.calls.append((argv,payload,limit))
+        request=t.p.decode(payload,8*1024*1024);op=request['operation'];self.calls.append((argv,payload,limit))
         assert argv[:2]==['/usr/bin/setpriv','--reuid=1002']
         assert argv[-1]==t.inputs.BUNDLE+'/frontend-bridge.php'
         current=self.old.authority.current(t.p.Request(request['job_id'],request['attempt_id']),request['mode'])

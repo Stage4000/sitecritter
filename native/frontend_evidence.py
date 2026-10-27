@@ -88,3 +88,38 @@ class Store:
             if digest(json.dumps(hosts,separators=(',',':')).encode())!=binding['hosts_sha256']:raise a.Denied('frontend_host_digest')
             if binding=={key:root[key] for key in binding} and request['host'] in hosts:match=True
         if not match:raise a.Denied('frontend_route_binding')
+
+
+class OwnedReader:
+    """Read-only fixed-path adapter over existing owned/no-follow Files primitives.
+
+    Constructor ownership/root is trusted composition for owned-tree fixtures.
+    Production must explicitly supply root metadata access; Store never selects
+    this adapter by default, and this adapter cannot create serving evidence.
+    """
+    def __init__(self,files):self.files=files
+    def read(self,path,limit):
+        import os
+        from pathlib import Path
+        import stat
+        import fpm_artifacts
+        if (type(self.files) is not fpm_artifacts.Files or type(limit) is not int or not 0<limit<=MANIFEST_LIMIT
+                or not (path in (ACCEPTED,ROOT+'/floor.json',ROOT+'/current.json')
+                        or path.startswith(ROOT+'/manifests/') and path.endswith('.json') and sha(path[len(ROOT+'/manifests/'):-5]))):raise a.Denied('frontend_reader_path')
+        parent=self.files.parent(path);fd=None
+        try:
+            fd=os.open(Path(path).name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=parent);before=os.fstat(fd)
+            if (not stat.S_ISREG(before.st_mode) or before.st_uid!=self.files.owner or before.st_gid!=self.files.group or before.st_nlink!=1
+                    or stat.S_IMODE(before.st_mode)!=0o644 or not 0<before.st_size<=limit):raise a.Denied('frontend_reader_metadata')
+            raw=b''
+            while len(raw)<=limit:
+                chunk=os.read(fd,min(65536,limit+1-len(raw)))
+                if not chunk:break
+                raw+=chunk
+            after=os.fstat(fd);named=os.stat(Path(path).name,dir_fd=parent,follow_symlinks=False)
+            fields=lambda info:(info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns)
+            if len(raw)!=before.st_size or fields(before)!=fields(after) or fields(before)!=fields(named):raise a.Denied('frontend_reader_changed')
+            self.files.named_parent(path,parent);return raw
+        finally:
+            if fd is not None:os.close(fd)
+            os.close(parent)

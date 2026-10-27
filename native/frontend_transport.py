@@ -10,6 +10,7 @@ import control_plane as control
 import frontend_inputs as inputs
 
 p=inputs.prep
+REQUEST_LIMITS={'current':4096,'inventory':4096,'render':8*1024*1024}
 LIMITS={'current':4096,'inventory':8*1024*1024,'render':8*1024*1024}
 
 
@@ -32,11 +33,11 @@ class Channel:
         if self.anchor is not None and self.anchor!=anchor:raise p.Refused('frontend_channel_changed')
         self.anchor=anchor
         keys={'job_id','attempt_id','mode'}
-        if operation=='render':keys|={'expected_authority','inventory_sha256','profile_sha256','bundle_sha256','generation'}
+        if operation=='render':keys|={'expected_authority','inventory_sha256','profile_sha256','bundle_sha256','generation','retained_routes'}
         if (set(fields)!=keys or not p.positive(fields['job_id']) or not p.positive(fields['attempt_id'])
                 or fields['mode'] not in ('start','stop','refresh')):raise p.Refused('frontend_request')
         request=dict(fields,version=1,operation=operation);payload=p.canonical(request).encode()
-        if len(payload)>4096:raise p.Refused('frontend_request_limit')
+        if len(payload)>REQUEST_LIMITS[operation]:raise p.Refused('frontend_request_limit')
         uid,gid=self.policy.identities['db'];config=self.policy.config
         if not all(p.positive(v) and v<=2**31-2 for v in (uid,gid,config['control_gid'],config['readiness_gid'])):raise p.Refused('frontend_identity')
         argv=['/usr/bin/setpriv','--reuid='+str(uid),'--regid='+str(gid),'--groups='+str(config['control_gid'])+','+str(config['readiness_gid']),'--no-new-privs','--']
@@ -70,12 +71,12 @@ class Rendered:
 
 class Pipeline:
     def __init__(self,provider,channel):self.provider=provider;self.channel=channel
-    def render(self,request,mode,generation):
+    def render(self,request,mode,generation,retained=()):
         if (not p.positive(generation) or type(self.provider.primary) is not Primary or self.provider.primary.channel is not self.channel
                 or self.provider.staging is not self.channel.staging):raise p.Refused('frontend_mixed_composition')
         before=self.provider.collect(request,mode);authority=p.decode(before.authority_json)
         result=self.channel.call('render',dict(job_id=authority['job_id'],attempt_id=authority['attempt_id'],mode=mode,generation=generation,
-            expected_authority=authority,inventory_sha256=before.inventory_sha256,profile_sha256=before.staging.profile_sha256,bundle_sha256=before.staging.bundle_sha256))
+            expected_authority=authority,inventory_sha256=before.inventory_sha256,profile_sha256=before.staging.profile_sha256,bundle_sha256=before.staging.bundle_sha256,retained_routes=list(retained)))
         if (set(result)!={'authority','inventory_sha256','target_fingerprint','candidate'} or p.canonical(result['authority'])!=p.canonical(authority)
                 or result['inventory_sha256']!=before.inventory_sha256 or result['target_fingerprint']!=before.target.runtime.fingerprint):raise p.Refused('frontend_render_response')
         candidate=result['candidate']
