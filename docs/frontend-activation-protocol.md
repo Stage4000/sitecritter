@@ -1,0 +1,303 @@
+# Frontend serving and activation protocol — proposed source contract
+
+Baseline: draft PR18 `a56d7dd655ccbe84e7850efe4ac7a49063c4d901`.
+Status: design for review only. No runtime imports, migrations, factories, enable
+switches or installation changes. The companion JSON and pure oracle test selected
+protocol invariants; they are not full schema validators, SQL tests or host proof.
+Existing denied fragments and unavailable defaults remain unchanged.
+
+## The problem and chosen ordering
+
+Migration022's `sc_adm_services_update` rotates `intent_epoch` on status changes.
+`CurrentFrontendPublicationAuthority` requires the exact latest running maintenance
+claim, its immutable payload epoch and a `runtime_ready` service. Therefore its
+pre-transition snapshot cannot authorize work after changing status to `active`.
+Neither a disabled coordinator receipt nor a completed provision permits frontend
+mutation. `ServiceLifecycleService::markActive` also emits a success notice and
+must not be called to perform the preparation transition described here.
+
+Keep the trigger and every existing admission condition. Add a mandatory native
+activation ledger gate, not an exception to the epoch check. Perform the SQL
+status transition while that gate denies delivery; reprove at the **actual new
+primary epoch**, then accept. No future-epoch proof is predicted or accepted.
+Raw `services.status=active` is an internal preparation condition until the ledger
+is accepted. Native UI/API/status aggregation, billing-triggered reconciliation,
+builder enrollment and all active-notification paths must understand this held
+condition before this protocol can be enabled. Missing ledger or mixed legacy/
+native ownership denies native delivery. Legacy services retain their existing
+behavior; a mode cannot be selected by a request/header or a missing ledger.
+
+This is an engineering choice, not a new owner preference. It avoids altering
+revocation triggers, teaching existing admission to accept a non-active service,
+or retaining a database transaction across Apache/FPM work. If any existing raw
+status consumer cannot be isolated, source activation remains unavailable until
+that consumer is corrected; displaying raw active as success is not an alternative.
+
+## Durable identity and authority
+
+A proposed private InnoDB activation ledger has a primary-generated positive
+activation ID; unique `(maintenance_job_id,maintenance_attempt_id)`; immutable
+service/customer, prepared target fingerprint, ordered hosts/digest, completed
+runtime origin job/attempt, original payload digest/epoch E0, inventory/source/
+profile/bundle pins, and parent/candidate frontend generations. It records the
+observed post-transition epoch E1, phase/revision, accepted manifest/observation
+commitments and notification identity. Split commitments explicitly: the stable **route core**
+is the activation/service/customer, immutable claim/origin/payload, E0/E1, target,
+hosts, source/profile/bundle tuple. Its activation generation, original inventory
+and initial artifact/serving manifest digests remain immutable provenance. The
+current **global installation** commitment is separate: current generation,
+parent, complete inventory, both current manifests, publication claim/approval and
+all route-core digests, committed in the root generation ledger. An accepted SQL
+route ledger does not require its original global manifest to remain current.
+Initial observation digests are audit history, not a lock to one lease timestamp. The renewal rules below define mutable observation leases.
+It has no independent `accepted=true`
+input. No schema is added in this design. Journal/root records bind that same ID
+and the full immutable tuple, not the ID alone. Retain history/floors on deletion;
+never permit a reused service ID, attempt or hostname to adopt an old record.
+
+Before transition reuse `CurrentFrontendPublicationAuthority`. After transition a
+new narrowly scoped activation reader must join this ledger, the **same latest
+running maintenance job/attempt**, and the original canonical immutable payload.
+Reuse/factor `CurrentFpmAuthority::claimedPayload`, current-origin checks and
+primary inventory bracketing; do not copy a second exact-pair authority policy.
+It accepts E1 only through the exact committed ledger edge E0→E1 and held active
+state. It must check the latest maintenance claim, original payload, actual worker,
+attempt number, origin, service/customer/website/builder/billing/domain state and
+all pins afresh, just as before. No arbitrary epoch offset or changed payload is
+accepted. Unrelated drift, even back to the same values, revokes the edge.
+
+The running maintenance claim authorizes frontend publication only. Completed
+origin authority is used solely by the **existing readonly FPM refresh path** and
+conditional FPM acceptance, which already permit completed provision refresh in
+active state. It cannot authorize start, stop, artifact installation, frontend
+publication, retirement or recovery. Failed FPM re-observation requires hold and
+a separately authorized running lifecycle operation; never start via refresh.
+After exact maintenance completion, readonly admission/lease observation may
+validate the accepted ledger; it does not become configuration-mutation authority.
+
+## Two distinct manifests and the proof producer
+
+Do not reinterpret the coordinator's existing context/history/fragments manifest
+as `frontend_evidence.Store`'s routes manifest. Define a new version2 serving
+contract and a versioned reader/producer together, retaining rejection of unknown
+or mixed versions. Existing v1 consumer and disabled coordinator stay unchanged
+until separately reviewed implementation.
+
+The immutable artifact manifest remains the complete ordered byte/ownership
+inventory, with default-deny, exact panel, tenant/tombstone fragments. The version2
+serving manifest names its digest and the complete candidate digest, generation
+and parent, accepted profile, rendering bundle, primary source, global inventory
+and legacy-cutover evidence digests. It has a bounded sorted complete route list:
+
+- An admission route binds activation ID, maintenance and runtime origin pairs,
+  E0/E1, service/customer, target fingerprint, canonical sorted exact hosts and
+  host digest. Its prepared paths come only from verified targets, not the manifest.
+- A held/retired route binds retained service/customer ownership and exact names;
+  it has no public/data path, PHP socket, admission grant or substituted origin.
+
+The complete inventory plus retained ownership must map to those routes exactly;
+reject missing/duplicate/conflicting services or hosts and panel-origin overlap.
+For a carried-forward admission route, retain its previously accepted activation
+ID, original transition epochs and maintenance/runtime pairs; validate that ledger
+and current primary/FPM binding readonly. A new global frontend generation does
+not fabricate a new claim for every unchanged tenant or rewrite those activations.
+The global generation belongs to the new complete manifest/proof, while each
+route's original activation generation remains provenance. Any route ownership,
+host, epoch, target, profile or bundle change requires its own authorized held
+transition; profile/panel changes require a full cutover. The current manifest must explicitly project the exact stable route core digest
+from each carried SQL ledger; producer and admission both verify this relation,
+plus its fresh primary/FPM binding. The new global installation is approved and
+observed under its own current running publication claim and root journal, not
+under a completed carried route's old claim. The producer checks all carried
+routes under the same inventory brackets and affected leases. Migration022's
+global domain insert/update/delete rotates every service epoch: unchanged own
+hosts alone therefore do NOT qualify. A domain rollout can revoke every old
+activation and must remain held until each affected service has a separately
+authorized transition/reproof. This proposal specifies the initial runtime_ready
+activation edge only; it does not introduce an active-service reproof enqueue path
+or automatic recovery of those revoked services.
+A new target still cannot serve until its own SQL ledger becomes accepted; already
+accepted unchanged routes may resume under the newly observed global proof. This
+contract makes no uninterrupted service promise during the global hold.
+Unknown/default hosts never become routes. Retained tombstones and the first
+permanent deny vhost survive last-tenant removal. Both manifests are immutable,
+canonical, bounded, independently approved together and linked by digest; neither
+can be assembled from a different source, epoch or generation. Approval pins
+parent selector/ledger, exact running mutation claim and both manifests. Hashes
+identify bytes and never establish acceptance on their own.
+
+The producer is a trusted fixed-composition observer, not an application JSON
+submission endpoint. Its protected bundle/root ownership, executable/module and
+profile pins must be independently accepted. It validates the full profile and
+both manifests, current queue/SQL authority, actual target/FPM evidence and
+root-generation journal/holds. It requires observations of exact process/boot/
+argv/listener/module/config identities; actual effective worker/cohort generation;
+controlled HTTP/HTTPS requests, SNI/Host/default/panel separation, authorizer
+server-set generation; and old-cohort drain before retirement. An exit code or
+one successful probe is insufficient. An observation commitment binds the exact
+manifests/profile/activation/epoch, producer identity, boot, monotonic observation
+and bounded expiry, worker cohort, TLS and request-probe inventories and drain
+scope. Evidence must cover **every applicable condition**, not a boolean or a
+syntactically valid opaque attestation ID. The accepted profile defines the finite
+required observations and measured bounds; missing evidence refuses.
+
+The producer alone writes a root-owned short-lived version2 serving record after
+observation and authority rechecks. It is bound to the immutable serving manifest,
+activation/E1 and the SQL arm commitment below. Existing no-follow owned writes,
+leases, monotonic generation floors, atomic replacement/fsync and uncertain-state
+journal apply. Reader and producer must validate the same schema and scope;
+`held=false`/`healthy=true` are conclusions, never independently trusted inputs.
+The admission decision keeps all current FPM, primary, epoch, boot, expiry and
+server-generation checks, adds the exact accepted activation ledger in the same
+fresh primary statement, and brackets it with matching version2 root evidence.
+No SQL/root/config effects are atomic together; any mismatch denies.
+
+## Phases and SQL boundaries
+
+Shared global configuration lease precedes affected service leases, then existing
+root journals. Use short owned SQL transactions, service/fence/activation/job/
+attempt locks in a single reviewed order across all participating entry points.
+Recheck exact authority after taking locks. Never hold an SQL transaction across
+root, process, transport, parser, reload or probe I/O. Future implementation must
+resolve current fence-first versus service-first callers and test MariaDB
+contention; a deadlock/uncertain commit causes reconciliation, not proof replay.
+
+1. **prepared (E0):** exact running claim and `runtime_ready`; persist ledger and
+   durable root hold before effects. All root/config approvals refer to this
+   activation. Refuse any pre-existing uncertain journal or conflicting activation.
+2. **sql-active-held (E1):** under service/fence locks recheck E0 authority and
+   canonical payload; update only service status to active **without notification**.
+   Let migration022 rotate epoch normally. Read back E1 and require E1=E0+1 with
+   overflow checks and unchanged other bindings. Commit the ledger edge in this
+   same transaction. Do not call `markActive`, suppress a trigger, update payload,
+   or cache a predicted E1. Unknown commit means read durable truth, no host replay.
+3. **reproved:** with post-transition running activation authority, re-observe
+   existing FPM via exact completed-origin refresh and republish its conditional
+   primary acceptance at E1. Build/test/reload/observe the complete frontend through
+   a future accepted coordinator/producer; public delivery remains held by the
+   activation gate. All output pins E1, not E0. No receipt from the current disabled
+   coordinator can enter these phases. Recheck inventory/epochs and both origins
+   around each effect. Failed observation, drain or lease retains uncertainty.
+4. **armed:** in a short owned SQL transaction under the same running activation
+   authority, store the exact stable route core, initial global installation/
+   observation commitments and FPM binding at E1.
+   Armed is not accepted; admission denies. No notification or job completion.
+5. **proof-published:** producer freshly verifies the arm, SQL authority, root
+   state, manifests and observations, then atomically publishes unheld serving
+   evidence for that arm/E1. SQL remains armed, so requests still deny. Persist
+   write intent first. Missing/expired/uncertain evidence cannot advance.
+6. **accepted:** re-read root evidence outside SQL; recheck the same running
+   activation authority, epoch, exact arm, origin and FPM acceptance under SQL
+   locks, and record accepted commitment. No root I/O in this transaction. A root
+   change after observation cannot create a serving window: every request still
+   requires the same fresh root record and all independent current guards.
+   SQL accepted alone is never evidence that a request would now pass.
+7. **completed:** after a fresh matching post-commit SQL/root check, complete only
+   the exact maintenance job/attempt via existing `JobQueue.complete` in its own
+   owned transaction. It cannot join the acceptance transaction today; do not
+   claim atomic acceptance+completion. Wrong/interrupted attempt completion refuses.
+   Existing JobQueue.complete does not check latest service intent or epoch: a
+   suspension/new maintenance can race after the postcheck while the old exact
+   attempt remains running, and historical completion may still succeed. This is
+   allowed as an accurate record of that attempt, never current delivery authority.
+   Admission and notice rechecks must reject its superseded ledger. No claim that
+   existing completion atomically rejects stale service intent is made.
+   Maintenance-family completion does not rotate migration022's epoch. Completion
+   alone never grants delivery; a later retry/new attempt invalidates the ledger.
+8. **notice-eligible:** only a completed exact pair plus current accepted ledger,
+   epoch, target and fresh serving observation can release a uniquely keyed
+   activation notification/outbox record. No `service.active` message at steps2–6.
+   Notification delivery rechecks this binding and suppresses queued success after
+   revocation. Use a historical, time-bounded “delivery accepted at …” event, not a
+   promise of indefinite current health; no transaction can prevent a later outage
+   or suspension after a send. No exactly-once external-mail guarantee is claimed.
+
+A future native status view shows “public delivery held/pending reproof” through
+step5, “acceptance committed, completion pending” until step7, and last accepted
+state with current health/holds thereafter. It never equates raw active with live
+public delivery. This consumer audit and mandatory native ledger gate are part of
+the same future enablement prerequisite, not optional UI polish.
+
+## Observation-only renewal after completion
+
+Define a separate capability of the independently accepted **root producer/monitor**,
+not a worker command and not continued mutation authority of a completed job.
+A bounded readonly primary enumeration discovers already accepted native ledgers;
+no caller selects arbitrary paths, profiles or generations. Renewal requires the
+same accepted core tuple, current complete serving/artifact manifests and a matching projection of each
+stable SQL route core (original global hashes are provenance), unchanged
+profile/bundle/source, exact completed latest maintenance pair and runtime origin,
+current service/epoch/hosts/target and conditional FPM acceptance. It requires
+clear root journals/floors, the same boot, no hold or reconciliation marker, and
+fresh complete applicable process/TLS/cohort/request observations. Bracket all
+reads with primary and root identity checks under the normal ordered leases.
+
+It may only replace the short-lived observation envelope over the unchanged
+accepted core and current global generation; it cannot render, reload, start,
+stop, install, publish a different generation, change selectors/manifests/floors,
+retire files, create a SQL acceptance or send success. Use a monotonic per-generation
+lease sequence, exclusive staged owned writes and atomic replacement, with prior
+owned identity checks. The immutable SQL route core and initial arm provenance are unchanged;
+new observation digest, sequence and monotonic times belong to the current lease.
+The reader validates the core against SQL and fresh observations against that
+lease. Initial observation hashes remain immutable audit history only. No expired
+lease is replayed or extended from cached observations. An otherwise unchanged
+expired lease may be replaced after a full **new** readonly observation; it denies
+until then. A boot change, hold, unknown journal, drift or replaced metadata cannot
+be repaired by renewal; require held operator reconciliation/bootstrap acceptance.
+
+An uncertain renewal write can only leave the prior bounded lease, a complete new
+same-core lease, or unreadable/missing evidence which denies. Read durable truth,
+never repeat host effects or reset the lease sequence. Concurrent new maintenance,
+suspend/delete, FPM refresh, generation replacement or root hold invalidates the
+renewal through the independent fresh request guards even if it raced the write.
+This capability observes existing accepted state; completed-job identity is a
+binding to check, not permission for configuration effects. Production monitor
+composition and its server observation backend are still unimplemented.
+
+## Crash, retry and revocation rules
+
+Before acceptance, every crash leaves at least the ledger gate or root hold
+closed. Before/within a SQL commit, resolve its exact durable edge/commitment and
+root journal; never infer from a timeout. A new attempt cannot adopt a partial
+activation or reuse approvals. No automatic retry may restart config effects,
+advance a generation, clear uncertainty, complete an old claim or send success.
+Operator reconciliation must establish the exact SQL/root/journal outcome and
+quiesce old workers before separately authorized resumption; absent that, retain
+hold. This design does not add a generic recovery command or new cleanup authority.
+
+After acceptance a valid already-published proof may continue permitting requests
+until its existing bounded expiry; a worker crash is not magically observable at
+the instant it happens. This is an accurately committed acceptance, not an unsafe
+replay. Readonly reconciliation may recognize that exact tuple; no regeneration
+or mutation follows from recognizing it. Expiry, boot change, new generation,
+root hold, uncertainty affecting observations, primary epoch/identity drift,
+newer maintenance attempt or superseding suspend/delete immediately fails the
+corresponding fresh request checks. Emergency FPM stop retains its existing bypass
+of artifact/global leases; the protocol must not imply all FPM mutation is blocked.
+A root failure between final checks cannot be made atomic with SQL or messages;
+request denial and explicit pending/reconciliation status are the safety boundary.
+
+## Software decisions versus future server inputs
+
+Source implementation can specify and test schemas/limits, dual-manifest mapping,
+ledger/claim readers, native admission/status gates, SQL transition/reproof order,
+protected peer operation and fixed argument composition, atomic owned writes,
+notification deduplication, version refusal and crash/race models. No additional
+owner policy choice is needed for these conservative invariants.
+
+Still required from an authorized disposable server: actual panel URL and identity,
+panel FPM pool and route/session compatibility, exact addresses/families/listeners,
+Apache executable/modules/config/unit hashes and process identity, complete TLS
+certificate/SNI inventory (references/observations, no private key in an artifact),
+legacy listener/worker cutover proof, actual generation/cohort observation mechanism,
+controlled request corpus/results, measured drain/keep-alive/HTTP2/overload budgets,
+boot/lease behavior and protected peer/permissions/isolation evidence. Values and
+successful observations cannot be inferred from proposed paths or synthetic tests.
+Missing evidence leaves all factories and public fragments unavailable/denied.
+
+Next coherent source implementation is the versioned dual-manifest and activation
+ledger/authority/admission gate **together**, with synthetic MariaDB epoch tests,
+then producer/protected-peer composition with explicit fake observers, and only
+then real host adapters and acceptance. This design does not claim any of those
+runtime changes have been made. Parent review precedes publication.

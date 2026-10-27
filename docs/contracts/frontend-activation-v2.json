@@ -1,0 +1,55 @@
+{
+  "version": 2,
+  "status": "proposed-source-contract",
+  "runtime_changes": false,
+  "activation_enabled": false,
+  "phases": [
+    "prepared",
+    "sql-active-held",
+    "reproved",
+    "armed",
+    "proof-published",
+    "accepted",
+    "completed",
+    "notice-eligible"
+  ],
+  "epoch_transition": {
+    "rotate_existing_trigger": true,
+    "read_actual_post_epoch": true,
+    "edge": "E1=E0+1",
+    "immutable_payload_epoch": "E0",
+    "reproof_epoch": "E1"
+  },
+  "authority": {
+    "mutation": "latest-running-maintenance-claim-plus-durable-edge",
+    "completed_origin": "existing-readonly-fpm-refresh-only",
+    "completed_claim_mutation": false
+  },
+  "serving_manifest_version": 2,
+  "separate_artifact_and_serving_manifests": true,
+  "mandatory_native_ledger_gate": true,
+  "raw_active_means_public_success": false,
+  "sql_transaction_across_host_io": false,
+  "acceptance_and_queue_completion_atomic": false,
+  "success_before_exact_completion": false,
+  "automatic_uncertain_replay": false,
+  "proof_from_reload_exit": false,
+  "proof_from_disabled_receipt": false,
+  "host_acceptance_from_model": false,
+  "renewal": {
+    "authority": "accepted-root-observation-capability",
+    "configuration_effects": false,
+    "same_accepted_core": true,
+    "fresh_observations": true,
+    "same_boot": true,
+    "expired_lease_replay": false
+  },
+  "completion_can_record_superseded_exact_attempt": true,
+  "commitments": {
+    "stable_route_core_separate_from_current_global_installation": true,
+    "initial_global_manifests_are_provenance": true,
+    "carry_forward_requires_unchanged_epoch": true,
+    "global_domain_change_revokes_all_epochs": true,
+    "active_service_reproof_enqueue_implemented": false
+  }
+}
