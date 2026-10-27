@@ -791,6 +791,104 @@ class TemplateService
                 ],
             ], JSON_THROW_ON_ERROR),
         ], null);
+
+        $this->createTemplate([
+            'name' => 'Community Event and Workshop',
+            'category' => 'events and education',
+            'description' => 'A practical event overview, session schedule, and attendance inquiry. No ticket checkout or reservation promise.',
+            'accent_color' => '#7c3aed',
+            'is_active' => 1,
+            'template_pages_json' => json_encode([
+                [
+                    'title' => 'Home', 'slug' => '/', 'is_homepage' => true,
+                    'content' => ['version' => 1, 'theme' => ['accent' => '#7c3aed'], 'sections' => [
+                        ['type' => 'hero', 'heading' => 'Make something together',
+                            'subheading' => 'A welcoming day of hands-on learning and local connections.',
+                            'body' => 'Replace this starter copy with your event name, confirmed date, venue, and who the event is for. Publish only confirmed arrangements.',
+                            'button' => ['label' => 'Explore the schedule', 'url' => '/schedule']],
+                        ['type' => 'features', 'heading' => 'What to expect',
+                            'items' => ['Short talks with time for questions', 'Small-group practical sessions', 'Space to meet other learners']],
+                        ['type' => 'content', 'heading' => 'Before you make plans',
+                            'body' => 'Add the venue address, transport options, accessibility information, and the date on which details were last confirmed. Contact the organizer before arranging travel.'],
+                    ]],
+                ],
+                [
+                    'title' => 'Schedule', 'slug' => '/schedule', 'is_homepage' => false,
+                    'content' => ['version' => 1, 'theme' => ['accent' => '#7c3aed'], 'sections' => [
+                        ['type' => 'hero', 'heading' => 'Plan your day',
+                            'subheading' => 'A sample running order to replace with confirmed sessions.',
+                            'body' => 'List session times, facilitators, locations, experience levels, and any materials to bring. Mark changes clearly.',
+                            'button' => ['label' => 'Ask about attending', 'url' => '/attend']],
+                        ['type' => 'features', 'heading' => 'Sample session blocks',
+                            'items' => ['Welcome and introductions', 'Guided workshop and practical exercises', 'Questions, shared learning, and next steps']],
+                        ['type' => 'content', 'heading' => 'Choose a session that suits you',
+                            'body' => 'Explain any prerequisites, age guidance, capacity limits, break times, and quiet-space options. Do not imply a place is reserved by viewing this schedule.'],
+                    ]],
+                ],
+                [
+                    'title' => 'Attend', 'slug' => '/attend', 'is_homepage' => false,
+                    'content' => ['version' => 1, 'theme' => ['accent' => '#7c3aed'], 'sections' => [
+                        ['type' => 'hero', 'heading' => 'Start with a question',
+                            'subheading' => 'Check practical details with the organizer before committing.',
+                            'body' => 'Describe any attendance fees, cancellation terms, access needs, and how confirmed places are issued. This inquiry form does not sell tickets or reserve a place.',
+                            'button' => ['label' => 'Send an attendance inquiry', 'url' => '#contact']],
+                        ['type' => 'form', 'enabled' => true, 'heading' => 'Attendance inquiry',
+                            'intro' => 'Tell us which sessions interest you and ask about access or availability. Do not include payment details or sensitive personal information.',
+                            'submit_label' => 'Send inquiry',
+                            'success_message' => 'Your inquiry was recorded. A place is not reserved; wait for confirmation from the organizer.'],
+                    ]],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ], null);
+
+        $this->createTemplate([
+            'name' => 'Product Launch and Early Access',
+            'category' => 'products and startups',
+            'description' => 'An honest product introduction, capabilities page, and early-access interest form without checkout or automatic enrollment.',
+            'accent_color' => '#0891b2',
+            'is_active' => 1,
+            'template_pages_json' => json_encode([
+                [
+                    'title' => 'Home', 'slug' => '/', 'is_homepage' => true,
+                    'content' => ['version' => 1, 'theme' => ['accent' => '#0891b2'], 'sections' => [
+                        ['type' => 'hero', 'heading' => 'A clearer way to solve your everyday problem',
+                            'subheading' => 'Introduce your product with one specific benefit.',
+                            'body' => 'Replace this copy with the problem you address, the people you serve, and the product stage today. Separate available capabilities from planned work.',
+                            'button' => ['label' => 'See what it does', 'url' => '/product']],
+                        ['type' => 'features', 'heading' => 'Build confidence with specifics',
+                            'items' => ['Explain one useful workflow', 'Show the setup and prerequisites', 'State current limits and support options']],
+                        ['type' => 'content', 'heading' => 'A straightforward introduction',
+                            'body' => 'Use verified examples or your own product screenshots when ready. Avoid invented customer endorsements, usage numbers, or guarantees.'],
+                    ]],
+                ],
+                [
+                    'title' => 'Product', 'slug' => '/product', 'is_homepage' => false,
+                    'content' => ['version' => 1, 'theme' => ['accent' => '#0891b2'], 'sections' => [
+                        ['type' => 'hero', 'heading' => 'Understand the product before you join',
+                            'subheading' => 'Explain the workflow, current scope, and practical requirements.',
+                            'body' => 'Describe what users can do today, supported environments, and any manual steps. Label roadmap ideas as planned rather than available.',
+                            'button' => ['label' => 'Ask about early access', 'url' => '/early-access']],
+                        ['type' => 'features', 'heading' => 'What to explain',
+                            'items' => ['The input users provide and the result they receive', 'Any integration, setup, or data export requirements', 'Known limitations and how to request help']],
+                        ['type' => 'content', 'heading' => 'Pricing and availability',
+                            'body' => 'State confirmed pricing and access terms here when approved. This starter site does not collect payment, start a subscription, or promise a launch date.'],
+                    ]],
+                ],
+                [
+                    'title' => 'Early access', 'slug' => '/early-access', 'is_homepage' => false,
+                    'content' => ['version' => 1, 'theme' => ['accent' => '#0891b2'], 'sections' => [
+                        ['type' => 'hero', 'heading' => 'Tell us what you would like to try',
+                            'subheading' => 'An interest inquiry, not an account or subscription.',
+                            'body' => 'Explain how inquiries are handled and when people can expect a response. Provide a privacy notice and confirmed contact details before publication.',
+                            'button' => ['label' => 'Send an interest inquiry', 'url' => '#contact']],
+                        ['type' => 'form', 'enabled' => true, 'heading' => 'Early-access inquiry',
+                            'intro' => 'Describe your use case and the questions you have. Do not send passwords, payment details, or confidential business data.',
+                            'submit_label' => 'Send interest',
+                            'success_message' => 'Your interest was recorded. No account, subscription, or access entitlement has been created.'],
+                    ]],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ], null);
     }
 
     /**
