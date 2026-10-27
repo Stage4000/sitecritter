@@ -45,9 +45,11 @@ operation reconciliation is implemented; repeated queue attempts send zero paid
 requests. There is no new enable/bypass flag. Simulated behavior is unchanged.
 This is a conservative source gate, not a completed paid-domain workflow.
 
-The next coherent increment needs a durable operation intent keyed by the stable
-custom operation, immutable domain/service/customer/years/price authorization and
-exact claimed attempt; commit a dispatch fence before any paid request. Any lost
+The source-only [operation-hold foundation](registrar-operation-holds.md) now binds
+held intents to stable jobs and exact claims, with durable attempt/review history.
+It supplies no price authorization or paid dispatcher. The next paid-path
+increment still needs immutable maximum-cost/restoration consent and a committed
+dispatch fence before any paid request. Any lost
 reply, timeout, process crash or local persistence failure after that fence is
 **unknown**, never safe for blind retry. Read-only account/domain/order evidence
 and an authorized reconciliation decision must resolve it. Domain-info presence

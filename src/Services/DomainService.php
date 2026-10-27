@@ -9,7 +9,7 @@ use RuntimeException;
 
 class DomainService
 {
-    public function __construct(private readonly Application $app)
+    public function __construct(private readonly Application $app, private readonly ?RegistrarService $registrarService = null)
     {
     }
 
@@ -161,11 +161,12 @@ class DomainService
             throw new RuntimeException('That domain is not available for registration.');
         }
 
-        return $this->app->queue()->dispatch('domain.register', [
-            'service_id' => (int) $service['id'],
-            'domain_name' => $domainName,
-            'years' => $years,
-        ], $actorUserId);
+        $payload = ['service_id' => (int) $service['id'], 'domain_name' => $domainName, 'years' => $years];
+        if ($this->registrar()->provider() === 'namesilo') {
+            $payload['expected_customer_id'] = (int) $service['customer_id'];
+            $payload['expected_provider'] = 'namesilo';
+        }
+        return $this->app->queue()->dispatch('domain.register', $payload, $actorUserId);
     }
 
     public function queueRenewal(
@@ -192,11 +193,15 @@ class DomainService
 
         $years = $this->domainPolicy()->normalizeRegistrationYears($years);
 
-        return $this->app->queue()->dispatch('domain.renew', [
-            'service_id' => (int) $service['id'],
-            'domain_id' => $domainId,
-            'years' => $years,
-        ], $actorUserId);
+        if ((string) $domain['registrar_provider'] !== $this->registrar()->provider()) {
+            throw new RuntimeException('Registrar provider mismatch; renewal was not queued.');
+        }
+        $payload = ['service_id' => (int) $service['id'], 'domain_id' => $domainId, 'years' => $years];
+        if ($this->registrar()->provider() === 'namesilo') {
+            $payload += ['expected_customer_id' => (int) $service['customer_id'], 'expected_provider' => 'namesilo',
+                'expected_domain_name' => (string) $domain['domain_name'], 'expected_expires_at' => (string) ($domain['expires_at'] ?? '')];
+        }
+        return $this->app->queue()->dispatch('domain.renew', $payload, $actorUserId);
     }
 
     public function queueSync(
@@ -352,6 +357,11 @@ class DomainService
             throw new RuntimeException('Domain registration requires a valid website hosting service.');
         }
 
+        if ($this->registrar()->provider() === 'namesilo') {
+            (new RegistrarOperationLedger($this->app->db()->pdo()))->hold($job);
+            throw new RuntimeException('NameSilo operation recorded as held. No request was sent; administrative review is required.');
+        }
+
         $existing = $this->findDomainByName($domainName);
         if ($existing && (int) $existing['service_id'] !== $serviceId) {
             throw new RuntimeException('That domain is already attached in this system.');
@@ -461,6 +471,14 @@ class DomainService
 
         if (($domain['registrar_provider'] ?? null) === null || trim((string) $domain['registrar_provider']) === '') {
             throw new RuntimeException('Domain renewal is only available for registrar-managed domains.');
+        }
+
+        if ((string) $domain['registrar_provider'] !== $this->registrar()->provider()) {
+            throw new RuntimeException('Registrar provider mismatch; renewal was not attempted.');
+        }
+        if ($this->registrar()->provider() === 'namesilo') {
+            (new RegistrarOperationLedger($this->app->db()->pdo()))->hold($job);
+            throw new RuntimeException('NameSilo operation recorded as held. No request was sent; administrative review is required.');
         }
 
         try {
@@ -614,7 +632,7 @@ class DomainService
 
     private function registrar(): RegistrarService
     {
-        return RegistrarService::fromConfig((array) $this->app->config('registrar', []));
+        return $this->registrarService ?? RegistrarService::fromConfig((array) $this->app->config('registrar', []));
     }
 
     private function defaultDnsTarget(): string

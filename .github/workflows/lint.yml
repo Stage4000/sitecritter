@@ -130,6 +130,7 @@ jobs:
         run: |
           php tests/Integration/FrontendActivationConcurrencyTest.php
           php tests/Integration/FrontendRenewalGrantPolicyTest.php
+          php tests/Integration/RegistrarOperationConcurrencyTest.php
 
       - name: Run interrupted lifecycle job recovery regressions
         env:

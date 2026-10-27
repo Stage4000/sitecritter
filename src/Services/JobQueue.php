@@ -108,6 +108,7 @@ class JobQueue
         }
 
         $job['status'] = 'running';
+        $job['reserved_by'] = $workerName;
         $job['attempts'] = (int) $job['attempts'] + 1;
         $job['attempt_id'] = $attemptId;
         $job['payload'] = json_decode((string) $job['payload_json'], true, 512, JSON_THROW_ON_ERROR);
