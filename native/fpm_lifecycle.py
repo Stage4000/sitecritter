@@ -7,6 +7,7 @@ if __name__ == "__main__":
     print('{"version":1,"status":"execution_disabled"}')
     raise SystemExit(78)
 
+import contextlib
 import dataclasses
 import hashlib
 import json
@@ -140,12 +141,12 @@ class FpmCommandRunner(prep.CommandRunner):
                 and argv[3]=="--property="+",".join(PROPERTIES))
 
 
-def properties(raw):
+def properties(raw,expected=PROPERTIES):
     if not isinstance(raw,bytes) or len(raw)>8192:raise prep.Refused("invalid_unit_observation")
     lines=raw.decode("ascii").splitlines()
     if any("=" not in line for line in lines):raise prep.Refused("invalid_unit_observation")
     values=prep.no_duplicates(line.split("=",1) for line in lines)
-    if set(values)!=set(PROPERTIES):raise prep.Refused("incomplete_unit_observation")
+    if set(values)!=set(expected):raise prep.Refused("incomplete_unit_observation")
     return values
 
 
@@ -184,9 +185,32 @@ class PreparedTargets:
     """
     def resolve(self,snapshot,operation):
         if operation not in ('start','stop','refresh'):raise prep.Refused("invalid_operation")
+        sid=snapshot['service_id']
+        if not prep.positive(sid):raise prep.Refused("invalid_target")
+        manifest=prep.decode(prep.trusted_file(f"/etc/sitecritter/fpm-targets/service-{sid}.json"))
+        target=self.resolve_manifest(snapshot,operation,manifest)
+        if operation!='stop':require_installed_artifacts(target)
+        return target
+
+    @contextlib.contextmanager
+    def lease(self,target,operation):
+        # Configuration reload is manager-wide; serialize start/health with every
+        # coordinated publication, not only this service's writes. Stop is kept
+        # outside this gate so broken installation state cannot prevent denial.
+        if operation not in ('start','refresh'):raise prep.Refused('invalid_operation')
+        journal=open_artifact_journal()
+        try:
+            with journal.lease(0),journal.lease(target.service_id):
+                journal.assert_clear()
+                if not journal.installed(target):raise prep.Refused('artifact_installation_not_confirmed')
+                yield
+        finally:journal.close()
+
+    def resolve_manifest(self,snapshot,operation,manifest):
+        """Verify preparation against independent approved data, without installing it."""
+        if operation not in ('start','stop','refresh'):raise prep.Refused("invalid_operation")
         sid,cid=snapshot['service_id'],snapshot['customer_id']
         if not prep.positive(sid) or not prep.positive(cid):raise prep.Refused("invalid_target")
-        manifest=prep.decode(prep.trusted_file(f"/etc/sitecritter/fpm-targets/service-{sid}.json"))
         if (type(manifest) is not dict or set(manifest)!={'version','service_id','customer_id','binary_sha256'}
                 or type(manifest['version']) is not int or manifest['version']!=1 or not prep.positive(manifest['service_id'])
                 or not prep.positive(manifest['customer_id']) or manifest['service_id']!=sid or manifest['customer_id']!=cid):raise prep.Refused("target_acceptance_required")
@@ -369,6 +393,62 @@ class Journal(prep.Registry):
         return row is not None and row[4]==bind['generation'] and row[5] in phases and row[6]==prep.canonical(bind)
 
 
+ARTIFACT_STATE='/var/lib/sitecritter/fpm-artifacts'
+
+
+def artifact_files(target):
+    manifest=dict(version=1,service_id=target.service_id,customer_id=target.customer_id,binary_sha256=target.binary_sha256)
+    return {target.config:(fpm_text(target),0o644),target.fragment:(unit_text(target),0o644),
+            f"/etc/sitecritter/fpm-targets/service-{target.service_id}.json":((prep.canonical(manifest)+'\n').encode(),0o600)}
+
+
+def artifact_plan(target):
+    return dict(target=dataclasses.asdict(target),files={path:hashlib.sha256(raw).hexdigest() for path,(raw,mode) in artifact_files(target).items()})
+
+
+class ArtifactJournal(prep.Registry):
+    """A separate private journal. Pending installation blocks every coordinated reload."""
+    def __init__(self,directory,owner=0):
+        first=not os.path.lexists(str(Path(directory)/'registry.sqlite'))
+        super().__init__(directory,owner)
+        try:
+            if first:self.db.execute('CREATE TABLE artifacts(service INTEGER PRIMARY KEY,job INTEGER NOT NULL,attempt INTEGER NOT NULL,plan TEXT NOT NULL,phase TEXT NOT NULL)')
+            elif self.db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='artifacts'").fetchall()!=[('artifacts',)]:raise prep.ReconciliationRequired('artifact_journal_reconciliation_required')
+        except BaseException:self.close();raise
+    def row(self,service):return self.db.execute('SELECT job,attempt,plan,phase FROM artifacts WHERE service=?',(service,)).fetchone()
+    def assert_clear(self):
+        if self.db.execute("SELECT 1 FROM artifacts WHERE phase!='installed_disabled' LIMIT 1").fetchone():raise prep.ReconciliationRequired('artifact_installation_uncertain')
+    def begin(self,target,request):
+        self.db.execute('INSERT INTO artifacts VALUES(?,?,?,?,?)',(target.service_id,request.job_id,request.attempt_id,prep.canonical(artifact_plan(target)),'writing'))
+    def phase(self,target,request,phase):
+        changed=self.db.execute('UPDATE artifacts SET phase=? WHERE service=? AND job=? AND attempt=? AND plan=?',
+            (phase,target.service_id,request.job_id,request.attempt_id,prep.canonical(artifact_plan(target))))
+        if changed.rowcount!=1:raise prep.Refused('artifact_publication_fenced')
+    def advance(self,target,request):
+        changed=self.db.execute("UPDATE artifacts SET job=?,attempt=?,phase='verifying' WHERE service=? AND phase='installed_disabled' AND plan=? AND (job<? OR (job=? AND attempt<=?))",
+            (request.job_id,request.attempt_id,target.service_id,prep.canonical(artifact_plan(target)),request.job_id,request.job_id,request.attempt_id))
+        if changed.rowcount!=1:raise prep.Refused('artifact_publication_fenced')
+    def installed(self,target):
+        row=self.row(target.service_id)
+        return row is not None and row[2]==prep.canonical(artifact_plan(target)) and row[3]=='installed_disabled'
+
+
+def open_artifact_journal():
+    # A start/health read cannot bootstrap a missing journal.
+    prep.trusted_directory(ARTIFACT_STATE,0o700)
+    prep.trusted_file(ARTIFACT_STATE+'/registry.sqlite',32*1024*1024)
+    return ArtifactJournal(ARTIFACT_STATE)
+
+
+def require_installed_artifacts(target):
+    # A manifest published just before an installer crash is not a completion.
+    journal=open_artifact_journal()
+    try:
+        journal.assert_clear()
+        if not journal.installed(target):raise prep.Refused('artifact_installation_not_confirmed')
+    finally:journal.close()
+
+
 class Publisher:
     """Atomic descriptor-relative root publication; no cleanup or adoption API."""
     def __init__(self,directory,owner=0,group=0,ownership=None):
@@ -416,6 +496,20 @@ class Publisher:
         # Failed staging files are preserved, never recursively deleted.
 
 
+def current_snapshot(authority,request,operation):
+    """One shared exact-pair authority boundary for lifecycle and artifact installation."""
+    if (operation not in ('start','stop','refresh') or not prep.positive(getattr(request,'job_id',None))
+            or not prep.positive(getattr(request,'attempt_id',None))):raise prep.Refused('invalid_request')
+    snapshot=authority.current(request,operation)
+    if (type(snapshot) is not dict or set(snapshot)!={'service_id','customer_id','job_id','attempt_id','type','status','website_path','hosts_sha256','intent_epoch'}
+            or not all(prep.positive(snapshot[key]) for key in ('service_id','customer_id','job_id','attempt_id','intent_epoch'))
+            or snapshot['job_id']!=request.job_id or snapshot['attempt_id']!=request.attempt_id
+            or snapshot['type'] not in (('service.suspend',) if operation=='stop' else ('service.provision','service.reactivate'))
+            or snapshot['status'] not in (('running','completed') if operation=='refresh' else ('running',))
+            or not isinstance(snapshot['hosts_sha256'],str) or re.fullmatch(r'[a-f0-9]{64}',snapshot['hosts_sha256']) is None):raise prep.Refused("invalid_authority")
+    return snapshot
+
+
 class Lifecycle:
     """Current authority and prepared-target resolver are trusted root interfaces.
 
@@ -434,16 +528,10 @@ class Lifecycle:
         return bind
     def run(self,request,operation,renew=False):
         self.policy.assert_enabled()
-        if type(renew) is not bool or (renew and operation!='refresh') or operation not in ('start','stop','refresh') or not prep.positive(request.job_id) or not prep.positive(request.attempt_id):raise prep.Refused("operation")
-        snapshot=self.authority.current(request,operation)
-        if (type(snapshot) is not dict or set(snapshot)!={'service_id','customer_id','job_id','attempt_id','type','status','website_path','hosts_sha256','intent_epoch'}
-                or not all(prep.positive(snapshot[key]) for key in ('service_id','customer_id','job_id','attempt_id','intent_epoch'))
-                or snapshot['job_id']!=request.job_id or snapshot['attempt_id']!=request.attempt_id
-                or snapshot['type'] not in (('service.suspend',) if operation=='stop' else ('service.provision','service.reactivate'))
-                or snapshot['status'] not in (('running','completed') if operation=='refresh' else ('running',))
-                or not isinstance(snapshot['hosts_sha256'],str) or re.fullmatch(r'[a-f0-9]{64}',snapshot['hosts_sha256']) is None):raise prep.Refused("invalid_authority")
+        if type(renew) is not bool or (renew and operation!='refresh') or operation not in ('start','stop','refresh'):raise prep.Refused("operation")
+        snapshot=current_snapshot(self.authority,request,operation)
         target=self.targets.resolve(snapshot,operation)
-        with self.journal.lease(target.service_id):
+        with (self.targets.lease(target,operation) if operation!='stop' else contextlib.nullcontext()),self.journal.lease(target.service_id):
             def current():
                 self.policy.assert_enabled()
                 if self.authority.current(request,operation)!=snapshot or self.targets.resolve(snapshot,operation)!=target:raise prep.Refused("authority_changed")

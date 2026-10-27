@@ -678,3 +678,100 @@ or services. Primary interface references:
 No runtime/update gate was enabled. Successful source CI closes none of the
 privileged acceptance rows, and this inventory does not imply a deployable native
 hosting product.
+
+## Disabled per-tenant FPM artifact installation coordinator (source only)
+
+Built on PR18 `d4619a2801e9d407aa0ebe6982ad5728e0657e3f`, this increment
+adds `native/fpm_artifacts.py`. Its standalone entry exits `execution_disabled`
+before imports, its default policy/backend refuse effects, and nothing wires it
+into the worker, control endpoint, bootstrap or native installation entry. The
+existing `UnavailableHostingRuntime` adapter and activation/update gates remain
+unchanged. The previous PR18 PHP validation gap was closed by push CI
+`39901180447`; that CI does not validate this later increment.
+
+A trusted future caller supplies only the existing job/attempt request. The
+coordinator reuses the same `current_snapshot` exact-pair authority validation as
+FPM lifecycle, plus `PreparedTargets.resolve_manifest` for independent account,
+preparation-ledger, path and observed resource verification. It does not add a
+second SQL authority reader or weaken the existing binding requirements. Before
+any write, a separately installed root-only approval at the fixed
+`/etc/sitecritter/fpm-install-approvals/service-ID.json` must pin this request's
+job/attempt pair, the full resolved target (including Unix and frontend IDs and
+the binary fingerprint), and the SHA-256 of every derived artifact. Approval
+has exactly `version:1`, `purpose:install-disabled-tenant-fpm`, `job_id`,
+`attempt_id`, `target` and `files`; it is never generated or installed by this
+coordinator. Caller paths, commands, arbitrary content, permission changes to
+existing objects and activation flags are not accepted.
+
+The three fixed outputs are the standalone FPM configuration, systemd unit and
+existing four-field tenant manifest. All parents and the separate private
+`/var/lib/sitecritter/fpm-artifacts` state directory must be provisioned and
+trusted beforehand. Descriptor-relative exclusive/no-follow creation rejects
+existing files, including matching content, symlinks, hardlinks and special
+files. Parent/root identity and exact private/regular file observations are
+rechecked; new file bytes and parent directories are synced. The coordinator
+never overwrites, repairs, adopts or deletes a collision or partial result.
+
+A separate durable journal records the exact target/artifact plan and request
+floor **before** the first write. A retained global lease serializes every
+cooperative configuration writer/reload and lifecycle start/refresh; service
+leases and the existing lifecycle journal retain their own fences. Config and
+unit bytes are written first, followed by the sole allowlisted configuration
+command, `systemctl daemon-reload`. Observation must confirm exact unit/config
+and binary bytes, no pending reload or drop-ins, the single derived unit name,
+nontransient identity, `UnitFileState=static`, an inactive/dead unit, no processes
+or descendant cgroup and no tenant socket. The manifest is written last. Even a
+fully written manifest is unusable for start/refresh until the exact installation
+journal is durably `installed_disabled`; a start/health read never bootstraps a
+missing journal. Stop deliberately remains independent of the installation gate
+so drift or incomplete installation cannot prevent a trusted stop.
+
+Preflight inventories fixed normal system unit directories (bounded to 4096
+entries), rejecting existing target definitions outside the derived fragment,
+dangling wants/requires/upholds links, aliases and target drop-in directories.
+No symlink directories are followed. Installed retries re-observe all artifacts
+and disabled effective state, advance the durable request floor and perform no
+write/reload replay. A crash during writing, reload, manifest publication or retry
+verification retains a pending phase; observed errors record uncertainty. Any
+pending/uncertain row blocks later cooperative global reloads, including another
+tenant's install. Unknown outcomes require independent operator reconciliation;
+there is no reset/cleanup/automatic resume API.
+
+This is configuration publication, not an atomic SQL/OS transaction or a serving
+receipt. Authority and target/approval are rechecked around every step, but a
+revocation racing an OS effect can leave artifacts. That result is held as
+uncertain, never published as installed success. Noncooperating administrators,
+package managers, custom systemd unit search paths/generators and unrelated host
+configuration writers are outside these cooperative leases and require an
+accepted held maintenance policy. The reload is manager-wide, not a tenant-only
+operation. Global serialization also changes start/health concurrency; real
+monitor capacity and timing must be measured again before acceptance. Installed
+static/inactive source is not proof against future dependencies or a privileged
+operator activating it. The production code remains unreachable and unavailable.
+
+The new module is not added to the accepted control-plane bundle inventory or
+endpoint operation set. A future integration must independently stage and pin
+that code and its approvals/state directories; the current disabled native
+installer still installs only control-plane templates. No root approval,
+manifest, unit, account, credential, listener, readiness or acceptance was
+installed on a host by this work. No database-recovery source or migration was
+changed.
+
+`FpmArtifactInstallTest.py` exercises owned temporary files and real SQLite/locks,
+with fake command adapters and controlled system observations only. It covers
+exclusive and short/interrupted writes, equal/foreign/symlink/FIFO/hardlink
+collisions, dangling enablement, effective aliases/drop-ins, stale/noncanonical
+requests, target/approval/epoch rebinding, actual process exits at write/reload
+windows, crash during verification retry, durable floors, cross-tenant global
+blocking, lifecycle/install exclusion and stop independence. It also exercises
+missing/pending/mismatched/old-schema installation gates and verifies the default
+entry cannot be enabled by arguments or environment. These tests run no actual
+systemctl, FPM, privileged installer or ownership-changing operation.
+
+Real Ubuntu FPM parsing/unit-property behavior, global service-manager reload,
+root ownership/links, actual process/socket isolation, compatibility, crash/reboot
+and fresh-server acceptance remain unverified and owner-supplied later. A
+successful source test is not installation or native-hosting acceptance.
+
+Primary semantics: [systemctl daemon-reload and unit enablement](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html)
+and [systemd unit identity/state properties](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html).

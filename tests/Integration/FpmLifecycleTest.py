@@ -1,4 +1,5 @@
 """No systemctl/FPM/chown execution. System effects are fakes; files owned nonroot."""
+import contextlib
 import hashlib
 import os
 import multiprocessing
@@ -152,6 +153,7 @@ class Authority:
 
 class Targets:
     def resolve(self,snapshot,operation):return target()
+    def lease(self,target,operation):return contextlib.nullcontext() # No system publication in this synthetic fixture.
 
 
 class Backend:
