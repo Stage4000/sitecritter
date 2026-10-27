@@ -17,7 +17,11 @@ interface RootReadiness
 /** SQL half of a two-sided admission handoff. Execution stays unavailable by default. */
 final class ConditionalAdmissionAcceptance
 {
-    public function __construct(private readonly PDO $pdo,private readonly RootReadiness $root,private readonly bool $enabled=false) {}
+    /** The optional root is a trusted owned-fixture seam, never protocol/config input.
+     * Production SQL bridge always uses the fixed native default.
+     */
+    public function __construct(private readonly PDO $pdo,private readonly RootReadiness $root,private readonly bool $enabled=false,
+        private readonly string $sitesRoot='/var/lib/sitecritter/tenants') {}
 
     private function rollbackActive(): void
     {
@@ -28,12 +32,13 @@ final class ConditionalAdmissionAcceptance
     /** @return array<string,int|string> */
     public function publish(int $jobId,int $attemptId): array
     {
+        if (preg_match('~\A/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\z~D',$this->sitesRoot)!==1) { throw new RuntimeException('acceptance_unavailable'); }
         if (!$this->enabled||$this->pdo->inTransaction()||$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)!=='mysql') { throw new RuntimeException('acceptance_unavailable'); }
         $engines=$this->pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('services','customers','domains','websites','jobs','job_attempts','hosting_admission_fences','hosting_admission_acceptance') AND ENGINE='InnoDB'");
         if (!$engines||(int)$engines->fetchColumn()!==8) { throw new RuntimeException('acceptance_requires_innodb'); }
         $authority=new CurrentFpmAuthority($this->pdo);
         $before=$authority->current($jobId,$attemptId,'refresh');
-        if ($before['status']!=='completed'||$before['website_path']!=='/var/lib/sitecritter/tenants/service-'.$before['service_id'].'/public') { throw new RuntimeException('acceptance_refused'); }
+        if ($before['status']!=='completed'||$before['website_path']!==$this->sitesRoot.'/service-'.$before['service_id'].'/public') { throw new RuntimeException('acceptance_refused'); }
         // Root work is outside the transaction. Failure/uncertain commit does not
         // roll back root files. Every request still independently checks both sides.
         $binding=$this->root->refresh($jobId,$attemptId);
@@ -49,7 +54,7 @@ final class ConditionalAdmissionAcceptance
             if ($binding[$key]!==$before[$key]) { throw new RuntimeException('acceptance_binding'); }
         }
         $sid=$binding['service_id'];$cid=$binding['customer_id'];
-        $fingerprint=hash('sha256',json_encode([$sid,$cid,"/var/lib/sitecritter/tenants/service-$sid/public","/var/lib/sitecritter/tenants/service-$sid/data"],JSON_THROW_ON_ERROR));
+        $fingerprint=hash('sha256',json_encode([$sid,$cid,$this->sitesRoot."/service-$sid/public",$this->sitesRoot."/service-$sid/data"],JSON_THROW_ON_ERROR));
         if ($binding['target_fingerprint']!==$fingerprint) { throw new RuntimeException('acceptance_binding'); }
         $this->pdo->beginTransaction();
         try {

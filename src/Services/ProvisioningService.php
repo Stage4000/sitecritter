@@ -52,6 +52,10 @@ class ProvisioningService
         $existing->execute(['service_id' => $serviceId]);
         $target = $this->app->hostingRuntime()->preflight($service, 'provision', $existing->fetch(PDO::FETCH_ASSOC) ?: null);
         $this->app->hostingRuntime()->assertCurrentIntent($service, 'provision', $jobId, false, $attempt);
+        if ($this->app->hostingRuntime()->usesBrokerPreparation()) {
+            $this->provisionBrokerOwned($service, $target, $jobId, $attempt);
+            return;
+        }
         $publicPath = $target->publicPath;
         $dataPath = $target->dataPath;
         $siteRoot = dirname($publicPath);
@@ -198,6 +202,40 @@ class ProvisioningService
             }, $attempt);
 
             throw $throwable;
+        }
+    }
+
+    /** Broker owns every tenant directory; SQL callbacks contain no runtime/host I/O.
+     * @param array<mixed> $service
+     */
+    private function provisionBrokerOwned(array $service, \App\Hosting\RuntimeTarget $target, ?int $jobId, ?\App\Hosting\ClaimedJobAttempt $attempt): void
+    {
+        if ($jobId===null || $attempt===null) { throw new \App\Hosting\HostingIntentChanged('Held provisioning requires the exact claimed attempt.'); }
+        $serviceId=$target->serviceId;
+        $publish=function(callable $write) use($service,$jobId,$attempt): void {
+            $this->app->hostingRuntime()->publishResult($service,'provision',$jobId,$write,$attempt);
+        };
+        try {
+            $publish(function() use($serviceId): void { $this->app->serviceLifecycle()->markProvisioning($serviceId); });
+            $guard=function() use($service,$jobId,$attempt): void { $this->app->hostingRuntime()->assertStillCurrent($service,'provision',$jobId,false,true,$attempt); };
+            $this->runProvisioningStep($serviceId,$jobId,'native.runtime_ready_held','Preparing broker-owned isolated runtime.',
+                'Runtime observed ready; public delivery remains held.',
+                function() use($target,$jobId,$attempt): void { $this->app->hostingRuntime()->reconcile($target,'provision',$jobId,$attempt); },$guard,$publish);
+            $publish(function() use($service,$target,$serviceId): void {
+                $pdo=$this->app->db()->pdo();
+                $q=$pdo->prepare('SELECT site_path FROM websites WHERE service_id=:service');$q->execute(['service'=>$serviceId]);$path=$q->fetchColumn();
+                if ($path!==false && $path!==$target->publicPath) { throw new RuntimeException('Held provisioning website binding changed.'); }
+                if ($path===false) {
+                    $q=$pdo->prepare('INSERT INTO websites(service_id,name,site_path,publish_status,theme_json,published_at,created_at,updated_at) VALUES(:service,:name,:path,:status,:theme,NULL,NOW(),NOW())');
+                    $q->execute(['service'=>$serviceId,'name'=>$service['customer_name'].' Website','path'=>$target->publicPath,'status'=>'draft','theme'=>'{}']);
+                }
+                $this->app->serviceLifecycle()->markRuntimeReady($serviceId);
+                $this->app->audit()->log(null,'provisioning.runtime_ready_held','service',$serviceId,['public_delivery'=>'held']);
+            });
+        } catch (\Throwable $error) {
+            // Supersession must never publish old failure over a later hold/owner.
+            $publish(function() use($serviceId): void { $this->app->serviceLifecycle()->markFailed($serviceId,'Held runtime not confirmed; operator reconciliation may be required.'); });
+            throw $error;
         }
     }
 

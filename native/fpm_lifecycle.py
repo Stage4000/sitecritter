@@ -235,16 +235,21 @@ class PreparedTargets:
             if operation=='stop':return target
             if snapshot['website_path'] not in (None,target.runtime.base+'/public'):raise prep.Refused("prepared_target_rebound")
             filesystem=prep.NativeFilesystem(prep.SITES);accounts=prep.NativeAccounts(None)
-            specs=target.runtime.specs(target.uid,target.gid,target.frontend_gid)
-            for step in prep.STEPS:
-                spec=specs[step];record=registry.resource(sid,step)
-                actual=filesystem.observe(spec) if spec['kind']=='directory' else accounts.observe(spec)
-                if (record is None or record[1]!='ready' or record[0]!=prep.canonical(spec)
-                        or actual is None or record[2]!=prep.canonical(actual)):raise prep.Refused("preparation_not_verified")
+            verify_prepared_resources(target,registry,filesystem,accounts)
             return target
         finally:
             if filesystem is not None:filesystem.close()
             registry.close()
+
+
+def verify_prepared_resources(target,registry,filesystem,accounts):
+    """Shared observation boundary, without choosing identities or granting effects."""
+    specs=target.runtime.specs(target.uid,target.gid,target.frontend_gid)
+    for step in prep.STEPS:
+        spec=specs[step];record=registry.resource(target.service_id,step)
+        actual=filesystem.observe(spec) if spec['kind']=='directory' else accounts.observe(spec)
+        if (record is None or record[1]!='ready' or record[0]!=prep.canonical(spec)
+                or actual is None or record[2]!=prep.canonical(actual)):raise prep.Refused('preparation_not_verified')
 
 
 def process(io,pid,target,master=False):

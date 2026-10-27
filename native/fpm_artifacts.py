@@ -163,6 +163,14 @@ class Backend:
                 or values['MainPID']!='0' or values['ControlGroup'] or values['FragmentPath'] or values['DropInPaths']
                 or self.io.socket_info(target) is not None):raise prep.Refused('artifact_runtime_collision')
     def reload(self):self.runner.run(['/usr/bin/systemctl','daemon-reload'])
+    def verify_managed(self,target):
+        before=self.state(target)
+        if (before['UnitFileState']!='static' or before['LoadState']!='loaded' or before['NeedDaemonReload']!='no'
+                or before['FragmentPath']!=target.fragment or before['DropInPaths']
+                or (before['ActiveState'],before['SubState']) not in (('active','running'),('inactive','dead'))
+                or self.state(target)!=before):raise prep.Refused('artifact_managed_state_changed')
+        return True  # File installation only; lifecycle must freshly observe health.
+
     def verify_disabled(self,target):
         before=self.state(target)
         if before['UnitFileState']!='static':raise prep.Refused('artifact_unit_not_disabled')
@@ -174,12 +182,43 @@ class UnavailableBackend:
     def preflight(self,target):raise prep.Refused('artifact_execution_unavailable')
     def reload(self):raise prep.Refused('artifact_execution_unavailable')
     def verify_disabled(self,target):raise prep.Refused('artifact_execution_unavailable')
+    def verify_managed(self,target):raise prep.Refused('artifact_execution_unavailable')
 
 
 class Installer:
     def __init__(self,authority,targets,journal,files,approvals=None,backend=None,policy=None):
         self.authority=authority;self.targets=targets;self.journal=journal;self.files=files
         self.approvals=approvals or Approvals();self.backend=backend or UnavailableBackend();self.policy=policy or f.UnavailablePolicy()
+    def ensure(self,request):
+        """Install once or reobserve already approved immutable files for a retry.
+
+        Fresh installation still requires an independently approved exact pair.
+        Existing root manifest/preparation+journal pin bytes; a new attempt may
+        observe those bytes without manufacturing a new installation approval.
+        No reload, overwrite, adoption or unknown-effect replay occurs here.
+        """
+        self.policy.assert_enabled();snapshot=f.current_snapshot(self.authority,request,'start')
+        try:target=self.targets.resolve(snapshot,'start')
+        except FileNotFoundError:return self.run(request)
+        manifest=prep.decode(f.artifact_files(target)[f'/etc/sitecritter/fpm-targets/service-{target.service_id}.json'][0])
+        def current():
+            self.policy.assert_enabled()
+            if (f.current_snapshot(self.authority,request,'start')!=snapshot
+                    or self.targets.resolve_manifest(snapshot,'start',manifest)!=target):raise prep.Refused('artifact_authority_changed')
+            self.files.unreferenced(target)
+        with self.journal.lease(0),self.journal.lease(target.service_id):
+            current();self.journal.assert_clear();row=self.journal.row(target.service_id)
+            if (row is None or (request.job_id,request.attempt_id)<row[:2] or row[2]!=prep.canonical(f.artifact_plan(target))):raise prep.Refused('artifact_stale_or_rebound')
+            self.journal.advance(target,request)
+            try:
+                for path,(raw,mode) in f.artifact_files(target).items():
+                    current()
+                    if self.files.read(path,mode)!=raw:raise prep.Refused('artifact_installed_drift')
+                if self.backend.verify_managed(target) is not True:raise prep.Refused('artifact_runtime_unconfirmed')
+                current();self.journal.phase(target,request,'installed_disabled');return 'installed_disabled'
+            except BaseException:
+                self.journal.phase(target,request,'uncertain');raise
+
     def run(self,request):
         self.policy.assert_enabled()
         snapshot=f.current_snapshot(self.authority,request,'start')

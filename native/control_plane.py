@@ -30,7 +30,7 @@ ACCEPTED='/etc/sitecritter/native.accepted.json'
 CONTROL='/run/sitecritter-native/control.sock'
 READY='/var/lib/sitecritter/admission'
 FPM_STATE='/var/lib/sitecritter/fpm-state'
-FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php')
+FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php')
 EXTENSIONS=('/usr/lib/php/20230831/pdo.so','/usr/lib/php/20230831/pdo_mysql.so','/usr/lib/php/20230831/posix.so')
 DEPENDENCIES=('/usr/bin/python3.12','/usr/bin/php8.3','/usr/bin/setpriv','/usr/bin/systemctl','/usr/sbin/php-fpm8.3','/usr/sbin/groupadd','/usr/sbin/useradd')+EXTENSIONS
 ROLES={'admission':'sitecritter-admission','db':'sitecritter-native-db','worker':'sitecritter-worker'}
@@ -154,7 +154,7 @@ class Policy:
         self.io.directory(READY,0o750,config['readiness_gid'])
         if self.role in ('root','db'):self.io.directory('/run/sitecritter-native',0o750,config['control_gid'])
         if self.role=='root':
-            for path,mode in [('/var/lib/sitecritter/tenants',0o711),('/var/lib/sitecritter/preparation',0o700),('/var/lib/sitecritter/tenants/.prepare-staging',0o700),(FPM_STATE,0o700),('/run/sitecritter-fpm',0o755),('/etc/sitecritter/fpm',0o755),('/etc/sitecritter/fpm-targets',0o700),('/var/log/sitecritter/fpm',0o755)]:self.io.directory(path,mode)
+            for path,mode in [('/var/lib/sitecritter/tenants',0o711),('/var/lib/sitecritter/preparation',0o700),('/var/lib/sitecritter/tenants/.prepare-staging',0o700),(FPM_STATE,0o700),('/var/lib/sitecritter/fpm-artifacts',0o700),('/run/sitecritter-fpm',0o755),('/etc/sitecritter/fpm',0o755),('/etc/sitecritter/fpm-targets',0o700),('/var/log/sitecritter/fpm',0o755)]:self.io.directory(path,mode)
         for role in (('db','admission') if self.role=='root' else (self.role,)):
             raw=self.io.file('/etc/sitecritter/native-'+role+'-db.json',0o640,identities[role][1])
             if accepted['db_configs'][role]!=hashlib.sha256(raw).hexdigest():raise Unavailable('database')
@@ -165,7 +165,7 @@ class Policy:
 def modules(policy):
     policy.assert_enabled()
     loaded={}
-    for name in ('preparation_broker','request_admission','fpm_lifecycle'):
+    for name in ('preparation_broker','request_admission','fpm_lifecycle','fpm_artifacts'):
         path=BUNDLE+'/'+name+'.py'
         spec=importlib.util.spec_from_file_location(name,path);module=importlib.util.module_from_spec(spec)
         sys.modules[name]=module;spec.loader.exec_module(module);loaded[name]=module
@@ -238,7 +238,7 @@ def frame(connection):
     if not raw.endswith(b'\n') or raw.count(b'\n')!=1:raise Unavailable('frame')
     value=decode(bytes(raw[:-1]),4096)
     if (type(value) is not dict or set(value)!={'version','operation','job_id','attempt_id'} or type(value['version']) is not int or value['version']!=1
-            or value['operation'] not in ('prepare','start','stop','refresh','renew') or not positive(value['job_id']) or not positive(value['attempt_id'])):raise Unavailable('request')
+            or value['operation'] not in ('prepare','provision-held','start','stop','refresh','renew') or not positive(value['job_id']) or not positive(value['attempt_id'])):raise Unavailable('request')
     return value
 
 
@@ -252,7 +252,7 @@ def control_connection(connection,policy,factory):
     with connection:
         try:
             policy.assert_enabled();uid=peer(connection);request=frame(connection);operation=request['operation']
-            permitted=('prepare','start','stop') if uid==policy.config['worker_uid'] else ('refresh','renew') if uid==policy.config['db_uid'] else ()
+            permitted=('prepare','provision-held','start','stop') if uid==policy.config['worker_uid'] else ('refresh','renew') if uid==policy.config['db_uid'] else ()
             if operation not in permitted:raise Unavailable('peer')
             with factory(operation) as handler:
                 result=handler(request)
@@ -312,6 +312,18 @@ def readiness_client(policy,job,attempt,operation,admission):
         policy.assert_enabled();return binding
 
 
+def provision_held(request,authority,targets,factory,install,fpm):
+    """One composed held operation; callbacks are internal accepted components."""
+    attempt=fpm.prep.Request(request['job_id'],request['attempt_id'])
+    snapshot=fpm.current_snapshot(authority,attempt,'start')
+    if snapshot['type']!='service.provision':raise Unavailable('provision_intent_required')
+    try:targets.resolve(snapshot,'start')
+    except FileNotFoundError:
+        with factory('prepare') as prepare:prepare(request)
+    install()
+    with factory('start') as start:return start(request)
+
+
 def root_factory(policy,loaded):
     p=loaded['preparation_broker'];f=loaded['fpm_lifecycle'];sql=Sql(policy)
     class Runner(f.FpmCommandRunner):
@@ -323,7 +335,22 @@ def root_factory(policy,loaded):
     @contextlib.contextmanager
     def factory(operation):
         policy.assert_enabled();runner=Runner(policy)
-        if operation=='prepare':
+        if operation=='provision-held':
+            def held(request):
+                attempt=p.Request(request['job_id'],request['attempt_id'])
+                authority=Authority(sql);targets=f.PreparedTargets()
+                def install():
+                    a=loaded['fpm_artifacts'];journal=None;files=None
+                    try:
+                        journal=f.ArtifactJournal(f.ARTIFACT_STATE);files=a.Files()
+                        installer=a.Installer(authority,targets,journal,files,backend=a.Backend(a.Runner(policy)),policy=policy)
+                        installer.ensure(attempt)
+                    finally:
+                        if files is not None:files.close()
+                        if journal is not None:journal.close()
+                return provision_held(request,authority,targets,factory,install,f)
+            yield held
+        elif operation=='prepare':
             if policy.accepted['unpublished_root']!=policy.io.inventory() or policy.accepted['unpublished_root'].get('inventory_confirmed') is not True:raise Unavailable('unpublished_inventory_required')
             registry=None;filesystem=None
             try:

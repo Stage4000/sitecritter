@@ -15,7 +15,9 @@ final class SerializedHostingRuntime implements HostingRuntimeAdapter
     public function __construct(
         private readonly string $ledgerDirectory,
         private readonly HostingRuntimeAdapter $backend = new UnavailableHostingRuntime(),
-    ) {}
+    ) {
+        if ($backend instanceof BrokerOwnedHostingRuntime) { throw new RuntimeException('Broker-owned runtime requires its native ledger; this wrapper is unsupported.'); }
+    }
 
     public function capabilities(): RuntimeCapabilities
     {

@@ -21,6 +21,8 @@ class HostingRuntimeService
         $this->adapter = $adapter ?? new UnavailableHostingRuntime();
     }
 
+    public function usesBrokerPreparation(): bool { return $this->adapter instanceof \App\Hosting\BrokerOwnedHostingRuntime; }
+
     public function capabilities(): RuntimeCapabilities { return $this->adapter->capabilities(); }
 
     public function assertAvailable(string $operation): void
@@ -37,7 +39,14 @@ class HostingRuntimeService
     public function preflight(array $service, string $operation, ?array $website = null): RuntimeTarget
     {
         $this->assertAvailable($operation);
-        return RuntimeTarget::fromService($service, (string) $this->app->config('paths.sites'), $website ?? ($service['website'] ?? null));
+        $target = RuntimeTarget::fromService($service, (string) $this->app->config('paths.sites'), $website ?? ($service['website'] ?? null));
+        if ($this->adapter instanceof \App\Hosting\BrokerOwnedHostingRuntime) {
+            if (BuilderEnrollmentPolicy::allows($service + ['website'=>$website ?? ($service['website'] ?? null)])) {
+                throw new RuntimeException('Held native provisioning cannot adopt a builder-enrolled service.');
+            }
+            $this->adapter->assertTarget($target);
+        }
+        return $target;
     }
 
     /** Reject delayed jobs before lifecycle writes. This is not a concurrent lock.
@@ -52,6 +61,7 @@ class HostingRuntimeService
             'reactivate' => ['reactivating', 'active'],
             default => [],
         };
+        if ($operation === 'provision' && $this->usesBrokerPreparation()) { $allowed[] = 'runtime_ready'; }
         if ($jobId !== null) {
             // Both supported databases expose JSON_EXTRACT; CHAR normalizes a
             // numeric JSON identifier without relying on driver binding types.
@@ -208,7 +218,7 @@ class HostingRuntimeService
         $queued = $jobId !== null || $attempt !== null;
         $original = ['id' => $target->serviceId, 'customer_id' => $target->customerId, 'service_type' => 'website_hosting'];
         if ($queued) { $this->assertStillCurrent($original, $operation, $jobId, false, true, $attempt); }
-        $state = $operation === 'suspend' ? 'suspended' : 'active';
+        $state = $operation === 'suspend' ? 'suspended' : ($operation === 'provision' && $this->usesBrokerPreparation() ? 'runtime_ready' : 'active');
         $operationId = 'hosting:' . $target->serviceId . ':' . $operation . ':' . ($jobId === null ? 'manual' : 'job-' . $jobId);
         $publish = function(callable $write) use($queued, $original, $operation, $jobId, $attempt): void {
             if ($queued) { $this->publishResult($original, $operation, $jobId, $write, $attempt); }

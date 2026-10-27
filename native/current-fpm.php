@@ -47,7 +47,7 @@ final class CurrentFpmAuthority
         } else {
             if (!in_array($row['type'],['service.provision','service.reactivate'],true)||$row['customer_status']!=='active'
                 ||!in_array($row['billing_status'],['paid','current'],true)||$row['parent_hold_service_id']!==null||!in_array($row['suspension_reason'],[null,''],true)
-                ||!in_array($row['service_status'],$row['job_status']==='completed'?['active']:['queued','provisioning','reactivating','failed'],true)) { throw new RuntimeException('fpm_authority_refused'); }
+                ||!in_array($row['service_status'],$row['job_status']==='completed'?($row['type']==='service.provision'?['active','runtime_ready']:['active']):['queued','provisioning','reactivating','failed'],true)) { throw new RuntimeException('fpm_authority_refused'); }
             foreach ($rows as $domain) {
                 $name=$domain['domain_name'];
                 if (!is_string($name)||strlen($name)>253||preg_match('/\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]\z/D',$name)!==1

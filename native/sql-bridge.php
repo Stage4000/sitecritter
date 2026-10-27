@@ -80,7 +80,7 @@ final class NativeSqlBridge
             $q=$this->pdo->query("SELECT j.id AS job_id,a.id AS attempt_id FROM services s JOIN customers c ON c.id=s.customer_id
                 JOIN jobs j ON CAST(JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) AS UNSIGNED)=s.id
                 JOIN job_attempts a ON a.job_id=j.id
-                WHERE s.service_type='website_hosting' AND s.status='active' AND c.status='active' AND s.billing_status IN ('paid','current')
+                WHERE s.service_type='website_hosting' AND (s.status='active' OR (s.status='runtime_ready' AND j.type='service.provision')) AND c.status='active' AND s.billing_status IN ('paid','current')
                 AND s.parent_hold_service_id IS NULL AND (s.suspension_reason IS NULL OR s.suspension_reason='')
                 AND j.type IN ('service.provision','service.reactivate') AND j.status='completed' AND a.status='completed'
                 AND a.id=(SELECT MAX(a2.id) FROM job_attempts a2 WHERE a2.job_id=j.id)
