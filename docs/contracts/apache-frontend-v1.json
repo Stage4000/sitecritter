@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "status": "proposed-source-contract",
+  "activation_enabled": false,
+  "executable_coordinator": false,
+  "architecture": {
+    "appliance": "single-node-lamp",
+    "public_ingress_instances": 1,
+    "native_unit": "sitecritter-frontend.service",
+    "binary": "/usr/sbin/apache2",
+    "legacy_unit": "apache2.service",
+    "legacy_unit_must_be_stopped_and_drained": true,
+    "concurrent_legacy_listener": false,
+    "new_public_ip_required": false,
+    "reverse_proxy_layer_added": false,
+    "ports": [
+      80,
+      443
+    ],
+    "panel_php": "separate-accepted-control-plane-fpm-pool",
+    "tenant_php": "existing-per-service-native-fpm",
+    "shared_mod_php_allowed": false
+  },
+  "profile": {
+    "paths_are_proposed_not_installed": true,
+    "root": "/etc/sitecritter/frontend",
+    "selector": "/etc/sitecritter/frontend/frontend.conf",
+    "generation_prefix": "/etc/sitecritter/frontend/generations",
+    "state": "/var/lib/sitecritter/frontend",
+    "vhost_order": [
+      "deny-default",
+      "exact-panel",
+      "exact-tenants"
+    ],
+    "wildcard_panel_alias_allowed": false,
+    "wildcard_tenant_alias_allowed": false,
+    "automatic_www_alias_allowed": false,
+    "arbitrary_include_allowed": false,
+    "legacy_apache_env_or_sites_include_allowed": false,
+    "panel_identity_changes_require_full_cutover": true,
+    "unknown_host_action": "deny",
+    "missing_or_malformed_host_action": "deny",
+    "retired_host_action": "deny",
+    "https_sni_host_mismatch_action": "deny",
+    "tls_required_for_native_acceptance": true
+  },
+  "rendering": {
+    "tenant_renderer": "App\\Hosting\\ApacheAdmissionConfig",
+    "legacy_cli_accepted_as_root_renderer": false,
+    "application_bootstrap_or_dotenv_allowed": false,
+    "duplicate_renderer_implementation_allowed": false,
+    "authority": "reuse-current-fpm-exact-pair-reader",
+    "global_inventory_limit": 10000,
+    "tenant_host_limit": 100,
+    "inventory_read_must_be_epoch_bracketed": true,
+    "approval_fields": [
+      "version",
+      "purpose",
+      "job_id",
+      "attempt_id",
+      "intent_epoch",
+      "service_id",
+      "customer_id",
+      "target_fingerprint",
+      "hosts_sha256",
+      "global_inventory_sha256",
+      "retiring_hosts_sha256",
+      "prior_artifact_sha256",
+      "panel_profile_sha256",
+      "renderer_bundle_sha256",
+      "parent_generation",
+      "candidate_generation",
+      "candidate_manifest_sha256",
+      "operation",
+      "mode"
+    ],
+    "worker_selects_paths_hosts_or_commands": false
+  },
+  "admission": {
+    "existing_fpm_and_primary_checks_retained": true,
+    "frontend_proof_required_in_future_integration": true,
+    "server_generation_variable": "SITECRITTER_FRONTEND_GENERATION",
+    "client_generation_header_trusted": false,
+    "generation_must_match_serving_worker_and_current_root_proof": true,
+    "generation_variable_removed_before_php": true,
+    "frontend_proof_is_not_existing_fpm_readiness": true,
+    "exact_pair_sql_duplicated": false,
+    "already_accepted_response_cancellation_claimed": false,
+    "panel_requires_tenant_generation_or_sql": false,
+    "panel_requires_independently_accepted_profile_and_pool": true
+  },
+  "publication": {
+    "shared_configuration_lease": "fpm-artifact-global-lease-0",
+    "immutable_generation_files": true,
+    "exclusive_no_follow_staging": true,
+    "owned_selector_atomic_replace_only": true,
+    "unknown_file_adoption_allowed": false,
+    "authority_checked_around_effects": true,
+    "pending_written_before_reload": true,
+    "reload_exit_is_completion_proof": false,
+    "old_worker_generation_must_deny_new_external_requests": true,
+    "uncertain_outcome": "retain-hold-and-block-replay",
+    "automatic_rollback_to_old_active_generation": false
+  },
+  "withdrawal": {
+    "authority_operation": "stop",
+    "primary_and_root_hold_before_mutation": true,
+    "retired_name_tombstones_retained": true,
+    "default_deny_never_removed": true,
+    "active_file_unlink_is_withdrawal": false,
+    "remove_only_after_held_generation_observed": true,
+    "unknown_or_changed_artifacts_preserved": true,
+    "hostname_reassignment_requires_explicit_authorized_handoff": true,
+    "customer_files_ever_removed": false
+  },
+  "completion_states": {
+    "phases": [
+      "held",
+      "rendered",
+      "config-tested",
+      "selector-committed",
+      "reload-pending",
+      "observed",
+      "accepted"
+    ],
+    "uncertain_is_terminal_without_operator_reconciliation": true,
+    "fresh_server_acceptance_claimed": false,
+    "owner_preference_decisions_required": []
+  }
+}

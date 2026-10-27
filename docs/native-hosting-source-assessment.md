@@ -668,7 +668,7 @@ or services. Primary interface references:
 | Area | Implemented/source-tested | Actual remaining source or integration work | Real acceptance still required |
 |---|---|---|---|
 | Tenant preparation | Root broker, registry, descriptor-relative creation, ownership checks, job fences | Application worker adapter/handoff is still unavailable by default; published/unmanaged reconciliation is intentionally manual | Real account, NSS, filesystem, crash/reboot and cross-tenant tests |
-| FPM lifecycle | Pool/unit generators, allowlisted adapters, fresh process/cgroup/ping observation, holds/renewal | Managed per-tenant config/manifest installation and coordinated service-manager configuration reload are not automated | Actual FPM parser, socket peer, shutdown, worker identity and PHP application compatibility |
+| FPM lifecycle | Pool/unit generators, allowlisted adapters, fresh process/cgroup/ping observation, holds/renewal; disabled artifact installation coordinator source-tested | Independently approved root staging/wiring, held uncertainty reconciliation and measured global reload/start/health capacity remain unaccepted | Actual FPM parser, socket peer, shutdown, worker identity and PHP application compatibility |
 | Apache delivery | Tenant/path/domain renderer, separate FastCGI admission, real rootless synthetic-responder HTTP proof | Managed vhost installation/removal/reload and application lifecycle adapter are still missing | Protected listener, real FPM requests, suspend/reactivate and endpoint-substitution tests |
 | SQL acceptance | Exact epoch/generation binding, current primary reads, durable floors, transactional revocation | Production composition source now exists but remains uninstalled and disabled | Real restricted accounts/grants, SQL outages, lifecycle races and coordinated recovery |
 | Monitor | Protected client, primary dispatcher, bounded renewal cycle, stable healthy generation | Operational reconciliation/visibility beyond constant failure codes remains limited | Measured capacity, overload, suspend/resume, clock/boot and failure behavior |
@@ -678,3 +678,198 @@ or services. Primary interface references:
 No runtime/update gate was enabled. Successful source CI closes none of the
 privileged acceptance rows, and this inventory does not imply a deployable native
 hosting product.
+
+## Disabled per-tenant FPM artifact installation coordinator (source only)
+
+Built on PR18 `d4619a2801e9d407aa0ebe6982ad5728e0657e3f`, this increment
+adds `native/fpm_artifacts.py`. Its standalone entry exits `execution_disabled`
+before imports, its default policy/backend refuse effects, and nothing wires it
+into the worker, control endpoint, bootstrap or native installation entry. The
+existing `UnavailableHostingRuntime` adapter and activation/update gates remain
+unchanged. The previous PR18 PHP validation gap was closed by push CI
+`39901180447`; that CI does not validate this later increment.
+
+A trusted future caller supplies only the existing job/attempt request. The
+coordinator reuses the same `current_snapshot` exact-pair authority validation as
+FPM lifecycle, plus `PreparedTargets.resolve_manifest` for independent account,
+preparation-ledger, path and observed resource verification. It does not add a
+second SQL authority reader or weaken the existing binding requirements. Before
+any write, a separately installed root-only approval at the fixed
+`/etc/sitecritter/fpm-install-approvals/service-ID.json` must pin this request's
+job/attempt pair, the full resolved target (including Unix and frontend IDs and
+the binary fingerprint), and the SHA-256 of every derived artifact. Approval
+has exactly `version:1`, `purpose:install-disabled-tenant-fpm`, `job_id`,
+`attempt_id`, `target` and `files`; it is never generated or installed by this
+coordinator. Caller paths, commands, arbitrary content, permission changes to
+existing objects and activation flags are not accepted.
+
+The three fixed outputs are the standalone FPM configuration, systemd unit and
+existing four-field tenant manifest. All parents and the separate private
+`/var/lib/sitecritter/fpm-artifacts` state directory must be provisioned and
+trusted beforehand. Descriptor-relative exclusive/no-follow creation rejects
+existing files, including matching content, symlinks, hardlinks and special
+files. Parent/root identity and exact private/regular file observations are
+rechecked; new file bytes and parent directories are synced. The coordinator
+never overwrites, repairs, adopts or deletes a collision or partial result.
+
+A separate durable journal records the exact target/artifact plan and request
+floor **before** the first write. A retained global lease serializes every
+cooperative configuration writer/reload and lifecycle start/refresh; service
+leases and the existing lifecycle journal retain their own fences. Config and
+unit bytes are written first, followed by the sole allowlisted configuration
+command, `systemctl daemon-reload`. Observation must confirm exact unit/config
+and binary bytes, no pending reload or drop-ins, the single derived unit name,
+nontransient identity, `UnitFileState=static`, an inactive/dead unit, no processes
+or descendant cgroup and no tenant socket. The manifest is written last. Even a
+fully written manifest is unusable for start/refresh until the exact installation
+journal is durably `installed_disabled`; a start/health read never bootstraps a
+missing journal. Stop deliberately remains independent of the installation gate
+so drift or incomplete installation cannot prevent a trusted stop.
+
+Preflight inventories fixed normal system unit directories (bounded to 4096
+entries), rejecting existing target definitions outside the derived fragment,
+dangling wants/requires/upholds links, aliases and target drop-in directories.
+No symlink directories are followed. Installed retries re-observe all artifacts
+and disabled effective state, advance the durable request floor and perform no
+write/reload replay. A crash during writing, reload, manifest publication or retry
+verification retains a pending phase; observed errors record uncertainty. Any
+pending/uncertain row blocks later cooperative global reloads, including another
+tenant's install. Unknown outcomes require independent operator reconciliation;
+there is no reset/cleanup/automatic resume API.
+
+This is configuration publication, not an atomic SQL/OS transaction or a serving
+receipt. Authority and target/approval are rechecked around every step, but a
+revocation racing an OS effect can leave artifacts. That result is held as
+uncertain, never published as installed success. Noncooperating administrators,
+package managers, custom systemd unit search paths/generators and unrelated host
+configuration writers are outside these cooperative leases and require an
+accepted held maintenance policy. The reload is manager-wide, not a tenant-only
+operation. Global serialization also changes start/health concurrency; real
+monitor capacity and timing must be measured again before acceptance. Installed
+static/inactive source is not proof against future dependencies or a privileged
+operator activating it. The production code remains unreachable and unavailable.
+
+The new module is not added to the accepted control-plane bundle inventory or
+endpoint operation set. A future integration must independently stage and pin
+that code and its approvals/state directories; the current disabled native
+installer still installs only control-plane templates. No root approval,
+manifest, unit, account, credential, listener, readiness or acceptance was
+installed on a host by this work. No database-recovery source or migration was
+changed.
+
+`FpmArtifactInstallTest.py` exercises owned temporary files and real SQLite/locks,
+with fake command adapters and controlled system observations only. It covers
+exclusive and short/interrupted writes, equal/foreign/symlink/FIFO/hardlink
+collisions, dangling enablement, effective aliases/drop-ins, stale/noncanonical
+requests, target/approval/epoch rebinding, actual process exits at write/reload
+windows, crash during verification retry, durable floors, cross-tenant global
+blocking, lifecycle/install exclusion and stop independence. It also exercises
+missing/pending/mismatched/old-schema installation gates and verifies the default
+entry cannot be enabled by arguments or environment. These tests run no actual
+systemctl, FPM, privileged installer or ownership-changing operation.
+
+Real Ubuntu FPM parsing/unit-property behavior, global service-manager reload,
+root ownership/links, actual process/socket isolation, compatibility, crash/reboot
+and fresh-server acceptance remain unverified and owner-supplied later. A
+successful source test is not installation or native-hosting acceptance.
+
+Primary semantics: [systemctl daemon-reload and unit enablement](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html)
+and [systemd unit identity/state properties](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html).
+
+## Proposed Apache frontend contract after FPM artifact coordination
+
+The next source/design contract is specified in
+[apache-frontend-contract.md](apache-frontend-contract.md) and the accompanying
+[disabled machine-readable proposal](contracts/apache-frontend-v1.json), based on
+review-only PR18 head `0304835879c81cc9ec9d3c8c86cabf2c304b5539`.
+
+It resolves the frontend engineering choices without pretending the live Apache
+coordinator already exists: retain one distribution-Apache public ingress and the
+existing LAMP/name-based ports; adopt a separate root-pinned native profile only
+after held/full legacy drain and separate control-plane FPM acceptance. A
+permanent deny-first default and an exact panel Host boundary prevent removed
+customer names reaching control-plane defaults. Tenant source reuses the
+admission-aware renderer, bracketed complete domain inventory/epoch and exact-pair
+authority. A future serving-worker generation/root frontend proof is additional
+to existing FPM/SQL evidence. Holds precede mutation, tombstones precede physical
+retirement, and reload exit alone never establishes denial/completion.
+
+Pure contract tests check routing/publication invariants, including panel repair
+access independent of tenant holds. They are not Apache parser/network/runtime
+acceptance and are not imported by production code. Native activation remains
+false; no service/configuration, listener, credentials, recovery implementation
+or executable coordinator changes are introduced. No new owner preference blocks
+source design. Remaining work is reviewed implementation, integration with the
+specified native cutover preconditions, and later owner-supplied fresh-server
+acceptance. Publication of this proposal is held for parent review.
+
+
+## Bounded frontend source integration (disabled)
+
+The staged renderer/provider now have one fixed source channel and a same-primary
+PHP dispatcher (`native/frontend_transport.py`, `native/frontend-bridge.php`).
+The admission decision consumes a separate frontend-generation/evidence gate
+(`native/frontend_evidence.py`) in addition to existing FPM and SQL authority.
+See [the detailed source contract](apache-frontend-contract.md#source-integration-bounded-rendering-channel-and-admission-consumer).
+
+This completes synthetic source composition only. Default source/evidence
+factories remain unavailable; output remains denied. Production accepted PDO and
+protected transport composition, trusted descriptor-relative frontend evidence
+reader/producer, coordinated generation publication/removal, actual serving
+worker acceptance and TLS remain dependencies. No source hash or opaque external
+attestation identifier substitutes for live trust evidence. Fresh-server
+acceptance remains owner-supplied. Unknown lifecycle phases still require operator
+reconciliation and can block later stop; this increment does not repair them.
+
+
+## Disabled frontend complete-generation coordinator
+
+The source coordinator now composes the provider/renderer with durable generation
+and request floors, shared FPM artifact leases/uncertainty fencing, immutable
+complete manifests, owned selector replacement, retained tombstones and bounded
+retirement. See [the source contract](apache-frontend-contract.md#disabled-complete-generation-coordinator-source).
+All backend observations remain disabled receipts; no serving proof is produced.
+
+A completed held provisioning job is readonly authority, so this coordinator
+cannot mutate using it. Connecting that handoff to publication needs a separately
+reviewed current running lifecycle/maintenance authority; no attempt is invented.
+Production transport/PDO/access composition and accepted root bootstrap/profile,
+actual worker-generation/drain proof and TLS still require implementation and/or
+owner-supplied fresh-server evidence. Defaults remain unavailable, all fragments
+denied, main/deployment closed. Unknown lifecycle operator reconciliation remains.
+
+
+## Claimed completed-provision frontend maintenance source
+
+The missing running-authority handoff now has a bounded source implementation:
+`native/frontend-maintenance.php` dispatches a separate `service.frontend_publish`
+job under an owned service/epoch transaction, and shared native authority readers
+bind its real claimed attempt to the completed held provision origin. Both pairs
+reach the actual generation coordinator. See [the source contract](apache-frontend-contract.md#claimed-maintenance-handoff-for-a-completed-held-provision).
+
+No production scheduler/worker/executor factory is registered. The handler keeps
+`runtime_ready`, records disabled generation only after final authority checks,
+and neither activates nor completes the job. Unknown outcomes still need operator
+reconciliation; new attempts do not bypass root journal uncertainty. Actual
+production primary/transport/access wiring, serving-worker/profile/TLS evidence,
+final accepted activation/handoff and fresh-server acceptance remain prerequisites.
+No real queue, host operation, credentials or configuration are changed here.
+
+
+## Read/render transport implementation ready, server acceptance absent
+
+The existing primary SQL setup is now reusable in NativePrimaryFactory, and the
+pinned frontend source factory shares its verified PDO/config identity. The
+explicit frontend_source mode has its own request/response bounds; the source
+Pipeline has a fixed-argv full-duplex runner under existing native root policy.
+See [the read/render composition contract](apache-frontend-contract.md#fixed-primary-readrender-subprocess-composition).
+No services, worker scheduling, grants, network settings or live installation are
+changed; native default configuration and publication entry points remain closed.
+
+The next positive path cannot honestly use current denied HTTP fragments. A real
+complete Apache/TLS profile and parser, effective generation/drain observations
+and serving-proof producer need owner-supplied server acceptance. Protected
+publication peer orchestration and the final guarded runtime_ready-to-active SQL
+handoff remain source integration work once those trusted observation semantics
+are established; they are not represented by dummy success adapters. Read/render
+implementation ready does not mean the service is server-accepted or deployable.

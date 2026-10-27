@@ -108,6 +108,7 @@ class JobQueue
         }
 
         $job['status'] = 'running';
+        $job['reserved_by'] = $workerName;
         $job['attempts'] = (int) $job['attempts'] + 1;
         $job['attempt_id'] = $attemptId;
         $job['payload'] = json_decode((string) $job['payload_json'], true, 512, JSON_THROW_ON_ERROR);
@@ -162,7 +163,7 @@ class JobQueue
                 $reason = 'Interrupted lifecycle job exhausted its attempt budget; no replay scheduled.';
             }
             try {
-                $this->app->hostingRuntime()->assertCurrentIntent($service, substr((string) $job['type'], 8), $jobId, true);
+                $this->app->hostingRuntime()->assertCurrentIntent($service, substr((string) $job['type'], 8), $jobId, true, new \App\Hosting\ClaimedJobAttempt($jobId, $attemptId));
             } catch (HostingIntentChanged) {
                 $status = 'failed';
                 $reason = 'Interrupted lifecycle job was superseded or conflicts with current intent; no replay scheduled.';

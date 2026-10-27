@@ -71,23 +71,26 @@ class ServiceOperationsService
         $service = $this->requireService($serviceId, 'suspend');
         LifecycleJobBinding::assertMatches($job, $service);
 
+        $attempt = $service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)
+            ? \App\Hosting\ClaimedJobAttempt::fromJob($job) : null;
         if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
-            $this->app->hostingRuntime()->assertCurrentIntent($service, 'suspend', isset($job['id']) ? (int) $job['id'] : null);
+            $this->app->hostingRuntime()->assertCurrentIntent($service, 'suspend', isset($job['id']) ? (int) $job['id'] : null, false, $attempt);
         }
         try {
             if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
                 $target = $this->app->hostingRuntime()->preflight($service, 'suspend');
-                $this->app->hostingRuntime()->reconcile($target, 'suspend', isset($job['id']) ? (int) $job['id'] : null);
-                $this->app->hostingRuntime()->assertStillCurrent($service, 'suspend', isset($job['id']) ? (int) $job['id'] : null);
+                $this->app->hostingRuntime()->reconcile($target, 'suspend', isset($job['id']) ? (int) $job['id'] : null, $attempt);
+                $this->app->hostingRuntime()->assertStillCurrent($service, 'suspend', isset($job['id']) ? (int) $job['id'] : null, false, true, $attempt);
             }
+            $this->checkCustomIntent($service, 'suspend', $job, $attempt);
             $this->app->email()->applyServiceHold($serviceId, true);
-            $this->checkCustomIntent($service, 'suspend', $job);
+            $this->checkCustomIntent($service, 'suspend', $job, $attempt);
 
             if ($service['service_type'] === 'website_hosting') {
                 if (BuilderEnrollmentPolicy::allows($service)) {
                     $this->app->builder()->suspendPublishedSiteForService($serviceId, $reason);
                 }
-                $this->cascadeChildSuspension($service, $reason, $job);
+                $this->cascadeChildSuspension($service, $reason, $job, $attempt);
             }
 
             $this->publishLifecycleResult($service, 'suspend', $job, function() use($serviceId, $reason): void {
@@ -102,11 +105,11 @@ class ServiceOperationsService
                 $this->app->audit()->log(null, 'service.suspended', 'service', $serviceId, [
                     'reason' => $reason,
                 ]);
-            });
+            }, $attempt);
         } catch (\Throwable $throwable) {
             $this->publishLifecycleResult($service, 'suspend', $job, function() use($serviceId, $throwable): void {
                 $this->app->serviceLifecycle()->markFailed($serviceId, 'Suspension failed: ' . $throwable->getMessage());
-            });
+            }, $attempt);
             throw $throwable;
         }
     }
@@ -128,23 +131,26 @@ class ServiceOperationsService
         $service = $this->requireService($serviceId, 'reactivate');
         LifecycleJobBinding::assertMatches($job, $service);
 
+        $attempt = $service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)
+            ? \App\Hosting\ClaimedJobAttempt::fromJob($job) : null;
         if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
-            $this->app->hostingRuntime()->assertCurrentIntent($service, 'reactivate', isset($job['id']) ? (int) $job['id'] : null);
+            $this->app->hostingRuntime()->assertCurrentIntent($service, 'reactivate', isset($job['id']) ? (int) $job['id'] : null, false, $attempt);
         }
         try {
             if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
                 $target = $this->app->hostingRuntime()->preflight($service, 'reactivate');
-                $this->app->hostingRuntime()->reconcile($target, 'reactivate', isset($job['id']) ? (int) $job['id'] : null);
-                $this->app->hostingRuntime()->assertStillCurrent($service, 'reactivate', isset($job['id']) ? (int) $job['id'] : null);
+                $this->app->hostingRuntime()->reconcile($target, 'reactivate', isset($job['id']) ? (int) $job['id'] : null, $attempt);
+                $this->app->hostingRuntime()->assertStillCurrent($service, 'reactivate', isset($job['id']) ? (int) $job['id'] : null, false, true, $attempt);
             }
+            $this->checkCustomIntent($service, 'reactivate', $job, $attempt);
             $this->app->email()->applyServiceHold($serviceId, false);
-            $this->checkCustomIntent($service, 'reactivate', $job);
+            $this->checkCustomIntent($service, 'reactivate', $job, $attempt);
 
             if ($service['service_type'] === 'website_hosting') {
                 if (BuilderEnrollmentPolicy::allows($service)) {
                     $this->app->builder()->restorePublishedSiteForService($serviceId);
                 }
-                $this->cascadeChildReactivation($service, $job);
+                $this->cascadeChildReactivation($service, $job, $attempt);
             }
 
             $this->publishLifecycleResult($service, 'reactivate', $job, function() use($serviceId): void {
@@ -157,11 +163,11 @@ class ServiceOperationsService
                     []
                 );
                 $this->app->audit()->log(null, 'service.reactivated', 'service', $serviceId, []);
-            });
+            }, $attempt);
         } catch (\Throwable $throwable) {
             $this->publishLifecycleResult($service, 'reactivate', $job, function() use($serviceId, $throwable): void {
                 $this->app->serviceLifecycle()->markFailed($serviceId, 'Reactivation failed: ' . $throwable->getMessage());
-            });
+            }, $attempt);
             throw $throwable;
         }
     }
@@ -188,10 +194,10 @@ class ServiceOperationsService
      * @param array<mixed> $service
      * @param array<mixed> $job
      */
-    private function checkCustomIntent(array $service, string $operation, array $job): void
+    private function checkCustomIntent(array $service, string $operation, array $job, ?\App\Hosting\ClaimedJobAttempt $attempt = null): void
     {
         if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
-            $this->app->hostingRuntime()->assertStillCurrent($service, $operation, isset($job['id']) ? (int) $job['id'] : null);
+            $this->app->hostingRuntime()->assertStillCurrent($service, $operation, isset($job['id']) ? (int) $job['id'] : null, false, true, $attempt);
         }
     }
 
@@ -200,10 +206,10 @@ class ServiceOperationsService
      * @param array<mixed> $job
      * @param callable(): void $write
      */
-    private function publishLifecycleResult(array $service, string $operation, array $job, callable $write): void
+    private function publishLifecycleResult(array $service, string $operation, array $job, callable $write, ?\App\Hosting\ClaimedJobAttempt $attempt = null): void
     {
         if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
-            $this->app->hostingRuntime()->publishResult($service, $operation, isset($job['id']) ? (int) $job['id'] : null, $write);
+            $this->app->hostingRuntime()->publishResult($service, $operation, isset($job['id']) ? (int) $job['id'] : null, $write, $attempt);
         } else { $write(); }
     }
 
@@ -240,7 +246,7 @@ class ServiceOperationsService
      * @param array<mixed> $service
      * @param array<mixed> $job
      */
-    private function cascadeChildSuspension(array $service, string $reason, array $job): void
+    private function cascadeChildSuspension(array $service, string $reason, array $job, ?\App\Hosting\ClaimedJobAttempt $attempt = null): void
     {
         $children = (new ServiceHierarchyPolicy())->cascadedChildServices(
             $service,
@@ -251,7 +257,7 @@ class ServiceOperationsService
             $childServiceId = (int) $child['id'];
             $custom = !BuilderEnrollmentPolicy::allows($service);
             $jobId = isset($job['id']) ? (int) $job['id'] : null;
-            if ($custom && !$this->app->hostingRuntime()->publishChildResult($service, 'suspend', $jobId, $child, static function(): void {})) {
+            if ($custom && !$this->app->hostingRuntime()->publishChildResult($service, 'suspend', $jobId, $child, static function(): void {}, $attempt)) {
                 continue;
             }
             $this->app->email()->applyServiceHold($childServiceId, true);
@@ -274,7 +280,7 @@ class ServiceOperationsService
                 ]);
             };
             if ($custom) {
-                $this->app->hostingRuntime()->publishChildResult($service, 'suspend', $jobId, $child, $write);
+                $this->app->hostingRuntime()->publishChildResult($service, 'suspend', $jobId, $child, $write, $attempt);
             } else { $write(); }
         }
     }
@@ -283,7 +289,7 @@ class ServiceOperationsService
      * @param array<mixed> $service
      * @param array<mixed> $job
      */
-    private function cascadeChildReactivation(array $service, array $job): void
+    private function cascadeChildReactivation(array $service, array $job, ?\App\Hosting\ClaimedJobAttempt $attempt = null): void
     {
         $children = (new ServiceHierarchyPolicy())->cascadedChildServices(
             $service,
@@ -294,7 +300,7 @@ class ServiceOperationsService
             $childServiceId = (int) $child['id'];
             $custom = !BuilderEnrollmentPolicy::allows($service);
             $jobId = isset($job['id']) ? (int) $job['id'] : null;
-            if ($custom && !$this->app->hostingRuntime()->publishChildResult($service, 'reactivate', $jobId, $child, static function(): void {})) {
+            if ($custom && !$this->app->hostingRuntime()->publishChildResult($service, 'reactivate', $jobId, $child, static function(): void {}, $attempt)) {
                 continue;
             }
             $this->app->email()->applyServiceHold($childServiceId, false);
@@ -312,7 +318,7 @@ class ServiceOperationsService
                 ]);
             };
             if ($custom) {
-                $this->app->hostingRuntime()->publishChildResult($service, 'reactivate', $jobId, $child, $write);
+                $this->app->hostingRuntime()->publishChildResult($service, 'reactivate', $jobId, $child, $write, $attempt);
             } else { $write(); }
         }
     }

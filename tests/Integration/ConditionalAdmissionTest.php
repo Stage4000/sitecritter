@@ -91,6 +91,12 @@ try {
     foreach (['candidates','publish','refresh','prepare','stop'] as $operation) { test_assert_throws(static fn()=>$readBridge->dispatch(['version'=>1,'operation'=>$operation,'job_id'=>10,'attempt_id'=>20]),Throwable::class); }
     foreach ([['version'=>1,'operation'=>'candidates','path'=>'/etc/passwd'],['version'=>1,'operation'=>'publish','job_id'=>true,'attempt_id'=>20],['version'=>1,'operation'=>'start','job_id'=>10,'attempt_id'=>20]] as $badRequest) { test_assert_throws(static fn()=>$dbBridge->dispatch($badRequest),Throwable::class); }
     echo "[PASS] Real primary SQL dispatcher connects bounded monitor publication and admission while enforcing read/write role operations\n";
+    $pdo->exec("UPDATE services SET status='runtime_ready' WHERE id=1");
+    test_assert_same([['job_id'=>10,'attempt_id'=>20]],$dbBridge->dispatch(['version'=>1,'operation'=>'candidates']));
+    $heldBinding=$publisher->publish(10,20);test_assert_same(20,$heldBinding['attempt_id']);
+    test_assert_throws(static fn()=>$admission->current($request),Throwable::class);
+    $pdo->exec("UPDATE services SET status='active' WHERE id=1");$publisher->publish(10,20);$admission->current($request);
+    echo "[PASS] Completed runtime-ready provision accepts the SQL/root handoff while public admission remains held; active positive control succeeds\n";
     $change=static function(string $sql) use($pdo,$publisher,$admission,$request,$root): void {
         $previous=$publisher->publish(10,20);$pdo->exec($sql);
         test_assert_throws(static fn()=>$admission->current($request),Throwable::class);

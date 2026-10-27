@@ -1,0 +1,190 @@
+<?php
+declare(strict_types=1);
+require_once dirname(__DIR__).'/Support/FrontendActivationFixture.php';
+
+return [
+    'Activation SQLite adapter preserves digit-bearing hashes across conditional acceptance insert and update' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$activation->run($job);
+        $before=$pdo->query('SELECT * FROM hosting_admission_acceptance')->fetch(PDO::FETCH_ASSOC);
+        $next=$before;$next['generation']=(int)$before['generation']+1;$next['hosts_sha256']=str_repeat('1',64);
+        $q=$pdo->prepare('INSERT INTO hosting_admission_acceptance(service_id,customer_id,job_id,attempt_id,generation,target_fingerprint,hosts_sha256,intent_epoch)
+            VALUES(:service_id,:customer_id,:job_id,:attempt_id,:generation,:target_fingerprint,:hosts_sha256,:intent_epoch)
+            ON DUPLICATE KEY UPDATE generation=VALUES(generation),hosts_sha256=VALUES(hosts_sha256)');
+        $q->execute($next);$after=$pdo->query('SELECT * FROM hosting_admission_acceptance')->fetch(PDO::FETCH_ASSOC);
+        test_assert_same($next,$after);test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM hosting_admission_acceptance')->fetchColumn());
+        test_assert_same('held',$activation->deliveryStatus(1));
+    },
+    'Standalone activation entry refuses without loading native dependencies or host operations' => static function(): void {
+        $child=proc_open([PHP_BINARY,dirname(__DIR__,2).'/native/frontend-activation.php'],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
+        test_assert_true(is_resource($child));fclose($pipes[0]);$out=stream_get_contents($pipes[1]);$err=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);test_assert_same(78,proc_close($child),$err);test_assert_same('',$out);
+    },
+    'Malformed foreign context version purpose generation or extra observation fields refuse activation' => static function(): void {
+        foreach (['context_sha256','version','purpose','generation','extra','artifact_sha256'] as $case) {
+            [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$observer->observationTransform=static function(array $receipt) use($case): array {
+                if ($case==='context_sha256') { $receipt[$case]=str_repeat('0',64); } elseif ($case==='version') { $receipt[$case]=true; } elseif ($case==='purpose') { $receipt[$case]='accepted'; }
+                elseif ($case==='generation') { $receipt[$case]=8; } elseif ($case==='extra') { $receipt['accepted']=true; } else { $receipt[$case]=str_repeat('A',64); }return $receipt;
+            };
+            test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class);test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+        }
+    },
+    'Old server-set frontend generation cannot borrow a current activation receipt' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$activation->run($job);
+        test_assert_throws(static fn()=>$activation->admit(frontend_activation_request(),'panel.control.invalid',8),RuntimeException::class,'activation_proof');
+        test_assert_same(1,$activation->admit(frontend_activation_request(),'panel.control.invalid',9)['service_id']);
+    },
+    'Activation default refuses before ledger or status mutation' => static function(): void {
+        [$app,$pdo,$observer,$job]=frontend_activation_fixture();
+        test_assert_throws(static fn()=>(new SiteCritter\Native\FrontendActivation($app))->run($job),RuntimeException::class,'frontend_activation_unavailable');
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());test_assert_same('runtime_ready',$pdo->query('SELECT status FROM services')->fetchColumn());test_assert_same([],$app->messages->notifications);
+    },
+    'Wrong ledger engine metadata refuses before durable activation or effects' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$pdo->badEngine=true;
+        test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class,'activation_requires_innodb');test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());test_assert_same(false,in_array('hold',$observer->events,true));
+    },
+    'Supersession at prepared commit is rechecked before the first hold effect' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$observer->hook=static function(string $stage) use($pdo,$app,$job): void {
+            if ($stage==='inputs') { $pdo->commitHook=static function() use($app,$job): void { $app->queue()->dispatch('service.frontend_publish',$job['payload']); }; }
+        };
+        test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class);test_assert_same(false,in_array('hold',$observer->events,true));test_assert_same([],$app->messages->notifications);
+    },
+    'Real queued activation rotates actual epoch reproves conditional acceptance and notifies only completed exact claim' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$before=(int)$pdo->query('SELECT intent_epoch FROM hosting_admission_fences')->fetchColumn();
+        $observer->hook=static function(string $stage) use($app,$pdo): void {
+            if ($stage==='refresh'||$stage==='observe'||$stage==='publish') { test_assert_same('active',$pdo->query('SELECT status FROM services')->fetchColumn());test_assert_same([],$app->messages->notifications); }
+        };
+        $result=$activation->run($job);$id=$result['activation_id'];test_assert_same('accepted',$result['public_delivery']);
+        test_assert_same($before+1,(int)$pdo->query('SELECT intent_epoch FROM hosting_admission_fences')->fetchColumn());
+        $context=SiteCritter\Native\FrontendActivationLedger::decode($pdo->query('SELECT context_json FROM hosting_frontend_activations')->fetchColumn());
+        test_assert_same($before,$context['payload']['intent_epoch']);test_assert_same($before+1,$context['epoch_after']);test_assert_same(10,$context['runtime_job_id']);test_assert_same(20,$context['runtime_attempt_id']);
+        test_assert_same('completed',$pdo->query('SELECT status FROM jobs WHERE id='.(int)$job['id'])->fetchColumn());test_assert_same([],$app->messages->notifications);
+        test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());test_assert_same('accepted',$activation->deliveryStatus($id));
+        test_assert_same($id,$activation->admit(frontend_activation_request(),'panel.control.invalid',9)['activation_id']);
+        $activation->releaseNotice($id);test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+        test_assert_throws(static fn()=>$activation->deliverNotice($id),RuntimeException::class,'activation_notice_unavailable');
+        $sink=new ActivationFixtureNoticeSink();$activation->deliverNotice($id,$sink);test_assert_same(1,count($sink->sent));
+        test_assert_throws(static fn()=>$activation->deliverNotice($id,$sink),RuntimeException::class,'activation_notice_reconciliation');test_assert_same(1,count($sink->sent));
+    },
+    'Activation phase failures remain held without automatic retry or active notice' => static function(): void {
+        foreach (['hold','refresh','observe','publish'] as $fail) {
+            [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$observer->hook=static function(string $stage) use($fail): void { if ($stage===$fail) { throw new RuntimeException('synthetic_crash_'.$fail); } };
+            test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class);test_assert_same([],$app->messages->notifications);
+            test_assert_same('held',$activation->deliveryStatus(1));test_assert_throws(static fn()=>$activation->admit(frontend_activation_request(),'panel.control.invalid',9),Throwable::class);
+            $effects=count($observer->events);$observer->hook=null;test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class);test_assert_true(count($observer->events)<$effects+10);
+        }
+    },
+    'Activation refuses foreign missing interrupted completed and superseded claims before root effects' => static function(): void {
+        foreach (['missing','foreign','payload','interrupted','completed','newer','builder','origin'] as $case) {
+            [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();
+            if ($case==='missing') { unset($job['attempt_id']); }
+            if ($case==='foreign') { $job['attempt_id']=20; }
+            if ($case==='payload') { $job['payload']['intent_epoch']++; }
+            if ($case==='interrupted') { $pdo->exec("UPDATE job_attempts SET status='interrupted' WHERE job_id=".(int)$job['id']); }
+            if ($case==='completed') { $app->queue()->complete((int)$job['id'],(int)$job['attempt_id']); }
+            if ($case==='newer') { $app->queue()->dispatch('service.frontend_publish',$job['payload']); }
+            if ($case==='builder') { $pdo->exec('UPDATE websites SET builder_enrolled=1'); }
+            if ($case==='origin') { $pdo->exec("UPDATE job_attempts SET status='interrupted' WHERE id=20"); }
+            test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class);test_assert_same(false,in_array('hold',$observer->events,true));test_assert_same([],$app->messages->notifications);
+        }
+    },
+    'Post-transition epoch revocation and customer or route rebinding deny result publication' => static function(): void {
+        foreach (['epoch','customer','domain','delete','suspend','newer'] as $case) {
+            [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$observer->hook=static function(string $stage) use($case,$pdo,$app,$job): void {
+                if ($stage!=='observe') { return; }
+                if ($case==='epoch') { $pdo->exec('UPDATE hosting_admission_fences SET intent_epoch=intent_epoch+1'); }
+                if ($case==='customer') { $pdo->exec('UPDATE services SET customer_id=3'); }
+                if ($case==='domain') { $pdo->exec("UPDATE domains SET domain_name='other.customer.invalid'"); }
+                if ($case==='delete') { $pdo->exec('DELETE FROM services'); }
+                if ($case==='suspend') { $app->queue()->dispatch('service.suspend',['service_id'=>1,'expected_customer_id'=>2]); }
+                if ($case==='newer') { $app->queue()->dispatch('service.frontend_publish',$job['payload']); }
+            };
+            test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class);test_assert_same([],$app->messages->notifications);test_assert_same('held',$activation->deliveryStatus(1));
+        }
+    },
+    'Expiry missing evidence and profile drift refuse before acceptance and after completion' => static function(): void {
+        foreach (['expire-observe','profile-publish','expire-complete','profile-complete'] as $case) {
+            [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();
+            if ($case==='expire-observe'||$case==='profile-publish') {
+                $observer->hook=static function(string $stage,$observer) use($case): void { if ($case==='expire-observe'&&$stage==='observe') { $observer->expired=true; }if ($case==='profile-publish'&&$stage==='publish') { $observer->profileChanged=true; } };
+                test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class);test_assert_same([],$app->messages->notifications);
+            } else {
+                $activation->run($job);if ($case==='expire-complete') { $observer->expired=true; } else { $observer->profileChanged=true; }
+                test_assert_same('held',$activation->deliveryStatus(1));test_assert_throws(static fn()=>$activation->admit(frontend_activation_request(),'panel.control.invalid',9),RuntimeException::class);
+                test_assert_throws(static fn()=>$activation->releaseNotice(1),RuntimeException::class);
+            }
+        }
+    },
+    'Activated SQL admission cannot use FPM acceptance while ledger is only armed' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$checked=false;$observer->hook=static function(string $stage) use($pdo,&$checked): void {
+            if ($stage!=='publish') { return; }$reader=new SiteCritter\Native\CurrentAdmissionAuthority($pdo,'panel.control.invalid');
+            test_assert_same(1,$reader->current(frontend_activation_request())['service_id']);
+            test_assert_throws(static fn()=>$reader->currentActivated(frontend_activation_request()),RuntimeException::class);$checked=true;
+        };
+        $activation->run($job);test_assert_same(true,$checked);
+    },
+    'Synthetic uncertain SQL commit preserves durable ledger but never replays or announces' => static function(): void {
+        foreach (['prepared','active-held','armed','accepted'] as $phase) {
+            [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$observer->hook=static function(string $stage) use($pdo,$phase): void {
+                $row=$pdo->query('SELECT phase FROM hosting_frontend_activations ORDER BY id DESC LIMIT 1')->fetchColumn();
+                $previous=['prepared'=>false,'active-held'=>'prepared','armed'=>'reproved','accepted'=>'proof-published'][$phase];
+                if (($phase==='prepared'&&$stage==='inputs')||($row===$previous&&$stage==='available')) { $pdo->uncertainCommit=true; }
+            };
+            test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class);$observer->hook=null;
+            test_assert_same([],$app->messages->notifications);$events=count($observer->events);test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class);test_assert_true(count($observer->events)<$events+10);
+        }
+    },
+    'Supersession between postcheck and exact queue completion records no success notice' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$armed=false;
+        $observer->hook=static function(string $stage) use($pdo,$app,&$armed): void {
+            if ($armed||$stage!=='current'||$pdo->query('SELECT phase FROM hosting_frontend_activations')->fetchColumn()!=='accepted') { return; }
+            $armed=true;$pdo->commitHook=static function() use($app): void { $app->queue()->dispatch('service.suspend',['service_id'=>1,'expected_customer_id'=>2]); };
+        };
+        test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class);test_assert_same('completed',$pdo->query('SELECT status FROM jobs WHERE id='.(int)$job['id'])->fetchColumn());
+        test_assert_same([],$app->messages->notifications);test_assert_same('held',$activation->deliveryStatus(1));
+    },
+    'Claim retry after uncertain effects cannot adopt a prior activation or approval' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$observer->hook=static function(string $stage): void { if ($stage==='hold') { throw new RuntimeException('synthetic_hold_unknown'); } };
+        test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class);$observer->hook=null;
+        test_assert_true($app->queue()->fail((int)$job['id'],'Synthetic unknown effect',true,(int)$job['attempt_id']));$pdo->exec("UPDATE jobs SET available_at='2000-01-01'");$retry=$app->queue()->claimNext('synthetic-new-attempt');
+        test_assert_true($retry['attempt_id']!==$job['attempt_id']);test_assert_throws(static fn()=>$activation->run($retry),RuntimeException::class,'activation_reconciliation_required');test_assert_same([],$app->messages->notifications);
+    },
+    'Exact FPM SQL acceptance deletion or replacement blocks activation result and notice' => static function(): void {
+        foreach (['delete','replace','floor'] as $case) {
+            [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$observer->hook=static function(string $stage) use($pdo,$case): void {
+                if ($stage!=='publish') { return; }
+                if ($case==='delete') { $pdo->exec('DELETE FROM hosting_admission_acceptance'); }
+                if ($case==='replace') { $pdo->exec('UPDATE hosting_admission_acceptance SET generation=generation+1; UPDATE hosting_admission_fences SET generation_floor=generation_floor+1'); }
+                if ($case==='floor') { $pdo->exec('UPDATE hosting_admission_fences SET generation_floor=generation_floor+1'); }
+            };
+            test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class);test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
+        }
+    },
+    'Dedicated activation outbox suppresses queued notice after revoke expiry or FPM acceptance loss' => static function(): void {
+        foreach (['epoch','expiry','fpm'] as $case) {
+            [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$activation->run($job);$sink=new ActivationFixtureNoticeSink();
+            if ($case==='epoch') { $pdo->exec('UPDATE hosting_admission_fences SET intent_epoch=intent_epoch+1'); }
+            if ($case==='expiry') { $observer->expired=true; }
+            if ($case==='fpm') { $pdo->exec('DELETE FROM hosting_admission_acceptance'); }
+            test_assert_throws(static fn()=>$activation->deliverNotice(1,$sink),RuntimeException::class);test_assert_same([],$sink->sent);test_assert_same([],$app->messages->notifications);
+        }
+    },
+    'Persisted notice identities types event and extra fields cannot reroute a guarded delivery' => static function(): void {
+        foreach (['customer_id','service_id','activation_id','job_id','attempt_id','intent_epoch','event','extra','typed'] as $case) {
+            [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$activation->run($job);$sink=new ActivationFixtureNoticeSink();
+            $notice=SiteCritter\Native\FrontendActivationLedger::decode($pdo->query('SELECT payload_json FROM hosting_frontend_activation_notices')->fetchColumn());
+            if ($case==='event') { $notice['event']='other.event'; } elseif ($case==='extra') { $notice['extra']='foreign'; } elseif ($case==='typed') { $notice['customer_id']=(string)$notice['customer_id']; } else { $notice[$case]=999; }
+            $q=$pdo->prepare('UPDATE hosting_frontend_activation_notices SET payload_json=:payload');$q->execute(['payload'=>SiteCritter\Native\FrontendActivationLedger::json($notice)]);
+            test_assert_throws(static fn()=>$activation->deliverNotice(1,$sink),RuntimeException::class,'activation_notice_binding');test_assert_same([],$sink->sent);
+        }
+    },
+    'Unknown notice send stays sending and cannot be replayed automatically' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$activation->run($job);$sink=new ActivationFixtureNoticeSink();$sink->hook=static function(): void { throw new RuntimeException('synthetic_send_uncertain'); };
+        test_assert_throws(static fn()=>$activation->deliverNotice(1,$sink),RuntimeException::class,'synthetic_send_uncertain');test_assert_same('sending',$pdo->query('SELECT status FROM hosting_frontend_activation_notices')->fetchColumn());
+        $sink->hook=null;test_assert_throws(static fn()=>$activation->deliverNotice(1,$sink),RuntimeException::class,'activation_notice_reconciliation');test_assert_same([],$sink->sent);
+    },
+    'Global domain mutation revokes completed activation without automatic active recovery or renewal' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$activation->run($job);
+        $pdo->exec("INSERT INTO domains VALUES(2,'foreign.other.invalid',3,4,'dns_ready',1); DELETE FROM domains WHERE id=2");
+        test_assert_same('held',$activation->deliveryStatus(1));test_assert_throws(static fn()=>$activation->admit(frontend_activation_request(),'panel.control.invalid',9),RuntimeException::class);
+        test_assert_throws(static fn()=>$activation->run($job),RuntimeException::class);
+    },
+];

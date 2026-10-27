@@ -873,7 +873,7 @@ class BillingService
              INNER JOIN services s ON s.id = oi.service_id
              WHERE i.status = 'overdue'
                AND i.due_at <= DATE_SUB(NOW(), INTERVAL {$graceDays} DAY)
-               AND s.status = 'active'"
+               AND (s.status = 'active' OR (s.status = 'runtime_ready' AND s.service_type = 'website_hosting'))"
         );
         $services = $statement->fetchAll(PDO::FETCH_ASSOC);
         $queuedServiceIds = [];
@@ -888,7 +888,7 @@ class BillingService
 
             // Rehydrate the current website enrollment; plan entitlement alone is insufficient.
             $service = $this->app->services()->forAdmin($serviceId);
-            if (!$service || $service['status'] !== 'active') {
+            if (!$service || ($service['status'] !== 'active' && !($service['status'] === 'runtime_ready' && $service['service_type'] === 'website_hosting'))) {
                 continue;
             }
 

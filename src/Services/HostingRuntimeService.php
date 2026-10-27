@@ -6,6 +6,7 @@ namespace App\Services;
 use App\Application;
 use App\Hosting\HostingRuntimeAdapter;
 use App\Hosting\HostingIntentChanged;
+use App\Hosting\ClaimedJobAttempt;
 use App\Hosting\RuntimeCapabilities;
 use App\Hosting\RuntimeTarget;
 use App\Hosting\UnavailableHostingRuntime;
@@ -19,6 +20,8 @@ class HostingRuntimeService
     {
         $this->adapter = $adapter ?? new UnavailableHostingRuntime();
     }
+
+    public function usesBrokerPreparation(): bool { return $this->adapter instanceof \App\Hosting\BrokerOwnedHostingRuntime; }
 
     public function capabilities(): RuntimeCapabilities { return $this->adapter->capabilities(); }
 
@@ -36,20 +39,29 @@ class HostingRuntimeService
     public function preflight(array $service, string $operation, ?array $website = null): RuntimeTarget
     {
         $this->assertAvailable($operation);
-        return RuntimeTarget::fromService($service, (string) $this->app->config('paths.sites'), $website ?? ($service['website'] ?? null));
+        $target = RuntimeTarget::fromService($service, (string) $this->app->config('paths.sites'), $website ?? ($service['website'] ?? null));
+        if ($this->adapter instanceof \App\Hosting\BrokerOwnedHostingRuntime) {
+            if (BuilderEnrollmentPolicy::allows($service + ['website'=>$website ?? ($service['website'] ?? null)])) {
+                throw new RuntimeException('Held native provisioning cannot adopt a builder-enrolled service.');
+            }
+            $this->adapter->assertTarget($target);
+        }
+        return $target;
     }
 
     /** Reject delayed jobs before lifecycle writes. This is not a concurrent lock.
      * @param array<mixed> $service
      */
-    public function assertCurrentIntent(array $service, string $operation, ?int $jobId, bool $currentRead = false): void
+    public function assertCurrentIntent(array $service, string $operation, ?int $jobId, bool $currentRead = false, ?ClaimedJobAttempt $attempt = null): void
     {
+        $this->assertClaimedAttempt($service, $operation, $jobId, $attempt, $currentRead);
         $allowed = match ($operation) {
             'provision' => ['queued', 'provisioning', 'failed', 'active'],
             'suspend' => ['suspending', 'suspended'],
             'reactivate' => ['reactivating', 'active'],
             default => [],
         };
+        if ($operation === 'provision' && $this->usesBrokerPreparation()) { $allowed[] = 'runtime_ready'; }
         if ($jobId !== null) {
             // Both supported databases expose JSON_EXTRACT; CHAR normalizes a
             // numeric JSON identifier without relying on driver binding types.
@@ -73,10 +85,43 @@ class HostingRuntimeService
         }
     }
 
+    /** @param array<mixed> $service */
+    private function assertClaimedAttempt(array $service, string $operation, ?int $jobId, ?ClaimedJobAttempt $attempt, bool $currentRead): void
+    {
+        if ($jobId === null && $attempt === null) { return; } // Explicit manual reconciliation.
+        if ($attempt === null || $attempt->jobId !== $jobId) {
+            throw new HostingIntentChanged('Hosting runtime requires the exact claimed job attempt.');
+        }
+        $pdo = $this->app->db()->pdo();
+        $lock = $currentRead && $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        // Lock order matches recovery: service, job, then latest attempt.
+        $query = $pdo->prepare('SELECT * FROM jobs WHERE id = :id' . $lock);
+        $query->execute(['id' => $jobId]);
+        $job = $query->fetch(\PDO::FETCH_ASSOC);
+        if (!$job || $job['status'] !== 'running' || (int) $job['attempts'] < 1 || $job['type'] !== 'service.' . $operation) {
+            throw new HostingIntentChanged('Hosting runtime claimed attempt is missing, mismatched or superseded.');
+        }
+        $query = $pdo->prepare('SELECT * FROM job_attempts WHERE job_id = :id ORDER BY id DESC LIMIT 1' . $lock);
+        $query->execute(['id' => $jobId]);
+        $running = $query->fetch(\PDO::FETCH_ASSOC);
+        if (!$running || (int) $running['id'] !== $attempt->attemptId || $running['status'] !== 'running'
+            || (int) $running['attempt_number'] !== (int) $job['attempts']
+            || $running['payload_json'] !== $job['payload_json']) {
+            throw new HostingIntentChanged('Hosting runtime claimed attempt is missing, mismatched or superseded.');
+        }
+        $payload = json_decode((string) $running['payload_json'], true);
+        $boundService = is_array($payload) ? ($payload['service_id'] ?? null) : null;
+        if (!is_array($payload) || (!is_int($boundService) && !(is_string($boundService) && ctype_digit($boundService)))
+            || (string) $boundService !== (string) $service['id']) {
+            throw new HostingIntentChanged('Hosting runtime claimed attempt service binding is mismatched.');
+        }
+        LifecycleJobBinding::assertMatches(['payload' => $payload], $service);
+    }
+
     /** Re-read intent after external effects, before publishing their result.
      * @param array<mixed> $original
      */
-    public function assertStillCurrent(array $original, string $operation, ?int $jobId, bool $currentRead = false, bool $recordSuperseded = true): void
+    public function assertStillCurrent(array $original, string $operation, ?int $jobId, bool $currentRead = false, bool $recordSuperseded = true, ?ClaimedJobAttempt $attempt = null): void
     {
         $query = $this->app->db()->pdo()->prepare('SELECT id, customer_id, status, service_type FROM services WHERE id = :id'
             . ($currentRead && $this->app->db()->pdo()->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
@@ -86,7 +131,7 @@ class HostingRuntimeService
             if (!$current || (int) $current['customer_id'] !== (int) $original['customer_id'] || $current['service_type'] !== $original['service_type']) {
                 throw new HostingIntentChanged('Hosting runtime tenant binding was superseded or removed.');
             }
-            $this->assertCurrentIntent($current, $operation, $jobId, $currentRead);
+            $this->assertCurrentIntent($current, $operation, $jobId, $currentRead, $attempt);
         } catch (HostingIntentChanged $changed) {
             if ($recordSuperseded) { $this->recordSuperseded($original, $operation, $jobId); }
             throw $changed;
@@ -99,11 +144,11 @@ class HostingRuntimeService
      * @param array<mixed> $original
      * @param callable(): void $write
      */
-    public function publishResult(array $original, string $operation, ?int $jobId, callable $write): void
+    public function publishResult(array $original, string $operation, ?int $jobId, callable $write, ?ClaimedJobAttempt $attempt = null): void
     {
         try {
-            ServiceLifecycleTransaction::run($this->app->db()->pdo(), (int) $original['id'], function(array $locked) use($original, $operation, $jobId, $write): void {
-                $this->assertStillCurrent($original, $operation, $jobId, true, false);
+            ServiceLifecycleTransaction::run($this->app->db()->pdo(), (int) $original['id'], function(array $locked) use($original, $operation, $jobId, $write, $attempt): void {
+                $this->assertStillCurrent($original, $operation, $jobId, true, false, $attempt);
                 $write();
             });
         } catch (HostingIntentChanged $changed) {
@@ -120,7 +165,7 @@ class HostingRuntimeService
      * @param array<mixed> $child
      * @param callable(): void $write
      */
-    public function publishChildResult(array $parent, string $operation, ?int $jobId, array $child, callable $write): bool
+    public function publishChildResult(array $parent, string $operation, ?int $jobId, array $child, callable $write, ?ClaimedJobAttempt $attempt = null): bool
     {
         if (($parent['service_type'] ?? null) !== 'website_hosting'
             || !in_array($operation, ['suspend', 'reactivate'], true) || (int) $child['id'] === (int) $parent['id']) {
@@ -149,7 +194,7 @@ class HostingRuntimeService
                 $write();
                 $published = true;
             }, true);
-        });
+        }, $attempt);
         return $published;
     }
 
@@ -161,7 +206,7 @@ class HostingRuntimeService
         ]);
     }
 
-    public function reconcile(RuntimeTarget $target, string $operation, ?int $jobId): void
+    public function reconcile(RuntimeTarget $target, string $operation, ?int $jobId, ?ClaimedJobAttempt $attempt = null): void
     {
         $this->assertAvailable($operation);
         // Recheck filesystem boundaries immediately before a backend is invoked.
@@ -170,21 +215,34 @@ class HostingRuntimeService
             (string) $this->app->config('paths.sites'),
             ['service_id' => $target->serviceId, 'site_path' => $target->publicPath]
         );
-        $state = $operation === 'suspend' ? 'suspended' : 'active';
+        $queued = $jobId !== null || $attempt !== null;
+        $original = ['id' => $target->serviceId, 'customer_id' => $target->customerId, 'service_type' => 'website_hosting'];
+        if ($queued) { $this->assertStillCurrent($original, $operation, $jobId, false, true, $attempt); }
+        $state = $operation === 'suspend' ? 'suspended' : ($operation === 'provision' && $this->usesBrokerPreparation() ? 'runtime_ready' : 'active');
         $operationId = 'hosting:' . $target->serviceId . ':' . $operation . ':' . ($jobId === null ? 'manual' : 'job-' . $jobId);
-        $context = ['operation' => $operation, 'job_id' => $jobId, 'target' => $target->fingerprint()];
+        $publish = function(callable $write) use($queued, $original, $operation, $jobId, $attempt): void {
+            if ($queued) { $this->publishResult($original, $operation, $jobId, $write, $attempt); }
+            else { $write(); }
+        };
+        $context = ['operation' => $operation, 'job_id' => $jobId, 'attempt_id' => $attempt?->attemptId, 'target' => $target->fingerprint()];
         $this->app->audit()->log(null, 'hosting.runtime_requested', 'service', $target->serviceId, $context);
         try {
-            $receipt = $this->adapter->reconcile($target, $state, $operationId);
+            $receipt = $this->adapter->reconcile($target, $state, $operationId, $attempt);
             if (!$receipt->isolated || $receipt->state !== $state || $receipt->operationId !== $operationId || !hash_equals($target->fingerprint(), $receipt->targetFingerprint)) {
                 throw new RuntimeException('Hosting runtime did not confirm the requested tenant state.');
             }
         } catch (\Throwable $throwable) {
-            $this->app->audit()->log(null, 'hosting.runtime_failed', 'service', $target->serviceId, $context);
+            if ($queued) { $this->assertStillCurrent($original, $operation, $jobId, false, true, $attempt); }
+            $publish(function() use($target, $context): void {
+                $this->app->audit()->log(null, 'hosting.runtime_failed', 'service', $target->serviceId, $context);
+            });
             // Provider output may contain secrets. Existing lifecycle handlers
             // forward this message to customer notices and job logs.
             throw new RuntimeException('Hosting runtime was not confirmed. An operator must inspect runtime state before retrying.');
         }
-        $this->app->audit()->log(null, 'hosting.runtime_confirmed', 'service', $target->serviceId, $context + ['state' => $state]);
+        if ($queued) { $this->assertStillCurrent($original, $operation, $jobId, false, true, $attempt); }
+        $publish(function() use($target, $context, $state): void {
+            $this->app->audit()->log(null, 'hosting.runtime_confirmed', 'service', $target->serviceId, $context + ['state' => $state]);
+        });
     }
 }

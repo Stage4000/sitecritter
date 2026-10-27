@@ -1,3 +1,6 @@
+<?php if (($service['status'] ?? '') === 'runtime_ready'): ?>
+<div class="alert alert-warning">Runtime ready. Public delivery is held pending frontend acceptance.</div>
+<?php endif; ?>
 <div class="container py-4">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>

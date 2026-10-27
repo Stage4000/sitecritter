@@ -1,0 +1,95 @@
+<?php
+
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
+
+/** Real template seed/apply/preview over the existing owned SQLite fixture. */
+function builder_starter_catalog_fixture(): array
+{
+    $fixture = new Tests\Support\BuilderSocialLinksFixture();
+    try {
+        $app = $fixture->application();$pdo = $app->db()->pdo();
+        $pdo->exec('DROP TABLE template_pages; DROP TABLE templates;
+            CREATE TABLE templates(id INTEGER PRIMARY KEY,name TEXT,category TEXT,description TEXT,theme_json TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT);
+            CREATE TABLE template_pages(id INTEGER PRIMARY KEY,template_id INTEGER,title TEXT,slug TEXT,seo_title TEXT,seo_description TEXT,is_homepage INTEGER,sort_order INTEGER,content_json TEXT,created_at TEXT,updated_at TEXT);');
+        $app->templates()->seedDefaults();
+        return [$fixture, $app];
+    } catch (Throwable $error) { $fixture->cleanup();throw $error; }
+}
+
+return [
+    'Starter catalog adds distinct event and product workflows without replacing the original six templates' => static function (): void {
+        [$fixture, $app] = builder_starter_catalog_fixture();
+        try {
+            $templates = $app->templates()->activeTemplates();test_assert_count(8, $templates);
+            $byName = array_column($templates, null, 'name');
+            foreach (['Local Services Starter', 'Nonprofit Storytelling', 'Restaurant and Cafe Launch', 'Freelancer Portfolio Pro', 'Real Estate Listing Starter', 'Fitness Studio Membership', 'Community Event and Workshop', 'Product Launch and Early Access'] as $name) {
+                test_assert_true(isset($byName[$name]), 'Missing starter: ' . $name);
+            }
+            foreach (['Community Event and Workshop' => ['/', '/schedule', '/attend'], 'Product Launch and Early Access' => ['/', '/product', '/early-access']] as $name => $slugs) {
+                $template = $app->templates()->templateWithPages((int) $byName[$name]['id']);
+                test_assert_same($slugs, array_column($template['pages'], 'slug'));
+                test_assert_same(1, array_sum(array_map(static fn (array $p): int => (int) $p['is_homepage'], $template['pages'])));
+            }
+        } finally { $fixture->cleanup(); }
+    },
+    'New starter calls to action resolve to an actual page or enabled inquiry form with no external assets' => static function (): void {
+        [$fixture, $app] = builder_starter_catalog_fixture();
+        try {
+            foreach ($app->templates()->activeTemplates() as $summary) {
+                if (!in_array($summary['name'], ['Community Event and Workshop', 'Product Launch and Early Access'], true)) { continue; }
+                $template = $app->templates()->templateWithPages((int) $summary['id']);$slugs = array_column($template['pages'], 'slug');$forms = 0;
+                foreach ($template['pages'] as $page) {
+                    $sections = $page['content']['sections'];$hasForm = false;
+                    foreach ($sections as $section) {
+                        test_assert_true(in_array($section['type'], ['hero', 'content', 'features', 'form'], true));
+                        if ($section['type'] === 'form') { test_assert_same(true, $section['enabled']);$hasForm = true;$forms++; }
+                    }
+                    foreach ($sections as $section) {
+                        if ($section['type'] !== 'hero') { continue; }
+                        $url = $section['button']['url'];test_assert_true(in_array($url, $slugs, true) || ($url === '#contact' && $hasForm), 'Unresolved starter link: ' . $url);
+                    }
+                    test_assert_true(!str_contains(json_encode($page['content'], JSON_THROW_ON_ERROR), 'https://'));
+                }
+                test_assert_same(1, $forms);
+            }
+        } finally { $fixture->cleanup(); }
+    },
+    'Actual builder applies and previews all six new template pages using self-contained styles and existing forms' => static function (): void {
+        [$fixture, $app] = builder_starter_catalog_fixture();
+        try {
+            $count = 0;
+            foreach ($app->templates()->activeTemplates() as $template) {
+                if (!in_array($template['name'], ['Community Event and Workshop', 'Product Launch and Early Access'], true)) { continue; }
+                $app->builder()->applyTemplate(1, 10, (int) $template['id'], null);
+                $context = $app->builder()->websiteForCustomerService(1, 10);test_assert_same('draft', $context['website']['publish_status']);
+                foreach ($context['website']['pages'] as $page) {
+                    $html = $app->builder()->previewHtml(1, 10, (int) $page['id']);$count++;
+                    test_assert_true(str_contains($html, '<style>') && str_contains($html, '<h1>') && str_contains($html, 'Preview mode'));
+                    test_assert_true(!str_contains($html, 'rel="stylesheet"') && !str_contains($html, '<script') && !str_contains($html, '<iframe'));
+                    test_assert_same(0, (int) $page['is_published']);
+                    if (in_array($page['slug'], ['/attend', '/early-access'], true)) {
+                        test_assert_true(str_contains($html, 'method="post" action="https://platform.example.test/forms/submit/20/'));
+                        test_assert_true(str_contains($html, 'not reserved') || str_contains($html, 'No account, subscription, or access entitlement'));
+                    }
+                }
+            }
+            test_assert_same(6, $count);
+            test_assert_true(!is_file($fixture->root . '/published/index.html'), 'Applying/previewing must not publish output');
+        } finally { $fixture->cleanup(); }
+    },
+    'Initial seeding is non-destructive and does not overwrite an existing edited catalog' => static function (): void {
+        [$fixture, $app] = builder_starter_catalog_fixture();
+        try {
+            $pdo = $app->db()->pdo();$pdo->exec("UPDATE templates SET description='Owner-edited fixture description' WHERE name='Community Event and Workshop'");
+            $before = $pdo->query('SELECT * FROM templates ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+            $pages = $pdo->query('SELECT * FROM template_pages ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+            $audit = $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn();
+            $app->templates()->seedDefaults();
+            test_assert_same($before, $pdo->query('SELECT * FROM templates ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
+            test_assert_same($pages, $pdo->query('SELECT * FROM template_pages ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
+            test_assert_same($audit, $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+        } finally { $fixture->cleanup(); }
+    },
+];

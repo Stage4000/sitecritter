@@ -274,7 +274,7 @@ class CustomerController
             if (!empty($result['available'])) {
                 $price = format_money((float) ($result['registration_price'] ?? 0));
                 $suffix = !empty($result['premium']) ? ' (premium pricing tier).' : '.';
-                flash('success', 'Domain available: ' . $result['domain_name'] . ' at ' . $price . '/year' . $suffix);
+                flash('success', 'Domain available: ' . $result['domain_name'] . ' with an observed registration price of ' . $price . $suffix . ' Availability and pricing must be rechecked before an authorized purchase.');
             } else {
                 flash('warning', 'Domain is currently unavailable at the configured registrar.');
             }

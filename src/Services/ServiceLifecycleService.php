@@ -35,6 +35,14 @@ class ServiceLifecycleService
         $this->recordEvent($serviceId, 'provisioning', 'Provisioning started.');
     }
 
+    public function markRuntimeReady(int $serviceId): void
+    {
+        $this->setState($serviceId, 'runtime_ready');
+        $this->recordEvent($serviceId, 'runtime_ready', 'Runtime observed ready; public delivery remains held.');
+        $this->app->notifications()->notifyService($serviceId, 'service.runtime_ready', 'Public delivery is held',
+            'The runtime is prepared. Public delivery remains held pending frontend acceptance.', []);
+    }
+
     public function markActive(int $serviceId): void
     {
         $this->setState($serviceId, 'active');

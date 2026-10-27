@@ -133,66 +133,36 @@ class RegistrarService
      */
     private function namesiloSearch(string $domainName): array
     {
-        $domainName = $this->normalizeDomain($domainName);
-        $reply = $this->namesiloRequest('checkRegisterAvailability', [
-            'domains' => $domainName,
-        ]);
-
-        $available = false;
-        $premium = false;
-        $registrationPrice = 0.0;
-        $renewalPrice = 0.0;
-
-        if (isset($reply->available) && isset($reply->available->domain)) {
-            $domainNode = null;
-
-            foreach ($reply->available->domain as $candidate) {
-                if ($this->normalizeDomain((string) $candidate) === $domainName) {
-                    $domainNode = $candidate;
-                    break;
+        $domainName = $this->namesiloDomain($domainName);
+        $reply = $this->namesiloRequest('checkRegisterAvailability', ['domains' => $domainName]);
+        $matches = [];
+        foreach (['available', 'unavailable', 'invalid'] as $category) {
+            if (count($reply->{$category}) > 1 || (isset($reply->{$category}) && trim((string) $reply->{$category}) !== '')) {
+                throw new RuntimeException('NameSilo availability category is invalid.');
+            }
+            foreach ($reply->{$category}->domain ?? [] as $candidate) {
+                if (count($candidate->children()) !== 0 || $this->namesiloDomain((string) $candidate) !== $domainName) {
+                    throw new RuntimeException('NameSilo availability response does not match the requested domain.');
                 }
+                $matches[] = ['category' => $category, 'node' => $candidate];
             }
-
-            if ($domainNode === null && isset($reply->available->domain[0])) {
-                $domainNode = $reply->available->domain[0];
-            }
-
-            if ($domainNode instanceof SimpleXMLElement) {
-                $available = true;
-                $attributes = $domainNode->attributes();
-
-                $registrationPrice = $this->toFloat((string) ($attributes['price'] ?? '0'));
-                $renewalPrice = $this->toFloat((string) ($attributes['renew'] ?? $attributes['renewal'] ?? '0'));
-                $premium = $this->toBool((string) ($attributes['premium'] ?? '0'));
-            }
-        } elseif (isset($reply->available)) {
-            $available = $this->toBool((string) $reply->available);
         }
-
-        if (isset($reply->unavailable) && trim((string) $reply->unavailable) !== '') {
-            $available = false;
+        if (count($matches) !== 1 || $matches[0]['category'] === 'invalid') {
+            throw new RuntimeException('NameSilo availability response is incomplete or ambiguous.');
         }
-
-        if ($registrationPrice <= 0) {
-            $registrationPrice = $this->toFloat((string) ($reply->price ?? $reply->registration_price ?? '0'));
+        $available = $matches[0]['category'] === 'available';
+        $attributes = $matches[0]['node']->attributes();
+        $price = $available ? $this->namesiloPrice((string) ($attributes['price'] ?? '')) : 0.0;
+        $renewal = isset($attributes['renew']) ? $this->namesiloPrice((string) $attributes['renew']) : null;
+        $premium = (string) ($attributes['premium'] ?? '');
+        if ($available && !in_array($premium, ['0', '1'], true)) {
+            throw new RuntimeException('NameSilo availability response is missing premium classification.');
         }
-
-        if ($renewalPrice <= 0) {
-            $renewalPrice = $this->toFloat((string) ($reply->renew ?? $reply->renewal_price ?? '0'));
-        }
-
-        if ($renewalPrice <= 0) {
-            $renewalPrice = $registrationPrice;
-        }
-
         return [
-            'provider' => 'namesilo',
-            'domain_name' => $domainName,
-            'available' => $available,
-            'premium' => $premium,
-            'registration_price' => $registrationPrice,
-            'renewal_price' => $renewalPrice,
-            'currency' => 'USD',
+            'provider' => 'namesilo', 'domain_name' => $domainName,
+            'available' => $available, 'premium' => $premium === '1',
+            'registration_price' => $price, 'renewal_price' => $renewal,
+            'currency' => 'USD', 'quote_scope' => 'availability-snapshot-not-reservation',
         ];
     }
 
@@ -202,112 +172,76 @@ class RegistrarService
      */
     private function namesiloPurchase(string $domainName, int $years, array $nameservers): array
     {
-        $domainName = $this->normalizeDomain($domainName);
-        $years = max(1, min(10, $years));
-        $query = [
-            'domain' => $domainName,
-            'years' => (string) $years,
-        ];
-
-        foreach ($nameservers as $index => $nameserver) {
-            $value = trim($nameserver);
-
-            if ($value === '') {
-                continue;
-            }
-
-            $query['ns' . ($index + 1)] = $value;
-        }
-
-        $reply = $this->namesiloRequest('registerDomain', $query);
-        $registeredAt = $this->normalizeDateTime((string) ($reply->created ?? $reply->created_date ?? $reply->registered_at ?? ''))
-            ?? date('Y-m-d H:i:s');
-        $expiresAt = $this->normalizeDateTime((string) ($reply->expires ?? $reply->expiration ?? $reply->expiration_date ?? ''))
-            ?? (new DateTimeImmutable($registeredAt))->modify('+' . $years . ' years')->format('Y-m-d H:i:s');
-        $providerReference = trim((string) ($reply->order_id ?? $reply->transaction_id ?? $reply->domain_id ?? ''));
-
-        if ($providerReference === '') {
-            $providerReference = 'namesilo-reg-' . substr(sha1($domainName . '|' . $registeredAt), 0, 18);
-        }
-
-        return [
-            'provider' => 'namesilo',
-            'provider_reference' => $providerReference,
-            'status' => $this->normalizeRegistrarStatus((string) ($reply->status ?? 'active')),
-            'registered_at' => $registeredAt,
-            'expires_at' => $expiresAt,
-            'auto_renew' => $this->toBool((string) ($reply->auto_renew ?? $reply->autorenew ?? '1')),
-            'nameservers' => $this->extractNameservers($reply, $nameservers),
-        ];
+        // GET is not an idempotency contract. Do not let the generic queue retry a
+        // paid request until a durable dispatch/reconciliation ledger exists.
+        throw new RuntimeException('NameSilo paid operations are held pending durable operation reconciliation. No request was sent.');
     }
 
-    /**
-     * @return array<mixed>
-     */
+    /** @return array<mixed> */
     private function namesiloRenew(string $domainName, int $years, ?string $currentExpiresAt): array
     {
-        $domainName = $this->normalizeDomain($domainName);
-        $years = max(1, min(10, $years));
-        $reply = $this->namesiloRequest('renewDomain', [
-            'domain' => $domainName,
-            'years' => (string) $years,
-        ]);
+        // renewDomain may also charge for restoration; no implied restore authority.
+        throw new RuntimeException('NameSilo paid operations are held pending durable operation reconciliation. No request was sent.');
+    }
 
-        $baseTime = $this->parseDateTime($currentExpiresAt) ?? new DateTimeImmutable('now');
-        if ($baseTime < new DateTimeImmutable('now')) {
-            $baseTime = new DateTimeImmutable('now');
+    /** @return array<mixed> */
+    private function namesiloSync(string $domainName, ?string $currentExpiresAt): array
+    {
+        $domainName = $this->namesiloDomain($domainName);
+        $reply = $this->namesiloRequest('getDomainInfo', ['domain' => $domainName]);
+        if (count($reply->domain) !== 1 || $this->namesiloDomain((string) $reply->domain) !== $domainName
+            || count($reply->expires) !== 1 || count($reply->status) !== 1 || count($reply->auto_renew) !== 1) {
+            throw new RuntimeException('NameSilo domain snapshot is incomplete or mismatched.');
         }
-
-        $expiresAt = $this->normalizeDateTime((string) ($reply->expires ?? $reply->expiration ?? $reply->expiration_date ?? ''))
-            ?? $baseTime->modify('+' . $years . ' years')->format('Y-m-d H:i:s');
-        $providerReference = trim((string) ($reply->order_id ?? $reply->transaction_id ?? ''));
-
-        if ($providerReference === '') {
-            $providerReference = 'namesilo-rnw-' . substr(sha1($domainName . '|' . $expiresAt), 0, 18);
+        foreach (['domain', 'expires', 'status', 'auto_renew', 'created'] as $field) {
+            if (count($reply->{$field}) > 1 || (isset($reply->{$field}) && count($reply->{$field}->children()) !== 0)) {
+                throw new RuntimeException('NameSilo domain snapshot field is ambiguous.');
+            }
         }
-
+        $expiresAt = $this->namesiloDate((string) $reply->expires);
+        $status = strtolower(trim((string) $reply->status));
+        if (!in_array($status, ['active', 'ok', 'expired', 'pending', 'failed'], true)) {
+            throw new RuntimeException('NameSilo domain snapshot has an unsupported status.');
+        }
+        $renew = strtolower(trim((string) $reply->auto_renew));
+        if (!in_array($renew, ['yes', 'no', '1', '0'], true)) {
+            throw new RuntimeException('NameSilo domain snapshot has an invalid renewal flag.');
+        }
         return [
             'provider' => 'namesilo',
-            'provider_reference' => $providerReference,
-            'status' => $this->normalizeRegistrarStatus((string) ($reply->status ?? 'active')),
-            'expires_at' => $expiresAt,
-            'auto_renew' => $this->toBool((string) ($reply->auto_renew ?? $reply->autorenew ?? '1')),
+            // Local stable reference, explicitly not a registrar transaction/order ID.
+            'provider_reference' => 'namesilo-sync-' . substr(sha1($domainName), 0, 18),
+            'status' => $expiresAt < date('Y-m-d H:i:s') ? 'expired' : ($status === 'ok' ? 'active' : $status),
+            'registered_at' => isset($reply->created) ? $this->namesiloDate((string) $reply->created) : null,
+            'expires_at' => $expiresAt, 'auto_renew' => in_array($renew, ['yes', '1'], true),
         ];
     }
 
-    /**
-     * @return array<mixed>
-     */
-    private function namesiloSync(string $domainName, ?string $currentExpiresAt): array
+    private function namesiloDomain(string $domain): string
     {
-        $domainName = $this->normalizeDomain($domainName);
-        $reply = $this->namesiloRequest('getDomainInfo', [
-            'domain' => $domainName,
-        ]);
-
-        $expiresAt = $this->normalizeDateTime((string) ($reply->expires ?? $reply->expiration ?? $reply->expiration_date ?? ''))
-            ?? (($this->parseDateTime($currentExpiresAt) ?? new DateTimeImmutable('+1 year'))->format('Y-m-d H:i:s'));
-        $status = $this->normalizeRegistrarStatus((string) ($reply->status ?? $reply->domain_status ?? 'active'));
-        $expiresAtDate = $this->parseDateTime($expiresAt);
-
-        if ($expiresAtDate !== null && $expiresAtDate < new DateTimeImmutable('now')) {
-            $status = 'expired';
+        $domain = $this->normalizeDomain($domain);
+        if (preg_match('/\A(?=.{1,253}\z)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/D', $domain) !== 1) {
+            throw new RuntimeException('NameSilo requires a valid ASCII domain name.');
         }
+        return $domain;
+    }
 
-        $providerReference = trim((string) ($reply->domain_id ?? $reply->order_id ?? ''));
-
-        if ($providerReference === '') {
-            $providerReference = 'namesilo-sync-' . substr(sha1($domainName), 0, 18);
+    private function namesiloPrice(string $price): float
+    {
+        if (preg_match('/\A(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,2})?\z/D', $price) !== 1) {
+            throw new RuntimeException('NameSilo availability response has an invalid price.');
         }
+        return (float) $price;
+    }
 
-        return [
-            'provider' => 'namesilo',
-            'provider_reference' => $providerReference,
-            'status' => $status,
-            'registered_at' => $this->normalizeDateTime((string) ($reply->created ?? $reply->created_date ?? '')),
-            'expires_at' => $expiresAt,
-            'auto_renew' => $this->toBool((string) ($reply->auto_renew ?? $reply->autorenew ?? '1')),
-        ];
+    private function namesiloDate(string $value): string
+    {
+        $format = strlen($value) === 10 ? 'Y-m-d' : 'Y-m-d H:i:s';
+        $date = DateTimeImmutable::createFromFormat('!' . $format, $value);
+        if ($date === false || $date->format($format) !== $value) {
+            throw new RuntimeException('NameSilo domain snapshot has an invalid date.');
+        }
+        return $date->format('Y-m-d H:i:s');
     }
 
     /**
@@ -414,81 +348,9 @@ class RegistrarService
         }
     }
 
-    private function normalizeDateTime(?string $value): ?string
-    {
-        $dateTime = $this->parseDateTime($value);
-
-        return $dateTime?->format('Y-m-d H:i:s');
-    }
-
     private function normalizeDomain(string $domainName): string
     {
         return rtrim(strtolower(trim($domainName)), '.');
-    }
-
-    private function normalizeRegistrarStatus(string $status): string
-    {
-        return match (strtolower(trim($status))) {
-            'active' => 'active',
-            'ok' => 'active',
-            'expired' => 'expired',
-            'pending' => 'pending',
-            'failed' => 'failed',
-            default => 'pending',
-        };
-    }
-
-    private function toBool(string $value): bool
-    {
-        return in_array(strtolower(trim($value)), ['1', 'true', 'yes', 'y', 'active', 'available'], true);
-    }
-
-    private function toFloat(string $value): float
-    {
-        if (!is_numeric($value)) {
-            return 0.0;
-        }
-
-        return round((float) $value, 2);
-    }
-
-    /**
-     * @param list<string> $fallback
-     * @return list<string>
-     */
-    private function extractNameservers(SimpleXMLElement $reply, array $fallback): array
-    {
-        $nameservers = [];
-
-        if (isset($reply->nameservers) && isset($reply->nameservers->nameserver)) {
-            foreach ($reply->nameservers->nameserver as $nameserver) {
-                $nameservers[] = (string) $nameserver;
-            }
-        }
-
-        for ($index = 1; $index <= 13; $index++) {
-            $key = 'ns' . $index;
-
-            if (!isset($reply->{$key})) {
-                continue;
-            }
-
-            $nameservers[] = (string) $reply->{$key};
-        }
-
-        $normalized = [];
-        foreach (array_merge($nameservers, $fallback) as $nameserver) {
-            $value = strtolower(trim((string) $nameserver));
-            $value = rtrim($value, '.');
-
-            if ($value === '' || in_array($value, $normalized, true)) {
-                continue;
-            }
-
-            $normalized[] = $value;
-        }
-
-        return $normalized;
     }
 
     /**
@@ -500,50 +362,44 @@ class RegistrarService
             throw new RuntimeException('Registrar integration is not configured.');
         }
 
-        $endpoint = rtrim(trim($this->namesiloEndpoint), '/');
-        if ($endpoint === '') {
-            throw new RuntimeException('Namesilo endpoint is not configured.');
+        $endpoint = rtrim($this->namesiloEndpoint, '/');
+        if ($endpoint !== 'https://www.namesilo.com/api'
+            || !in_array($operation, ['checkRegisterAvailability', 'getDomainInfo'], true)) {
+            throw new RuntimeException('NameSilo endpoint or operation is unavailable.');
         }
-
-        $url = $endpoint . '/' . ltrim($operation, '/');
-        $query = array_merge([
-            'version' => '1',
-            'type' => 'xml',
-            'key' => $this->apiKey,
-        ], $query);
-        $url .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
-
-        $response = $this->dispatchApiRequest('GET', $url, [], '');
-        $status = $response['status'];
-        $body = $response['body'];
-
-        if ($status < 200 || $status >= 300) {
-            throw new RuntimeException('Registrar API request failed with HTTP status ' . $status . '.');
-        }
-
-        if (trim($body) === '') {
-            throw new RuntimeException('Registrar API returned an empty response.');
-        }
-
+        $url = $endpoint . '/' . $operation . '?' . http_build_query([
+            'version' => '1', 'type' => 'xml', 'key' => $this->apiKey, ...$query,
+        ], '', '&', PHP_QUERY_RFC3986);
         try {
-            $xml = new SimpleXMLElement($body);
-        } catch (\Throwable $throwable) {
-            throw new RuntimeException('Registrar API returned invalid XML: ' . $throwable->getMessage(), 0, $throwable);
+            $response = $this->dispatchApiRequest('GET', $url, ['Cache-Control: no-store', 'Pragma: no-cache'], '');
+        } catch (\Throwable) {
+            // No provider detail, XML fragment, URL, key or chained exception may
+            // reach jobs, audit, customer flashes, or registrar event storage.
+            throw new RuntimeException('NameSilo read request failed; no registrar mutation was attempted.');
         }
-
-        if (!isset($xml->reply)) {
-            throw new RuntimeException('Registrar API response is missing a reply payload.');
+        if ($response['status'] !== 200 || $response['body'] === '' || strlen($response['body']) > 65536
+            || preg_match('/<!DOCTYPE|<!ENTITY/i', $response['body']) === 1) {
+            throw new RuntimeException('NameSilo read response is unavailable or invalid.');
         }
-
-        $reply = $xml->reply;
-        $code = trim((string) ($reply->code ?? ''));
-        $detail = trim((string) ($reply->detail ?? ''));
-
-        if ($code !== '' && $code !== '300') {
-            throw new RuntimeException('Namesilo API error ' . $code . ($detail !== '' ? ': ' . $detail : '.'));
+        $previous = libxml_use_internal_errors(true);
+        try {
+            $xml = new SimpleXMLElement($response['body'], LIBXML_NONET);
+        } catch (\Throwable) {
+            throw new RuntimeException('NameSilo read response is invalid XML.');
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
         }
-
-        return $reply;
+        if ($xml->getName() !== 'namesilo' || $xml->getDocNamespaces(true) !== [] || count($xml->reply) !== 1 || count($xml->reply->code) !== 1
+            || count($xml->request) !== 1 || count($xml->request->operation) !== 1
+            || count($xml->reply->code->children()) !== 0 || count($xml->request->operation->children()) !== 0
+            || (string) $xml->request->operation !== $operation) {
+            throw new RuntimeException('NameSilo read response envelope is invalid.');
+        }
+        if ((string) $xml->reply->code !== '300') {
+            throw new RuntimeException('NameSilo read request was not successful.');
+        }
+        return $xml->reply;
     }
 
     /**
@@ -560,13 +416,11 @@ class RegistrarService
                 throw new RuntimeException('Registrar API client must return an array response.');
             }
 
-            $status = (int) ($response['status'] ?? 0);
-            $responseBody = (string) ($response['body'] ?? '');
-
-            return [
-                'status' => $status,
-                'body' => $responseBody,
-            ];
+            if (!isset($response['status'], $response['body']) || !is_int($response['status'])
+                || !is_string($response['body']) || strlen($response['body']) > 65536) {
+                throw new RuntimeException('Registrar API client returned an invalid response.');
+            }
+            return ['status' => $response['status'], 'body' => $response['body']];
         }
 
         return $this->defaultApiRequest($method, $url, $headers, $body);
@@ -586,28 +440,24 @@ class RegistrarService
                 throw new RuntimeException('Failed to initialize registrar API cURL handle.');
             }
 
-            curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($curl, CURLOPT_FOLLOWLOCATION, true);
+            $responseBody = '';
+            curl_setopt($curl, CURLOPT_FOLLOWLOCATION, false);
+            curl_setopt($curl, CURLOPT_CONNECTTIMEOUT, 5);
             curl_setopt($curl, CURLOPT_TIMEOUT, 20);
-            curl_setopt($curl, CURLOPT_CUSTOMREQUEST, strtoupper($method));
-
-            if ($headers !== []) {
-                curl_setopt($curl, CURLOPT_HTTPHEADER, $headers);
-            }
-
-            if ($body !== '') {
-                curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
-            }
-
-            $responseBody = curl_exec($curl);
-
-            if ($responseBody === false) {
-                $error = curl_error($curl);
+            curl_setopt($curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTPS);
+            curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, true);
+            curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 2);
+            curl_setopt($curl, CURLOPT_HTTPHEADER, $headers);
+            curl_setopt($curl, CURLOPT_WRITEFUNCTION, static function ($handle, string $chunk) use (&$responseBody): int {
+                if (strlen($responseBody) + strlen($chunk) > 65536) { return 0; }
+                $responseBody .= $chunk;
+                return strlen($chunk);
+            });
+            $success = curl_exec($curl);
+            if ($success === false) {
                 curl_close($curl);
-
-                throw new RuntimeException('Registrar API request failed: ' . $error);
+                throw new RuntimeException('Registrar API request failed.');
             }
-
             $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
             curl_close($curl);
 
@@ -624,9 +474,11 @@ class RegistrarService
                 'content' => $body,
                 'timeout' => 20,
                 'ignore_errors' => true,
+                'follow_location' => 0,
+                'max_redirects' => 0,
             ],
         ]);
-        $responseBody = @file_get_contents($url, false, $context);
+        $responseBody = @file_get_contents($url, false, $context, 0, 65537);
 
         if ($responseBody === false) {
             throw new RuntimeException('Registrar API request failed.');
@@ -638,7 +490,7 @@ class RegistrarService
         }
 
         preg_match('/\s(\d{3})\s/', $statusLine, $matches);
-        $status = isset($matches[1]) ? (int) $matches[1] : 200;
+        $status = isset($matches[1]) ? (int) $matches[1] : 0;
 
         return [
             'status' => $status,

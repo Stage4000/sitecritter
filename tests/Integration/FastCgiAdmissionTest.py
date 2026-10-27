@@ -25,7 +25,7 @@ class FastCgiTest(unittest.TestCase):
     def setUp(self):
         self.fixture=fixture_module.AdmissionTest();self.fixture.setUp()
         self.params=dict(FCGI_ROLE="AUTHORIZER",FCGI_APACHE_ROLE="AUTHORIZER",HTTP_HOST="site.customer.invalid",SERVER_PORT="80",
-                         SITECRITTER_SERVICE_ID="1",SITECRITTER_CUSTOMER_ID="2")
+                         SITECRITTER_SERVICE_ID="1",SITECRITTER_CUSTOMER_ID="2",SITECRITTER_FRONTEND_GENERATION="7")
 
     def exchange(self,raw):
         server,client=socket.socketpair();client.settimeout(5)

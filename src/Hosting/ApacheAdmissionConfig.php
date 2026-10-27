@@ -10,6 +10,28 @@ final class ApacheAdmissionConfig
     {
         $base=(new ApacheSiteConfig())->render($target,$domains,$panel,$sourceEnabled?$state:'suspended');
         if (!$sourceEnabled || $state!=='active') { return $base; }
+        return $this->decorate($target, $base);
+    }
+
+    /** Pure, permanently denied source candidate, never serving proof.
+     * @param array<mixed> $domains
+     */
+    public function renderCandidate(ApacheRenderTarget $target, array $domains, string $panel, mixed $generation): string
+    {
+        if (!is_int($generation) || $generation < 1) { throw new \RuntimeException('Invalid candidate generation.'); }
+        $base=(new ApacheSiteConfig())->renderCandidate($target,$domains,$panel,'active');
+        $base=$this->decorate($target,$base);
+        // Every allow branch retains a literal denial until the separately reviewed
+        // serving-generation protocol exists. A digest supplied to this pure renderer
+        // cannot attest a host/profile or turn the source candidate into serving proof.
+        $base=str_replace('<RequireAll>', "<RequireAll>\n            Require all denied", $base);
+        $base=str_replace('SITECRITTER_CUSTOMER_ID='.$target->customerId."\n",
+            'SITECRITTER_CUSTOMER_ID='.$target->customerId.' SITECRITTER_FRONTEND_GENERATION='.$generation."\n",$base);
+        return "# UNVERIFIED DISABLED CANDIDATE: mandatory denial; no installed frontend proof.\n".$base;
+    }
+
+    private function decorate(RuntimeTarget|ApacheRenderTarget $target, string $base): string
+    {
         $provider='SiteCritterAdmission_'.$target->serviceId.'_'.$target->customerId;
         $identity='SiteCritterIdentity_'.$target->serviceId.'_'.$target->customerId;
         // DefineProvider is server scope, never inside a vhost/directory. A future
@@ -27,7 +49,7 @@ final class ApacheAdmissionConfig
         // tenant PHP mistake it for an authenticated application user, or leak
         // authorizer-only role/binding variables into the responder environment.
         $filter="    <IfModule proxy_fcgi_module>\n";
-        foreach (['REMOTE_USER','AUTH_TYPE','FCGI_ROLE','FCGI_APACHE_ROLE','SITECRITTER_SERVICE_ID','SITECRITTER_CUSTOMER_ID'] as $variable) {
+        foreach (['REMOTE_USER','AUTH_TYPE','FCGI_ROLE','FCGI_APACHE_ROLE','SITECRITTER_SERVICE_ID','SITECRITTER_CUSTOMER_ID','SITECRITTER_FRONTEND_GENERATION'] as $variable) {
             $filter.='        ProxyFCGISetEnvIf true !'.$variable."\n";
         }
         $filter.="    </IfModule>\n";

@@ -48,7 +48,23 @@ jobs:
           python3 tests/Integration/NativeAdmissionTest.py
           python3 tests/Integration/FastCgiAdmissionTest.py
           python3 tests/Integration/FpmLifecycleTest.py
+          python3 tests/Integration/FpmArtifactInstallTest.py
+          python3 tests/Integration/FrontendInputsTest.py
+          python3 tests/Integration/FrontendTransportTest.py
+          python3 tests/Integration/FrontendEvidenceTest.py
+          python3 tests/Integration/FrontendGenerationTest.py
+          python3 tests/Integration/FrontendRunnerTest.py
+          python3 tests/Integration/FrontendRenewalRootTest.py
+          python3 tests/Integration/FrontendRenewalPeerTest.py
+          python3 tests/Integration/FrontendRenewalConnectorTest.py
+          python3 tests/Integration/AlternativeRuntimeEvidenceTest.py
+          python3 tests/Integration/HeldProvisioningTest.py
+          python3 tests/Contracts/ApacheFrontendContractTest.py
+          python3 tests/Contracts/FrontendActivationProtocolTest.py
           python3 tests/Integration/NativeCompositionTest.py
+
+      - name: Parse and probe complete denied Apache frontend candidates
+        run: python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
 
       - name: Run primary MariaDB preparation authority regressions
         env:
@@ -104,6 +120,17 @@ jobs:
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/LifecycleConcurrencyTest.php
+
+      - name: Run disposable MariaDB frontend activation contention regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: |
+          php tests/Integration/FrontendActivationConcurrencyTest.php
+          php tests/Integration/FrontendRenewalGrantPolicyTest.php
+          php tests/Integration/RegistrarOperationConcurrencyTest.php
 
       - name: Run interrupted lifecycle job recovery regressions
         env:

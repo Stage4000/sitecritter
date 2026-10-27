@@ -19,7 +19,19 @@ final class CurrentAdmissionAuthority
     /** @param array<mixed> $request
      * @return array<string,int|string>
      */
-    public function current(array $request): array
+    public function current(array $request): array { return $this->read($request,false); }
+
+    /** Dormant v2 SQL gate. Future native v2 composition MUST use this path plus
+     * the independent serving reader, never ordinary current as a fallback.
+     * @param array<mixed> $request
+     * @return array<string,int|string>
+     */
+    public function currentActivated(array $request): array { return $this->read($request,true); }
+
+    /** @param array<mixed> $request
+     * @return array<string,int|string>
+     */
+    private function read(array $request,bool $activated): array
     {
         $keys=array_keys($request);sort($keys);
         if ($keys!==['customer_id','host','operation','service_id','version'] || $request['version']!==1 || $request['operation']!=='admit'
@@ -30,14 +42,24 @@ final class CurrentAdmissionAuthority
         if (strlen($this->controlPlaneHost)>253 || preg_match('/\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]\z/D',$this->controlPlaneHost)!==1) { throw new RuntimeException('admission_denied'); }
         // One primary snapshot includes complete bounded global domain inventory,
         // acceptance, current intent/attempt and service/customer/website state.
-        $q=$this->pdo->prepare("SELECT h.*,s.status AS service_status,s.billing_status,s.service_type,s.customer_id AS actual_customer,
+        $activationFields=$activated?",z.id AS activation_id,z.lease_sequence AS activation_lease_sequence,z.job_id AS activation_job_id,z.attempt_id AS activation_attempt_id,z.context_json AS activation_context,z.receipt_json AS activation_receipt,
+            zj.status AS activation_status,zj.payload_json AS activation_payload,zj.attempts AS activation_attempts,zj.reserved_by AS activation_worker,
+            za.status AS activation_attempt_status,za.payload_json AS activation_attempt_payload,za.attempt_number AS activation_attempt_number,za.worker_name AS activation_attempt_worker":'';
+        $activationJoins=$activated?" JOIN hosting_frontend_activations z ON z.service_id=h.service_id AND z.phase='accepted' AND z.renewal_state='clear'
+            AND z.id=(SELECT MAX(z2.id) FROM hosting_frontend_activations z2 WHERE z2.service_id=h.service_id)
+            JOIN jobs zj ON zj.id=z.job_id AND zj.type='service.frontend_publish'
+            AND zj.id=(SELECT MAX(zj2.id) FROM jobs zj2 WHERE zj2.type='service.frontend_publish' AND CAST(JSON_UNQUOTE(JSON_EXTRACT(zj2.payload_json,'$.service_id')) AS UNSIGNED)=h.service_id)
+            JOIN job_attempts za ON za.id=z.attempt_id AND za.job_id=zj.id
+            AND za.id=(SELECT MAX(za2.id) FROM job_attempts za2 WHERE za2.job_id=zj.id)":'';
+        $activationWhere=$activated?' AND w.builder_enrolled=0':'';
+        $q=$this->pdo->prepare("SELECT h.*".$activationFields.",s.status AS service_status,s.billing_status,s.service_type,s.customer_id AS actual_customer,
             s.parent_hold_service_id,s.suspension_reason,c.status AS customer_status,w.site_path,
             j.type,j.status AS job_status,j.payload_json,j.attempts,a.attempt_number,a.status AS attempt_status,a.payload_json AS attempt_payload,
             d.domain_name,d.service_id AS domain_service,d.customer_id AS domain_customer,d.status AS domain_status,d.is_primary
             FROM hosting_admission_acceptance h JOIN hosting_admission_fences f ON f.service_id=h.service_id AND f.intent_epoch=h.intent_epoch AND f.generation_floor=h.generation JOIN services s ON s.id=h.service_id JOIN customers c ON c.id=s.customer_id
             JOIN websites w ON w.service_id=s.id JOIN jobs j ON j.id=h.job_id JOIN job_attempts a ON a.id=h.attempt_id AND a.job_id=j.id
-            CROSS JOIN domains d
-            WHERE h.service_id=:service AND h.customer_id=:customer
+            ".$activationJoins." CROSS JOIN domains d
+            WHERE h.service_id=:service AND h.customer_id=:customer".$activationWhere."
             AND OCTET_LENGTH(j.payload_json)<=4096 AND OCTET_LENGTH(a.payload_json)<=4096
             AND a.id=(SELECT MAX(a2.id) FROM job_attempts a2 WHERE a2.job_id=j.id)
             AND j.id=(SELECT MAX(j2.id) FROM jobs j2 WHERE j2.type IN ('service.provision','service.suspend','service.reactivate')
@@ -75,7 +97,23 @@ final class CurrentAdmissionAuthority
         $fingerprint=hash('sha256',json_encode([$service,$customer,'/var/lib/sitecritter/tenants/service-'.$service.'/public','/var/lib/sitecritter/tenants/service-'.$service.'/data'],JSON_THROW_ON_ERROR));
         $hash=hash('sha256',json_encode($hosts,JSON_THROW_ON_ERROR));
         if ($row['target_fingerprint']!==$fingerprint || $row['hosts_sha256']!==$hash) { throw new RuntimeException('admission_denied'); }
-        return ['intent_epoch'=>$this->id($row['intent_epoch']),'host'=>$request['host'],'service_id'=>$service,'customer_id'=>$customer,'job_id'=>$this->id($row['job_id']),
+        $activation=[];
+        if ($activated) {
+            $context=FrontendActivationLedger::decode($row['activation_context']);$receipt=FrontendActivationLedger::decode($row['activation_receipt']);
+            $claim=['payload_json'=>$row['activation_payload'],'attempt_payload'=>$row['activation_attempt_payload'],'attempts'=>$row['activation_attempts'],
+                'attempt_number'=>$row['activation_attempt_number'],'job_status'=>$row['activation_status'],'attempt_status'=>$row['activation_attempt_status'],
+                'reserved_by'=>$row['activation_worker'],'worker_name'=>$row['activation_attempt_worker']];
+            $publication=(new CurrentFpmAuthority($this->pdo))->claimedPayload($claim);
+            if ($context['job_id']!==$this->id($row['activation_job_id'])||$context['attempt_id']!==$this->id($row['activation_attempt_id'])||$publication!==$context['payload']||$context['activation_id']!==$this->id($row['activation_id'])||$context['service_id']!==$service||$context['customer_id']!==$customer
+                ||$context['runtime_job_id']!==$this->id($row['job_id'])||$context['runtime_attempt_id']!==$this->id($row['attempt_id'])
+                ||$context['origin']['hosts_sha256']!==$hash||$context['origin']['website_path']!==$row['site_path']||$context['epoch_after']!==$this->id($row['intent_epoch'])||!FrontendActivationLedger::epochEdge($context)
+                ||($receipt['purpose']??null)!=='serving-frontend-v2'||$receipt['version']!==2||$receipt['context_sha256']!==hash('sha256',FrontendActivationLedger::json($context))||$receipt['generation']!==$context['pins']['generation']) { throw new RuntimeException('activation_admission_denied'); }
+            foreach (['service_id','customer_id','job_id','attempt_id','generation','target_fingerprint','hosts_sha256','intent_epoch'] as $key) {
+                if (!is_array($context['fpm_binding'])||!array_key_exists($key,$context['fpm_binding'])||(string)$context['fpm_binding'][$key]!== (string)$row[$key]) { throw new RuntimeException('activation_fpm_revoked'); }
+            }
+            $activation=['activation_id'=>$this->id($row['activation_id']),'activation_lease_sequence'=>FrontendActivationLedger::counter($row['activation_lease_sequence']),'activation_context_sha256'=>$receipt['context_sha256'],'activation_claim_status'=>(string)$row['activation_status']];
+        }
+        return $activation+['intent_epoch'=>$this->id($row['intent_epoch']),'host'=>$request['host'],'service_id'=>$service,'customer_id'=>$customer,'job_id'=>$this->id($row['job_id']),
             'attempt_id'=>$this->id($row['attempt_id']),'generation'=>$this->id($row['generation']),'target_fingerprint'=>$fingerprint,'hosts_sha256'=>$hash];
     }
 }

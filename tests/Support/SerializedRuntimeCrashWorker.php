@@ -12,7 +12,7 @@ use App\Hosting\SerializedHostingRuntime;
 $root = $argv[1] ?? '';
 $backend = new class implements HostingRuntimeAdapter {
     public function capabilities(): RuntimeCapabilities { return new RuntimeCapabilities(true, true, true, true); }
-    public function reconcile(RuntimeTarget $target, string $state, string $operationId): RuntimeReceipt
+    public function reconcile(RuntimeTarget $target, string $state, string $operationId, ?\App\Hosting\ClaimedJobAttempt $attempt = null): RuntimeReceipt
     {
         echo "locked\n";
         fflush(STDOUT);
@@ -24,4 +24,4 @@ $backend = new class implements HostingRuntimeAdapter {
     }
 };
 $target = RuntimeTarget::fromService(['id' => 1, 'customer_id' => 7, 'service_type' => 'website_hosting'], $root . '/sites');
-(new SerializedHostingRuntime($root . '/ledger', $backend))->reconcile($target, 'suspended', 'hosting:1:suspend:job-20');
+(new SerializedHostingRuntime($root . '/ledger', $backend))->reconcile($target, 'suspended', 'hosting:1:suspend:job-20', new \App\Hosting\ClaimedJobAttempt(20, 1));

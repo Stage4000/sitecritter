@@ -15,7 +15,9 @@ final class SerializedHostingRuntime implements HostingRuntimeAdapter
     public function __construct(
         private readonly string $ledgerDirectory,
         private readonly HostingRuntimeAdapter $backend = new UnavailableHostingRuntime(),
-    ) {}
+    ) {
+        if ($backend instanceof BrokerOwnedHostingRuntime) { throw new RuntimeException('Broker-owned runtime requires its native ledger; this wrapper is unsupported.'); }
+    }
 
     public function capabilities(): RuntimeCapabilities
     {
@@ -24,11 +26,14 @@ final class SerializedHostingRuntime implements HostingRuntimeAdapter
         return new RuntimeCapabilities($caps->isolated, $caps->provision, $caps->suspend, $caps->reactivate);
     }
 
-    public function reconcile(RuntimeTarget $target, string $state, string $operationId): RuntimeReceipt
+    public function reconcile(RuntimeTarget $target, string $state, string $operationId, ?ClaimedJobAttempt $attempt = null): RuntimeReceipt
     {
         [$generation, $operation] = $this->intent($target, $state, $operationId);
         if (!$this->capabilities()->supports($operation)) {
             throw new RuntimeException('An accepted hosting runtime adapter is not available.');
+        }
+        if ($attempt === null || $attempt->jobId !== $generation) {
+            throw new HostingIntentChanged('Runtime coordination requires the exact claimed job attempt.');
         }
         $this->assertDirectory($target);
         $path = $this->ledgerDirectory . '/service-' . $target->serviceId . '.ledger';
@@ -102,7 +107,7 @@ final class SerializedHostingRuntime implements HostingRuntimeAdapter
                 dirname(dirname($target->publicPath)),
                 ['service_id' => $target->serviceId, 'site_path' => $target->publicPath],
             );
-            $receipt = $this->backend->reconcile($target, $state, $operationId);
+            $receipt = $this->backend->reconcile($target, $state, $operationId, $attempt);
             if (!$receipt->isolated || $receipt->state !== $state || $receipt->operationId !== $operationId
                 || !hash_equals($target->fingerprint(), $receipt->targetFingerprint)) {
                 throw new RuntimeException('Hosting runtime did not confirm the requested tenant state.');

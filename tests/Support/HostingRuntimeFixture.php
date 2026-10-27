@@ -35,9 +35,9 @@ class FixtureHostingRuntime implements HostingRuntimeAdapter
 
     public function capabilities(): RuntimeCapabilities { return $this->support; }
 
-    public function reconcile(RuntimeTarget $target, string $state, string $operationId): RuntimeReceipt
+    public function reconcile(RuntimeTarget $target, string $state, string $operationId, ?\App\Hosting\ClaimedJobAttempt $attempt = null): RuntimeReceipt
     {
-        $this->calls[] = [$target->serviceId, $state, $operationId];
+        $this->calls[] = [$target->serviceId, $state, $operationId, $attempt];
         if ($this->duringReconcile !== null) { ($this->duringReconcile)(); }
         if ($this->fail) { throw new RuntimeException($this->failureMessage); }
         if ($this->pdo !== null) {
@@ -107,7 +107,7 @@ class HostingRuntimeApplication extends Application
             CREATE TABLE provisioning_steps (id INTEGER PRIMARY KEY,service_id INTEGER,job_id INTEGER,step_key TEXT,status TEXT,message TEXT,context_json TEXT,started_at TEXT,completed_at TEXT,created_at TEXT,updated_at TEXT);
             CREATE TABLE jobs (id INTEGER PRIMARY KEY,type TEXT,status TEXT,payload_json TEXT,attempts INTEGER,max_attempts INTEGER,available_at TEXT,created_at TEXT,updated_at TEXT,reserved_at TEXT,reserved_by TEXT,completed_at TEXT,last_error TEXT);
             CREATE TABLE job_attempts (id INTEGER PRIMARY KEY,job_id INTEGER,attempt_number INTEGER,status TEXT,worker_name TEXT,payload_json TEXT,error_message TEXT,started_at TEXT,finished_at TEXT);
-            INSERT INTO jobs (id,type,status,payload_json) VALUES (10,"service.provision","queued",\'{"service_id":1}\');
+            INSERT INTO jobs (id,type,status,attempts,max_attempts,available_at,payload_json) VALUES (10,"service.provision","queued",0,5,NOW(),\'{"service_id":1,"expected_customer_id":1}\');
             INSERT INTO products VALUES (1,"Hosting"); INSERT INTO plans VALUES (1,1,"Basic",1);
             INSERT INTO customers VALUES (1,"Fixture"),(2,"Other tenant");
             INSERT INTO services (id,customer_id,plan_id,service_type,status) VALUES (1,1,1,"website_hosting","queued"),(2,2,1,"website_hosting","active"),(3,1,1,"email_service","active");
@@ -122,6 +122,27 @@ class HostingRuntimeApplication extends Application
         $this->jobs = new JobQueue($this);
         $this->query = new HostingRuntimeQuery($pdo);
     }
+    /** Use the real queue claim, preserving explicit malformed-payload test inputs. */
+    public function claimedJob(int $id, ?array $payload = null): array
+    {
+        $pdo = $this->db()->pdo();
+        $query = $pdo->prepare('SELECT * FROM jobs WHERE id=:id');
+        $query->execute(['id' => $id]);
+        $job = $query->fetch(PDO::FETCH_ASSOC);
+        if (!$job) { throw new RuntimeException('Missing fixture job'); }
+        if ($job['status'] === 'queued') {
+            $job = $this->queue()->claimNext('synthetic-runtime-worker');
+            if (!$job || (int) $job['id'] !== $id) { throw new RuntimeException('Unexpected fixture claim'); }
+        } else {
+            $query = $pdo->prepare('SELECT id FROM job_attempts WHERE job_id=:id ORDER BY id DESC LIMIT 1');
+            $query->execute(['id' => $id]);
+            $job['attempt_id'] = (int) $query->fetchColumn();
+            $job['payload'] = json_decode((string) $job['payload_json'], true, 512, JSON_THROW_ON_ERROR);
+        }
+        if ($payload !== null) { $job['payload'] = $payload; }
+        return $job;
+    }
+
     private \App\Services\HostingRuntimeService $runtime;
     public function hostingRuntime(): \App\Services\HostingRuntimeService { return $this->runtime; }
     public function services(): ServiceQueryService { return $this->query; }
