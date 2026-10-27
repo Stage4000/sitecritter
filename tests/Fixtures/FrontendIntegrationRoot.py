@@ -47,6 +47,40 @@ def main(case):
             return raw
     channel=t.Channel(staging,policy,Runner());primary=t.Primary(channel)
     provider=i.Provider(primary,Targets(),staging,policy);pipeline=t.Pipeline(provider,channel)
+    if case=='maintenance':
+        import FrontendGenerationTest as generation_tests
+        import frontend_generation as g
+        claim=json.loads(sys.argv[2]);request=g.p.Request(claim['job_id'],claim['attempt_id'])
+        snapshot=primary.current(request,'start')
+        assert snapshot['type']=='service.frontend_publish' and snapshot['status']=='running'
+        assert snapshot['runtime_job_id']!=snapshot['job_id'] and snapshot['runtime_attempt_id']!=snapshot['attempt_id']
+        # Ordinary FPM effect parsing must not accept maintenance intent.
+        try:g.artifacts.f.current_snapshot(primary,request,'start')
+        except g.p.Refused:pass
+        else:raise AssertionError('maintenance borrowed FPM effect authority')
+        fixture=generation_tests.Fixture()
+        try:
+            fixture.source=types.SimpleNamespace(provider=provider,pipeline=pipeline);fixture.coordinator.pipeline=pipeline;fixture.coordinator.policy=policy
+            fixture.approve('start',request.job_id,request.attempt_id);result=fixture.coordinator.run(request,'start')
+            record=g.p.decode(fixture.journal.rows()[-1][5].encode(),8*1024*1024)
+            assert record['authority']['job_id']==request.job_id and record['authority']['runtime_job_id']==snapshot['runtime_job_id']
+            context=record['context']
+            binding={key:snapshot[key] for key in ('service_id','customer_id','intent_epoch','hosts_sha256')}
+            binding.update(job_id=snapshot['runtime_job_id'],attempt_id=snapshot['runtime_attempt_id'],generation=5,target_fingerprint=provider.targets.value.runtime.fingerprint)
+            rpc(dict(fixture_accept=binding))
+            clock=types.SimpleNamespace(sample=lambda:('11111111-1111-1111-1111-111111111111',10_000_000_000))
+            root=a.lease_evidence(binding,*clock.sample(),clock.sample()[1],True)
+            readiness=types.SimpleNamespace(read=lambda service:a.canonical(root))
+            authority=types.SimpleNamespace(current=lambda value:rpc(dict(fixture_admit=value)))
+            frontend=gate(binding,'site.customer.invalid',clock,generation=result['generation'],profile=context['profile_sha256'],bundle=context['bundle_sha256'],candidate=context['candidate_sha256'])
+            params=dict(FCGI_ROLE='AUTHORIZER',FCGI_APACHE_ROLE='AUTHORIZER',SERVER_PORT='80',HTTP_HOST='site.customer.invalid',SITECRITTER_SERVICE_ID='1',SITECRITTER_CUSTOMER_ID='2',SITECRITTER_FRONTEND_GENERATION=str(result['generation']))
+            # Even synthetic externally accepted frontend evidence cannot make a
+            # runtime_ready SQL service active. Default evidence also denies.
+            assert b'Status: 403' in fastcgi(params,a.Admission(authority,readiness,clock,enabled=True,frontend=frontend))
+            assert b'Status: 403' in fastcgi(params,a.Admission(authority,readiness,clock,enabled=True))
+            assert result['serving_proof'] is None and result['activation_allowed'] is False
+            print(json.dumps(dict(done=result)),flush=True);return
+        finally:fixture.close()
     if case in ('generation','generation-rebind'):
         import FrontendGenerationTest as generation_tests
         import frontend_generation as g

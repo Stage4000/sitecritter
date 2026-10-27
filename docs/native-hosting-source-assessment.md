@@ -837,3 +837,20 @@ Production transport/PDO/access composition and accepted root bootstrap/profile,
 actual worker-generation/drain proof and TLS still require implementation and/or
 owner-supplied fresh-server evidence. Defaults remain unavailable, all fragments
 denied, main/deployment closed. Unknown lifecycle operator reconciliation remains.
+
+
+## Claimed completed-provision frontend maintenance source
+
+The missing running-authority handoff now has a bounded source implementation:
+`native/frontend-maintenance.php` dispatches a separate `service.frontend_publish`
+job under an owned service/epoch transaction, and shared native authority readers
+bind its real claimed attempt to the completed held provision origin. Both pairs
+reach the actual generation coordinator. See [the source contract](apache-frontend-contract.md#claimed-maintenance-handoff-for-a-completed-held-provision).
+
+No production scheduler/worker/executor factory is registered. The handler keeps
+`runtime_ready`, records disabled generation only after final authority checks,
+and neither activates nor completes the job. Unknown outcomes still need operator
+reconciliation; new attempts do not bypass root journal uncertainty. Actual
+production primary/transport/access wiring, serving-worker/profile/TLS evidence,
+final accepted activation/handoff and fresh-server acceptance remain prerequisites.
+No real queue, host operation, credentials or configuration are changed here.

@@ -512,15 +512,18 @@ class Publisher:
         # Failed staging files are preserved, never recursively deleted.
 
 
-def current_snapshot(authority,request,operation):
+def current_snapshot(authority,request,operation,*,frontend=False):
     """One shared exact-pair authority boundary for lifecycle and artifact installation."""
     if (operation not in ('start','stop','refresh') or not prep.positive(getattr(request,'job_id',None))
             or not prep.positive(getattr(request,'attempt_id',None))):raise prep.Refused('invalid_request')
     snapshot=authority.current(request,operation)
-    if (type(snapshot) is not dict or set(snapshot)!={'service_id','customer_id','job_id','attempt_id','type','status','website_path','hosts_sha256','intent_epoch'}
+    publication=frontend is True and operation=='start' and type(snapshot) is dict and snapshot.get('type')=='service.frontend_publish'
+    extra={'runtime_job_id','runtime_attempt_id'} if publication else set()
+    if (type(snapshot) is not dict or set(snapshot)!={'service_id','customer_id','job_id','attempt_id','type','status','website_path','hosts_sha256','intent_epoch'}|extra
+            or not all(prep.positive(snapshot[key]) for key in extra)
             or not all(prep.positive(snapshot[key]) for key in ('service_id','customer_id','job_id','attempt_id','intent_epoch'))
             or snapshot['job_id']!=request.job_id or snapshot['attempt_id']!=request.attempt_id
-            or snapshot['type'] not in (('service.suspend',) if operation=='stop' else ('service.provision','service.reactivate'))
+            or snapshot['type'] not in (('service.suspend',) if operation=='stop' else ('service.frontend_publish',) if publication else ('service.provision','service.reactivate'))
             or snapshot['status'] not in (('running','completed') if operation=='refresh' else ('running',))
             or not isinstance(snapshot['hosts_sha256'],str) or re.fullmatch(r'[a-f0-9]{64}',snapshot['hosts_sha256']) is None):raise prep.Refused("invalid_authority")
     return snapshot

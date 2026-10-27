@@ -138,10 +138,10 @@ class Provider:
     def collect(self,request,operation,*,frontend_generation=None):
         self.policy.assert_enabled()
         if operation not in ('start','stop','refresh'):raise prep.Refused('frontend_operation')
-        # Existing validation rejects stale/foreign/missing attempts and refresh
-        # authority; no duplicate intent SQL, completed-job authority or cached read.
+        # Shared validation retains exact pairs; only this frontend boundary
+        # permits maintenance claims with a separately bound completed origin.
         request=prep.Request(getattr(request,'job_id',None),getattr(request,'attempt_id',None))
-        before=prep.decode(prep.canonical(f.current_snapshot(self.primary,request,operation)).encode())
+        before=prep.decode(prep.canonical(f.current_snapshot(self.primary,request,operation,frontend=True)).encode())
         if operation=='refresh' and before['status']!='completed':raise prep.Refused('frontend_refresh_requires_completed')
         if before['website_path'] is not None and type(before['website_path']) is not str:raise prep.Refused('frontend_authority_path')
         staged=self.staging.read()
@@ -165,7 +165,7 @@ class Provider:
         if self.staging.read()!=staged:raise prep.Refused('frontend_staging_changed')
         if self.targets.resolve(dict(before),operation,**({} if frontend_generation is None else {'frontend_generation':frontend_generation}))!=target:raise prep.Refused('frontend_preparation_changed')
         self.policy.assert_enabled()
-        after=prep.decode(prep.canonical(f.current_snapshot(self.primary,request,operation)).encode())
+        after=prep.decode(prep.canonical(f.current_snapshot(self.primary,request,operation,frontend=True)).encode())
         if prep.canonical(before)!=prep.canonical(after):raise prep.Refused('frontend_epoch_changed')
         raw=prep.canonical(rows).encode()
         return CandidateInputs(prep.canonical(before).encode(),raw,digest(raw),target,staged)

@@ -249,6 +249,33 @@ class GenerationTest(unittest.TestCase):
                 x.journal.close();x.journal=g.Journal(str(x.root/'state'),os.getuid())
                 self.assertNotIn(x.journal.rows()[-1][4],('disabled_observed','retired_disabled'))
                 with self.assertRaises(g.p.ReconciliationRequired):x.global_journal.assert_clear()
+    def test_maintenance_keeps_claim_and_runtime_origin_distinct_through_coordinator(self):
+        x=self.make();x.source.old.authority.snapshot.update(job_id=11,attempt_id=21,type='service.frontend_publish',runtime_job_id=10,runtime_attempt_id=20)
+        request=x.approve('start',11,21);result=x.coordinator.run(request,'start')
+        record=g.p.decode(x.journal.rows()[0][5].encode(),8*1024*1024)
+        self.assertEqual((11,21),(record['authority']['job_id'],record['authority']['attempt_id']))
+        self.assertEqual((10,20),(record['authority']['runtime_job_id'],record['authority']['runtime_attempt_id']))
+        self.assertIsNone(result['serving_proof'])
+        with self.assertRaises(g.p.Refused):g.artifacts.f.current_snapshot(x.source.provider.primary,request,'start')
+    def test_noncanonical_missing_runtime_origin_is_not_frontend_authority(self):
+        for field,value in [('runtime_job_id',True),('runtime_attempt_id',20.0),('runtime_job_id',None)]:
+            x=self.make();x.source.old.authority.snapshot.update(job_id=11,attempt_id=21,type='service.frontend_publish',runtime_job_id=10,runtime_attempt_id=20)
+            x.source.old.authority.snapshot[field]=value
+            with self.assertRaises(g.p.Refused):x.coordinator.run(g.p.Request(11,21),'start')
+            self.assertEqual([],x.journal.rows())
+    def test_runtime_origin_change_after_parser_holds_maintenance_outcome(self):
+        x=self.make();x.source.old.authority.snapshot.update(job_id=11,attempt_id=21,type='service.frontend_publish',runtime_job_id=10,runtime_attempt_id=20)
+        request=x.approve('start',11,21)
+        x.backend.hook=lambda phase:x.source.old.authority.snapshot.update(runtime_attempt_id=22) if phase=='config_test' else None
+        with self.assertRaises(g.p.Refused):x.coordinator.run(request,'start')
+        self.assertEqual('uncertain',x.journal.rows()[0][4]);self.assertNotIn('reload',x.backend.calls)
+    def test_unknown_maintenance_generation_cannot_replay_on_new_claimed_attempt(self):
+        x=self.make();x.source.old.authority.snapshot.update(job_id=11,attempt_id=21,type='service.frontend_publish',runtime_job_id=10,runtime_attempt_id=20)
+        request=x.approve('start',11,21);x.backend.observation=False
+        with self.assertRaises(g.p.Refused):x.coordinator.run(request,'start')
+        x.source.old.authority.snapshot['attempt_id']=22
+        with self.assertRaises(g.p.ReconciliationRequired):x.coordinator.run(g.p.Request(11,22),'start')
+        self.assertEqual(1,x.backend.calls.count('reload'));self.assertEqual(1,len(x.journal.rows()))
     def test_global_and_service_leases_cannot_be_inverted_or_bypassed(self):
         x=self.make();request=x.approve()
         with x.global_journal.lease(0):

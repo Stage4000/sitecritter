@@ -551,9 +551,9 @@ bundle, database-source identity, global inventory, retained routes, complete
 candidate and prior selector digest. It is not live-host acceptance.
 
 Mutation accepts start/stop only. Completed-pair refresh stays readonly; publishing
-a frontend for the previously completed held provision therefore still requires a
-separately reviewed current running maintenance/lifecycle authority path. This
-increment does not invent that job or attempt. A running provisioning integration
+a frontend for the previously completed held provision uses the separate claimed
+maintenance source path below. The completed provision itself never becomes
+mutation authority. Production scheduling/worker composition remains unavailable. A running provisioning integration
 may stage a generation before completion; final native acceptance remains closed.
 
 Complete retained history is preflighted before floor reservation (at most64
@@ -608,3 +608,63 @@ floors, large retained-history transport, last-tenant removal, drain/unlink and
 restart fencing. Connected PHP cases use the actual same-PDO dispatcher, renderer,
 Python provider/coordinator and synthetic root approvals with fake backend only.
 Their outputs establish source composition, never fresh-server acceptance.
+
+
+## Claimed maintenance handoff for a completed held provision
+
+`native/frontend-maintenance.php` supplies a source-only queue/handler composition
+for `service.frontend_publish`. It is not registered in Application, scheduler or
+production worker. Its default executor refuses before enqueue or effects. No
+new grants, installed factory, migration or real queue is enabled by this source.
+
+Enqueue requires an exact completed latest provision origin, `runtime_ready`,
+current customer/billing/domain eligibility, existing non-builder website and an
+owned service transaction. It rejects a queued/running maintenance intent instead
+of manufacturing a replacement claim. Within that transaction it explicitly
+advances the existing epoch and dispatches a real JobQueue job carrying service,
+customer, origin job/attempt and the new pinned epoch. Queue.claimNext creates the
+new running attempt; the origin's completed attempt is never rewritten or reused.
+The existing FPM lifecycle job family remains distinct from frontend maintenance.
+Migration022 need not pretend this is an FPM start intent: the explicit enqueue
+fence is atomic with the new job. No deployed schema is changed.
+
+`CurrentFrontendPublicationAuthority` in current-fpm.php composes shared immutable
+claim validation with the existing same-PDO completed-origin FPM refresh reader.
+It brackets that origin read with the latest maintenance claim, requiring running
+job/attempt, exact canonical payload, attempt count/worker consistency, retained
+origin IDs, pinned epoch and held service state. Builder enrollment is rechecked
+on every claim because enrollment alone does not rotate migration022's epoch.
+Superseding suspension/provision/reactivation, new maintenance, origin retry,
+customer/service/website deletion or rebinding, held/billing/domain changes and
+epoch drift all refuse. Fresh reads are mandatory; transaction use is restricted
+to the owned final SQL publication/enqueue boundary.
+
+Only the frontend provider explicitly accepts the resulting composite snapshot:
+job_id/attempt_id are the new running mutation claim; runtime_job_id/
+runtime_attempt_id remain the completed provision origin. Both identities travel
+through renderer, approvals and durable coordinator records. Ordinary FPM
+lifecycle/artifact authority parsing rejects the maintenance type; it cannot start,
+stop or renew an FPM pool with the new pair. FPM readiness and SQL admission retain
+the original runtime identity and their existing independent guards.
+
+The handler validates its actual claimed payload, invokes only its injected
+executor, and rechecks the same claim/origin/epoch under the service transaction
+before recording a disabled-generation audit result. It does not set active,
+notify active, complete the job, produce serving proof or accept activation.
+Only the outer source fixture completes the exact claim with JobQueue.complete.
+A future reviewed production worker must preserve exact completion/failure and
+require operator reconciliation for uncertain executor effects. Existing
+recoverInterrupted deliberately does not recover this new family automatically;
+unknown generation journal phases block replay even if a generic queue retry has
+created a new attempt. No automatic root-journal recovery is added.
+
+The connected regression uses real synthetic JobQueue dispatch/claim/completion,
+the actual PHP source dispatcher/renderer and Python provider/coordinator, then
+the actual in-memory FastCGI decision with SQL admission. Even injected synthetic
+frontend evidence plus healthy FPM cannot admit a `runtime_ready` service. Default
+evidence also denies. Additional source cases exercise retry identities, stale/
+foreign/missing/completed/interrupted attempts, builder flips, epoch/suspension/
+deletion/rebinding, newer maintenance, origin drift and post-effect revocation.
+These are source-model tests; production PDO/transport/access composition, actual
+profile/worker/drain/TLS proof and owner-supplied fresh-server acceptance remain
+unmet. Default factories stay unavailable and every public fragment stays denied.

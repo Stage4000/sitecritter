@@ -21,6 +21,11 @@ final class CurrentFrontendInventory
         if (!is_int($jobId) || $jobId<1 || !is_int($attemptId) || $attemptId<1 || !in_array($operation,['start','stop','refresh'],true)) {
             throw new RuntimeException('frontend_inventory_request');
         }
+        $q=$this->pdo->prepare('SELECT type FROM jobs WHERE id=:id');$q->execute(['id'=>$jobId]);
+        if ($q->fetchColumn()==='service.frontend_publish') {
+            if ($operation!=='start') { throw new RuntimeException('frontend_claim_operation'); }
+            return (new CurrentFrontendPublicationAuthority($this->pdo))->current($jobId,$attemptId);
+        }
         $value=(new CurrentFpmAuthority($this->pdo))->current($jobId,$attemptId,$operation);
         if ($operation==='refresh' && $value['status']!=='completed') { throw new RuntimeException('frontend_refresh_requires_completed'); }
         return $value;
