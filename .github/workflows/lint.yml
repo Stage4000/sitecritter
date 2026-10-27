@@ -49,6 +49,7 @@ jobs:
           python3 tests/Integration/FastCgiAdmissionTest.py
           python3 tests/Integration/FpmLifecycleTest.py
           python3 tests/Integration/FpmArtifactInstallTest.py
+          python3 tests/Contracts/ApacheFrontendContractTest.py
           python3 tests/Integration/NativeCompositionTest.py
 
       - name: Run primary MariaDB preparation authority regressions

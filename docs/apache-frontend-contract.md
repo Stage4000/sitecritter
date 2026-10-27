@@ -1,0 +1,299 @@
+# Native Apache frontend contract v1 — proposed, disabled source design
+
+Status: **proposed contract for parent review**, not an installed profile,
+coordinator, activation flag or acceptance record. Base is draft PR18
+`0304835879c81cc9ec9d3c8c86cabf2c304b5539` (successful CI `40428127681`).
+The machine-readable companion is [contracts/apache-frontend-v1.json](contracts/apache-frontend-v1.json).
+Contract tests are a pure behavioral oracle; they do not parse Apache or prove
+that a running server enforces this contract.
+
+## 1. Architecture decision
+
+Retain the single-node LAMP appliance, distribution Apache binary, name-based
+public HTTP/HTTPS on the existing public addresses/ports, existing panel hostname,
+application, certificate-provider settings, tenant Unix identities and per-service
+FPM design. Do not require another public IP, a reverse proxy layer, another
+hosting provider or a simultaneous second listener.
+
+The **native opt-in profile** uses one independently pinned Apache instance for
+both panel and tenant vhosts. Proposed unit name: `sitecritter-frontend.service`;
+proposed executable: `/usr/sbin/apache2`. It is a replacement configuration
+profile for the existing Apache architecture, not an additional public edge.
+The legacy `apache2.service` remains installed but must be stopped, fully drained
+and prevented from competing for the public sockets during an explicitly held
+native-mode cutover. Neither this document nor a per-tenant coordinator performs
+that cutover. The ordinary installer/default service is unchanged.
+
+The native profile cannot load shared mod_php: existing tenant rendering already
+refuses it. Before cutover, migrate panel PHP execution to a separately accepted
+control-plane FPM pool under the existing application identity; it is not a tenant
+pool, the frontend worker, or root. Preserve the panel application and its URL;
+verify its existing authentication, sessions, uploads, routes and extension needs.
+Do not rewrite the ordinary installer or declare this migration accepted without
+source implementation and controlled tests. Both panel and tenant PHP then use
+explicit, disjoint FPM sockets/targets behind Apache. No tenant may access panel
+private paths, credentials or its FPM socket.
+
+These are engineering choices grounded in the existing architecture and renderer
+requirements. Keeping legacy mod_php in the native instance is incompatible;
+adding a second public Apache listener would need competing addresses/ports;
+a loopback proxy tier adds routing, metadata and trust boundaries unnecessarily.
+There is no new owner preference required for this decision.
+
+## 2. Trusted profile and routing boundary
+
+All paths below are **proposed names**, not observations of a host. A future
+native-profile installation must independently stage/approve their ownership,
+executable/module digests, service arguments and complete configuration inventory:
+
+| Item | Proposed source contract |
+|---|---|
+| Root configuration | `/etc/sitecritter/frontend`, root-owned immutable ancestors |
+| Stable regular selector | `/etc/sitecritter/frontend/frontend.conf` |
+| Immutable generation root | `/etc/sitecritter/frontend/generations/GENERATION` |
+| Durable state/floors | `/var/lib/sitecritter/frontend`, private root ownership |
+| Public ports | Existing 80/443, exact accepted address family/listener inventory |
+| Tenant authorizer | Existing protected `127.0.0.1:991`, unchanged peer/port-floor gates |
+| Worker PHP | Explicit pool sockets; no inherited shared handler or source fallback |
+
+A future native service uses fixed minimal-environment argv equivalent to
+`/usr/sbin/apache2 -f /etc/sitecritter/frontend/frontend.conf -DFOREGROUND`.
+The root-approved unit pins that exact selector and a single PID/runtime directory.
+A configuration test may select only an internally derived immutable candidate
+under the generation root. A reload may target only that verified native instance;
+no application command string, `apache2ctl` environment wrapper, legacy
+`/etc/apache2/envvars`, wildcard include or `sites-enabled` tree is consumed.
+These are adapter constraints, not executable commands introduced by this change.
+Distribution module dependencies remain independently hash-pinned. The finite
+module inventory must include required HTTP/authz/FastCGI/TLS capabilities and
+exclude shared mod_php, unapproved handlers and uncontrolled includes. Missing or
+extra handlers/modules deny native acceptance rather than causing a fallback.
+
+Every address/port generation has the following **explicit include order**, with
+no more-specific IP binding allowed to create another default mapping:
+
+1. A permanent deny-all default vhost. It has no panel/tenant DocumentRoot, PHP
+   handler, proxy backend, redirect to the panel, or DirectoryIndex fallback.
+2. The exact canonical panel host. Every permitted directory/PHP route also
+   checks that exact HTTP Host and logical port; there is no wildcard alias.
+3. Explicit admission-aware tenant vhosts or path-free held/retired tombstones.
+
+The panel is independently bound to its accepted profile and control-plane FPM
+pool, identical across ordinary tenant generations. It does not depend on tenant
+SQL/FPM admission or the tenant serving-generation proof: a tenant hold must not
+remove the panel's repair endpoint. Unknown/unaccepted panel process/config/handler
+state still denies. Native acceptance requires exact panel Host enforcement in
+every possible native cohort; stable panel identity/profile changes require a full
+held cutover and old-cohort drain. Do not copy the legacy unrestricted panel vhost
+unchanged: render explicit approved directory/handler/rewrite rules with those
+Host checks, preserving and testing existing application routes without depending
+on unreviewed inherited `.htaccess` behavior.
+
+The first vhost is never deleted or reordered. Unknown, removed, IP-literal,
+missing, duplicate or malformed Host values deny. Exact port, case normalization
+and hostname syntax follow the existing renderer/authorizer policy: no implicit
+`www`, trailing-dot alias, alternate port or wildcard is invented. Apache chooses
+the first vhost for unmatched names, so panel `ServerName` alone is insufficient:
+it must neither be the default nor permit an incorrect Host if selected.
+
+HTTPS must independently bind SNI, HTTP Host, the selected vhost and its approved
+certificate inventory. Unknown SNI or SNI/Host disagreement must fail handshake
+or deny before content; neither may expose the panel or another tenant. The
+fallback certificate, if needed by the actual parser, must be independently
+approved and must never make the default serve application content. No certificate
+or private-key material is generated/included by this contract. Existing configured
+certificate-provider policy is retained; TLS/default behavior must be tested before
+native activation. This contract does not extend the current HTTP-only tenant
+renderer to TLS or claim that `SSLStrictSNIVHostCheck` alone solves these cases.
+
+## 3. Admission-aware rendering and approval
+
+Active tenant source must reuse `ApacheAdmissionConfig` and `ApacheSiteConfig`
+validation/escaping, not a copied Python renderer or output from the legacy
+`bin/hosting-site-config.php`. The future trusted rendering bundle stages and pins
+those same source bodies plus their small dependencies under root ownership;
+it uses explicit requires, never application autoload/bootstrap, `.env`, plugins
+or a release selected by the worker. The legacy CLI remains read-only application
+output and is not a root rendering/installation boundary.
+
+Reuse `CurrentFpmAuthority` / `current_snapshot` for exact job/attempt, tenant,
+operation, path, current primary epoch and tenant host digest validation. To supply
+the renderer's missing global context, perform one bounded complete primary-domain
+inventory read (limit10001, reject over10000) **between two fresh existing authority
+reads**. Require identical exact request binding, epoch and tenant host digest
+before/after; domain-trigger epoch changes, including ABA, invalidate the rendering.
+No SQL transaction is held across filesystem, parser or reload work. Do not copy
+the exact-pair SQL into a new authority implementation. Reconstructing hostnames
+from a digest or accepting worker domain text is forbidden.
+
+Validate the complete inventory with the existing rules: ownership, one primary
+per live tenant, DNS readiness for active source, unique strict hostnames, bounded
+host sets, control-plane origin separation and cross-service suffix conflicts.
+Canonicalize/order it once and pin both the full inventory digest and the target's
+own host digest. The panel hostname/paths are read from independently accepted
+panel-profile data matching the existing installed URL, never request headers.
+Existing conservative suffix policy remains; broadening it needs a separate
+reviewed public-suffix policy.
+
+The independently approved envelope pins: exact positive job/attempt and current
+epoch; service/customer/target fingerprint; own host-set digest; complete global
+inventory digest; accepted panel-profile and renderer-bundle digests; operation and
+held/admission/retired mode; parent/candidate frontend generations; and complete
+candidate manifest digest. A withdrawal additionally pins the previous owned
+hostname set and prior artifact digest from the durable frontend ledger. Current
+stop authority's empty host digest must not be mistaken for evidence that there
+are no previously served names. The approval is fixed-path root data, not a
+worker-supplied payload. It does not itself prove serving state.
+
+Envelope version is integer1 (never boolean); job/attempt/epoch/service/customer
+and candidate generation are positive signed64 integers. Parent generation is
+integer0 only for the first held native publication, otherwise the exact retained
+positive floor; candidate generation must be greater. Fingerprints/digests are
+lowercase64-hex strings. Operation is `admit`, `hold` or `retire`, with mode
+respectively `admission`, `held` or `retired`; no cross-mode substitution is allowed.
+New admission uses existing `start` authority; hold/retire uses existing `stop`
+authority. `retiring_hosts_sha256` and `prior_artifact_sha256` are explicit nulls
+for first publication with no prior ownership, and required exact prior-ledger
+digests for any withdrawal/retirement. Unknown fields, duplicate keys, wrong types,
+unsupported renderer versions and oversized inputs refuse. The panel profile is
+independently pinned, not a synthetic customer service/job in this envelope.
+
+## 4. Serving-generation proof: do not substitute FPM health
+
+Existing FPM readiness and primary acceptance prove their existing exact tenant
+binding; they do **not** prove which Apache generation handled an HTTP request.
+Future integration must additionally check a root-owned, boot/expiry-bound frontend
+proof for the exact accepted profile, complete candidate manifest and monotonic
+frontend generation. The proof references an immutable routing manifest so root
+can verify the service/customer/target/host digest without trusting caller paths.
+
+Every generated tenant vhost supplies an immutable server-set
+`SITECRITTER_FRONTEND_GENERATION` to the authorizer. The future strict authorizer
+requires it to match both the serving vhost's known generation and the current
+unheld frontend proof, in addition to all existing FPM/primary checks. Client
+HTTP-prefixed lookalikes are ignored/rejected, not promoted to server variables.
+Strip this plumbing variable before forwarding to customer PHP, like the existing
+guest-role variables. Keep the existing exact-pair/epoch/generation validation;
+this is an additional frontend condition, not a replacement or second SQL policy.
+This field/proof is a **required future protocol change**, not implemented here.
+
+Old Apache workers retain old configuration on graceful restart. Their old
+server-set generation must therefore deny new external tenant requests once the
+new frontend generation is current/held; they must not borrow a new proof. A
+command exit, syntax success, config-file hash or FPM ping cannot manufacture this
+proof. The initial contract is conservative: while the global tenant frontend
+proof is held/uncertain, all tenant requests may deny, while the independently
+pinned panel repair endpoint remains available. Unaffected-tenant continuity is
+not promised by this first profile; optimizing overlap would require a separately
+reviewed multi-generation proof. Bootstrap from legacy must fully eliminate legacy workers that lacked this
+check. Already admitted responses/streams may finish; instantaneous cancellation
+of requests authorized before a hold is not claimed. Bounded drain/timeout policy
+and overload/keep-alive/HTTP2 behavior require real acceptance.
+
+## 5. Generation publication and lock/uncertainty contract
+
+Reuse descriptor-relative no-follow/exclusive creation, private durable registries,
+monotonic request floors and the existing retained artifact global lease. Do not
+reuse an FPM `installed_disabled` record as Apache proof. The frontend has its own
+journal and immutable routing manifest. Acquire the shared global configuration
+lease first, then affected service leases in increasing ID order, then frontend
+journal mutation. Any reuse of FPM readiness/journal helpers must follow the
+existing global-before-service-before-lifecycle-journal order; never wait for the
+global lease while holding a service/lifecycle lock. SQL remains outside host I/O.
+
+A coherent transaction proceeds as follows:
+
+1. Fresh current authority/approval; retain primary/root delivery hold for the
+   affected service. A removed/rebound target may not use a newer tenant's proof.
+2. Reserve a new monotonic frontend generation and persist `held` before any
+   effect. Render a **complete** immutable generation containing the deny-default,
+   exact panel profile and the approved tenant/held/retired route inventory.
+3. Exclusively write/sync all files under the derived new generation. Record their
+   exact names, bytes, ownership, modes and identities; no collision is adopted.
+4. Run the exact trusted offline configuration/module/vhost-order tests against
+   that candidate. Recheck authority, epoch, approved input/output and profile.
+5. Atomically replace only the positively owned, unchanged regular selector with
+   an explicit include of the new immutable generation; sync it and its parent.
+   No symlink selector, arbitrary glob, unknown-file overwrite or partial tree
+   becomes active. Persist `reload-pending` **before** sending the reload request.
+6. Observe the exact native process identity, root executable/argv/selector,
+   effective configuration/listener/module/vhost inventory and worker generations.
+   Prove new generation identity/denial on controlled requests, including stale
+   keep-alive requests from old cohorts. A parser or reload exit alone is not
+   `observed`. Full old-worker drain remains necessary before physical retirement.
+7. Recheck primary/root authority and complete bindings; publish the matching
+   short-lived frontend proof only after observation. Only then record `accepted`.
+
+Model phases are `held -> rendered -> config-tested -> selector-committed ->
+reload-pending -> observed -> accepted`. Any effect/authority/observation failure
+or process death retains pending/`uncertain`, keeps denial and blocks automatic
+replay. A future invocation must not infer success from matching files or cached
+reload output. There is no automatic rollback to an older active generation,
+blind cleanup, floor deletion or unknown-resource adoption. SQL/root/Apache are
+separate commits; inconsistent evidence denies rather than claiming atomicity.
+
+## 6. Hold and removal semantics
+
+A suspend/removal request first has current stop authority and the existing
+primary epoch revocation/root hold. Render **path-free** tombstone vhosts for the
+previously owned names, using the retained root ledger even if current domains or
+tenant directories disappeared. Tombstones contain no customer DocumentRoot,
+PHP/proxy handler, admission allow rule or redirect. Do not run an active renderer
+that requires healthy tenant directories to obtain a denial configuration.
+
+Publish/test/reload the complete held generation under section5. Its permanent
+default deny and exact panel guard are mandatory even when the last tenant is
+removed. Record denial only after all new external requests for the affected names—including static,
+PHP, index, HTTP/HTTPS, old keep-alive/cohort and unmatched/retired host requests—
+are observed denied under current proof. Failed confirmation remains held/uncertain.
+FPM stop can then be independently confirmed using the existing trusted stop path.
+
+Removing an active include/file is **never** the hold operation. Once the held
+generation is confirmed and no old cohort can reference it, a later bounded
+retirement may unlink only exact unchanged owned obsolete generation artifacts.
+Unknown content/ownership or failed fsync retains uncertainty; customer files,
+FPM files, credentials and unrelated vhosts are never removed. Physical retirement
+must finish under the same still-current running stop attempt and approved epoch;
+a completed job is not silently treated as fresh stop authority. If drain exceeds
+the bounded attempt or authority changes, retain obsolete artifacts. A later
+cleanup needs a separately reviewed currently authorized maintenance/stop path;
+there is no implicit completed-job garbage collector in this contract. Persistent default
+deny, hostname tombstones, retired ownership history and generation floors remain.
+A retired hostname cannot silently become a panel/default alias or be adopted by
+another service; a deliberate reassignment needs independently authorized old/new
+ownership handoff and current inventory/epoch checks. Stable panel identity changes
+require a full held profile cutover, not a tenant-removal shortcut.
+
+## 7. Testable acceptance contract and remaining work
+
+The pure Python tests exercise routing and publication invariants with synthetic
+bindings: default disabled behavior; unmatched/malformed/IP/alternate-port names;
+exact panel routing; current vs stale worker/frontend generations; FPM/primary
+failure; holds and last-vhost removal; TLS SNI/Host disagreement; retained tombstones;
+strict ID types; every publication phase and uncertainty; and review-required
+profile deviations. They are not an Apache parser, network simulation or runtime
+coordinator, and do not establish that the current native code implements this
+future contract. No production module imports the test oracle or JSON contract.
+
+Before an executable coordinator is ready: implement/review the pinned rendering
+bundle and epoch-bracketed inventory reader, deny/panel/tombstone rendering and TLS
+profile, frontend proof/server-generation protocol, immutable generation publication
+and observation adapter, and the panel-FPM/legacy-drain cutover preconditions.
+Then run owned/fake crash/race suites and real rootless HTTP fixtures as permitted;
+only a later authorized fresh Ubuntu server can establish protected endpoint,
+real FPM/panel isolation, module/parser/reload/boot/keep-alive behavior and capacity.
+Do not run those host operations or enable any default gate for this design task.
+
+No new owner preference blocks source design. Existing panel URL, actual accepted
+listener addresses, certificate-provider settings and application identity are
+installation inputs already defined by the project, to be independently bound at
+native cutover. Availability/drain budgets must be measured against existing
+lease/capacity requirements; an impossible budget blocks acceptance rather than
+loosening safety or silently adding infrastructure. Source/design review by the
+parent is still required; no publication is authorized by this document.
+
+Primary references:
+- [Apache name-based default selection](https://httpd.apache.org/docs/2.4/vhosts/name-based.html).
+- [Apache graceful restart and old worker behavior](https://httpd.apache.org/docs/2.4/stopping.html).
+- [Apache FastCGI authorizer limitations](https://httpd.apache.org/docs/2.4/mod/mod_authnz_fcgi.html#limitations).
+- [Apache TLS/SNI configuration](https://httpd.apache.org/docs/2.4/mod/mod_ssl.html).

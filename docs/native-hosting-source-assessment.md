@@ -668,7 +668,7 @@ or services. Primary interface references:
 | Area | Implemented/source-tested | Actual remaining source or integration work | Real acceptance still required |
 |---|---|---|---|
 | Tenant preparation | Root broker, registry, descriptor-relative creation, ownership checks, job fences | Application worker adapter/handoff is still unavailable by default; published/unmanaged reconciliation is intentionally manual | Real account, NSS, filesystem, crash/reboot and cross-tenant tests |
-| FPM lifecycle | Pool/unit generators, allowlisted adapters, fresh process/cgroup/ping observation, holds/renewal | Managed per-tenant config/manifest installation and coordinated service-manager configuration reload are not automated | Actual FPM parser, socket peer, shutdown, worker identity and PHP application compatibility |
+| FPM lifecycle | Pool/unit generators, allowlisted adapters, fresh process/cgroup/ping observation, holds/renewal; disabled artifact installation coordinator source-tested | Independently approved root staging/wiring, held uncertainty reconciliation and measured global reload/start/health capacity remain unaccepted | Actual FPM parser, socket peer, shutdown, worker identity and PHP application compatibility |
 | Apache delivery | Tenant/path/domain renderer, separate FastCGI admission, real rootless synthetic-responder HTTP proof | Managed vhost installation/removal/reload and application lifecycle adapter are still missing | Protected listener, real FPM requests, suspend/reactivate and endpoint-substitution tests |
 | SQL acceptance | Exact epoch/generation binding, current primary reads, durable floors, transactional revocation | Production composition source now exists but remains uninstalled and disabled | Real restricted accounts/grants, SQL outages, lifecycle races and coordinated recovery |
 | Monitor | Protected client, primary dispatcher, bounded renewal cycle, stable healthy generation | Operational reconciliation/visibility beyond constant failure codes remains limited | Measured capacity, overload, suspend/resume, clock/boot and failure behavior |
@@ -775,3 +775,30 @@ successful source test is not installation or native-hosting acceptance.
 
 Primary semantics: [systemctl daemon-reload and unit enablement](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html)
 and [systemd unit identity/state properties](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.systemd1.html).
+
+## Proposed Apache frontend contract after FPM artifact coordination
+
+The next source/design contract is specified in
+[apache-frontend-contract.md](apache-frontend-contract.md) and the accompanying
+[disabled machine-readable proposal](contracts/apache-frontend-v1.json), based on
+review-only PR18 head `0304835879c81cc9ec9d3c8c86cabf2c304b5539`.
+
+It resolves the frontend engineering choices without pretending the live Apache
+coordinator already exists: retain one distribution-Apache public ingress and the
+existing LAMP/name-based ports; adopt a separate root-pinned native profile only
+after held/full legacy drain and separate control-plane FPM acceptance. A
+permanent deny-first default and an exact panel Host boundary prevent removed
+customer names reaching control-plane defaults. Tenant source reuses the
+admission-aware renderer, bracketed complete domain inventory/epoch and exact-pair
+authority. A future serving-worker generation/root frontend proof is additional
+to existing FPM/SQL evidence. Holds precede mutation, tombstones precede physical
+retirement, and reload exit alone never establishes denial/completion.
+
+Pure contract tests check routing/publication invariants, including panel repair
+access independent of tenant holds. They are not Apache parser/network/runtime
+acceptance and are not imported by production code. Native activation remains
+false; no service/configuration, listener, credentials, recovery implementation
+or executable coordinator changes are introduced. No new owner preference blocks
+source design. Remaining work is reviewed implementation, integration with the
+specified native cutover preconditions, and later owner-supplied fresh-server
+acceptance. Publication of this proposal is held for parent review.
