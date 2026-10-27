@@ -301,3 +301,64 @@ ledger/authority/admission gate **together**, with synthetic MariaDB epoch tests
 then producer/protected-peer composition with explicit fake observers, and only
 then real host adapters and acceptance. This design does not claim any of those
 runtime changes have been made. Parent review precedes publication.
+
+## Dormant SQL handoff source increment
+
+`native/frontend-activation.php` now contains a source-only ledger/authority,
+initial held activation orchestrator, completed-status projection and guarded
+historical notice release. The observer/producer interface has no production
+implementation: its default refuses before SQL mutation. The dormant schema is
+`native/frontend-activation-schema.sql`, outside automatic migrations/installers.
+It is NOT installed or selected by any worker, scheduler, transport or application
+factory. The source run consumes an actual claimed maintenance job and reuses the
+shared claim/origin readers plus existing conditional FPM acceptance. It reads
+migration022's actual status-transition epoch, arms SQL before root publication,
+then accepts and completes the exact claim in separate transactions. The returned
+eight-field conditional FPM binding is persisted and rechecked against the exact
+SQL acceptance and generation fence at every later authority/notice boundary. Existing
+conditional acceptance now locks service before fence, matching lifecycle order;
+no observer call is made inside an SQL transaction.
+
+`CurrentAdmissionAuthority::currentActivated` adds ledger/latest-maintenance checks
+to the same existing bounded primary domain/FPM snapshot. Ordinary `current` is
+unchanged and is NOT a substitute for that mandatory native-v2 gate. The dormant
+activation admission composition additionally brackets SQL with the observer's
+fresh serving verification and requires the trusted server-set frontend generation.
+No HTTP header can supply that argument. Future protected FastCGI/transport
+composition must use this new path plus a real v2 reader; it is not wired here.
+The default native factories remain unavailable and all existing fragments denied.
+
+The injected observer is a trusted composition boundary, not a host-proof parser
+implemented by this PHP class. It must independently validate the complete two
+manifests and all current root/profile/worker/TLS/probe/drain observations under
+existing ownership/lease/uncertainty rules. The compact context-bound receipts
+here cannot themselves establish those facts or be accepted from a job/request.
+The only implementation supplied in this increment is an explicitly synthetic
+test adapter. Positive fixture outcomes are not host acceptance.
+
+This bounded source implementation supports only a first runtime_ready→active
+activation. Any existing activation row blocks automatic rerun or a new attempt;
+unknown SQL/root outcomes need operator reconciliation. No observation-only
+renewal, carry-forward/new-global-generation publication, active-service reproof
+queue or automatic recovery is registered. Notice release writes only a uniquely
+keyed dormant activation outbox; it never queues generic notification delivery.
+Explicit deliverNotice requires a separately supplied sink (unavailable by default),
+rechecks completed authority/FPM/root evidence, claims pending→sending, rechecks
+again before the send boundary, and requires an exact context-derived payload.
+Unknown sending outcomes retain sending and block retry. No real sink, worker or
+production notification transport is registered. A historical send cannot be
+undone by a revocation racing after the last guard; no exactly-once claim is made.
+On proof expiry or global-domain epoch revocation the source admission/status
+paths deny; there is no fallback or implicit renewal. Sustainable serving requires
+the separately reviewed renewal/global-producer and active-service paths described
+above. Native application UI/status consumers and the dedicated outbox worker
+must still be audited/wired before any enablement; the existing raw-active paths
+are not claimed safe merely because this dormant helper exists.
+
+Connected PHP fixtures use actual JobQueue dispatch/claim/completion, shared SQL
+authority, conditional FPM acceptance, ledger and activated admission. SQLite-only
+adapters strip MySQL lock syntax, adapt its upsert and report synthetic engine
+metadata; a fixture status trigger models epoch rotation. They do not establish
+MariaDB locks/trigger/concurrency behavior or any OS observation. Pure 26-case
+protocol tests are now wired alongside the existing contract tests in CI. PHP
+execution/analysis must be independently validated before source publication.

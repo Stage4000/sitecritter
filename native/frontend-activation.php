@@ -1,0 +1,342 @@
+<?php
+declare(strict_types=1);
+namespace SiteCritter\Native;
+use App\Application;
+use App\Hosting\ClaimedJobAttempt;
+use App\Services\ServiceLifecycleTransaction;
+use PDO;
+use RuntimeException;
+
+/** Trusted future root observer/producer, NOT a request payload or accepted flag.
+ * Must independently verify the complete v2 manifests/profile/process/TLS/cohort/
+ * probe/drain scope, current ownership/floors/journals and short-lived root lease.
+ * No production implementation or factory exists. All calls occur outside SQL TX.
+ */
+interface FrontendActivationObserver
+{
+    public function assertAvailable(): void;
+    /** Existing readonly FPM refresh transport; never start or installation.
+     * @return array<string,int|string>
+     */
+    public function refresh(int $jobId,int $attemptId): array;
+    /** @param array<mixed> $authority
+     * @return array<mixed>
+     */
+    public function inputs(array $authority): array;
+    /** @param array<mixed> $context */
+    public function hold(array $context): void;
+    /** @param array<mixed> $context
+     * @return array<mixed>
+     */
+    public function observe(array $context): array;
+    /** @param array<mixed> $context
+     * @param array<mixed> $observation
+     * @return array<mixed>
+     */
+    public function publish(array $context,array $observation): array;
+    /** Fresh protected root read plus all live observation/expiry/boot checks.
+     * @param array<mixed> $context
+     * @param array<mixed> $receipt
+     */
+    public function assertCurrent(array $context,array $receipt): void;
+}
+final class UnavailableFrontendActivation implements FrontendActivationObserver
+{
+    public function assertAvailable(): void { throw new RuntimeException('frontend_activation_unavailable'); }
+    public function inputs(array $authority): array { $this->assertAvailable();return []; }
+    public function hold(array $context): void { $this->assertAvailable(); }
+    public function observe(array $context): array { $this->assertAvailable();return []; }
+    public function publish(array $context,array $observation): array { $this->assertAvailable();return []; }
+    public function assertCurrent(array $context,array $receipt): void { $this->assertAvailable(); }
+    public function refresh(int $jobId,int $attemptId): array { $this->assertAvailable();return []; }
+}
+
+/** Explicit trusted delivery adapter; no implementation selects real mail here. */
+interface FrontendActivationNoticeSink
+{
+    public function assertAvailable(): void;
+    /** @param array<mixed> $notice */
+    public function send(array $notice): void;
+}
+final class UnavailableFrontendActivationNotice implements FrontendActivationNoticeSink
+{
+    public function assertAvailable(): void { throw new RuntimeException('activation_notice_unavailable'); }
+    public function send(array $notice): void { $this->assertAvailable(); }
+}
+
+/** SQL authority and ledger only. No automatic schema, factory, worker or replay. */
+final class FrontendActivationLedger
+{
+    public function __construct(private readonly PDO $pdo) {}
+    public function assertSchema(): void
+    {
+        if ($this->pdo->inTransaction()||$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)!=='mysql') { throw new RuntimeException('activation_requires_innodb'); }
+        $q=$this->pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('services','customers','domains','websites','jobs','job_attempts','hosting_admission_fences','hosting_admission_acceptance','hosting_frontend_activations','hosting_frontend_activation_notices') AND ENGINE='InnoDB'");
+        if (!$q||(int)$q->fetchColumn()!==10) { throw new RuntimeException('activation_requires_innodb'); }
+    }
+    public static function id(mixed $value): int
+    {
+        if ((!is_int($value)&&!is_string($value))||preg_match('/\A[1-9][0-9]*\z/D',(string)$value)!==1
+            ||filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]])===false) { throw new RuntimeException('activation_identity'); }
+        return (int)$value;
+    }
+    public static function sha(mixed $value): string
+    {
+        if (!is_string($value)||preg_match('/\A[a-f0-9]{64}\z/D',$value)!==1) { throw new RuntimeException('activation_digest'); }return $value;
+    }
+    /** @param array<mixed> $value */
+    public static function json(array $value): string { return json_encode($value,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES); }
+    /** @return array<mixed> */
+    public static function decode(mixed $raw): array
+    {
+        if (!is_string($raw)||strlen($raw)>16384) { throw new RuntimeException('activation_record'); }
+        $value=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
+        if (!is_array($value)||self::json($value)!==$raw) { throw new RuntimeException('activation_record'); }return $value;
+    }
+    /** @return array<mixed> */
+    public function record(int $id): array
+    {
+        $q=$this->pdo->prepare('SELECT * FROM hosting_frontend_activations WHERE id=:id AND id=(SELECT MAX(x.id) FROM hosting_frontend_activations x WHERE x.service_id=hosting_frontend_activations.service_id)');$q->execute(['id'=>$id]);$row=$q->fetch(PDO::FETCH_ASSOC);
+        if (!$row) { throw new RuntimeException('activation_missing_or_superseded'); }return $row;
+    }
+    /** E1 is valid ONLY through this exact committed E0 edge. Reuses shared claim
+     * and origin policy. Completed mode is readonly; never a mutation capability.
+     * @return array<mixed>
+     */
+    public function current(int $id,bool $locked=false,bool $completed=false): array
+    {
+        if ($this->pdo->inTransaction()!==$locked) { throw new RuntimeException('activation_snapshot'); }
+        $row=$this->record($id);$context=self::decode($row['context_json']);
+        if ($locked) { $this->lockFence((int)$context['service_id']); }
+        $job=self::id($row['job_id']);$attempt=self::id($row['attempt_id']);
+        $reader=new CurrentFrontendPublicationAuthority($this->pdo);$claim=$reader->claim($job,$attempt,$locked);
+        $fpm=new CurrentFpmAuthority($this->pdo);$payload=$fpm->claimedPayload($claim);
+        if ($claim['job_status']!==($completed?'completed':'running')||$claim['service_status']!=='active'||!in_array($claim['builder_enrolled'],[0,'0'],true)
+            ||$payload!==$context['payload']||$job!==$context['job_id']||$attempt!==$context['attempt_id']||self::id($row['service_id'])!==$context['service_id']
+            ||$context['activation_id']!==$id||$context['epoch_before']>=PHP_INT_MAX||$context['epoch_after']!==$context['epoch_before']+1) { throw new RuntimeException('activation_claim'); }
+        $origin=$fpm->current(self::id($context['runtime_job_id']),self::id($context['runtime_attempt_id']),'refresh',$locked);
+        $expected=$context['origin'];$expected['intent_epoch']=$context['epoch_after'];
+        if ($origin!==$expected||$origin['service_id']!==$context['service_id']||$origin['customer_id']!==$context['customer_id']
+            ||!in_array($row['phase'],['active-held','reproved','armed','proof-published','accepted'],true)||$row!==$this->record($id)
+            ||$claim!==$reader->claim($job,$attempt,$locked)) { throw new RuntimeException('activation_revoked'); }
+        if ($context['fpm_binding']!==null) { $this->acceptance($context,$locked); }
+        elseif ($row['phase']!=='active-held') { throw new RuntimeException('activation_fpm_missing'); }
+        return $context;
+    }
+    public function lockFence(int $service): void
+    {
+        if (!$this->pdo->inTransaction()) { throw new RuntimeException('activation_transaction'); }
+        $q=$this->pdo->prepare('SELECT intent_epoch FROM hosting_admission_fences WHERE service_id=:service'.($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?' FOR UPDATE':''));$q->execute(['service'=>$service]);
+        if ($q->fetchColumn()===false) { throw new RuntimeException('activation_fence_missing'); }
+    }
+    /** Exact current conditional SQL acceptance and floor; never origin intent alone.
+     * @param array<mixed> $context
+     */
+    public function acceptance(array $context,bool $locked): void
+    {
+        if ($this->pdo->inTransaction()!==$locked) { throw new RuntimeException('activation_snapshot'); }
+        $binding=$context['fpm_binding'];$keys=is_array($binding)?array_keys($binding):[];sort($keys);
+        if ($keys!==['attempt_id','customer_id','generation','hosts_sha256','intent_epoch','job_id','service_id','target_fingerprint']) { throw new RuntimeException('activation_fpm_binding'); }
+        foreach (['attempt_id','customer_id','generation','intent_epoch','job_id','service_id'] as $key) { if (!is_int($binding[$key])||$binding[$key]<1) { throw new RuntimeException('activation_fpm_binding'); } }
+        $sid=$context['service_id'];$cid=$context['customer_id'];
+        $fingerprint=hash('sha256',json_encode([$sid,$cid,"/var/lib/sitecritter/tenants/service-$sid/public","/var/lib/sitecritter/tenants/service-$sid/data"],JSON_THROW_ON_ERROR));
+        if ($binding['service_id']!==$sid||$binding['customer_id']!==$cid||$binding['job_id']!==$context['runtime_job_id']||$binding['attempt_id']!==$context['runtime_attempt_id']
+            ||$binding['intent_epoch']!==$context['epoch_after']||$binding['hosts_sha256']!==$context['origin']['hosts_sha256']||$binding['target_fingerprint']!==$fingerprint) { throw new RuntimeException('activation_fpm_binding'); }
+        $q=$this->pdo->prepare('SELECT h.service_id,h.customer_id,h.job_id,h.attempt_id,h.generation,h.target_fingerprint,h.hosts_sha256,h.intent_epoch FROM hosting_admission_acceptance h JOIN hosting_admission_fences f ON f.service_id=h.service_id AND f.intent_epoch=h.intent_epoch AND f.generation_floor=h.generation WHERE h.service_id=:service'.($locked&&$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?' FOR UPDATE':''));
+        $q->execute(['service'=>$sid]);$row=$q->fetch(PDO::FETCH_ASSOC);
+        foreach ($binding as $key=>$value) { if (!$row||(string)$row[$key]!== (string)$value) { throw new RuntimeException('activation_fpm_revoked'); } }
+    }
+    /** CAS inside an owned service transaction.
+     * @param array<mixed>|null $receipt
+     */
+    public function phase(int $id,string $before,string $after,?array $receipt=null): void
+    {
+        if (!$this->pdo->inTransaction()) { throw new RuntimeException('activation_transaction'); }
+        $q=$this->pdo->prepare('UPDATE hosting_frontend_activations SET phase=:after,receipt_json=:receipt WHERE id=:id AND phase=:before');
+        $q->execute(['after'=>$after,'receipt'=>$receipt===null?null:self::json($receipt),'id'=>$id,'before'=>$before]);
+        if ($q->rowCount()!==1) { throw new RuntimeException('activation_phase'); }
+    }
+}
+
+/** Dormant source integration. A supplied observer is trusted composition only;
+ * no handler, native service, migration, enable flag or default adapter selects it.
+ */
+final class FrontendActivation
+{
+    private readonly FrontendActivationObserver $observer;
+    private readonly FrontendActivationLedger $ledger;
+    public function __construct(private readonly Application $app,?FrontendActivationObserver $observer=null)
+    {
+        $this->observer=$observer??new UnavailableFrontendActivation();$this->ledger=new FrontendActivationLedger($app->db()->pdo());
+    }
+    /** @param array<mixed> $job
+     * @return array<mixed>
+     */
+    public function run(array $job): array
+    {
+        $this->outside();$this->ledger->assertSchema();$claim=ClaimedJobAttempt::fromJob($job);
+        if ($claim===null||($job['type']??null)!=='service.frontend_publish') { throw new RuntimeException('activation_claim'); }
+        $pdo=$this->app->db()->pdo();$authority=(new CurrentFrontendPublicationAuthority($pdo))->current($claim->jobId,$claim->attemptId);
+        $payload=['service_id'=>$authority['service_id'],'expected_customer_id'=>$authority['customer_id'],'origin_job_id'=>$authority['runtime_job_id'],'origin_attempt_id'=>$authority['runtime_attempt_id'],'intent_epoch'=>$authority['intent_epoch']];
+        if (($job['payload']??null)!==$payload) { throw new RuntimeException('activation_payload'); }
+        $pins=$this->observer->inputs($authority);$keys=array_keys($pins);sort($keys);
+        if ($keys!==['bundle_sha256','generation','inventory_sha256','profile_sha256','source_sha256']) { throw new RuntimeException('activation_inputs'); }
+        foreach (['bundle_sha256','inventory_sha256','profile_sha256','source_sha256'] as $key) { FrontendActivationLedger::sha($pins[$key]); }
+        if (!is_int($pins['generation'])||$pins['generation']<1) { throw new RuntimeException('activation_generation'); }
+        $origin=(new CurrentFpmAuthority($pdo))->current((int)$authority['runtime_job_id'],(int)$authority['runtime_attempt_id'],'refresh');
+        $context=['activation_id'=>0,'service_id'=>(int)$authority['service_id'],'customer_id'=>(int)$authority['customer_id'],'job_id'=>$claim->jobId,'attempt_id'=>$claim->attemptId,
+            'runtime_job_id'=>(int)$authority['runtime_job_id'],'runtime_attempt_id'=>(int)$authority['runtime_attempt_id'],'epoch_before'=>(int)$authority['intent_epoch'],'epoch_after'=>0,
+            'payload'=>$payload,'origin'=>$origin,'pins'=>$pins,'fpm_binding'=>null];
+        $context=ServiceLifecycleTransaction::run($pdo,(int)$authority['service_id'],function(array $service) use($pdo,$context,$authority,$claim): array {
+            $this->ledger->lockFence((int)$context['service_id']);
+            if ((new CurrentFrontendPublicationAuthority($pdo))->current($claim->jobId,$claim->attemptId,true)!==$authority) { throw new RuntimeException('activation_changed'); }
+            $q=$pdo->prepare("SELECT phase FROM hosting_frontend_activations WHERE service_id=:service ORDER BY id DESC LIMIT 1");$q->execute(['service'=>$context['service_id']]);$previous=$q->fetchColumn();
+            if ($previous!==false) { throw new RuntimeException('activation_reconciliation_required'); }
+            $q=$pdo->prepare("INSERT INTO hosting_frontend_activations(service_id,job_id,attempt_id,phase,context_json) VALUES(:service,:job,:attempt,'prepared',:context)");
+            $q->execute(['service'=>$context['service_id'],'job'=>$claim->jobId,'attempt'=>$claim->attemptId,'context'=>FrontendActivationLedger::json($context)]);
+            $context['activation_id']=FrontendActivationLedger::id($pdo->lastInsertId());
+            $q=$pdo->prepare('UPDATE hosting_frontend_activations SET context_json=:context WHERE id=:id');$q->execute(['context'=>FrontendActivationLedger::json($context),'id'=>$context['activation_id']]);return $context;
+        });
+        // Any later failure leaves the durable phase. No automatic replay/cleanup.
+        $this->outside();
+        if ((new CurrentFrontendPublicationAuthority($pdo))->current($claim->jobId,$claim->attemptId)!==$authority
+            ||$this->ledger->record((int)$context['activation_id'])['phase']!=='prepared') { throw new RuntimeException('activation_changed'); }
+        $this->observer->hold($context);
+        $context=ServiceLifecycleTransaction::run($pdo,(int)$context['service_id'],function(array $service) use($pdo,$context,$authority,$claim): array {
+            $this->ledger->lockFence((int)$context['service_id']);
+            if ((new CurrentFrontendPublicationAuthority($pdo))->current($claim->jobId,$claim->attemptId,true)!==$authority
+                ||$this->ledger->record((int)$context['activation_id'])['phase']!=='prepared') { throw new RuntimeException('activation_changed'); }
+            if ($context['epoch_before']>=PHP_INT_MAX) { throw new RuntimeException('activation_epoch_overflow'); }
+            $q=$pdo->prepare("UPDATE services SET status='active' WHERE id=:service AND status='runtime_ready'");$q->execute(['service'=>$context['service_id']]);
+            if ($q->rowCount()!==1) { throw new RuntimeException('activation_status'); }
+            $q=$pdo->prepare('SELECT intent_epoch FROM hosting_admission_fences WHERE service_id=:service');$q->execute(['service'=>$context['service_id']]);$epoch=FrontendActivationLedger::id($q->fetchColumn());
+            if ($epoch!==$context['epoch_before']+1) { throw new RuntimeException('activation_epoch_edge'); }
+            $context['epoch_after']=$epoch;$q=$pdo->prepare("UPDATE hosting_frontend_activations SET phase='active-held',context_json=:context WHERE id=:id AND phase='prepared'");
+            $q->execute(['context'=>FrontendActivationLedger::json($context),'id'=>$context['activation_id']]);if ($q->rowCount()!==1) { throw new RuntimeException('activation_phase'); }return $context;
+        });
+        $id=(int)$context['activation_id'];$this->guard($id);
+        // Existing completed-origin refresh only; it cannot start/install a pool.
+        $readiness=new class($this->observer) implements RootReadiness {
+            public function __construct(private readonly FrontendActivationObserver $observer) {}
+            public function refresh(int $jobId,int $attemptId): array { return $this->observer->refresh($jobId,$attemptId); }
+        };
+        $binding=(new ConditionalAdmissionAcceptance($pdo,$readiness,true))->publish((int)$context['runtime_job_id'],(int)$context['runtime_attempt_id']);
+        $context=ServiceLifecycleTransaction::run($pdo,(int)$context['service_id'],function(array $service) use($context,$binding,$id,$pdo): array {
+            if ($this->ledger->current($id,true)!==$context) { throw new RuntimeException('activation_changed'); }
+            $next=$context;$next['fpm_binding']=$binding;$this->ledger->acceptance($next,true);
+            $q=$pdo->prepare("UPDATE hosting_frontend_activations SET context_json=:next WHERE id=:id AND phase='active-held' AND context_json=:before");
+            $q->execute(['next'=>FrontendActivationLedger::json($next),'id'=>$id,'before'=>FrontendActivationLedger::json($context)]);
+            if ($q->rowCount()!==1) { throw new RuntimeException('activation_phase'); }return $next;
+        });
+        $this->guard($id);$observation=$this->observer->observe($context);$this->receipt($context,$observation);
+        $this->advance($id,'active-held','reproved',$observation);$this->check($id,$observation);
+        $this->advance($id,'reproved','armed',$observation);$this->guard($id);
+        $proof=$this->observer->publish($context,$observation);$this->receipt($context,$proof);
+        $expectedProof=$observation;$expectedProof['purpose']='serving-frontend-v2';
+        if ($proof!==$expectedProof) { throw new RuntimeException('activation_arm_changed'); }
+        $this->check($id,$proof);$this->advance($id,'armed','proof-published',$proof);
+        $this->check($id,$proof);$this->advance($id,'proof-published','accepted',$proof);
+        $this->check($id,$proof);
+        // Own transaction; supersession can race this postcheck. Historical exact
+        // completion is allowed, but never grants stale delivery or notice.
+        if (!$this->app->queue()->complete($claim->jobId,$claim->attemptId)) { throw new RuntimeException('activation_completion'); }
+        $this->releaseNotice($id);return ['activation_id'=>$id,'public_delivery'=>'accepted'];
+    }
+    private function outside(): void
+    {
+        if ($this->app->db()->pdo()->inTransaction()) { throw new RuntimeException('activation_snapshot'); }$this->observer->assertAvailable();
+    }
+    /** @return array<mixed> */
+    private function guard(int $id,bool $completed=false): array { $this->outside();return $this->ledger->current($id,false,$completed); }
+    /** @param array<mixed> $context
+     * @param array<mixed> $receipt
+     */
+    private function receipt(array $context,array $receipt): void
+    {
+        $keys=array_keys($receipt);sort($keys);
+        if ($keys!==['artifact_sha256','context_sha256','generation','manifest_sha256','purpose','version']||$receipt['version']!==2
+            ||!in_array($receipt['purpose'],['observed-frontend-v2','serving-frontend-v2'],true)||$receipt['context_sha256']!==hash('sha256',FrontendActivationLedger::json($context))||$receipt['generation']!==$context['pins']['generation']) { throw new RuntimeException('activation_receipt'); }
+        FrontendActivationLedger::sha($receipt['artifact_sha256']);FrontendActivationLedger::sha($receipt['manifest_sha256']);
+        $this->outside();$this->observer->assertCurrent($context,$receipt);
+    }
+    /** @param array<mixed> $receipt */
+    private function check(int $id,array $receipt,bool $completed=false): void
+    {
+        $before=$this->guard($id,$completed);$this->receipt($before,$receipt);
+        if ($this->guard($id,$completed)!==$before) { throw new RuntimeException('activation_changed'); }
+    }
+    /** @param array<mixed> $receipt */
+    private function advance(int $id,string $before,string $after,array $receipt): void
+    {
+        $context=$this->guard($id);ServiceLifecycleTransaction::run($this->app->db()->pdo(),(int)$context['service_id'],function(array $service) use($id,$context,$before,$after,$receipt): void {
+            if ($this->ledger->current($id,true)!==$context) { throw new RuntimeException('activation_changed'); }
+            $this->ledger->phase($id,$before,$after,$receipt);
+        });
+    }
+    public function releaseNotice(int $id): void
+    {
+        $context=$this->guard($id,true);$row=$this->ledger->record($id);
+        if ($row['phase']!=='accepted') { throw new RuntimeException('activation_not_accepted'); }
+        $proof=FrontendActivationLedger::decode($row['receipt_json']);if (($proof['purpose']??null)!=='serving-frontend-v2') { throw new RuntimeException('activation_proof'); }$this->check($id,$proof,true);
+        ServiceLifecycleTransaction::run($this->app->db()->pdo(),(int)$context['service_id'],function(array $service) use($id,$context): void {
+            if ($this->ledger->current($id,true,true)!==$context||$this->ledger->record($id)['phase']!=='accepted') { throw new RuntimeException('activation_notice_revoked'); }
+            $q=$this->app->db()->pdo()->prepare('UPDATE hosting_frontend_activations SET notified=1 WHERE id=:id AND phase=:phase AND notified=0');$q->execute(['id'=>$id,'phase'=>'accepted']);
+            if ($q->rowCount()===1) {
+                $notice=$this->notice($context);
+                $q=$this->app->db()->pdo()->prepare("INSERT INTO hosting_frontend_activation_notices(activation_id,status,payload_json) VALUES(:id,'pending',:payload)");
+                $q->execute(['id'=>$id,'payload'=>FrontendActivationLedger::json($notice)]);
+            }
+        });
+    }
+    /** Exact routing/identity/message body is derived from current context only.
+     * @param array<mixed> $context
+     * @return array<mixed>
+     */
+    private function notice(array $context): array
+    {
+        return ['activation_id'=>$context['activation_id'],'context_sha256'=>hash('sha256',FrontendActivationLedger::json($context)),'event'=>'service.delivery_accepted',
+            'service_id'=>$context['service_id'],'customer_id'=>$context['customer_id'],'job_id'=>$context['job_id'],'attempt_id'=>$context['attempt_id'],'intent_epoch'=>$context['epoch_after'],
+            'message'=>'Public delivery was accepted for this activation; later holds and health changes may affect availability.'];
+    }
+    /** Explicit source outbox delivery. Never uses generic notification delivery.
+     * A raced revocation after the last check cannot unsend a historical message.
+     * Unknown sending outcomes stay sending; there is no automatic replay.
+     */
+    public function deliverNotice(int $id,?FrontendActivationNoticeSink $sink=null): void
+    {
+        $this->outside();$sink??=new UnavailableFrontendActivationNotice();$sink->assertAvailable();
+        $context=$this->guard($id,true);$proof=FrontendActivationLedger::decode($this->ledger->record($id)['receipt_json']);$this->check($id,$proof,true);
+        $pdo=$this->app->db()->pdo();$payload=ServiceLifecycleTransaction::run($pdo,(int)$context['service_id'],function(array $service) use($id,$context,$pdo): string {
+            if ($this->ledger->current($id,true,true)!==$context||$this->ledger->record($id)['phase']!=='accepted') { throw new RuntimeException('activation_notice_revoked'); }
+            $q=$pdo->prepare('SELECT status,payload_json FROM hosting_frontend_activation_notices WHERE activation_id=:id');$q->execute(['id'=>$id]);$notice=$q->fetch(PDO::FETCH_ASSOC);
+            if (!$notice||$notice['status']!=='pending') { throw new RuntimeException('activation_notice_reconciliation'); }
+            $payload=(string)$notice['payload_json'];$value=FrontendActivationLedger::decode($payload);
+            if ($value!==$this->notice($context)) { throw new RuntimeException('activation_notice_binding'); }
+            $q=$pdo->prepare("UPDATE hosting_frontend_activation_notices SET status='sending' WHERE activation_id=:id AND status='pending' AND payload_json=:payload");$q->execute(['id'=>$id,'payload'=>$payload]);
+            if ($q->rowCount()!==1) { throw new RuntimeException('activation_notice_reconciliation'); }return $payload;
+        });
+        $this->check($id,$proof,true);$sink->assertAvailable();$sink->send(FrontendActivationLedger::decode($payload));
+        // Historical send acknowledgement only: never changes service acceptance.
+        $q=$pdo->prepare("UPDATE hosting_frontend_activation_notices SET status='sent' WHERE activation_id=:id AND status='sending' AND payload_json=:payload");$q->execute(['id'=>$id,'payload'=>$payload]);
+        if ($q->rowCount()!==1) { throw new RuntimeException('activation_notice_reconciliation'); }
+    }
+    /** Dormant v2 admission composition with fresh observer and SQL brackets.
+     * $panelHost is fixed trusted composition, never an HTTP/protocol field.
+     * @param array<mixed> $request
+     * @return array<string,int|string>
+     */
+    public function admit(array $request,string $panelHost,int $frontendGeneration): array
+    {
+        $this->outside();$reader=new CurrentAdmissionAuthority($this->app->db()->pdo(),$panelHost);$before=$reader->currentActivated($request);
+        $id=FrontendActivationLedger::id($before['activation_id']);$row=$this->ledger->record($id);$proof=FrontendActivationLedger::decode($row['receipt_json']);
+        if (($proof['purpose']??null)!=='serving-frontend-v2'||$frontendGeneration<1||$proof['generation']!==$frontendGeneration) { throw new RuntimeException('activation_proof'); }
+        $this->check($id,$proof,$before['activation_claim_status']==='completed');
+        if ($reader->currentActivated($request)!==$before) { throw new RuntimeException('activation_changed'); }return $before;
+    }
+    public function deliveryStatus(int $id): string
+    {
+        try { $context=$this->guard($id,true);$row=$this->ledger->record($id);if ($row['phase']!=='accepted') { return 'held'; }$this->check($id,FrontendActivationLedger::decode($row['receipt_json']),true);return 'accepted'; }
+        catch (\Throwable) { return 'held'; }
+    }
+}
+if (realpath((string)($_SERVER['SCRIPT_FILENAME']??''))===__FILE__) { fwrite(STDERR,"Frontend activation unavailable.\n");exit(78); }

@@ -56,6 +56,7 @@ jobs:
           python3 tests/Integration/FrontendRunnerTest.py
           python3 tests/Integration/HeldProvisioningTest.py
           python3 tests/Contracts/ApacheFrontendContractTest.py
+          python3 tests/Contracts/FrontendActivationProtocolTest.py
           python3 tests/Integration/NativeCompositionTest.py
 
       - name: Run primary MariaDB preparation authority regressions
@@ -112,6 +113,14 @@ jobs:
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/LifecycleConcurrencyTest.php
+
+      - name: Run disposable MariaDB frontend activation contention regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/FrontendActivationConcurrencyTest.php
 
       - name: Run interrupted lifecycle job recovery regressions
         env:

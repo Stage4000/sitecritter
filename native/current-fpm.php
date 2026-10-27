@@ -98,8 +98,9 @@ final class CurrentFrontendPublicationAuthority
             'runtime_job_id'=>$payload['origin_job_id'],'runtime_attempt_id'=>$payload['origin_attempt_id']]);
     }
     /** @return array<mixed> */
-    private function claim(int $jobId,int $attemptId,bool $locked): array
+    public function claim(int $jobId,int $attemptId,bool $locked): array
     {
+        if ($jobId<1 || $attemptId<1 || $this->pdo->inTransaction()!==$locked) { throw new RuntimeException('frontend_claim_refused'); }
         $q=$this->pdo->prepare("SELECT j.status AS job_status,j.payload_json,j.attempts,j.reserved_by,
             a.status AS attempt_status,a.attempt_number,a.worker_name,a.payload_json AS attempt_payload,s.status AS service_status,w.builder_enrolled
             FROM jobs j JOIN job_attempts a ON a.job_id=j.id

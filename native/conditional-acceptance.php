@@ -58,6 +58,10 @@ final class ConditionalAdmissionAcceptance
         if ($binding['target_fingerprint']!==$fingerprint) { throw new RuntimeException('acceptance_binding'); }
         $this->pdo->beginTransaction();
         try {
+            // Match lifecycle publication order: service before fence. No host I/O
+            // occurs while these SQL locks are held.
+            $q=$this->pdo->prepare('SELECT id FROM services WHERE id=:service FOR UPDATE');$q->execute(['service'=>$sid]);
+            if ($q->fetchColumn()===false) { throw new RuntimeException('acceptance_revoked'); }
             $q=$this->pdo->prepare('SELECT intent_epoch,generation_floor FROM hosting_admission_fences WHERE service_id=:service FOR UPDATE');
             $q->execute(['service'=>$sid]);$fence=$q->fetch(PDO::FETCH_ASSOC);
             if (!$fence||(string)$fence['intent_epoch']!==(string)$binding['intent_epoch']||$authority->current($jobId,$attemptId,'refresh',true)!==$before) { throw new RuntimeException('acceptance_revoked'); }

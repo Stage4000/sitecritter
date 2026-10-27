@@ -10,6 +10,7 @@ parameters:
         - native/current-frontend-inventory.php
         - native/frontend-bridge.php
         - native/frontend-maintenance.php
+        - native/frontend-activation.php
         - native/conditional-acceptance.php
         - native/sql-bridge.php
     ignoreErrors:
