@@ -144,7 +144,7 @@ def peer_factory(coordinator=None):
     return factory
 
 
-def peer_exchange(connection,policy,request):
+def peer_exchange(connection,policy,request,*,deadline=None):
     """Connection is trusted composition; default connector/entry remains absent.
 
     Only fixed operation/identities cross the peer. A confirmation is scoped to
@@ -157,7 +157,10 @@ def peer_exchange(connection,policy,request):
             or set(request)!={'version','operation','activation_id','job_id','attempt_id','sequence'} or type(request['version']) is not int or request['version']!=1
             or request['operation'] not in c.RENEWAL_OPERATIONS or not all(p.positive(request[k]) for k in ('activation_id','job_id','attempt_id','sequence'))):raise p.Refused('renewal_peer_request')
     if c.peer(connection)!=0:raise p.Refused('renewal_root_peer')
-    deadline=time.monotonic()+2;connection.settimeout(2);connection.sendall(php_json(request)+b'\n');raw=bytearray()
+    deadline=min(deadline,time.monotonic()+2) if deadline is not None else time.monotonic()+2
+    remaining=deadline-time.monotonic()
+    if remaining<=0:raise p.Refused('renewal_peer_timeout')
+    connection.settimeout(remaining);connection.sendall(php_json(request)+b'\n');raw=bytearray()
     while b'\n' not in raw and len(raw)<=4096:
         remaining=deadline-time.monotonic()
         if remaining<=0:raise p.Refused('renewal_peer_timeout')
@@ -171,4 +174,37 @@ def peer_exchange(connection,policy,request):
     if (type(binding) is not dict or set(binding)!=keys or binding['purpose']!='frontend-renewal-confirmation'
             or not all(type(binding[k]) is type(v) and binding[k]==v for k,v in request.items())
             or not g.transport.inputs.sha(binding['context_sha256']) or not g.transport.inputs.sha(binding['receipt_sha256']) or not p.positive(binding['generation'])):raise p.Refused('renewal_peer_binding')
-    policy.assert_enabled();return binding
+    policy.assert_enabled()
+    if time.monotonic()>=deadline:raise p.Refused('renewal_peer_timeout')
+    return binding
+
+
+class Connector:
+    """Fixed-path worker client. No listener, observer, credentials or activation.
+
+    metadata/socket constructor seams are trusted owned-fixture dependencies;
+    application requests never select an endpoint or a peer identity.
+    """
+    def __init__(self,policy=None,metadata=None,sockets=None):
+        self.policy=policy if policy is not None else Unavailable()
+        self.metadata=metadata if metadata is not None else g.transport.control.RootIO()
+        self.sockets=sockets
+    def call(self,request,*,deadline=None):
+        import socket
+        import time
+        deadline=min(deadline,time.monotonic()+2) if deadline is not None else time.monotonic()+2
+        c=g.transport.control;self.policy.assert_enabled()
+        if (self.policy.role!='worker' or self.policy.config.get('frontend_read_version')!=1 or type(request) is not dict
+                or set(request)!={'version','operation','activation_id','job_id','attempt_id','sequence'} or type(request['version']) is not int or request['version']!=1
+                or request['operation'] not in c.RENEWAL_OPERATIONS or not all(p.positive(request[k]) for k in ('activation_id','job_id','attempt_id','sequence'))):raise p.Refused('renewal_peer_request')
+        before=self.metadata.control_endpoint(self.policy.config['control_gid'])
+        factory=self.sockets if self.sockets is not None else socket.socket
+        with factory(socket.AF_UNIX,socket.SOCK_STREAM) as connection:
+            remaining=deadline-time.monotonic()
+            if remaining<=0:raise p.Refused('renewal_peer_timeout')
+            connection.settimeout(remaining);connection.connect(c.CONTROL)
+            result=peer_exchange(connection,self.policy,request,deadline=deadline)
+            if self.metadata.control_endpoint(self.policy.config['control_gid'])!=before:raise p.Refused('renewal_endpoint_changed')
+        self.policy.assert_enabled()
+        if time.monotonic()>=deadline:raise p.Refused('renewal_peer_timeout')
+        return result

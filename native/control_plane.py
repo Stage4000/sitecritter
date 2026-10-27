@@ -30,7 +30,7 @@ ACCEPTED='/etc/sitecritter/native.accepted.json'
 CONTROL='/run/sitecritter-native/control.sock'
 READY='/var/lib/sitecritter/admission'
 FPM_STATE='/var/lib/sitecritter/fpm-state'
-FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php')
+FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php','frontend_inputs.py','frontend_transport.py','frontend_generation.py','frontend_renewal.py')
 EXTENSIONS=('/usr/lib/php/20230831/pdo.so','/usr/lib/php/20230831/pdo_mysql.so','/usr/lib/php/20230831/posix.so')
 DEPENDENCIES=('/usr/bin/python3.12','/usr/bin/php8.3','/usr/bin/setpriv','/usr/bin/systemctl','/usr/sbin/php-fpm8.3','/usr/sbin/groupadd','/usr/sbin/useradd')+EXTENSIONS
 ROLES={'admission':'sitecritter-admission','db':'sitecritter-native-db','worker':'sitecritter-worker'}
@@ -80,6 +80,21 @@ class RootIO:
                 return bytes(raw)
             finally:os.close(leaf)
         finally:os.close(fd)
+    def control_endpoint(self,gid):
+        """Snapshot only the fixed root-owned control endpoint and ancestors."""
+        if not positive(gid):raise Unavailable('socket_group')
+        fd=os.open('/',os.O_RDONLY|os.O_DIRECTORY);identity=[]
+        try:
+            for part in Path(CONTROL).parent.parts[1:]:
+                child=os.open(part,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=fd);os.close(fd);fd=child;info=os.fstat(fd)
+                if info.st_uid!=0 or info.st_mode&0o022:raise Unavailable('socket_parent')
+                identity.append((info.st_dev,info.st_ino,info.st_uid,info.st_gid,info.st_mode))
+            info=os.stat(Path(CONTROL).name,dir_fd=fd,follow_symlinks=False)
+            if not stat.S_ISSOCK(info.st_mode) or info.st_uid!=0 or info.st_gid!=gid or stat.S_IMODE(info.st_mode)!=0o660 or info.st_nlink!=1:raise Unavailable('control_endpoint')
+            identity.append((info.st_dev,info.st_ino,info.st_uid,info.st_gid,info.st_mode,info.st_nlink))
+            return tuple(identity)
+        finally:os.close(fd)
+
     def directory(self,path,mode,gid=0):
         fd=os.open('/',os.O_RDONLY|os.O_DIRECTORY)
         try:
@@ -179,6 +194,28 @@ def modules(policy):
         path=BUNDLE+'/'+name+'.py'
         spec=importlib.util.spec_from_file_location(name,path);module=importlib.util.module_from_spec(spec)
         sys.modules[name]=module;spec.loader.exec_module(module);loaded[name]=module
+    return loaded
+
+
+
+def frontend_client_module(policy):
+    """Load the complete already-pinned client dependency closure, never app code.
+
+    Called only by the explicit worker client command. Root service factory and
+    observation defaults stay unavailable. No registration/installation occurs.
+    """
+    policy.assert_enabled()
+    current=sys.modules[__name__]
+    if sys.modules.get('control_plane',current) is not current:raise Unavailable('frontend_control_loaded')
+    sys.modules['control_plane']=current
+    loaded=None
+    for name in ('frontend_inputs','frontend_transport','frontend_generation','frontend_renewal'):
+        path=BUNDLE+'/'+name+'.py';existing=sys.modules.get(name)
+        if existing is not None and getattr(existing,'__file__',None)!=path:raise Unavailable('frontend_source_loaded')
+        if policy.accepted['files'].get(name+'.py')!=hashlib.sha256(policy.io.file(path,limit=262144)).hexdigest():raise Unavailable('frontend_client_source')
+        spec=importlib.util.spec_from_file_location(name,path);loaded=importlib.util.module_from_spec(spec)
+        sys.modules[name]=loaded;spec.loader.exec_module(loaded)
+        policy.assert_enabled()
     return loaded
 
 
@@ -441,11 +478,36 @@ def monitor_cycle(policy,sql,clock=time.monotonic):
     return len(requests)
 
 
+
+def frontend_request(stream,deadline):
+    """Single bounded line plus EOF; parent must close stdin after the frame."""
+    raw=bytearray();fd=stream.fileno();os.set_blocking(fd,False)
+    with selectors.DefaultSelector() as selector:
+        selector.register(fd,selectors.EVENT_READ)
+        while True:
+            remaining=deadline-time.monotonic()
+            if remaining<=0:raise Unavailable('frontend_input_timeout')
+            if not selector.select(remaining):raise Unavailable('frontend_input_timeout')
+            part=os.read(fd,4097-len(raw))
+            if not part:break
+            raw.extend(part)
+            if len(raw)>4096:raise Unavailable('frontend_input_limit')
+    if not raw.endswith(b'\n') or raw.count(b'\n')!=1:raise Unavailable('frontend_input_frame')
+    return decode(bytes(raw[:-1]),4096)
+
+
 def main():
     if not sys.flags.isolated or not sys.flags.no_site or not sys.dont_write_bytecode or __file__!=BUNDLE+'/control_plane.py':raise Unavailable('trusted_launch_required')
+    deadline=time.monotonic()+4
     command=sys.argv[1:]  # No configuration/path/UID/command arguments.
-    role='root' if command in (['control'],['check-root']) else 'admission' if command==['admission'] else 'db'
+    role='worker' if command==['client-frontend-renewal'] else 'root' if command in (['control'],['check-root']) else 'admission' if command==['admission'] else 'db'
     policy=Policy(role);loaded=modules(policy)
+    if command==['client-frontend-renewal']:
+        if policy.config.get('frontend_read_version')!=1:raise Unavailable('frontend_client_profile')
+        request=frontend_request(sys.stdin.buffer,deadline)
+        module=frontend_client_module(policy)
+        print(json.dumps(module.Connector(policy).call(request,deadline=deadline),separators=(',',':')))
+        return
     if command==['check-root']:return
     if command==['control']:serve(policy,'control',loaded)
     elif command==['admission']:serve(policy,'admission',loaded)

@@ -2,19 +2,6 @@
 declare(strict_types=1);
 require_once dirname(__DIR__).'/Support/FrontendRenewalPeerFixture.php';
 
-function coexist_connected_fixture(): array
-{
-    $path=tempnam(sys_get_temp_dir(),'sitecritter-coexist-');if ($path===false) { throw new RuntimeException('synthetic_temp'); }chmod($path,0600);
-    $options=[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_STATEMENT_CLASS=>[FrontendInventoryFixtureStatement::class]];
-    $writer=new ActivationFixturePDO('sqlite:'.$path,null,null,$options);[$app,$writer,$observer,$job,$initial]=frontend_activation_fixture($writer);
-    $reader=new ActivationFixturePDO('sqlite:'.$path,null,null,$options);frontend_primary_functions($reader);$reader->sqliteCreateFunction('NOW',static fn()=>date('Y-m-d H:i:s'));
-    [$writerContext,$writerIO]=coexist_fixture_context($writer,'db');[$readContext,$readIO]=coexist_fixture_context($reader,'frontend');
-    $approval=json_decode($readIO->data['/etc/sitecritter/frontend-source.accepted.json'],true,16,JSON_THROW_ON_ERROR);
-    $observer->inputOverrides=['source_sha256'=>$readContext->sourceSha256,'profile_sha256'=>$approval['profile_sha256'],'bundle_sha256'=>hash('sha256',SiteCritter\Native\FrontendSourceBridge::canonical($approval['files']))];
-    $initial->run($job);$source=new SiteCritter\Native\NativeFrontendSourceFactory($readContext,$readIO);$peer=new FrontendPeerFixture($source,$readContext,$writer);
-    $adapter=new SiteCritter\Native\PeerFrontendActivationObserver($writer,$observer,$peer);$activation=new SiteCritter\Native\FrontendActivation($app,$adapter);
-    return [$app,$writer,$reader,$observer,$job,$activation,$peer,$path,$writerContext,$readContext,$readIO];
-}
 
 return [
     'Coexisting writer and reader keep independent fixed identities credentials groups and grant policies' => static function(): void {

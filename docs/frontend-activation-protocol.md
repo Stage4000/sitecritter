@@ -593,3 +593,56 @@ Fresh-server privilege/peer/isolation/Apache/TLS/worker/drain/reboot acceptance
 remains external. Production packaging/connector registration, a genuine observation
 producer and any reviewed old-core cutover remain source/rollout work outside this
 increment; none is enabled here. No main merge, deployment or native enablement is implied.
+
+## Fixed client connector and pinned dependency closure (source only)
+
+The existing native bundle allowlist now includes `frontend_inputs.py`,
+`frontend_transport.py`, `frontend_generation.py` and `frontend_renewal.py`.
+Existing native installer approval and policy verification require this complete
+closure; an old twelve-file approval is not silently expanded. No source staging,
+installation or acceptance is performed by adding the allowlist. Existing generic
+release packaging carries these tracked bodies; the independently approved root
+bootstrap must still stage/verify them before any accepted native command.
+
+The explicit fixed command `control_plane.py client-frontend-renewal` selects
+worker policy before constructing it. It reads one identity-only line plus EOF,
+at most4096bytes, under an overall four-second deadline; roles/credentials/paths
+are not arguments. After verifying the entire bundle it loads the existing four
+core dependencies and frontend inputs→transport→generation→renewal, registers
+only the verified control module under its canonical import name, and rejects
+foreign loaded modules. The isolated tests cover canonical and simulated
+`__main__` alias contexts as well as source drift/missing bodies.
+
+`frontend_renewal.Connector` verifies the fixed control socket's root-owned,
+nonwritable no-follow ancestors and exact socket UID/GID/mode/link metadata,
+connects only the existing fixed path, requires kernel root peer identity, and
+compares endpoint identity again after exchange. One monotonic budget covers
+connect/send/reply/confirmation. It delegates protocol/floor checks to the
+existing peer exchange and coordinator. Constructor metadata/socket seams are
+trusted owned-fixture dependencies only, never worker request fields.
+
+`NativeFrontendRenewalPeer` is an explicit concrete PHP adapter, not a default
+observer registration. It invokes only the fixed isolated Python command with a
+minimal environment. Its existing-process adapter checks argv, full-duplex
+nonblocking pipes, one4KiB combined output bound, stderr/exit status, a4.5second
+absolute deadline and child cleanup. Replies require a unique exact JSON roundtrip,
+operation/identity/purpose/digests/generation and one terminal newline; the outer
+observer still compares independently derived context/receipt commitments and
+brackets SQL pending/clear authority. A timeout or uncertain acknowledgement
+never retries; SQLpending and root sequence floors retain their existing truth.
+
+Tests use owned pipes/child processes/socketpairs/temporary trees and explicit
+fake metadata/observations. The connected PHP test composes the concrete adapter
+through an injected process seam and real Python connector/root coordinator;
+the local process implementation is tested separately with an owned PHP child.
+This is composed software-boundary coverage, not execution of an installed fixed
+CLI or evidence of a protected host socket. PHP/MariaDB validation remains pending
+in the local executor and must be supplied independently before publication.
+
+The ordinary root factory still refuses these frontend operations before opening
+state, and no genuine observation producer is supplied. The default PHP peer
+remains unavailable. Native configuration stays disabled; no listener, accounts,
+grants, credentials, service, security setting, host files or production state is
+created or changed. Real privilege/peer/isolation/Apache/TLS/worker/drain/reboot
+acceptance and deliberate runtime wiring remain held for the owner-supplied
+fresh server and subsequent reviewed source integration.

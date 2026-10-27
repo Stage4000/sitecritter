@@ -25,15 +25,23 @@ try:
             if set(reply)!={'result'}:raise r.p.Refused('synthetic_primary_refused')
             return json.dumps(reply['result'],separators=(',',':')).encode()
     x.channel.runner=Runner();x.now=initial['state']['lease']['observed_ns'];x.boot=initial['state']['lease']['boot_id']
-    config=dict(worker_uid=1001,db_uid=1002,frontend_uid=1004,frontend_read_version=1)
+    config=dict(worker_uid=1001,db_uid=1002,frontend_uid=1004,frontend_read_version=1,control_gid=2001)
     server_policy=types.SimpleNamespace(role='root',config=config,assert_enabled=lambda:None)
     client_policy=types.SimpleNamespace(role='worker',config=config,assert_enabled=lambda:None)
     for line in sys.stdin:
         command=json.loads(line);request=command['request'];client,server=socket.socketpair()
-        with mock.patch.object(c,'peer',side_effect=lambda connection:0 if connection is client else 1001):
+        class Connected:
+            def __enter__(self):return self
+            def __exit__(self,*args):client.close()
+            def __getattr__(self,name):return getattr(client,name)
+            def connect(self,path):assert path==c.CONTROL
+        connected=Connected()
+        metadata=types.SimpleNamespace(control_endpoint=lambda gid:(1,2,0,gid,0o140660,1))
+        connector=r.Connector(client_policy,metadata,lambda family,kind:connected)
+        with mock.patch.object(c,'peer',side_effect=lambda connection:0 if connection is connected else 1001):
             results=[];errors=[]
             def client_run():
-                try:results.append(r.peer_exchange(client,client_policy,request))
+                try:results.append(connector.call(request))
                 except BaseException as error:errors.append(error)
                 finally:client.close()
             thread=threading.Thread(target=client_run);thread.start();c.control_connection(server,server_policy,r.peer_factory(x.coordinator));thread.join(3)
