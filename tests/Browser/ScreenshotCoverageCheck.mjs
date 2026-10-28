@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { sourceInventory, validateCoverage, sha256 } from './screenshot-inventory.mjs';
+
+// Deliberately runs without a browser, socket, network, CSS download or login.
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const fixtureDir = process.env.SCREENSHOT_FIXTURE_DIR;
+assert.ok(fixtureDir, 'Set SCREENSHOT_FIXTURE_DIR to generated synthetic HTML inputs');
+const report = { version: 1, revision: process.env.SCREENSHOT_SOURCE_REVISION, timestamp: new Date().toISOString(),
+    stage: 'synthetic-html-inventory', captures: 0, capture_stage: 'unrun', errors: [], screens: [], exclusions: [], templates: [] };
+assert.match(report.revision || '', /^[a-f0-9]{40}$/, 'Explicit source revision required');
+const reportPath = resolve(fixtureDir, 'coverage.json');
+assert.ok(!existsSync(reportPath), 'Never overwrite a previous inventory report');
+try {
+    const inventory = sourceInventory(root);
+    const manifest = JSON.parse(readFileSync(resolve(fixtureDir, 'manifest.json'), 'utf8'));
+    report.exclusions = validateCoverage(inventory, manifest);
+    for (const entry of manifest.entries) {
+        const html = readFileSync(resolve(fixtureDir, entry.file));
+        assert.equal(sha256(html), entry.sha256, `Rendered input drift: ${entry.id}`);
+        assert.ok(html.length > 100, `Empty rendered input: ${entry.id}`);
+    }
+    report.templates = manifest.templates;report.screens = manifest.entries;
+    report.expected_capture_count = manifest.entries.length * 2;
+    report.source_inputs = ['bootstrap/app.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php',
+        'tests/Browser/render-screenshot-fixtures.php', ...inventory.views.map(v => `views/${v}.php`)]
+        .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
+} catch (error) { report.errors.push(error.message); }
+finally { writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' }); }
+assert.equal(report.errors.length, 0, `Screenshot input coverage failed; see ${reportPath}`);
+console.log(JSON.stringify({ stage: report.stage, screens: report.screens.length, templates: report.templates.length,
+    template_pages: report.screens.filter(e => e.kind === 'template').length, excluded_actions: report.exclusions.length,
+    expected_captures: report.expected_capture_count, actual_captures: 0, capture_stage: 'unrun' }));

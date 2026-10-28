@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+// No application bootstrap/environment/real database. Real PHP views and builder
+// renderer, explicit view-role contexts, disposable SQLite seed/apply/preview only.
+require dirname(__DIR__) . '/bootstrap.php';
+require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
+
+set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
+    throw new ErrorException($message, 0, $severity, $file, $line);
+});
+$directory = $argv[1] ?? '';
+if ($directory === '' || !is_dir($directory) || count(scandir($directory) ?: []) !== 2) {
+    throw new RuntimeException('Provide an existing empty disposable fixture directory.');
+}
+$root = dirname(__DIR__, 2);
+$fixture = new Tests\Support\BuilderSocialLinksFixture();
+$entries = [];
+try {
+    $app = $fixture->application();$pdo = $app->db()->pdo();
+    // Full actual template schema on this synthetic fixture connection only.
+    $pdo->exec('DROP TABLE template_pages; DROP TABLE templates;
+        CREATE TABLE templates(id INTEGER PRIMARY KEY,name TEXT,category TEXT,description TEXT,theme_json TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT);
+        CREATE TABLE template_pages(id INTEGER PRIMARY KEY,template_id INTEGER,title TEXT,slug TEXT,seo_title TEXT,seo_description TEXT,is_homepage INTEGER,sort_order INTEGER,content_json TEXT,created_at TEXT,updated_at TEXT);');
+    $app->templates()->seedDefaults();
+    $builder = $app->builder();$context = $builder->websiteForCustomerService(1, 10);
+    $service = $context['service'];
+    $service = array_merge($service, [
+        'id' => 10, 'name' => 'Synthetic hosting service', 'customer_name' => 'Synthetic Customer',
+        'plan_name' => 'Synthetic Builder Plan', 'product_name' => 'Website Hosting',
+        'service_type' => 'website_hosting', 'status' => 'runtime_ready', 'billing_status' => 'paid',
+        'storage_gb' => 5, 'email_accounts' => 0, 'suspension_reason' => null, 'suspended_at' => null,
+        'parent_service' => null, 'website' => null,
+        'mail_settings' => ['hostname' => 'mail.example.invalid', 'imap_port' => 993, 'pop_port' => 995, 'smtp_port' => 465, 'security' => 'Fixture only'],
+    ]);
+    foreach (['backup_restores','backups','certificates','child_services','dns_nameservers','dns_records','domains','events','mail_forwarders','mailboxes','provisioning_steps'] as $key) { $service[$key] = []; }
+    $job = ['id' => 100, 'type' => 'domain_registrar_sync', 'status' => 'queued', 'attempts' => 0, 'max_attempts' => 3,
+        'reserved_by' => '', 'last_error' => '', 'updated_at' => '2026-10-27 00:00:00', 'payload' => ['fixture' => true], 'attempts_log' => [], 'provisioning_steps' => []];
+    $plan = ['id' => 1, 'name' => 'Synthetic Builder Plan', 'product_name' => 'Website Hosting', 'service_type' => 'website_hosting',
+        'price_monthly' => '12.00', 'storage_gb' => 5, 'email_accounts' => 0, 'builder_enabled' => 1];
+    $metrics = array_fill_keys(['customers','services','unpaid_invoices','overdue_invoices','queued_jobs','mailboxes','subscriptions','pending_domains','expiring_registered_domains','failed_mailboxes','queued_notifications','failed_notifications','expiring_certificates','open_operator_alerts'], 0);
+    $base = ['app' => $app, 'service' => $service, 'services' => [], 'plans' => [$plan], 'email_parent_services' => [],
+        'jobs' => [$job], 'job' => $job, 'alerts' => [], 'entries' => [], 'customers' => [],
+        'customer' => ['name' => 'Synthetic Customer', 'billing_email' => 'billing@example.invalid', 'services' => [], 'domains' => [], 'invoices' => [], 'subscriptions' => []],
+        'metrics' => $metrics, 'invoices' => [], 'notifications' => [], 'subscriptions' => [], 'mailbox_metrics' => [], 'stripe_checkout_enabled' => false,
+        'onboarding' => ['completed' => 0, 'total' => 1, 'progress' => 0, 'status_label' => 'Fixture: public delivery held', 'steps' => []],
+        'templates' => $app->templates()->adminTemplates(),
+        'profile' => ['user_id' => 1, 'customer_id' => 1, 'email' => 'demo@example.invalid', 'billing_email' => 'billing@example.invalid', 'full_name' => 'Synthetic Customer', 'company_name' => 'Synthetic Business'],
+        'values' => ['full_name' => 'Synthetic Customer', 'company_name' => 'Synthetic Business'], 'errors' => [], 'message' => '', 'unsaved' => false, 'form_version' => 'fixture-version'];
+    $render = static function (string $view, array $data, string $role) use ($root, $app): string {
+        extract($data, EXTR_SKIP);
+        $_SESSION = ['_csrf_token' => 'synthetic-screenshot-token'];
+        $authUser = $role === 'public' ? null : ['name' => 'Synthetic ' . $role, 'roles' => [$role]];
+        $flashes = [];
+        ob_start();
+        try { require $root . '/views/' . $view . '.php';$content = (string) ob_get_contents(); } finally { ob_end_clean(); }
+        $content = '<div class="container"><p class="alert alert-warning">Synthetic ' . e($role) . ' view fixture. No live accounts, registrar, billing, mail or hosting acceptance.</p></div>' . $content;
+        ob_start();
+        try { require $root . '/views/layouts/app.php';return (string) ob_get_contents(); } finally { ob_end_clean(); }
+    };
+    $save = static function (string $id, string $html, array $metadata) use ($directory, &$entries): void {
+        $file = $id . '.html';
+        if (file_put_contents($directory . '/' . $file, $html, LOCK_EX) === false) { throw new RuntimeException('Fixture write failed.'); }
+        $entries[] = ['id' => $id, 'file' => $file, 'sha256' => hash('sha256', $html), 'status' => 'synthetic-rendered-fixture', ...$metadata];
+    };
+    $routes = [
+        ['/', 'home', 'public'], ['/login', 'auth/login', 'public'], ['/register', 'auth/register', 'public'],
+        ['/dashboard', 'customer/dashboard', 'customer'], ['/account', 'customer/profile', 'customer'], ['/catalog', 'customer/catalog', 'customer'],
+        ['/services/{id}', 'customer/service-detail', 'customer'], ['/services/{id}/builder', 'customer/builder-index', 'customer'],
+        ['/services/{id}/builder/pages/create', 'customer/builder-page-form', 'customer'],
+        ['/services/{id}/builder/pages/{pageId}', 'customer/builder-page-form', 'customer'],
+        ['/services/{id}/builder/pages/{pageId}/preview', 'builder-preview', 'customer'],
+        ['/admin', 'admin/dashboard', 'admin'], ['/admin/customers', 'admin/customers', 'admin'],
+        ['/admin/customers/{id}', 'admin/customer-detail', 'admin'], ['/admin/products', 'admin/products', 'admin'],
+        ['/admin/templates', 'admin/templates', 'admin'], ['/admin/services', 'admin/services', 'admin'],
+        ['/admin/services/{id}', 'admin/service-detail', 'admin'], ['/admin/jobs', 'admin/jobs', 'admin'],
+        ['/admin/jobs/{id}', 'admin/job-detail', 'admin'], ['/admin/audit', 'admin/audit', 'admin'],
+    ];
+    foreach ($routes as $i => [$route, $view, $role]) {
+        $data = $base;
+        if ($view === 'customer/builder-index') { $data = array_merge($data, $context); }
+        if ($view === 'customer/builder-page-form') {
+            $data = array_merge($data, str_ends_with($route, '/create') ? $builder->createPageDraftForCustomerService(1, 10) : $builder->pageForCustomerService(1, 10, $fixture->homePageId));
+            $data['mode'] = str_ends_with($route, '/create') ? 'create' : 'edit';
+            $data['pixabay'] = ['enabled' => false, 'query' => '', 'error' => null, 'results' => []];
+        }
+        $html = $view === 'builder-preview' ? $builder->previewHtml(1, 10, $fixture->homePageId) : $render($view, $data, $role);
+        $save('page-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $html,
+            ['kind' => 'route', 'route' => $route, 'view' => $view, 'role' => $role, 'authentication' => 'injected-view-role-not-login-proof']);
+    }
+    $save('error-404', $render('errors/404', $base, 'public'), ['kind' => 'error', 'route' => '/missing-fixture-page', 'view' => 'errors/404', 'role' => 'public']);
+    $templateInventory = [];
+    foreach ($app->templates()->activeTemplates() as $template) {
+        $id = (int) $template['id'];$builder->applyTemplate(1, 10, $id, null);
+        $pages = $builder->websiteForCustomerService(1, 10)['website']['pages'];
+        $expected = $app->templates()->templateWithPages($id)['pages'];
+        $identity = static function (array $rows): array {
+            $values = array_map(static fn (array $row): string => (string) $row['slug'] . '|' . (string) $row['title'], $rows);
+            sort($values);return $values;
+        };
+        if ($identity($pages) !== $identity($expected)) { throw new RuntimeException('Template page inventory mismatch.'); }
+        $templateInventory[] = ['id' => $id, 'name' => $template['name'], 'page_count' => count($pages)];
+        foreach ($pages as $page) {
+            $save('template-' . $id . '-page-' . (int) $page['id'], $builder->previewHtml(1, 10, (int) $page['id']),
+                ['kind' => 'template', 'template_id' => $id, 'template_name' => $template['name'], 'page_title' => $page['title'], 'slug' => $page['slug'],
+                    'route' => '/services/{id}/builder/pages/{pageId}/preview', 'role' => 'customer', 'renderer' => 'actual-seedDefaults-applyTemplate-previewHtml']);
+        }
+    }
+    file_put_contents($directory . '/manifest.json', json_encode(['version' => 1, 'scope' => 'synthetic views and disposable builder SQL, no live services',
+        'routes' => array_column($routes, 0), 'templates' => $templateInventory, 'entries' => $entries], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+} finally { $fixture->cleanup();restore_error_handler(); }
