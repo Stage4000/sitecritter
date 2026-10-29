@@ -59,6 +59,14 @@ charge. There is no source API to set a dispatch fence or publish paid success.
 A future dispatcher must commit its fence before any effect and cannot infer
 paid authority from a held intent or an administrator review.
 
+The operation's current service ID must also equal the exact lifecycle service
+row locked for the review. The initial service lookup is only a routing hint;
+same-customer ownership cannot substitute for this lock identity if a record is
+rebound between lookup and transaction. A deterministic SQLite trigger fixture
+interleaves such a coherent record/context rebind at writer reservation, then
+checks refusal and rollback for both review actions. It is a source validation
+test, not a claim of real MariaDB concurrency or provider reconciliation proof.
+
 Cancellation here means this code path was never fenced/dispatched. It does not
 assert that nobody registered or renewed the domain through another client.
 It authorizes no payment and creates no successful registrar/domain state. A new
@@ -100,7 +108,7 @@ proposed/applied.
 
 ## Validation and remaining gates
 
-`RegistrarOperationLedgerTest.php` has15 connected SQLite cases using real queue,
+`RegistrarOperationLedgerTest.php` has16 connected SQLite cases using real queue,
 domain handlers, ledger and administrative review over synthetic rows. They
 cover exact propagation, retries/stale attempts, provider/customer/domain
 rebinding, duplicate global holds, malformed context, pending fences, role/revision
