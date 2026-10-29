@@ -350,7 +350,10 @@ class RegistrarService
 
     private function normalizeDomain(string $domainName): string
     {
-        return rtrim(strtolower(trim($domainName)), '.');
+        $domainName = strtolower(trim($domainName));
+        // One terminal DNS root dot is canonical; more leave an empty label
+        // that the domain validator must reject rather than silently repair.
+        return str_ends_with($domainName, '.') ? substr($domainName, 0, -1) : $domainName;
     }
 
     /**

@@ -19,6 +19,28 @@ function namesilo_fixture(string $reply, string $operation = 'checkRegisterAvail
 }
 
 return [
+    'NameSilo rejects repeated terminal root dots in requests before any transport call' => static function (): void {
+        $calls = 0;$s = new RegistrarService('namesilo', 'FIXTURE', '', static function () use (&$calls): array { $calls++;return []; });
+        foreach (['example.com..', 'EXAMPLE.COM...', ' example.com.. '] as $domain) {
+            test_assert_throws(static fn () => $s->search($domain), RuntimeException::class, 'valid ASCII domain');
+            test_assert_throws(static fn () => $s->sync($domain), RuntimeException::class, 'valid ASCII domain');
+        }
+        test_assert_same(0, $calls);
+    },
+    'NameSilo malformed response domains cannot become valid availability or domain snapshots by trimming empty labels' => static function (): void {
+        foreach (['example.com..', 'EXAMPLE.COM...', ' example.com.. '] as $domain) {
+            foreach (['available', 'unavailable'] as $category) {
+                test_assert_throws(static fn () => namesilo_fixture('<' . $category . '><domain price="12.34" premium="0">' . $domain . '</domain></' . $category . '>')->search('example.com'), RuntimeException::class, 'valid ASCII domain');
+            }
+            test_assert_throws(static fn () => namesilo_fixture('<domain>' . $domain . '</domain><expires>2099-12-31</expires><status>Active</status><auto_renew>No</auto_renew>', 'getDomainInfo')->sync('example.com'), RuntimeException::class, 'valid ASCII domain');
+        }
+    },
+    'NameSilo still accepts one absolute root dot and case normalization in observed domain identity' => static function (): void {
+        $r = namesilo_fixture('<available><domain price="12.34" premium="0">EXAMPLE.COM.</domain></available>')->search(' EXAMPLE.COM. ');
+        test_assert_same('example.com', $r['domain_name']);test_assert_same(true, $r['available']);
+        $r = namesilo_fixture('<domain>EXAMPLE.COM.</domain><expires>2099-12-31</expires><status>Active</status><auto_renew>No</auto_renew>', 'getDomainInfo')->sync(' EXAMPLE.COM. ');
+        test_assert_same('active', $r['status']);test_assert_same('2099-12-31 00:00:00', $r['expires_at']);
+    },
     'NameSilo search binds a single exact normalized domain with snapshot pricing only' => static function (): void {
         $r = namesilo_fixture('<available><domain price="12.34" renew="15.99" premium="1">example.com</domain></available>')->search('EXAMPLE.com.');
         test_assert_same('example.com', $r['domain_name']);test_assert_same(true, $r['available']);test_assert_same(true, $r['premium']);
