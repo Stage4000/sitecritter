@@ -81,3 +81,84 @@ test('Fake launch and cleanup failures retain diagnostic manifests without runni
         } finally { rmSync(directory, { recursive: true, force: true }); }
     }
 });
+
+// These adapters do not import Playwright, launch a browser or produce images.
+// Temporary byte files test successful write/hash accounting only, then are deleted.
+const fakeCaptureModule = `
+import { writeFileSync } from 'node:fs';
+const mode = process.env.FAKE_CAPTURE_MODE;
+const events = { contexts: 0, closed: 0, browserClosed: false };
+export const chromium = { launch: async () => ({
+    version: () => 'synthetic-no-browser',
+    newContext: async () => {
+        events.contexts++;
+        return {
+            addInitScript: async () => {}, route: async () => {},
+            newPage: async () => ({
+                setDefaultTimeout() {}, on() {},
+                goto: async () => ({ status: () => 200 }), addStyleTag: async () => {},
+                evaluate: async () => ({ body_height: 100, body_width: 100, headings: 1, broken_images: 0, text_length: 100 }),
+                screenshot: async ({ path }) => {
+                    if (mode === 'missing-file') return;
+                    writeFileSync(path, 'synthetic diagnostic bytes; not a PNG or screenshot');
+                    if (mode === 'partial-write' || mode === 'capture-and-close') throw new Error('synthetic screenshot failure');
+                },
+            }),
+            close: async () => { events.closed++;if (mode === 'context-close' || mode === 'capture-and-close') throw new Error('synthetic context close failure'); },
+        };
+    },
+    close: async () => { events.browserClosed = true;writeFileSync(process.env.FAKE_CAPTURE_EVENTS, JSON.stringify(events)); },
+}) };
+`;
+function fakeCapture(mode, inspect) {
+    const directory = mkdtempSync(join(tmpdir(), 'sc-capture-accounting-'));
+    try {
+        const inputs = fixture(directory), css = join(directory, 'fixture.css'), module = join(directory, 'fake-playwright.mjs'), output = join(directory, 'capture'), events = join(directory, 'events.json');
+        writeFileSync(css, '/* Bootstrap v5.3.3 synthetic diagnostic marker, not actual styling */');
+        writeFileSync(module, fakeCaptureModule);
+        const result = spawnSync(process.execPath, [resolve(root, 'tests/Browser/ScreenshotCapture.mjs')], {
+            env: { ...process.env, SCREENSHOT_FIXTURE_DIR: directory, SCREENSHOT_SOURCE_REVISION: 'a'.repeat(40),
+                SCREENSHOT_OUTPUT_DIR: output, SCREENSHOT_BOOTSTRAP_CSS: css, PLAYWRIGHT_MODULE: module,
+                FAKE_CAPTURE_MODE: mode, FAKE_CAPTURE_EVENTS: events }, encoding: 'utf8', timeout: 10000,
+        });
+        inspect({ result, expected: inputs.entries.length * 2, report: JSON.parse(readFileSync(join(output, 'manifest.json'), 'utf8')),
+            index: readFileSync(join(output, 'README.md'), 'utf8'), events: JSON.parse(readFileSync(events, 'utf8')), output });
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+}
+test('Rejected screenshots and missing hash inputs never count or link partial files as captures', () => {
+    for (const mode of ['partial-write', 'missing-file']) fakeCapture(mode, ({ result, expected, report, index, events }) => {
+        assert.notEqual(result.status, 0);assert.equal(report.screenshots.length, expected);assert.equal(report.errors.length, expected);
+        assert.ok(report.screenshots.every(s => !s.png && !s.png_sha256 && s.errors.length === 1));
+        assert.match(index, /0 images/);assert.ok(!index.includes('[PNG]('));
+        assert.equal(events.contexts, expected);assert.equal(events.closed, expected);assert.equal(events.browserClosed, true);
+    });
+});
+test('Context cleanup errors retain every screen and both capture and cleanup diagnostics', () => {
+    fakeCapture('capture-and-close', ({ result, expected, report, index, events }) => {
+        assert.notEqual(result.status, 0);assert.equal(report.screenshots.length, expected);assert.equal(report.errors.length, expected);
+        for (const record of report.screenshots) {
+            assert.equal(record.errors.length, 2);assert.match(record.errors[0], /synthetic screenshot failure/);
+            assert.match(record.errors[1], /context-cleanup: synthetic context close failure/);assert.equal(record.png, undefined);
+        }
+        assert.ok(report.errors.every(e => e.errors.length === 2));assert.match(index, /0 images/);assert.ok(!index.includes('[PNG]('));
+        assert.match(index, /context-cleanup/);assert.equal(events.closed, expected);assert.equal(events.browserClosed, true);
+    });
+});
+test('Verified byte output retains its link but cleanup failure stays visible and the run fails', () => {
+    fakeCapture('context-close', ({ result, expected, report, index, output }) => {
+        assert.notEqual(result.status, 0);assert.equal(report.screenshots.length, expected);assert.equal(report.errors.length, expected);
+        for (const record of report.screenshots) {
+            assert.equal(record.png_sha256, sha256(readFileSync(join(output, record.png))));
+            assert.equal(record.errors.length, 1);assert.match(record.errors[0], /context-cleanup/);
+        }
+        assert.ok(index.includes(`${expected} images`));assert.equal((index.match(/\[PNG\]/g) || []).length, expected);
+        assert.equal((index.match(/; FAILED: context-cleanup/g) || []).length, expected);
+    });
+});
+test('Successful fake byte writes are counted only after screenshot and hash reads complete', () => {
+    fakeCapture('success', ({ result, expected, report, index, output }) => {
+        assert.equal(result.status, 0, result.stderr);assert.equal(report.screenshots.length, expected);assert.equal(report.errors.length, 0);
+        for (const record of report.screenshots) assert.equal(record.png_sha256, sha256(readFileSync(join(output, record.png))));
+        assert.ok(index.includes(`${expected} images, 0 failures`));assert.ok(!index.includes('FAILED:'));
+    });
+});

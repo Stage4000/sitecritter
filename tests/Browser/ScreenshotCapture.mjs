@@ -68,11 +68,17 @@ try {
             assert.ok(record.layout.text_length > 20 && record.layout.body_height > 50 && record.layout.headings > 0, 'Blank or visibly broken load');
             assert.equal(record.layout.broken_images, 0);
             assert.equal(record.errors.length, 0, 'Browser page/console error');assert.equal(record.missing_assets.length, 0, 'Missing or unexpected external asset');
-            record.png = `${entry.id}-${viewport}.png`;
-            await page.screenshot({ path: resolve(output, record.png), fullPage: true, animations: 'disabled', timeout: 15000 });
-            record.png_sha256 = sha256(readFileSync(resolve(output, record.png)));
-        } catch (error) { record.errors.push(error.message);result.errors.push({ id: entry.id, viewport, errors: record.errors, missing_assets: record.missing_assets }); }
-        finally { await context.close();result.screenshots.push(record); }
+            const png = `${entry.id}-${viewport}.png`;
+            await page.screenshot({ path: resolve(output, png), fullPage: true, animations: 'disabled', timeout: 15000 });
+            const digest = sha256(readFileSync(resolve(output, png)));
+            record.png = png;record.png_sha256 = digest;
+        } catch (error) { record.errors.push(error.message); }
+        finally {
+            try { await context.close(); }
+            catch (error) { record.errors.push(`context-cleanup: ${error.message}`); }
+            result.screenshots.push(record);
+            if (record.errors.length) result.errors.push({ id: entry.id, viewport, errors: record.errors, missing_assets: record.missing_assets });
+        }
     }
 } catch (error) {
     result.errors.push({ stage: 'browser-launch-or-session', error: error.message });
@@ -83,9 +89,9 @@ try {
     }
     writeFileSync(resolve(output, 'manifest.json'), JSON.stringify(result, null, 2) + '\n');
     const lines = ['# SiteCritter screenshot run', '', `Revision: \`${revision}\`; capture started ${result.timestamp}.`, '',
-        `Actual browser rendering of synthetic fixtures; ${result.screenshots.filter(s => s.png).length} images, ${result.errors.length} failures.`, '',
+        `Actual browser rendering of synthetic fixtures; ${result.screenshots.filter(s => s.png && s.png_sha256).length} images, ${result.errors.length} failures.`, '',
         ...result.limitations.map(s => `- ${s}`), '', '| Screen / route / template | Viewport | Result |', '| --- | --- | --- |',
-        ...result.screenshots.map(s => `| ${s.id}: ${s.template_name || s.route} ${s.slug || ''} | ${s.viewport} | ${s.png ? `[PNG](${s.png})` : `FAILED: ${s.errors.join('; ')}`} |`), '',
+        ...result.screenshots.map(s => `| ${s.id}: ${s.template_name || s.route} ${s.slug || ''} | ${s.viewport} | ${s.png && s.png_sha256 ? `[PNG](${s.png})${s.errors.length ? `; FAILED: ${s.errors.join('; ')}` : ''}` : `FAILED: ${s.errors.join('; ')}`} |`), '',
         'Action routes excluded from navigation:', '', ...exclusions.map(e => `- ${e.method} \`${e.route}\`: ${e.reason}`)];
     writeFileSync(resolve(output, 'README.md'), lines.join('\n') + '\n');
 }
