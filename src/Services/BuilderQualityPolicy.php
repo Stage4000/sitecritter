@@ -100,7 +100,7 @@ class BuilderQualityPolicy
 
             if ($maxToken > 46) {
                 $warnings[] = 'Long unbroken text may overflow on smaller screens.';
-                break;
+                // Keep scanning: a later block may exceed the publish-blocking limit.
             }
         }
 
