@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dirname, resolve } from 'node:path';
+import { dirname, resolve, join } from 'node:path';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { sourceInventory, validateCoverage } from './screenshot-inventory.mjs';
 
@@ -44,4 +46,61 @@ test('Duplicate template identities and mismatched page names cannot hide missin
     const duplicate = fixture();duplicate.templates.push({ ...duplicate.templates[0] });assert.throws(() => validateCoverage(inventory, duplicate));
     const mismatch = fixture();mismatch.entries[1].template_name = 'Foreign';assert.throws(() => validateCoverage(inventory, mismatch));
     const unknown = fixture();unknown.entries.push({ id: 'extra', file: 'extra.html', sha256: 'c'.repeat(64), status: 'synthetic-rendered-fixture', kind: 'invented', role: 'public' });assert.throws(() => validateCoverage(inventory, unknown));
+});
+
+// Minimal synthetic source trees exercise registry parsing only. No PHP, browser,
+// application bootstrap, registrar request or live content is executed.
+function withRouteSource(source, check) {
+    const directory = mkdtempSync(join(tmpdir(), 'sc-route-inventory-'));
+    try {
+        for (const path of ['bootstrap', 'views', 'src/Services']) mkdirSync(join(directory, path), { recursive: true });
+        writeFileSync(join(directory, 'bootstrap/app.php'), source);
+        writeFileSync(join(directory, 'views/home.php'), '<?php // synthetic view');
+        writeFileSync(join(directory, 'src/Services/TemplateService.php'), "$this->createTemplate(['name' => 'Seed']);");
+        check(sourceInventory(directory));
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+}
+
+test('Whitespace, line breaks, method case and literal quote style cannot hide registered pages', () => {
+    for (const declaration of [
+        "$app->router()->get ('/new', $handler);",
+        "$app->ROUTER()->get('/new', $handler);",
+        "$app->router /* comment */ ()->get('/new', $handler);",
+        "$app->router() /* comment */ ->get('/new', $handler);",
+        "$app->router( /* comment */ )->get('/new', $handler);",
+        "$app->router // comment\n ()->get('/new', $handler);",
+        "$app->router # comment\n ()->get('/new', $handler);",
+        '$app->router()->get("/new", $handler);',
+        "$app->router ( )-> get ( '/new' , $handler);",
+        "$app->router()\n ->\n GET\n (\n '/new', $handler);",
+    ]) {
+        withRouteSource("$app->router()->get('/', $handler);\n" + declaration, actual => {
+            assert.deepEqual(actual.routes, [{ method: 'GET', route: '/' }, { method: 'GET', route: '/new' }]);
+            assert.throws(() => validateCoverage(actual, fixture()), /GET route inventory omission/);
+        });
+    }
+});
+
+test('Unsupported, computed, interpolated and escaped declarations fail closed instead of disappearing', () => {
+    for (const declaration of [
+        "$app->router()->put ('/new', $handler);",
+        "$app->router()->get($path, $handler);",
+        "$app->router()->get('/new' . $suffix, $handler);",
+        '$app->router()->get("/new/$id", $handler);',
+        '$app->router()->get("/new/{$id}", $handler);',
+        '$app->router()->get("/new/\\x61", $handler);',
+        "$app->router()->$method('/new', $handler);",
+        "$app->router()->get(/* dynamic declaration */ '/new', $handler);",
+    ]) {
+        assert.throws(() => withRouteSource("$app->router()->get('/', $handler);\n" + declaration, () => {}),
+            /Unrecognized route|Unsupported route|Interpolated route/);
+    }
+});
+
+test('Duplicate route declarations are rejected but GET and POST on one path remain distinct', () => {
+    assert.throws(() => withRouteSource("$app->router()->get('/', $a); $app->router()->GET (\"/\", $b);", () => {}), /Duplicate route/);
+    withRouteSource("$app->router()->get('/', $a); $app->router()->post ('/', $b);", actual => {
+        assert.deepEqual(actual.routes, [{ method: 'GET', route: '/' }, { method: 'POST', route: '/' }]);
+        assert.equal(validateCoverage(actual, fixture())[0].method, 'POST');
+    });
 });

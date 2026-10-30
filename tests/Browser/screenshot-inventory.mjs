@@ -4,11 +4,23 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 export function sourceInventory(root) {
-    const routes = [...readFileSync(resolve(root, 'bootstrap/app.php'), 'utf8').matchAll(/router\(\)->(get|post)\('([^']+)'/g)]
-        .map(([, method, route]) => ({ method: method.toUpperCase(), route }));
-    assert.ok(routes.length > 0, 'Route registry not recognized');
-    const declarations = [...readFileSync(resolve(root, 'bootstrap/app.php'), 'utf8').matchAll(/router\(\)->(?:get|post|put|patch|delete|options|head)\(/g)];
-    assert.equal(declarations.length, routes.length, 'Unrecognized route declaration; update inventory explicitly');
+    const source = readFileSync(resolve(root, 'bootstrap/app.php'), 'utf8');
+    // This is a deliberately bounded source registry, not a PHP interpreter.
+    // Every router call must be understood: formatting changes must not turn a
+    // registered page into a silently omitted screenshot requirement.
+    const trivia = String.raw`(?:\s|/\*[\s\S]*?\*/|//[^\r\n]*(?:\r?\n|$)|\#[^\r\n]*(?:\r?\n|$))*`;
+    const calls = [...source.matchAll(new RegExp(String.raw`\brouter${trivia}\(${trivia}\)${trivia}->`, 'gi'))];
+    assert.ok(calls.length > 0, 'Route registry not recognized');
+    const routes = calls.map(call => {
+        const declaration = source.slice(call.index + call[0].length)
+            .match(/^\s*([a-zA-Z_]\w*)\s*\(\s*(['"])(\/[^\\\r\n'"]*)\2\s*,/);
+        assert.ok(declaration, 'Unrecognized route declaration; update inventory explicitly');
+        const [, method, quote, route] = declaration;
+        assert.ok(['get', 'post'].includes(method.toLowerCase()), 'Unsupported route method; update inventory explicitly');
+        assert.ok(quote !== '"' || !route.includes('$'), 'Interpolated route is not a static inventory path');
+        return { method: method.toUpperCase(), route };
+    });
+    assert.equal(new Set(routes.map(r => `${r.method} ${r.route}`)).size, routes.length, 'Duplicate route declaration');
     const views = [];
     function walk(directory) {
         for (const entry of readdirSync(resolve(root, 'views', directory), { withFileTypes: true })) {

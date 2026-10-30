@@ -24,6 +24,14 @@ It retains HTML, `manifest.json` and `coverage.json` for14 days as
 `synthetic-screenshot-inputs-<commit>`. This is an input artifact, not a screenshot
 suite pass. Missing routes/views/templates/pages, duplicate identities, foreign
 template names, malformed paths and changed HTML hashes cause failure.
+Direct `router()` discovery tolerates whitespace, line breaks, method case,
+comments around the router invocation and either literal quote style. Within
+these direct calls, unsupported/computed/interpolated/escaped route declarations
+and duplicate method/path pairs fail closed rather than reducing coverage. This
+is a bounded static registry, not a PHP parser: dynamic router access, aliases,
+indirect registration or registrations moved to other files require an explicit
+inventory update. Keep the bootstrap declarations direct and static.
+
 The coverage report records exact revision, source hashes, timestamp, exclusions,
 errors, expected captures and **capture_stage=unrun**.
 
