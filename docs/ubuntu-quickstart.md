@@ -3,13 +3,18 @@
 The quickstart installs the **control plane**, not an accepted production hosting
 appliance. It targets a fresh, systemd-booted **Ubuntu24.04 LTS** machine. Ubuntu's
 repositories supply PHP8.3/Apache/MariaDB; no third-party PHP repository is added.
-Ubuntu26.04 and other releases are intentionally rejected until separately tested.
+This 24.04 entrypoint rejects Ubuntu26.04 and all other releases. The separate
+[experimental Ubuntu26.04 FPM companion](ubuntu26-companion.md) has its own
+entrypoint; neither path has completed real-host acceptance.
 Prerequisites: root via sudo, an interactive terminal, systemd boot, Python3 for
 release verification, standard Ubuntu base tools (bash/tar/flock/stat), network
 access to configured Ubuntu APT repositories, and the reviewed local release bundle.
 No preexisting Apache/MariaDB/platform installation is accepted.
 
-From a reviewed release bundle containing the installer and its local archive:
+First acquire the exact reviewed installer directories and package/verify the
+archive using the [local artifact guide](appliance-installation.md#local-artifact-acquisition-and-packaging).
+The archive must contain the secure identity/catalog helpers; an older release
+will be refused. From that trusted release bundle:
 
 ```sh
 sudo bash install/ubuntu-24.04/quickstart.sh \
@@ -21,7 +26,7 @@ sudo bash install/ubuntu-24.04/quickstart.sh \
 The commit/archive identity is release packaging information, not another setup
 wizard. The private repository cannot be anonymously downloaded. Do not use an
 unreviewed `curl | bash` command or put a GitHub token in command arguments.
-A production release still needs a signed/distributed bundle and clean-VM
+A production release still needs trusted bundle distribution and clean-VM
 acceptance before this can honestly be advertised as a supported one-command install.
 
 ## What the operator enters
@@ -71,7 +76,7 @@ can partially commit, so **no automatic database rollback is claimed**.
 
 The advanced `bootstrap.sh` path also uses hash-only initial identity and no demo
 account seed. Legacy password-bearing saved configuration is refused, preserved
-and requires reviewed offline migration; see installer-secret-retirement.md.
+and requires reviewed offline migration; see [secret retirement](installer-secret-retirement.md).
 No existing host credentials or files are automatically changed.
 
 ## Acceptance still required

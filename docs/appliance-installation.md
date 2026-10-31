@@ -1,4 +1,9 @@
-# Appliance installation and update status
+# Advanced Ubuntu 24.04 installation and update status
+
+For the minimal email/password wizard and loopback-only panel, use the
+[secure 24.04 quickstart](ubuntu-quickstart.md). Ubuntu26.04 uses the separate
+[experimental FPM companion](ubuntu26-companion.md), not this bootstrap.
+The commands below are the advanced, configurable 24.04 path.
 
 The supported target is a dedicated, brand-new **Ubuntu Server 24.04 LTS** machine booted with systemd, with root/sudo access, an interactive terminal, outbound HTTPS for the existing configuration lookup and Ubuntu package mirrors, and `bash`, `curl`, `ca-certificates`, `tar`, `util-linux` and coreutils already present. Python 3 and a reviewed local artifact are required before starting. Containers, chroots, shared customer servers, other OS versions and existing unmanaged installations are not supported by this bootstrap. No DNS, TLS, mail delivery, workload isolation or complete recovery acceptance is implied by successful installation.
 
@@ -64,7 +69,7 @@ The [offline upgrade recovery-material tool](offline-upgrade-recovery.md) can no
 
 Before declaring the service production ready, use a disposable supported Ubuntu 24.04 host and synthetic accounts only:
 
-1. Verify the two-command install, every progress stage, private file ownership/modes, web/service identity and health check; confirm no secret appears in logs, argv or status. Verify no sample customer is seeded unless requested.
+1. Verify the two-command install, every progress stage, private file ownership/modes, web/service identity and health check; confirm no secret appears in logs, argv or status. Verify no sample customer or default-password account is seeded.
 2. Exercise download, render, package and health failures; inspect retained candidates and useful failure status. Kill the installer before and during migrations and activation; verify the pending marker refuses blind resume and that maintenance services do not silently resume against an uncertain schema.
 3. Confirm updates, existing current entries and interrupted migrations are rejected before shared-state mutation, including with repair acknowledgement. Before enabling updates in a future release, implement and accept verified pre-change backups and restoration of database, shared state and code, then test updates between reviewed commits. Check concurrent invocations are denied by the lock.
 4. Exercise real MariaDB migration failures and backup reconciliation. Prove a reviewed manual recovery procedure for database, shared state and code; do not interpret a release symlink as database rollback.
