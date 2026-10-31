@@ -49,6 +49,11 @@ return [
         $fixture=new Tests\Support\BuilderSocialLinksFixture();try {
             $app=$fixture->application();$pdo=$app->db()->pdo();
             $pdo->exec('ALTER TABLE website_form_submissions ADD COLUMN submitted_name TEXT; ALTER TABLE website_form_submissions ADD COLUMN submitted_email TEXT; ALTER TABLE website_form_submissions ADD COLUMN submitted_phone TEXT; ALTER TABLE website_form_submissions ADD COLUMN submitted_message TEXT; ALTER TABLE website_form_submissions ADD COLUMN ip_address TEXT; ALTER TABLE website_form_submissions ADD COLUMN user_agent TEXT; ALTER TABLE website_form_submissions ADD COLUMN created_at TEXT; DROP TABLE service_events;');
+            // Model a legitimately published enabled contact form, including future receipt gates.
+            $pdo->prepare('UPDATE website_page_revisions SET content_json=:content WHERE page_id=:page')->execute([
+                'content'=>'{"sections":[{"type":"form","enabled":true}]}','page'=>$fixture->contactPageId,
+            ]);
+            $pdo->exec("UPDATE websites SET publish_status='published'; UPDATE website_pages SET is_published=1,published_revision_id=current_revision_id");
             $request=new App\Http\Request('POST','/forms/submit',[],['name'=>'Synthetic visitor','email'=>'visitor@example.test','message'=>'Synthetic message only'],'',[],[],['websiteId'=>'20','pageId'=>(string)$fixture->contactPageId]);
             $response=(new App\Controllers\PublicFormController($app))->submit($request);
             test_assert_same(503,(new ReflectionProperty($response,'status'))->getValue($response));
