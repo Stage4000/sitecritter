@@ -1,5 +1,8 @@
 # Honest public contact-form receipts
 
+Historical increment note: the later disabled-by-default email-alert workflow and
+expanded transaction profile are documented in [Forms email alerts](forms-email-alerts.md).
+
 This source-only controller change replaces “Message sent” with “Message received”
 and confirms only that a message was saved for the website owner. It does not
 claim an email notification. The site's configured thank-you text remains escaped
@@ -7,7 +10,7 @@ under “A note from the website”; it is not treated as delivery evidence.
 
 Only the two exact existing required-field/email-validation errors receive a 422
 correction response. Other runtime/database failures get a generic 503 uncertainty
-response with no raw error, submitted message, or operational details. In this integrated candidate, FormService commits submission, service event and
+response with no raw error, submitted message, or operational details. In the original PR29 integrated receipt increment, FormService commits submission, service event and
 audit together. Missing tables fail preflight before writes; ordinary event/audit
 failures roll back all three writes. A lost commit acknowledgement or failed
 rollback can still leave an uncertain outcome. The receipt therefore remains
@@ -20,11 +23,13 @@ visible focus. It enables only with previous browser history; plain instructions
 remain if JavaScript is disabled or history is absent. No referrer-derived URL,
 redirect, javascript: URL, external dependency or remote asset is added.
 
-The receipt controller itself changes no storage or delivery policy. This
-integrated candidate also includes the separately reviewed published-form gate
+The receipt controller itself changes no storage or delivery policy. The original
+PR29 receipt increment also included the separately reviewed published-form gate
 and atomic submission/event/audit storage described in published-form-gate.md
-and form-receipt-atomicity.md. No schema, roles, email sending or provider
-integration is added; external delivery is not guaranteed.
+and form-receipt-atomicity.md; that increment added no schema, roles, email sending
+or provider integration. The current workflow adds disabled-by-default email-alert
+schema, settings, outbox and worker as described in [Forms email alerts](forms-email-alerts.md).
+The receipt still does not guarantee external delivery.
 
 Automated tests cover actual controller response paths, known validation,
 escaped configured text, no error leakage, back-control HTML, and a real SQLite

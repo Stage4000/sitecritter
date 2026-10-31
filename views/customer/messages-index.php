@@ -3,7 +3,7 @@
     <h1>Website messages</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <p>Messages sent through your website’s contact form are saved here.</p>
-    <p>Email notifications are not available yet. Check this inbox for new messages.</p>
+    <p>Check this inbox for every message. Email alert status is shown separately; a saved message does not depend on email delivery.</p>
     <p>Times are shown as recorded by this website.</p>
     <?php if ($messages === []): ?>
         <h2><?= $before === null ? 'No messages yet' : 'No older messages' ?></h2>
@@ -15,6 +15,7 @@
             <a class="message-card" href="/services/<?= e((string)$service['id']) ?>/forms/<?= e((string)$item['id']) ?><?= $before !== null ? '?before=' . e((string)$before) : '' ?>">
                 <strong><?= e($item['submitted_name']) ?></strong>
                 <span><?= e($item['created_at']) ?> · <?= e($item['page_title']) ?></span>
+                <span><?= e(\App\Services\FormsDeliveryService::statusLabel((string)($item['email_state'] ?? 'not_recorded'))) ?></span>
                 <span>Read message</span>
             </a>
         <?php endforeach; ?>

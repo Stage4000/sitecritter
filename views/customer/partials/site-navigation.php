@@ -7,10 +7,13 @@
 .site-workspace .message-card { display: block; padding: 16px; margin: 12px 0; border: 1px solid #63758a; border-radius: 8px; overflow-wrap: anywhere; }
 .site-workspace .message-card span { display: block; color: #344054; }
 .site-workspace .message-body { white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; background: #f3f5f7; border-radius: 8px; }
+.site-workspace .email-retry-button { font: inherit; min-height: 48px; padding: 10px 16px; background: #124a83; color: #fff; border: 2px solid #124a83; border-radius: 6px; cursor: pointer; }
+.site-workspace .email-retry-button:focus-visible { outline: 3px solid #182230; outline-offset: 4px; }
 .site-workspace dt { font-weight: 700; margin-top: 12px; }.site-workspace dd { margin-left: 0; overflow-wrap: anywhere; }
 </style>
 <nav aria-label="Website navigation">
     <a class="site-link" href="/services/<?= e((string)$service['id']) ?>">Overview</a>
     <?php if ($canEdit): ?><a class="site-link" href="/services/<?= e((string)$service['id']) ?>/builder">Edit website</a><?php endif; ?>
-    <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms" aria-current="<?= $message === null ? 'page' : 'location' ?>">Messages</a>
+    <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms" aria-current="<?= ($workspaceSection ?? 'messages') === 'email' ? 'false' : (($message ?? null) === null ? 'page' : 'location') ?>">Messages</a>
+    <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms/email-settings" <?= ($workspaceSection ?? 'messages') === 'email' ? 'aria-current="page"' : '' ?>>Email alerts</a>
 </nav>

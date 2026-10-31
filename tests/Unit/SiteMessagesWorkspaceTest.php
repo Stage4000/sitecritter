@@ -58,7 +58,7 @@ return [
             test_assert_true(str_contains($html,'&lt;b&gt;hello&lt;/b&gt;') && str_contains($html,'white-space: pre-wrap'));
             test_assert_true(!str_contains($html,'mailto:') && !str_contains($html,'PRIVATE-IP'));
             test_assert_true(str_contains($html,'/forms?before=58') && str_contains($html,'Edit website'));
-            test_assert_true(str_contains($html,'Email notifications are not available yet') && str_contains($html,'Saved in your inbox'));
+            test_assert_true(str_contains($html,'No email status recorded') && str_contains($html,'saved in your inbox'));
             $pdo->exec('UPDATE websites SET builder_enrolled=0');$context=$app->forms()->workspace(1,10);extract($context);
             ob_start();require dirname(__DIR__,2).'/views/customer/messages-index.php';$html=ob_get_clean();
             test_assert_true(!str_contains($html,'Edit website'));test_assert_true(str_contains($html,'Older messages') && str_contains($html,'min-height: 44px'));

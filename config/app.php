@@ -71,6 +71,11 @@ return [
         'from_address' => env('MAIL_FROM_ADDRESS', 'no-reply@example.test'),
         'from_name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Unified Hosting Platform')),
     ],
+    'forms_delivery' => [
+        'enabled' => env('FORMS_EMAIL_ENABLED', '0') === '1',
+        'transport' => env('FORMS_EMAIL_TRANSPORT', 'log'),
+        'from_address' => env('MAIL_FROM_ADDRESS', 'no-reply@example.test'),
+    ],
     'notifications' => [
         'email_transport' => env('NOTIFICATION_EMAIL_TRANSPORT', 'log'),
         'mail_from_address' => env('MAIL_FROM_ADDRESS', 'no-reply@example.test'),

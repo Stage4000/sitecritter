@@ -16,6 +16,84 @@ final class SiteWorkspaceController
     public function messages(Request $request): Response { return $this->show($request, false); }
     public function message(Request $request): Response { return $this->show($request, true); }
 
+    public function emailSettings(Request $request): Response { return $this->settings($request, false); }
+    public function saveEmailSettings(Request $request): Response { return $this->settings($request, true); }
+
+    private function settings(Request $request, bool $saving): Response
+    {
+        try {
+            $user = $this->app->auth()->refreshUser();
+            if (!$user) { return $this->app->redirect('/login'); }
+            if (in_array('admin', (array)($user['roles'] ?? []), true)) { return $this->app->redirect('/admin'); }
+            $serviceId = $this->positiveId($request->route('id'));
+            $customerId = (int)($user['customer_id'] ?? 0);
+            $saved = $this->app->formDelivery()->settingsForCustomer($customerId, $serviceId);
+        } catch (\DomainException) { return $this->app->render('customer/messages-unavailable', [], 404); }
+        catch (\Throwable) { return $this->app->render('customer/messages-unavailable', [], 503); }
+        $values = ['recipient'=>(string)$saved['recipient'], 'enabled'=>(bool)$saved['enabled']];
+        $revision = (int)$saved['revision']; $notice = ''; $status = 200; $unsaved = false;
+        if ($saving) {
+            $raw = $request->input('recipient');
+            $values = ['recipient'=>is_string($raw) ? $raw : '', 'enabled'=>$request->input('enabled') === '1'];
+            $unsaved = true; $csrf = $request->input('_csrf');
+            if (!is_string($csrf) || !verify_csrf($csrf)) {
+                $notice = 'Your session needs refreshing. Your edits are still below. Review them and save again.'; $status = 422;
+            } else {
+                try {
+                    $revision = $this->revision($request->input('revision'));
+                    if (!is_string($raw) || ($request->input('enabled') !== null && $request->input('enabled') !== '1')) { throw new \DomainException('Invalid form values.'); }
+                    $this->app->formDelivery()->saveSettings($customerId, $serviceId, $raw, $values['enabled'], $revision, (int)$user['id']);
+                    flash('success', 'Email alert settings saved.');
+                    return $this->app->redirect('/services/' . $serviceId . '/forms/email-settings');
+                } catch (\App\Services\FormDeliveryConflict) {
+                    try { $saved = $this->app->formDelivery()->settingsForCustomer($customerId, $serviceId); $revision = (int)$saved['revision']; }
+                    catch (\Throwable) { return $this->app->render('customer/messages-unavailable', [], 503); }
+                    $notice = 'These settings changed in another tab. Compare the saved address below with your edits before saving again.'; $status = 409;
+                } catch (\DomainException) {
+                    $notice = 'Check the email address and reopen these settings if the page is out of date. Your edits have not been confirmed saved.'; $status = 422;
+                } catch (\Throwable) {
+                    $notice = 'Saving could not be confirmed. Your edits are still below. Check the saved settings before trying again.'; $status = 503;
+                }
+            }
+        }
+        $context = array_merge($saved, ['values'=>$values, 'revision'=>$revision, 'notice'=>$notice, 'unsaved'=>$unsaved, 'workspaceSection'=>'email', 'message'=>null]);
+        return $this->app->render('customer/email-alert-settings', $context, $status);
+    }
+
+    public function retryEmail(Request $request): Response
+    {
+        try {
+            $user = $this->app->auth()->refreshUser();
+            if (!$user) { return $this->app->redirect('/login'); }
+            if (in_array('admin', (array)($user['roles'] ?? []), true)) { return $this->app->redirect('/admin'); }
+            $serviceId = $this->positiveId($request->route('id'));
+            $submissionId = $this->positiveId($request->route('submissionId'));
+            $customerId = (int)($user['customer_id'] ?? 0);
+            $this->app->formDelivery()->settingsForCustomer($customerId, $serviceId);
+        } catch (\Throwable) { return $this->app->render('customer/messages-unavailable', [], 404); }
+        $csrf = $request->input('_csrf');
+        if (!is_string($csrf) || !verify_csrf($csrf)) {
+            flash('warning', 'Your session expired. Reopen this message before trying again.');
+        } else {
+            try {
+                $this->app->formDelivery()->retryForCustomer($customerId, $serviceId, $submissionId, $this->revision($request->input('revision')), (int)$user['id']);
+                flash('success', 'The email alert is queued. This does not confirm delivery.');
+            } catch (\App\Services\FormDeliveryConflict|\DomainException) {
+                flash('warning', 'This email alert cannot be retried safely with the current settings. Review its status and email settings.');
+            } catch (\Throwable) {
+                flash('warning', 'The retry could not be confirmed. Check the status before trying again.');
+            }
+        }
+        return $this->app->redirect('/services/' . $serviceId . '/forms/' . $submissionId);
+    }
+
+    private function revision(mixed $value): int
+    {
+        if ((!is_string($value) && !is_int($value)) || preg_match('/\A(?:0|[1-9][0-9]*)\z/D', (string)$value) !== 1
+            || filter_var($value, FILTER_VALIDATE_INT, ['options'=>['min_range'=>0]]) === false) { throw new \DomainException('Invalid settings version.'); }
+        return (int)$value;
+    }
+
     private function show(Request $request, bool $detail): Response
     {
         $user = $this->app->auth()->user();

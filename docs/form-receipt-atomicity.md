@@ -1,13 +1,16 @@
 # Atomic stored form receipts
 
-This source increment explicitly stacks on PR26 `746ba377` (and PR24 underneath).
+Historical increment note: the later disabled-by-default email-alert workflow and
+expanded transaction profile are documented in [Forms email alerts](forms-email-alerts.md).
+
+The original atomicity increment explicitly stacks on PR26 `746ba377` (and PR24 underneath).
 It wraps only the submission, service-event and audit writes in one owned PDO
 transaction. The application database caches that PDO; the existing AuditService
 uses the same application connection. The configured thank-you note is resolved
 before entering the write phase. No schema, roles, external delivery or provider
 integration is added.
 
-The helper refuses ambient transactions, unsupported drivers and non-exception
+In that original three-table increment, the helper refuses ambient transactions, unsupported drivers and non-exception
 PDO modes. It verifies exactly the three write tables. For MySQL/MariaDB it reads
 the tables inside the transaction to hold metadata locks, then checks all three
 are InnoDB before any write. SQLite is supported for fixture acceptance. There is

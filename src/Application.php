@@ -291,6 +291,11 @@ class Application
         return $this->templates;
     }
 
+    public function formDelivery(): \App\Services\FormsDeliveryService
+    {
+        return new \App\Services\FormsDeliveryService($this);
+    }
+
     public function forms(): FormService
     {
         if ($this->forms === null) {

@@ -54,6 +54,8 @@ try {
     test_assert_same(true,$pdo->inTransaction());test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());$pdo->rollBack();
     echo "[PASS] MariaDB ambient transaction and caller work preserved\n";$passed++;
+    // Disposable fixture only: remove the new incoming outbox FK before testing MyISAM rejection.
+    $pdo->exec('ALTER TABLE form_delivery_intents DROP FOREIGN KEY fk_form_delivery_intent_submission');
     $foreignKeys=['website_form_submissions'=>['fk_form_submissions_website','fk_form_submissions_page'],'service_events'=>['fk_service_events_service'],'audit_logs'=>['fk_audit_logs_actor']];
     foreach($foreignKeys as $table=>$keys) {
         foreach($keys as $key){$pdo->exec('ALTER TABLE '.$table.' DROP FOREIGN KEY '.$key);}

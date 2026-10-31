@@ -9,7 +9,7 @@ use PDOStatement;
 use RuntimeException;
 use Throwable;
 
-/** Owns only contact submission/event/audit SQL; never retries or joins another unit of work. */
+/** Owns Forms receipt, settings, intent and queue SQL across an explicit nine-table profile; never retries or joins another unit of work. */
 final class FormSubmissionTransaction
 {
     /** @template T
@@ -26,19 +26,19 @@ final class FormSubmissionTransaction
         try {
             if (!$pdo->beginTransaction()) { throw new RuntimeException('Form receipt transaction could not begin.'); }
             // Hold metadata locks through engine verification and all writes on MySQL.
-            foreach (['website_form_submissions','service_events','audit_logs'] as $table) {
+            foreach (['website_form_submissions','service_events','audit_logs','form_delivery_settings','form_delivery_intents','jobs','job_attempts','websites','services'] as $table) {
                 $query = $pdo->query('SELECT * FROM ' . $table . ' LIMIT 0');
                 if (!$query instanceof PDOStatement) { throw new RuntimeException('Form receipt tables could not be verified.'); }
                 $query->closeCursor();
             }
             if ($driver === 'mysql') {
-                $query = $pdo->query("SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('website_form_submissions','service_events','audit_logs')");
+                $query = $pdo->query("SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('website_form_submissions','service_events','audit_logs','form_delivery_settings','form_delivery_intents','jobs','job_attempts','websites','services')");
                 if (!$query instanceof PDOStatement) { throw new RuntimeException('Form receipt engines could not be verified.'); }
                 $engines = $query->fetchAll(PDO::FETCH_KEY_PAIR);
-                foreach (['website_form_submissions','service_events','audit_logs'] as $table) {
-                    if (strtolower((string)($engines[$table] ?? '')) !== 'innodb') { throw new RuntimeException('Form receipt requires three InnoDB tables.'); }
+                foreach (['website_form_submissions','service_events','audit_logs','form_delivery_settings','form_delivery_intents','jobs','job_attempts','websites','services'] as $table) {
+                    if (strtolower((string)($engines[$table] ?? '')) !== 'innodb') { throw new RuntimeException('Form receipt requires all receipt and delivery tables to use InnoDB.'); }
                 }
-                if (count($engines) !== 3) { throw new RuntimeException('Form receipt table set could not be verified.'); }
+                if (count($engines) !== 9) { throw new RuntimeException('Form receipt table set could not be verified.'); }
             }
             $result = $write();
             if (!$pdo->commit()) { throw new RuntimeException('Form receipt commit could not be confirmed.'); }

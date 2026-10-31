@@ -21,13 +21,14 @@ class AtomicReceiptFaultPDO extends PDO
     public string $driver='sqlite';
     public string $engine='InnoDB';
     public string $fault='';
-    public function __construct() {parent::__construct('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);$this->exec('CREATE TABLE website_form_submissions(id INTEGER);CREATE TABLE service_events(id INTEGER);CREATE TABLE audit_logs(id INTEGER)');}
+    public function __construct() {parent::__construct('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);$this->exec('CREATE TABLE website_form_submissions(id INTEGER);CREATE TABLE service_events(id INTEGER);CREATE TABLE audit_logs(id INTEGER);CREATE TABLE form_delivery_settings(id INTEGER);CREATE TABLE form_delivery_intents(id INTEGER);CREATE TABLE jobs(id INTEGER);CREATE TABLE job_attempts(id INTEGER);CREATE TABLE websites(id INTEGER);CREATE TABLE services(id INTEGER)');}
     public function getAttribute(int $attribute): mixed {return $attribute===PDO::ATTR_DRIVER_NAME?$this->driver:parent::getAttribute($attribute);}
     public function beginTransaction(): bool {$this->trace[]='begin';return $this->fault==='begin-false'?false:parent::beginTransaction();}
     public function query(string $query, ?int $fetchMode=null,mixed ...$fetchModeArgs): PDOStatement|false {
         $this->trace[]=$query;
         if(str_contains($query,'information_schema.TABLES')) {
             $query="SELECT 'website_form_submissions' AS TABLE_NAME,'InnoDB' AS ENGINE UNION ALL SELECT 'service_events','InnoDB'";
+            $query.=" UNION ALL SELECT 'form_delivery_settings','InnoDB' UNION ALL SELECT 'form_delivery_intents','InnoDB' UNION ALL SELECT 'jobs','InnoDB' UNION ALL SELECT 'job_attempts','InnoDB' UNION ALL SELECT 'websites','InnoDB' UNION ALL SELECT 'services','InnoDB'";
             if($this->engine!=='missing') {$query.=" UNION ALL SELECT 'audit_logs','".$this->engine."'";}
         }
         return parent::query($query);
@@ -65,7 +66,7 @@ return [
         foreach(['InnoDB','MyISAM','missing'] as $engine){$pdo=new AtomicReceiptFaultPDO();$pdo->driver='mysql';$pdo->engine=$engine;$calls=0;
             $run=static function()use($pdo,&$calls){return FormSubmissionTransaction::run($pdo,static function()use($pdo,&$calls){$calls++;$pdo->exec('INSERT INTO website_form_submissions VALUES(1)');return 'ok';});};
             if($engine==='InnoDB'){test_assert_same('ok',$run());test_assert_same(1,$calls);}else{test_assert_throws($run,RuntimeException::class);test_assert_same(0,$calls);}
-            test_assert_same('begin',$pdo->trace[0]);test_assert_same('SELECT * FROM website_form_submissions LIMIT 0',$pdo->trace[1]);test_assert_same('SELECT * FROM service_events LIMIT 0',$pdo->trace[2]);test_assert_same('SELECT * FROM audit_logs LIMIT 0',$pdo->trace[3]);test_assert_true(str_contains($pdo->trace[4],'information_schema'));test_assert_same(false,$pdo->inTransaction());
+            test_assert_same('begin',$pdo->trace[0]);test_assert_same('SELECT * FROM website_form_submissions LIMIT 0',$pdo->trace[1]);test_assert_same('SELECT * FROM service_events LIMIT 0',$pdo->trace[2]);test_assert_same('SELECT * FROM audit_logs LIMIT 0',$pdo->trace[3]);test_assert_true(str_contains($pdo->trace[10],'information_schema'));test_assert_same(false,$pdo->inTransaction());
         }
     },
     'Unsupported driver silent error mode and unavailable table fail without invoking writes' => static function(): void {

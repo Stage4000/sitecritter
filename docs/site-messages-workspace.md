@@ -1,6 +1,9 @@
 # Website messages: first daily-operations workspace
 
-This source-only slice adds a customer's Messages inbox at `/services/{id}/forms`
+Historical increment note: the later disabled-by-default email-alert workflow and
+expanded transaction profile are documented in [Forms email alerts](forms-email-alerts.md).
+
+The original PR24 source-only slice adds a customer's Messages inbox at `/services/{id}/forms`
 and a readable message detail at `/services/{id}/forms/{submissionId}`. No builder
 enrollment is required to read an existing site's stored messages. Edit website
 appears only when the existing BuilderEnrollmentPolicy allows it.
@@ -11,12 +14,13 @@ a generic unavailable page rather than leaked identifiers/errors. Existing
 recent-message queries also enforce page/website binding. Owned suspended sites retain read access to saved messages, matching the existing
 service overview; this grants no publishing or dispatch authority. Timestamps
 are labelled as website time without assuming UTC or performing a conversion.
-No new schema, roles,
-security policy, provider integration, or delivery operation is introduced.
+That original increment introduced no new schema, roles, security policy, provider
+integration, or delivery operation. The current workflow adds email-alert settings
+and historical status UI; see [Forms email alerts](forms-email-alerts.md).
 
 Newest-first cursor pages contain at most 25 messages, plus an Older messages
 link when needed. Detail links preserve the page cursor for Back to messages;
-Newest messages returns to the first page. This slice has no read/unread state,
+Newest messages returns to the first page. The original PR24 slice had no read/unread state,
 archive, reply composer, deletion, email notification, or email sending. Contact
 addresses are escaped plain text, not executable links. IP addresses and user
 agents are excluded from the workspace projection. Existing stored-message data
@@ -28,7 +32,7 @@ Automated fixture/HTML coverage is not browser or human acceptance. The followin
 browser/human checks remain **unrun** because browser execution is unavailable:
 
 - Start at website Overview; find the clearly labelled Messages button.
-- Identify the website name and understand that messages are saved here, not emailed.
+- Identify the website name and understand that saved messages and email-alert outcomes are separate.
 - Open a message; comfortably read sender, received time, page, email, optional phone
   and multiline message on a narrow phone screen and enlarged desktop text.
 - Copy the sender's email into the usual email app without accidentally sending.

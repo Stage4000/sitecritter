@@ -30,11 +30,14 @@ class FormService
         }
         $websiteId = (int) $service['website']['id'];
         $sql = "SELECT m.id, m.submitted_name, m.submitted_email, m.submitted_phone,
-                       m.submitted_message, m.created_at, p.title AS page_title
+                       m.submitted_message, m.created_at, p.title AS page_title,
+                       d.id AS email_intent_id,d.state AS email_state,d.attempts AS email_attempts,d.updated_at AS email_updated_at,
+                       d.config_revision,d.recipient
                 FROM website_form_submissions m
                 INNER JOIN website_pages p ON p.id=m.page_id AND p.website_id=m.website_id
                 INNER JOIN websites w ON w.id=m.website_id
                 INNER JOIN services s ON s.id=w.service_id
+                LEFT JOIN form_delivery_intents d ON d.submission_id=m.id AND d.website_id=w.id AND d.service_id=s.id AND d.customer_id=s.customer_id
                 WHERE s.id=:service AND s.customer_id=:customer AND w.id=:website
                   AND s.service_type='website_hosting'";
         if ($submissionId !== null) { $sql .= ' AND m.id=:submission'; }
@@ -47,11 +50,18 @@ class FormService
         foreach ($parameters as $key=>$value) { $query->bindValue($key, $value, PDO::PARAM_INT); }
         $query->execute();$messages = $query->fetchAll(PDO::FETCH_ASSOC);
         if ($submissionId !== null && $messages === []) { throw new RuntimeException('Website message is unavailable.'); }
+        $deliverySettings=$this->app->formDelivery()->settingsForCustomer($customerId,$serviceId);
+        foreach ($messages as &$entry) {
+            $entry['email_state']=$entry['email_state']??'not_recorded';
+            $entry['email_can_retry']=$this->app->formDelivery()->retryAllowed(['service_id'=>$serviceId,'customer_id'=>$customerId,'state'=>$entry['email_state'],'attempts'=>$entry['email_attempts'],'recipient'=>$entry['recipient'],'config_revision'=>$entry['config_revision']],$deliverySettings);
+            unset($entry['recipient'],$entry['config_revision']);
+        }
+        unset($entry);
         $hasOlder = count($messages) > 25;
         if ($hasOlder) { array_pop($messages); }
         return ['service'=>['id'=>$serviceId, 'name'=>(string)$service['name']],
             'website'=>['id'=>$websiteId, 'name'=>(string)$service['website']['name']],
-            'canEdit'=>BuilderEnrollmentPolicy::allows($service), 'messages'=>$messages,
+            'canEdit'=>BuilderEnrollmentPolicy::allows($service), 'messages'=>$messages, 'delivery_settings'=>$deliverySettings,
             'message'=>$submissionId !== null ? $messages[0] : null,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null];
     }
@@ -134,6 +144,8 @@ class FormService
                 'event_type' => 'form_submission_received',
                 'message' => 'New form submission received from ' . $name,
             ]);
+
+            $this->app->formDelivery()->recordIntent($submissionId, $websiteId, (int)$page['service_id']);
 
             $this->app->audit()->log(null, 'form.submitted', 'website_form_submission', $submissionId, [
                 'website_id' => $websiteId,
