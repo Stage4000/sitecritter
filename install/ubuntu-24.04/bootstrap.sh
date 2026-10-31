@@ -646,6 +646,8 @@ collect_initial_identity() {
     done
     identity="${INSTALLER_STATE_DIR}/initial-admin.json"
     [[ ! -e "$identity" && ! -L "$identity" ]] || fail 'private identity already exists; inspect interrupted installation'
+    # PHP variables must remain literal; identity values enter only through stdin.
+    # shellcheck disable=SC2016
     printf '%s\n%s' "$email" "$hash" | php -r '$email=rtrim(fgets(STDIN),"\n");$hash=stream_get_contents(STDIN);echo json_encode(["email"=>$email,"password_hash"=>$hash],JSON_THROW_ON_ERROR);' > "$identity"
     chmod 600 "$identity"
     INSTALLER_ADMIN_EMAIL="$email"
