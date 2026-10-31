@@ -1,0 +1,59 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Application;
+
+require dirname(__DIR__) . '/bootstrap.php';
+
+$dsn = getenv('MIGRATION_TEST_DSN');
+if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn) || $dsn === '' || preg_match('/(?:^|;)dbname\s*=/i', $dsn)) {
+    fwrite(STDERR, "Explicit disposable MariaDB server fixture configuration is required.\n");
+    exit(1);
+}
+$user = (string) getenv('MIGRATION_TEST_USER');
+$password = (string) getenv('MIGRATION_TEST_PASSWORD');
+$server = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$database = 'sitecritter_blog_draft_test_' . bin2hex(random_bytes(8));
+$server->exec('CREATE DATABASE `' . $database . '`');
+$passed = 0;
+try {
+    $app = new Application(['forms_delivery'=>['enabled'=>false,'transport'=>'log','from_address'=>'sender@example.test'],'db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password,
+        'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
+        'paths' => ['uploads' => '/synthetic-unused-uploads']]);
+    $pdo = $app->db()->pdo();
+    foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
+        $sql = file_get_contents($migration);
+        test_assert_true(is_string($sql));
+        $pdo->exec($sql);
+    }
+    $pdo->exec("INSERT INTO customers (id,name,billing_email,created_at,updated_at) VALUES (1,'Synthetic customer','fixture@example.invalid',NOW(),NOW());
+        INSERT INTO products (id,name,service_type,created_at,updated_at) VALUES (1,'Synthetic hosting','website_hosting',NOW(),NOW());
+        INSERT INTO plans (id,product_id,name,price_monthly,builder_enabled,created_at,updated_at) VALUES (1,1,'Synthetic plan',0,1,NOW(),NOW());
+        INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at) VALUES (10,1,1,'Synthetic site','website_hosting','active','paid',NOW(),NOW());
+        INSERT INTO websites (id,service_id,name,site_path,publish_status,theme_json,builder_enrolled,created_at,updated_at) VALUES (20,10,'Initial','/synthetic-no-files-written','draft','{}',1,NOW(),NOW())");
+    $id=$app->blog()->saveDraft(1,10,null,['title'=>'First saved article','body'=>'Synthetic draft'],0);
+    $first=$pdo->query('SELECT content_json FROM website_article_revisions WHERE article_id='.$id.' ORDER BY revision LIMIT 1')->fetchColumn();
+    $second=new Application($app->config());
+    $app->blog()->saveDraft(1,10,$id,['title'=>'Updated draft'],1);
+    test_assert_throws(fn()=>$second->blog()->saveDraft(1,10,$id,['title'=>'Stale other connection'],1),App\Services\BlogConflict::class);
+    test_assert_same($first,$pdo->query('SELECT content_json FROM website_article_revisions WHERE article_id='.$id.' ORDER BY revision LIMIT 1')->fetchColumn());
+    test_assert_same(2,$app->blog()->workspace(1,10,$id)['article']['revision']);
+    echo "[PASS] MariaDB immutable revisions and stale second-connection edit rejected\n";$passed++;
+    $count=(int)$pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn();
+    $pdo->exec("CREATE TRIGGER reject_blog_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic audit failure'");
+    test_assert_throws(fn()=>$app->blog()->saveDraft(1,10,null,['title'=>'Rejected draft'],0),RuntimeException::class);
+    test_assert_same($count,(int)$pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn());
+    test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
+    $pdo->exec('DROP TRIGGER reject_blog_audit');echo "[PASS] MariaDB audit failure rolls back new article and revision\n";$passed++;
+    $pdo->exec('UPDATE websites SET builder_enrolled=0 WHERE id=20');
+    test_assert_throws(fn()=>$app->blog()->saveDraft(1,10,$id,['title'=>'Revoked edit'],2),DomainException::class);
+    test_assert_throws(fn()=>$app->blog()->workspace(2,10,$id),DomainException::class);
+    test_assert_same(2,(int)$pdo->query('SELECT revision FROM website_articles')->fetchColumn());
+    $pdo->exec('UPDATE websites SET builder_enrolled=1 WHERE id=20');echo "[PASS] MariaDB revoked enrollment and foreign owner refused\n";$passed++;
+    $pdo->exec('DELETE FROM websites WHERE id=20');
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn());
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
+    echo "[PASS] MariaDB website removal cascades articles and revisions\n";$passed++;
+    echo "Passed: $passed; Failed: 0\n";
+} finally { $server->exec('DROP DATABASE `' . $database . '`'); }

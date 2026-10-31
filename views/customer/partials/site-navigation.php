@@ -14,6 +14,7 @@
 <nav aria-label="Website navigation">
     <a class="site-link" href="/services/<?= e((string)$service['id']) ?>">Overview</a>
     <?php if ($canEdit): ?><a class="site-link" href="/services/<?= e((string)$service['id']) ?>/builder">Edit website</a><?php endif; ?>
-    <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms" aria-current="<?= ($workspaceSection ?? 'messages') === 'email' ? 'false' : (($message ?? null) === null ? 'page' : 'location') ?>">Messages</a>
+    <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms" <?= ($workspaceSection ?? 'messages') === 'messages' ? 'aria-current="' . (($message ?? null) === null ? 'page' : 'location') . '"' : '' ?>>Messages</a>
     <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms/email-settings" <?= ($workspaceSection ?? 'messages') === 'email' ? 'aria-current="page"' : '' ?>>Email alerts</a>
+    <?php if ($canEdit): ?><a class="site-link" href="/services/<?= e((string)$service['id']) ?>/articles" <?= ($workspaceSection ?? 'messages') === 'articles' ? 'aria-current="' . (!empty($workspaceArticleIndex) ? 'page' : 'location') . '"' : '' ?>>Articles</a><?php endif; ?>
 </nav>

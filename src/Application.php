@@ -291,6 +291,11 @@ class Application
         return $this->templates;
     }
 
+    public function blog(): \App\Services\BlogService
+    {
+        return new \App\Services\BlogService($this);
+    }
+
     public function formDelivery(): \App\Services\FormsDeliveryService
     {
         return new \App\Services\FormsDeliveryService($this);
@@ -394,6 +399,7 @@ class Application
             CustomerController::class => new CustomerController($this),
             ProfileController::class => new ProfileController($this),
             BuilderController::class => new BuilderController($this),
+            \App\Controllers\BlogController::class => new \App\Controllers\BlogController($this),
             \App\Controllers\SiteWorkspaceController::class => new \App\Controllers\SiteWorkspaceController($this),
             AdminController::class => new AdminController($this),
             PublicFormController::class => new PublicFormController($this),

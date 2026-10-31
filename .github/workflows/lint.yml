@@ -92,7 +92,7 @@ jobs:
         run: python3 tests/Integration/ReleaseArtifactAcceptance.py
 
       - name: Run builder editor interaction regressions
-        run: node --test tests/Browser/BuilderSectionOrderTest.mjs
+        run: node --test tests/Browser/BuilderSectionOrderTest.mjs tests/Browser/ArticleDraftGuardTest.mjs
 
       - name: Run native browser editor form regressions
         env:
@@ -166,6 +166,14 @@ jobs:
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/FormsDeliveryWorkflowTest.php
+
+      - name: Run MariaDB article draft and rollback regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/BlogDraftWorkflowTest.php
 
       - name: Run paid invoice settlement and contention regressions
         env:

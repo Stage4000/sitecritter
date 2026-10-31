@@ -96,6 +96,12 @@ $app->router()->get('/admin/jobs/{id}', [App\Controllers\AdminController::class,
 $app->router()->get('/admin/audit', [App\Controllers\AdminController::class, 'audit']);
 
 
+$app->router()->get('/services/{id}/articles', [App\Controllers\BlogController::class, 'index']);
+$app->router()->get('/services/{id}/articles/new', [App\Controllers\BlogController::class, 'create']);
+$app->router()->post('/services/{id}/articles/new', [App\Controllers\BlogController::class, 'saveNew']);
+$app->router()->get('/services/{id}/articles/{articleId}/preview', [App\Controllers\BlogController::class, 'preview']);
+$app->router()->get('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'edit']);
+$app->router()->post('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'save']);
 $app->router()->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
 $app->router()->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
 $app->router()->post('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'saveEmailSettings']);
