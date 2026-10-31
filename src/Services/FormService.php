@@ -60,12 +60,13 @@ class FormService
     {
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT wp.id, wp.title, w.service_id,
-                    COALESCE(published_rev.content_json, current_rev.content_json) AS content_json
+                    published_rev.content_json AS content_json
              FROM website_pages wp
              INNER JOIN websites w ON w.id = wp.website_id
-             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id
-             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id
+             INNER JOIN services owner_service ON owner_service.id = w.service_id
+             INNER JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id AND published_rev.page_id = wp.id
              WHERE wp.id = :page_id AND wp.website_id = :website_id
+               AND w.publish_status = \'published\' AND wp.is_published = 1
              LIMIT 1'
         );
         $statement->execute([
@@ -77,6 +78,17 @@ class FormService
         if (!$page) {
             throw new RuntimeException('Form target page was not found.');
         }
+
+        $content = json_decode((string) $page['content_json'], true);
+        if (!is_array($content) || !is_array($content['sections'] ?? null) || !array_is_list($content['sections'])) {
+            throw new RuntimeException('This form is not available.');
+        }
+        $enabledForm = false;
+        foreach ($content['sections'] as $section) {
+            if (!is_array($section)) { throw new RuntimeException('This form is not available.'); }
+            if (($section['type'] ?? null) === 'form' && !empty($section['enabled'])) { $enabledForm = true; }
+        }
+        if (!$enabledForm) { throw new RuntimeException('This form is not available.'); }
 
         $name = trim((string) $request->input('name'));
         $email = strtolower(trim((string) $request->input('email')));
