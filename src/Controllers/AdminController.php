@@ -491,6 +491,7 @@ class AdminController
 
         return $this->app->render('admin/job-detail', [
             'job' => $job,
+            'registrarIntent' => (new \App\Services\RegistrarOperationLedger($this->app->db()->pdo()))->summaryForJob((int) $job['id']),
         ]);
     }
 
