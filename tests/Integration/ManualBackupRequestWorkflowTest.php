@@ -44,15 +44,22 @@ try{
     $pdo->exec("UPDATE backups SET status='running'");test_assert_throws(fn()=>$app->backups()->queueManualBackupForCustomer(1,10,1),ManualBackupPending::class);
     $pdo->exec("UPDATE backups SET status='completed'; UPDATE jobs SET status='completed' WHERE type='backup.create'");$secondJob=$app->backups()->queueManualBackupForCustomer(1,10,1);test_assert_same(2,$counts()['backups']);
     echo "[PASS] MariaDB running work blocks duplicates and terminal work permits a new explicit request\n";$passed++;
-    $pdo->exec("UPDATE backups SET status='failed' WHERE id=2");test_assert_true($app->backups()->hasPendingManualBackup(10));
+    $secondBackup=(int)$pdo->query("SELECT JSON_EXTRACT(payload_json, '$.backup_id') FROM jobs WHERE id=".$secondJob)->fetchColumn();
+    test_assert_true($secondBackup>0);
+    $pdo->exec("UPDATE backups SET status='failed' WHERE id=".$secondBackup);test_assert_true($app->backups()->hasPendingManualBackup(10));
     test_assert_throws(fn()=>$app->backups()->queueManualBackupForCustomer(1,10,1),ManualBackupPending::class);
-    $pdo->exec("UPDATE backups SET status='queued' WHERE id=2; UPDATE jobs SET status='failed' WHERE type='backup.create'");
+    $pdo->exec("UPDATE backups SET status='queued' WHERE id=".$secondBackup);
+    $pdo->exec("UPDATE jobs SET status='failed' WHERE type='backup.create'");
     test_assert_same(false,$app->backups()->hasPendingManualBackup(10));
     $pdo->exec("UPDATE jobs SET status='queued' WHERE id=".$secondJob);
     echo "[PASS] MariaDB dedup follows job state across stale and failed backup statuses\n";$passed++;
-    $malformed=$app->queue()->dispatch('backup.create',[],null);$pdo->exec("UPDATE jobs SET payload_json='not-json' WHERE id=".$malformed);
+    // The real hosting-fence trigger rejects malformed JSON on write. Do not
+    // disable it to manufacture a fixture that this schema cannot accept.
+    $malformed=$app->queue()->dispatch('backup.create',[],null);
+    test_assert_throws(fn()=>$pdo->exec("UPDATE jobs SET payload_json='not-json' WHERE id=".$malformed),PDOException::class);
+    test_assert_same('[]',$pdo->query('SELECT payload_json FROM jobs WHERE id='.$malformed)->fetchColumn());
     test_assert_true($app->backups()->hasPendingManualBackup(10));test_assert_same(false,$app->backups()->hasPendingManualBackup(20));
-    echo "[PASS] MariaDB malformed unrelated payload cannot corrupt service-scoped work detection\n";$passed++;
+    echo "[PASS] MariaDB rejects malformed payload writes and retains service-scoped work detection\n";$passed++;
     $before=$counts();$pdo->exec('UPDATE services SET customer_id=2 WHERE id=10');test_assert_throws(fn()=>$app->backups()->queueManualBackupForCustomer(1,10,1),DomainException::class);test_assert_same($before,$counts());
     $pdo->exec('UPDATE services SET customer_id=1 WHERE id=10');$pdo->exec('UPDATE users SET is_active=0 WHERE id=1');test_assert_throws(fn()=>$app->backups()->queueManualBackupForCustomer(1,10,1),DomainException::class);test_assert_same($before,$counts());
     echo "[PASS] MariaDB ownership and actor revocation refuse requests without writes\n";$passed++;
