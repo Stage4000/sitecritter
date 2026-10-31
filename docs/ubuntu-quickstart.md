@@ -1,0 +1,89 @@
+# Ubuntu quickstart (source candidate; VM acceptance pending)
+
+The quickstart installs the **control plane**, not an accepted production hosting
+appliance. It targets a fresh, systemd-booted **Ubuntu24.04 LTS** machine. Ubuntu's
+repositories supply PHP8.3/Apache/MariaDB; no third-party PHP repository is added.
+Ubuntu26.04 and other releases are intentionally rejected until separately tested.
+Prerequisites: root via sudo, an interactive terminal, systemd boot, Python3 for
+release verification, standard Ubuntu base tools (bash/tar/flock/stat), network
+access to configured Ubuntu APT repositories, and the reviewed local release bundle.
+No preexisting Apache/MariaDB/platform installation is accepted.
+
+From a reviewed release bundle containing the installer and its local archive:
+
+```sh
+sudo bash install/ubuntu-24.04/quickstart.sh \
+  --target <reviewed-40-character-commit> \
+  --archive /absolute/path/to/release.tar.gz \
+  --sha256 <independently-verified-archive-sha256>
+```
+
+The commit/archive identity is release packaging information, not another setup
+wizard. The private repository cannot be anonymously downloaded. Do not use an
+unreviewed `curl | bash` command or put a GitHub token in command arguments.
+A production release still needs a signed/distributed bundle and clean-VM
+acceptance before this can honestly be advertised as a supported one-command install.
+
+## What the operator enters
+
+Only **admin email (the sign-in name)** and a hidden password, entered twice.
+The application currently authenticates by email; this does not invent a second
+username field or silently change authentication. Passwords must be14–72 bytes;
+there is no default password. The password is immediately bcrypt-hashed via stdin,
+never passed in argv, exported to the environment, logged, or saved as plaintext.
+The private initial identity holds only email/hash and is removed after account
+creation. No demo customers or default demo credentials are seeded.
+
+The script generates a random database password, installs dependencies, creates
+an isolated database and account, runs schema migrations, creates the first
+administrator, configures worker/scheduler services, and checks database/path,
+service, Apache, actual socket binding, and HTTP login health.
+
+## First access and integrations
+
+The panel binds **127.0.0.1:8080 only**, checked from the actual listening socket.
+Use an existing SSH connection with forwarding:
+
+```sh
+ssh -L8080:127.0.0.1:8080 your-user@your-server
+```
+
+Then visit `http://127.0.0.1:8080/login` on your computer. Package installation can briefly start the generic Apache default page on port80;
+the loopback-only guarantee is for the SiteCritter panel, not whole-host network
+isolation. The installer does not
+create SSH keys/access, modify a firewall, or open a public bootstrap page.
+Configure a real domain, HTTPS/reverse proxy and appropriate access controls
+before exposing the panel remotely. NameSilo, DNS delegation, outbound email,
+SSL, payments, offsite backup and the hosting runtime still need genuine operator
+configuration and acceptance; those external credentials cannot be manufactured.
+Their setup UI completeness is a separate platform task—not guaranteed here.
+
+## Existing installations and interruptions
+
+Existing platform files/services, database installation, system account or Apache
+installation are refused rather than adopted or overwritten. A root-owned state
+marker permits repeating dependency preparation after an interrupted first run;
+completed package/account steps are reusable. Once shared application state,
+a staged release, an initial identity, or migration state exists, automatic
+continuation is deliberately refused. Inspect and recover the partial installation
+with backups; never delete these guards merely to make a retry proceed. MySQL DDL
+can partially commit, so **no automatic database rollback is claimed**.
+
+The mature advanced `bootstrap.sh` path remains separate. It still persists its
+legacy seed-password configuration; quickstart does not invoke its configuration
+wizard or demo seeding. Retiring that legacy secret flow is follow-on work, not a
+claim that this patch secured every installation path.
+
+## Acceptance still required
+
+Disposable VM checks must cover fresh install, successful admin login, wrong-password
+rejection, external8080 rejection, loopback tunnel access, service restart/reboot,
+repeat invocation, failure at package/release/database/migration/activation stages,
+absence of plaintext admin passwords in logs/process arguments/environment/state,
+and recovery instructions. Unit/mocked tests are **not** this VM acceptance.
+
+References checked for the target/platform packages:
+- https://documentation.ubuntu.com/release-notes/24.04/
+- https://ubuntu.com/server/docs/how-to-install-and-configure-php/
+
+- https://ubuntu.com/about/release-cycle (24.04LTS standard maintenance through May2029)

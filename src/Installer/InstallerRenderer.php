@@ -84,6 +84,10 @@ class InstallerRenderer
             'SEED_CUSTOMER_PASSWORD=' . $this->quote($values['seed_customer_password']),
         ];
 
+        if ($values['quickstart']) {
+            $lines = array_values(array_filter($lines, static fn (string $line): bool => !str_starts_with($line, 'SEED_')));
+        }
+
         return implode(PHP_EOL, $lines) . PHP_EOL;
     }
 
@@ -94,8 +98,11 @@ class InstallerRenderer
     {
         $values = $this->config->normalize($input);
 
+        $listen = $values['quickstart'] ? 'Listen 127.0.0.1:8080' : '';
+        $bind = $values['quickstart'] ? '127.0.0.1:8080' : '*:80';
         return <<<APACHE
-<VirtualHost *:80>
+{$listen}
+<VirtualHost {$bind}>
     ServerName {$values['hostname']}
     ServerAdmin webmaster@localhost
     DocumentRoot {$values['public_path']}

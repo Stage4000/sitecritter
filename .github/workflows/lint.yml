@@ -91,6 +91,9 @@ jobs:
           RELEASE_TEST_CURRENT_SOURCE: '1'
         run: python3 tests/Integration/ReleaseArtifactAcceptance.py
 
+      - name: Verify quickstart wizard with synthetic credentials only
+        run: python3 tests/Integration/QuickstartWizardAcceptance.py
+
       - name: Run builder editor interaction regressions
         run: node --test tests/Browser/BuilderSectionOrderTest.mjs
 

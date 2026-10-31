@@ -30,6 +30,7 @@ class InstallerConfig
     public function fromEnvironment(): array
     {
         return $this->normalize([
+            'quickstart' => getenv('INSTALLER_QUICKSTART') === '1',
             'app_name' => (string) (getenv('INSTALLER_APP_NAME') ?: ''),
             'hostname' => (string) (getenv('INSTALLER_HOSTNAME') ?: ''),
             'app_url' => (string) (getenv('INSTALLER_APP_URL') ?: ''),
@@ -99,7 +100,9 @@ class InstallerConfig
         $hostname = $this->required($input, 'hostname');
         $installPath = $this->cleanPath($input['install_path'] ?? '/opt/unified-hosting-platform');
 
+        $quickstart = ($input['quickstart'] ?? false) === true;
         $config = [
+            'quickstart' => $quickstart,
             'app_name' => $this->string($input, 'app_name', 'Unified Hosting Platform'),
             'hostname' => $hostname,
             'app_url' => $this->string($input, 'app_url', 'https://' . $hostname),
@@ -155,7 +158,7 @@ class InstallerConfig
             'registrar_namesilo_endpoint' => $this->string($input, 'registrar_namesilo_endpoint', 'https://www.namesilo.com/api'),
             'seed_admin_name' => $this->string($input, 'seed_admin_name', 'Platform Admin'),
             'seed_admin_email' => $this->required($input, 'seed_admin_email'),
-            'seed_admin_password' => $this->required($input, 'seed_admin_password'),
+            'seed_admin_password' => $quickstart ? '' : $this->required($input, 'seed_admin_password'),
             'seed_customer_name' => trim((string) ($input['seed_customer_name'] ?? '')),
             'seed_customer_email' => trim((string) ($input['seed_customer_email'] ?? '')),
             'seed_customer_password' => trim((string) ($input['seed_customer_password'] ?? '')),
