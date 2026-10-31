@@ -889,6 +889,104 @@ class TemplateService
                 ],
             ], JSON_THROW_ON_ERROR),
         ], null);
+        $this->createTemplate([
+            'name' => 'Independent Bookshop and Reading Room',
+            'category' => 'retail and culture',
+            'description' => 'Staff reading picks, a browsable shelves guide, and a visit inquiry. No inventory claims, checkout, or automatic book reservations.',
+            'accent_color' => '#9a3412',
+            'is_active' => 1,
+            'template_pages_json' => json_encode([
+                [
+                    'title' => 'Home', 'slug' => '/', 'is_homepage' => true,
+                    'content' => ['version' => 1, 'theme' => ['accent' => '#9a3412'], 'sections' => [
+                        ['type' => 'hero', 'heading' => 'Find your next good read',
+                            'subheading' => 'A slower browse. A thoughtful recommendation. A place for readers.',
+                            'body' => 'Sample bookshop starter: replace this introduction with your own story and confirmed opening details before publishing.',
+                            'button' => ['label' => 'Explore our shelves', 'url' => '/shelves']],
+                        ['type' => 'features', 'heading' => 'Make room for a new discovery',
+                            'items' => ['Staff picks with a personal reading note', 'A changing mix of fiction and true stories', 'Books to share across ages and interests']],
+                        ['type' => 'content', 'heading' => 'An independent point of view',
+                            'body' => 'Introduce the people choosing your books and the kinds of stories you champion. Use your own recommendations, with permission for any quotations or cover images.'],
+                    ]],
+                ],
+                [
+                    'title' => 'Shelves', 'slug' => '/shelves', 'is_homepage' => false,
+                    'content' => ['version' => 1, 'theme' => ['accent' => '#9a3412'], 'sections' => [
+                        ['type' => 'hero', 'heading' => 'Follow your curiosity',
+                            'subheading' => 'An editorial guide to the shelves, not a live stock list.',
+                            'body' => 'Add current staff recommendations and explain what makes each one interesting. Check availability directly with the shop; this site does not track stock or sell books.',
+                            'button' => ['label' => 'Plan a visit or ask a question', 'url' => '/visit']],
+                        ['type' => 'features', 'heading' => 'Three ways to browse',
+                            'items' => ['For a quiet afternoon: a character-led story', 'For a fresh perspective: history, ideas, and memoir', 'For a shared moment: illustrated books and read-aloud stories']],
+                        ['type' => 'content', 'heading' => 'Looking for a particular title?',
+                            'body' => 'Use the visit inquiry to ask about a title or edition. A request is not a reservation, special order, price quote, or promise that a book is in stock.'],
+                    ]],
+                ],
+                [
+                    'title' => 'Visit', 'slug' => '/visit', 'is_homepage' => false,
+                    'content' => ['version' => 1, 'theme' => ['accent' => '#9a3412'], 'sections' => [
+                        ['type' => 'hero', 'heading' => 'Make yourself at home among the books',
+                            'subheading' => 'Check the practical details before setting out.',
+                            'body' => 'Replace this sample with confirmed hours, address, step-free access, seating, transport, and contact details. Any reading groups or events need their own confirmed arrangements.',
+                            'button' => ['label' => 'Ask the bookshop', 'url' => '#contact']],
+                        ['type' => 'form', 'enabled' => true, 'heading' => 'Bookshop inquiry',
+                            'intro' => 'Ask about a title, visiting, or access. Do not include payment information or sensitive personal details. Add your own privacy and response-time information before publishing.',
+                            'submit_label' => 'Send bookshop inquiry',
+                            'success_message' => 'Your inquiry was recorded. No book, event place, or order has been reserved or paid for. Wait for a reply from the shop.'],
+                    ]],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ], null);
+
+        $this->createTemplate([
+            'name' => 'Pet Sitting and Home Visits',
+            'category' => 'pet care',
+            'description' => 'A care approach, visit options, and a meet-and-greet inquiry. No automatic bookings, payments, or veterinary claims.',
+            'accent_color' => '#0f766e',
+            'is_active' => 1,
+            'template_pages_json' => json_encode([
+                [
+                    'title' => 'Home', 'slug' => '/', 'is_homepage' => true,
+                    'content' => ['version' => 1, 'theme' => ['accent' => '#0f766e'], 'sections' => [
+                        ['type' => 'hero', 'heading' => 'Familiar routines, thoughtful care',
+                            'subheading' => 'Introduce a pet-care service built around each household.',
+                            'body' => 'Sample pet-care starter: describe the animals you support and your actual service area. Publish only verified experience, qualifications, insurance, and availability.',
+                            'button' => ['label' => 'Explore the care approach', 'url' => '/care']],
+                        ['type' => 'features', 'heading' => 'Start with the everyday details',
+                            'items' => ['Learn the usual food, play, and rest routines', 'Agree the visit scope and update preferences', 'Plan a suitable introduction before any booking']],
+                        ['type' => 'content', 'heading' => 'Care starts with a conversation',
+                            'body' => 'Explain who provides visits, how suitability is assessed, and what happens if a requested service cannot be offered. Avoid promises of guaranteed availability or outcomes.'],
+                    ]],
+                ],
+                [
+                    'title' => 'Care', 'slug' => '/care', 'is_homepage' => false,
+                    'content' => ['version' => 1, 'theme' => ['accent' => '#0f766e'], 'sections' => [
+                        ['type' => 'hero', 'heading' => 'A clear plan for each visit',
+                            'subheading' => 'Describe the services you actually offer, with their limits.',
+                            'body' => 'Replace the sample outline with visit durations, supported animals, service boundaries, confirmed pricing, and cancellation terms. Suitability and a written agreement come before a booking.',
+                            'button' => ['label' => 'Ask about a meet and greet', 'url' => '/meet']],
+                        ['type' => 'features', 'heading' => 'A sample visit outline',
+                            'items' => ['Check in and follow the agreed daily routine', 'Refresh the agreed food, water, and living areas', 'Share an update using the agreed contact method']],
+                        ['type' => 'content', 'heading' => 'Know the boundaries',
+                            'body' => 'This starter does not offer veterinary advice or emergency response. Explain your own escalation process before accepting care; urgent animal-health concerns belong with a veterinary professional.'],
+                    ]],
+                ],
+                [
+                    'title' => 'Meet and greet', 'slug' => '/meet', 'is_homepage' => false,
+                    'content' => ['version' => 1, 'theme' => ['accent' => '#0f766e'], 'sections' => [
+                        ['type' => 'hero', 'heading' => 'See whether we are a good fit',
+                            'subheading' => 'An initial inquiry, not a confirmed care arrangement.',
+                            'body' => 'Explain how introductions are arranged and when people can expect a response. Dates and care are confirmed separately after suitability, scope, and terms are agreed.',
+                            'button' => ['label' => 'Send a care inquiry', 'url' => '#contact']],
+                        ['type' => 'form', 'enabled' => true, 'heading' => 'Meet-and-greet inquiry',
+                            'intro' => 'Share a general area, animal type, and the kind of visit you need. Do not send keys, access codes, your full address, payment information, or detailed health records in this form.',
+                            'submit_label' => 'Send care inquiry',
+                            'success_message' => 'Your inquiry was recorded. No visit, booking, payment, or care agreement has been confirmed. Wait for a personal reply.'],
+                    ]],
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ], null);
+
     }
 
     /**
