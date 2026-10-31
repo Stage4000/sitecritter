@@ -103,42 +103,48 @@ class FormService
             throw new RuntimeException('Enter a valid email address.');
         }
 
-        $insert = $this->app->db()->pdo()->prepare(
-            'INSERT INTO website_form_submissions
-                (website_id, page_id, submitted_name, submitted_email, submitted_phone, submitted_message, ip_address, user_agent, created_at)
-             VALUES
-                (:website_id, :page_id, :submitted_name, :submitted_email, :submitted_phone, :submitted_message, :ip_address, :user_agent, NOW())'
-        );
-        $insert->execute([
-            'website_id' => $websiteId,
-            'page_id' => $pageId,
-            'submitted_name' => $name,
-            'submitted_email' => $email,
-            'submitted_phone' => $phone ?: null,
-            'submitted_message' => $message,
-            'ip_address' => (string) $request->input('_ip_address', $_SERVER['REMOTE_ADDR'] ?? ''),
-            'user_agent' => (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''),
-        ]);
+        $successMessage = $this->successMessage((string) ($page['content_json'] ?? ''));
+        $pdo = $this->app->db()->pdo();
+        FormSubmissionTransaction::run($pdo, function () use ($pdo, $websiteId, $pageId, $request, $name, $email, $phone, $message, $page): void {
+            $insert = $pdo->prepare(
+                'INSERT INTO website_form_submissions
+                    (website_id, page_id, submitted_name, submitted_email, submitted_phone, submitted_message, ip_address, user_agent, created_at)
+                 VALUES
+                    (:website_id, :page_id, :submitted_name, :submitted_email, :submitted_phone, :submitted_message, :ip_address, :user_agent, NOW())'
+            );
+            $insert->execute([
+                'website_id' => $websiteId,
+                'page_id' => $pageId,
+                'submitted_name' => $name,
+                'submitted_email' => $email,
+                'submitted_phone' => $phone ?: null,
+                'submitted_message' => $message,
+                'ip_address' => (string) $request->input('_ip_address', $_SERVER['REMOTE_ADDR'] ?? ''),
+                'user_agent' => (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''),
+            ]);
 
-        $submissionId = (int) $this->app->db()->pdo()->lastInsertId();
+            $submissionId = (int) $pdo->lastInsertId();
 
-        $event = $this->app->db()->pdo()->prepare(
-            'INSERT INTO service_events (service_id, event_type, message, created_at)
-             VALUES (:service_id, :event_type, :message, NOW())'
-        );
-        $event->execute([
-            'service_id' => $page['service_id'],
-            'event_type' => 'form_submission_received',
-            'message' => 'New form submission received from ' . $name,
-        ]);
+            $event = $pdo->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $page['service_id'],
+                'event_type' => 'form_submission_received',
+                'message' => 'New form submission received from ' . $name,
+            ]);
 
-        $this->app->audit()->log(null, 'form.submitted', 'website_form_submission', $submissionId, [
-            'website_id' => $websiteId,
-            'page_id' => $pageId,
-            'email' => $email,
-        ]);
+            $this->app->audit()->log(null, 'form.submitted', 'website_form_submission', $submissionId, [
+                'website_id' => $websiteId,
+                'page_id' => $pageId,
+                'email' => $email,
+            ]);
 
-        return $this->successMessage((string) ($page['content_json'] ?? ''));
+        });
+
+        return $successMessage;
+
     }
 
     /**

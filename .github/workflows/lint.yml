@@ -151,6 +151,14 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/BuilderSettingsTransactionTest.php
 
+      - name: Run atomic contact receipt transaction regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/FormSubmissionTransactionTest.php
+
       - name: Run paid invoice settlement and contention regressions
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
