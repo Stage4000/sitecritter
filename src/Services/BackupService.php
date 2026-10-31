@@ -770,6 +770,7 @@ class BackupService
      */
     private function restoreWebsiteSnapshot(int $serviceId, array $website): void
     {
+        $this->app->managedContentPaths()->assertServiceReplacement($serviceId, (array) ($website['pages'] ?? []));
         $serviceStatement = $this->app->db()->pdo()->prepare(
             'SELECT s.id, c.name AS customer_name
              FROM services s

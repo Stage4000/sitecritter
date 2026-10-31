@@ -32,6 +32,11 @@ class RestoreBindingStatement extends PDOStatement
         if (!str_starts_with($this->query, 'SELECT')) { $this->connection->mutations[] = ['query' => $this->query, 'params' => $params]; }
         return true;
     }
+    public function fetchColumn(int $column = 0): mixed
+    {
+        if ($this->query === 'SELECT customer_id FROM services WHERE id=:id') { return 1; }
+        throw new \RuntimeException('Unexpected fixture scalar query.');
+    }
     public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0): mixed
     {
         if (str_contains($this->query, 'FROM services')) { return ['id' => 1, 'customer_name' => 'Fixture']; }

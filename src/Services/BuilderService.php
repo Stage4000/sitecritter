@@ -178,6 +178,7 @@ class BuilderService
         $websiteId = (int) $context['website']['id'];
         $title = trim((string) ($input['title'] ?? ''));
         $slug = $this->normalizeSlug((string) ($input['slug'] ?? ''));
+        $this->app->managedContentPaths()->assertServicePages($serviceId, [['slug' => $slug]]);
 
         if ($title === '' || $slug === '') {
             throw new BuilderPageValidationException(['title' => 'Enter a page title.']);
@@ -281,6 +282,7 @@ class BuilderService
 
         $title = trim((string) ($input['title'] ?? ''));
         $slug = $this->normalizeSlug((string) ($input['slug'] ?? ''));
+        $this->app->managedContentPaths()->assertServicePages($serviceId, [['slug' => $page['slug']], ['slug' => $slug]]);
 
         if ($title === '' || $slug === '') {
             throw new BuilderPageValidationException(['title' => 'Enter a page title.']);
@@ -367,6 +369,7 @@ class BuilderService
         $context = $this->websiteForCustomerService($customerId, $serviceId);
         $website = $context['website'];
         $pages = $this->listPages((int) $website['id']);
+        $this->app->managedContentPaths()->assertServicePages($serviceId, $pages);
 
         if (!$pages) {
             throw new RuntimeException('Create at least one page before publishing.');
@@ -569,6 +572,7 @@ class BuilderService
         if (!$template || !(int) $template['is_active']) {
             throw new RuntimeException('Template not found.');
         }
+        $this->app->managedContentPaths()->assertServiceReplacement($serviceId, $template['pages']);
 
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
@@ -723,6 +727,7 @@ class BuilderService
 
         $website = $context['website'];
         $pages = $this->publishedPages((int) $website['id']);
+        $this->app->managedContentPaths()->assertServicePages($serviceId, $pages);
 
         if (!$pages) {
             file_put_contents(
@@ -1172,6 +1177,7 @@ class BuilderService
      */
     private function renderPublishedSite(array $service, array $website, array $pages): void
     {
+        $this->app->managedContentPaths()->assertWebsitePages((int) $website['id'], $pages);
         if (!BuilderEnrollmentPolicy::allows($service)) {
             throw new RuntimeException('Website output requires explicit builder enrollment and an eligible plan.');
         }
