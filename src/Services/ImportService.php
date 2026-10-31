@@ -562,6 +562,7 @@ class ImportService
         if (!$pages) {
             throw new RuntimeException('Import parser did not produce any pages.');
         }
+        $this->app->managedContentPaths()->assertWebsitePages($websiteId, $pages);
 
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();

@@ -80,6 +80,8 @@ class Application
 
     private ?BuilderService $builder = null;
 
+    private \App\Services\ManagedContentPaths $managedContentPaths;
+
     private ?TemplateService $templates = null;
 
     private ?FormService $forms = null;
@@ -105,9 +107,10 @@ class Application
     /**
      * @param array<string, mixed> $config
      */
-    public function __construct(private readonly array $config, ?HostingRuntimeAdapter $hostingRuntimeAdapter = null)
+    public function __construct(private readonly array $config, ?HostingRuntimeAdapter $hostingRuntimeAdapter = null, ?\App\Services\ManagedPathRegistry $managedPathRegistry = null)
     {
         $this->router = new Router();
+        $this->managedContentPaths = new \App\Services\ManagedContentPaths($this, $managedPathRegistry ?? new \App\Services\NoManagedPathEnrollment());
         $this->hostingRuntime = new HostingRuntimeService($this, $hostingRuntimeAdapter);
     }
 
@@ -271,6 +274,11 @@ class Application
         }
 
         return $this->backups;
+    }
+
+    public function managedContentPaths(): \App\Services\ManagedContentPaths
+    {
+        return $this->managedContentPaths;
     }
 
     public function builder(): BuilderService
