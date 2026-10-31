@@ -167,6 +167,7 @@ class CustomerController
         return $this->app->render('customer/service-detail', [
             'service' => $service,
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
+            'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
         ]);
     }
 
@@ -475,34 +476,36 @@ class CustomerController
 
     public function createBackup(Request $request): Response
     {
-        $user = $this->requireCustomer();
-        if ($user instanceof Response) {
-            return $user;
+        $user = $this->app->auth()->refreshUser();
+        if (!$user) { return $this->app->redirect('/login'); }
+        if (in_array('admin', (array) ($user['roles'] ?? []), true)) { return $this->app->redirect('/admin'); }
+        $rawId = $request->route('id');
+        $serviceId = (is_string($rawId) || is_int($rawId))
+            ? filter_var($rawId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+        if ($serviceId === false) {
+            flash('danger', 'Service not found.');
+            return $this->app->redirect('/dashboard');
         }
-
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
-
-            return $this->app->redirect('/services/' . $request->route('id'));
+        $destination = '/services/' . $serviceId . '#backups';
+        $token = $request->input('_csrf');
+        if (!is_string($token) || !verify_csrf($token)) {
+            flash('danger', 'Your session expired. Refresh this page before requesting a backup.');
+            return $this->app->redirect($destination);
         }
-
         try {
-            $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
-
-            if (!$service) {
-                throw new RuntimeException('Service not found.');
-            }
-
-            $this->app->backups()->queueManualBackup((int) $service['id'], (int) $user['id']);
-        } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
-
-            return $this->app->redirect('/services/' . $request->route('id'));
+            $this->app->backups()->queueManualBackupForCustomer((int) ($user['customer_id'] ?? 0), $serviceId, (int) $user['id']);
+        } catch (\App\Services\ManualBackupPending) {
+            flash('info', 'A manual backup is already queued or running. Check its status below.');
+            return $this->app->redirect($destination);
+        } catch (\DomainException) {
+            flash('danger', 'This service is unavailable. No backup was requested.');
+            return $this->app->redirect('/dashboard');
+        } catch (\Throwable) {
+            flash('warning', 'We could not confirm the backup request. Check the backup list before trying again.');
+            return $this->app->redirect($destination);
         }
-
-        flash('success', 'Backup job has been queued.');
-
-        return $this->app->redirect('/services/' . $request->route('id'));
+        flash('success', 'Backup requested. It is queued, not finished. Check its status below.');
+        return $this->app->redirect($destination);
     }
 
     public function createMailbox(Request $request): Response
