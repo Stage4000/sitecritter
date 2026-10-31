@@ -389,6 +389,7 @@ class Application
             CustomerController::class => new CustomerController($this),
             ProfileController::class => new ProfileController($this),
             BuilderController::class => new BuilderController($this),
+            \App\Controllers\SiteWorkspaceController::class => new \App\Controllers\SiteWorkspaceController($this),
             AdminController::class => new AdminController($this),
             PublicFormController::class => new PublicFormController($this),
             WebhookController::class => new WebhookController($this),

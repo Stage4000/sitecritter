@@ -9,6 +9,9 @@
             <p class="text-muted mb-0">Service lifecycle, website output, and connected domains in one place.</p>
         </div>
         <div class="d-flex gap-2">
+            <?php if (!empty($service['website']) || isset($website)): ?>
+                <a class="btn btn-outline-primary" style="min-height:44px" href="/services/<?= e((string)$service['id']) ?>/forms">Messages</a>
+            <?php endif; ?>
             <?php if (\App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
                 <a class="btn btn-primary" href="/services/<?= e((string) $service['id']) ?>/builder">Open builder</a>
             <?php endif; ?>

@@ -95,4 +95,8 @@ $app->router()->get('/admin/jobs', [App\Controllers\AdminController::class, 'job
 $app->router()->get('/admin/jobs/{id}', [App\Controllers\AdminController::class, 'jobDetail']);
 $app->router()->get('/admin/audit', [App\Controllers\AdminController::class, 'audit']);
 
+
+$app->router()->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
+$app->router()->get('/services/{id}/forms/{submissionId}', [App\Controllers\SiteWorkspaceController::class, 'message']);
+
 return $app;

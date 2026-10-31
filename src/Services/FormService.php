@@ -15,6 +15,47 @@ class FormService
     {
     }
 
+    /** Standalone workspace, including sites not enrolled in the builder.
+     * @return array<mixed>
+     */
+    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null): array
+    {
+        if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1)) {
+            throw new RuntimeException('Website messages are unavailable.');
+        }
+        $service = $this->app->services()->forCustomer($customerId, $serviceId);
+        if (!$service || ($service['service_type'] ?? null) !== 'website_hosting'
+            || !is_array($service['website'] ?? null)) {
+            throw new RuntimeException('Website messages are unavailable.');
+        }
+        $websiteId = (int) $service['website']['id'];
+        $sql = "SELECT m.id, m.submitted_name, m.submitted_email, m.submitted_phone,
+                       m.submitted_message, m.created_at, p.title AS page_title
+                FROM website_form_submissions m
+                INNER JOIN website_pages p ON p.id=m.page_id AND p.website_id=m.website_id
+                INNER JOIN websites w ON w.id=m.website_id
+                INNER JOIN services s ON s.id=w.service_id
+                WHERE s.id=:service AND s.customer_id=:customer AND w.id=:website
+                  AND s.service_type='website_hosting'";
+        if ($submissionId !== null) { $sql .= ' AND m.id=:submission'; }
+        elseif ($before !== null) { $sql .= ' AND m.id<:before'; }
+        $sql .= ' ORDER BY m.id DESC LIMIT ' . ($submissionId !== null ? '1' : '26');
+        $query = $this->app->db()->pdo()->prepare($sql);
+        $parameters = ['service'=>$serviceId, 'customer'=>$customerId, 'website'=>$websiteId];
+        if ($submissionId !== null) { $parameters['submission']=$submissionId; }
+        elseif ($before !== null) { $parameters['before']=$before; }
+        foreach ($parameters as $key=>$value) { $query->bindValue($key, $value, PDO::PARAM_INT); }
+        $query->execute();$messages = $query->fetchAll(PDO::FETCH_ASSOC);
+        if ($submissionId !== null && $messages === []) { throw new RuntimeException('Website message is unavailable.'); }
+        $hasOlder = count($messages) > 25;
+        if ($hasOlder) { array_pop($messages); }
+        return ['service'=>['id'=>$serviceId, 'name'=>(string)$service['name']],
+            'website'=>['id'=>$websiteId, 'name'=>(string)$service['website']['name']],
+            'canEdit'=>BuilderEnrollmentPolicy::allows($service), 'messages'=>$messages,
+            'message'=>$submissionId !== null ? $messages[0] : null,
+            'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null];
+    }
+
     public function submit(int $websiteId, int $pageId, Request $request): string
     {
         $statement = $this->app->db()->pdo()->prepare(
@@ -96,7 +137,7 @@ class FormService
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT s.*, p.title AS page_title
              FROM website_form_submissions s
-             INNER JOIN website_pages p ON p.id = s.page_id
+             INNER JOIN website_pages p ON p.id = s.page_id AND p.website_id = s.website_id
              WHERE s.website_id = :website_id
              ORDER BY s.id DESC
              LIMIT :limit'

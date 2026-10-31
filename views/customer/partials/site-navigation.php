@@ -1,0 +1,16 @@
+<style>
+.site-workspace { max-width: 960px; margin: 0 auto; padding: 24px 16px; color: #182230; font-size: 18px; line-height: 1.6; overflow-wrap: anywhere; }
+.site-workspace a { color: #124a83; text-decoration: underline; }
+.site-workspace a:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
+.site-workspace nav { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 24px; }
+.site-workspace .site-link { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid #63758a; border-radius: 6px; }
+.site-workspace .message-card { display: block; padding: 16px; margin: 12px 0; border: 1px solid #63758a; border-radius: 8px; overflow-wrap: anywhere; }
+.site-workspace .message-card span { display: block; color: #344054; }
+.site-workspace .message-body { white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; background: #f3f5f7; border-radius: 8px; }
+.site-workspace dt { font-weight: 700; margin-top: 12px; }.site-workspace dd { margin-left: 0; overflow-wrap: anywhere; }
+</style>
+<nav aria-label="Website navigation">
+    <a class="site-link" href="/services/<?= e((string)$service['id']) ?>">Overview</a>
+    <?php if ($canEdit): ?><a class="site-link" href="/services/<?= e((string)$service['id']) ?>/builder">Edit website</a><?php endif; ?>
+    <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms" aria-current="<?= $message === null ? 'page' : 'location' ?>">Messages</a>
+</nav>

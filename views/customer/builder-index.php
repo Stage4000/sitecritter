@@ -12,6 +12,9 @@
             <p class="text-muted mb-0"><?= e($website['name']) ?></p>
         </div>
         <div class="d-flex gap-2">
+            <?php if (!empty($service['website']) || isset($website)): ?>
+                <a class="btn btn-outline-primary" style="min-height:44px" href="/services/<?= e((string)$service['id']) ?>/forms">Messages</a>
+            <?php endif; ?>
             <a class="btn btn-outline-secondary" href="/services/<?= e((string) $service['id']) ?>">Back to service</a>
             <a class="btn btn-primary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create page</a>
         </div>
