@@ -145,12 +145,11 @@ Use the existing [Ubuntu 24.04 LTS bootstrap](install/ubuntu-24.04/bootstrap.sh)
 
 Installing the control plane does not establish production-ready hosting. The hosting runtime backend remains unavailable by default; a reviewed isolated backend must confirm state before website provisioning becomes active. See the [runtime/recovery architecture and phased launch gap map](docs/hosting-runtime-foundation.md). Full custom PHP/database/assets/mail recovery and atomic rollback are not implemented by builder snapshots.
 
-## Default seeded users
+## Initial administrator and catalog seeding
 
 Before any future upgrade, use the [offline recovery-material workflow](docs/offline-upgrade-recovery.md) to prepare and check rehearsal artifacts. This copies operator-staged bytes only; installer updates remain disabled until actual backup/restore and interruption acceptance is demonstrated.
 
-- Admin: `admin@example.com` / `ChangeMe123!`
-- Customer: `owner@example.com` / `ChangeMe123!`
+There are no default administrator/customer credentials. The reviewed installer prompts for a sign-in email and hidden password and creates only the first administrator. `bin/seed.php` now seeds catalog/templates only; it never creates accounts. Manual development setup must provision an initial administrator through the stdin-only `bin/install-initial-admin.php` hash/identity helper with privately handled input, not a plaintext command argument. See [secret retirement and legacy recovery](docs/installer-secret-retirement.md).
 
 ## Notes
 

@@ -69,10 +69,10 @@ continuation is deliberately refused. Inspect and recover the partial installati
 with backups; never delete these guards merely to make a retry proceed. MySQL DDL
 can partially commit, so **no automatic database rollback is claimed**.
 
-The mature advanced `bootstrap.sh` path remains separate. It still persists its
-legacy seed-password configuration; quickstart does not invoke its configuration
-wizard or demo seeding. Retiring that legacy secret flow is follow-on work, not a
-claim that this patch secured every installation path.
+The advanced `bootstrap.sh` path also uses hash-only initial identity and no demo
+account seed. Legacy password-bearing saved configuration is refused, preserved
+and requires reviewed offline migration; see installer-secret-retirement.md.
+No existing host credentials or files are automatically changed.
 
 ## Acceptance still required
 

@@ -76,17 +76,8 @@ class InstallerRenderer
             'REGISTRAR_API_SECRET=' . $this->quote($values['registrar_api_secret']),
             'REGISTRAR_NAMESILO_ENDPOINT=' . $this->quote($values['registrar_namesilo_endpoint']),
             '',
-            'SEED_ADMIN_NAME=' . $this->quote($values['seed_admin_name']),
-            'SEED_ADMIN_EMAIL=' . $this->quote($values['seed_admin_email']),
-            'SEED_ADMIN_PASSWORD=' . $this->quote($values['seed_admin_password']),
-            'SEED_CUSTOMER_NAME=' . $this->quote($values['seed_customer_name']),
-            'SEED_CUSTOMER_EMAIL=' . $this->quote($values['seed_customer_email']),
-            'SEED_CUSTOMER_PASSWORD=' . $this->quote($values['seed_customer_password']),
         ];
 
-        if ($values['quickstart']) {
-            $lines = array_values(array_filter($lines, static fn (string $line): bool => !str_starts_with($line, 'SEED_')));
-        }
 
         return implode(PHP_EOL, $lines) . PHP_EOL;
     }

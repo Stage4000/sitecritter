@@ -12,29 +12,30 @@ import unittest
 SOURCE = Path(__file__).resolve().parents[2]
 PHP = str(Path(shutil.which(os.environ.get('PHP_BINARY', 'php')) or '/missing-php-binary').resolve())
 ENTRY = os.environ.get('QUICKSTART_TEST_ENTRY', 'ubuntu-24.04')
-if ENTRY not in {'ubuntu-24.04', 'ubuntu-26.04'}:
+if ENTRY not in {'ubuntu-24.04', 'ubuntu-26.04', 'legacy'}:
     raise ValueError('Unsupported synthetic test entrypoint')
+SCRIPT = SOURCE / 'install' / ('ubuntu-24.04' if ENTRY == 'legacy' else ENTRY) / ('bootstrap.sh' if ENTRY == 'legacy' else 'quickstart.sh')
 PASSWORD = 'Synthetic private phrase only!'
 
 class WizardAcceptance(unittest.TestCase):
     def test_database_target_and_application_environment_are_explicit(self):
         # Intercept both privileged command launchers: nothing touches a real host/DB.
-        script = f"""source {shlex.quote(str(SOURCE / 'install' / ENTRY / 'quickstart.sh'))}
+        script = f"""source {shlex.quote(str(SCRIPT))}
 runuser() {{ printf 'RUNUSER:%s\\n' "$@"; }}
 env() {{ printf 'ENV:%s\\n' "$@"; cat >/dev/null; }}
 mark_step_done() {{ :; }}
 INSTALLER_SYSTEM_USER=unifiedhosting
 INSTALLER_DB_PASS=synthetichexonly
 application_php /synthetic/bin/migrate.php
-configure_database
+{'true' if ENTRY == 'legacy' else 'configure_database'}
 """
         run = subprocess.run(['bash', '-c', script], text=True, capture_output=True, timeout=30,
             env=dict(os.environ, DB_DSN='mysql:host=not-local', MYSQL_HOST='not-local', MYSQL_PWD='synthetic'))
         self.assertEqual(run.returncode, 0, run.stderr)
-        for arg in ['RUNUSER:env', 'RUNUSER:-i', 'RUNUSER:HOME=/var/lib/unifiedhosting',
+        for arg in (['RUNUSER:env', 'RUNUSER:-i', 'RUNUSER:HOME=/var/lib/unifiedhosting',
                     'RUNUSER:/usr/bin/' + ('php8.5' if ENTRY == 'ubuntu-26.04' else 'php'),
                     'ENV:-i', 'ENV:/usr/bin/' + ('mariadb' if ENTRY == 'ubuntu-26.04' else 'mysql'), 'ENV:--no-defaults',
-                    'ENV:--protocol=SOCKET', 'ENV:--socket=/run/mysqld/mysqld.sock', 'ENV:--user=root']:
+                    'ENV:--protocol=SOCKET', 'ENV:--socket=/run/mysqld/mysqld.sock', 'ENV:--user=root'] if ENTRY != 'legacy' else ['RUNUSER:env', 'RUNUSER:-i', 'RUNUSER:/usr/bin/php']):
             self.assertIn(arg, run.stdout)
         self.assertNotIn('not-local', run.stdout)
         self.assertNotIn('synthetichexonly', run.stdout)
@@ -42,7 +43,7 @@ configure_database
     def test_retries_hash_storage_and_inherited_export_safety(self):
         for allexport in (False, True):
             with self.subTest(allexport=allexport), tempfile.TemporaryDirectory(prefix='sitecritter-wizard-') as temp:
-                script = f"""source {shlex.quote(str(SOURCE / 'install' / ENTRY / 'quickstart.sh'))}
+                script = f"""source {shlex.quote(str(SCRIPT))}
 php() {{
     if [[ "$(printenv password || true)" == '{PASSWORD}' || "$(printenv confirmation || true)" == '{PASSWORD}' ]]; then
         echo SECRET_EXPORT_DETECTED >&2; return 91
@@ -51,7 +52,7 @@ php() {{
 }}
 INSTALLER_RELEASE_PATH={shlex.quote(str(SOURCE))}
 INSTALLER_STATE_DIR={shlex.quote(temp)}
-collect_identity
+{'collect_initial_identity' if ENTRY == 'legacy' else 'collect_identity'}
 """
                 env = dict(os.environ, password='synthetic inherited', confirmation='synthetic inherited', hash='synthetic inherited')
                 command = ['bash'] + (['-a'] if allexport else []) + ['-c', script]

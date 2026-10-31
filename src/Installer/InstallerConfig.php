@@ -85,10 +85,10 @@ class InstallerConfig
             'registrar_namesilo_endpoint' => (string) (getenv('INSTALLER_REGISTRAR_NAMESILO_ENDPOINT') ?: ''),
             'seed_admin_name' => (string) (getenv('INSTALLER_ADMIN_NAME') ?: ''),
             'seed_admin_email' => (string) (getenv('INSTALLER_ADMIN_EMAIL') ?: ''),
-            'seed_admin_password' => (string) (getenv('INSTALLER_ADMIN_PASSWORD') ?: ''),
+            'seed_admin_password' => '',
             'seed_customer_name' => (string) (getenv('INSTALLER_CUSTOMER_NAME') ?: ''),
             'seed_customer_email' => (string) (getenv('INSTALLER_CUSTOMER_EMAIL') ?: ''),
-            'seed_customer_password' => (string) (getenv('INSTALLER_CUSTOMER_PASSWORD') ?: ''),
+            'seed_customer_password' => '',
         ]);
     }
 
@@ -164,10 +164,10 @@ class InstallerConfig
             'registrar_namesilo_endpoint' => $this->string($input, 'registrar_namesilo_endpoint', 'https://www.namesilo.com/api'),
             'seed_admin_name' => $this->string($input, 'seed_admin_name', 'Platform Admin'),
             'seed_admin_email' => $this->required($input, 'seed_admin_email'),
-            'seed_admin_password' => $quickstart ? '' : $this->required($input, 'seed_admin_password'),
+            'seed_admin_password' => '',
             'seed_customer_name' => trim((string) ($input['seed_customer_name'] ?? '')),
             'seed_customer_email' => trim((string) ($input['seed_customer_email'] ?? '')),
-            'seed_customer_password' => trim((string) ($input['seed_customer_password'] ?? '')),
+            'seed_customer_password' => '',
         ];
 
         $config['db_dsn'] = sprintf(

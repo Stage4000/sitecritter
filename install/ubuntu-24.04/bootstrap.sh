@@ -4,6 +4,9 @@ set -Eeuo pipefail
 
 # Never inherit tracing when prompts/environment contain secrets.
 set +x
+set +a
+# Retired account seeds must not leak through inherited subprocess environments.
+unset INSTALLER_ADMIN_PASSWORD INSTALLER_CUSTOMER_PASSWORD SEED_ADMIN_PASSWORD SEED_CUSTOMER_PASSWORD
 umask 077
 
 INSTALLER_STATE_DIR="/var/lib/unified-hosting-installer"
@@ -236,7 +239,15 @@ detect_public_ip() {
     curl -fsSL https://api.ipify.org 2>/dev/null || true
 }
 
+reject_legacy_admin_config() {
+    [[ ! -L "${INSTALLER_CONFIG_FILE}" ]] || fail "installer configuration must not be a symlink"
+    if [[ -f "${INSTALLER_CONFIG_FILE}" ]] && grep -Eq '^INSTALLER_(ADMIN|CUSTOMER)_PASSWORD=' "${INSTALLER_CONFIG_FILE}"; then
+        fail "legacy account-password configuration refused before loading; preserve it privately and follow docs/installer-secret-retirement.md for reviewed offline recovery. No file was erased"
+    fi
+}
+
 load_saved_config() {
+    reject_legacy_admin_config
     [[ ! -L "${INSTALLER_CONFIG_FILE}" ]] || fail "installer configuration must not be a symlink"
     if [[ -f "${INSTALLER_CONFIG_FILE}" ]]; then
         # shellcheck disable=SC1090
@@ -301,10 +312,8 @@ INSTALLER_REGISTRAR_API_SECRET=$(printf '%q' "${INSTALLER_REGISTRAR_API_SECRET}"
 INSTALLER_REGISTRAR_NAMESILO_ENDPOINT=$(printf '%q' "${INSTALLER_REGISTRAR_NAMESILO_ENDPOINT}")
 INSTALLER_ADMIN_NAME=$(printf '%q' "${INSTALLER_ADMIN_NAME}")
 INSTALLER_ADMIN_EMAIL=$(printf '%q' "${INSTALLER_ADMIN_EMAIL}")
-INSTALLER_ADMIN_PASSWORD=$(printf '%q' "${INSTALLER_ADMIN_PASSWORD}")
 INSTALLER_CUSTOMER_NAME=$(printf '%q' "${INSTALLER_CUSTOMER_NAME}")
 INSTALLER_CUSTOMER_EMAIL=$(printf '%q' "${INSTALLER_CUSTOMER_EMAIL}")
-INSTALLER_CUSTOMER_PASSWORD=$(printf '%q' "${INSTALLER_CUSTOMER_PASSWORD}")
 EOF
 }
 
@@ -380,11 +389,10 @@ collect_configuration() {
     prompt_optional_secret INSTALLER_REGISTRAR_API_SECRET "Registrar API secret (optional)"
     prompt_optional INSTALLER_REGISTRAR_NAMESILO_ENDPOINT "Namesilo API endpoint" "https://www.namesilo.com/api"
     prompt_value INSTALLER_ADMIN_NAME "Initial admin name" "Platform Admin"
-    prompt_value INSTALLER_ADMIN_EMAIL "Initial admin email" ""
-    prompt_secret INSTALLER_ADMIN_PASSWORD "Initial admin password"
-    prompt_optional INSTALLER_CUSTOMER_NAME "Sample customer name (optional)" ""
-    prompt_optional INSTALLER_CUSTOMER_EMAIL "Sample customer email (optional)" ""
-    prompt_optional_secret INSTALLER_CUSTOMER_PASSWORD "Sample customer password (optional)"
+    INSTALLER_ADMIN_EMAIL=''
+    unset INSTALLER_ADMIN_PASSWORD INSTALLER_CUSTOMER_PASSWORD
+    INSTALLER_CUSTOMER_NAME=""
+    INSTALLER_CUSTOMER_EMAIL=""
 
     if [[ "${INSTALLER_BACKUP_OFFSITE_ENABLED}" == "1" ]]; then
         [[ -n "${INSTALLER_BACKUP_OFFSITE_ENCRYPTION_KEY}" ]] || fail "INSTALLER_BACKUP_OFFSITE_ENCRYPTION_KEY is required when offsite replication is enabled"
@@ -556,8 +564,9 @@ render_application_files() {
     export INSTALLER_DNS_DEFAULT_TTL INSTALLER_STRIPE_SECRET_KEY
     export INSTALLER_STRIPE_WEBHOOK_SECRET INSTALLER_REGISTRAR_PROVIDER INSTALLER_REGISTRAR_API_KEY
     export INSTALLER_REGISTRAR_API_SECRET INSTALLER_REGISTRAR_NAMESILO_ENDPOINT
-    export INSTALLER_ADMIN_NAME INSTALLER_ADMIN_EMAIL INSTALLER_ADMIN_PASSWORD
-    export INSTALLER_CUSTOMER_NAME INSTALLER_CUSTOMER_EMAIL INSTALLER_CUSTOMER_PASSWORD
+    export INSTALLER_ADMIN_NAME INSTALLER_ADMIN_EMAIL
+    unset INSTALLER_ADMIN_PASSWORD INSTALLER_CUSTOMER_PASSWORD
+    export INSTALLER_CUSTOMER_NAME INSTALLER_CUSTOMER_EMAIL
 
     # Keep the accepted environment intact if rendering/validation fails.
     local env_candidate="${INSTALLER_STATE_DIR}/.env-candidate"
@@ -591,10 +600,13 @@ configure_database() {
     db_user="$(sql_escape "${INSTALLER_DB_USER}")"
     db_host="$(sql_escape "${INSTALLER_DB_HOST}")"
     db_pass="$(sql_escape "${INSTALLER_DB_PASS}")"
-    mysql <<SQL
+    local occupied
+    occupied="$(env -i PATH=/usr/bin:/bin /usr/bin/mysql --no-defaults --protocol=SOCKET --socket=/run/mysqld/mysqld.sock --user=root --batch --skip-column-names -e "SELECT (SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='${db_name}') + (SELECT COUNT(*) FROM mysql.user WHERE User='${db_user}' AND Host='${db_host}');")"
+    [[ "$occupied" == 0 ]] || fail "database or account name already exists; fresh installer will not adopt it"
+    env -i PATH=/usr/bin:/bin /usr/bin/mysql --no-defaults --protocol=SOCKET --socket=/run/mysqld/mysqld.sock --user=root <<SQL
 SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES';
-CREATE DATABASE IF NOT EXISTS \`${db_name}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER IF NOT EXISTS '${db_user}'@'${db_host}' IDENTIFIED BY '${db_pass}';
+CREATE DATABASE \`${db_name}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER '${db_user}'@'${db_host}' IDENTIFIED BY '${db_pass}';
 GRANT ALL PRIVILEGES ON \`${db_name}\`.* TO '${db_user}'@'${db_host}';
 FLUSH PRIVILEGES;
 SQL
@@ -614,15 +626,46 @@ configure_apache() {
     mark_step_done "apache"
 }
 
+collect_initial_identity() {
+    local email password confirmation hash helper identity
+    # Bash local variables inherit export attributes from an inherited environment.
+    export -n email password confirmation hash helper identity
+    helper="${INSTALLER_RELEASE_PATH}/bin/install-initial-admin.php"
+    [[ -f "$helper" && ! -L "$helper" ]] || fail "release lacks secure initial-admin helper"
+    while true; do
+        read -r -p 'Admin email (your sign-in name): ' email
+        if email="$(printf '%s' "$email" | php "$helper" validate-email)"; then break; fi
+        log "enter a valid email address"
+    done
+    while true; do
+        read -r -s -p 'Admin password (14–72 bytes): ' password; printf '\n'
+        read -r -s -p 'Confirm password: ' confirmation; printf '\n'
+        if [[ "$password" != "$confirmation" ]]; then unset password confirmation; log 'passwords did not match'; continue; fi
+        if hash="$(printf '%s' "$password" | php "$helper" hash)"; then unset password confirmation; break; fi
+        unset password confirmation; log 'password must be14–72 bytes'
+    done
+    identity="${INSTALLER_STATE_DIR}/initial-admin.json"
+    [[ ! -e "$identity" && ! -L "$identity" ]] || fail 'private identity already exists; inspect interrupted installation'
+    printf '%s\n%s' "$email" "$hash" | php -r '$email=rtrim(fgets(STDIN),"\n");$hash=stream_get_contents(STDIN);echo json_encode(["email"=>$email,"password_hash"=>$hash],JSON_THROW_ON_ERROR);' > "$identity"
+    chmod 600 "$identity"
+    INSTALLER_ADMIN_EMAIL="$email"
+    unset hash
+}
+
+application_php() {
+    runuser -u "${INSTALLER_SYSTEM_USER}" -- env -i PATH=/usr/bin:/bin HOME="/var/lib/${INSTALLER_SYSTEM_USER}" /usr/bin/php "$@"
+}
+
 run_application_bootstrap() {
     INSTALLER_ROLLBACK="manual_recovery_required"
     write_status running
     printf '%s\n' "${INSTALLER_TARGET}" > "${INSTALLER_MIGRATION_MARKER}"
     log "running migrations; DDL may partially commit. Automatic rollback is unavailable"
-    runuser -u "${INSTALLER_SYSTEM_USER}" -- php "${INSTALLER_RELEASE_PATH}/bin/migrate.php"
+    application_php "${INSTALLER_RELEASE_PATH}/bin/migrate.php"
     if [[ "${INSTALLER_MODE}" == "install" ]]; then
-        log "seeding initial account and catalog (fresh installation only)"
-        runuser -u "${INSTALLER_SYSTEM_USER}" -- php "${INSTALLER_RELEASE_PATH}/bin/seed.php"
+        application_php "${INSTALLER_RELEASE_PATH}/bin/install-initial-admin.php" create < "${INSTALLER_STATE_DIR}/initial-admin.json"
+        rm -- "${INSTALLER_STATE_DIR}/initial-admin.json"
+        application_php "${INSTALLER_RELEASE_PATH}/bin/seed-catalog.php"
     fi
 
     mark_step_done "app-bootstrap"
@@ -638,7 +681,7 @@ enable_runtime_services() {
 
 run_health_check() {
     log "running application health check"
-    runuser -u "${INSTALLER_SYSTEM_USER}" -- php "${INSTALLER_RELEASE_PATH}/bin/install-healthcheck.php"
+    application_php "${INSTALLER_RELEASE_PATH}/bin/install-healthcheck.php"
 }
 
 quiesce_application() {
@@ -681,7 +724,9 @@ main() {
     require_root
     check_ubuntu_release
     check_prerequisites
+    [[ -n "$INSTALLER_ARCHIVE" ]] || fail "secure fresh installation requires a reviewed local --archive and --sha256; remote-only bootstrap is retired"
     validate_local_artifact
+    reject_legacy_admin_config
     ensure_state_dirs
     INSTALLER_STATUS_STARTED=1
     trap on_error ERR INT TERM
@@ -692,6 +737,7 @@ main() {
     stage system_user; ensure_system_user
     stage directories; prepare_directories
     stage download; download_release
+    stage identity; collect_initial_identity
     stage maintenance; quiesce_application
     stage configuration_files; render_application_files
     stage database; configure_database

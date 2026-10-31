@@ -46,7 +46,7 @@ class ReleaseAcceptance(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(SECRET)
         (self.repo / '.env.example').write_text('DB_PASS=\n')
-        (self.repo / 'src').mkdir()
+        (self.repo / 'src').mkdir(exist_ok=True)
         (self.repo / 'src/Example.php').write_bytes(b'<?php\r\n// Exact original bytes\r\n')
         self.commit = self.commit_all()
         self.archive = self.root / 'release.tar.gz'

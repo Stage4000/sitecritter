@@ -143,6 +143,11 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/InterruptedLifecycleJobTest.php
 
+      - name: Verify legacy account-secret retirement with isolated fixtures
+        run: |
+          python3 tests/Integration/InstallerSecretRetirementAcceptance.py
+          QUICKSTART_TEST_ENTRY=legacy python3 tests/Integration/QuickstartWizardAcceptance.py
+
       - name: Run PHPStan level 7
         run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
 

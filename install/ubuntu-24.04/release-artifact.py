@@ -32,7 +32,7 @@ MAX_PROOF = 8 * 1024 * 1024
 MAX_FILES = 20000
 ROOT_FILES = {'.env.example', 'README.md'}
 ROOT_DIRS = {'bin', 'bootstrap', 'config', 'docs', 'install', 'migrations', 'public', 'src', 'views'}
-REQUIRED = {'bin/install-render.php', 'bin/migrate.php', 'bin/install-healthcheck.php', 'bootstrap/app.php', 'public/index.php', 'install/ubuntu-24.04/bootstrap.sh', 'install/ubuntu-24.04/release-artifact.py'}
+REQUIRED = {'bin/seed-catalog.php', 'bin/install-initial-admin.php', 'src/Installer/InitialAdmin.php', 'src/Installer/InitialCatalog.php', 'bin/install-render.php', 'bin/migrate.php', 'bin/install-healthcheck.php', 'bootstrap/app.php', 'public/index.php', 'install/ubuntu-24.04/bootstrap.sh', 'install/ubuntu-24.04/release-artifact.py'}
 
 
 def require(condition, message):
