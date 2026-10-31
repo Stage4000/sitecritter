@@ -28,6 +28,40 @@ final class BlogService
         }
         return ['service'=>['id'=>$serviceId,'name'=>$site['service_name']],'website'=>['id'=>(int)$site['id'],'name'=>$site['name'],'theme_json'=>$site['theme_json']], 'canEdit'=>true,'articles'=>$articles,'article'=>$article,'assets'=>array_map(static fn(array $a):array=>['id'=>$a['id'],'original_name'=>$a['original_name']],$assets),'revisions'=>$revisions,'nextBefore'=>$more?(int)$articles[count($articles)-1]['id']:null,'selectedAsset'=>$selected];
     }
+    /** @return array<mixed> */
+    public function version(int $customerId,int $serviceId,int $articleId,int $sourceRevision):array
+    {
+        if($sourceRevision<1){throw new DomainException('Saved version unavailable.');}
+        $context=$this->workspace($customerId,$serviceId,$articleId);
+        $row=$this->rows('SELECT content_json FROM website_article_revisions WHERE article_id=:article AND revision=:revision',['article'=>$articleId,'revision'=>$sourceRevision])[0]??null;
+        if(!$row){throw new DomainException('Saved version unavailable.');}
+        $content=$this->decode((string)$row['content_json']);$selected=null;
+        foreach($this->assets((int)$context['website']['id'],$serviceId) as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
+        $context['currentRevision']=$context['article']['revision'];$context['sourceRevision']=$sourceRevision;
+        $context['article']=['id'=>$articleId,'revision'=>$sourceRevision,'content'=>$content];
+        $context['selectedAsset']=$selected;$context['sourcePhotoUnavailable']=$content['asset_id']!==null && $selected===null;
+        return $context;
+    }
+    public function restoreDraft(int $customerId,int $serviceId,int $articleId,int $sourceRevision,int $expectedCurrentRevision,?int $actor=null):int
+    {
+        if($articleId<1 || $sourceRevision<1 || $expectedCurrentRevision<1 || $expectedCurrentRevision>=PHP_INT_MAX-1){throw new DomainException('Invalid saved version.');}
+        $this->owned($customerId,$serviceId);
+        return BlogTransaction::run($this->app->db()->pdo(),function()use($customerId,$serviceId,$articleId,$sourceRevision,$expectedCurrentRevision,$actor):int {
+            $site=$this->owned($customerId,$serviceId,true);
+            $article=$this->rows('SELECT revision FROM website_articles WHERE id=:id AND website_id=:website'.$this->lock(),['id'=>$articleId,'website'=>(int)$site['id']])[0]??null;
+            if(!$article){throw new DomainException('Article unavailable.');}
+            if((int)$article['revision']!==$expectedCurrentRevision){throw new BlogConflict('The current draft changed.');}
+            $source=$this->rows('SELECT content_json FROM website_article_revisions WHERE article_id=:article AND revision=:revision'.$this->lock(),['article'=>$articleId,'revision'=>$sourceRevision])[0]??null;
+            if(!$source){throw new DomainException('Saved version unavailable.');}
+            $content=$this->decode((string)$source['content_json']);
+            if($content['asset_id']!==null){$valid=false;foreach($this->assets((int)$site['id'],$serviceId,true) as $asset){if($asset['id']===$content['asset_id']){$valid=true;}}if(!$valid){throw new DomainException('The saved photo is no longer available on this website.');}}
+            $revision=$expectedCurrentRevision+1;
+            $this->execute('INSERT INTO website_article_revisions(article_id,revision,content_json,created_at) VALUES(:article,:revision,:json,NOW())',['article'=>$articleId,'revision'=>$revision,'json'=>(string)$source['content_json']]);
+            $query=$this->app->db()->pdo()->prepare('UPDATE website_articles SET revision=:new,updated_at=NOW() WHERE id=:id AND website_id=:website AND revision=:old');
+            $query->execute(['new'=>$revision,'id'=>$articleId,'website'=>(int)$site['id'],'old'=>$expectedCurrentRevision]);if($query->rowCount()!==1){throw new BlogConflict('The current draft changed.');}
+            $this->app->audit()->log($actor,'blog.draft_restored','website_article',$articleId,['source_revision'=>$sourceRevision,'revision'=>$revision]);return $revision;
+        });
+    }
     /** @param array<mixed> $input */
     public function saveDraft(int $customerId,int $serviceId,?int $articleId,array $input,int $expectedRevision,?int $actor=null):int
     {

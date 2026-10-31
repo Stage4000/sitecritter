@@ -14,6 +14,31 @@ final class BlogController
     public function saveNew(Request $r):Response{return $this->handle($r,'save-new');}
     public function save(Request $r):Response{return $this->handle($r,'save');}
     public function preview(Request $r):Response{return $this->handle($r,'preview');}
+    public function version(Request $r):Response{return $this->versionAction($r,false);}
+    public function restore(Request $r):Response{return $this->versionAction($r,true);}
+    private function versionAction(Request $r,bool $restoring):Response
+    {
+        try{
+            $user=$this->app->auth()->refreshUser();if(!$user){return $this->app->redirect('/login');}
+            if(in_array('admin',(array)($user['roles']??[]),true)){return $this->app->redirect('/admin');}
+            $service=$this->number($r->route('id'),1);$id=$this->number($r->route('articleId'),1);$source=$this->number($r->route('version'),1);$customer=(int)($user['customer_id']??0);
+            $context=$this->app->blog()->version($customer,$service,$id,$source);
+        }catch(\DomainException){return $this->app->render('customer/articles-unavailable',[],404);}
+        catch(\Throwable){return $this->app->render('customer/articles-unavailable',[],503);}
+        $notice='';$status=200;$canRestore=true;
+        if($restoring){
+            try{
+                $csrf=$r->input('_csrf');if(!is_string($csrf)||!verify_csrf($csrf)||$r->input('confirm_restore')!=='1'){throw new \DomainException('Confirmation required.');}
+                $expected=$this->number($r->input('current_revision'),1);
+                $this->app->blog()->restoreDraft($customer,$service,$id,$source,$expected,(int)$user['id']);
+                flash('success','Saved version restored as a new private draft. Your previous draft is still in saved versions.');
+                return $this->app->redirect('/services/'.$service.'/articles/'.$id);
+            }catch(BlogConflict){$notice='Your current draft changed in another tab. Nothing was restored. Open the current draft and review it before opening this saved version again.';$status=409;$canRestore=false;}
+            catch(\DomainException){$notice='This version could not be restored. Confirm the choice, refresh your session if needed, and check that its photo is still available.';$status=422;}
+            catch(\Throwable){$notice='We could not confirm whether restoration finished. Check the current draft and saved versions before trying again.';$status=503;$canRestore=false;}
+        }
+        return $this->app->render('customer/article-version',array_merge($context,['notice'=>$notice,'canRestore'=>$canRestore,'workspaceSection'=>'articles','workspaceArticleIndex'=>false,'message'=>null]),$status);
+    }
     private function handle(Request $r,string $mode):Response
     {
         try{

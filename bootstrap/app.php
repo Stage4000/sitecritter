@@ -99,6 +99,8 @@ $app->router()->get('/admin/audit', [App\Controllers\AdminController::class, 'au
 $app->router()->get('/services/{id}/articles', [App\Controllers\BlogController::class, 'index']);
 $app->router()->get('/services/{id}/articles/new', [App\Controllers\BlogController::class, 'create']);
 $app->router()->post('/services/{id}/articles/new', [App\Controllers\BlogController::class, 'saveNew']);
+$app->router()->get('/services/{id}/articles/{articleId}/versions/{version}', [App\Controllers\BlogController::class, 'version']);
+$app->router()->post('/services/{id}/articles/{articleId}/versions/{version}/restore', [App\Controllers\BlogController::class, 'restore']);
 $app->router()->get('/services/{id}/articles/{articleId}/preview', [App\Controllers\BlogController::class, 'preview']);
 $app->router()->get('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'edit']);
 $app->router()->post('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'save']);

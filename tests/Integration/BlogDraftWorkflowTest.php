@@ -51,6 +51,16 @@ try {
     test_assert_throws(fn()=>$app->blog()->workspace(2,10,$id),DomainException::class);
     test_assert_same(2,(int)$pdo->query('SELECT revision FROM website_articles')->fetchColumn());
     $pdo->exec('UPDATE websites SET builder_enrolled=1 WHERE id=20');echo "[PASS] MariaDB revoked enrollment and foreign owner refused\n";$passed++;
+    $pdo->exec("CREATE TRIGGER reject_restore_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic restoration audit failure'");
+    test_assert_throws(fn()=>$app->blog()->restoreDraft(1,10,$id,1,2),RuntimeException::class);
+    test_assert_same(2,(int)$pdo->query('SELECT revision FROM website_articles')->fetchColumn());
+    test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
+    $pdo->exec('DROP TRIGGER reject_restore_audit');echo "[PASS] MariaDB failed restoration audit preserves current and historical drafts\n";$passed++;
+    test_assert_same(3,$app->blog()->restoreDraft(1,10,$id,1,2));
+    test_assert_same($first,$pdo->query('SELECT content_json FROM website_article_revisions WHERE article_id='.$id.' AND revision=3')->fetchColumn());
+    test_assert_same('Updated draft',$app->blog()->version(1,10,$id,2)['article']['content']['title']);
+    test_assert_throws(fn()=>$second->blog()->restoreDraft(1,10,$id,2,2),App\Services\BlogConflict::class);
+    echo "[PASS] MariaDB restoration appends exact source and stale connection cannot overwrite it\n";$passed++;
     $pdo->exec('DELETE FROM websites WHERE id=20');
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
