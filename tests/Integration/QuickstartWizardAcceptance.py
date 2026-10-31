@@ -11,12 +11,15 @@ import unittest
 
 SOURCE = Path(__file__).resolve().parents[2]
 PHP = str(Path(shutil.which(os.environ.get('PHP_BINARY', 'php')) or '/missing-php-binary').resolve())
+ENTRY = os.environ.get('QUICKSTART_TEST_ENTRY', 'ubuntu-24.04')
+if ENTRY not in {'ubuntu-24.04', 'ubuntu-26.04'}:
+    raise ValueError('Unsupported synthetic test entrypoint')
 PASSWORD = 'Synthetic private phrase only!'
 
 class WizardAcceptance(unittest.TestCase):
     def test_database_target_and_application_environment_are_explicit(self):
         # Intercept both privileged command launchers: nothing touches a real host/DB.
-        script = f"""source {shlex.quote(str(SOURCE / 'install/ubuntu-24.04/quickstart.sh'))}
+        script = f"""source {shlex.quote(str(SOURCE / 'install' / ENTRY / 'quickstart.sh'))}
 runuser() {{ printf 'RUNUSER:%s\\n' "$@"; }}
 env() {{ printf 'ENV:%s\\n' "$@"; cat >/dev/null; }}
 mark_step_done() {{ :; }}
@@ -29,7 +32,8 @@ configure_database
             env=dict(os.environ, DB_DSN='mysql:host=not-local', MYSQL_HOST='not-local', MYSQL_PWD='synthetic'))
         self.assertEqual(run.returncode, 0, run.stderr)
         for arg in ['RUNUSER:env', 'RUNUSER:-i', 'RUNUSER:HOME=/var/lib/unifiedhosting',
-                    'ENV:-i', 'ENV:/usr/bin/mysql', 'ENV:--no-defaults',
+                    'RUNUSER:/usr/bin/' + ('php8.5' if ENTRY == 'ubuntu-26.04' else 'php'),
+                    'ENV:-i', 'ENV:/usr/bin/' + ('mariadb' if ENTRY == 'ubuntu-26.04' else 'mysql'), 'ENV:--no-defaults',
                     'ENV:--protocol=SOCKET', 'ENV:--socket=/run/mysqld/mysqld.sock', 'ENV:--user=root']:
             self.assertIn(arg, run.stdout)
         self.assertNotIn('not-local', run.stdout)
@@ -38,7 +42,7 @@ configure_database
     def test_retries_hash_storage_and_inherited_export_safety(self):
         for allexport in (False, True):
             with self.subTest(allexport=allexport), tempfile.TemporaryDirectory(prefix='sitecritter-wizard-') as temp:
-                script = f"""source {shlex.quote(str(SOURCE / 'install/ubuntu-24.04/quickstart.sh'))}
+                script = f"""source {shlex.quote(str(SOURCE / 'install' / ENTRY / 'quickstart.sh'))}
 php() {{
     if [[ "$(printenv password || true)" == '{PASSWORD}' || "$(printenv confirmation || true)" == '{PASSWORD}' ]]; then
         echo SECRET_EXPORT_DETECTED >&2; return 91

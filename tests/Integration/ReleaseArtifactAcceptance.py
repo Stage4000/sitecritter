@@ -315,6 +315,36 @@ main --target "$FIXTURE_COMMIT" --archive "$CASE_ROOT/release.tar.gz" --sha256 "
         with self.assertRaises(ValueError):
             ARTIFACT.verify(changed, self.commit, digest, check_installer_scripts=True, check_quickstart=True)
 
+    def test_ubuntu26_companion_requires_exact_core_and_companion(self):
+        paths = ['install/ubuntu-24.04/quickstart.sh', 'bin/install-initial-admin.php',
+                 'src/Installer/InitialAdmin.php', 'src/Installer/InstallerConfig.php',
+                 'src/Installer/InstallerRenderer.php']
+        for name in paths:
+            target = self.repo / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((SOURCE / name).read_bytes())
+        commit = self.commit_all()
+        archive = self.root / 'no26.tar.gz'
+        digest = ARTIFACT.pack(self.repo, commit, archive)
+        with self.assertRaises(ValueError):
+            ARTIFACT.verify(archive, commit, digest, check_installer_scripts=True, check_quickstart=True, check_quickstart26=True)
+        name = 'install/ubuntu-26.04/quickstart.sh'
+        target = self.repo / name
+        target.parent.mkdir(parents=True)
+        target.write_bytes((SOURCE / name).read_bytes())
+        commit = self.commit_all()
+        archive = self.root / 'yes26.tar.gz'
+        digest = ARTIFACT.pack(self.repo, commit, archive)
+        self.assertGreater(ARTIFACT.verify(archive, commit, digest, check_installer_scripts=True, check_quickstart=True, check_quickstart26=True), 5)
+        with self.assertRaises(ValueError):
+            ARTIFACT.verify(archive, commit, digest, check_quickstart26=True)
+        target.write_text('changed companion')
+        commit = self.commit_all()
+        archive = self.root / 'changed26.tar.gz'
+        digest = ARTIFACT.pack(self.repo, commit, archive)
+        with self.assertRaises(ValueError):
+            ARTIFACT.verify(archive, commit, digest, check_installer_scripts=True, check_quickstart=True, check_quickstart26=True)
+
     @unittest.skipUnless(os.environ.get('RELEASE_TEST_CURRENT_SOURCE') == '1', 'CI additionally requires an artifact of the exact tracked repository commit')
     def test_exact_current_repository_commit_packages_and_verifies(self):
         commit = subprocess.check_output(['git', '-C', str(SOURCE), 'rev-parse', 'HEAD']).strip().decode()

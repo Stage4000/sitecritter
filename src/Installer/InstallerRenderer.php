@@ -100,6 +100,8 @@ class InstallerRenderer
 
         $listen = $values['quickstart'] ? 'Listen 127.0.0.1:8080' : '';
         $bind = $values['quickstart'] ? '127.0.0.1:8080' : '*:80';
+        $handler = $values['quickstart_php_backend'] === 'fpm85'
+            ? 'AcceptPathInfo Off' . PHP_EOL . '    <FilesMatch "\.php$">' . PHP_EOL . '        SetHandler "proxy:unix:/run/php/php8.5-fpm.sock|fcgi://localhost/"' . PHP_EOL . '    </FilesMatch>' : '';
         return <<<APACHE
 {$listen}
 <VirtualHost {$bind}>
@@ -112,6 +114,7 @@ class InstallerRenderer
         Require all granted
         Options FollowSymLinks
         DirectoryIndex index.php
+    {$handler}
     </Directory>
 
     ErrorLog \${APACHE_LOG_DIR}/{$values['system_user']}-error.log
@@ -127,6 +130,7 @@ APACHE;
     public function renderWorkerService(array $input): string
     {
         $values = $this->config->normalize($input);
+        $phpBinary = $values['quickstart_php_backend'] === 'fpm85' ? '/usr/bin/php8.5' : '/usr/bin/php';
 
         return <<<UNIT
 [Unit]
@@ -140,7 +144,7 @@ User={$values['system_user']}
 Group=www-data
 WorkingDirectory={$values['release_path']}
 Environment=HOME=/var/lib/{$values['system_user']}
-ExecStart=/usr/bin/php {$values['release_path']}/bin/worker.php
+ExecStart={$phpBinary} {$values['release_path']}/bin/worker.php
 Restart=always
 RestartSec=5
 
@@ -156,6 +160,7 @@ UNIT;
     public function renderSchedulerService(array $input): string
     {
         $values = $this->config->normalize($input);
+        $phpBinary = $values['quickstart_php_backend'] === 'fpm85' ? '/usr/bin/php8.5' : '/usr/bin/php';
 
         return <<<UNIT
 [Unit]
@@ -169,7 +174,7 @@ User={$values['system_user']}
 Group=www-data
 WorkingDirectory={$values['release_path']}
 Environment=HOME=/var/lib/{$values['system_user']}
-ExecStart=/usr/bin/php {$values['release_path']}/bin/schedule.php
+ExecStart={$phpBinary} {$values['release_path']}/bin/schedule.php
 
 UNIT;
     }

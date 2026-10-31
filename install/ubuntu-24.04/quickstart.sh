@@ -46,6 +46,7 @@ collect_configuration() {
     INSTALLER_CUSTOMER_NAME=''; INSTALLER_CUSTOMER_EMAIL=''; INSTALLER_CUSTOMER_PASSWORD=''
     INSTALLER_MAIL_HOST=localhost; INSTALLER_MAIL_IP=127.0.0.1
     INSTALLER_QUICKSTART=1
+    export INSTALLER_QUICKSTART_PHP_BACKEND=modphp
     # Renderer uses defaults for optional integrations. Force all providers inactive.
     export INSTALLER_QUICKSTART INSTALLER_NOTIFICATION_EMAIL_TRANSPORT=log
     export INSTALLER_SSL_PROVIDER=simulated INSTALLER_DNS_RUNTIME_MODE=simulated

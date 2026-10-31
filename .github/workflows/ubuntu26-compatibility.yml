@@ -1,0 +1,209 @@
+name: PHP 8.5 and MariaDB 11.8 compatibility (not Ubuntu26 host acceptance)
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: migration-fixture-only
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_mysql, pdo_sqlite
+          tools: phpstan:2.1.51
+
+      - name: Run repository lint checks
+        run: php bin/lint.php
+
+      - name: Run unit tests
+        run: php bin/test.php
+
+      - name: Run unprivileged native preparation broker acceptance
+        run: |
+          php -l native/current-authority.php
+          python3 tests/Integration/NativePreparationBrokerTest.py
+          python3 tests/Integration/NativeAdmissionTest.py
+          python3 tests/Integration/FastCgiAdmissionTest.py
+          python3 tests/Integration/FpmLifecycleTest.py
+          python3 tests/Integration/FpmArtifactInstallTest.py
+          python3 tests/Integration/FrontendInputsTest.py
+          python3 tests/Integration/FrontendTransportTest.py
+          python3 tests/Integration/FrontendEvidenceTest.py
+          python3 tests/Integration/FrontendGenerationTest.py
+          python3 tests/Integration/FrontendRunnerTest.py
+          python3 tests/Integration/FrontendRenewalRootTest.py
+          python3 tests/Integration/FrontendRenewalPeerTest.py
+          python3 tests/Integration/FrontendRenewalConnectorTest.py
+          python3 tests/Integration/AlternativeRuntimeEvidenceTest.py
+          python3 tests/Integration/HeldProvisioningTest.py
+          python3 tests/Contracts/ApacheFrontendContractTest.py
+          python3 tests/Contracts/FrontendActivationProtocolTest.py
+          python3 tests/Integration/NativeCompositionTest.py
+
+      - name: Parse and probe complete denied Apache frontend candidates
+        run: python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
+
+      - name: Run primary MariaDB preparation authority regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: |
+          php tests/Integration/NativePreparationAuthorityTest.php
+          php tests/Integration/NativeAdmissionAuthorityTest.php
+          php tests/Integration/FpmAuthorityTest.php
+          php tests/Integration/ConditionalAdmissionTest.php
+
+      - name: Run unprivileged installer component acceptance
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: python3 tests/Integration/InstallerComponentAcceptance.py --require-ubuntu --require-systemd-host --require-mariadb
+
+      - name: Verify local release artifacts without installation
+        env:
+          RELEASE_TEST_CURRENT_SOURCE: '1'
+        run: python3 tests/Integration/ReleaseArtifactAcceptance.py
+
+      - name: Verify quickstart wizard with synthetic credentials only
+        run: python3 tests/Integration/QuickstartWizardAcceptance.py
+
+      - name: Verify Ubuntu26 package selection with mocked launchers
+        run: |
+          python3 tests/Integration/Ubuntu26PackageAcceptance.py
+          QUICKSTART_TEST_ENTRY=ubuntu-26.04 python3 tests/Integration/QuickstartWizardAcceptance.py
+
+      - name: Run builder editor interaction regressions
+        run: node --test tests/Browser/BuilderSectionOrderTest.mjs
+
+      - name: Run native browser editor form regressions
+        env:
+          BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: |
+          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0
+          php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
+          node --test tests/Browser/BuilderEditorFormsTest.mjs
+          node --test tests/Browser/CustomerProfileTest.mjs
+
+      - name: Run real MariaDB migration CLI regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/MigrationCliTest.php
+
+      - name: Run concurrent MariaDB lifecycle publication regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/LifecycleConcurrencyTest.php
+
+      - name: Run disposable MariaDB frontend activation contention regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: |
+          php tests/Integration/FrontendActivationConcurrencyTest.php
+          php tests/Integration/FrontendRenewalGrantPolicyTest.php
+          php tests/Integration/RegistrarOperationConcurrencyTest.php
+
+      - name: Run interrupted lifecycle job recovery regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/InterruptedLifecycleJobTest.php
+
+      - name: Run PHPStan level 7
+        run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
+
+      - name: Run atomic MariaDB builder settings regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/BuilderSettingsTransactionTest.php
+
+      - name: Run paid invoice settlement and contention regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/BillingSettlementTest.php
+
+      - name: Run account privacy and real authentication regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/AuthPrivacyTest.php
+
+      - name: Run exact catalog admin purchase and renewal regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/CatalogPriceTest.php
+
+      - name: Run customer profile authorization and atomic save regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/CustomerProfileTest.php
+
+      - name: Run read-only native PHP pool configuration regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/HostingPoolConfigTest.php
+
+      - name: Run ShellCheck
+        run: shellcheck install/ubuntu-24.04/bootstrap.sh
+
+      - name: Run actionlint
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          GOBIN="$HOME/.local/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$HOME/.local/bin/actionlint"

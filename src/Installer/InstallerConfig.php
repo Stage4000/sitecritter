@@ -31,6 +31,7 @@ class InstallerConfig
     {
         return $this->normalize([
             'quickstart' => getenv('INSTALLER_QUICKSTART') === '1',
+            'quickstart_php_backend' => getenv('INSTALLER_QUICKSTART_PHP_BACKEND') ?: 'modphp',
             'app_name' => (string) (getenv('INSTALLER_APP_NAME') ?: ''),
             'hostname' => (string) (getenv('INSTALLER_HOSTNAME') ?: ''),
             'app_url' => (string) (getenv('INSTALLER_APP_URL') ?: ''),
@@ -101,8 +102,13 @@ class InstallerConfig
         $installPath = $this->cleanPath($input['install_path'] ?? '/opt/unified-hosting-platform');
 
         $quickstart = ($input['quickstart'] ?? false) === true;
+        $backend = $input['quickstart_php_backend'] ?? 'modphp';
+        if (!in_array($backend, ['modphp', 'fpm85'], true) || ($backend === 'fpm85' && !$quickstart)) {
+            throw new \RuntimeException('Invalid quickstart PHP backend');
+        }
         $config = [
             'quickstart' => $quickstart,
+            'quickstart_php_backend' => $backend,
             'app_name' => $this->string($input, 'app_name', 'Unified Hosting Platform'),
             'hostname' => $hostname,
             'app_url' => $this->string($input, 'app_url', 'https://' . $hostname),
