@@ -148,6 +148,9 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/InterruptedLifecycleJobTest.php
 
+      - name: Verify missing CLI arguments fail before application bootstrap
+        run: python3 tests/Integration/HostingConfigCliArgumentsTest.py
+
       - name: Run PHPStan level 7
         run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
 
