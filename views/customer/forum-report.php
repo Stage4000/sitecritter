@@ -4,6 +4,11 @@ $threadPath = $forumPath . '/threads/' . (int) ($newReport ? $thread['id'] : $re
 $queuePath = $forumPath . '/reports';
 $reportPath = $newReport ? $threadPath . '/report' : $queuePath . '/' . (int) $report['id'];
 $resolved = !$newReport && (bool) $report['is_resolved'];
+$submittedDecision = match ($submittedAction) {
+    'resolve' => 'Resolve report',
+    'reopen' => 'Reopen report',
+    default => null,
+};
 ?>
 <div class="site-workspace forum-workspace">
     <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
@@ -21,32 +26,44 @@ $resolved = !$newReport && (bool) $report['is_resolved'];
         <p>Save an issue for website owners to review in the private report queue.</p>
     <?php else: ?>
         <section class="card card-body mb-4" aria-labelledby="forum-report-issue">
-            <h2 class="h5" id="forum-report-issue">Reported issue <span class="badge <?= $resolved ? 'text-bg-secondary' : 'text-bg-primary' ?>"><?= $resolved ? 'Resolved' : 'Open' ?></span></h2>
+            <h2 class="h5" id="forum-report-issue">Reported issue</h2>
+            <p><?= $currentStatus ? 'Current saved status' : 'Last known saved status' ?> <span class="badge <?= $resolved ? 'text-bg-secondary' : 'text-bg-primary' ?>"><?= $resolved ? 'Resolved' : 'Open' ?></span></p>
             <p class="text-body-secondary">Reported <?= e($report['created_at']) ?></p>
             <p class="forum-description mb-0"><?= e($report['reason']) ?></p>
             <?php if ((int) $report['reported_revision'] !== (int) $report['thread_revision']): ?><p class="mt-3 mb-0">The thread has changed since this report was saved.</p><?php endif; ?>
         </section>
     <?php endif; ?>
 
-    <form method="post" action="<?= e($reportPath) ?>" class="card card-body d-grid gap-3 mb-4">
-        <?= csrf_input() ?>
-        <input type="hidden" name="thread_revision" value="<?= e($values['threadRevision']) ?>">
-        <input type="hidden" name="category_revision" value="<?= e($values['categoryRevision']) ?>">
-        <?php if ($newReport): ?>
-            <input type="hidden" name="create_key" value="<?= e($values['key']) ?>">
-        <?php else: ?>
-            <input type="hidden" name="revision" value="<?= e($values['revision']) ?>">
-            <input type="hidden" name="action" value="<?= $resolved ? 'reopen' : 'resolve' ?>">
-            <h2 class="h5 mb-0"><?= $resolved ? 'Reopen this report' : 'Resolve this report' ?></h2>
-            <p class="mb-0"><?= $resolved ? 'Reopening returns this report to the open queue.' : 'Resolving moves this report to the resolved queue.' ?> Open the thread to change its lock status.</p>
-        <?php endif; ?>
-        <div>
-            <label class="form-label fw-semibold" for="forum-report-reason"><?= $newReport ? 'What should be reviewed?' : 'Reason for this decision' ?></label>
-            <textarea class="form-control" name="reason" id="forum-report-reason" rows="4" required maxlength="500" aria-describedby="forum-report-help"><?= e($values['reason']) ?></textarea>
-            <div class="form-text" id="forum-report-help">Use up to 500 characters.</div>
-        </div>
-        <div><button type="submit" class="btn btn-primary"<?= $reloadRequired ? ' disabled' : '' ?>><?= $newReport ? 'Save report' : ($resolved ? 'Reopen report' : 'Resolve report') ?></button></div>
-    </form>
+    <?php if (!$newReport && $reloadRequired): ?>
+        <section class="card card-body d-grid gap-3 mb-4" aria-labelledby="forum-submitted-decision">
+            <h2 class="h5 mb-0" id="forum-submitted-decision">Your submitted decision note</h2>
+            <?php if ($submittedDecision !== null): ?><p class="mb-0">Attempted action <strong><?= e($submittedDecision) ?></strong></p><?php endif; ?>
+            <div>
+                <label class="form-label fw-semibold" for="forum-report-reason">Your note</label>
+                <textarea class="form-control" id="forum-report-reason" rows="4" readonly><?= e($values['reason']) ?></textarea>
+            </div>
+        </section>
+    <?php else: ?>
+        <form method="post" action="<?= e($reportPath) ?>" class="card card-body d-grid gap-3 mb-4">
+            <?= csrf_input() ?>
+            <input type="hidden" name="thread_revision" value="<?= e($values['threadRevision']) ?>">
+            <input type="hidden" name="category_revision" value="<?= e($values['categoryRevision']) ?>">
+            <?php if ($newReport): ?>
+                <input type="hidden" name="create_key" value="<?= e($values['key']) ?>">
+            <?php else: ?>
+                <input type="hidden" name="revision" value="<?= e($values['revision']) ?>">
+                <input type="hidden" name="action" value="<?= $resolved ? 'reopen' : 'resolve' ?>">
+                <h2 class="h5 mb-0"><?= $resolved ? 'Reopen this report' : 'Resolve this report' ?></h2>
+                <p class="mb-0"><?= $resolved ? 'Reopening returns this report to the open queue.' : 'Resolving moves this report to the resolved queue.' ?> Open the thread to change its lock status.</p>
+            <?php endif; ?>
+            <div>
+                <label class="form-label fw-semibold" for="forum-report-reason"><?= $newReport ? 'What should be reviewed?' : 'Reason for this decision' ?></label>
+                <textarea class="form-control" name="reason" id="forum-report-reason" rows="4" required maxlength="500" aria-describedby="forum-report-help"><?= e($values['reason']) ?></textarea>
+                <div class="form-text" id="forum-report-help">Use up to 500 characters.</div>
+            </div>
+            <div><button type="submit" class="btn btn-primary"<?= $reloadRequired ? ' disabled' : '' ?>><?= $newReport ? 'Save report' : ($resolved ? 'Reopen report' : 'Resolve report') ?></button></div>
+        </form>
+    <?php endif; ?>
 
     <?php if (!$newReport): ?>
         <section class="mb-4" aria-labelledby="forum-report-history">
