@@ -90,3 +90,6 @@ This uses disposable synthetic fixture data and a loopback-only server, then rem
 Local execution passed lifecycle/session (41 assertions) and HTTP security/lifecycle checks.
 Browser acceptance was attempted but Chromium was blocked by sandbox socket restrictions;
 no browser pass, install/relaunch pass, or production deployment is claimed.
+
+Agent interaction logic: node tests/SupportDesk/polling.cjs
+This validates the actual inbox JavaScript in a minimal DOM harness; it is not rendered-browser or device acceptance.

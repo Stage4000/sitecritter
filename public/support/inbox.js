@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch=0,notify=false,quiet=false,known=new Map(),booted=false,pending=null,activeUser=0;
+let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch=0,notify=false,quiet=false,known=new Map(),booted=false,pending=null,activeUser=0,rendered=new Set();
 const state=(text,error=false)=>{$('status').textContent=text;$('status').dataset.error=String(error)};
 async function api(action,data={},get=false){
  const payload={action,workspace,...data};
@@ -10,7 +10,7 @@ async function api(action,data={},get=false){
  const response=await fetch(url,options);const result=await response.json();
  if(!response.ok){
  if(response.status===401||response.status===403){
-  epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();booted=false;
+  epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;
   $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('subject').textContent='Sign in to continue';
  }
  throw Error(result.error||'Support unavailable');
@@ -21,7 +21,7 @@ async function loadInbox(){
  const generation=epoch,result=await api('inbox',{},true);
  if(generation!==epoch)return;
  if(activeUser&&activeUser!==Number(result.user_id)){
- epoch++;conversation=0;cursor=0;pending=null;known.clear();booted=false;notify=false;
+ epoch++;conversation=0;cursor=0;pending=null;known.clear();rendered.clear();booted=false;notify=false;
  $('messages').replaceChildren();$('body').value='';$('subject').textContent='Select a ticket';
  }
  activeUser=Number(result.user_id);
@@ -43,22 +43,24 @@ async function loadInbox(){
  state('Connected. Messages are saved on the server.');
 }
 async function openTicket(id){
- conversation=Number(id);cursor=0;version=0;$('messages').replaceChildren();epoch++;
- await loadHistory(); // No implicit read acknowledgement until content is actually shown.
+ if(pending){state('Resolve the uncertain reply before switching tickets, or reload to abandon it.',true);return}
+ conversation=Number(id);cursor=0;version=0;rendered.clear();$('messages').replaceChildren();epoch++;
+ try{await loadHistory()}catch(e){state(e.message,true)}; // No implicit read acknowledgement until content is actually shown.
 }
 async function loadHistory(){
  if(!conversation)return;
  const generation=epoch,id=conversation,result=await api('history',{conversation:id,after:cursor},true);
- if(generation!==epoch||conversation!==id)return;
+ if(generation!==epoch||conversation!==id||Number(result.ticket.version)<version)return;
  $('subject').textContent=result.ticket.subject;version=Number(result.ticket.version);
  if(document.activeElement!==$('ticket-status'))$('ticket-status').value=result.ticket.status;
  if(document.activeElement!==$('assigned'))$('assigned').value=result.ticket.assigned_user_id||'';
  for(const message of result.messages){
+  if(rendered.has(String(message.id)))continue;rendered.add(String(message.id));
   const row=node('article','','message'+(message.visibility==='internal'?' internal':''));
   row.append(node('div',message.author_kind+(message.visibility==='internal'?' · Internal note':''),'meta'),node('div',message.body));
   $('messages').append(row);
  }
- cursor=Number(result.cursor);
+ cursor=Math.max(cursor,Number(result.cursor));
  if(cursor&&document.visibilityState==='visible')await api('read',{conversation:id,message:cursor});
 }
 async function poll(){
