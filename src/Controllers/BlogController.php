@@ -47,7 +47,11 @@ final class BlogController
             $before = $mode === 'preview' && $request->input('before') !== null
                 ? $this->number($request->input('before'), 1)
                 : null;
-            $context = $this->app->blog()->workspace($customer, $service, before: $before, includeLayout: true);
+            $topic = $mode === 'preview' ? $request->input('topic') : null;
+            if ($topic !== null && !is_string($topic)) {
+                throw new \DomainException('Invalid topic.');
+            }
+            $context = $this->app->blog()->workspace($customer, $service, before: $before, includeLayout: true, topic: $topic);
         } catch (\DomainException) {
             return $this->app->render('customer/articles-unavailable', [], 404);
         } catch (\Throwable) {
@@ -56,7 +60,7 @@ final class BlogController
 
         $context += ['workspaceSection' => 'builder', 'workspaceBuilderEditor' => true];
         if ($mode === 'preview') {
-            return $this->app->render('customer/blog-index-preview', $context + ['before' => $before]);
+            return $this->app->render('customer/blog-index-preview', $context + ['before' => $before, 'topic' => $topic]);
         }
 
         $status = 200;

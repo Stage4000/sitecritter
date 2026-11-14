@@ -2,32 +2,40 @@
 $servicePath = '/services/' . (int) $service['id'];
 $layoutPath = $servicePath . '/builder/blog-layout';
 $indexPath = $layoutPath . '/preview';
+$archivePath = $topic === null ? $indexPath : $indexPath . '?topic=' . rawurlencode($topic);
 $featureLayout = $blogLayout['layout'] === 'feature';
 ?>
 <section class="site-workspace">
     <p class="text-secondary mb-1"><?= e((string) $website['name']) ?></p>
-    <h1>Article list preview</h1>
+    <h1><?= $topic === null ? 'Article list preview' : e($topic) . ' archive preview' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; require __DIR__ . '/partials/article-style.php'; ?>
-    <p class="article-notice"><strong>Private preview.</strong> This list uses the saved drafts and layout for this website.</p>
-    <a class="site-link" href="<?= e($layoutPath) ?>">Back to Blog layout</a>
+    <p class="article-notice"><strong>Private preview.</strong> <?= $topic === null
+        ? 'This list uses the saved drafts and layout for this website.'
+        : 'This archive uses saved drafts with this topic and the saved layout for this website.' ?></p>
+    <div class="article-actions">
+        <a class="site-link" href="<?= e($layoutPath) ?>">Back to Blog layout</a>
+        <?php if ($topic !== null): ?><a class="site-link" href="<?= e($indexPath) ?>">All drafts</a><?php endif; ?>
+    </div>
 
     <?php if ($articles === []): ?>
-        <?php if ($before === null): ?>
+        <?php if ($before !== null): ?>
+            <p class="mt-4">No older drafts.</p>
+        <?php elseif ($topic === null): ?>
             <p class="mt-4">Save an article draft to see it here.</p>
             <a class="site-link" href="<?= e($servicePath . '/articles/new') ?>">Write an article</a>
         <?php else: ?>
-            <p class="mt-4">No older drafts.</p>
+            <p class="mt-4">No saved drafts use this topic.</p>
         <?php endif; ?>
     <?php else: ?>
-        <div class="blog-index-drafts<?= $featureLayout ? ' blog-index-drafts-feature' : '' ?>">
+        <div class="blog-index-drafts<?= $featureLayout ? ' blog-index-drafts-feature' : '' ?>" style="--blog-accent:<?= e($blogAccent) ?>">
             <?php foreach ($articles as $item): ?>
-                <article class="border rounded p-3">
+                <article class="rounded p-3">
                     <h2 class="h4"><a href="<?= e($servicePath . '/articles/' . (int) $item['id'] . '/preview') ?>"><?= e((string) $item['title']) ?></a></h2>
                     <?php if ($blogLayout['showDetails'] && $item['author_name'] !== ''): ?>
                         <p class="mb-1">By <?= e((string) $item['author_name']) ?></p>
                     <?php endif; ?>
-                    <?php if ($blogLayout['showDetails'] && $item['category'] !== ''): ?>
-                        <p class="mb-1">Topic: <?= e((string) $item['category']) ?></p>
+                    <?php if ($topic === null && $blogLayout['showDetails'] && $item['category'] !== ''): ?>
+                        <p class="mb-1">Topic: <a class="blog-topic-link" href="<?= e($indexPath . '?topic=' . rawurlencode($item['category'])) ?>"><?= e($item['category']) ?></a></p>
                     <?php endif; ?>
                     <?php if ($item['summary'] !== ''): ?>
                         <p class="mb-0"><?= e((string) $item['summary']) ?></p>
@@ -39,8 +47,8 @@ $featureLayout = $blogLayout['layout'] === 'feature';
 
     <?php if ($before !== null || $nextBefore !== null): ?>
         <nav aria-label="Preview pages">
-            <?php if ($before !== null): ?><a class="site-link" href="<?= e($indexPath) ?>">Newest drafts</a><?php endif; ?>
-            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($indexPath . '?before=' . (int) $nextBefore) ?>">Older drafts</a><?php endif; ?>
+            <?php if ($before !== null): ?><a class="site-link" href="<?= e($archivePath) ?>">Newest drafts</a><?php endif; ?>
+            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($archivePath . ($topic === null ? '?' : '&') . 'before=' . (int) $nextBefore) ?>">Older drafts</a><?php endif; ?>
         </nav>
     <?php endif; ?>
 </section>

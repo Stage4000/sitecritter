@@ -6,7 +6,8 @@
 .article-preview-intro { margin-bottom: 20px; }
 .article-preview-intro .article-photo { display: block; margin: 12px 0 0; }
 .blog-index-drafts { display: grid; gap: 16px; margin-top: 24px; }
-.blog-index-drafts h2 a { display: inline-flex; min-height: 44px; align-items: center; }
+.blog-index-drafts article { border: 1px solid #d0d5dd; border-top: 4px solid var(--blog-accent); }
+.blog-index-drafts h2 a, .blog-topic-link { display: inline-flex; min-height: 44px; align-items: center; }
 @media (min-width: 48rem) {
     .article-preview-intro-feature { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
     .article-preview-intro-feature .article-photo { width: 100%; margin: 0; }

@@ -29,6 +29,19 @@ on wider screens. The author and topic choice applies to the list as well.
 Open a title to preview the corresponding saved draft. Older drafts are
 available through the preview's pagination links.
 
+**Preview topic archive** uses the same saved layout and website accent. Open
+it from a saved article or from Blog layout when the most recent draft has a
+topic. Visible topics in the article and list previews also open their
+archives. The archive filters this website’s current saved drafts by the
+exact topic before paginating. Capitalization, accents and punctuation are
+significant. When a draft changes topic, it appears in its new archive after
+save. An unused topic shows an empty archive.
+
+Topics remain labels in saved drafts. The private preview links use the exact
+label within the website’s workspace and have no public category identity or
+public URL. Published archives require their own routing and authoritative
+published article and theme snapshots.
+
 Existing sites start in the reading layout. Layout saves create immutable site
 revisions and use the revision shown in the editor to reject stale changes.
 Layout revisions and audit records are written in one transaction. The layout

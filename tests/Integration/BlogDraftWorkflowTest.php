@@ -70,6 +70,25 @@ try {
     test_assert_same(['layout' => 'feature', 'showDetails' => false, 'revision' => 1], $layout);
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM website_blog_layouts')->fetchColumn());
     echo "[PASS] MariaDB Blog layout rejects stale saves and rolls back an audit failure\n";$passed++;
+
+    $topic = 'Café & coast / "A" \\ trail';
+    $matchIds = [];
+    for ($i = 1; $i <= 27; ++$i) {
+        $matchIds[] = $app->blog()->saveDraft(1, 10, null, ['title' => 'Match ' . $i, 'category' => $topic], 0);
+        $app->blog()->saveDraft(1, 10, null, ['title' => 'Different ' . $i, 'category' => 'Cafe & coast / "A" \\ trail'], 0);
+    }
+    $app->blog()->saveDraft(1, 10, null, ['title' => 'Different capitalization', 'category' => 'café & coast / "A" \\ trail'], 0);
+    $archive = $app->blog()->workspace(1, 10, includeLayout: true, topic: $topic);
+    test_assert_same(array_slice(array_reverse($matchIds), 0, 25), array_column($archive['articles'], 'id'));
+    test_assert_same($matchIds[2], $archive['nextBefore']);
+    $older = $app->blog()->workspace(1, 10, before: $archive['nextBefore'], includeLayout: true, topic: $topic);
+    test_assert_same([$matchIds[1], $matchIds[0]], array_column($older['articles'], 'id'));
+    $app->blog()->saveDraft(1, 10, $matchIds[0], ['title' => 'Refiled', 'category' => 'Another topic'], 1);
+    $older = $app->blog()->workspace(1, 10, before: $archive['nextBefore'], includeLayout: true, topic: $topic);
+    test_assert_same([$matchIds[1]], array_column($older['articles'], 'id'));
+    echo "[PASS] MariaDB topic archive matches exact latest saved labels before pagination\n";
+    $passed++;
+
     $pdo->exec('DELETE FROM websites WHERE id=20');
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());

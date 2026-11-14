@@ -47,6 +47,9 @@ $previewArticle = $articles[0] ?? null;
         <?php if ($previewArticle !== null): ?>
             <p>The preview uses your saved layout and the latest saved version of this draft.</p>
             <a class="site-link" href="<?= e($servicePath . '/articles/' . (int) $previewArticle['id'] . '/preview') ?>">Preview <?= e((string) $previewArticle['title']) ?></a>
+            <?php if ($previewArticle['category'] !== ''): ?>
+                <a class="site-link" href="<?= e($layoutPath . '/preview?topic=' . rawurlencode($previewArticle['category'])) ?>">Preview topic archive</a>
+            <?php endif; ?>
         <?php else: ?>
             <p>Save an article draft to see how this layout looks with your content.</p>
             <a class="site-link" href="<?= e($servicePath . '/articles/new') ?>">Write an article</a>
