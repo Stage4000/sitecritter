@@ -10,7 +10,7 @@ final class BlogService
 {
     public function __construct(private readonly Application $app) {}
     /** @return array<mixed> */
-    public function workspace(int $customerId,int $serviceId,?int $articleId=null,?int $before=null):array
+    public function workspace(int $customerId,int $serviceId,?int $articleId=null,?int $before=null,bool $includeLayout=false):array
     {
         $site=$this->owned($customerId,$serviceId);
         if(($articleId!==null && $articleId<1)||($before!==null && $before<1)){throw new DomainException('Invalid article.');}
@@ -26,7 +26,59 @@ final class BlogService
             $revisions=$this->rows('SELECT revision,created_at FROM website_article_revisions WHERE article_id=:id ORDER BY revision DESC LIMIT 50',['id'=>$articleId]);
             foreach($assets as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
         }
-        return ['service'=>['id'=>$serviceId,'name'=>$site['service_name']],'website'=>['id'=>(int)$site['id'],'name'=>$site['name'],'theme_json'=>$site['theme_json']], 'canEdit'=>true,'articles'=>$articles,'article'=>$article,'assets'=>array_map(static fn(array $a):array=>['id'=>$a['id'],'original_name'=>$a['original_name']],$assets),'revisions'=>$revisions,'nextBefore'=>$more?(int)$articles[count($articles)-1]['id']:null,'selectedAsset'=>$selected];
+        $workspace = ['service'=>['id'=>$serviceId,'name'=>$site['service_name']],'website'=>['id'=>(int)$site['id'],'name'=>$site['name'],'theme_json'=>$site['theme_json']], 'canEdit'=>true,'articles'=>$articles,'article'=>$article,'assets'=>array_map(static fn(array $a):array=>['id'=>$a['id'],'original_name'=>$a['original_name']],$assets),'revisions'=>$revisions,'nextBefore'=>$more?(int)$articles[count($articles)-1]['id']:null,'selectedAsset'=>$selected];
+        if ($includeLayout) {
+            $workspace['blogLayout'] = $this->currentLayout((int) $site['id']);
+        }
+        return $workspace;
+    }
+
+    /** @return array{layout: string, showDetails: bool, revision: int} */
+    private function currentLayout(int $websiteId, bool $lock = false): array
+    {
+        $row = $this->rows(
+            'SELECT revision, layout, show_details FROM website_blog_layouts WHERE website_id = :website ORDER BY revision DESC LIMIT 1'
+                . ($lock ? $this->lock() : ''),
+            ['website' => $websiteId]
+        )[0] ?? null;
+        if ($row === null) {
+            return ['layout' => 'reading', 'showDetails' => true, 'revision' => 0];
+        }
+        if (!in_array($row['layout'], ['reading', 'feature'], true)
+            || !in_array((string) $row['show_details'], ['0', '1'], true)
+            || (int) $row['revision'] < 1
+        ) {
+            throw new RuntimeException('Stored Blog layout is invalid.');
+        }
+        return ['layout' => $row['layout'], 'showDetails' => (int) $row['show_details'] === 1, 'revision' => (int) $row['revision']];
+    }
+
+    public function saveLayout(int $customerId, int $serviceId, int $expectedRevision, string $layout, bool $showDetails, ?int $actor = null): void
+    {
+        if (!in_array($layout, ['reading', 'feature'], true) || $expectedRevision < 0 || $expectedRevision >= PHP_INT_MAX - 1) {
+            throw new DomainException('Invalid Blog layout.');
+        }
+        $this->owned($customerId, $serviceId);
+
+        BlogTransaction::run($this->app->db()->pdo(), function () use ($customerId, $serviceId, $expectedRevision, $layout, $showDetails, $actor): void {
+            $site = $this->owned($customerId, $serviceId, true);
+            $websiteId = (int) $site['id'];
+            $current = $this->currentLayout($websiteId, true);
+            if ($current['revision'] !== $expectedRevision) {
+                throw new BlogConflict('The saved Blog layout changed.');
+            }
+            if ($current['layout'] === $layout && $current['showDetails'] === $showDetails) {
+                return;
+            }
+
+            $revision = $expectedRevision + 1;
+            $this->execute(
+                'INSERT INTO website_blog_layouts (website_id, revision, layout, show_details, created_at)
+                 VALUES (:website, :revision, :layout, :details, NOW())',
+                ['website' => $websiteId, 'revision' => $revision, 'layout' => $layout, 'details' => (int) $showDetails]
+            );
+            $this->app->audit()->log($actor, 'blog.layout_saved', 'website', $websiteId, ['revision' => $revision]);
+        }, withLayout: true);
     }
     /** @return array<mixed> */
     public function version(int $customerId,int $serviceId,int $articleId,int $sourceRevision):array

@@ -61,9 +61,19 @@ try {
     test_assert_same('Updated draft',$app->blog()->version(1,10,$id,2)['article']['content']['title']);
     test_assert_throws(fn()=>$second->blog()->restoreDraft(1,10,$id,2,2),App\Services\BlogConflict::class);
     echo "[PASS] MariaDB restoration appends exact source and stale connection cannot overwrite it\n";$passed++;
+    $app->blog()->saveLayout(1, 10, 0, 'feature', false);
+    test_assert_throws(fn () => $second->blog()->saveLayout(1, 10, 0, 'reading', true), App\Services\BlogConflict::class);
+    $pdo->exec("CREATE TRIGGER reject_layout_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic layout audit failure'");
+    test_assert_throws(fn () => $app->blog()->saveLayout(1, 10, 1, 'reading', true), RuntimeException::class);
+    $pdo->exec('DROP TRIGGER reject_layout_audit');
+    $layout = $app->blog()->workspace(1, 10, $id, includeLayout: true)['blogLayout'];
+    test_assert_same(['layout' => 'feature', 'showDetails' => false, 'revision' => 1], $layout);
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM website_blog_layouts')->fetchColumn());
+    echo "[PASS] MariaDB Blog layout rejects stale saves and rolls back an audit failure\n";$passed++;
     $pdo->exec('DELETE FROM websites WHERE id=20');
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_blog_layouts')->fetchColumn());
     echo "[PASS] MariaDB website removal cascades articles and revisions\n";$passed++;
     echo "Passed: $passed; Failed: 0\n";
 } finally { $server->exec('DROP DATABASE `' . $database . '`'); }

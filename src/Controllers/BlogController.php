@@ -14,6 +14,87 @@ final class BlogController
     public function saveNew(Request $r):Response{return $this->handle($r,'save-new');}
     public function save(Request $r):Response{return $this->handle($r,'save');}
     public function preview(Request $r):Response{return $this->handle($r,'preview');}
+    public function layout(Request $request): Response
+    {
+        return $this->layoutAction($request, false);
+    }
+
+    public function saveLayout(Request $request): Response
+    {
+        return $this->layoutAction($request, true);
+    }
+
+    private function layoutAction(Request $request, bool $saving): Response
+    {
+        try {
+            $user = $this->app->auth()->refreshUser();
+            if (!$user) {
+                return $this->app->redirect('/login');
+            }
+            if (in_array('admin', (array) ($user['roles'] ?? []), true)) {
+                return $this->app->redirect('/admin');
+            }
+            if (!in_array('customer', (array) ($user['roles'] ?? []), true)) {
+                throw new \DomainException('Blog layout unavailable.');
+            }
+            $service = $this->number($request->route('id'), 1);
+            $customer = (int) ($user['customer_id'] ?? 0);
+            $context = $this->app->blog()->workspace($customer, $service, includeLayout: true);
+        } catch (\DomainException) {
+            return $this->app->render('customer/articles-unavailable', [], 404);
+        } catch (\Throwable) {
+            return $this->app->render('customer/articles-unavailable', [], 503);
+        }
+
+        $status = 200;
+        $notice = '';
+        $savePaused = false;
+        if ($saving) {
+            $layout = $request->input('layout');
+            $details = $request->input('show_details', '0');
+            $validOptions = is_string($layout) && in_array($layout, ['reading', 'feature'], true)
+                && in_array($details, ['0', '1'], true);
+            if ($validOptions) {
+                $context['blogLayout']['layout'] = $layout;
+                $context['blogLayout']['showDetails'] = $details === '1';
+            }
+            $csrf = $request->input('_csrf');
+            try {
+                if (!is_string($csrf) || !verify_csrf($csrf)) {
+                    $notice = 'Your session expired. Reopen the saved layout before trying again.';
+                    $status = 403;
+                    $savePaused = true;
+                } elseif (!$validOptions) {
+                    $notice = 'Choose a layout from the list, then save your changes.';
+                    $status = 422;
+                } else {
+                    $revision = $this->number($request->input('revision'), 0);
+                    $this->app->blog()->saveLayout($customer, $service, $revision, $layout, $details === '1', (int) $user['id']);
+                    flash('success', 'Blog layout saved. Open an article preview to see it.');
+                    return $this->app->redirect('/services/' . $service . '/builder/blog-layout', 303);
+                }
+            } catch (BlogConflict) {
+                $notice = 'The saved layout changed. Open the latest layout before saving again.';
+                $status = 409;
+                $savePaused = true;
+            } catch (\DomainException) {
+                $notice = 'This layout could not be saved. Reopen the saved layout and check your choices.';
+                $status = 422;
+                $savePaused = true;
+            } catch (\Throwable) {
+                $notice = 'We could not confirm the save. Open the saved layout before trying again.';
+                $status = 503;
+                $savePaused = true;
+            }
+        }
+        return $this->app->render('customer/blog-layout', $context + [
+            'workspaceSection' => 'builder',
+            'workspaceBuilderEditor' => true,
+            'notice' => $notice,
+            'savePaused' => $savePaused,
+        ], $status);
+    }
+
     public function version(Request $r):Response{return $this->versionAction($r,false);}
     public function restore(Request $r):Response{return $this->versionAction($r,true);}
     private function versionAction(Request $r,bool $restoring):Response
@@ -47,7 +128,7 @@ final class BlogController
             $service=$this->number($r->route('id'),1);$customer=(int)($user['customer_id']??0);
             $id=in_array($mode,['edit','save','preview'],true)?$this->number($r->route('articleId'),1):null;
             $before=$mode==='list'&&$r->input('before')!==null?$this->number($r->input('before'),1):null;
-            $context=$this->app->blog()->workspace($customer,$service,$id,$before);
+            $context=$this->app->blog()->workspace($customer,$service,$id,$before,includeLayout:$mode==='preview');
         }catch(\DomainException){return $this->app->render('customer/articles-unavailable',[],404);}
         catch(\Throwable){return $this->app->render('customer/articles-unavailable',[],503);}
         $values=(array)($context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice='';$status=200;$unsaved=false;$recoveryRequired=false;

@@ -14,7 +14,7 @@ can tell which one they are working on and return to the same overview.
 | Edit website | `/services/{id}/builder` | `BuilderController` and `BuilderService` manage pages, appearance, page-form design, starter templates, media, saved drafts and whole-site publication. `builder-index.php` links to the page editor and draft preview. |
 | Messages | `/services/{id}/forms` and `/forms/{submissionId}` under the same service | `SiteWorkspaceController` and `FormService` provide a paginated inbox and individual messages. The public `POST /forms/submit/{websiteId}/{pageId}` reads an enabled form from the published page revision. |
 | Email alerts | `/services/{id}/forms/email-settings` | `SiteWorkspaceController` and `FormsDeliveryService` manage the recipient and delivery state. Pending email work and saved submissions have separate outcomes. |
-| Articles | `/services/{id}/articles` | `BlogController` and `BlogService` provide drafts, saved-version restore and private previews through the `article-*.php` views. `BlogReleaseRenderer` prepares release artifacts as a separate layer. Publishing and scheduling remain open. |
+| Articles | `/services/{id}/articles` | `BlogController` and `BlogService` provide drafts, saved-version restore and private previews. The Blog layout page under Edit website sets the design used in saved-draft previews. Publishing and scheduling remain open. |
 | Forum | `/services/{id}/forum` | `ForumController` and `ForumCategoryService` let customers add, edit, archive and restore private discussion categories for the selected website. |
 | Products | `/services/{id}/store/products` | `StoreProductsController` and `StoreProducts` let customers create, edit and preview private product drafts for the selected website. |
 
@@ -34,9 +34,9 @@ write, including IDs copied from another site.
 | Store | Publishing products, inventory, orders and fulfillment | Catalog, product, cart and storefront presentation |
 | Paid access | Offers, subscribers, entitlements and revocations | Plan display and what members or visitors see on members-only pages |
 
-These remaining workflows still need routes and implementation. Article layouts also belong
-in the builder, with the control panel responsible for the saved or scheduled
-article. Store orders and paid-access entitlements belong to the selected
+These remaining workflows still need routes and implementation. The builder owns
+Blog preview design while the control panel owns article drafts. Store orders
+and paid-access entitlements belong to the selected
 website. Platform hosting invoices and subscriptions continue to belong to
 the customer's billing account.
 

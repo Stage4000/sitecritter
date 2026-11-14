@@ -17,7 +17,7 @@
 </style>
 <nav class="site-navigation" aria-label="Website navigation">
     <a class="site-link" href="/services/<?= e((string)$service['id']) ?>" <?= ($workspaceSection ?? '') === 'overview' ? 'aria-current="page"' : '' ?>>Overview</a>
-    <?php if ($canEdit): ?><a class="site-link" href="/services/<?= e((string)$service['id']) ?>/builder" <?= ($workspaceSection ?? '') === 'builder' ? 'aria-current="page"' : '' ?>>Edit website</a><?php endif; ?>
+    <?php if ($canEdit): ?><a class="site-link" href="/services/<?= e((string)$service['id']) ?>/builder" <?= ($workspaceSection ?? '') === 'builder' ? 'aria-current="' . (!empty($workspaceBuilderEditor) ? 'location' : 'page') . '"' : '' ?>>Edit website</a><?php endif; ?>
     <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms" <?= ($workspaceSection ?? 'messages') === 'messages' ? 'aria-current="' . (($message ?? null) === null ? 'page' : 'location') . '"' : '' ?>>Messages</a>
     <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms/email-settings" <?= ($workspaceSection ?? 'messages') === 'email' ? 'aria-current="page"' : '' ?>>Email alerts</a>
     <?php if ($canEdit): ?><a class="site-link" href="/services/<?= e((string)$service['id']) ?>/articles" <?= ($workspaceSection ?? 'messages') === 'articles' ? 'aria-current="' . (!empty($workspaceArticleIndex) ? 'page' : 'location') . '"' : '' ?>>Articles</a><?php endif; ?>

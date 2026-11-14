@@ -57,6 +57,8 @@ $app->router()->post('/services/{id}/mailboxes/{mailboxId}/status', [App\Control
 $app->router()->post('/services/{id}/mailboxes/{mailboxId}/responder', [App\Controllers\CustomerController::class, 'updateMailboxResponder']);
 $app->router()->post('/services/{id}/forwarders', [App\Controllers\CustomerController::class, 'createForwarder']);
 $app->router()->get('/services/{id}/builder', [App\Controllers\BuilderController::class, 'index']);
+$app->router()->get('/services/{id}/builder/blog-layout', [App\Controllers\BlogController::class, 'layout']);
+$app->router()->post('/services/{id}/builder/blog-layout', [App\Controllers\BlogController::class, 'saveLayout']);
 $app->router()->post('/services/{id}/builder/assets', [App\Controllers\BuilderController::class, 'uploadAsset']);
 $app->router()->post('/services/{id}/builder/imports', [App\Controllers\BuilderController::class, 'uploadImport']);
 $app->router()->get('/services/{id}/builder/pages/create', [App\Controllers\BuilderController::class, 'createPage']);
