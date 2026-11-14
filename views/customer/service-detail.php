@@ -2,22 +2,21 @@
 <div class="alert alert-warning">Runtime ready. Public delivery is held pending frontend acceptance.</div>
 <?php endif; ?>
 <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
         <div>
             <p class="text-muted small mb-1"><?= e($service['product_name']) ?></p>
             <h1 class="h3 mb-1"><?= e($service['name']) ?></h1>
             <p class="text-muted mb-0">Service lifecycle, website output, and connected domains in one place.</p>
         </div>
-        <div class="d-flex gap-2">
-            <?php if (!empty($service['website']) || isset($website)): ?>
-                <a class="btn btn-outline-primary" style="min-height:44px" href="/services/<?= e((string)$service['id']) ?>/forms">Messages</a>
-            <?php endif; ?>
-            <?php if (\App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
-                <a class="btn btn-primary" href="/services/<?= e((string) $service['id']) ?>/builder">Open builder</a>
-            <?php endif; ?>
-            <a class="btn btn-outline-secondary" href="/dashboard">Back to dashboard</a>
-        </div>
+        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/dashboard">Back to dashboard</a>
     </div>
+    <?php if ($service['service_type'] === 'website_hosting' && is_array($service['website'] ?? null)): ?>
+        <?php
+            $canEdit = \App\Services\BuilderEnrollmentPolicy::allows($service);
+            $workspaceSection = 'overview';
+            require __DIR__ . '/partials/site-navigation.php';
+        ?>
+    <?php endif; ?>
 
     <div class="row g-4 mb-4">
         <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Status</div><div class="<?= e(status_class($service['status'])) ?> mt-2"><?= e($service['status']) ?></div></div></div></div>

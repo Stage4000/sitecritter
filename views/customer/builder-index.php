@@ -5,20 +5,19 @@
         $totalErrors = (int) ($qualitySummary['errors'] ?? 0);
         $totalWarnings = (int) ($qualitySummary['warnings'] ?? 0);
     ?>
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center">
         <div>
             <p class="text-muted small mb-1"><?= e($service['product_name']) ?></p>
             <h1 class="h3 mb-1">Website Builder</h1>
             <p class="text-muted mb-0"><?= e($website['name']) ?></p>
         </div>
-        <div class="d-flex gap-2">
-            <?php if (!empty($service['website']) || isset($website)): ?>
-                <a class="btn btn-outline-primary" style="min-height:44px" href="/services/<?= e((string)$service['id']) ?>/forms">Messages</a>
-            <?php endif; ?>
-            <a class="btn btn-outline-secondary" href="/services/<?= e((string) $service['id']) ?>">Back to service</a>
-            <a class="btn btn-primary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create page</a>
-        </div>
+        <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create page</a>
     </div>
+    <?php
+        $canEdit = true;
+        $workspaceSection = 'builder';
+        require __DIR__ . '/partials/site-navigation.php';
+    ?>
 
     <div class="row g-4 mb-4">
         <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Publish status</div><div class="<?= e(status_class($website['publish_status'])) ?> mt-2"><?= e($website['publish_status']) ?></div></div></div></div>
