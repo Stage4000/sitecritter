@@ -115,6 +115,11 @@ $app->router()->post('/services/{id}/store/products/new', [App\Controllers\Store
 $app->router()->get('/services/{id}/store/products/{productId}/preview', [App\Controllers\StoreProductsController::class, 'preview']);
 $app->router()->get('/services/{id}/store/products/{productId}', [App\Controllers\StoreProductsController::class, 'edit']);
 $app->router()->post('/services/{id}/store/products/{productId}', [App\Controllers\StoreProductsController::class, 'update']);
+$app->router()->get('/services/{id}/store/products/{productId}/variants', [App\Controllers\StoreProductsController::class, 'variants']);
+$app->router()->get('/services/{id}/store/products/{productId}/variants/new', [App\Controllers\StoreProductsController::class, 'createVariant']);
+$app->router()->post('/services/{id}/store/products/{productId}/variants/new', [App\Controllers\StoreProductsController::class, 'storeVariant']);
+$app->router()->get('/services/{id}/store/products/{productId}/variants/{variantId}', [App\Controllers\StoreProductsController::class, 'editVariant']);
+$app->router()->post('/services/{id}/store/products/{productId}/variants/{variantId}', [App\Controllers\StoreProductsController::class, 'updateVariant']);
 $app->router()->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
 $app->router()->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
 $app->router()->post('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'saveEmailSettings']);

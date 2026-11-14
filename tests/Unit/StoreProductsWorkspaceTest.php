@@ -4,15 +4,6 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/Support/StoreProductsFixture.php';
 
-/** @return array<string,string> */
-function store_product_draft(array $overrides = []): array
-{
-    return $overrides + [
-        'name' => 'Sample <b>mug</b>', 'sku' => 'mug-01', 'description' => "First line\nSecond line",
-        'price' => '19.9', 'available' => '1', '_csrf' => 'store-fixture-token', 'revision' => '0',
-    ];
-}
-
 return [
     'Website overview leads to a private product draft list, save, edit and preview' => static function (): void {
         with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {

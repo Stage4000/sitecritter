@@ -4,7 +4,7 @@
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
         <h2 class="h4 mb-0">Product drafts</h2>
-        <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productsPath) ?>/new">Add product</a>
+        <a class="btn btn-primary text-white text-decoration-none d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productsPath) ?>/new">Add product</a>
     </div>
     <?php if ($products === []): ?>
         <div class="card">

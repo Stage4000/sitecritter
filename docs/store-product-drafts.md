@@ -12,9 +12,21 @@ record together. Each SKU is unique within its website. Prices use exact USD
 decimals and never pass through floating-point arithmetic. A stale or unconfirmed
 save keeps the submitted values visible while the user opens the saved draft.
 
-The draft catalog is separate from SiteCritter's hosting plans. Variants, store
-settings, stock counts and reservations, themed public storefront pages, cart,
-orders, fulfillment, refunds and payment integration remain open.
+## Variants and stock
+
+Open **Manage variants and stock** on a saved product draft. Each option has a
+name, its own SKU, an availability setting and a whole-unit stock count. It
+inherits the product's USD price. An available option with zero units is shown as
+out of stock. A manually unavailable option keeps its recorded stock count.
+
+Product and variant forms check both sets of SKUs under the same website lock.
+Variant rows also have a composite foreign key to their own website and product.
+Each stock edit records the previous and new count with its revision in the
+same transaction. The quantity is the owner's recorded stock on hand.
+
+The draft catalog is separate from SiteCritter's hosting plans. Store settings,
+stock reservations, themed public storefront pages, carts, orders, fulfillment,
+refunds and payment integration remain open.
 
 The routed SQLite acceptance test starts from the website overview and exercises
 the production route registry, controllers and views with sample data. It
@@ -25,4 +37,6 @@ usability testing remain open.
 
 Chromium checks with intercepted sample data at 390 px and 1440 px covered
 keyboard navigation, saving and previewing a draft, retaining an old tab's edits
-after a conflict, and refusing a different site or customer.
+after a conflict, and refusing a different site or customer. The variant
+checks covered adding a variant, changing its stock to zero, displaying the
+out-of-stock state and retaining a rejected stale stock edit.

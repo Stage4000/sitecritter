@@ -4,6 +4,9 @@
     <h1><?= $product === null ? 'Add product' : 'Edit product draft' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <p>Saved product drafts stay in your control panel.</p>
+    <?php if ($product !== null && !$recovery): ?>
+        <a class="site-link mb-3" href="<?= e($productPath) ?>/variants">Manage variants and stock</a>
+    <?php endif; ?>
     <?php if ($notice !== ''): ?>
         <p class="alert alert-warning" role="alert"><?= e($notice) ?></p>
     <?php endif; ?>

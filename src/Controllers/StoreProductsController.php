@@ -14,6 +14,7 @@ use Throwable;
 final class StoreProductsController
 {
     private const FIELDS = ['name', 'sku', 'description', 'price', 'available'];
+    private const VARIANT_FIELDS = ['name', 'sku', 'stock_quantity', 'available'];
 
     public function __construct(private readonly Application $app)
     {
@@ -25,19 +26,20 @@ final class StoreProductsController
     public function edit(Request $request): Response { return $this->handle($request, 'edit'); }
     public function update(Request $request): Response { return $this->handle($request, 'update'); }
     public function preview(Request $request): Response { return $this->handle($request, 'preview'); }
+    public function variants(Request $request): Response { return $this->handleVariant($request, 'list'); }
+    public function createVariant(Request $request): Response { return $this->handleVariant($request, 'create'); }
+    public function storeVariant(Request $request): Response { return $this->handleVariant($request, 'store'); }
+    public function editVariant(Request $request): Response { return $this->handleVariant($request, 'edit'); }
+    public function updateVariant(Request $request): Response { return $this->handleVariant($request, 'update'); }
 
     private function handle(Request $request, string $action): Response
     {
         try {
-            $user = $this->app->auth()->refreshUser();
-            if ($user === null) {
-                return $this->app->redirect('/login');
+            $identity = $this->identity();
+            if ($identity instanceof Response) {
+                return $identity;
             }
-            if (in_array('admin', (array) ($user['roles'] ?? []), true)) {
-                return $this->app->redirect('/admin');
-            }
-            $customerId = $this->number($user['customer_id'] ?? null, 1);
-            $actorId = $this->number($user['id'] ?? null, 1);
+            [$customerId, $actorId] = $identity;
             $serviceId = $this->number($request->route('id'), 1);
             $productId = in_array($action, ['edit', 'update', 'preview'], true)
                 ? $this->number($request->route('productId'), 1) : null;
@@ -73,10 +75,7 @@ final class StoreProductsController
             try {
                 $expected = $this->number($request->input('revision'), 0);
                 $revision = $expected;
-                $token = $request->input('_csrf');
-                if (!is_string($token) || !verify_csrf($token)) {
-                    throw new DomainException('Your session needs refreshing. Review your edits and save again.');
-                }
+                $this->verifyForm($request);
                 $saved = $products->saveDraft($customerId, $serviceId, $productId, $revision, $raw, $actorId);
                 flash('success', 'Product draft saved.');
                 return $this->app->redirect($productsPath . '/' . $saved);
@@ -100,6 +99,97 @@ final class StoreProductsController
         return $this->app->render('customer/store-product-editor', $context + [
             'values' => $values, 'revision' => $revision, 'notice' => $notice, 'recovery' => $recovery,
         ], $status);
+    }
+
+    private function handleVariant(Request $request, string $action): Response
+    {
+        try {
+            $identity = $this->identity();
+            if ($identity instanceof Response) {
+                return $identity;
+            }
+            [$customerId, $actorId] = $identity;
+            $serviceId = $this->number($request->route('id'), 1);
+            $productId = $this->number($request->route('productId'), 1);
+            $variantId = in_array($action, ['edit', 'update'], true) ? $this->number($request->route('variantId'), 1) : null;
+            $before = $action === 'list' && $request->input('before') !== null
+                ? $this->number($request->input('before'), 1) : null;
+            $products = $this->app->storeProducts();
+            $context = $products->variantWorkspace($customerId, $serviceId, $productId, $variantId, $before, $action === 'list');
+        } catch (DomainException) {
+            return $this->app->render('customer/store-products-unavailable', [], 404);
+        } catch (Throwable) {
+            return $this->app->render('customer/store-products-unavailable', [], 503);
+        }
+
+        $productPath = '/services/' . $serviceId . '/store/products/' . $productId;
+        $variantsPath = $productPath . '/variants';
+        $context['productPath'] = $productPath;
+        $context['variantsPath'] = $variantsPath;
+        $context['workspaceSection'] = 'products';
+        if ($action === 'list') {
+            return $this->app->render('customer/store-variant-list', $context);
+        }
+
+        $variant = $context['variant'];
+        $values = $variant ?? ['name' => '', 'sku' => '', 'stock_quantity' => 0, 'available' => 0];
+        $revision = (int) ($variant['revision'] ?? 0);
+        $notice = '';
+        $status = 200;
+        $recovery = false;
+
+        if ($action === 'store' || $action === 'update') {
+            $raw = $request->only(self::VARIANT_FIELDS);
+            $values = array_map(static fn (mixed $value): string => is_string($value) ? $value : '', $raw);
+            $expected = null;
+            try {
+                $expected = $this->number($request->input('revision'), 0);
+                $revision = $expected;
+                $this->verifyForm($request);
+                $saved = $products->saveVariant($customerId, $serviceId, $productId, $variantId, $revision, $raw, $actorId);
+                flash('success', 'Variant draft saved.');
+                return $this->app->redirect($variantsPath . '/' . $saved);
+            } catch (StoreProductConflict) {
+                $notice = $variantId === null
+                    ? 'The draft version could not be verified. Check your saved variants before copying your edits.'
+                    : 'This variant changed in another tab. Compare the saved variant with your edits below.';
+                $status = 409;
+                $recovery = true;
+            } catch (DomainException $error) {
+                $recovery = $expected === null;
+                $notice = $recovery ? 'The draft version could not be verified. Review your saved variants first.' : $error->getMessage();
+                $status = 422;
+            } catch (Throwable) {
+                $notice = 'We could not confirm the save. Check your saved variants before copying your edits.';
+                $status = 503;
+                $recovery = true;
+            }
+        }
+
+        return $this->app->render('customer/store-variant-editor', $context + [
+            'values' => $values, 'revision' => $revision, 'notice' => $notice, 'recovery' => $recovery,
+        ], $status);
+    }
+
+    /** @return array{int,int}|Response */
+    private function identity(): array|Response
+    {
+        $user = $this->app->auth()->refreshUser();
+        if ($user === null) {
+            return $this->app->redirect('/login');
+        }
+        if (in_array('admin', (array) ($user['roles'] ?? []), true)) {
+            return $this->app->redirect('/admin');
+        }
+        return [$this->number($user['customer_id'] ?? null, 1), $this->number($user['id'] ?? null, 1)];
+    }
+
+    private function verifyForm(Request $request): void
+    {
+        $token = $request->input('_csrf');
+        if (!is_string($token) || !verify_csrf($token)) {
+            throw new DomainException('Your session needs refreshing. Review your edits and save again.');
+        }
     }
 
     private function number(mixed $raw, int $min): int

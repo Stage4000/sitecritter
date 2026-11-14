@@ -19,16 +19,20 @@ function with_store_products_fixture(callable $test): void
     try {
         $source = $fixture->application();
         $database = $source->db()->pdo();
-        $migration = file_get_contents($root . '/migrations/026_website_store_products.sql');
-        if (!is_string($migration)) {
-            throw new RuntimeException('Store Products migration is missing.');
+        foreach (['026_website_store_products.sql', '032_website_store_variants.sql'] as $name) {
+            $migration = file_get_contents($root . '/migrations/' . $name);
+            if (!is_string($migration)) {
+                throw new RuntimeException('Store migration is missing.');
+            }
+            $migration = str_replace(
+                ['BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY', 'BIGINT UNSIGNED', 'DECIMAL(10,2)', 'TINYINT(1)',
+                    'UNIQUE KEY uq_store_product_website_sku', 'UNIQUE KEY uq_store_variant_website_sku',
+                    '    INDEX idx_store_products_website (website_id, id),', '    INDEX idx_store_variant_product (website_id, product_id, id),', ' ENGINE=InnoDB'],
+                ['INTEGER PRIMARY KEY', 'INTEGER', 'TEXT', 'INTEGER', 'UNIQUE', 'UNIQUE', '', '', ''],
+                $migration
+            );
+            $database->exec($migration);
         }
-        $database->exec(str_replace(
-            ['BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY', 'BIGINT UNSIGNED', 'DECIMAL(10,2)', 'TINYINT(1)',
-                'UNIQUE KEY uq_store_product_website_sku', '    INDEX idx_store_products_website (website_id, id),', ' ENGINE=InnoDB'],
-            ['INTEGER PRIMARY KEY', 'INTEGER', 'TEXT', 'INTEGER', 'UNIQUE', '', ''],
-            $migration
-        ));
         $database->exec('PRAGMA foreign_keys = ON; ALTER TABLE backups ADD COLUMN backup_type TEXT');
         $database->exec("INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status)
             VALUES (11,1,1,'Second website','website_hosting','active','paid'),
@@ -83,4 +87,13 @@ function with_store_products_fixture(callable $test): void
         gc_collect_cycles();
         $fixture->cleanup();
     }
+}
+
+/** @return array<string,string> */
+function store_product_draft(array $overrides = []): array
+{
+    return $overrides + [
+        'name' => 'Sample <b>mug</b>', 'sku' => 'mug-01', 'description' => "First line\nSecond line",
+        'price' => '19.9', 'available' => '1', '_csrf' => 'store-fixture-token', 'revision' => '0',
+    ];
 }
