@@ -37,8 +37,18 @@ the site/page and time. The server ignores visitor-supplied IP fields and leaves
 the IP and browser fields empty on new rows. Existing rows are preserved. The
 form explains who receives the contact details. The server applies the same
 field limits to previously published forms, and the next render adds the browser
-limits and a message-length hint. Request-rate controls and automated retention
-remain separate work.
+limits and a message-length hint. Automated history retention remains open.
+
+The public endpoint applies a shared cap to requests for each published
+website's enabled forms. The default is 60 attempts per clock minute. Set
+`FORMS_REQUESTS_PER_SITE_PER_MINUTE` to adjust it, or set it to zero to turn
+it off. The cap counts malformed requests for enabled forms as well as
+successful submissions. A busy response includes a retry time and cannot
+write a message or an email job.
+
+One database row per website holds the minute and count. It rotates in place
+and is removed with the website. The counter holds no visitor identifier
+or message data. Apply migration 029 before enabling this version.
 
 Automated tests cover actual controller response paths, known validation,
 escaped configured text, no error leakage, back-control HTML, and a real SQLite
@@ -58,8 +68,10 @@ fixture with email delivery disabled.
 
 - At desktop width, the browser exercises keyboard submission and return,
   rejected validation, a saved receipt and full rollback after an audit error.
-- The website owner opens the inbox and reads the saved message, and a different
-  customer receives a 404 for that message.
+- The website owner opens the empty inbox from the builder and returns from
+  the website overview to read a saved message. A different customer receives a
+  404 for the message. A visitor and a platform administrator are redirected to
+  their respective sign-in and admin areas.
 - At phone width with JavaScript disabled, submission and browser Back
   instructions work. The inbox fits a long message and shows that its email
   alert was paused. No email jobs are queued in the two scenarios.

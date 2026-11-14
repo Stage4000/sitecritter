@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Application;
+use App\Controllers\BuilderController;
 use App\Controllers\CustomerController;
 use App\Controllers\PublicFormController;
 use App\Controllers\SiteWorkspaceController;
@@ -25,18 +26,22 @@ try {
     $config['name'] = 'SiteCritter fixture';
     $auth = new class extends AuthService {
         public ?int $customerId = null;
+        public bool $administrator = false;
 
         public function __construct() {}
 
         public function user(): ?array
         {
-            return $this->customerId === null ? null
-                : ['id' => $this->customerId, 'customer_id' => $this->customerId, 'name' => 'Sample customer', 'roles' => ['customer']];
+            if ($this->customerId === null) {
+                return null;
+            }
+            return ['id' => $this->customerId, 'customer_id' => $this->customerId, 'name' => 'Sample account',
+                'roles' => [$this->administrator ? 'admin' : 'customer']];
         }
 
         public function hasRole(string $role): bool
         {
-            return $role === 'customer' && $this->customerId !== null;
+            return $this->customerId !== null && $role === ($this->administrator ? 'admin' : 'customer');
         }
     };
     $app = new class($config, $auth, $source) extends Application {
@@ -81,11 +86,13 @@ try {
 
     $router = $app->router();
     $router->get('/services/{id}', [CustomerController::class, 'serviceDetail']);
+    $router->get('/services/{id}/builder', [BuilderController::class, 'index']);
     $router->get('/services/{id}/forms', [SiteWorkspaceController::class, 'messages']);
     $router->get('/services/{id}/forms/{submissionId}', [SiteWorkspaceController::class, 'message']);
     $router->post('/forms/submit/{websiteId}/{pageId}', [PublicFormController::class, 'submit']);
     $body = new ReflectionProperty(Response::class, 'body');
     $status = new ReflectionProperty(Response::class, 'status');
+    $headers = new ReflectionProperty(Response::class, 'headers');
     $report = static function () use ($database): array {
         return [
             'messages' => (int) $database->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn(),
@@ -98,6 +105,7 @@ try {
     while (($line = fgets(STDIN)) !== false) {
         $input = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
         $auth->customerId = $input['customer'] ?? null;
+        $auth->administrator = (bool) ($input['administrator'] ?? false);
         $_SESSION = ['_csrf_token' => 'fixture-forms-token'];
         if ($input['siteAlerts'] ?? false) {
             $app->formDelivery()->saveSettings(1, 10, 'sample-recipient@example.test', true, 0);
@@ -118,6 +126,7 @@ try {
         echo json_encode([
             'status' => $status->getValue($response),
             'body' => $body->getValue($response),
+            'location' => $headers->getValue($response)['Location'] ?? null,
             'state' => $report(),
         ], JSON_THROW_ON_ERROR) . "\n";
         flush();

@@ -16,6 +16,23 @@ function published_form_fixture(): array
 }
 
 return [
+    'Contact submissions share a request window for the same website and renew at the next minute' => static function (): void {
+        $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $pdo->exec('CREATE TABLE website_form_request_windows (website_id INTEGER PRIMARY KEY, minute_start INTEGER NOT NULL, attempts INTEGER NOT NULL)');
+        App\Services\FormRequestLimit::reserve($pdo, 20, 2, 120);
+        App\Services\FormRequestLimit::reserve($pdo, 20, 2, 121);
+        App\Services\FormRequestLimit::reserve($pdo, 21, 2, 121);
+        try {
+            App\Services\FormRequestLimit::reserve($pdo, 20, 2, 150);
+            throw new RuntimeException('Expected a busy response.');
+        } catch (App\Services\FormRequestLimitReached $failure) {
+            test_assert_same(30, $failure->retryAfterSeconds);
+        }
+        App\Services\FormRequestLimit::reserve($pdo, 20, 2, 180);
+        test_assert_same(1, (int) $pdo->query('SELECT attempts FROM website_form_request_windows WHERE website_id=20')->fetchColumn());
+        test_assert_throws(static fn () => App\Services\FormRequestLimit::reserve($pdo, 20, 2, 179), App\Services\FormRequestLimitReached::class);
+        test_assert_same(180, (int) $pdo->query('SELECT minute_start FROM website_form_request_windows WHERE website_id=20')->fetchColumn());
+    },
     'Contact form rejects malformed, oversized and filled hidden inputs before saving' => static function (): void {
         [$fixture, $app, $pdo, $request] = published_form_fixture();
         try {

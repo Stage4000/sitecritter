@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\FormRequestLimitReached;
 use App\Services\FormService;
 use RuntimeException;
 
@@ -20,6 +21,12 @@ class PublicFormController
     {
         try {
             $message = $this->app->forms()->submit((int) $request->route('websiteId'), (int) $request->route('pageId'), $request);
+        } catch (FormRequestLimitReached $exception) {
+            return new Response(
+                $this->renderMessage($exception->getMessage(), 'Wait up to a minute, then return to the form and try again.'),
+                429,
+                ['Content-Type' => 'text/html; charset=utf-8', 'Retry-After' => (string) $exception->retryAfterSeconds],
+            );
         } catch (RuntimeException $exception) {
             $validation = in_array($exception->getMessage(), [
                 'Name, email, and message are required.',

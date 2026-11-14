@@ -21,10 +21,17 @@ function public_receipt_response(string|RuntimeException $outcome): array
     };
     $response=(new App\Controllers\PublicFormController($app))->submit(new App\Http\Request('POST','/forms/submit/20/30',[],['message'=>'PRIVATE-USER-TEXT'],'', ['HTTP_REFERER'=>'https://malicious.example'],[],['websiteId'=>'20','pageId'=>'30']));
     test_assert_same(1,$forms->calls);
-    return ['status'=>(new ReflectionProperty($response,'status'))->getValue($response),'body'=>(new ReflectionProperty($response,'body'))->getValue($response)];
+    return ['status'=>(new ReflectionProperty($response,'status'))->getValue($response),'body'=>(new ReflectionProperty($response,'body'))->getValue($response),
+        'headers'=>(new ReflectionProperty($response,'headers'))->getValue($response)];
 }
 
 return [
+    'A busy contact form returns a retry time and plain instructions' => static function (): void {
+        $response = public_receipt_response(new App\Services\FormRequestLimitReached(24));
+        test_assert_same(429, $response['status']);
+        test_assert_same('24', $response['headers']['Retry-After']);
+        test_assert_true(str_contains($response['body'], 'Wait up to a minute, then return to the form and try again.'));
+    },
     'Public form receipt confirms stored message without claiming email delivery and escapes website note' => static function(): void {
         $response=public_receipt_response("Thank you <img src=x onerror=alert(1)>\nWe will review your inquiry.");$html=$response['body'];
         test_assert_same(200,$response['status']);test_assert_true(str_contains($html,'Message received') && str_contains($html,'saved for the website owner'));
