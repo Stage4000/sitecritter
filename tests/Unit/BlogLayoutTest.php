@@ -41,21 +41,27 @@ return [
             };
             $routes = static fn (): Router => (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router();
             $router = $routes();
-            $send = static function (string $method, string $path, array $form = []) use ($app, $router): array {
-                $response = $router->dispatch(new Request($method, $path, [], $form, '', []), $app);
+            $send = static function (string $method, string $path, array $form = [], array $query = []) use ($app, $router): array {
+                $response = $router->dispatch(new Request($method, $path, $query, $form, '', []), $app);
                 $value = static fn (string $name): mixed => (new ReflectionProperty(Response::class, $name))->getValue($response);
                 return [$value('status'), $value('body'), $value('headers')];
             };
 
             $path = '/services/10/builder/blog-layout';
+            $indexPath = $path . '/preview';
             [$status, $empty] = $send('GET', $path);
             test_assert_same(200, $status);
             test_assert_true(str_contains($empty, 'Save an article draft'));
             test_assert_true(str_contains($empty, 'href="/services/10/builder" aria-current="location"'));
+            test_assert_true(str_contains($empty, 'href="' . $indexPath . '">Preview article list'));
+            [$status, $emptyIndex] = $send('GET', $indexPath);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($emptyIndex, 'Save an article draft to see it here.'));
 
             $article = $real->blog()->saveDraft(1, 10, null, [
                 'title' => 'Saved <draft>',
                 'body' => 'Saved story',
+                'summary' => '<b>Saved summary</b>',
                 'author_name' => 'Sample author',
                 'category' => 'Sample topic',
                 'asset_id' => '1',
@@ -94,8 +100,88 @@ return [
             test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
             test_assert_same(['.', '..'], scandir($fixture->root . '/published'));
 
+            for ($i = 2; $i <= 27; ++$i) {
+                $real->blog()->saveDraft(1, 10, null, ['title' => 'Draft number ' . $i], 0);
+            }
+            $pdo->exec("INSERT INTO services (id, customer_id, plan_id, name, service_type, status, billing_status) VALUES (11, 2, 1, 'Foreign site', 'website_hosting', 'active', 'paid');
+                INSERT INTO websites (id, service_id, name, theme_json, site_path, publish_status, builder_enrolled) VALUES (21, 11, 'Foreign site', '{}', '/synthetic-unused', 'draft', 1)");
+            $real->blog()->saveDraft(2, 11, null, ['title' => 'Private foreign draft'], 0);
+            $changes = (int) $pdo->query('SELECT total_changes()')->fetchColumn();
+            [$status, $firstPage] = $send('GET', $indexPath);
+            test_assert_same(200, $status);
+            test_assert_same(25, substr_count($firstPage, '<article '));
+            test_assert_true(str_contains($firstPage, 'class="blog-index-drafts blog-index-drafts-feature"'));
+            test_assert_true(str_contains($firstPage, 'href="' . $indexPath . '?before=3">Older drafts'));
+            test_assert_true(!str_contains($firstPage, 'Private foreign draft') && !str_contains($firstPage, 'Saved &lt;draft&gt;'));
+
+            [$status, $older] = $send('GET', $indexPath, [], ['before' => '3']);
+            test_assert_same(200, $status);
+            test_assert_same(2, substr_count($older, '<article '));
+            test_assert_true(str_contains($older, 'href="' . $preview . '">Saved &lt;draft&gt;'));
+            test_assert_true(str_contains($older, '&lt;b&gt;Saved summary&lt;/b&gt;'));
+            test_assert_true(!str_contains($older, 'Sample author') && !str_contains($older, 'Sample topic') && !str_contains($older, 'Saved story'));
+            test_assert_same(404, $send('GET', $indexPath, [], ['before' => ['invalid']])[0]);
+            test_assert_same(404, $send('GET', '/services/11/builder/blog-layout/preview')[0]);
+            test_assert_same($changes, (int) $pdo->query('SELECT total_changes()')->fetchColumn());
+
+            $topic = 'Café & coast / "A"';
+            $archivePath = $indexPath . '?topic=' . rawurlencode($topic);
+            $pdo->exec("UPDATE websites SET theme_json = '{\"accent\":\"#763ab7\"}' WHERE id = 20");
+            $oldest = $real->blog()->saveDraft(1, 10, null, ['title' => 'First match', 'category' => ' ' . $topic . ' '], 0);
+            $matching = [$oldest];
+            for ($i = 2; $i <= 27; ++$i) {
+                $real->blog()->saveDraft(1, 10, null, ['title' => 'Other topic draft ' . $i, 'category' => 'Other'], 0);
+                $matching[] = $real->blog()->saveDraft(1, 10, null, [
+                    'title' => 'Matching draft ' . $i, 'category' => $topic, 'author_name' => 'Hidden byline',
+                ], 0);
+            }
+            $real->blog()->saveDraft(1, 10, null, ['title' => 'Case variant', 'category' => 'café & coast / "A"'], 0);
+            $real->blog()->saveDraft(1, 10, null, ['title' => 'Accent variant', 'category' => 'Cafe & coast / "A"'], 0);
+            $real->blog()->saveDraft(2, 11, null, ['title' => 'Foreign match', 'category' => $topic], 0);
+            $changes = (int) $pdo->query('SELECT total_changes()')->fetchColumn();
+            $cursor = $matching[2];
+            [$status, $archive] = $send('GET', $indexPath, [], ['topic' => $topic]);
+            test_assert_same(200, $status);
+            test_assert_same(25, substr_count($archive, '<article '));
+            test_assert_true(str_contains($archive, '<h1>Café &amp; coast / &quot;A&quot; archive preview</h1>'));
+            test_assert_true(str_contains($archive, 'class="blog-index-drafts blog-index-drafts-feature" style="--blog-accent:#763ab7"'));
+            test_assert_true(str_contains($archive, 'href="' . $archivePath . '&amp;before=' . $cursor . '">Older drafts'));
+            test_assert_true(str_contains($archive, 'href="' . $indexPath . '">All drafts'));
+            foreach (['Foreign match', 'Other topic draft', 'Case variant', 'Accent variant', 'First match', 'Hidden byline'] as $excluded) {
+                test_assert_true(!str_contains($archive, $excluded));
+            }
+            [$status, $archiveOlder] = $send('GET', $indexPath, [], ['topic' => $topic, 'before' => (string) $cursor]);
+            test_assert_same(200, $status);
+            test_assert_same(2, substr_count($archiveOlder, '<article '));
+            test_assert_true(str_contains($archiveOlder, '>First match</a>'));
+            test_assert_true(str_contains($archiveOlder, 'href="' . $archivePath . '">Newest drafts'));
+            test_assert_true(str_contains($send('GET', '/services/10/articles/' . $oldest)[1], 'href="' . $archivePath . '">Preview saved topic archive'));
+            test_assert_true(str_contains($send('GET', $indexPath, [], ['topic' => 'Unknown topic'])[1], 'No saved drafts use this topic.'));
+            foreach ([['invalid'], '', ' trailing ', str_repeat('x', 81), "\xFF"] as $badTopic) {
+                test_assert_same(404, $send('GET', $indexPath, [], ['topic' => $badTopic])[0]);
+            }
+            test_assert_same(404, $send('GET', '/services/11/builder/blog-layout/preview', [], ['topic' => $topic])[0]);
+            test_assert_same($changes, (int) $pdo->query('SELECT total_changes()')->fetchColumn());
+
+            $real->blog()->saveDraft(1, 10, $oldest, ['title' => 'First match', 'category' => 'New topic'], 1);
+            test_assert_true(!str_contains($send('GET', $indexPath, [], ['topic' => $topic, 'before' => (string) $cursor])[1], 'First match'));
+            test_assert_true(str_contains($send('GET', $indexPath, [], ['topic' => 'New topic'])[1], 'First match'));
+            $real->blog()->restoreDraft(1, 10, $oldest, 1, 2);
+            test_assert_true(str_contains($send('GET', $indexPath, [], ['topic' => $topic, 'before' => (string) $cursor])[1], 'First match'));
+            test_assert_true(str_contains($send('GET', $indexPath, [], ['topic' => 'New topic'])[1], 'No saved drafts use this topic.'));
+
+            $real->blog()->saveLayout(1, 10, 1, 'reading', true);
+            $articleLink = '/services/10/articles/' . $oldest . '/preview';
+            test_assert_true(str_contains($send('GET', $articleLink)[1], 'href="' . $archivePath . '">Café &amp; coast / &quot;A&quot;</a>'));
+            test_assert_true(str_contains($send('GET', $indexPath, [], ['before' => (string) $cursor])[1], 'href="' . $archivePath . '">Café &amp; coast / &quot;A&quot;</a>'));
+            $pdo->exec("UPDATE websites SET theme_json = '{\"accent\":\"red; color:transparent\"}' WHERE id = 20");
+            test_assert_true(str_contains($send('GET', $indexPath, [], ['topic' => $topic])[1], 'style="--blog-accent:#124a83"'));
+            test_assert_true(str_contains($send('GET', $articleLink)[1], 'style="border-top:4px solid #124a83"'));
+
             $auth->identity['customer_id'] = 2;
             test_assert_same(404, $send('GET', $path)[0]);
+            test_assert_same(404, $send('GET', $indexPath)[0]);
+            test_assert_same(404, $send('GET', $indexPath, [], ['topic' => $topic])[0]);
             test_assert_same(404, $send('POST', $path, $fields)[0]);
             test_assert_same(404, $send('GET', $preview)[0]);
             $auth->identity['customer_id'] = 1;
@@ -103,6 +189,7 @@ return [
             test_assert_same(404, $send('GET', $path)[0]);
             $auth->identity = null;
             test_assert_same('/login', $send('GET', $path)[2]['Location']);
+            test_assert_same('/login', $send('GET', $indexPath, [], ['topic' => $topic])[2]['Location']);
         } finally {
             if ($previousSession === null) {
                 unset($_SESSION);

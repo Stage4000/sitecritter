@@ -10,14 +10,35 @@ final class BlogService
 {
     public function __construct(private readonly Application $app) {}
     /** @return array<mixed> */
-    public function workspace(int $customerId,int $serviceId,?int $articleId=null,?int $before=null,bool $includeLayout=false):array
+    public function workspace(int $customerId,int $serviceId,?int $articleId=null,?int $before=null,bool $includeLayout=false,?string $topic=null):array
     {
         $site=$this->owned($customerId,$serviceId);
         if(($articleId!==null && $articleId<1)||($before!==null && $before<1)){throw new DomainException('Invalid article.');}
         $params=['website'=>(int)$site['id']];$where='';if($before!==null){$where=' AND a.id<:before';$params['before']=$before;}
+        if ($topic !== null) {
+            if ($topic === '' || $topic !== trim($topic) || strlen($topic) > 80 || preg_match('//u', $topic) !== 1
+                || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $topic)
+            ) {
+                throw new DomainException('Invalid topic.');
+            }
+            $category = "JSON_EXTRACT(r.content_json, '$.category')";
+            if ($this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+                $category = "JSON_UNQUOTE($category)";
+            }
+            // Match the exact saved bytes regardless of the database collation.
+            $where .= " AND HEX($category) = :topic";
+            $params['topic'] = strtoupper(bin2hex($topic));
+        }
         $rows=$this->rows('SELECT a.id,a.revision,a.updated_at,r.content_json FROM website_articles a INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:website'.$where.' ORDER BY a.id DESC LIMIT 26',$params);
         $more=count($rows)>25;$rows=array_slice($rows,0,25);$articles=[];
-        foreach($rows as $row){$content=$this->decode((string)$row['content_json']);$articles[]=['id'=>(int)$row['id'],'title'=>$content['title'],'updated_at'=>$row['updated_at']];}
+        foreach ($rows as $row) {
+            $content = $this->decode((string) $row['content_json']);
+            $articleSummary = ['id' => (int) $row['id'], 'title' => $content['title'], 'updated_at' => $row['updated_at']];
+            if ($includeLayout) {
+                $articleSummary += ['summary' => $content['summary'], 'author_name' => $content['author_name'], 'category' => $content['category']];
+            }
+            $articles[] = $articleSummary;
+        }
         $article=null;$revisions=[];$selected=null;$assets=$this->assets((int)$site['id'],$serviceId);
         if($articleId!==null){
             $row=$this->rows('SELECT a.id,a.revision,r.content_json FROM website_articles a INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:website AND a.id=:article',['website'=>(int)$site['id'],'article'=>$articleId])[0]??null;
@@ -29,6 +50,9 @@ final class BlogService
         $workspace = ['service'=>['id'=>$serviceId,'name'=>$site['service_name']],'website'=>['id'=>(int)$site['id'],'name'=>$site['name'],'theme_json'=>$site['theme_json']], 'canEdit'=>true,'articles'=>$articles,'article'=>$article,'assets'=>array_map(static fn(array $a):array=>['id'=>$a['id'],'original_name'=>$a['original_name']],$assets),'revisions'=>$revisions,'nextBefore'=>$more?(int)$articles[count($articles)-1]['id']:null,'selectedAsset'=>$selected];
         if ($includeLayout) {
             $workspace['blogLayout'] = $this->currentLayout((int) $site['id']);
+            $theme = (new BuilderSiteSettings())->hydrate($site['theme_json']);
+            $accent = (string) $theme['accent'];
+            $workspace['blogAccent'] = preg_match('/^#[0-9a-fA-F]{6}$/D', $accent) ? $accent : '#124a83';
         }
         return $workspace;
     }

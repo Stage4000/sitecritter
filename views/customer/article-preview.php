@@ -1,10 +1,5 @@
 <?php
 $content = (array) ($article['content'] ?? []);
-$theme = (new \App\Services\BuilderSiteSettings())->hydrate($website['theme_json'] ?? null);
-$accent = (string) ($theme['accent'] ?? '#124a83');
-if (!preg_match('/^#[0-9a-fA-F]{6}$/D', $accent)) {
-    $accent = '#124a83';
-}
 $photo = $selectedAsset ?? null;
 $photoPath = is_array($photo) ? (string) ($photo['public_path'] ?? '') : '';
 if (!preg_match('~^/[A-Za-z0-9/_.,-]+$~D', $photoPath) || str_starts_with($photoPath, '//') || str_contains($photoPath, '..')) {
@@ -24,7 +19,7 @@ $servicePath = '/services/' . (int) $service['id'];
         <a class="site-link" href="<?= e($servicePath . '/builder/blog-layout') ?>">Change Blog layout</a>
     </div>
 
-    <article class="article-draft-preview" style="border-top:4px solid <?= e($accent) ?>">
+    <article class="article-draft-preview" style="border-top:4px solid <?= e($blogAccent ?? '#124a83') ?>">
         <div class="article-preview-intro<?= $featurePhoto ? ' article-preview-intro-feature' : '' ?>">
             <div>
                 <h2><?= e((string) ($content['title'] ?? '')) ?></h2>
@@ -32,7 +27,7 @@ $servicePath = '/services/' . (int) $service['id'];
                     <p>By <?= e((string) $content['author_name']) ?></p>
                 <?php endif; ?>
                 <?php if ($showDetails && ($content['category'] ?? '') !== ''): ?>
-                    <p>Topic: <?= e((string) $content['category']) ?></p>
+                    <p>Topic: <a class="blog-topic-link" href="<?= e($servicePath . '/builder/blog-layout/preview?topic=' . rawurlencode($content['category'])) ?>"><?= e($content['category']) ?></a></p>
                 <?php endif; ?>
             </div>
             <?php if ($photoPath !== ''): ?>
