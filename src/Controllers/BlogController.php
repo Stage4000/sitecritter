@@ -50,20 +50,36 @@ final class BlogController
             $context=$this->app->blog()->workspace($customer,$service,$id,$before);
         }catch(\DomainException){return $this->app->render('customer/articles-unavailable',[],404);}
         catch(\Throwable){return $this->app->render('customer/articles-unavailable',[],503);}
-        $values=(array)($context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice='';$status=200;$unsaved=false;
+        $values=(array)($context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice='';$status=200;$unsaved=false;$recoveryRequired=false;
         if(in_array($mode,['save','save-new'],true)){
             $raw=$r->only(['title','slug','summary','body','seo_title','seo_description','author_name','category','asset_id','alt_text']);
             $values=array_map(static fn(mixed $v):string=>is_string($v)?$v:'',$raw);$unsaved=true;
+            $expectedRevision=null;
             try{
+                $expectedRevision=$this->number($r->input('revision'),0);
+                $revision=$expectedRevision;
                 $csrf=$r->input('_csrf');if(!is_string($csrf)||!verify_csrf($csrf)){throw new \DomainException('Invalid session.');}
-                $revision=$this->number($r->input('revision'),0);
                 $saved=$this->app->blog()->saveDraft($customer,$service,$id,$raw,$revision,(int)$user['id']);
                 flash('success','Article draft saved. It is not published.');return $this->app->redirect('/services/'.$service.'/articles/'.$saved);
-            }catch(BlogConflict){$notice='This article changed in another tab. Your edits are below. Open the saved draft in a new tab, compare your changes, then copy them into that draft before saving.';$status=409;}
-            catch(\DomainException){$notice='The draft was not saved. Check the title, web address and photo. If your session expired, reopen this page in a new tab. Your edits are still below.';$status=422;}
-            catch(\Throwable){$notice='We could not confirm that the draft was saved. Keep your edits below and check the article list in a new tab before trying again.';$status=503;}
+            }catch(BlogConflict){
+                $notice=$id===null
+                    ? 'The draft version could not be verified. Check your article list before copying over your edits.'
+                    : 'This article changed in another tab. Compare your edits below with the latest saved draft, then copy over the edits you want to keep.';
+                $status=409;
+                $recoveryRequired=true;
+            }catch(\DomainException){
+                $recoveryRequired=$expectedRevision===null;
+                $notice=$recoveryRequired
+                    ? 'The draft version could not be verified. Review what was saved before copying over your edits.'
+                    : 'The draft was not saved. Check the title, web address and photo. If your session expired, reopen this page in a new tab. Your edits are still below.';
+                $status=422;
+            }catch(\Throwable){
+                $notice='We could not confirm that the draft was saved. Check what was saved before copying over your edits.';
+                $status=503;
+                $recoveryRequired=true;
+            }
         }
-        $context=array_merge($context,['values'=>$values,'revision'=>$revision,'notice'=>$notice,'unsaved'=>$unsaved,'workspaceSection'=>'articles','workspaceArticleIndex'=>$mode==='list','message'=>null,'before'=>$before]);
+        $context=array_merge($context,['values'=>$values,'revision'=>$revision,'notice'=>$notice,'unsaved'=>$unsaved,'recoveryRequired'=>$recoveryRequired,'workspaceSection'=>'articles','workspaceArticleIndex'=>$mode==='list','message'=>null,'before'=>$before]);
         return $this->app->render('customer/'.($mode==='list'?'articles-index':($mode==='preview'?'article-preview':'article-editor')),$context,$status);
     }
     private function number(mixed $value,int $minimum):int
