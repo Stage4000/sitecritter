@@ -69,3 +69,17 @@ body {
     background: #e2e3e5;
     color: #41464b;
 }
+
+.forum-workspace .btn,
+.forum-workspace .form-control {
+    min-height: 44px;
+}
+
+.forum-workspace :is(button, input, textarea):focus-visible {
+    outline: 3px solid #124a83;
+    outline-offset: 3px;
+}
+
+.forum-description {
+    white-space: pre-wrap;
+}

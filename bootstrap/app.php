@@ -104,6 +104,11 @@ $app->router()->post('/services/{id}/articles/{articleId}/versions/{version}/res
 $app->router()->get('/services/{id}/articles/{articleId}/preview', [App\Controllers\BlogController::class, 'preview']);
 $app->router()->get('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'edit']);
 $app->router()->post('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'save']);
+$app->router()->get('/services/{id}/forum', [App\Controllers\ForumController::class, 'index']);
+$app->router()->get('/services/{id}/forum/categories/new', [App\Controllers\ForumController::class, 'category']);
+$app->router()->post('/services/{id}/forum/categories/new', [App\Controllers\ForumController::class, 'category']);
+$app->router()->get('/services/{id}/forum/categories/{categoryId}', [App\Controllers\ForumController::class, 'category']);
+$app->router()->post('/services/{id}/forum/categories/{categoryId}', [App\Controllers\ForumController::class, 'category']);
 $app->router()->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
 $app->router()->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
 $app->router()->post('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'saveEmailSettings']);

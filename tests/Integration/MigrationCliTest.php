@@ -61,7 +61,7 @@ function run_migration_cli(string $root): array
 
 $tests = [
     'fresh MariaDB install applies every repository migration and repeat execution is a no-op' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
-        migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function ($root, $pdo) use ($sourceRoot): void {
+        migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function ($root, $pdo) use ($sourceRoot, $dsn, $user, $password): void {
             $files = glob($sourceRoot . '/migrations/*.sql');
             foreach ($files as $file) { copy($file, $root . '/migrations/' . basename($file)); }
             [$status, $output] = run_migration_cli($root);
@@ -73,6 +73,39 @@ $tests = [
             test_assert_same(0, $status, $output);
             test_assert_same($ledger, $pdo->query('SELECT * FROM migrations ORDER BY id')->fetchAll());
             test_assert_true(!str_contains($output, 'Applied migration:'));
+
+            $pdo->exec(<<<'SQL'
+                INSERT INTO customers (id, name, billing_email, created_at, updated_at)
+                VALUES (1, 'Forum fixture 1', 'forum1@example.invalid', NOW(), NOW()),
+                       (2, 'Forum fixture 2', 'forum2@example.invalid', NOW(), NOW());
+                INSERT INTO products (id, name, service_type, created_at, updated_at)
+                VALUES (1, 'Forum fixture', 'website_hosting', NOW(), NOW());
+                INSERT INTO plans (id, product_id, name, price_monthly, builder_enabled, created_at, updated_at)
+                VALUES (1, 1, 'Forum fixture plan', 10.00, 1, NOW(), NOW());
+                INSERT INTO services (id, customer_id, plan_id, name, service_type, status, billing_status, created_at, updated_at)
+                VALUES (1, 1, 1, 'Forum fixture service 1', 'website_hosting', 'active', 'current', NOW(), NOW()),
+                       (2, 2, 1, 'Forum fixture service 2', 'website_hosting', 'active', 'current', NOW(), NOW());
+                INSERT INTO websites (id, service_id, name, site_path, builder_enrolled, created_at, updated_at)
+                VALUES (1, 1, 'Forum fixture site 1', '/fixture/forum-1', 1, NOW(), NOW()),
+                       (2, 2, 'Forum fixture site 2', '/fixture/forum-2', 1, NOW(), NOW());
+                SQL);
+            $fixtureDb = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
+            $app = new App\Application(['db' => [
+                'dsn' => $dsn . ';dbname=' . $fixtureDb, 'user' => $user, 'pass' => $password,
+                'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false],
+            ]]);
+            $categories = $app->forumCategories();
+            $categories->save(1, 1, null, null, 'General', 'First website');
+            $categories->save(2, 2, null, null, 'General', 'Second website');
+            $first = $categories->workspace(1, 1)['categories'][0]['id'];
+            test_assert_throws(fn () => $categories->save(1, 1, null, null, 'GENERAL', ''), InvalidArgumentException::class, 'already uses that name');
+            test_assert_throws(fn () => $categories->setArchived(2, 2, $first, 1, true), App\Services\ForumCategoryConflict::class);
+            $categories->save(1, 1, $first, 1, 'Introductions', 'First website');
+            $categories->setArchived(1, 1, $first, 2, true);
+            test_assert_same(true, $categories->workspace(1, 1, $first)['category']['archived']);
+            test_assert_same('Second website', $categories->workspace(2, 2)['categories'][0]['description']);
+            $pdo->exec('DELETE FROM websites WHERE id=1');
+            test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM forum_categories')->fetchColumn());
         });
     },
     'builder enrollment migration preserves legacy website content and publication without inferring enrollment' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
