@@ -17,7 +17,7 @@ let server;
  const seed=spawnSync(php,[path.join(fixture,'setup.php')],{encoding:'utf8'});
  assert.equal(seed.status,0,seed.stderr);
  const port=Number(process.env.SC_SUPPORT_TEST_PORT||18769);
- server=spawn(php,['-d','session.save_path='+fixture,'-d','display_errors=0','-S','127.0.0.1:'+port,'-t',path.join(fixture,'public')],{env:{...process.env,SUPPORT_PUBLIC_ORIGIN:'https://support.example'}});
+ server=spawn(php,['-d','session.save_path='+fixture,'-d','display_errors=0','-S','127.0.0.1:'+port,'-t',path.join(fixture,'public')],{env:{...process.env,SUPPORT_PUBLIC_ORIGIN:'https://support.example',SUPPORT_TRUSTED_DEVICES_ENABLED:'1'}});
  let log='';server.stderr.on('data',d=>log+=d);
  const base='http://127.0.0.1:'+port;
  for(let i=0;i<50;i++){

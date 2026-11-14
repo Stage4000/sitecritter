@@ -93,3 +93,6 @@ no browser pass, install/relaunch pass, or production deployment is claimed.
 
 Agent interaction logic: node tests/SupportDesk/polling.cjs
 This validates the actual inbox JavaScript in a minimal DOM harness; it is not rendered-browser or device acceptance.
+
+Trusted-device enrollment fails closed unless SUPPORT_TRUSTED_DEVICES_ENABLED=1.
+Leave that flag unset in production until the documented global-logout/device-management and policy gates are complete.

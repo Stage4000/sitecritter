@@ -228,7 +228,7 @@ final class Desk
              AND m.id>COALESCE((SELECT r.message_id FROM support_reads r
               WHERE r.workspace_id=c.workspace_id AND r.conversation_id=c.id AND r.user_id=?),0)) AS unread
             FROM support_conversations c WHERE c.workspace_id=? AND c.id<? ORDER BY c.id DESC LIMIT 100');
-        $s->execute([$actor->userId,$workspace,$before]); return $s->fetchAll(PDO::FETCH_ASSOC);
+        $s->execute([$actor->userId,$workspace,$before]); return array_values($s->fetchAll(PDO::FETCH_ASSOC));
     }
 
     public function markRead(int $workspace, int $id, Actor $actor, int $message): void

@@ -89,6 +89,7 @@ try {
     }
     if ($method!=='POST') {throw new SupportError('POST required.',405);}
     if ($action==='remember') {
+        if (getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')!=='1') {throw new SupportError('Remembered devices are not enabled.',503);}
         if (!$platformId) {throw new SupportError('Sign in again to remember a device.',401);}
         $token=$devices->issue($userId,$workspace);
         setcookie('__Secure-sc-support',$token,['expires'=>time()+2592000,'path'=>'/support-api.php','secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
