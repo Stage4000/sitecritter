@@ -4,15 +4,6 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/Support/StoreProductsFixture.php';
 
-/** @return array<string,string> */
-function store_variant_draft(array $overrides = []): array
-{
-    return $overrides + [
-        'name' => 'Blue <b>glaze</b>', 'sku' => 'mug-blue', 'stock_quantity' => '7', 'available' => '1',
-        '_csrf' => 'store-fixture-token', 'revision' => '0',
-    ];
-}
-
 return [
     'Product owners follow the normal menu to add a variant and record its stock and availability' => static function (): void {
         with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {

@@ -31,6 +31,8 @@ final class StoreProductsController
     public function storeVariant(Request $request): Response { return $this->handleVariant($request, 'store'); }
     public function editVariant(Request $request): Response { return $this->handleVariant($request, 'edit'); }
     public function updateVariant(Request $request): Response { return $this->handleVariant($request, 'update'); }
+    public function settings(Request $request): Response { return $this->handleSettings($request, false); }
+    public function saveSettings(Request $request): Response { return $this->handleSettings($request, true); }
 
     private function handle(Request $request, string $action): Response
     {
@@ -58,6 +60,7 @@ final class StoreProductsController
         $context['workspaceSection'] = 'products';
         $context['workspaceProductsIndex'] = $action === 'list';
         $context['productsPath'] = $productsPath;
+        $context['storeSettingsPath'] = '/services/' . $serviceId . '/store/settings';
         if ($action === 'list' || $action === 'preview') {
             return $this->app->render('customer/store-product-' . $action, $context);
         }
@@ -127,6 +130,7 @@ final class StoreProductsController
         $context['productPath'] = $productPath;
         $context['variantsPath'] = $variantsPath;
         $context['workspaceSection'] = 'products';
+        $context['storeSettingsPath'] = '/services/' . $serviceId . '/store/settings';
         if ($action === 'list') {
             return $this->app->render('customer/store-variant-list', $context);
         }
@@ -168,6 +172,61 @@ final class StoreProductsController
 
         return $this->app->render('customer/store-variant-editor', $context + [
             'values' => $values, 'revision' => $revision, 'notice' => $notice, 'recovery' => $recovery,
+        ], $status);
+    }
+
+    private function handleSettings(Request $request, bool $saving): Response
+    {
+        try {
+            $identity = $this->identity();
+            if ($identity instanceof Response) {
+                return $identity;
+            }
+            [$customerId, $actorId] = $identity;
+            $serviceId = $this->number($request->route('id'), 1);
+            $store = $this->app->storeProducts();
+            $context = $store->settingsWorkspace($customerId, $serviceId);
+        } catch (DomainException) {
+            return $this->app->render('customer/store-products-unavailable', [], 404);
+        } catch (Throwable) {
+            return $this->app->render('customer/store-products-unavailable', [], 503);
+        }
+
+        $settingsPath = '/services/' . $serviceId . '/store/settings';
+        $threshold = (string) $context['settings']['low_stock_threshold'];
+        $revision = (int) $context['settings']['revision'];
+        $notice = '';
+        $recovery = false;
+        $status = 200;
+        if ($saving) {
+            $raw = $request->input('low_stock_threshold');
+            $threshold = is_string($raw) ? $raw : '';
+            $expected = null;
+            try {
+                $expected = $this->number($request->input('revision'), 0);
+                $revision = $expected;
+                $this->verifyForm($request);
+                $store->saveStockThreshold($customerId, $serviceId, $revision, $raw, $actorId);
+                flash('success', 'Store settings saved.');
+                return $this->app->redirect($settingsPath);
+            } catch (StoreProductConflict) {
+                $notice = 'These store settings changed in another tab. Compare the latest setting with your entry below.';
+                $status = 409;
+                $recovery = true;
+            } catch (DomainException $error) {
+                $recovery = $expected === null;
+                $notice = $recovery ? 'The settings version could not be verified. Review your saved settings first.' : $error->getMessage();
+                $status = 422;
+            } catch (Throwable) {
+                $notice = 'We could not confirm the save. Check the saved settings before trying again.';
+                $status = 503;
+                $recovery = true;
+            }
+        }
+        return $this->app->render('customer/store-settings', $context + [
+            'workspaceSection' => 'products', 'settingsPath' => $settingsPath,
+            'productsPath' => '/services/' . $serviceId . '/store/products', 'threshold' => $threshold,
+            'revision' => $revision, 'notice' => $notice, 'recovery' => $recovery,
         ], $status);
     }
 
