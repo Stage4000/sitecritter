@@ -7,6 +7,36 @@ body {
     letter-spacing: 0.02em;
 }
 
+.site-header-actions {
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: .75rem;
+}
+
+.site-account-name {
+    overflow-wrap: anywhere;
+}
+
+.site-header :is(a, button):focus-visible {
+    outline: 3px solid #124a83;
+    outline-offset: 2px;
+}
+
+@media (max-width: 991.98px) {
+    .site-header .navbar-nav {
+        flex-flow: row wrap;
+        gap: .125rem .375rem;
+    }
+
+    .site-header .nav-link,
+    .site-header-actions .btn {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding-inline: .5rem;
+    }
+}
+
 .hero-card {
     background: linear-gradient(135deg, #0d6efd, #0b5ed7);
     color: #fff;

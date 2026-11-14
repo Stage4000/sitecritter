@@ -176,6 +176,13 @@ test('phone-sized no-JavaScript journey submits a message and distinguishes a he
 
     const owner = await context.newPage();
     await owner.goto(inbox);
+    const mainNavigation = owner.getByRole('navigation', { name: 'Main navigation' });
+    const menuItems = await mainNavigation.getByRole('link').evaluateAll(links => links
+        .filter(link => ['Dashboard', 'Plans', 'Account'].includes(link.textContent.trim()))
+        .map(link => ({ top: link.getBoundingClientRect().top, height: link.getBoundingClientRect().height })));
+    assert.equal(menuItems.length, 3);
+    assert.equal(new Set(menuItems.map(item => item.top)).size, 1);
+    assert.ok(menuItems.every(item => item.height >= 44));
     await owner.getByRole('link', { name: /Phone sample sender.*Read message/s }).click();
     await owner.waitForURL(inbox + '/1');
     assert.equal(await owner.locator('.message-body').innerText(), message);
