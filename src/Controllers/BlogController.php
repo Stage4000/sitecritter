@@ -16,15 +16,20 @@ final class BlogController
     public function preview(Request $r):Response{return $this->handle($r,'preview');}
     public function layout(Request $request): Response
     {
-        return $this->layoutAction($request, false);
+        return $this->layoutAction($request, 'settings');
     }
 
     public function saveLayout(Request $request): Response
     {
-        return $this->layoutAction($request, true);
+        return $this->layoutAction($request, 'save');
     }
 
-    private function layoutAction(Request $request, bool $saving): Response
+    public function previewIndex(Request $request): Response
+    {
+        return $this->layoutAction($request, 'preview');
+    }
+
+    private function layoutAction(Request $request, string $mode): Response
     {
         try {
             $user = $this->app->auth()->refreshUser();
@@ -39,17 +44,25 @@ final class BlogController
             }
             $service = $this->number($request->route('id'), 1);
             $customer = (int) ($user['customer_id'] ?? 0);
-            $context = $this->app->blog()->workspace($customer, $service, includeLayout: true);
+            $before = $mode === 'preview' && $request->input('before') !== null
+                ? $this->number($request->input('before'), 1)
+                : null;
+            $context = $this->app->blog()->workspace($customer, $service, before: $before, includeLayout: true);
         } catch (\DomainException) {
             return $this->app->render('customer/articles-unavailable', [], 404);
         } catch (\Throwable) {
             return $this->app->render('customer/articles-unavailable', [], 503);
         }
 
+        $context += ['workspaceSection' => 'builder', 'workspaceBuilderEditor' => true];
+        if ($mode === 'preview') {
+            return $this->app->render('customer/blog-index-preview', $context + ['before' => $before]);
+        }
+
         $status = 200;
         $notice = '';
         $savePaused = false;
-        if ($saving) {
+        if ($mode === 'save') {
             $layout = $request->input('layout');
             $details = $request->input('show_details', '0');
             $validOptions = is_string($layout) && in_array($layout, ['reading', 'feature'], true)
@@ -88,8 +101,6 @@ final class BlogController
             }
         }
         return $this->app->render('customer/blog-layout', $context + [
-            'workspaceSection' => 'builder',
-            'workspaceBuilderEditor' => true,
             'notice' => $notice,
             'savePaused' => $savePaused,
         ], $status);

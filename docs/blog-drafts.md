@@ -23,6 +23,12 @@ hidden in either layout. Save the layout, then follow the preview link to see it
 with the site's most recent saved draft. Any saved article's preview also links
 back to the design page.
 
+**Preview article list** shows the site's saved draft titles and summaries in
+the current layout. Reading uses one column. Photo feature uses two columns
+on wider screens. The author and topic choice applies to the list as well.
+Open a title to preview the corresponding saved draft. Older drafts are
+available through the preview's pagination links.
+
 Existing sites start in the reading layout. Layout saves create immutable site
 revisions and use the revision shown in the editor to reject stale changes.
 Layout revisions and audit records are written in one transaction. The layout

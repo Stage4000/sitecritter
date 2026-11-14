@@ -41,21 +41,27 @@ return [
             };
             $routes = static fn (): Router => (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router();
             $router = $routes();
-            $send = static function (string $method, string $path, array $form = []) use ($app, $router): array {
-                $response = $router->dispatch(new Request($method, $path, [], $form, '', []), $app);
+            $send = static function (string $method, string $path, array $form = [], array $query = []) use ($app, $router): array {
+                $response = $router->dispatch(new Request($method, $path, $query, $form, '', []), $app);
                 $value = static fn (string $name): mixed => (new ReflectionProperty(Response::class, $name))->getValue($response);
                 return [$value('status'), $value('body'), $value('headers')];
             };
 
             $path = '/services/10/builder/blog-layout';
+            $indexPath = $path . '/preview';
             [$status, $empty] = $send('GET', $path);
             test_assert_same(200, $status);
             test_assert_true(str_contains($empty, 'Save an article draft'));
             test_assert_true(str_contains($empty, 'href="/services/10/builder" aria-current="location"'));
+            test_assert_true(str_contains($empty, 'href="' . $indexPath . '">Preview article list'));
+            [$status, $emptyIndex] = $send('GET', $indexPath);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($emptyIndex, 'Save an article draft to see it here.'));
 
             $article = $real->blog()->saveDraft(1, 10, null, [
                 'title' => 'Saved <draft>',
                 'body' => 'Saved story',
+                'summary' => '<b>Saved summary</b>',
                 'author_name' => 'Sample author',
                 'category' => 'Sample topic',
                 'asset_id' => '1',
@@ -94,8 +100,33 @@ return [
             test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
             test_assert_same(['.', '..'], scandir($fixture->root . '/published'));
 
+            for ($i = 2; $i <= 27; ++$i) {
+                $real->blog()->saveDraft(1, 10, null, ['title' => 'Draft number ' . $i], 0);
+            }
+            $pdo->exec("INSERT INTO services (id, customer_id, plan_id, name, service_type, status, billing_status) VALUES (11, 2, 1, 'Foreign site', 'website_hosting', 'active', 'paid');
+                INSERT INTO websites (id, service_id, name, theme_json, site_path, publish_status, builder_enrolled) VALUES (21, 11, 'Foreign site', '{}', '/synthetic-unused', 'draft', 1)");
+            $real->blog()->saveDraft(2, 11, null, ['title' => 'Private foreign draft'], 0);
+            $changes = (int) $pdo->query('SELECT total_changes()')->fetchColumn();
+            [$status, $firstPage] = $send('GET', $indexPath);
+            test_assert_same(200, $status);
+            test_assert_same(25, substr_count($firstPage, '<article '));
+            test_assert_true(str_contains($firstPage, 'class="blog-index-drafts blog-index-drafts-feature"'));
+            test_assert_true(str_contains($firstPage, 'href="' . $indexPath . '?before=3">Older drafts'));
+            test_assert_true(!str_contains($firstPage, 'Private foreign draft') && !str_contains($firstPage, 'Saved &lt;draft&gt;'));
+
+            [$status, $older] = $send('GET', $indexPath, [], ['before' => '3']);
+            test_assert_same(200, $status);
+            test_assert_same(2, substr_count($older, '<article '));
+            test_assert_true(str_contains($older, 'href="' . $preview . '">Saved &lt;draft&gt;'));
+            test_assert_true(str_contains($older, '&lt;b&gt;Saved summary&lt;/b&gt;'));
+            test_assert_true(!str_contains($older, 'Sample author') && !str_contains($older, 'Sample topic') && !str_contains($older, 'Saved story'));
+            test_assert_same(404, $send('GET', $indexPath, [], ['before' => ['invalid']])[0]);
+            test_assert_same(404, $send('GET', '/services/11/builder/blog-layout/preview')[0]);
+            test_assert_same($changes, (int) $pdo->query('SELECT total_changes()')->fetchColumn());
+
             $auth->identity['customer_id'] = 2;
             test_assert_same(404, $send('GET', $path)[0]);
+            test_assert_same(404, $send('GET', $indexPath)[0]);
             test_assert_same(404, $send('POST', $path, $fields)[0]);
             test_assert_same(404, $send('GET', $preview)[0]);
             $auth->identity['customer_id'] = 1;

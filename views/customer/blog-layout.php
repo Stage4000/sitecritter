@@ -42,7 +42,8 @@ $previewArticle = $articles[0] ?? null;
     <?php endif; ?>
 
     <div class="border-top mt-4 pt-3">
-        <h2 class="h5">Preview with a saved article</h2>
+        <h2 class="h5">Preview with saved articles</h2>
+        <a class="site-link" href="<?= e($layoutPath . '/preview') ?>">Preview article list</a>
         <?php if ($previewArticle !== null): ?>
             <p>The preview uses your saved layout and the latest saved version of this draft.</p>
             <a class="site-link" href="<?= e($servicePath . '/articles/' . (int) $previewArticle['id'] . '/preview') ?>">Preview <?= e((string) $previewArticle['title']) ?></a>

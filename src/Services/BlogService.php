@@ -17,7 +17,14 @@ final class BlogService
         $params=['website'=>(int)$site['id']];$where='';if($before!==null){$where=' AND a.id<:before';$params['before']=$before;}
         $rows=$this->rows('SELECT a.id,a.revision,a.updated_at,r.content_json FROM website_articles a INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:website'.$where.' ORDER BY a.id DESC LIMIT 26',$params);
         $more=count($rows)>25;$rows=array_slice($rows,0,25);$articles=[];
-        foreach($rows as $row){$content=$this->decode((string)$row['content_json']);$articles[]=['id'=>(int)$row['id'],'title'=>$content['title'],'updated_at'=>$row['updated_at']];}
+        foreach ($rows as $row) {
+            $content = $this->decode((string) $row['content_json']);
+            $articleSummary = ['id' => (int) $row['id'], 'title' => $content['title'], 'updated_at' => $row['updated_at']];
+            if ($includeLayout) {
+                $articleSummary += ['summary' => $content['summary'], 'author_name' => $content['author_name'], 'category' => $content['category']];
+            }
+            $articles[] = $articleSummary;
+        }
         $article=null;$revisions=[];$selected=null;$assets=$this->assets((int)$site['id'],$serviceId);
         if($articleId!==null){
             $row=$this->rows('SELECT a.id,a.revision,r.content_json FROM website_articles a INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:website AND a.id=:article',['website'=>(int)$site['id'],'article'=>$articleId])[0]??null;
