@@ -24,8 +24,8 @@ try {
     }
     report.templates = manifest.templates;report.screens = manifest.entries;
     report.expected_capture_count = manifest.entries.length * 2;
-    report.source_inputs = ['bootstrap/app.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php',
-        'tests/Browser/render-screenshot-fixtures.php', ...inventory.views.map(v => `views/${v}.php`)]
+    report.source_inputs = ['bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php',
+        'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', ...inventory.views.map(v => `views/${v}.php`)]
         .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
 } catch (error) { report.errors.push(error.message); }
 finally { writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' }); }

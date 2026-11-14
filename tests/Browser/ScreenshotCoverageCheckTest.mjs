@@ -33,10 +33,10 @@ function run(directory) {
 test('Inventory-only report explicitly records zero captures and refuses overwriting its evidence', () => {
     const directory = mkdtempSync(join(tmpdir(), 'sc-coverage-'));
     try {
-        fixture(directory);const result = run(directory);assert.equal(result.status, 0, result.stderr);
+        const manifest = fixture(directory);const result = run(directory);assert.equal(result.status, 0, result.stderr);
         const before = readFileSync(join(directory, 'coverage.json'), 'utf8'), report = JSON.parse(before);
         assert.equal(report.captures, 0);assert.equal(report.capture_stage, 'unrun');assert.equal(report.errors.length, 0);
-        assert.equal(report.templates.length, 8);assert.equal(report.exclusions.length, 43);assert.equal(report.revision, 'a'.repeat(40));
+        assert.deepEqual(report.templates, manifest.templates);assert.equal(report.exclusions.length, 43);assert.equal(report.revision, 'a'.repeat(40));
         assert.notEqual(run(directory).status, 0);assert.equal(readFileSync(join(directory, 'coverage.json'), 'utf8'), before);
     } finally { rmSync(directory, { recursive: true, force: true }); }
 });
@@ -64,7 +64,7 @@ test('Fake launch and cleanup failures retain diagnostic manifests without runni
             const css = join(directory, 'fixture.css'), module = join(directory, 'fake-playwright.mjs'), output = join(directory, 'capture');
             // Synthetic module and marker exercise failure reporting only; these are
             // never used for image capture or presented as real asset/browser acceptance.
-            writeFileSync(css, '/* Bootstrap v5.3.3 synthetic diagnostic marker, no actual stylesheet */');
+            writeFileSync(css, '/* Bootstrap  v5.3.3 synthetic diagnostic marker, no actual stylesheet */');
             writeFileSync(module, failure === 'launch'
                 ? "export const chromium={launch:async()=>{throw new Error('synthetic launch failure')}};"
                 : "export const chromium={launch:async()=>({version:()=> 'synthetic-no-browser',newContext:async()=>{throw new Error('synthetic session failure')},close:async()=>{throw new Error('synthetic cleanup failure')}})};");
@@ -114,7 +114,7 @@ function fakeCapture(mode, inspect) {
     const directory = mkdtempSync(join(tmpdir(), 'sc-capture-accounting-'));
     try {
         const inputs = fixture(directory), css = join(directory, 'fixture.css'), module = join(directory, 'fake-playwright.mjs'), output = join(directory, 'capture'), events = join(directory, 'events.json');
-        writeFileSync(css, '/* Bootstrap v5.3.3 synthetic diagnostic marker, not actual styling */');
+        writeFileSync(css, '/* Bootstrap  v5.3.3 synthetic diagnostic marker, not actual styling */');
         writeFileSync(module, fakeCaptureModule);
         const result = spawnSync(process.execPath, [resolve(root, 'tests/Browser/ScreenshotCapture.mjs')], {
             env: { ...process.env, SCREENSHOT_FIXTURE_DIR: directory, SCREENSHOT_SOURCE_REVISION: 'a'.repeat(40),

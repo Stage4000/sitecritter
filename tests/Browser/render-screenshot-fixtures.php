@@ -109,4 +109,12 @@ try {
     }
     file_put_contents($directory . '/manifest.json', json_encode(['version' => 1, 'scope' => 'synthetic views and disposable builder SQL, no live services',
         'routes' => array_column($routes, 0), 'templates' => $templateInventory, 'entries' => $entries], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
-} finally { $fixture->cleanup();restore_error_handler(); }
+} finally {
+    unset($data, $base, $render, $builder, $pdo, $app);
+    gc_collect_cycles();
+    try {
+        $fixture->cleanup();
+    } finally {
+        restore_error_handler();
+    }
+}

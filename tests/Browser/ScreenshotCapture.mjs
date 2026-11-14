@@ -12,13 +12,13 @@ assert.ok(fixtureDir && output, 'Set SCREENSHOT_FIXTURE_DIR and a new SCREENSHOT
 assert.match(revision || '', /^[a-f0-9]{40}$/, 'Source revision must be explicit; working-tree input hashes are also recorded');
 assert.ok(!existsSync(output), 'Never overwrite a prior capture or silently approve a baseline');
 const bootstrap = readFileSync(process.env.SCREENSHOT_BOOTSTRAP_CSS || '');
-assert.ok(bootstrap.includes(Buffer.from('Bootstrap v5.3.3')), 'Use the exact existing Bootstrap5.3.3 style dependency');
+assert.match(bootstrap.toString('utf8', 0, 256), /Bootstrap[ \t]+v5\.3\.3\b/, 'Use the Bootstrap 5.3.3 style dependency');
 const manifest = JSON.parse(readFileSync(resolve(fixtureDir, 'manifest.json'), 'utf8'));
 const inventory = sourceInventory(root);
 const exclusions = validateCoverage(inventory, manifest);
 const pages = new Map(manifest.entries.map(e => [e.id, readFileSync(resolve(fixtureDir, e.file))]));
 for (const entry of manifest.entries) assert.equal(sha256(pages.get(entry.id)), entry.sha256, 'Rendered input drift');
-const inputs = ['bootstrap/app.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/ScreenshotCapture.mjs', 'tests/Browser/screenshot-inventory.mjs', 'public/assets/app.css', 'views/layouts/app.php', ...inventory.views.map(v => `views/${v}.php`)]
+const inputs = ['bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php', 'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/ScreenshotCapture.mjs', 'tests/Browser/screenshot-inventory.mjs', 'public/assets/app.css', 'views/layouts/app.php', ...inventory.views.map(v => `views/${v}.php`)]
     .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 mkdirSync(output, { recursive: true });

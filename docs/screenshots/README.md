@@ -1,17 +1,16 @@
 # Repeatable system and builder screenshot coverage
 
-This directory is reserved for reviewed current-system screenshots and their index.
-**Actual PNG captures: zero** as of 2026-10-28. No placeholder or generated mockup
-is presented as the running application. Source baseline:
-`5abdd61e3327156027a2083333df79fac0b6e7fb`.
+The capture runner writes browser screenshots, a Markdown index and a JSON
+manifest in a new output directory. The manifest identifies the exact source
+revision and records the SHA-256 of each screenshot.
 
 The test inventories the real GET/POST registry in `bootstrap/app.php`, every
 non-layout PHP view, and every starter in `TemplateService::seedDefaults()`.
-The current source has21 GET routes,20 non-layout views,8 templates with24 pages,
-and43 POST actions. The expected input set is46 actual PHP-rendered HTML screens
-(21 route screens, the404 view,24 template pages), or92 desktop/mobile PNGs.
-Expected images are not captured images. Private runtime-created templates and
-nondefault validation/permission states are explicitly outside this source catalog.
+This catalog covers 21 GET routes, 20 non-layout views, and ten starters with
+30 pages. The 52 PHP-rendered screens include the 21 route screens, the 404 view
+and all 30 starter pages. A successful browser run produces 104 PNGs. The report
+lists all 43 POST actions as excluded. The catalog covers the default view states
+and seeded starters.
 
 `render-screenshot-fixtures.php` uses disposable synthetic SQLite rows and the
 actual PHP views and builder seed/apply/preview implementation. The public,
@@ -50,7 +49,7 @@ Set `SCREENSHOT_SOURCE_REVISION` to the exact40-character source/base commit;
 input hashes distinguish a working tree from that revision. Never reuse an old
 fixture directory or silently approve a visual baseline.
 
-## Browser stage: explicitly unrun
+## Capture the desktop and mobile screenshots
 
 `ScreenshotCapture.mjs` is the repeatable capture runner. It requires an already
 permitted Chromium/Playwright installation and the exact application Bootstrap5.3.3
@@ -71,9 +70,6 @@ never capture passes. CSS, configuration and module-import preflight errors stop
 before the capture report exists; retain their nonzero command output as evidence.
 Screenshots require visual review and do not prove functionality.
 
-Previous Bootstrap retrieval was denied E403 and Chromium socket execution was
-denied EPERM. Those operations have **not been retried or routed elsewhere**.
-This increment does not add a browser-capture CI job to circumvent those denials,
-download an alternate CSS version, disable the asset guard or claim images exist.
-PHP is absent in the authoring executor; exact-head CI must validate the PHP
-rendering stage. Existing browser editor tests remain separate.
+Use `dist/css/bootstrap.min.css` from the Bootstrap `5.3.3` package for
+`SCREENSHOT_BOOTSTRAP_CSS`. The browser receives that file locally. Use the
+capture manifest to verify the screenshot count and hashes after the run.

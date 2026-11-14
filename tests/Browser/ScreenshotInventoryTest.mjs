@@ -17,7 +17,7 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     const actual = sourceInventory(root);
     assert.equal(actual.routes.filter(r => r.method === 'GET').length, 21);
     assert.ok(actual.views.includes('customer/service-detail') && actual.views.includes('errors/404'));
-    assert.equal(actual.templateNames.length, 8);
+    assert.equal(actual.templateNames.length, 10);
 });
 test('Screenshot inventory lists mutation exclusions rather than executing them', () => {
     const excluded = validateCoverage(inventory, fixture());assert.equal(excluded.length, 1);assert.equal(excluded[0].route, '/orders');
