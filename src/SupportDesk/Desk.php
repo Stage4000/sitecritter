@@ -1,0 +1,231 @@
+<?php
+declare(strict_types=1);
+namespace App\SupportDesk;
+
+use PDO;
+use Throwable;
+
+/** Shared ticket/chat store. No transport or notification success can affect message durability. */
+final class Desk
+{
+    private readonly \Closure $clock;
+    public function __construct(private readonly PDO $db, ?callable $clock = null)
+    {
+        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $this->clock = $clock === null ? static fn(): int => time() : \Closure::fromCallable($clock);
+    }
+
+    private function now(): int { return ($this->clock)(); }
+    private function one(string $sql, array $args): ?array
+    {
+        $s = $this->db->prepare($sql); $s->execute($args);
+        return $s->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+    private function run(string $sql, array $args): void
+    { $s = $this->db->prepare($sql); $s->execute($args); }
+
+    private function transaction(callable $action): mixed
+    {
+        if ($this->db->inTransaction()) { throw new \LogicException('Support owns its transaction.'); }
+        $this->db->beginTransaction();
+        try { $result = $action(); $this->db->commit(); return $result; }
+        catch (Throwable $e) { if ($this->db->inTransaction()) { $this->db->rollBack(); } throw $e; }
+    }
+
+    private function text(string $value, int $max, string $name): string
+    {
+        $value = trim($value);
+        if ($value === '' || strlen($value) > $max || !preg_match('//u', $value) ||
+            preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $value)) {
+            throw new SupportError("Invalid $name.");
+        }
+        return $value;
+    }
+    private function key(string $key): string
+    {
+        if (!preg_match('/^[A-Za-z0-9_-]{16,64}$/D', $key)) { throw new SupportError('Invalid operation ID.'); }
+        return $key;
+    }
+
+    /** Membership is read on EVERY operation. Platform administrators have no implicit bypass. */
+    private function member(int $workspace, int $user): array
+    {
+        $m = $this->one(
+            'SELECT m.role FROM support_members m JOIN users u ON u.id=m.user_id
+             JOIN support_workspaces w ON w.id=m.workspace_id
+             WHERE m.workspace_id=? AND m.user_id=? AND m.active=1 AND u.is_active=1 AND w.enabled=1',
+            [$workspace, $user]
+        );
+        if (!$m || !in_array($m['role'], ['agent', 'manager'], true)) {
+            throw new SupportError('Support access denied.', 403);
+        }
+        return $m;
+    }
+
+    private function access(int $workspace, int $id, Actor $actor): array
+    {
+        $c = $this->one(
+            'SELECT c.* FROM support_conversations c JOIN support_workspaces w ON w.id=c.workspace_id
+             WHERE c.id=? AND c.workspace_id=? AND w.enabled=1', [$id, $workspace]
+        );
+        if (!$c) { throw new SupportError('Conversation not found.', 404); }
+        if ($actor->kind === 'agent') { $this->member($workspace, $actor->userId); }
+        elseif ((int)$c['requester_expires'] <= $this->now() ||
+            !hash_equals((string)$c['requester_hash'], hash('sha256', $actor->token))) {
+            throw new SupportError('Conversation not found.', 404);
+        }
+        return $c;
+    }
+
+    /** First slice requires a 256-bit client-created capability retained before sending.
+     * Retries with the same creation ID/capability return the original ticket.
+     * Origin checking belongs in the HTTP adapter; this secret, not Origin, authorizes history. */
+    public function start(string $siteKey, string $creationId, string $capability, string $subject, string $body): array
+    {
+        Actor::visitor($capability);
+        $creationId = $this->key($creationId);
+        $subject = $this->text($subject, 160, 'subject');
+        $body = $this->text($body, 12000, 'message');
+        return $this->transaction(function () use ($siteKey, $creationId, $capability, $subject, $body): array {
+            $site = $this->one(
+                'SELECT s.* FROM support_sites s JOIN support_workspaces w ON w.id=s.workspace_id
+                 WHERE s.public_key=? AND s.enabled=1 AND w.enabled=1', [$siteKey]
+            );
+            if (!$site) { throw new SupportError('Support unavailable.', 404); }
+            $existing = $this->one('SELECT * FROM support_conversations WHERE site_id=? AND creation_key=?',
+                [$site['id'], $creationId]);
+            if ($existing) {
+                if (!hash_equals($existing['requester_hash'], hash('sha256', $capability)) ||
+                    $existing['subject'] !== $subject) {
+                    throw new SupportError('Operation ID conflict.', 409);
+                }
+                $first = $this->one('SELECT body FROM support_messages WHERE conversation_id=? ORDER BY id LIMIT 1', [$existing['id']]);
+                if (!$first || $first['body'] !== $body) { throw new SupportError('Operation ID conflict.', 409); }
+                return $this->summary($existing);
+            }
+            $now = $this->now();
+            $this->run('INSERT INTO support_conversations
+                (workspace_id,site_id,requester_hash,requester_expires,creation_key,subject,status,version,created_at,updated_at)
+                VALUES (?,?,?,?,?,?,?,1,?,?)',
+                [$site['workspace_id'],$site['id'],hash('sha256',$capability),$now+86400,
+                 $creationId,$subject,'open',$now,$now]);
+            $id = (int)$this->db->lastInsertId();
+            $this->insertMessage((int)$site['workspace_id'], $id, Actor::visitor($capability), $creationId, 'public', $body, 1);
+            return $this->summary($this->access((int)$site['workspace_id'], $id, Actor::visitor($capability)));
+        });
+    }
+
+    private function summary(array $c): array
+    {
+        return array_intersect_key($c, array_flip(['id','workspace_id','site_id','subject','status','assigned_user_id','version','created_at','updated_at']));
+    }
+
+    private function insertMessage(int $workspace, int $id, Actor $actor, string $clientId, string $visibility, string $body, int $version): int
+    {
+        $this->run('INSERT INTO support_messages
+            (workspace_id,conversation_id,author_kind,author_id,client_id,visibility,body,created_at)
+            VALUES (?,?,?,?,?,?,?,?)',
+            [$workspace,$id,$actor->kind,$actor->userId,$clientId,$visibility,$body,$this->now()]);
+        $message = (int)$this->db->lastInsertId();
+        $this->event($workspace,$id,'message',$message,$actor->userId ?: null,$version);
+        return $message;
+    }
+
+    private function event(int $workspace, int $id, string $kind, ?int $message, ?int $actor, int $version): void
+    {
+        $this->run('INSERT INTO support_events (workspace_id,conversation_id,kind,message_id,actor_id,version,created_at)
+            VALUES (?,?,?,?,?,?,?)', [$workspace,$id,$kind,$message,$actor,$version,$this->now()]);
+    }
+
+    public function send(int $workspace, int $id, Actor $actor, string $clientId, string $body, bool $internal = false): array
+    {
+        $clientId = $this->key($clientId); $body = $this->text($body,12000,'message');
+        if ($internal && $actor->kind !== 'agent') { throw new SupportError('Internal notes require an agent.',403); }
+        return $this->transaction(function () use ($workspace,$id,$actor,$clientId,$body,$internal): array {
+            $c = $this->access($workspace,$id,$actor);
+            $visibility = $internal ? 'internal' : 'public';
+            $prior = $this->one('SELECT id,body,visibility FROM support_messages
+                WHERE conversation_id=? AND author_kind=? AND author_id=? AND client_id=?',
+                [$id,$actor->kind,$actor->userId,$clientId]);
+            if ($prior) {
+                if ($prior['body'] !== $body || $prior['visibility'] !== $visibility) {
+                    throw new SupportError('Operation ID conflict.',409);
+                }
+                return ['message_id'=>(int)$prior['id'],'duplicate'=>true];
+            }
+            // CAS serializes message/status writers. A conflict is retryable with the SAME client ID.
+            $status = $c['status'] === 'resolved' && !$internal ? 'open' : $c['status'];
+            $this->cas($c,['status'=>$status,'assigned_user_id'=>$c['assigned_user_id']]);
+            $message = $this->insertMessage($workspace,$id,$actor,$clientId,$visibility,$body,(int)$c['version']+1);
+            return ['message_id'=>$message,'duplicate'=>false];
+        });
+    }
+
+    private function cas(array $c, array $values): void
+    {
+        $s = $this->db->prepare('UPDATE support_conversations
+            SET status=?, assigned_user_id=?,version=version+1,updated_at=? WHERE id=? AND workspace_id=? AND version=?');
+        $s->execute([$values['status'],$values['assigned_user_id'],$this->now(),$c['id'],$c['workspace_id'],$c['version']]);
+        if ($s->rowCount() !== 1) { throw new SupportError('Conversation changed; refresh and retry.',409); }
+    }
+
+    public function update(int $workspace, int $id, Actor $actor, int $expectedVersion, string $status, ?int $assigned): array
+    {
+        if ($actor->kind !== 'agent') { throw new SupportError('Agent required.',403); }
+        if (!in_array($status,['open','pending','resolved'],true)) { throw new SupportError('Invalid ticket state.'); }
+        return $this->transaction(function () use ($workspace,$id,$actor,$expectedVersion,$status,$assigned): array {
+            $c = $this->access($workspace,$id,$actor);
+            if ((int)$c['version'] !== $expectedVersion) { throw new SupportError('Conversation changed; refresh and retry.',409); }
+            if ($assigned !== null) { $this->member($workspace,$assigned); }
+            $this->cas($c,['status'=>$status,'assigned_user_id'=>$assigned]);
+            $this->event($workspace,$id,'ticket',null,$actor->userId,$expectedVersion+1);
+            return $this->summary($this->access($workspace,$id,$actor));
+        });
+    }
+
+    /** Ordered durable cursor. Internal note bodies are never returned to visitors. */
+    public function history(int $workspace, int $id, Actor $actor, int $after = 0): array
+    {
+        $c = $this->access($workspace,$id,$actor);
+        if ($after < 0) { throw new SupportError('Invalid cursor.'); }
+        $sql = 'SELECT id,author_kind,visibility,body,created_at FROM support_messages
+            WHERE workspace_id=? AND conversation_id=? AND id>?';
+        if ($actor->kind === 'visitor') { $sql .= " AND visibility='public'"; }
+        $s = $this->db->prepare($sql.' ORDER BY id LIMIT 100');
+        $s->execute([$workspace,$id,$after]); $messages=$s->fetchAll(PDO::FETCH_ASSOC);
+        $cursor = $messages === [] ? $after : (int)$messages[count($messages)-1]['id'];
+        $result = $this->summary($c);
+        if ($actor->kind === 'visitor') { unset($result['assigned_user_id']); }
+        return ['ticket'=>$result,'messages'=>$messages,'cursor'=>$cursor,'has_more'=>count($messages)===100];
+    }
+
+    public function inbox(int $workspace, Actor $actor, int $before = PHP_INT_MAX): array
+    {
+        if ($actor->kind !== 'agent') { throw new SupportError('Agent required.',403); }
+        $this->member($workspace,$actor->userId);
+        $s = $this->db->prepare('SELECT c.id,c.site_id,c.subject,c.status,c.assigned_user_id,c.version,c.updated_at,
+            (SELECT COUNT(*) FROM support_messages m WHERE m.conversation_id=c.id
+             AND m.workspace_id=c.workspace_id AND m.author_kind=\'visitor\'
+             AND m.id>COALESCE((SELECT r.message_id FROM support_reads r
+              WHERE r.workspace_id=c.workspace_id AND r.conversation_id=c.id AND r.user_id=?),0)) AS unread
+            FROM support_conversations c WHERE c.workspace_id=? AND c.id<? ORDER BY c.id DESC LIMIT 100');
+        $s->execute([$actor->userId,$workspace,$before]); return $s->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function markRead(int $workspace, int $id, Actor $actor, int $message): void
+    {
+        if ($actor->kind !== 'agent') { throw new SupportError('Agent required.',403); }
+        $this->transaction(function () use ($workspace,$id,$actor,$message): void {
+            $c = $this->access($workspace,$id,$actor);
+            if (!$this->one('SELECT id FROM support_messages WHERE id=? AND workspace_id=? AND conversation_id=?',[$message,$workspace,$id])) {
+                throw new SupportError('Invalid read cursor.');
+            }
+            // Atomic monotonic read cursor, without changing ticket version on polling.
+            $mysql=$this->db->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql';
+            $sql=$mysql
+                ? 'INSERT INTO support_reads (workspace_id,conversation_id,user_id,message_id) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE message_id=GREATEST(message_id,VALUES(message_id))'
+                : 'INSERT INTO support_reads (workspace_id,conversation_id,user_id,message_id) VALUES (?,?,?,?) ON CONFLICT(workspace_id,conversation_id,user_id) DO UPDATE SET message_id=MAX(message_id,excluded.message_id)';
+            $this->run($sql,[$workspace,$id,$actor->userId,$message]);
+        });
+    }
+}
