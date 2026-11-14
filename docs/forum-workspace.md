@@ -27,6 +27,22 @@ Editing, locking and moving check the thread revision too. Moves check the targe
 category is current, active and on the same website. Replaying a new-thread form
 cannot create a second copy. Opening messages render as escaped plain text.
 
+## Owner reports
+
+Open a thread and choose **Report thread** to save a private issue with a reason.
+**Owner reports** in the Forum lists open and resolved reports for that website.
+Review the report and follow its thread link to inspect or lock the thread. Resolve
+or reopen the report with a decision reason. Each action keeps the prior decisions,
+the actor, and the time. The history records the report decision separately from
+the thread's lock state.
+
+The report records the version of the thread it describes. The queue remains
+available for threads in archived categories. A change to the thread, category,
+or another report decision invalidates a stale form and preserves the entered note
+for review. The current customer account, role and website enrollment govern
+access. The operation is for owners, with member submissions and site moderator
+permissions still to implement.
+
 ## Member and moderation workflows to implement
 
 - Add member replies, author and activity filters, and separate site moderator

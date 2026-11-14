@@ -11,6 +11,7 @@
         </div>
         <div class="d-flex flex-wrap gap-2">
             <a class="site-link" href="<?= e($forumPath) ?>/threads">All threads</a>
+            <a class="site-link" href="<?= e($forumPath) ?>/reports">Owner reports</a>
             <a class="site-link" href="<?= e($forumPath) ?>/categories/new">Add category</a>
         </div>
     </div>
