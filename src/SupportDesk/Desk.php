@@ -16,11 +16,14 @@ final class Desk
     }
 
     private function now(): int { return ($this->clock)(); }
+    /** @param array<mixed> $args
+     * @return array<mixed>|null */
     private function one(string $sql, array $args): ?array
     {
         $s = $this->db->prepare($sql); $s->execute($args);
         return $s->fetch(PDO::FETCH_ASSOC) ?: null;
     }
+    /** @param array<mixed> $args */
     private function run(string $sql, array $args): void
     { $s = $this->db->prepare($sql); $s->execute($args); }
 
@@ -29,7 +32,12 @@ final class Desk
         if ($this->db->inTransaction()) { throw new \LogicException('Support owns its transaction.'); }
         $this->db->beginTransaction();
         try { $result = $action(); $this->db->commit(); return $result; }
-        catch (Throwable $e) { if ($this->db->inTransaction()) { $this->db->rollBack(); } throw $e; }
+        catch (Throwable $e) { $this->rollback(); throw $e; }
+    }
+
+    private function rollback(): void
+    {
+        if ($this->db->inTransaction()) { $this->db->rollBack(); }
     }
 
     private function text(string $value, int $max, string $name): string
@@ -48,6 +56,7 @@ final class Desk
     }
 
     /** Membership is read on EVERY operation. Platform administrators have no implicit bypass. */
+    /** @return array<mixed> */
     private function member(int $workspace, int $user): array
     {
         $m = $this->one(
@@ -62,6 +71,7 @@ final class Desk
         return $m;
     }
 
+    /** @return array<mixed> */
     private function access(int $workspace, int $id, Actor $actor): array
     {
         $c = $this->one(
@@ -80,6 +90,7 @@ final class Desk
     /** First slice requires a 256-bit client-created capability retained before sending.
      * Retries with the same creation ID/capability return the original ticket.
      * Origin checking belongs in the HTTP adapter; this secret, not Origin, authorizes history. */
+    /** @return array<mixed> */
     public function start(string $siteKey, string $creationId, string $capability, string $subject, string $body): array
     {
         Actor::visitor($capability);
@@ -115,6 +126,8 @@ final class Desk
         });
     }
 
+    /** @param array<mixed> $c
+     * @return array<mixed> */
     private function summary(array $c): array
     {
         return array_intersect_key($c, array_flip(['id','workspace_id','site_id','subject','status','assigned_user_id','version','created_at','updated_at']));
@@ -137,6 +150,7 @@ final class Desk
             VALUES (?,?,?,?,?,?,?)', [$workspace,$id,$kind,$message,$actor,$version,$this->now()]);
     }
 
+    /** @return array<mixed> */
     public function send(int $workspace, int $id, Actor $actor, string $clientId, string $body, bool $internal = false): array
     {
         $clientId = $this->key($clientId); $body = $this->text($body,12000,'message');
@@ -161,6 +175,8 @@ final class Desk
         });
     }
 
+    /** @param array<mixed> $c
+     * @param array<mixed> $values */
     private function cas(array $c, array $values): void
     {
         $s = $this->db->prepare('UPDATE support_conversations
@@ -169,6 +185,7 @@ final class Desk
         if ($s->rowCount() !== 1) { throw new SupportError('Conversation changed; refresh and retry.',409); }
     }
 
+    /** @return array<mixed> */
     public function update(int $workspace, int $id, Actor $actor, int $expectedVersion, string $status, ?int $assigned): array
     {
         if ($actor->kind !== 'agent') { throw new SupportError('Agent required.',403); }
@@ -184,6 +201,7 @@ final class Desk
     }
 
     /** Ordered durable cursor. Internal note bodies are never returned to visitors. */
+    /** @return array<mixed> */
     public function history(int $workspace, int $id, Actor $actor, int $after = 0): array
     {
         $c = $this->access($workspace,$id,$actor);
@@ -199,6 +217,7 @@ final class Desk
         return ['ticket'=>$result,'messages'=>$messages,'cursor'=>$cursor,'has_more'=>count($messages)===100];
     }
 
+    /** @return list<array<mixed>> */
     public function inbox(int $workspace, Actor $actor, int $before = PHP_INT_MAX): array
     {
         if ($actor->kind !== 'agent') { throw new SupportError('Agent required.',403); }
