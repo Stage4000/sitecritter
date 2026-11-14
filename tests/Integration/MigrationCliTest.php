@@ -78,6 +78,11 @@ $tests = [
                 INSERT INTO customers (id, name, billing_email, created_at, updated_at)
                 VALUES (1, 'Forum fixture 1', 'forum1@example.invalid', NOW(), NOW()),
                        (2, 'Forum fixture 2', 'forum2@example.invalid', NOW(), NOW());
+                INSERT INTO users (id, customer_id, name, email, password_hash, created_at, updated_at)
+                VALUES (1, 1, 'Forum owner 1', 'owner1@example.invalid', 'fixture-no-login', NOW(), NOW()),
+                       (2, 2, 'Forum owner 2', 'owner2@example.invalid', 'fixture-no-login', NOW(), NOW());
+                INSERT INTO roles (id, name) VALUES (1, 'customer');
+                INSERT INTO user_roles (user_id, role_id, created_at) VALUES (1, 1, NOW()), (2, 1, NOW());
                 INSERT INTO products (id, name, service_type, created_at, updated_at)
                 VALUES (1, 'Forum fixture', 'website_hosting', NOW(), NOW());
                 INSERT INTO plans (id, product_id, name, price_monthly, builder_enabled, created_at, updated_at)
@@ -120,9 +125,26 @@ $tests = [
             test_assert_same('Private opening message', $movedThread['body']);
             test_assert_same([], $threads->workspace(2, 2)['threads']);
             test_assert_same('Second website', $categories->workspace(2, 2)['categories'][0]['description']);
+
+            $reports = $app->forumReports();
+            $reportKey = str_repeat('b', 32);
+            $reportId = $reports->flag(1, 1, 1, $thread, 3, 1, 'Review the moved message', $reportKey);
+            test_assert_true($reportId > 0);
+            test_assert_throws(fn () => $reports->flag(1, 1, 2, $thread, 3, 1, 'Foreign operator', str_repeat('c', 32)), App\Services\ForumReportConflict::class);
+            test_assert_throws(fn () => $reports->flag(1, 1, 1, $thread, 3, 1, 'Duplicate form', $reportKey), App\Services\ForumReportConflict::class);
+            test_assert_same([], $reports->queue(2, 2, false, null)['reports']);
+            test_assert_same([$reportId], array_map('intval', array_column($reports->queue(1, 1, false, null)['reports'], 'id')));
+            $reports->decide(1, 1, 1, $reportId, 0, 3, 1, true, 'Reviewed');
+            test_assert_throws(fn () => $reports->decide(1, 1, 1, $reportId, 0, 3, 1, true, 'Stale decision'), App\Services\ForumReportConflict::class);
+            test_assert_same([$reportId], array_map('intval', array_column($reports->queue(1, 1, true, null)['reports'], 'id')));
+            $reports->decide(1, 1, 1, $reportId, 1, 3, 1, false, 'Follow up');
+            test_assert_same(['Follow up', 'Reviewed'], array_column($reports->report(1, 1, $reportId)['decisions'], 'reason'));
+
             $pdo->exec('DELETE FROM websites WHERE id=1');
             test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM forum_categories')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_threads')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_thread_reports')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_report_decisions')->fetchColumn());
         });
     },
     'builder enrollment migration preserves legacy website content and publication without inferring enrollment' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {

@@ -58,6 +58,7 @@ $threadPath = $thread === null
             <h2 class="h5" id="forum-thread-settings">Thread actions</h2>
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <a class="site-link" href="<?= e($threadPath) ?>/move">Move to another category</a>
+                <a class="site-link" href="<?= e($threadPath) ?>/report">Report thread</a>
                 <?php if (!$category['archived']): ?>
                     <form method="post" action="<?= e($threadPath) ?>" class="m-0">
                         <?= csrf_input() ?>

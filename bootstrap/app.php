@@ -116,6 +116,11 @@ $app->router()->get('/services/{id}/forum/threads/{threadId}', [App\Controllers\
 $app->router()->post('/services/{id}/forum/threads/{threadId}', [App\Controllers\ForumThreadController::class, 'thread']);
 $app->router()->get('/services/{id}/forum/threads/{threadId}/move', [App\Controllers\ForumThreadController::class, 'move']);
 $app->router()->post('/services/{id}/forum/threads/{threadId}/move', [App\Controllers\ForumThreadController::class, 'move']);
+$app->router()->get('/services/{id}/forum/reports', [App\Controllers\ForumReportController::class, 'queue']);
+$app->router()->get('/services/{id}/forum/threads/{threadId}/report', [App\Controllers\ForumReportController::class, 'create']);
+$app->router()->post('/services/{id}/forum/threads/{threadId}/report', [App\Controllers\ForumReportController::class, 'create']);
+$app->router()->get('/services/{id}/forum/reports/{reportId}', [App\Controllers\ForumReportController::class, 'report']);
+$app->router()->post('/services/{id}/forum/reports/{reportId}', [App\Controllers\ForumReportController::class, 'report']);
 $app->router()->get('/services/{id}/store/products', [App\Controllers\StoreProductsController::class, 'index']);
 $app->router()->get('/services/{id}/store/products/new', [App\Controllers\StoreProductsController::class, 'create']);
 $app->router()->post('/services/{id}/store/products/new', [App\Controllers\StoreProductsController::class, 'store']);
