@@ -17,11 +17,12 @@ can tell which one they are working on and return to the same overview.
 | Articles | `/services/{id}/articles` | `BlogController` and `BlogService` provide drafts, saved-version restore and private previews. The Blog layout page under Edit website sets the design used in saved-draft previews. `BlogReleaseRenderer` prepares release artifacts separately. Publishing and scheduling remain open. |
 | Forum | `/services/{id}/forum` | Customers manage private discussion categories and create, edit, lock and move threads for the selected website. |
 | Products | `/services/{id}/store/products` | Customers create, edit and preview private product drafts and manage variant SKUs and stock for the selected website. |
+| Paid access | `/services/{id}/paid-access` | Owners draft and review one-time, monthly or yearly offers in USD for pages on the selected site. Saves append immutable price and page bindings. Checkout is unavailable. |
 
 `views/customer/partials/site-navigation.php` owns the shared labels, order and
 active states. The builder landing and the website overview use the same links
 as the content workspaces. Custom hosting can use Messages and Email alerts
-where a website exists, with access to Edit website, Articles, Forum and Products determined by
+where a website exists, with access to Edit website, Articles, Forum, Products and Paid access determined by
 `BuilderEnrollmentPolicy`. A service without a website has its own overview and
 dashboard link. Controllers and services enforce ownership on every read or
 write, including IDs copied from another site.
@@ -32,7 +33,7 @@ write, including IDs copied from another site.
 | --- | --- | --- |
 | Forum | Member access, replies, reports and moderator permissions | Theme and category or thread layouts using a preview for the selected site |
 | Store | Publishing products, tracking stock across orders, and fulfillment | Catalog, product, cart and storefront presentation |
-| Paid access | Offers, subscribers, entitlements and revocations | Plan display and what members or visitors see on members-only pages |
+| Paid access | Offer activation, subscribers, entitlements and revocations | Plan display and what members or visitors see on members-only pages |
 
 These remaining workflows still need routes and implementation. The builder owns
 Blog preview design while the control panel owns article drafts. Store orders

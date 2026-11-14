@@ -319,6 +319,11 @@ class Application
         return new \App\Services\StoreProducts($this);
     }
 
+    public function paidAccessOffers(): \App\Services\PaidAccessOffers
+    {
+        return new \App\Services\PaidAccessOffers($this, new \App\Services\PaidAccessCheckout());
+    }
+
     public function formDelivery(): \App\Services\FormsDeliveryService
     {
         return new \App\Services\FormsDeliveryService($this);
@@ -426,6 +431,7 @@ class Application
             \App\Controllers\ForumController::class => new \App\Controllers\ForumController($this),
             \App\Controllers\ForumThreadController::class => new \App\Controllers\ForumThreadController($this),
             \App\Controllers\StoreProductsController::class => new \App\Controllers\StoreProductsController($this),
+            \App\Controllers\PaidAccessController::class => new \App\Controllers\PaidAccessController($this),
             \App\Controllers\SiteWorkspaceController::class => new \App\Controllers\SiteWorkspaceController($this),
             AdminController::class => new AdminController($this),
             PublicFormController::class => new PublicFormController($this),

@@ -120,9 +120,28 @@ $tests = [
             test_assert_same('Private opening message', $movedThread['body']);
             test_assert_same([], $threads->workspace(2, 2)['threads']);
             test_assert_same('Second website', $categories->workspace(2, 2)['categories'][0]['description']);
+
+            $pdo->exec(<<<'SQL'
+                INSERT INTO users (id, customer_id, name, email, password_hash, created_at, updated_at)
+                VALUES (1, 1, 'Offer fixture owner', 'offers@example.invalid', 'fixture-unused', NOW(), NOW());
+                INSERT INTO website_pages (id, website_id, title, slug, created_at, updated_at)
+                VALUES (1, 1, 'First page', 'first', NOW(), NOW()), (2, 2, 'Other site page', 'other', NOW(), NOW());
+                SQL);
+            $offers = $app->paidAccessOffers();
+            $offerInput = ['name' => 'Course offer', 'price' => '11.07', 'term' => 'once', 'pages' => [1], 'create_key' => str_repeat('a', 32)];
+            test_assert_throws(fn () => $offers->save(1, 1, null, 0, ['pages' => [2]] + $offerInput, 1), DomainException::class, 'selected pages');
+            $offer = $offers->save(1, 1, null, 0, $offerInput, 1);
+            test_assert_same($offer, $offers->save(1, 1, null, 0, $offerInput, 1));
+            $offers->save(1, 1, $offer, 1, ['term' => 'yearly'] + $offerInput, 1);
+            test_assert_throws(fn () => $offers->save(1, 1, $offer, 1, $offerInput, 1), DomainException::class, 'changed in another tab');
+            test_assert_same('yearly', $offers->workspace(1, 1, $offer, null, false)['offer']['term']);
+            test_assert_same(false, $offers->workspace(1, 1, $offer, null, false)['canAcceptPayments']);
+            test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_offer_revisions')->fetchColumn());
+
             $pdo->exec('DELETE FROM websites WHERE id=1');
             test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM forum_categories')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_threads')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_offer_revisions')->fetchColumn());
         });
     },
     'builder enrollment migration preserves legacy website content and publication without inferring enrollment' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
