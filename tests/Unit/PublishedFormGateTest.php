@@ -16,6 +16,46 @@ function published_form_fixture(): array
 }
 
 return [
+    'Contact form rejects malformed, oversized and filled hidden inputs before saving' => static function (): void {
+        [$fixture, $app, $pdo, $request] = published_form_fixture();
+        try {
+            $cases = [
+                ['name' => ['unexpected']],
+                ['name' => "\xFF"],
+                ['phone' => str_repeat('9', 101)],
+                ['message' => str_repeat('é', 5001)],
+                ['contact_extra' => 'filled'],
+            ];
+            foreach ($cases as $input) {
+                $body = array_replace($request->all(), $input);
+                $invalid = new App\Http\Request('POST', '/forms/submit', [], $body, '', [],
+                    [], ['websiteId' => '20', 'pageId' => (string) $fixture->contactPageId]);
+                $response = (new App\Controllers\PublicFormController($app))->submit($invalid);
+                test_assert_same(422, (new ReflectionProperty($response, 'status'))->getValue($response));
+            }
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='form_submission_received'")->fetchColumn());
+        } finally {
+            unset($pdo, $app);
+            gc_collect_cycles();
+            $fixture->cleanup();
+        }
+    },
+    'New messages store contact details without retaining network metadata' => static function (): void {
+        [$fixture, $app, $pdo, $request] = published_form_fixture();
+        try {
+            $body = array_replace($request->all(), ['_ip_address' => '192.0.2.1', 'message' => str_repeat('é', 5000)]);
+            $requestWithMetadata = new App\Http\Request('POST', '/forms/submit', [], $body, '',
+                ['REMOTE_ADDR' => '192.0.2.2', 'HTTP_USER_AGENT' => 'Synthetic browser']);
+            $app->forms()->submit(20, $fixture->contactPageId, $requestWithMetadata);
+            $stored = $pdo->query('SELECT submitted_message, ip_address, user_agent FROM website_form_submissions')->fetch(PDO::FETCH_ASSOC);
+            test_assert_same(['submitted_message' => $body['message'], 'ip_address' => null, 'user_agent' => null], $stored);
+        } finally {
+            unset($pdo, $app);
+            gc_collect_cycles();
+            $fixture->cleanup();
+        }
+    },
     'Public submission accepts only published enabled form content and records once without requiring builder enrollment' => static function(): void {
         [$fixture,$app,$pdo,$request]=published_form_fixture();try {
             $pdo->exec("UPDATE websites SET builder_enrolled=0; UPDATE services SET status='suspended'");

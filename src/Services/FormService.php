@@ -11,6 +11,11 @@ use RuntimeException;
 
 class FormService
 {
+    public const FIELD_LIMITS = ['name' => 255, 'email' => 255, 'phone' => 100, 'message' => 5000];
+    public const INPUT_FORMAT_ERROR = 'Enter text in the form fields.';
+    public const INPUT_LENGTH_ERROR = 'One or more fields are too long. Check the character limits in the form.';
+    public const UNEXPECTED_FIELD_ERROR = 'This form could not be submitted.';
+
     public function __construct(private readonly Application $app)
     {
     }
@@ -100,10 +105,27 @@ class FormService
         }
         if (!$enabledForm) { throw new RuntimeException('This form is not available.'); }
 
-        $name = trim((string) $request->input('name'));
-        $email = strtolower(trim((string) $request->input('email')));
-        $phone = trim((string) $request->input('phone'));
-        $message = trim((string) $request->input('message'));
+        if ($request->input('contact_extra', '') !== '') {
+            throw new RuntimeException(self::UNEXPECTED_FIELD_ERROR);
+        }
+
+        $fields = [];
+        foreach (self::FIELD_LIMITS as $field => $limit) {
+            $value = $request->input($field, '');
+            if (!is_string($value) || !mb_check_encoding($value, 'UTF-8')) {
+                throw new RuntimeException(self::INPUT_FORMAT_ERROR);
+            }
+            $value = trim($value);
+            if (mb_strlen($value, 'UTF-8') > $limit) {
+                throw new RuntimeException(self::INPUT_LENGTH_ERROR);
+            }
+            $fields[$field] = $value;
+        }
+
+        $name = $fields['name'];
+        $email = strtolower($fields['email']);
+        $phone = $fields['phone'];
+        $message = $fields['message'];
 
         if ($name === '' || $email === '' || $message === '') {
             throw new RuntimeException('Name, email, and message are required.');
@@ -115,12 +137,12 @@ class FormService
 
         $successMessage = $this->successMessage((string) ($page['content_json'] ?? ''));
         $pdo = $this->app->db()->pdo();
-        FormSubmissionTransaction::run($pdo, function () use ($pdo, $websiteId, $pageId, $request, $name, $email, $phone, $message, $page): void {
+        FormSubmissionTransaction::run($pdo, function () use ($pdo, $websiteId, $pageId, $name, $email, $phone, $message, $page): void {
             $insert = $pdo->prepare(
                 'INSERT INTO website_form_submissions
-                    (website_id, page_id, submitted_name, submitted_email, submitted_phone, submitted_message, ip_address, user_agent, created_at)
+                    (website_id, page_id, submitted_name, submitted_email, submitted_phone, submitted_message, created_at)
                  VALUES
-                    (:website_id, :page_id, :submitted_name, :submitted_email, :submitted_phone, :submitted_message, :ip_address, :user_agent, NOW())'
+                    (:website_id, :page_id, :submitted_name, :submitted_email, :submitted_phone, :submitted_message, NOW())'
             );
             $insert->execute([
                 'website_id' => $websiteId,
@@ -129,8 +151,6 @@ class FormService
                 'submitted_email' => $email,
                 'submitted_phone' => $phone ?: null,
                 'submitted_message' => $message,
-                'ip_address' => (string) $request->input('_ip_address', $_SERVER['REMOTE_ADDR'] ?? ''),
-                'user_agent' => (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''),
             ]);
 
             $submissionId = (int) $pdo->lastInsertId();
