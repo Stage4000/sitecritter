@@ -23,4 +23,5 @@
     <?php if ($canEdit): ?><a class="site-link" href="/services/<?= e((string)$service['id']) ?>/articles" <?= ($workspaceSection ?? 'messages') === 'articles' ? 'aria-current="' . (!empty($workspaceArticleIndex) ? 'page' : 'location') . '"' : '' ?>>Articles</a><?php endif; ?>
     <?php if ($canEdit): ?><a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forum" <?= ($workspaceSection ?? '') === 'forum' ? 'aria-current="' . (!empty($workspaceForumEditor) ? 'location' : 'page') . '"' : '' ?>>Forum</a><?php endif; ?>
     <?php if ($canEdit): ?><a class="site-link" href="/services/<?= e((string)$service['id']) ?>/store/products" <?= ($workspaceSection ?? '') === 'products' ? 'aria-current="' . (!empty($workspaceProductsIndex) ? 'page' : 'location') . '"' : '' ?>>Products</a><?php endif; ?>
+    <?php if ($canEdit): ?><a class="site-link" href="/services/<?= e((string)$service['id']) ?>/paid-access" <?= ($workspaceSection ?? '') === 'paid-access' ? 'aria-current="' . (!empty($workspaceOfferIndex) ? 'page' : 'location') . '"' : '' ?>>Paid access</a><?php endif; ?>
 </nav>

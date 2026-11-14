@@ -129,6 +129,12 @@ $app->router()->get('/services/{id}/store/products/{productId}/variants/new', [A
 $app->router()->post('/services/{id}/store/products/{productId}/variants/new', [App\Controllers\StoreProductsController::class, 'storeVariant']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants/{variantId}', [App\Controllers\StoreProductsController::class, 'editVariant']);
 $app->router()->post('/services/{id}/store/products/{productId}/variants/{variantId}', [App\Controllers\StoreProductsController::class, 'updateVariant']);
+$app->router()->get('/services/{id}/paid-access', [App\Controllers\PaidAccessController::class, 'index']);
+$app->router()->get('/services/{id}/paid-access/new', [App\Controllers\PaidAccessController::class, 'create']);
+$app->router()->post('/services/{id}/paid-access/new', [App\Controllers\PaidAccessController::class, 'create']);
+$app->router()->get('/services/{id}/paid-access/{offerId}/review', [App\Controllers\PaidAccessController::class, 'review']);
+$app->router()->get('/services/{id}/paid-access/{offerId}', [App\Controllers\PaidAccessController::class, 'edit']);
+$app->router()->post('/services/{id}/paid-access/{offerId}', [App\Controllers\PaidAccessController::class, 'edit']);
 $app->router()->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
 $app->router()->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
 $app->router()->post('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'saveEmailSettings']);
