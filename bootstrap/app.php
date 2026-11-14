@@ -109,6 +109,13 @@ $app->router()->get('/services/{id}/forum/categories/new', [App\Controllers\Foru
 $app->router()->post('/services/{id}/forum/categories/new', [App\Controllers\ForumController::class, 'category']);
 $app->router()->get('/services/{id}/forum/categories/{categoryId}', [App\Controllers\ForumController::class, 'category']);
 $app->router()->post('/services/{id}/forum/categories/{categoryId}', [App\Controllers\ForumController::class, 'category']);
+$app->router()->get('/services/{id}/forum/threads', [App\Controllers\ForumThreadController::class, 'index']);
+$app->router()->get('/services/{id}/forum/categories/{categoryId}/threads/new', [App\Controllers\ForumThreadController::class, 'create']);
+$app->router()->post('/services/{id}/forum/categories/{categoryId}/threads/new', [App\Controllers\ForumThreadController::class, 'create']);
+$app->router()->get('/services/{id}/forum/threads/{threadId}', [App\Controllers\ForumThreadController::class, 'thread']);
+$app->router()->post('/services/{id}/forum/threads/{threadId}', [App\Controllers\ForumThreadController::class, 'thread']);
+$app->router()->get('/services/{id}/forum/threads/{threadId}/move', [App\Controllers\ForumThreadController::class, 'move']);
+$app->router()->post('/services/{id}/forum/threads/{threadId}/move', [App\Controllers\ForumThreadController::class, 'move']);
 $app->router()->get('/services/{id}/store/products', [App\Controllers\StoreProductsController::class, 'index']);
 $app->router()->get('/services/{id}/store/products/new', [App\Controllers\StoreProductsController::class, 'create']);
 $app->router()->post('/services/{id}/store/products/new', [App\Controllers\StoreProductsController::class, 'store']);

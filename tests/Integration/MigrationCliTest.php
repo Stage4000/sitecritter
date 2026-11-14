@@ -101,11 +101,28 @@ $tests = [
             test_assert_throws(fn () => $categories->save(1, 1, null, null, 'GENERAL', ''), InvalidArgumentException::class, 'already uses that name');
             test_assert_throws(fn () => $categories->setArchived(2, 2, $first, 1, true), App\Services\ForumCategoryConflict::class);
             $categories->save(1, 1, $first, 1, 'Introductions', 'First website');
+            $categories->save(1, 1, null, null, 'Help', 'Same website destination');
+            $destination = $categories->workspace(1, 1)['categories'][0]['id'];
+            $foreign = $categories->workspace(2, 2)['categories'][0]['id'];
+            $threads = $app->forumThreads();
+            $key = str_repeat('a', 32);
+            $thread = $threads->create(1, 1, $first, 2, 'Welcome', 'Private opening message', $key);
+            test_assert_true($thread > 0);
+            test_assert_throws(fn () => $threads->create(1, 1, $first, 2, 'Retry', 'Duplicate', $key), App\Services\ForumThreadConflict::class, 'already been used');
+            test_assert_throws(fn () => $threads->move(1, 1, $thread, 1, 2, $foreign, 1), App\Services\ForumThreadConflict::class);
+            $threads->setLocked(1, 1, $thread, 1, 2, true);
             $categories->setArchived(1, 1, $first, 2, true);
             test_assert_same(true, $categories->workspace(1, 1, $first)['category']['archived']);
+            test_assert_throws(fn () => $threads->move(1, 1, $thread, 2, 2, $destination, 1), App\Services\ForumThreadConflict::class);
+            $threads->move(1, 1, $thread, 2, 3, $destination, 1);
+            $movedThread = $threads->workspace(1, 1, $destination, $thread)['thread'];
+            test_assert_same(true, $movedThread['locked']);
+            test_assert_same('Private opening message', $movedThread['body']);
+            test_assert_same([], $threads->workspace(2, 2)['threads']);
             test_assert_same('Second website', $categories->workspace(2, 2)['categories'][0]['description']);
             $pdo->exec('DELETE FROM websites WHERE id=1');
             test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM forum_categories')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_threads')->fetchColumn());
         });
     },
     'builder enrollment migration preserves legacy website content and publication without inferring enrollment' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {

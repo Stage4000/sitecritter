@@ -9,7 +9,10 @@
             <h2 class="h4 mb-1">Categories</h2>
             <p class="mb-0">Organize discussion topics. Categories saved here are private.</p>
         </div>
-        <a class="site-link" href="<?= e($forumPath) ?>/categories/new">Add category</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="site-link" href="<?= e($forumPath) ?>/threads">All threads</a>
+            <a class="site-link" href="<?= e($forumPath) ?>/categories/new">Add category</a>
+        </div>
     </div>
 
     <?php if ($categories === []): ?>
@@ -32,7 +35,10 @@
                     <?php if ($entry['description'] !== ''): ?>
                         <p class="forum-description mb-0"><?= e($entry['description']) ?></p>
                     <?php endif; ?>
-                    <a class="site-link align-self-start" href="<?= e($forumPath) ?>/categories/<?= (int) $entry['id'] ?>" aria-label="Edit category: <?= e($entry['name']) ?>">Edit category</a>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="site-link" href="<?= e($forumPath) ?>/threads?category=<?= (int) $entry['id'] ?>" aria-label="View threads in <?= e($entry['name']) ?>">View threads</a>
+                        <a class="site-link" href="<?= e($forumPath) ?>/categories/<?= (int) $entry['id'] ?>" aria-label="Edit category: <?= e($entry['name']) ?>">Edit category</a>
+                    </div>
                 </li>
             <?php endforeach; ?>
         </ul>

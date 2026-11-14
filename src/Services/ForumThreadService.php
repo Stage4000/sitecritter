@@ -1,0 +1,174 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Application;
+use DomainException;
+use PDO;
+use PDOException;
+use PDOStatement;
+
+final class ForumThreadService
+{
+    private const PAGE_SIZE = 25;
+    private const MAX_REVISION = 4294967295;
+
+    public function __construct(private readonly Application $app)
+    {
+    }
+
+    /** @return array<mixed> */
+    public function workspace(int $customerId, int $serviceId, ?int $categoryId = null, ?int $threadId = null, ?int $before = null): array
+    {
+        $params = ['service' => $serviceId, 'customer' => $customerId];
+        $categories = ' LEFT JOIN forum_categories c ON c.website_id = w.id';
+        if ($categoryId !== null) {
+            $categories .= ' AND c.id = :category';
+            $params['category'] = $categoryId;
+        }
+        $threads = ' LEFT JOIN forum_threads t ON t.category_id = c.id';
+        if ($threadId !== null) {
+            $threads .= ' AND t.id = :thread';
+            $params['thread'] = $threadId;
+        } elseif ($before !== null) {
+            $threads .= ' AND t.id < :before';
+            $params['before'] = $before;
+        }
+
+        $body = $threadId === null ? '' : ', t.body_text';
+        $rows = $this->query(
+            'SELECT w.name AS website_name, c.id AS category_id, c.name AS category_name, c.revision AS category_revision,
+                    c.is_archived, t.id, t.title, t.is_locked, t.revision' . $body
+            . ForumWorkspaceRules::SITE_JOINS . $categories . $threads . ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE
+            . ' ORDER BY t.id DESC LIMIT ' . (self::PAGE_SIZE + 1),
+            $params
+        )->fetchAll(PDO::FETCH_ASSOC);
+
+        if ($rows === [] || ($categoryId !== null && $rows[0]['category_id'] === null) || ($threadId !== null && $rows[0]['id'] === null)) {
+            throw new DomainException('Forum thread unavailable.');
+        }
+
+        $items = [];
+        foreach ($rows as $row) {
+            if ($row['id'] === null) {
+                break;
+            }
+            $items[] = [
+                'id' => (int) $row['id'], 'title' => (string) $row['title'], 'locked' => (bool) $row['is_locked'],
+                'revision' => (int) $row['revision'], 'category' => $this->category($row),
+            ];
+        }
+        $hasOlder = count($items) > self::PAGE_SIZE;
+        if ($hasOlder) {
+            array_pop($items);
+        }
+
+        return [
+            'website' => ['name' => (string) $rows[0]['website_name']], 'service' => ['id' => $serviceId], 'canEdit' => true,
+            'category' => $categoryId === null && $threadId === null ? null : $this->category($rows[0]),
+            'thread' => $threadId === null ? null : $items[0] + ['body' => (string) $rows[0]['body_text']],
+            'threads' => $items, 'before' => $before, 'nextBefore' => $hasOlder ? $items[self::PAGE_SIZE - 1]['id'] : null,
+        ];
+    }
+
+    public function create(int $customerId, int $serviceId, int $categoryId, int $categoryRevision, mixed $title, mixed $body, mixed $createKey): int
+    {
+        if (!is_string($createKey) || preg_match('/^[a-f0-9]{32}$/D', $createKey) !== 1) {
+            throw new ForumThreadConflict('Open a fresh copy of the form before creating a thread.');
+        }
+        $content = $this->content($title, $body);
+        try {
+            $changed = $this->query(
+                'INSERT INTO forum_threads (category_id, title, body_text, create_key)
+                 SELECT c.id, :title, :body, :create_key' . ForumWorkspaceRules::SITE_JOINS . '
+                 INNER JOIN forum_categories c ON c.website_id = w.id WHERE ' . ForumWorkspaceRules::SITE_SCOPE . '
+                 AND c.id = :category AND c.revision = :category_revision AND c.is_archived = 0',
+                $content + ['service' => $serviceId, 'customer' => $customerId, 'category' => $categoryId,
+                    'category_revision' => $categoryRevision, 'create_key' => $createKey]
+            )->rowCount();
+        } catch (PDOException $error) {
+            $code = (int) ($error->errorInfo[1] ?? 0);
+            if ($code === 1062 || ($code === 19 && str_contains($error->getMessage(), 'UNIQUE constraint failed: forum_threads.create_key'))) {
+                throw new ForumThreadConflict('This form has already been used. Check the thread list before starting another thread.');
+            }
+            throw $error;
+        }
+        $this->checkChanged($changed);
+
+        return (int) $this->app->db()->pdo()->lastInsertId();
+    }
+
+    public function save(int $customerId, int $serviceId, int $threadId, int $revision, int $categoryRevision, mixed $title, mixed $body): void
+    {
+        $this->update($customerId, $serviceId, $threadId, $revision, $categoryRevision,
+            'title = :title, body_text = :body', $this->content($title, $body));
+    }
+
+    public function setLocked(int $customerId, int $serviceId, int $threadId, int $revision, int $categoryRevision, bool $locked): void
+    {
+        $this->update($customerId, $serviceId, $threadId, $revision, $categoryRevision, 'is_locked = :locked', ['locked' => (int) $locked]);
+    }
+
+    public function move(int $customerId, int $serviceId, int $threadId, int $revision, int $categoryRevision, int $targetId, int $targetRevision): void
+    {
+        // Category membership is the thread's website binding. An archived source can be moved to an active destination.
+        $this->update($customerId, $serviceId, $threadId, $revision, $categoryRevision, 'category_id = :destination', [
+            'destination' => $targetId, 'target' => $targetId, 'target_revision' => $targetRevision,
+        ], ' AND EXISTS (SELECT 1 FROM forum_categories dest WHERE dest.website_id = c.website_id
+            AND dest.id = :target AND dest.revision = :target_revision AND dest.is_archived = 0 AND dest.id <> c.id)');
+    }
+
+    /** @param array<string, int|string> $extra */
+    private function update(int $customerId, int $serviceId, int $threadId, int $revision, int $categoryRevision, string $fields, array $extra, string $categoryCondition = ' AND c.is_archived = 0'): void
+    {
+        if ($revision < 1 || $revision >= self::MAX_REVISION || $categoryRevision < 1) {
+            throw new ForumThreadConflict('Open the thread again before making a change.');
+        }
+        $changed = $this->query(
+            'UPDATE forum_threads SET ' . $fields . ', revision = revision + 1
+             WHERE id = :thread AND revision = :revision AND EXISTS (SELECT 1' . ForumWorkspaceRules::SITE_JOINS . '
+             INNER JOIN forum_categories c ON c.website_id = w.id WHERE ' . ForumWorkspaceRules::SITE_SCOPE . '
+             AND c.id = forum_threads.category_id AND c.revision = :category_revision' . $categoryCondition . ')',
+            $extra + ['service' => $serviceId, 'customer' => $customerId, 'thread' => $threadId, 'revision' => $revision, 'category_revision' => $categoryRevision]
+        )->rowCount();
+        $this->checkChanged($changed);
+    }
+
+    private function checkChanged(int $changed): void
+    {
+        if ($changed !== 1) {
+            throw new ForumThreadConflict('The thread or its category changed. Open a fresh copy before trying again.');
+        }
+    }
+
+    /** @return array{title: string, body: string} */
+    private function content(mixed $title, mixed $body): array
+    {
+        return [
+            'title' => ForumWorkspaceRules::text($title, 120, 'Enter a thread title of 1 to 120 characters.'),
+            'body' => ForumWorkspaceRules::text($body, 6000, 'Enter a message of 1 to 6,000 characters.', true),
+        ];
+    }
+
+    /** @param array<mixed> $row
+     * @return array{id: int, name: string, revision: int, archived: bool}
+     */
+    private function category(array $row): array
+    {
+        return [
+            'id' => (int) $row['category_id'], 'name' => (string) $row['category_name'],
+            'revision' => (int) $row['category_revision'], 'archived' => (bool) $row['is_archived'],
+        ];
+    }
+
+    /** @param array<string, int|string> $params */
+    private function query(string $sql, array $params): PDOStatement
+    {
+        $statement = $this->app->db()->prepare($sql);
+        $statement->execute($params);
+
+        return $statement;
+    }
+}

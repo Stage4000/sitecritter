@@ -13,13 +13,26 @@ database statement as the change. If another tab saved a different version, the
 form keeps the submitted text and opens a fresh copy for comparison. Visitor
 routes and rendering remain future work.
 
-## Thread and member workflows to implement
+## Private threads
 
-- **Threads** opens the selected website’s threads with category, author and
-  activity filters. An operator opens a thread to read its replies, move it to
-  another active category on the same website, or lock new replies. A locked
-  thread stays readable to members who already have access. A moderator must
-  see the thread and the effect of the change before confirming it.
+From **Forum**, open **All threads** or use **View threads** on a category. Start
+a thread in an active category and save a title and opening message. An operator
+can then read the saved message, edit it, lock or unlock the thread, or move it to
+another active category. Archive a category to keep its threads readable while
+stopping new or edited threads there. Move an archived category's thread to an
+active category to resume editing. Moving preserves the message and lock status.
+
+Each write checks the current customer, website enrollment and category revision.
+Editing, locking and moving check the thread revision too. Moves check the target
+category is current, active and on the same website. Replaying a new-thread form
+cannot create a second copy. Opening messages render as escaped plain text.
+
+## Member and moderation workflows to implement
+
+- Add member replies, author and activity filters, and separate site moderator
+  permissions to the thread workspace. A locked thread stays readable to members
+  who already have access and closes to new replies. A moderator sees the thread
+  and the effect of the change before confirming it.
 - **Members** lists memberships of the selected website. An operator opens a
   member to review their status and site role, resend an invitation, adjust site
   permissions, or revoke access. Revocation applies to that website and keeps
