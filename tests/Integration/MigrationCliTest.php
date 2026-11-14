@@ -124,6 +124,8 @@ $tests = [
             $pdo->exec(<<<'SQL'
                 INSERT INTO users (id, customer_id, name, email, password_hash, created_at, updated_at)
                 VALUES (1, 1, 'Offer fixture owner', 'offers@example.invalid', 'fixture-unused', NOW(), NOW());
+                INSERT INTO roles (id, name) VALUES (1, 'customer'), (2, 'admin');
+                INSERT INTO user_roles (user_id, role_id, created_at) VALUES (1, 1, NOW());
                 INSERT INTO website_pages (id, website_id, title, slug, created_at, updated_at)
                 VALUES (1, 1, 'First page', 'first', NOW(), NOW()), (2, 2, 'Other site page', 'other', NOW(), NOW());
                 SQL);
@@ -133,6 +135,9 @@ $tests = [
             $offer = $offers->save(1, 1, null, 0, $offerInput, 1);
             test_assert_same($offer, $offers->save(1, 1, null, 0, $offerInput, 1));
             $offers->save(1, 1, $offer, 1, ['term' => 'yearly'] + $offerInput, 1);
+            $pdo->exec('INSERT INTO user_roles (user_id, role_id, created_at) VALUES (1, 2, NOW())');
+            test_assert_throws(fn () => $offers->save(1, 1, $offer, 2, $offerInput, 1), DomainException::class, 'permissions changed');
+            $pdo->exec('DELETE FROM user_roles WHERE user_id = 1 AND role_id = 2');
             test_assert_throws(fn () => $offers->save(1, 1, $offer, 1, $offerInput, 1), DomainException::class, 'changed in another tab');
             test_assert_same('yearly', $offers->workspace(1, 1, $offer, null, false)['offer']['term']);
             test_assert_same(false, $offers->workspace(1, 1, $offer, null, false)['canAcceptPayments']);

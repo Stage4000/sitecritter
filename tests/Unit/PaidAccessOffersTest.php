@@ -90,4 +90,25 @@ return [
             test_assert_true(str_contains($send('GET', $base . '/1')['body'], 'A page in the saved offer is unavailable'));
         });
     },
+    'Paid Access fences saving when an active actor changes after the controller check' => static function (): void {
+        with_paid_access_fixture(static function (callable $send, PDO $db, object $fixture): void {
+            $path = '/services/10/paid-access/new';
+            $input = paid_access_offer_input($fixture->homePageId);
+            foreach ([
+                ['DELETE FROM user_roles WHERE user_id = 1', 'INSERT INTO user_roles VALUES (1,1)'],
+                ['INSERT INTO user_roles VALUES (1,2)', 'DELETE FROM user_roles WHERE user_id = 1 AND role_id = 2'],
+                ['UPDATE users SET is_active = 0 WHERE id = 1', 'UPDATE users SET is_active = 1 WHERE id = 1'],
+                ['UPDATE users SET customer_id = 2 WHERE id = 1', 'UPDATE users SET customer_id = 1 WHERE id = 1'],
+            ] as [$revoke, $restore]) {
+                $db->exec($revoke);
+                $result = $send('POST', $path, $input);
+                test_assert_same(409, $result['status']);
+                test_assert_true(str_contains($result['body'], 'Your website permissions changed'));
+                test_assert_true(!str_contains($result['body'], 'Save and review draft'));
+                $db->exec($restore);
+            }
+            test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM paid_access_offers')->fetchColumn());
+            test_assert_same(302, $send('POST', $path, $input)['status']);
+        });
+    },
 ];

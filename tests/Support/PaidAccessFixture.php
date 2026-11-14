@@ -24,7 +24,14 @@ function with_paid_access_fixture(callable $test): void
         $db->exec('PRAGMA foreign_keys = ON');
         $db->exec(str_replace(['BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY', 'BIGINT UNSIGNED', 'INT UNSIGNED', ' ENGINE=InnoDB'],
             ['INTEGER PRIMARY KEY AUTOINCREMENT', 'INTEGER', 'INTEGER', ''], $sql));
-        $db->exec("INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status)
+        $db->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
+            ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+            CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
+            CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, PRIMARY KEY (user_id, role_id));
+            INSERT INTO roles VALUES (1, 'customer'), (2, 'admin');
+            INSERT INTO users (id,name,customer_id) VALUES (1,'Sample owner',1), (2,'Other owner',2);
+            INSERT INTO user_roles VALUES (1,1), (2,1);
+            INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status)
             VALUES (11,1,1,'Another website','website_hosting','active','paid'),
                    (12,2,1,'External website','website_hosting','active','paid');
             INSERT INTO websites (id,service_id,name,theme_json,publish_status,builder_enrolled)
