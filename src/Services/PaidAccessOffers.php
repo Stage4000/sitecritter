@@ -80,8 +80,8 @@ final class PaidAccessOffers
         if ($lock !== '') {
             $engines = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
                 AND ENGINE = 'InnoDB' AND TABLE_NAME IN ('paid_access_offers', 'paid_access_offer_revisions',
-                    'audit_logs', 'websites', 'services', 'plans', 'website_pages')");
-            if ($engines === false || (int) $engines->fetchColumn() !== 7) {
+                    'audit_logs', 'websites', 'services', 'plans', 'website_pages', 'users', 'user_roles', 'roles')");
+            if ($engines === false || (int) $engines->fetchColumn() !== 10) {
                 throw new RuntimeException('Offer draft writes require transactional storage.');
             }
         }
@@ -89,6 +89,7 @@ final class PaidAccessOffers
             throw new RuntimeException('Could not start an offer draft transaction.');
         }
         try {
+            $this->requireCurrentActor($actorId, $customerId, $lock);
             $site = $this->ownedSite($customerId, $serviceId, $lock);
             $websiteId = (int) $site['id'];
             if ($offerId === null) {
@@ -142,6 +143,21 @@ final class PaidAccessOffers
     {
         if (!$pdo->commit()) {
             throw new RuntimeException('Could not confirm the offer draft save.');
+        }
+    }
+
+    private function requireCurrentActor(int $actorId, int $customerId, string $lock): void
+    {
+        // Hold the user row while checking role mappings and committing the draft.
+        $actor = $this->rows('SELECT id FROM users WHERE id = :actor AND customer_id = :customer AND is_active = 1' . $lock,
+            ['actor' => $actorId, 'customer' => $customerId])[0] ?? null;
+        $share = $lock === '' ? '' : ' LOCK IN SHARE MODE';
+        $roles = $actor === null ? [] : array_column($this->rows(
+            'SELECT r.name FROM user_roles ur INNER JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = :actor' . $share,
+            ['actor' => $actorId]
+        ), 'name');
+        if (!in_array('customer', $roles, true) || in_array('admin', $roles, true)) {
+            throw new DomainException('Your website permissions changed. Return to the dashboard and reopen this website.', 409);
         }
     }
 
