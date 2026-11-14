@@ -16,6 +16,34 @@ function published_form_fixture(): array
 }
 
 return [
+    'Published phone policy governs recording and activity contains no contact fields' => static function (): void {
+        [$fixture, $app, $pdo, $request] = published_form_fixture();
+        try {
+            $pageId = $fixture->contactPageId;
+            $phoneRequest = new App\Http\Request('POST', '/forms/submit', [],
+                array_replace($request->all(), ['phone' => '555-0101']), '', []);
+            $app->builder()->saveDraft(1, 10, $pageId, [
+                'title' => 'Contact', 'slug' => '/contact', 'form_enabled' => '1', 'form_phone' => 'hidden',
+                'form_layout' => 'stacked', 'form_success_message' => 'New confirmation.',
+                'hero_heading' => 'Contact the sample site',
+                'hero_body' => 'Send your question to the website owner using the contact form below.',
+                'form_heading' => 'Write a message', 'form_intro' => 'Tell us how we can help.',
+            ], null);
+            test_assert_same('Published thank-you', $app->forms()->submit(20, $pageId, $phoneRequest));
+            $app->builder()->publishWebsite(1, 10, null);
+            test_assert_same('New confirmation.', $app->forms()->submit(20, $pageId, $phoneRequest));
+            test_assert_same(['555-0101', null], $pdo->query('SELECT submitted_phone FROM website_form_submissions ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+            test_assert_same(['New website message received.', 'New website message received.'],
+                $pdo->query("SELECT message FROM service_events WHERE event_type='form_submission_received' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN));
+            foreach ($pdo->query("SELECT context_json FROM audit_logs WHERE action='form.submitted' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN) as $event) {
+                test_assert_same(['website_id' => 20, 'page_id' => $pageId], json_decode((string) $event, true, 512, JSON_THROW_ON_ERROR));
+            }
+        } finally {
+            unset($app, $pdo);
+            gc_collect_cycles();
+            $fixture->cleanup();
+        }
+    },
     'Contact submissions share a request window for the same website and renew at the next minute' => static function (): void {
         $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $pdo->exec('CREATE TABLE website_form_request_windows (website_id INTEGER PRIMARY KEY, minute_start INTEGER NOT NULL, attempts INTEGER NOT NULL)');
@@ -97,7 +125,7 @@ return [
         }
     },
     'Malformed published JSON sections absent forms and disabled forms reject quietly before writes' => static function(): void {
-        foreach(['{broken','null','42','[]','{"sections":null}','{"sections":"bad"}','{"sections":["bad"]}','{"sections":{"one":{"type":"form","enabled":true}}}','{"sections":[{"type":"content"}]}','{"sections":[{"type":"form","enabled":false}]}','{"sections":[{"type":"form","enabled":"0"}]}','{"sections":[{"type":"form","enabled":true},false]}'] as $raw) {
+        foreach(['{broken','null','42','[]','{"sections":null}','{"sections":"bad"}','{"sections":["bad"]}','{"sections":{"one":{"type":"form","enabled":true}}}','{"sections":[{"type":"content"}]}','{"sections":[{"type":"form","enabled":false}]}','{"sections":[{"type":"form","enabled":"0"}]}','{"sections":[{"type":"form","enabled":true},false]}','{"sections":[{"type":"form","enabled":false},{"type":"form","enabled":true}]}'] as $raw) {
             [$fixture,$app,$pdo,$request]=published_form_fixture();try {
                 $pdo->prepare('UPDATE website_page_revisions SET content_json=:raw WHERE page_id=:page')->execute(['raw'=>$raw,'page'=>$fixture->contactPageId]);
                 $before=$pdo->query('SELECT total_changes()')->fetchColumn();

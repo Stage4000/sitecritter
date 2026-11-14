@@ -34,10 +34,21 @@ The receipt still does not guarantee external delivery.
 
 New submissions save the visitor's name, email, optional phone and message, with
 the site/page and time. The server ignores visitor-supplied IP fields and leaves
-the IP and browser fields empty on new rows. Existing rows are preserved. The
-form explains who receives the contact details. The server applies the same
-field limits to previously published forms, and the next render adds the browser
-limits and a message-length hint. Automated history retention remains open.
+the IP and browser fields empty on new rows. The service timeline records
+receipt and the audit record keeps the message reference and scope. Neither
+duplicates the sender's name, address, phone or message text. Existing rows are
+preserved. The form explains who receives the contact details and why. A visitor
+chooses to send a message for a reply. The form has no marketing sign-up. The
+website owner can hide the phone field, and submissions to that published version
+discard any phone value that arrives.
+
+In the page editor, choose a split or stacked form layout, then save the draft.
+Both layouts stack at phone widths. The form inherits the site's accent and
+selects a readable label color. Fields have visible labels, required field
+checks, and character limits. The preview shows the saved draft with a
+disabled send button and sample confirmation. It has no submitting form,
+including when a previous version of the same page is live. The published page
+uses its own version's form settings until a later publication.
 
 The public endpoint applies a shared cap to requests for each published
 website's enabled forms. The default is 60 attempts per clock minute. Set
@@ -49,6 +60,25 @@ write a message or an email job.
 One database row per website holds the minute and count. It rotates in place
 and is removed with the website. The counter holds no visitor identifier
 or message data. Apply migration 029 before enabling this version.
+
+## Retention boundaries
+
+The inbox is the working copy of each message. Form revisions contain layout
+and copy only. The current schema removes inbox rows on website or page
+deletion and removes their delivery intents with them. Pausing email, changing
+the recipient, hiding a field, editing a page or unpublishing it never purges
+message history. Existing backups, received email and exported copies follow
+their own lifecycle.
+
+For an automatic retention workflow, the site owner sets an age and sees
+which site and how many records are affected before confirming a policy that
+will remove older messages. The default preserves history. Apply the cutoff
+to submission time in the selected site only. Skip sending or unresolved
+delivery intents until the handoff is reconciled, and recheck that state
+inside the deletion transaction. Audit the number of removals and the cutoff
+without copying message data. Surface the next scheduled run and the latest
+result to the owner. Historical rows with legacy network metadata and backup
+expiry need an operator decision. Automatic expiry is awaiting implementation.
 
 Automated tests cover actual controller response paths, known validation,
 escaped configured text, no error leakage, back-control HTML, and a real SQLite
@@ -75,5 +105,9 @@ fixture with email delivery disabled.
 - At phone width with JavaScript disabled, submission and browser Back
   instructions work. The inbox fits a long message and shows that its email
   alert was paused. No email jobs are queued in the two scenarios.
+- The builder saves the layout and phone field choices with JavaScript off.
+  The 320 px preview uses those choices and the accent with a readable button
+  label. Pressing Enter in a preview field does not create a message, and the
+  live page still shows the previous published form.
 
 Human usability testing, live hosting and email delivery remain open.
