@@ -30,6 +30,8 @@ class InstallerConfig
     public function fromEnvironment(): array
     {
         return $this->normalize([
+            'quickstart' => getenv('INSTALLER_QUICKSTART') === '1',
+            'quickstart_php_backend' => getenv('INSTALLER_QUICKSTART_PHP_BACKEND') ?: 'modphp',
             'app_name' => (string) (getenv('INSTALLER_APP_NAME') ?: ''),
             'hostname' => (string) (getenv('INSTALLER_HOSTNAME') ?: ''),
             'app_url' => (string) (getenv('INSTALLER_APP_URL') ?: ''),
@@ -83,10 +85,10 @@ class InstallerConfig
             'registrar_namesilo_endpoint' => (string) (getenv('INSTALLER_REGISTRAR_NAMESILO_ENDPOINT') ?: ''),
             'seed_admin_name' => (string) (getenv('INSTALLER_ADMIN_NAME') ?: ''),
             'seed_admin_email' => (string) (getenv('INSTALLER_ADMIN_EMAIL') ?: ''),
-            'seed_admin_password' => (string) (getenv('INSTALLER_ADMIN_PASSWORD') ?: ''),
+            'seed_admin_password' => '',
             'seed_customer_name' => (string) (getenv('INSTALLER_CUSTOMER_NAME') ?: ''),
             'seed_customer_email' => (string) (getenv('INSTALLER_CUSTOMER_EMAIL') ?: ''),
-            'seed_customer_password' => (string) (getenv('INSTALLER_CUSTOMER_PASSWORD') ?: ''),
+            'seed_customer_password' => '',
         ]);
     }
 
@@ -99,7 +101,14 @@ class InstallerConfig
         $hostname = $this->required($input, 'hostname');
         $installPath = $this->cleanPath($input['install_path'] ?? '/opt/unified-hosting-platform');
 
+        $quickstart = ($input['quickstart'] ?? false) === true;
+        $backend = $input['quickstart_php_backend'] ?? 'modphp';
+        if (!in_array($backend, ['modphp', 'fpm85'], true) || ($backend === 'fpm85' && !$quickstart)) {
+            throw new \RuntimeException('Invalid quickstart PHP backend');
+        }
         $config = [
+            'quickstart' => $quickstart,
+            'quickstart_php_backend' => $backend,
             'app_name' => $this->string($input, 'app_name', 'Unified Hosting Platform'),
             'hostname' => $hostname,
             'app_url' => $this->string($input, 'app_url', 'https://' . $hostname),
@@ -155,10 +164,10 @@ class InstallerConfig
             'registrar_namesilo_endpoint' => $this->string($input, 'registrar_namesilo_endpoint', 'https://www.namesilo.com/api'),
             'seed_admin_name' => $this->string($input, 'seed_admin_name', 'Platform Admin'),
             'seed_admin_email' => $this->required($input, 'seed_admin_email'),
-            'seed_admin_password' => $this->required($input, 'seed_admin_password'),
+            'seed_admin_password' => '',
             'seed_customer_name' => trim((string) ($input['seed_customer_name'] ?? '')),
             'seed_customer_email' => trim((string) ($input['seed_customer_email'] ?? '')),
-            'seed_customer_password' => trim((string) ($input['seed_customer_password'] ?? '')),
+            'seed_customer_password' => '',
         ];
 
         $config['db_dsn'] = sprintf(
