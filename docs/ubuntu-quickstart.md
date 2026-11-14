@@ -31,6 +31,12 @@ The package matrix uses the base release indexes. The installer selects the
 patch versions available from the host's configured Ubuntu repositories.
 [Noble main](https://archive.ubuntu.com/ubuntu/dists/noble/main/binary-amd64/Packages.xz), [Noble universe](https://archive.ubuntu.com/ubuntu/dists/noble/universe/binary-amd64/Packages.xz), [Resolute main](https://archive.ubuntu.com/ubuntu/dists/resolute/main/binary-amd64/Packages.xz), [Resolute universe](https://archive.ubuntu.com/ubuntu/dists/resolute/universe/binary-amd64/Packages.xz)
 
+Both quickstarts refresh the package lists and check the install plan before
+installing dependencies. If the refresh fails, check network and repository
+access. If Ubuntu cannot resolve the packages without removing installed
+software, read the APT error and check that `main` and `universe` are enabled for
+the host's release. Correct the issue and rerun the same quickstart.
+
 ## Install from a reviewed bundle
 
 First acquire the exact reviewed installer directories and package/verify the

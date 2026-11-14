@@ -70,10 +70,9 @@ collect_configuration() {
 }
 
 install_packages() {
-    export DEBIAN_FRONTEND=noninteractive
-    log "installing control-plane dependencies from Ubuntu repositories"
-    apt-get update
-    apt-get install -y apache2 mariadb-server php-cli libapache2-mod-php php-mysql php-curl php-mbstring php-xml php-zip php-gd curl ca-certificates python3 tar util-linux iproute2
+    install_quickstart_packages \
+        apache2 mariadb-server php-cli libapache2-mod-php php-mysql php-curl php-mbstring \
+        php-xml php-zip php-gd curl ca-certificates python3 tar util-linux iproute2
     a2enmod rewrite headers
     systemctl enable --now mariadb
     mark_step_done packages

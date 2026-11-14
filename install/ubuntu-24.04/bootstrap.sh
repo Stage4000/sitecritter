@@ -41,6 +41,18 @@ fail() {
     exit 1
 }
 
+install_quickstart_packages() {
+    export DEBIAN_FRONTEND=noninteractive
+    log 'Checking Ubuntu package sources'
+    apt-get --error-on=any update ||
+        fail 'Ubuntu package lists could not be refreshed. Check network access and the Ubuntu package sources, then rerun the installer.'
+    apt-get --simulate --no-remove install "$@" ||
+        fail 'Ubuntu could not prepare the required packages without removing installed software. Check the APT output above and verify that main and universe are enabled for this Ubuntu release, then rerun the installer.'
+    log 'Installing required Ubuntu packages'
+    apt-get --no-remove --assume-yes install "$@" ||
+        fail 'Ubuntu could not finish installing the required packages. Review the APT output above and resolve the error before rerunning the installer.'
+}
+
 require_root() {
     if [[ "${EUID}" -ne 0 ]]; then
         fail "run this installer as root"

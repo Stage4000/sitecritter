@@ -81,10 +81,9 @@ collect_configuration() {
 }
 
 install_packages() {
-    export DEBIAN_FRONTEND=noninteractive
-    log "installing control-plane dependencies from Ubuntu repositories"
-    apt-get update
-    apt-get install -y apache2 mariadb-server php8.5-cli php8.5-fpm php8.5-mysql php8.5-curl php8.5-mbstring php8.5-xml php8.5-zip php8.5-gd curl ca-certificates python3 tar util-linux iproute2
+    install_quickstart_packages \
+        apache2 mariadb-server php8.5-cli php8.5-fpm php8.5-mysql php8.5-curl php8.5-mbstring \
+        php8.5-xml php8.5-zip php8.5-gd curl ca-certificates python3 tar util-linux iproute2
     a2enmod rewrite headers proxy_fcgi setenvif
     php-fpm8.5 --test
     systemctl enable --now php8.5-fpm
