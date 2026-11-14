@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise both quickstarts with mocked package and service launchers."""
+"""Exercise both quickstarts with mocked package, service, and HTTP commands."""
 import os
 from pathlib import Path
 import subprocess
@@ -21,18 +21,36 @@ php-fpm8.5() { printf 'FPM: %s\n' "$*"; }
 mark_step_done() { printf 'COMPLETE: %s\n' "$*"; }
 install_packages
 """
+MOCK_LOGIN = r"""
+source "$1"
+INSTALLER_STATUS_STARTED=1
+INSTALLER_STAGE=acceptance
+write_status() { printf 'STATE: %s\n' "$1"; }
+curl() {
+    printf 'PROBE: %s\n' "$*" >&2
+    if [[ "$QUICKSTART_TEST_CURL_EXIT" != 0 ]]; then
+        return "$QUICKSTART_TEST_CURL_EXIT"
+    fi
+    printf '%s' "$QUICKSTART_TEST_HTTP_STATUS"
+}
+check_quickstart_login
+printf 'LOGIN: reachable\n'
+"""
 
 
 class Packages(unittest.TestCase):
-    def run_install(self, release, apt_failure=""):
+    def run_quickstart(self, release, script, **variables):
         return subprocess.run(
-            [SHELL, "-c", MOCK_INSTALL, "quickstart-test", f"install/ubuntu-{release}/quickstart.sh"],
+            [SHELL, "-c", script, "quickstart-test", f"install/ubuntu-{release}/quickstart.sh"],
             cwd=ROOT,
-            env={**os.environ, "QUICKSTART_TEST_APT_FAILURE": apt_failure},
+            env={**os.environ, **variables},
             text=True,
             capture_output=True,
             timeout=20,
         )
+
+    def run_install(self, release, apt_failure=""):
+        return self.run_quickstart(release, MOCK_INSTALL, QUICKSTART_TEST_APT_FAILURE=apt_failure)
 
     def test_plan_matches_install_and_requires_the_correct_php_backend(self):
         for release in ("24.04", "26.04"):
@@ -88,6 +106,36 @@ class Packages(unittest.TestCase):
                 self.assertIn("APT: --simulate", run.stdout)
                 self.assertNotIn("SERVICE:", run.stdout)
                 self.assertNotIn("COMPLETE:", run.stdout)
+
+    def test_login_probe_uses_a_bounded_direct_loopback_request(self):
+        for release in ("24.04", "26.04"):
+            with self.subTest(release=release):
+                run = self.run_quickstart(
+                    release, MOCK_LOGIN, QUICKSTART_TEST_CURL_EXIT="0", QUICKSTART_TEST_HTTP_STATUS="200"
+                )
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertIn("PROBE: --noproxy * --connect-timeout 2 --max-time 10", run.stderr)
+                self.assertTrue(run.stderr.splitlines()[0].endswith("http://127.0.0.1:8080/login"))
+                self.assertEqual(run.stdout, "LOGIN: reachable\n")
+
+    def test_failed_login_probe_records_stage_and_explains_recovery(self):
+        failures = (
+            ("28", "000", "Check that Apache is running and review the installer status before retrying."),
+            ("0", "503", "returned HTTP 503. Review the Apache and SiteCritter logs before retrying."),
+        )
+        for release in ("24.04", "26.04"):
+            for curl_exit, http_status, guidance in failures:
+                with self.subTest(release=release, curl_exit=curl_exit, http_status=http_status):
+                    run = self.run_quickstart(
+                        release,
+                        MOCK_LOGIN,
+                        QUICKSTART_TEST_CURL_EXIT=curl_exit,
+                        QUICKSTART_TEST_HTTP_STATUS=http_status,
+                    )
+                    self.assertEqual(run.returncode, 1, run.stderr)
+                    self.assertIn(guidance, run.stderr)
+                    self.assertIn("failed at stage acceptance", run.stderr)
+                    self.assertEqual(run.stdout, "STATE: failed\n")
 
 
 if __name__ == "__main__":

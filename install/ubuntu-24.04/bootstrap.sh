@@ -53,6 +53,15 @@ install_quickstart_packages() {
         fail 'Ubuntu could not finish installing the required packages. Review the APT output above and resolve the error before rerunning the installer.'
 }
 
+check_quickstart_login() {
+    local code
+    code="$(curl --noproxy '*' --connect-timeout 2 --max-time 10 \
+        --silent --show-error --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/login)" ||
+        fail 'The local sign-in page did not respond. Check that Apache is running and review the installer status before retrying.'
+    [[ "$code" == 200 ]] ||
+        fail "The local sign-in page returned HTTP $code. Review the Apache and SiteCritter logs before retrying."
+}
+
 require_root() {
     if [[ "${EUID}" -ne 0 ]]; then
         fail "run this installer as root"

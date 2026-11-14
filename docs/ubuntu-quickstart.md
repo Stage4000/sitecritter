@@ -74,6 +74,11 @@ service, Apache, actual socket binding, and HTTP login health.
 
 ## First access and integrations
 
+The final check gives the local sign-in page up to ten seconds to respond. If it
+cannot connect, check that Apache is running and run the same quickstart with
+`--status` to see which stage failed. If the page returns an HTTP error, check
+the Apache and SiteCritter logs before retrying.
+
 The panel binds **127.0.0.1:8080 only**, checked from the actual listening socket.
 Use an existing SSH connection with forwarding:
 

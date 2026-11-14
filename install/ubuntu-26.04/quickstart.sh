@@ -160,9 +160,7 @@ quick_health_check() {
     local sockets
     sockets="$(ss -H -ltn '( sport = :8080 )' | awk '{print $4}')"
     [[ "$sockets" == '127.0.0.1:8080' ]] || fail 'panel listener is absent or not exclusively127.0.0.1:8080'
-    local code
-    code="$(curl --noproxy '*' --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/login)"
-    [[ "$code" == 200 ]] || fail 'local login endpoint did not return HTTP200'
+    check_quickstart_login
 }
 
 quick_main() {
