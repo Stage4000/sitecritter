@@ -8,7 +8,8 @@ companion bytes before package/account/database changes. Transfer both installer
 directories. Never edit the version check or use an unverified tarball.
 
 The companion requires a fresh systemd Ubuntu26.04 machine and installs distro
-PHP8.5 CLI/FPM, Apache and MariaDB. Installer/application PHP calls and worker/scheduler units explicitly use `/usr/bin/php8.5`, not a mutable system alternative. It deliberately does not install mod_php or
+PHP8.5 CLI/FPM, Apache and MariaDB. See the [Ubuntu package matrix](ubuntu-quickstart.md#ubuntu-package-matrix) for the required Ubuntu archive components.
+Installer/application PHP calls and worker/scheduler units explicitly use `/usr/bin/php8.5`, not a mutable system alternative. It deliberately does not install mod_php or
 weaken Apache MemoryDenyWriteExecute, AppArmor, or any systemd hardening. A fixed
 FPM Unix socket handles only PHP within the public Directory; path-info is disabled.
 The panel stays127.0.0.1:8080. Package installation can start the generic Apache

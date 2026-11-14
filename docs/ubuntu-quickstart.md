@@ -11,6 +11,28 @@ release verification, standard Ubuntu base tools (bash/tar/flock/stat), network
 access to configured Ubuntu APT repositories, and the reviewed local release bundle.
 No preexisting Apache/MariaDB/platform installation is accepted.
 
+## Ubuntu package matrix
+
+On November 14, 2026, the Ubuntu `amd64` archive indexes contained all 16
+packages requested by each quickstart. The Ubuntu 24.04 PHP metapackages select
+the PHP 8.3 CLI and Apache module on a clean system. Both paths need the official
+`main` and `universe` components enabled. Package availability is verified.
+Clean-host installation, first login, reboot and recovery still need acceptance.
+
+| Ubuntu release | Web server and PHP | Database | Packages from `universe` |
+| --- | --- | --- | --- |
+| 24.04 LTS (Noble) | Apache 2.4 with PHP 8.3 CLI and `mod_php` | MariaDB 10.11 | `mariadb-server`, `php-mbstring`, `php-zip` |
+| 26.04 LTS (Resolute) | Apache 2.4 with PHP 8.5 CLI and FPM | MariaDB 11.8 | `php8.5-fpm`, `php8.5-zip` |
+
+Canonical recommends FPM on 26.04 because Apache's service hardening prevents
+the in-process PHP module from allocating JIT memory. [Ubuntu 26.04 release notes](https://documentation.ubuntu.com/release-notes/26.04/changes-since-previous-interim/#apache2-security-hardening-breaks-the-mod-php-jit)
+
+The package matrix uses the base release indexes. The installer selects the
+patch versions available from the host's configured Ubuntu repositories.
+[Noble main](https://archive.ubuntu.com/ubuntu/dists/noble/main/binary-amd64/Packages.xz), [Noble universe](https://archive.ubuntu.com/ubuntu/dists/noble/universe/binary-amd64/Packages.xz), [Resolute main](https://archive.ubuntu.com/ubuntu/dists/resolute/main/binary-amd64/Packages.xz), [Resolute universe](https://archive.ubuntu.com/ubuntu/dists/resolute/universe/binary-amd64/Packages.xz)
+
+## Install from a reviewed bundle
+
 First acquire the exact reviewed installer directories and package/verify the
 archive using the [local artifact guide](appliance-installation.md#local-artifact-acquisition-and-packaging).
 The archive must contain the secure identity/catalog helpers; an older release
