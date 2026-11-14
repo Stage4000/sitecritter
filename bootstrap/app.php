@@ -134,6 +134,14 @@ $app->router()->get('/services/{id}/store/products/{productId}/variants/new', [A
 $app->router()->post('/services/{id}/store/products/{productId}/variants/new', [App\Controllers\StoreProductsController::class, 'storeVariant']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants/{variantId}', [App\Controllers\StoreProductsController::class, 'editVariant']);
 $app->router()->post('/services/{id}/store/products/{productId}/variants/{variantId}', [App\Controllers\StoreProductsController::class, 'updateVariant']);
+$app->router()->get('/services/{id}/store/settings', [App\Controllers\StoreProductsController::class, 'settings']);
+$app->router()->post('/services/{id}/store/settings', [App\Controllers\StoreProductsController::class, 'saveSettings']);
+$app->router()->get('/services/{id}/store/quotes', [App\Controllers\StoreCheckoutController::class, 'index']);
+$app->router()->get('/services/{id}/store/quotes/{draftId}', [App\Controllers\StoreCheckoutController::class, 'detail']);
+$app->router()->get('/services/{id}/store/products/{productId}/quote', [App\Controllers\StoreCheckoutController::class, 'productQuote']);
+$app->router()->post('/services/{id}/store/products/{productId}/quote', [App\Controllers\StoreCheckoutController::class, 'saveProductQuote']);
+$app->router()->get('/services/{id}/store/products/{productId}/variants/{variantId}/quote', [App\Controllers\StoreCheckoutController::class, 'variantQuote']);
+$app->router()->post('/services/{id}/store/products/{productId}/variants/{variantId}/quote', [App\Controllers\StoreCheckoutController::class, 'saveVariantQuote']);
 $app->router()->get('/services/{id}/paid-access', [App\Controllers\PaidAccessController::class, 'index']);
 $app->router()->get('/services/{id}/paid-access/new', [App\Controllers\PaidAccessController::class, 'create']);
 $app->router()->post('/services/{id}/paid-access/new', [App\Controllers\PaidAccessController::class, 'create']);

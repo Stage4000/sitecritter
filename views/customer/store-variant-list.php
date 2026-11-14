@@ -2,7 +2,10 @@
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1>Variants and stock</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
-    <a class="site-link mb-3" href="<?= e($productPath) ?>">Back to product draft</a>
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <a class="site-link" href="<?= e($productPath) ?>">Back to product draft</a>
+        <a class="site-link" href="<?= e($storeSettingsPath) ?>">Store settings</a>
+    </div>
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
         <div>
             <h2 class="h4 mb-1"><?= e($product['name']) ?></h2>
@@ -24,7 +27,12 @@
                 <?php
                 $quantity = (int) $draft['stock_quantity'];
                 $available = (int) $draft['available'] === 1;
-                $label = !$available ? 'Unavailable' : ($quantity === 0 ? 'Out of stock' : 'Available');
+                $label = match (true) {
+                    !$available => 'Unavailable',
+                    $quantity === 0 => 'Out of stock',
+                    $quantity <= $lowStockThreshold => 'Low stock',
+                    default => 'Available',
+                };
                 ?>
                 <li class="card">
                     <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">

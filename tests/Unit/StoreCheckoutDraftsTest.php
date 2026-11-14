@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/Support/StoreProductsFixture.php';
+
+/** @return array<string,string> */
+function store_quote_fields(array $overrides = []): array
+{
+    return $overrides + [
+        '_csrf' => 'store-fixture-token', 'operation_key' => str_repeat('a', 64), 'product_revision' => '1', 'quantity' => '3',
+    ];
+}
+
+return [
+    'Owners create and reopen an exact immutable checkout estimate from an eligible draft' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {
+            $products = '/services/10/store/products';
+            $quotes = '/services/10/store/quotes';
+            $formPath = $products . '/1/quote';
+            test_assert_true(str_contains($send('GET', $products)['body'], 'href="' . $quotes . '">Checkout drafts'));
+            test_assert_true(str_contains($send('GET', $quotes)['body'], 'No saved quotes yet'));
+            test_assert_same(302, $send('POST', $products . '/new', store_product_draft())['status']);
+            test_assert_true(str_contains($send('GET', $products . '/1')['body'], 'href="' . $formPath . '">Prepare quote'));
+            $form = $send('GET', $formPath);
+            test_assert_same(200, $form['status']);
+            test_assert_true(str_contains($form['body'], '19.90 USD per unit'));
+            test_assert_same(1, preg_match('/name="operation_key" value="([a-f0-9]{64})"/', $form['body'], $key));
+            $fields = store_quote_fields(['operation_key' => $key[1], 'quantity' => '0003']);
+            $saved = $send('POST', $formPath, $fields);
+            test_assert_same(302, $saved['status']);
+            test_assert_same($quotes . '/1', $saved['headers']['Location']);
+            $draft = $send('GET', $quotes . '/1');
+            test_assert_same(200, $draft['status']);
+            test_assert_true(str_contains($draft['body'], '59.70 USD') && str_contains($draft['body'], 'Sample &lt;b&gt;mug&lt;/b&gt;'));
+            test_assert_true(!str_contains($draft['body'], 'Place order') && !str_contains($draft['body'], 'Buy now'));
+            test_assert_true(str_contains($send('GET', $quotes)['body'], 'Quote 1'));
+            test_assert_same(302, $send('POST', $products . '/1', store_product_draft([
+                'revision' => '1', 'name' => 'Changed product', 'price' => '25', 'available' => '0',
+            ]))['status']);
+            $replay = $send('POST', $formPath, ['quantity' => '3'] + $fields);
+            test_assert_same($quotes . '/1', $replay['headers']['Location']);
+            $changed = $send('POST', $formPath, ['quantity' => '4'] + $fields);
+            test_assert_same(409, $changed['status']);
+            test_assert_true(str_contains($changed['body'], 'already saved a different quote') && !str_contains($changed['body'], '>Save quote<'));
+            $stale = $send('POST', $formPath, ['operation_key' => str_repeat('c', 64)] + $fields);
+            test_assert_same(409, $stale['status']);
+            test_assert_same(5970, (int) $db->query('SELECT subtotal_minor FROM website_store_checkout_drafts')->fetchColumn());
+            test_assert_same(1, (int) $db->query("SELECT COUNT(*) FROM audit_logs WHERE action = 'store.checkout_quote_saved'")->fetchColumn());
+            test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+            test_assert_same(['.', '..'], scandir($fixture->root . '/published'));
+        });
+    },
+    'Quotes require current available product or variant, stock bounds and exact integer subtotals' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $products = '/services/10/store/products';
+            $product = $products . '/1';
+            $variant = $product . '/variants/1';
+            test_assert_same(302, $send('POST', $products . '/new', store_product_draft())['status']);
+            test_assert_same(302, $send('POST', $product . '/variants/new', store_variant_draft(['stock_quantity' => '2']))['status']);
+            test_assert_same(422, $send('GET', $product . '/quote')['status']);
+            test_assert_same(422, $send('POST', $product . '/quote', store_quote_fields())['status']);
+            test_assert_true(str_contains($send('GET', $variant)['body'], 'href="' . $variant . '/quote">Prepare quote'));
+            $inputs = store_quote_fields(['variant_revision' => '1', 'quantity' => '2']);
+            foreach (['0', '3', '-1', '1.5', '1e2'] as $value) {
+                test_assert_same(422, $send('POST', $variant . '/quote', ['quantity' => $value] + $inputs)['status']);
+            }
+            test_assert_same(422, $send('POST', $variant . '/quote', ['_csrf' => 'bad'] + $inputs)['status']);
+            test_assert_same(302, $send('POST', $variant . '/quote', $inputs)['status']);
+            test_assert_same(2, (int) $db->query('SELECT stock_quantity FROM website_store_variants WHERE id = 1')->fetchColumn());
+            test_assert_same(3980, (int) $db->query('SELECT subtotal_minor FROM website_store_checkout_drafts WHERE id = 1')->fetchColumn());
+            test_assert_same(302, $send('POST', $variant, store_variant_draft(['revision' => '1', 'stock_quantity' => '0']))['status']);
+            test_assert_same(422, $send('GET', $variant . '/quote')['status']);
+            test_assert_same(422, $send('POST', $variant . '/quote', [
+                'variant_revision' => '2', 'quantity' => '1', 'operation_key' => str_repeat('b', 64),
+            ] + $inputs)['status']);
+            test_assert_same(302, $send('POST', $products . '/new', store_product_draft(['sku' => 'large', 'price' => '99999999.99']))['status']);
+            test_assert_same(422, $send('POST', $products . '/2/quote', store_quote_fields([
+                'quantity' => '2147483647', 'operation_key' => str_repeat('d', 64),
+            ]))['status']);
+            test_assert_same(302, $send('POST', $products . '/new', store_product_draft(['sku' => 'zero', 'price' => '0']))['status']);
+            test_assert_same(302, $send('POST', $products . '/3/quote', store_quote_fields([
+                'quantity' => '2', 'operation_key' => str_repeat('e', 64),
+            ]))['status']);
+            test_assert_true(str_contains($send('GET', '/services/10/store/quotes/2')['body'], '0.00 USD'));
+        });
+    },
+    'Quote data follows current owner, site and audit rollback boundaries' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $quotes = '/services/10/store/quotes';
+            $product = '/services/10/store/products/1';
+            $form = $product . '/quote';
+            test_assert_same(302, $send('POST', '/services/10/store/products/new', store_product_draft())['status']);
+            test_assert_same(302, $send('POST', $form, store_quote_fields())['status']);
+            test_assert_same('/login', $send('GET', $quotes, [], null)['headers']['Location']);
+            test_assert_same(404, $send('GET', $quotes . '/1', [], 2)['status']);
+            test_assert_same(404, $send('POST', $form, store_quote_fields(), 2)['status']);
+            test_assert_same(404, $send('GET', '/services/11/store/quotes/1')['status']);
+            $db->exec("CREATE TRIGGER fail_quote_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'quote-fixture-fault'); END");
+            $failed = $send('POST', $form, store_quote_fields(['operation_key' => str_repeat('f', 64)]));
+            test_assert_same(503, $failed['status']);
+            test_assert_true(!str_contains($failed['body'], 'quote-fixture-fault') && !str_contains($failed['body'], '>Save quote<'));
+            test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_store_checkout_drafts')->fetchColumn());
+            $db->exec('UPDATE services SET customer_id = 2 WHERE id = 10');
+            test_assert_same(404, $send('GET', $quotes . '/1')['status']);
+            test_assert_same(404, $send('GET', $quotes . '/1', [], 2)['status']);
+            test_assert_true(str_contains($send('GET', $quotes, [], 2)['body'], 'No saved quotes yet'));
+        });
+    },
+];

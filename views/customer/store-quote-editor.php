@@ -1,0 +1,32 @@
+<div class="site-workspace">
+    <p class="text-muted mb-1"><?= e($website['name']) ?></p>
+    <h1>Prepare checkout quote</h1>
+    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <a class="site-link" href="<?= e($sourcePath) ?>">Back to source draft</a>
+        <a class="site-link" href="<?= e($quotesPath) ?>">Checkout drafts</a>
+    </div>
+    <?php if ($notice !== ''): ?><p class="alert alert-warning" role="alert"><?= e($notice) ?></p><?php endif; ?>
+    <?php if ($source !== null): ?>
+        <h2 class="h4"><?= e($source['product_name']) ?><?php if ($source['variant_name'] !== null): ?> · <?= e($source['variant_name']) ?><?php endif; ?></h2>
+        <p><?= e($source['price']) ?> USD per unit · SKU <?= e($source['sku']) ?></p>
+    <?php endif; ?>
+    <?php if ($recovery): ?>
+        <?php if ($key !== '' && $quantity !== '1'): ?><p>Entered quantity <?= e($quantity) ?></p><?php endif; ?>
+        <?php if ($source !== null && $source['has_variants']): ?><a class="site-link" href="<?= e($variantsPath) ?>">See variants and stock</a><?php endif; ?>
+    <?php elseif ($source !== null): ?>
+        <form class="card card-body p-4" method="post" action="<?= e($quotePath) ?>">
+            <?= csrf_input() ?>
+            <input type="hidden" name="operation_key" value="<?= e($key) ?>">
+            <input type="hidden" name="product_revision" value="<?= e((string) $productRevision) ?>">
+            <?php if ($variantRevision !== null): ?><input type="hidden" name="variant_revision" value="<?= e((string) $variantRevision) ?>"><?php endif; ?>
+            <label class="form-label fw-semibold" for="store-quote-quantity">Quantity</label>
+            <input class="form-control" style="min-height:48px;max-width:18rem" id="store-quote-quantity" name="quantity" value="<?= e($quantity) ?>" inputmode="numeric" maxlength="10" aria-describedby="store-quote-count-help" required>
+            <p class="form-text" id="store-quote-count-help"><?= $source['stock_quantity'] === null
+                ? 'Enter the estimated number of units.'
+                : 'Enter a whole number within the recorded stock of ' . e((string) $source['stock_quantity']) . ' units.' ?></p>
+            <p>Save a private estimate of this item’s price and quantity.</p>
+            <div><button class="btn btn-primary" type="submit" style="min-height:48px">Save quote</button></div>
+        </form>
+    <?php endif; ?>
+</div>

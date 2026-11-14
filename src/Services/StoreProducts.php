@@ -13,7 +13,8 @@ use Throwable;
 
 final class StoreProducts
 {
-    private const TABLES = ['website_store_products', 'website_store_variants', 'websites', 'services', 'plans', 'audit_logs'];
+    private const SITE_WRITE_TABLES = ['websites', 'services', 'plans', 'audit_logs'];
+    private const CATALOG_TABLES = ['website_store_products', 'website_store_variants'];
     private const PAGE_SIZE = 25;
     public const MAX_STOCK_QUANTITY = 2_147_483_647;
 
@@ -72,7 +73,7 @@ final class StoreProducts
     {
         $this->verifyRevision($productId, $revision);
         $fields = $this->fields($input);
-        return $this->write($customerId, $serviceId, function (PDO $pdo, int $websiteId) use ($fields, $productId, $revision, $actorId): int {
+        return $this->writeForOwnedSite($customerId, $serviceId, self::CATALOG_TABLES, function (PDO $pdo, int $websiteId) use ($fields, $productId, $revision, $actorId): int {
             $fields['website'] = $websiteId;
             if ($productId !== null) {
                 $product = $this->rows('SELECT revision FROM website_store_products WHERE id = :id AND website_id = :website' . $this->currentRead(),
@@ -143,7 +144,9 @@ final class StoreProducts
                 }
             }
         }
-        return array_replace($context, ['variant' => $variant, 'variants' => $variants, 'before' => $before, 'nextBefore' => $nextBefore]);
+        $threshold = $list ? $this->stockSettings($customerId, $serviceId, (int) $context['website']['id'])['low_stock_threshold'] : 0;
+        return array_replace($context, ['variant' => $variant, 'variants' => $variants, 'before' => $before, 'nextBefore' => $nextBefore,
+            'lowStockThreshold' => $threshold]);
     }
 
     /** @param array<mixed> $input */
@@ -158,7 +161,7 @@ final class StoreProducts
         $quantity = $this->stockQuantity($input['stock_quantity'] ?? null);
         $available = $this->availability($input['available'] ?? null);
 
-        return $this->write($customerId, $serviceId, function (PDO $pdo, int $websiteId) use (
+        return $this->writeForOwnedSite($customerId, $serviceId, self::CATALOG_TABLES, function (PDO $pdo, int $websiteId) use (
             $productId, $variantId, $revision, $actorId, $name, $sku, $quantity, $available
         ): int {
             $target = ['website' => $websiteId, 'product' => $productId];
@@ -203,8 +206,74 @@ final class StoreProducts
         });
     }
 
+    /** @return array<mixed> */
+    public function settingsWorkspace(int $customerId, int $serviceId): array
+    {
+        $context = $this->workspace($customerId, $serviceId);
+        return $context + ['settings' => $this->stockSettings($customerId, $serviceId, (int) $context['website']['id'])];
+    }
+
+    /** @return array{revision:int,low_stock_threshold:int} */
+    private function stockSettings(int $customerId, int $serviceId, int $websiteId): array
+    {
+        $setting = $this->rows('SELECT o.revision, o.low_stock_threshold
+            FROM website_store_settings o
+            INNER JOIN websites w ON w.id = o.website_id
+            INNER JOIN services s ON s.id = w.service_id
+            INNER JOIN plans p ON p.id = s.plan_id
+            WHERE o.website_id = :website AND s.customer_id = :customer AND s.id = :service
+                AND s.service_type = \'website_hosting\' AND p.builder_enabled = 1 AND w.builder_enrolled = 1',
+            ['website' => $websiteId, 'customer' => $customerId, 'service' => $serviceId])[0] ?? [];
+        return ['revision' => (int) ($setting['revision'] ?? 0), 'low_stock_threshold' => (int) ($setting['low_stock_threshold'] ?? 0)];
+    }
+
+    public function saveStockThreshold(int $customerId, int $serviceId, int $revision, mixed $input, int $actorId): int
+    {
+        if ($revision < 0 || $revision >= PHP_INT_MAX) {
+            throw new DomainException('The settings version could not be verified.');
+        }
+        $threshold = $this->stockQuantity($input);
+        return $this->writeForOwnedSite($customerId, $serviceId, ['website_store_settings'], function (PDO $pdo, int $websiteId) use ($revision, $threshold, $actorId): int {
+            $record = $this->rows('SELECT revision, low_stock_threshold FROM website_store_settings WHERE website_id = :website' . $this->currentRead(),
+                ['website' => $websiteId])[0] ?? null;
+            $previous = (int) ($record['low_stock_threshold'] ?? 0);
+            if ($revision !== (int) ($record['revision'] ?? 0)) {
+                throw new StoreProductConflict('These store settings changed in another tab.');
+            }
+            if ($threshold === $previous) {
+                return $revision;
+            }
+            $fields = ['website' => $websiteId, 'threshold' => $threshold];
+            if ($record === null) {
+                $insert = $pdo->prepare('INSERT INTO website_store_settings (website_id, revision, low_stock_threshold, updated_at)
+                    VALUES (:website, 1, :threshold, NOW())');
+                $insert->execute($fields);
+            } else {
+                $update = $pdo->prepare('UPDATE website_store_settings SET low_stock_threshold = :threshold,
+                    revision = revision + 1, updated_at = NOW() WHERE website_id = :website AND revision = :revision');
+                $update->execute($fields + ['revision' => $revision]);
+                if ($update->rowCount() !== 1) {
+                    throw new StoreProductConflict('These store settings changed in another tab.');
+                }
+            }
+            $newRevision = $revision + 1;
+            $this->app->audit()->log($actorId, 'store.stock_threshold_saved', 'website_store_settings', $websiteId, [
+                'revision' => $newRevision, 'low_stock_threshold' => $threshold, 'previous_low_stock_threshold' => $previous,
+            ]);
+            return $newRevision;
+        });
+    }
+
     /** @param callable(PDO,int):int $save */
-    private function write(int $customerId, int $serviceId, callable $save): int
+    public function writeCheckoutDraft(int $customerId, int $serviceId, callable $save): int
+    {
+        return $this->writeForOwnedSite($customerId, $serviceId, [...self::CATALOG_TABLES, 'website_store_checkout_drafts', 'customers'], $save);
+    }
+
+    /** @param list<string> $tables
+     * @param callable(PDO,int):int $save
+     */
+    private function writeForOwnedSite(int $customerId, int $serviceId, array $tables, callable $save): int
     {
         $pdo = $this->app->db()->pdo();
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
@@ -214,13 +283,13 @@ final class StoreProducts
         }
         try {
             if (!$pdo->beginTransaction()) {
-                throw new RuntimeException('Product draft transaction could not begin.');
+                throw new RuntimeException('Store draft transaction could not begin.');
             }
-            $this->verifyTables($driver === 'mysql');
+            $this->verifyTables([...self::SITE_WRITE_TABLES, ...$tables], $driver === 'mysql');
             $site = $this->ownedSite($customerId, $serviceId, $driver === 'mysql');
             $saved = $save($pdo, (int) $site['id']);
             if (!$pdo->commit()) {
-                throw new RuntimeException('The product draft commit could not be confirmed.');
+                throw new RuntimeException('The store draft commit could not be confirmed.');
             }
             return $saved;
         } catch (Throwable $error) {
@@ -260,7 +329,7 @@ final class StoreProducts
     private function rollbackIfActive(PDO $pdo, Throwable $error): void
     {
         if ($pdo->inTransaction() && !$pdo->rollBack()) {
-            throw new RuntimeException('The product draft rollback could not be confirmed.', 0, $error);
+            throw new RuntimeException('The store draft rollback could not be confirmed.', 0, $error);
         }
     }
 
@@ -341,10 +410,11 @@ final class StoreProducts
         return trim($value);
     }
 
-    private function verifyTables(bool $verifyEngines): void
+    /** @param list<string> $tables */
+    private function verifyTables(array $tables, bool $verifyEngines): void
     {
         $pdo = $this->app->db()->pdo();
-        foreach (self::TABLES as $table) {
+        foreach ($tables as $table) {
             $probe = $pdo->query('SELECT 1 FROM ' . $table . ' LIMIT 0');
             if (!$probe instanceof PDOStatement) {
                 throw new RuntimeException('Product draft tables could not be verified.');
@@ -352,14 +422,14 @@ final class StoreProducts
             $probe->closeCursor();
         }
         if ($verifyEngines) {
-            $names = implode(',', array_map(static fn (string $table): string => "'" . $table . "'", self::TABLES));
+            $names = implode(',', array_map(static fn (string $table): string => "'" . $table . "'", $tables));
             $probe = $pdo->query('SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES
                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (' . $names . ')');
             if (!$probe instanceof PDOStatement) {
                 throw new RuntimeException('Product draft storage engines could not be verified.');
             }
             $engines = $probe->fetchAll(PDO::FETCH_KEY_PAIR);
-            foreach (self::TABLES as $table) {
+            foreach ($tables as $table) {
                 if (strtolower((string) ($engines[$table] ?? '')) !== 'innodb') {
                     throw new RuntimeException('Product draft tables must use InnoDB.');
                 }

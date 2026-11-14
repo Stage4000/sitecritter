@@ -24,8 +24,19 @@ Variant rows also have a composite foreign key to their own website and product.
 Each stock edit records the previous and new count with its revision in the
 same transaction. The quantity is the owner's recorded stock on hand.
 
-The draft catalog is separate from SiteCritter's hosting plans. Store settings,
-stock reservations, themed public storefront pages, carts, orders, fulfillment,
+## Store settings
+
+Open **Store settings** from Products or Variants and stock. The low-stock
+threshold is off at zero. For a positive threshold, the private variant list
+shows Low stock for available variants whose on-hand quantity is between one
+and the threshold, inclusive. Out-of-stock and manually unavailable variants
+keep their existing states. The threshold belongs to the selected website,
+uses the same stale-save and audit protection as other drafts, and leaves prices
+in USD.
+
+Owners can save a [private checkout quote](store-order-lifecycle.md) from a
+saved product or variant. The draft catalog is separate from SiteCritter's hosting plans. Stock
+reservations, themed public storefront pages, carts, orders, fulfillment,
 refunds and payment integration remain open.
 
 The routed SQLite acceptance test starts from the website overview and exercises
@@ -40,3 +51,5 @@ keyboard navigation, saving and previewing a draft, retaining an old tab's edits
 after a conflict, and refusing a different site or customer. The variant
 checks covered adding a variant, changing its stock to zero, displaying the
 out-of-stock state and retaining a rejected stale stock edit.
+The settings checks covered saving a threshold, identifying the Low stock state,
+recovering a stale setting and keeping other websites' thresholds separate.

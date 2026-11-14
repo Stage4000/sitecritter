@@ -16,7 +16,7 @@ can tell which one they are working on and return to the same overview.
 | Email alerts | `/services/{id}/forms/email-settings` | `SiteWorkspaceController` and `FormsDeliveryService` manage the recipient and delivery state. Pending email work and saved submissions have separate outcomes. |
 | Articles | `/services/{id}/articles` | `BlogController` and `BlogService` provide drafts, saved-version restore and private previews. The Blog layout page under Edit website sets the design used in saved-draft previews. `BlogReleaseRenderer` prepares release artifacts separately. Publishing and scheduling remain open. |
 | Forum | `/services/{id}/forum` | Customers manage private discussion categories, create and moderate threads, and review owner reports for the selected website. |
-| Products | `/services/{id}/store/products` | Customers create, edit and preview private product drafts and manage variant SKUs and stock for the selected website. |
+| Products | `/services/{id}/store/products` | Customers create, edit and preview private product drafts, manage variant stock and low-stock settings, and save checkout quotes for the selected website. |
 | Paid access | `/services/{id}/paid-access` | Owners draft and review one-time, monthly or yearly offers in USD for pages on the selected site. Saves append immutable price and page bindings. Checkout is unavailable. |
 
 `views/customer/partials/site-navigation.php` owns the shared labels, order and

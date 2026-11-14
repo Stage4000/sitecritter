@@ -324,6 +324,11 @@ class Application
         return new \App\Services\StoreProducts($this);
     }
 
+    public function storeCheckoutDrafts(): \App\Services\StoreCheckoutDrafts
+    {
+        return new \App\Services\StoreCheckoutDrafts($this);
+    }
+
     public function paidAccessOffers(): \App\Services\PaidAccessOffers
     {
         return new \App\Services\PaidAccessOffers($this, new \App\Services\PaidAccessCheckout());
@@ -437,6 +442,7 @@ class Application
             \App\Controllers\ForumThreadController::class => new \App\Controllers\ForumThreadController($this),
             \App\Controllers\ForumReportController::class => new \App\Controllers\ForumReportController($this),
             \App\Controllers\StoreProductsController::class => new \App\Controllers\StoreProductsController($this),
+            \App\Controllers\StoreCheckoutController::class => new \App\Controllers\StoreCheckoutController($this),
             \App\Controllers\PaidAccessController::class => new \App\Controllers\PaidAccessController($this),
             \App\Controllers\SiteWorkspaceController::class => new \App\Controllers\SiteWorkspaceController($this),
             AdminController::class => new AdminController($this),
