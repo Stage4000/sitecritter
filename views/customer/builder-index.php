@@ -130,8 +130,8 @@
                             <input class="form-control form-control-color" type="color" name="accent_color" value="<?= e((string) ($settingsInput['accent_color'] ?? ($website['theme']['accent'] ?? '#0d6efd'))) ?>">
                         </div>
                         <div class="mb-4">
-                            <label class="form-label">Footer text</label>
-                            <textarea class="form-control" name="footer_text" rows="3"><?= e((string) ($settingsInput['footer_text'] ?? ($website['theme']['footer_text'] ?? 'Published from the unified hosting platform.'))) ?></textarea>
+                            <label class="form-label" for="website-footer-text">Footer text (optional)</label>
+                            <textarea class="form-control" id="website-footer-text" name="footer_text" rows="3"><?= e((string) ($settingsInput['footer_text'] ?? ($website['theme']['footer_text'] ?? ''))) ?></textarea>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Default SEO title</label>
@@ -308,12 +308,6 @@
                 </div>
             </div>
 
-            <div class="card table-card">
-                <div class="card-body">
-                    <h2 class="h5 mb-3">Builder model</h2>
-                    <p class="text-muted mb-0">This MVP stores structured page content and revisions, then renders published HTML directly into the hosting environment. It now includes reusable starter templates, media-backed sections, and contact form capture so onboarding can begin from guided starting points instead of a blank slate.</p>
-                </div>
-            </div>
         </div>
     </div>
 </div>
