@@ -33,7 +33,7 @@ return [
             ['title' => 'Home'],
             [
                 'sections' => [
-                    ['type' => 'hero', 'heading' => str_repeat('A', 80), 'subheading' => str_repeat('B', 180), 'body' => 'Valid body text', 'button' => ['label' => 'Get a quote right now today', 'url' => '#']],
+                    ['type' => 'hero', 'heading' => str_repeat('A', 80), 'subheading' => str_repeat('Readable subheading ', 9), 'body' => 'Valid body text', 'button' => ['label' => 'Get a quote right now today', 'url' => '#']],
                     ['type' => 'content', 'heading' => 'About', 'body' => 'This is readable body content.'],
                     ['type' => 'features', 'heading' => 'Highlights', 'items' => ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']],
                     ['type' => 'gallery', 'heading' => 'Gallery', 'items' => ['https://example.test/one.jpg']],
