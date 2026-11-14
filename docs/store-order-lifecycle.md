@@ -3,7 +3,9 @@
 ## Private checkout quote
 
 The website owner chooses **Prepare quote** from a saved product or variant in
-Products. The panel saves one immutable price estimate with the site's SKU,
+Products. For a product with variants, this opens a list of available choices
+with recorded stock. Selecting a variant opens its quote form. The panel saves
+one immutable price estimate with the site's SKU,
 selected product and variant revisions, number of units, USD unit price and
 subtotal. **Checkout drafts** lists the estimates for the current website and
 owner. These records are separate from hosting invoices and future storefront

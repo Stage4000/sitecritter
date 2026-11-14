@@ -4,6 +4,9 @@
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <div class="d-flex flex-wrap gap-2 mb-3">
         <a class="site-link" href="<?= e($sourcePath) ?>">Back to source draft</a>
+        <?php if ($hasSelectedVariant || ($source !== null && $source['has_variants'] && $source['product_available'])): ?>
+            <a class="site-link" href="<?= e($variantPickerPath) ?>">Choose variant</a>
+        <?php endif; ?>
         <a class="site-link" href="<?= e($quotesPath) ?>">Checkout drafts</a>
     </div>
     <?php if ($notice !== ''): ?><p class="alert alert-warning" role="alert"><?= e($notice) ?></p><?php endif; ?>
@@ -13,7 +16,6 @@
     <?php endif; ?>
     <?php if ($recovery): ?>
         <?php if ($key !== '' && $quantity !== '1'): ?><p>Entered quantity <?= e($quantity) ?></p><?php endif; ?>
-        <?php if ($source !== null && $source['has_variants']): ?><a class="site-link" href="<?= e($variantsPath) ?>">See variants and stock</a><?php endif; ?>
     <?php elseif ($source !== null): ?>
         <form class="card card-body p-4" method="post" action="<?= e($quotePath) ?>">
             <?= csrf_input() ?>
