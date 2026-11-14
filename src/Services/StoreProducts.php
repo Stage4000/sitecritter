@@ -112,7 +112,7 @@ final class StoreProducts
     }
 
     /** @return array<mixed> */
-    public function variantWorkspace(int $customerId, int $serviceId, int $productId, ?int $variantId, ?int $before, bool $list): array
+    public function variantWorkspace(int $customerId, int $serviceId, int $productId, ?int $variantId, ?int $before, bool $list, bool $forQuote = false): array
     {
         $context = $this->workspace($customerId, $serviceId, $productId);
         $variant = null;
@@ -133,6 +133,11 @@ final class StoreProducts
                     throw new DomainException('Product variant unavailable.');
                 }
             } else {
+                if ($forQuote) {
+                    $sql .= ' AND v.available = 1 AND v.stock_quantity > 0
+                        AND EXISTS (SELECT 1 FROM website_store_products d
+                            WHERE d.id = v.product_id AND d.website_id = v.website_id AND d.available = 1)';
+                }
                 if ($before !== null) {
                     $sql .= ' AND v.id < :before';
                     $parameters['before'] = $before;
@@ -144,7 +149,7 @@ final class StoreProducts
                 }
             }
         }
-        $threshold = $list ? $this->stockSettings($customerId, $serviceId, (int) $context['website']['id'])['low_stock_threshold'] : 0;
+        $threshold = $list && !$forQuote ? $this->stockSettings($customerId, $serviceId, (int) $context['website']['id'])['low_stock_threshold'] : 0;
         return array_replace($context, ['variant' => $variant, 'variants' => $variants, 'before' => $before, 'nextBefore' => $nextBefore,
             'lowStockThreshold' => $threshold]);
     }

@@ -58,7 +58,12 @@ return [
             $variant = $product . '/variants/1';
             test_assert_same(302, $send('POST', $products . '/new', store_product_draft())['status']);
             test_assert_same(302, $send('POST', $product . '/variants/new', store_variant_draft(['stock_quantity' => '2']))['status']);
-            test_assert_same(422, $send('GET', $product . '/quote')['status']);
+            test_assert_true(str_contains($send('GET', $product)['body'], 'href="' . $product . '/quote">Prepare quote'));
+            $picker = $send('GET', $product . '/quote');
+            test_assert_same(200, $picker['status']);
+            test_assert_true(str_contains($picker['body'], 'Choose a variant for your quote'));
+            test_assert_true(str_contains($picker['body'], 'href="' . $variant . '/quote">Blue &lt;b&gt;glaze&lt;/b&gt;'));
+            test_assert_true(str_contains($send('GET', $variant . '/quote')['body'], 'href="' . $product . '/quote">Choose variant'));
             test_assert_same(422, $send('POST', $product . '/quote', store_quote_fields())['status']);
             test_assert_true(str_contains($send('GET', $variant)['body'], 'href="' . $variant . '/quote">Prepare quote'));
             $inputs = store_quote_fields(['variant_revision' => '1', 'quantity' => '2']);
@@ -71,6 +76,10 @@ return [
             test_assert_same(3980, (int) $db->query('SELECT subtotal_minor FROM website_store_checkout_drafts WHERE id = 1')->fetchColumn());
             test_assert_same(302, $send('POST', $variant, store_variant_draft(['revision' => '1', 'stock_quantity' => '0']))['status']);
             test_assert_same(422, $send('GET', $variant . '/quote')['status']);
+            $emptyPicker = $send('GET', $product . '/quote');
+            test_assert_same(200, $emptyPicker['status']);
+            test_assert_true(str_contains($emptyPicker['body'], 'No variants are available to quote'));
+            test_assert_true(!str_contains($emptyPicker['body'], 'href="' . $variant . '/quote"'));
             test_assert_same(422, $send('POST', $variant . '/quote', [
                 'variant_revision' => '2', 'quantity' => '1', 'operation_key' => str_repeat('b', 64),
             ] + $inputs)['status']);
@@ -83,6 +92,45 @@ return [
                 'quantity' => '2', 'operation_key' => str_repeat('e', 64),
             ]))['status']);
             test_assert_true(str_contains($send('GET', '/services/10/store/quotes/2')['body'], '0.00 USD'));
+        });
+    },
+    'The quote picker pages only eligible variants within the owner’s product' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $products = '/services/10/store/products';
+            $picker = $products . '/1/quote';
+            test_assert_same(302, $send('POST', $products . '/new', store_product_draft())['status']);
+            test_assert_same(302, $send('POST', '/services/11/store/products/new', store_product_draft())['status']);
+            $seed = $db->prepare('INSERT INTO website_store_variants
+                (id, website_id, product_id, revision, name, sku, stock_quantity, available, created_at, updated_at)
+                VALUES (:id, :website, :product, 1, :name, :sku, :stock, :available, NOW(), NOW())');
+            foreach (range(1, 27) as $id) {
+                $seed->execute(['id' => $id, 'website' => 20, 'product' => 1,
+                    'name' => 'Finish ' . $id, 'sku' => 'SKU-' . $id, 'stock' => 2, 'available' => 1]);
+            }
+            foreach ([
+                [28, 20, 1, 'Out of stock option', 0, 1],
+                [29, 20, 1, 'Unavailable option', 10, 0],
+                [30, 21, 2, 'Different product option', 10, 1],
+            ] as [$id, $site, $product, $name, $stock, $available]) {
+                $seed->execute(['id' => $id, 'website' => $site, 'product' => $product,
+                    'name' => $name, 'sku' => 'SKU-' . $id, 'stock' => $stock, 'available' => $available]);
+            }
+            $first = $send('GET', $picker);
+            test_assert_same(200, $first['status']);
+            test_assert_same(25, preg_match_all('~href="/services/10/store/products/1/variants/\d+/quote"~', $first['body']));
+            foreach (['Out of stock option', 'Unavailable option', 'Different product option', '>Finish 2<'] as $excluded) {
+                test_assert_true(!str_contains($first['body'], $excluded));
+            }
+            test_assert_true(str_contains($first['body'], 'href="' . $picker . '?before=3">Older choices'));
+            $older = $send('GET', $picker . '?before=3');
+            test_assert_same(200, $older['status']);
+            test_assert_same(2, preg_match_all('~href="/services/10/store/products/1/variants/\d+/quote"~', $older['body']));
+            test_assert_true(str_contains($older['body'], 'href="' . $picker . '">Newest choices'));
+            test_assert_same(404, $send('GET', $picker . '?before[]=3')['status']);
+            test_assert_same(404, $send('GET', $picker, [], 2)['status']);
+            test_assert_same(404, $send('GET', $picker, [], 1, ['support'])['status']);
+            $db->exec('UPDATE website_store_products SET available = 0 WHERE id = 1');
+            test_assert_same(422, $send('GET', $picker)['status']);
         });
     },
     'Quote data follows current owner, site and audit rollback boundaries' => static function (): void {

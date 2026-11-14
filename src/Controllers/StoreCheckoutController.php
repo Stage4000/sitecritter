@@ -103,13 +103,22 @@ final class StoreCheckoutController
         $form = [
             'source' => null, 'quantity' => $quantity, 'key' => $key, 'productRevision' => $expectedProduct,
             'variantRevision' => $expectedVariant, 'quotePath' => $sourcePath . '/quote',
-            'sourcePath' => $sourcePath, 'variantsPath' => $productPath . '/variants', 'recovery' => $recovery, 'notice' => $notice,
+            'sourcePath' => $sourcePath, 'variantPickerPath' => $productPath . '/quote',
+            'hasSelectedVariant' => $hasVariant, 'recovery' => $recovery, 'notice' => $notice,
         ];
         // A conflict or uncertain write is recoverable without reading changing source data again.
         if (!$recovery) {
             try {
                 $estimate = $checkout->estimate($customer, $service, $product, $variant);
                 $form['source'] = $estimate['source'];
+                if (!$saving && !$hasVariant && $estimate['source']['product_available'] && $estimate['source']['has_variants']) {
+                    $before = $request->input('before');
+                    $before = $before === null ? null : $this->identifier($before);
+                    $choices = $this->app->storeProducts()->variantWorkspace($customer, $service, $product, null, $before, true, forQuote: true);
+                    return $this->app->render('customer/store-quote-variant-picker', $choices + $links + [
+                        'productPath' => $productPath, 'variantPickerPath' => $form['variantPickerPath'],
+                    ]);
+                }
                 if ($saving && ($expectedProduct !== $estimate['source']['product_revision'] || $expectedVariant !== $estimate['source']['variant_revision'])) {
                     $form['notice'] = 'The saved product changed. Review it before preparing another quote.';
                     $status = 409;
