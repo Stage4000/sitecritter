@@ -309,6 +309,11 @@ class Application
         return new \App\Services\ForumCategoryService($this);
     }
 
+    public function storeProducts(): \App\Services\StoreProducts
+    {
+        return new \App\Services\StoreProducts($this);
+    }
+
     public function formDelivery(): \App\Services\FormsDeliveryService
     {
         return new \App\Services\FormsDeliveryService($this);
@@ -414,6 +419,7 @@ class Application
             BuilderController::class => new BuilderController($this),
             \App\Controllers\BlogController::class => new \App\Controllers\BlogController($this),
             \App\Controllers\ForumController::class => new \App\Controllers\ForumController($this),
+            \App\Controllers\StoreProductsController::class => new \App\Controllers\StoreProductsController($this),
             \App\Controllers\SiteWorkspaceController::class => new \App\Controllers\SiteWorkspaceController($this),
             AdminController::class => new AdminController($this),
             PublicFormController::class => new PublicFormController($this),

@@ -109,6 +109,12 @@ $app->router()->get('/services/{id}/forum/categories/new', [App\Controllers\Foru
 $app->router()->post('/services/{id}/forum/categories/new', [App\Controllers\ForumController::class, 'category']);
 $app->router()->get('/services/{id}/forum/categories/{categoryId}', [App\Controllers\ForumController::class, 'category']);
 $app->router()->post('/services/{id}/forum/categories/{categoryId}', [App\Controllers\ForumController::class, 'category']);
+$app->router()->get('/services/{id}/store/products', [App\Controllers\StoreProductsController::class, 'index']);
+$app->router()->get('/services/{id}/store/products/new', [App\Controllers\StoreProductsController::class, 'create']);
+$app->router()->post('/services/{id}/store/products/new', [App\Controllers\StoreProductsController::class, 'store']);
+$app->router()->get('/services/{id}/store/products/{productId}/preview', [App\Controllers\StoreProductsController::class, 'preview']);
+$app->router()->get('/services/{id}/store/products/{productId}', [App\Controllers\StoreProductsController::class, 'edit']);
+$app->router()->post('/services/{id}/store/products/{productId}', [App\Controllers\StoreProductsController::class, 'update']);
 $app->router()->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
 $app->router()->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
 $app->router()->post('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'saveEmailSettings']);

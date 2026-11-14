@@ -77,7 +77,12 @@ return [
             test_assert_true(str_contains($navigation[1], 'href="/services/10" aria-current="page"'));
             test_assert_true(str_contains($navigation[1], 'href="/services/10/forms"'));
             test_assert_true(str_contains($navigation[1], 'href="/services/10/forms/email-settings"'));
-            test_assert_same($enabled === 1 && $enrolled === 1, str_contains($navigation[1], 'href="/services/10/articles"'));
+            foreach (['articles', 'forum', 'store/products'] as $workspace) {
+                test_assert_same(
+                    $enabled === 1 && $enrolled === 1,
+                    str_contains($navigation[1], 'href="/services/10/' . $workspace . '"')
+                );
+            }
             test_assert_same($enabled === 1 && $enrolled === 1, str_contains($output, '/services/10/builder'));
             test_assert_same($enabled === 0, str_contains($output, 'This plan hosts your custom website.'));
             test_assert_same($enabled === 1 && $enrolled !== 1, str_contains($output, '/services/10/enroll-builder'));
