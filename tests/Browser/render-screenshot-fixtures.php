@@ -16,8 +16,8 @@ if ($directory === '' || !is_dir($directory) || count(scandir($directory) ?: [])
 }
 $root = dirname(__DIR__, 2);
 $fixture = new Tests\Support\BuilderSocialLinksFixture();
-$entries = [];
-try {
+$generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, string $directory, string $root): void {
+    $entries = [];
     $app = $fixture->application();$pdo = $app->db()->pdo();
     // Full actual template schema on this synthetic fixture connection only.
     $pdo->exec('DROP TABLE template_pages; DROP TABLE templates;
@@ -85,9 +85,14 @@ try {
             $data['mode'] = str_ends_with($route, '/create') ? 'create' : 'edit';
             $data['pixabay'] = ['enabled' => false, 'query' => '', 'error' => null, 'results' => []];
         }
-        $html = $view === 'builder-preview' ? $builder->previewHtml(1, 10, $fixture->homePageId) : $render($view, $data, $role);
-        $save('page-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $html,
-            ['kind' => 'route', 'route' => $route, 'view' => $view, 'role' => $role, 'authentication' => 'injected-view-role-not-login-proof']);
+        $metadata = ['kind' => 'route', 'route' => $route, 'view' => $view, 'role' => $role, 'authentication' => 'injected-view-role-not-login-proof'];
+        if ($view === 'builder-preview') {
+            $html = $builder->previewHtml(1, (int) $service['id'], $fixture->homePageId);
+            $metadata['preview_path'] = strtr($route, ['{id}' => (string) $service['id'], '{pageId}' => (string) $fixture->homePageId]);
+        } else {
+            $html = $render($view, $data, $role);
+        }
+        $save('page-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $html, $metadata);
     }
     $save('error-404', $render('errors/404', $base, 'public'), ['kind' => 'error', 'route' => '/missing-fixture-page', 'view' => 'errors/404', 'role' => 'public']);
     $templateInventory = [];
@@ -109,8 +114,10 @@ try {
     }
     file_put_contents($directory . '/manifest.json', json_encode(['version' => 1, 'scope' => 'synthetic views and disposable builder SQL, no live services',
         'routes' => array_column($routes, 0), 'templates' => $templateInventory, 'entries' => $entries], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+};
+try {
+    $generate($fixture, $directory, $root);
 } finally {
-    unset($data, $base, $render, $builder, $pdo, $app);
     gc_collect_cycles();
     try {
         $fixture->cleanup();

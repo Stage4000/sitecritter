@@ -16,7 +16,13 @@ function fixture(directory) {
         writeFileSync(join(directory, `${id}.html`), html);
         entries.push({ id, file: `${id}.html`, sha256: sha256(html), status: 'synthetic-rendered-fixture', role: 'public', ...metadata });
     };
-    actual.routes.filter(r => r.method === 'GET').forEach(r => save({ kind: 'route', route: r.route }));
+    actual.routes.filter(r => r.method === 'GET').forEach(({ route }) => {
+        const metadata = { kind: 'route', route };
+        if (route === '/services/{id}/builder/pages/{pageId}/preview') {
+            metadata.preview_path = '/services/10/builder/pages/1/preview';
+        }
+        save(metadata);
+    });
     actual.views.forEach(view => save({ kind: 'error', view }));
     actual.templateNames.forEach((name, index) => {
         templates.push({ id: index + 1, name, page_count: 1 });

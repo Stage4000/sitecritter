@@ -18,6 +18,11 @@ const inventory = sourceInventory(root);
 const exclusions = validateCoverage(inventory, manifest);
 const pages = new Map(manifest.entries.map(e => [e.id, readFileSync(resolve(fixtureDir, e.file))]));
 for (const entry of manifest.entries) assert.equal(sha256(pages.get(entry.id)), entry.sha256, 'Rendered input drift');
+const fixtureOrigin = 'http://screenshots.invalid';
+const previewFixture = manifest.entries.find(entry => entry.kind === 'route' && entry.route === '/services/{id}/builder/pages/{pageId}/preview');
+if (previewFixture) {
+    assert.match(previewFixture.preview_path ?? '', /^\/services\/[1-9][0-9]*\/builder\/pages\/[1-9][0-9]*\/preview$/, 'The editor preview requires a concrete local fixture path');
+}
 const inputs = ['bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php', 'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/ScreenshotCapture.mjs', 'tests/Browser/screenshot-inventory.mjs', 'public/assets/app.css', 'views/layouts/app.php', ...inventory.views.map(v => `views/${v}.php`)]
     .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
@@ -53,13 +58,16 @@ try {
             await context.route('**/*', async route => {
                 const request = route.request(), url = new URL(request.url());
                 if (request.method() !== 'GET') { record.errors.push('Blocked non-GET request');return route.abort(); }
-                if (url.href === `http://screenshots.invalid/screen/${entry.id}`) return route.fulfill({ contentType: 'text/html', body: pages.get(entry.id) });
-                if (url.href === 'http://screenshots.invalid/assets/app.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/app.css')) });
+                if (url.href === `${fixtureOrigin}/screen/${entry.id}`) return route.fulfill({ contentType: 'text/html', body: pages.get(entry.id) });
+                if (previewFixture && url.href === `${fixtureOrigin}${previewFixture.preview_path}` && request.resourceType() === 'document') {
+                    return route.fulfill({ contentType: 'text/html', body: pages.get(previewFixture.id) });
+                }
+                if (url.href === `${fixtureOrigin}/assets/app.css`) return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/app.css')) });
                 if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
-                if (url.href === 'http://screenshots.invalid/favicon.ico') return route.fulfill({ status: 204 });
+                if (url.href === `${fixtureOrigin}/favicon.ico`) return route.fulfill({ status: 204 });
                 record.missing_assets.push(url.href);return route.abort();
             });
-            const response = await page.goto(`http://screenshots.invalid/screen/${entry.id}`, { waitUntil: 'networkidle', timeout: 15000 });
+            const response = await page.goto(`${fixtureOrigin}/screen/${entry.id}`, { waitUntil: 'networkidle', timeout: 15000 });
             assert.equal(response.status(), 200);
             await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}' });
             await page.evaluate(async () => { await document.fonts.ready;await Promise.all([...document.images].map(image => image.decode()));await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
