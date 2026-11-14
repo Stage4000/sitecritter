@@ -6,6 +6,7 @@
         <h2 class="h4 mb-0">Product drafts</h2>
         <div class="d-flex flex-wrap align-items-center gap-2">
             <a class="site-link" href="<?= e($storeSettingsPath) ?>">Store settings</a>
+            <a class="site-link" href="/services/<?= e((string) $service['id']) ?>/store/quotes">Checkout drafts</a>
             <a class="btn btn-primary text-white text-decoration-none d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productsPath) ?>/new">Add product</a>
         </div>
     </div>

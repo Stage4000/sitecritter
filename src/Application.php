@@ -314,6 +314,11 @@ class Application
         return new \App\Services\StoreProducts($this);
     }
 
+    public function storeCheckoutDrafts(): \App\Services\StoreCheckoutDrafts
+    {
+        return new \App\Services\StoreCheckoutDrafts($this);
+    }
+
     public function formDelivery(): \App\Services\FormsDeliveryService
     {
         return new \App\Services\FormsDeliveryService($this);
@@ -420,6 +425,7 @@ class Application
             \App\Controllers\BlogController::class => new \App\Controllers\BlogController($this),
             \App\Controllers\ForumController::class => new \App\Controllers\ForumController($this),
             \App\Controllers\StoreProductsController::class => new \App\Controllers\StoreProductsController($this),
+            \App\Controllers\StoreCheckoutController::class => new \App\Controllers\StoreCheckoutController($this),
             \App\Controllers\SiteWorkspaceController::class => new \App\Controllers\SiteWorkspaceController($this),
             AdminController::class => new AdminController($this),
             PublicFormController::class => new PublicFormController($this),

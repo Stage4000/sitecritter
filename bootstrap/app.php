@@ -122,6 +122,12 @@ $app->router()->get('/services/{id}/store/products/{productId}/variants/{variant
 $app->router()->post('/services/{id}/store/products/{productId}/variants/{variantId}', [App\Controllers\StoreProductsController::class, 'updateVariant']);
 $app->router()->get('/services/{id}/store/settings', [App\Controllers\StoreProductsController::class, 'settings']);
 $app->router()->post('/services/{id}/store/settings', [App\Controllers\StoreProductsController::class, 'saveSettings']);
+$app->router()->get('/services/{id}/store/quotes', [App\Controllers\StoreCheckoutController::class, 'index']);
+$app->router()->get('/services/{id}/store/quotes/{draftId}', [App\Controllers\StoreCheckoutController::class, 'detail']);
+$app->router()->get('/services/{id}/store/products/{productId}/quote', [App\Controllers\StoreCheckoutController::class, 'productQuote']);
+$app->router()->post('/services/{id}/store/products/{productId}/quote', [App\Controllers\StoreCheckoutController::class, 'saveProductQuote']);
+$app->router()->get('/services/{id}/store/products/{productId}/variants/{variantId}/quote', [App\Controllers\StoreCheckoutController::class, 'variantQuote']);
+$app->router()->post('/services/{id}/store/products/{productId}/variants/{variantId}/quote', [App\Controllers\StoreCheckoutController::class, 'saveVariantQuote']);
 $app->router()->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
 $app->router()->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
 $app->router()->post('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'saveEmailSettings']);

@@ -34,7 +34,8 @@ keep their existing states. The threshold belongs to the selected website,
 uses the same stale-save and audit protection as other drafts, and leaves prices
 in USD.
 
-The draft catalog is separate from SiteCritter's hosting plans. Stock
+Owners can save a [private checkout quote](store-order-lifecycle.md) from a
+saved product or variant. The draft catalog is separate from SiteCritter's hosting plans. Stock
 reservations, themed public storefront pages, carts, orders, fulfillment,
 refunds and payment integration remain open.
 

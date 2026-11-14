@@ -19,7 +19,8 @@ function with_store_products_fixture(callable $test): void
     try {
         $source = $fixture->application();
         $database = $source->db()->pdo();
-        foreach (['026_website_store_products.sql', '032_website_store_variants.sql', '034_website_store_settings.sql'] as $name) {
+        foreach (['026_website_store_products.sql', '032_website_store_variants.sql', '034_website_store_settings.sql',
+            '036_website_store_checkout_drafts.sql'] as $name) {
             $migration = file_get_contents($root . '/migrations/' . $name);
             if (!is_string($migration)) {
                 throw new RuntimeException('Store migration is missing.');
@@ -27,8 +28,10 @@ function with_store_products_fixture(callable $test): void
             $migration = str_replace(
                 ['BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY', 'BIGINT UNSIGNED', 'DECIMAL(10,2)', 'TINYINT(1)',
                     'UNIQUE KEY uq_store_product_website_sku', 'UNIQUE KEY uq_store_variant_website_sku',
-                    '    INDEX idx_store_products_website (website_id, id),', '    INDEX idx_store_variant_product (website_id, product_id, id),', ' ENGINE=InnoDB'],
-                ['INTEGER PRIMARY KEY', 'INTEGER', 'TEXT', 'INTEGER', 'UNIQUE', 'UNIQUE', '', '', ''],
+                    'UNIQUE KEY uq_store_checkout_operation', '    INDEX idx_store_products_website (website_id, id),',
+                    '    INDEX idx_store_variant_product (website_id, product_id, id),',
+                    '    INDEX idx_store_checkout_drafts (website_id, customer_id, id),', ' ENGINE=InnoDB'],
+                ['INTEGER PRIMARY KEY', 'INTEGER', 'TEXT', 'INTEGER', 'UNIQUE', 'UNIQUE', 'UNIQUE', '', '', '', ''],
                 $migration
             );
             $database->exec($migration);

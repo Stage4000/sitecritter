@@ -5,7 +5,10 @@
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <p>Saved product drafts stay in your control panel.</p>
     <?php if ($product !== null && !$recovery): ?>
-        <a class="site-link mb-3" href="<?= e($productPath) ?>/variants">Manage variants and stock</a>
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <a class="site-link" href="<?= e($productPath) ?>/variants">Manage variants and stock</a>
+            <?php if ((int) $product['available'] === 1): ?><a class="site-link" href="<?= e($productPath) ?>/quote">Prepare quote</a><?php endif; ?>
+        </div>
     <?php endif; ?>
     <?php if ($notice !== ''): ?>
         <p class="alert alert-warning" role="alert"><?= e($notice) ?></p>

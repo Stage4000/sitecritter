@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS website_store_checkout_drafts (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    website_id BIGINT UNSIGNED NOT NULL,
+    customer_id BIGINT UNSIGNED NOT NULL,
+    operation_key_hash CHAR(64) NOT NULL,
+    request_hash CHAR(64) NOT NULL,
+    product_id BIGINT UNSIGNED NOT NULL,
+    product_revision BIGINT UNSIGNED NOT NULL,
+    variant_id BIGINT UNSIGNED NULL,
+    variant_revision BIGINT UNSIGNED NULL,
+    product_name VARCHAR(150) NOT NULL,
+    variant_name VARCHAR(150) NULL,
+    sku VARCHAR(64) NOT NULL,
+    quantity INT NOT NULL,
+    currency CHAR(3) NOT NULL,
+    unit_price_minor BIGINT UNSIGNED NOT NULL,
+    subtotal_minor BIGINT UNSIGNED NOT NULL,
+    created_at DATETIME NOT NULL,
+    UNIQUE KEY uq_store_checkout_operation (website_id, customer_id, operation_key_hash),
+    INDEX idx_store_checkout_drafts (website_id, customer_id, id),
+    CONSTRAINT fk_store_checkout_website FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE,
+    CONSTRAINT fk_store_checkout_customer FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
+) ENGINE=InnoDB;

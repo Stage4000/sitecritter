@@ -73,7 +73,7 @@ final class StoreProducts
     {
         $this->verifyRevision($productId, $revision);
         $fields = $this->fields($input);
-        return $this->write($customerId, $serviceId, self::CATALOG_TABLES, function (PDO $pdo, int $websiteId) use ($fields, $productId, $revision, $actorId): int {
+        return $this->writeForOwnedSite($customerId, $serviceId, self::CATALOG_TABLES, function (PDO $pdo, int $websiteId) use ($fields, $productId, $revision, $actorId): int {
             $fields['website'] = $websiteId;
             if ($productId !== null) {
                 $product = $this->rows('SELECT revision FROM website_store_products WHERE id = :id AND website_id = :website' . $this->currentRead(),
@@ -161,7 +161,7 @@ final class StoreProducts
         $quantity = $this->stockQuantity($input['stock_quantity'] ?? null);
         $available = $this->availability($input['available'] ?? null);
 
-        return $this->write($customerId, $serviceId, self::CATALOG_TABLES, function (PDO $pdo, int $websiteId) use (
+        return $this->writeForOwnedSite($customerId, $serviceId, self::CATALOG_TABLES, function (PDO $pdo, int $websiteId) use (
             $productId, $variantId, $revision, $actorId, $name, $sku, $quantity, $available
         ): int {
             $target = ['website' => $websiteId, 'product' => $productId];
@@ -233,7 +233,7 @@ final class StoreProducts
             throw new DomainException('The settings version could not be verified.');
         }
         $threshold = $this->stockQuantity($input);
-        return $this->write($customerId, $serviceId, ['website_store_settings'], function (PDO $pdo, int $websiteId) use ($revision, $threshold, $actorId): int {
+        return $this->writeForOwnedSite($customerId, $serviceId, ['website_store_settings'], function (PDO $pdo, int $websiteId) use ($revision, $threshold, $actorId): int {
             $record = $this->rows('SELECT revision, low_stock_threshold FROM website_store_settings WHERE website_id = :website' . $this->currentRead(),
                 ['website' => $websiteId])[0] ?? null;
             $previous = (int) ($record['low_stock_threshold'] ?? 0);
@@ -264,10 +264,16 @@ final class StoreProducts
         });
     }
 
+    /** @param callable(PDO,int):int $save */
+    public function writeCheckoutDraft(int $customerId, int $serviceId, callable $save): int
+    {
+        return $this->writeForOwnedSite($customerId, $serviceId, [...self::CATALOG_TABLES, 'website_store_checkout_drafts', 'customers'], $save);
+    }
+
     /** @param list<string> $tables
      * @param callable(PDO,int):int $save
      */
-    private function write(int $customerId, int $serviceId, array $tables, callable $save): int
+    private function writeForOwnedSite(int $customerId, int $serviceId, array $tables, callable $save): int
     {
         $pdo = $this->app->db()->pdo();
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
@@ -277,13 +283,13 @@ final class StoreProducts
         }
         try {
             if (!$pdo->beginTransaction()) {
-                throw new RuntimeException('Product draft transaction could not begin.');
+                throw new RuntimeException('Store draft transaction could not begin.');
             }
             $this->verifyTables([...self::SITE_WRITE_TABLES, ...$tables], $driver === 'mysql');
             $site = $this->ownedSite($customerId, $serviceId, $driver === 'mysql');
             $saved = $save($pdo, (int) $site['id']);
             if (!$pdo->commit()) {
-                throw new RuntimeException('The product draft commit could not be confirmed.');
+                throw new RuntimeException('The store draft commit could not be confirmed.');
             }
             return $saved;
         } catch (Throwable $error) {
@@ -323,7 +329,7 @@ final class StoreProducts
     private function rollbackIfActive(PDO $pdo, Throwable $error): void
     {
         if ($pdo->inTransaction() && !$pdo->rollBack()) {
-            throw new RuntimeException('The product draft rollback could not be confirmed.', 0, $error);
+            throw new RuntimeException('The store draft rollback could not be confirmed.', 0, $error);
         }
     }
 
