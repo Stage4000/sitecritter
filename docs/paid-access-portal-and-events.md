@@ -1,5 +1,86 @@
 # Paid Access member portal and payment events
 
+## Offer setup in the control panel
+
+The website owner opens **Paid access** from that website's workspace. List
+draft, available and retired offers with their price, term and covered content.
+Start with **New offer**, ask what the member gets, then ask how they pay.
+Show a summary of the selected content and price before making the offer
+available. Use the selected site's display currency and show it beside the
+amount. Accept an exact decimal amount in the editor, validate it against the
+currency's precision, and store integer minor units and an explicit currency.
+
+| Offer | Price and term | Member sees before purchase |
+| --- | --- | --- |
+| One-time access | Positive amount and one payment. Initial scope grants ongoing access while the grant is valid. | Total, currency, covered content and “One payment” |
+| Subscription | Positive amount and a monthly or yearly billing interval. Each confirmed payment funds a specific term. | Amount, currency, renewal interval, covered content and how to stop renewal |
+
+Require an offer name, at least one eligible resource in the current website, a
+valid amount and an interval for subscriptions. Keep currency fixed once an
+offer has payment history. Changes to price, term or covered content create a
+new offer revision for future purchases. Existing payments and access retain
+their original terms and content scope. Retiring an offer hides it from new
+purchases and keeps its prior term and receipts available to the member.
+
+Resolve website and staff permissions at every entry point. Separate editing
+offers, making an offer available, changing site-wide grace settings and issuing
+refunds. Show field errors beside their inputs and preserve a stale editor's
+values for review while reloading the saved state. Keep making offers available
+and checkout inaccessible until the website passes the provider and protected
+delivery acceptance checks. A saved draft can still be reviewed in the builder.
+
+The future payment adapter needs operations to start checkout for a validated
+offer snapshot, read the current checkout or payment status, verify signed
+events, and open the member's provider-hosted renewal controls when supported.
+Each operation receives the server's website/account binding. Start checkout
+uses the stored intent identifier as an idempotency key and returns an opaque
+reference with the provider-hosted URL. Confirm that the URL belongs to the
+configured provider before redirecting. Until an adapter is configured, report
+that payments are unavailable and create zero checkout attempts or entitlements.
+The adapter contract here is a design for a future implementation.
+
+## Access controls in the builder
+
+In the page or section editor, **Who can see this?** defaults to **Everyone**.
+Selecting **Members with an offer** displays eligible offers for the current
+site and an editable short explanation for visitors. Require at least one
+valid offer selection. Prevent publication if a gate has no valid offer or a
+protected asset would be copied into an anonymous site directory. Deleting or
+retiring an offer should explain which public gates reference it and whether
+existing members keep access. Keep a retired offer's record while a gate or
+payment refers to it. Existing grants can match the retired offer. List only
+currently available offers that cover the current resource for new purchases.
+If no offer is available, tell visitors the content is accessible to existing
+members and give them a sign-in link.
+
+Offer a preview selector for **Visitor**, **Payment pending** and **Active
+member**, using the saved draft and its real theme. Treat the preview state as
+an authorized editor simulation. It cannot grant real access, submit payment,
+alter membership or create an anonymous URL for private content. A page-level
+gate applies to every section and asset on the page. When both the page and a
+section have a gate, the request must satisfy each gate. Within a single gate,
+any valid grant for a selected offer that covers the requested resource in its
+purchased revision is sufficient. Changing the offer's terms can never expand
+an old grant's resource scope. On each download or media request, resolve the
+saved attachment and its effective page and section gates on the server. Assets
+with different gates across placements need separate access bindings. Use
+separate copies for simultaneous public and private use. Request parameters
+cannot select a less restrictive gate for an existing private attachment.
+
+| State | Content and next step |
+| --- | --- |
+| Visitor | Clearly labelled locked notice, explicitly public offer copy and a sign-in or offer link. The response contains no protected body, title, asset address or metadata. |
+| Payment pending | Explain that payment is processing. Link to **My access** to check status and preserve the member's return destination within the same website. |
+| Active member | Show the approved content and protected downloads, with a clear link back to **My access**. |
+| Status unavailable | If the local membership or grant cannot be verified, explain that access cannot be checked and link to **My access**. Serve no private content during the failure. |
+
+Use text to communicate each state, readable theme colours, a visible focus
+indicator and links in logical keyboard order. Preview all three supported
+member states at phone and desktop widths. Verify anonymous HTML, direct asset
+requests, thumbnails, feeds, search and CDN caching separately. The authorized
+preview and member delivery paths must send private responses that shared
+caches cannot reuse.
+
 ## Member portal
 
 The visitor opens **My access** on the selected website. The portal keeps the
@@ -70,6 +151,27 @@ never determines which state wins.
   media. Private asset bytes need an authorized delivery path. A public site
   page may show a locked notice and the desired offer without disclosing the
   protected content or its file URL.
+
+## Review payment outcomes before activation
+
+| Outcome | Access decision | Next action |
+| --- | --- | --- |
+| Initial payment pending or outcome unknown | Hold the new grant while the provider result is unresolved. Existing valid grants continue. | Reopen the existing status page. Reconcile the same intent before offering another attempt. |
+| Initial payment declined or cancelled | Create no new grant. Existing valid grants continue. | A terminal provider response allows a fresh attempt if the offer is still available, using its current terms. |
+| Renewal retrying or failed | Keep access through the paid-through time and any recorded grace period. | Offer payment update and display the grace end time when present. |
+| Cancellation awaiting confirmation | Apply the last verified term and grace state. | Show “Cancellation pending” and refresh the status. |
+| Confirmed cancellation at period end | Keep access through the paid-through time. End grace eligibility for this term. | Show the verified end date and stopped renewal. A reversal requires provider confirmation. |
+| Full refund or charge reversal | Remove the grant funded by that payment at the verified effective time. Independent grants remain valid. | Show the entitlement change and receipt or support link. |
+| Partial refund, conflicting event or unknown provider state | Keep the last verified grant and revocation decisions. Hold the new event for review. | Show safe status text and let the authorized operator reconcile the relevant payment. |
+
+Default grace to off. If the owner enables it for failed renewals, use a
+whole number of 24-hour days. Add that duration to the paid-through instant
+and display the deadline in the website's time zone. Record the deadline once
+for the affected term using the then-current policy. Repeated events and later
+setting changes leave that deadline intact. Initial payments are ineligible.
+Confirmed cancellation, membership revocation and full reversal override any
+remaining grace while preserving the recorded deadline for audit. Record who
+changed the policy and when.
 
 Before activation, verify duplicate and out-of-order events, mismatched amounts
 or site bindings, uncertain writes, paid-through cancellation, refunds, grace
