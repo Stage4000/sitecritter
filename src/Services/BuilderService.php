@@ -304,6 +304,14 @@ class BuilderService
             throw new BuilderPageValidationException(['slug' => 'Another page already uses that slug.']);
         }
 
+        if (!isset($input['form_layout'], $input['form_phone'])) {
+            $currentSchema = json_decode((string) $page['current_content_json'], true);
+            $currentForm = is_array($currentSchema) ? $this->sectionByType($currentSchema, 'form') : [];
+            $input += [
+                'form_layout' => $currentForm['layout'] ?? 'split',
+                'form_phone' => FormService::collectsPhone($currentForm) ? 'optional' : 'hidden',
+            ];
+        }
         $schema = $this->editorFieldsToSchema($input);
         $revisionNumber = ((int) $page['latest_revision_number']) + 1;
 
@@ -1008,6 +1016,8 @@ class BuilderService
             'form' => [
                 'type' => 'form',
                 'enabled' => !empty($input['form_enabled']),
+                'layout' => ($input['form_layout'] ?? null) === 'stacked' ? 'stacked' : 'split',
+                'collect_phone' => ($input['form_phone'] ?? null) !== 'hidden',
                 'heading' => trim((string) ($input['form_heading'] ?? '')),
                 'intro' => trim((string) ($input['form_intro'] ?? '')),
                 'submit_label' => trim((string) ($input['form_submit_label'] ?? '')) ?: 'Send message',
@@ -1062,6 +1072,8 @@ class BuilderService
             'gallery_heading' => $gallery['heading'] ?? '',
             'gallery_images' => implode(PHP_EOL, $gallery['items'] ?? []),
             'form_enabled' => !empty($form['enabled']) ? '1' : '',
+            'form_layout' => ($form['layout'] ?? null) === 'stacked' ? 'stacked' : 'split',
+            'form_phone' => FormService::collectsPhone($form) ? 'optional' : 'hidden',
             'form_heading' => $form['heading'] ?? '',
             'form_intro' => $form['intro'] ?? '',
             'form_submit_label' => $form['submit_label'] ?? 'Send message',
@@ -1154,6 +1166,8 @@ class BuilderService
             'gallery_heading' => '',
             'gallery_images' => '',
             'form_enabled' => '1',
+            'form_layout' => 'split',
+            'form_phone' => 'optional',
             'form_heading' => 'Request a quote',
             'form_intro' => 'Use this form to collect simple lead details directly from the live site.',
             'form_submit_label' => 'Send message',
@@ -1232,7 +1246,11 @@ class BuilderService
     {
         $websiteTheme = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
         $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
-        $accent = htmlspecialchars((string) ($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? '#0d6efd'), ENT_QUOTES, 'UTF-8');
+        $accent = $schema['theme']['accent'] ?? $websiteTheme['accent'] ?? '#0d6efd';
+        if (!is_string($accent) || preg_match('/\A#(?:[0-9a-f]{3}|[0-9a-f]{6})\z/i', $accent) !== 1) {
+            $accent = '#0d6efd';
+        }
+        $accentText = $this->accentTextColor($accent);
         $title = htmlspecialchars((string) ($metadata['title'] ?: $page['title']), ENT_QUOTES, 'UTF-8');
         $description = htmlspecialchars((string) ($metadata['description'] ?? ''), ENT_QUOTES, 'UTF-8');
 
@@ -1315,7 +1333,7 @@ HTML;
                 continue;
             }
 
-            $sectionsHtml .= $this->renderContentSectionHtml($section, $page, $website) . PHP_EOL;
+            $sectionsHtml .= $this->renderContentSectionHtml($section, $page, $website, $preview) . PHP_EOL;
         }
 
         return <<<HTML
@@ -1327,7 +1345,7 @@ HTML;
     <title>{$title}</title>
     <meta name="description" content="{$description}">
     <style>
-        :root { --accent: {$accent}; --bg: #f8fafc; --ink: #0f172a; --muted: #475569; }
+        :root { --accent: {$accent}; --accent-text: {$accentText}; --bg: #f8fafc; --ink: #0f172a; --muted: #475569; }
         * { box-sizing: border-box; }
         body { margin: 0; font-family: Arial, sans-serif; background: var(--bg); color: var(--ink); }
         .preview-banner { background: #111827; color: #fff; text-align: center; padding: 0.5rem 1rem; font-size: 0.9rem; }
@@ -1349,11 +1367,14 @@ HTML;
         .feature-list { display: grid; gap: 0.75rem; padding-left: 1.2rem; }
         .gallery-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
         .gallery-card img { width: 100%; display: block; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 1rem; }
-        .contact-shell { display: grid; gap: 2rem; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; }
-        .contact-form { display: grid; gap: 1rem; background: #fff; padding: 1.5rem; border-radius: 1rem; box-shadow: 0 18px 48px rgba(15, 23, 42, 0.08); }
+        .contact-shell { display: grid; gap: 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); align-items: start; }
+        .contact-shell--stacked { grid-template-columns: minmax(0, 1fr); max-width: 42rem; margin-inline: auto; }
+        .contact-form { display: grid; gap: 1rem; min-width: 0; background: #fff; padding: clamp(1rem, 4vw, 1.5rem); border-radius: 1rem; box-shadow: 0 18px 48px rgba(15, 23, 42, 0.08); }
         .contact-form label { display: grid; gap: 0.35rem; color: var(--muted); font-size: 0.95rem; }
-        .contact-form input, .contact-form textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 0.75rem; padding: 0.85rem 0.95rem; font: inherit; }
-        .contact-form button { border: 0; border-radius: 0.75rem; padding: 0.9rem 1.15rem; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
+        .contact-form input, .contact-form textarea { width: 100%; min-width: 0; border: 1px solid #748399; border-radius: 0.75rem; padding: 0.85rem 0.95rem; font: inherit; }
+        .contact-form button { min-height: 44px; border: 1px solid currentColor; border-radius: 0.75rem; padding: 0.9rem 1.15rem; background: var(--accent); color: var(--accent-text); font-weight: 700; cursor: pointer; }
+        .contact-form button:disabled { opacity: 0.72; cursor: default; }
+        .contact-form :is(input, textarea, button):focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
         .small-note { color: var(--muted); font-size: 0.9rem; }
         footer { border-top: 1px solid #e2e8f0; color: var(--muted); padding: 2rem 0 3rem; }
         .footer-shell { display: flex; gap: 1.5rem; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
@@ -1396,7 +1417,7 @@ HTML;
      * @param array<mixed> $page
      * @param array<mixed> $website
      */
-    private function renderContentSectionHtml(array $section, array $page, array $website): string
+    private function renderContentSectionHtml(array $section, array $page, array $website, bool $preview): string
     {
         $type = strtolower(trim((string) ($section['type'] ?? '')));
 
@@ -1405,7 +1426,7 @@ HTML;
             'content' => $this->renderTextSectionHtml($section),
             'features' => $this->renderFeaturesSectionHtml($section),
             'gallery' => $this->renderGallerySectionHtml($section, $website),
-            'form' => $this->renderFormSectionHtml($section, $page, $website),
+            'form' => $this->renderFormSectionHtml($section, $page, $website, $preview),
             default => '',
         };
     }
@@ -1509,7 +1530,7 @@ HTML;
      * @param array<mixed> $page
      * @param array<mixed> $website
      */
-    private function renderFormSectionHtml(array $section, array $page, array $website): string
+    private function renderFormSectionHtml(array $section, array $page, array $website, bool $preview): string
     {
         if (empty($section['enabled'])) {
             return '';
@@ -1518,25 +1539,50 @@ HTML;
         $heading = htmlspecialchars((string) ($section['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
         $intro = nl2br(htmlspecialchars((string) ($section['intro'] ?? ''), ENT_QUOTES, 'UTF-8'));
         $submitLabel = htmlspecialchars((string) ($section['submit_label'] ?? 'Send message'), ENT_QUOTES, 'UTF-8');
-        $successMessage = htmlspecialchars((string) ($section['success_message'] ?? 'Thanks. Your submission was received.'), ENT_QUOTES, 'UTF-8');
-        $formAction = htmlspecialchars(
-            rtrim((string) $this->app->config('url'), '/') . '/forms/submit/' . $website['id'] . '/' . $page['id'],
-            ENT_QUOTES,
-            'UTF-8'
-        );
         $limits = FormService::FIELD_LIMITS;
+        $layout = ($section['layout'] ?? null) === 'stacked' ? ' contact-shell--stacked' : '';
+        $phone = '';
+        $phoneHint = '';
+        if (FormService::collectsPhone($section)) {
+            $phoneHint = 'Phone is optional. ';
+            $phone = <<<HTML
+                        <label>
+                            <span>Phone</span>
+                            <input type="tel" name="phone" maxlength="{$limits['phone']}" autocomplete="tel" aria-description="Optional">
+                        </label>
+HTML;
+        }
+        if ($preview) {
+            $successMessage = htmlspecialchars((string) ($section['success_message'] ?? 'Thanks. Your submission was received.'), ENT_QUOTES, 'UTF-8');
+            $notice = "<p class=\"small-note\">Sending is off in preview.</p><p class=\"small-note\">Confirmation message: {$successMessage}</p>";
+            $open = '<div class="contact-form">';
+            $close = '</div>';
+            $hidden = '';
+            $button = '<button type="button" disabled>' . $submitLabel . '</button>';
+        } else {
+            $formAction = htmlspecialchars(
+                rtrim((string) $this->app->config('url'), '/') . '/forms/submit/' . $website['id'] . '/' . $page['id'],
+                ENT_QUOTES,
+                'UTF-8'
+            );
+            $notice = '';
+            $open = "<form method=\"post\" action=\"{$formAction}\" class=\"contact-form\">";
+            $close = '</form>';
+            $hidden = '<input type="hidden" name="contact_extra" value="">';
+            $button = '<button type="submit">' . $submitLabel . '</button>';
+        }
 
         return <<<HTML
         <section id="contact">
             <div class="shell">
-                <div class="contact-shell">
+                <div class="contact-shell{$layout}">
                     <div>
                         <h2>{$heading}</h2>
                         <div class="content-copy">{$intro}</div>
-                        <p class="small-note">Successful submissions return: {$successMessage}</p>
+                        {$notice}
                     </div>
-                    <form method="post" action="{$formAction}" class="contact-form">
-                        <input type="hidden" name="contact_extra" value="">
+                    {$open}
+                        {$hidden}
                         <label>
                             <span>Name</span>
                             <input type="text" name="name" maxlength="{$limits['name']}" autocomplete="name" required>
@@ -1545,21 +1591,29 @@ HTML;
                             <span>Email</span>
                             <input type="email" name="email" maxlength="{$limits['email']}" autocomplete="email" required>
                         </label>
-                        <label>
-                            <span>Phone</span>
-                            <input type="tel" name="phone" maxlength="{$limits['phone']}" autocomplete="tel" aria-description="Optional">
-                        </label>
+                        {$phone}
                         <label>
                             <span>Message</span>
                             <textarea name="message" rows="5" maxlength="{$limits['message']}" aria-description="Use up to {$limits['message']} characters." required></textarea>
                         </label>
-                        <p class="small-note">Use up to {$limits['message']} characters. Phone is optional. The website owner receives the details you enter so they can reply.</p>
-                        <button type="submit">{$submitLabel}</button>
-                    </form>
+                        <p class="small-note">Use up to {$limits['message']} characters. {$phoneHint}The website owner receives the details you enter so they can reply.</p>
+                        {$button}
+                    {$close}
                 </div>
             </div>
         </section>
 HTML;
+    }
+
+    private function accentTextColor(string $accent): string
+    {
+        $rgb = str_split(substr($accent, 1), strlen($accent) === 4 ? 1 : 2);
+        [$r, $g, $b] = array_map(static function (string $channel): float {
+            $value = hexdec(strlen($channel) === 1 ? $channel . $channel : $channel) / 255;
+            return $value <= 0.04045 ? $value / 12.92 : (($value + 0.055) / 1.055) ** 2.4;
+        }, $rgb);
+        $luminance = (0.2126 * $r) + (0.7152 * $g) + (0.0722 * $b);
+        return 1.05 / ($luminance + 0.05) >= ($luminance + 0.05) / 0.05 ? '#fff' : '#000';
     }
 
     /**

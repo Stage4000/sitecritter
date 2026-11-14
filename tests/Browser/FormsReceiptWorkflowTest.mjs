@@ -69,19 +69,21 @@ async function environment(t, { width, javascript }) {
             return route.fulfill({ status: 204 });
         }
         const submitting = url.origin === platformOrigin && /^\/forms\/submit\/20\/\d+$/.test(url.pathname) && request.method() === 'POST';
+        const saving = url.origin === platformOrigin && /^\/services\/10\/builder\/pages\/\d+$/.test(url.pathname) && request.method() === 'POST';
         const visiting = request.method() === 'GET' && ((url.origin === siteOrigin && url.pathname === '/contact')
-            || (url.origin === platformOrigin && /^\/services\/10(?:\/builder|\/forms(?:\/\d+)?)?$/.test(url.pathname)));
-        if (!submitting && !visiting) {
+            || (url.origin === platformOrigin && /^\/services\/10(?:\/builder(?:\/pages\/\d+(?:\/preview)?)?|\/forms(?:\/\d+)?)?$/.test(url.pathname)));
+        if (!submitting && !visiting && !saving) {
             unexpected.push(url.href);
             return route.abort();
         }
         const result = await fixture({
-            method: request.method(), path: url.pathname, customer: visiting ? controls.customer : null,
+            method: request.method(), path: url.pathname, customer: visiting || saving ? controls.customer : null,
             form: Object.fromEntries(new URLSearchParams(request.postData() || '')),
             failAudit: submitting && controls.failAudit,
         });
         if (submitting) submissions.push({ status: result.status, state: result.state });
-        return route.fulfill({ status: result.status, contentType: 'text/html; charset=utf-8', body: result.body });
+        const headers = result.location ? { location: result.location } : {};
+        return route.fulfill({ status: result.status, contentType: 'text/html; charset=utf-8', body: result.body, headers });
     });
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
@@ -192,5 +194,45 @@ test('phone-sized no-JavaScript journey submits a message and distinguishes a he
     if (process.env.FORMS_TEST_SCREENSHOT) {
         await owner.screenshot({ path: process.env.FORMS_TEST_SCREENSHOT, fullPage: true });
     }
+    assert.deepEqual(unexpected, []);
+});
+
+test('builder saves form choices and preview stays non-submitting even for a live page', { timeout: 30000 }, async t => {
+    const { page, fixture, submissions, unexpected } = await environment(t, { width: 900, javascript: false });
+    await page.goto(contact);
+    const action = await page.locator('#contact form').getAttribute('action');
+    const pageId = new URL(action).pathname.split('/').at(-1);
+    const editor = platformOrigin + '/services/10/builder/pages/' + pageId;
+    await page.goto(editor);
+    await page.getByLabel('Layout', { exact: true }).selectOption('stacked');
+    await page.getByLabel('Phone field', { exact: true }).selectOption('hidden');
+    await page.locator('[name="accent_color"]').fill('#fff4cc');
+    const saved = page.waitForResponse(response => response.url() === editor && response.request().method() === 'POST');
+    const reloaded = page.waitForResponse(response => response.url() === editor && response.request().method() === 'GET' && response.ok());
+    await page.locator('#section-form').getByRole('button', { name: 'Save draft', exact: true }).click();
+    assert.equal((await saved).status(), 302);
+    await reloaded;
+    await page.waitForLoadState();
+    assert.equal(await page.getByLabel('Layout', { exact: true }).inputValue(), 'stacked');
+    assert.equal(await page.getByLabel('Phone field', { exact: true }).inputValue(), 'hidden');
+
+    await page.setViewportSize({ width: 320, height: 850 });
+    assert.equal((await page.goto(editor + '/preview')).status(), 200);
+    await checkWidth(page);
+    assert.equal(await page.locator('#contact form').count(), 0);
+    assert.equal(await page.locator('#contact .contact-shell--stacked').count(), 1);
+    assert.equal(await page.locator('#contact input[name="phone"]').count(), 0);
+    assert.match(await page.locator('#contact').innerText(), /Sending is off in preview/);
+    const send = page.getByRole('button', { name: 'Send message', exact: true });
+    assert.equal(await send.isEnabled(), false);
+    assert.equal(await send.evaluate(button => getComputedStyle(button).color), 'rgb(0, 0, 0)');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Sample preview name');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).press('Enter');
+    assert.equal((await fixture({ method: 'GET', path: '/contact' })).state.messages, 0);
+    assert.deepEqual(submissions, []);
+
+    await page.goto(contact);
+    assert.equal(await page.locator('#contact input[name="phone"]').count(), 1);
+    assert.equal(await page.getByRole('button', { name: 'Send message', exact: true }).isEnabled(), true);
     assert.deepEqual(unexpected, []);
 });

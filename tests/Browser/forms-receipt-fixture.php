@@ -87,6 +87,9 @@ try {
     $router = $app->router();
     $router->get('/services/{id}', [CustomerController::class, 'serviceDetail']);
     $router->get('/services/{id}/builder', [BuilderController::class, 'index']);
+    $router->get('/services/{id}/builder/pages/{pageId}', [BuilderController::class, 'editPage']);
+    $router->post('/services/{id}/builder/pages/{pageId}', [BuilderController::class, 'updatePage']);
+    $router->get('/services/{id}/builder/pages/{pageId}/preview', [BuilderController::class, 'previewPage']);
     $router->get('/services/{id}/forms', [SiteWorkspaceController::class, 'messages']);
     $router->get('/services/{id}/forms/{submissionId}', [SiteWorkspaceController::class, 'message']);
     $router->post('/forms/submit/{websiteId}/{pageId}', [PublicFormController::class, 'submit']);

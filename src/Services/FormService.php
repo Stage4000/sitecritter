@@ -20,6 +20,12 @@ class FormService
     {
     }
 
+    /** @param array<mixed> $section */
+    public static function collectsPhone(array $section): bool
+    {
+        return ($section['collect_phone'] ?? true) !== false;
+    }
+
     /** Standalone workspace, including sites not enrolled in the builder.
      * @return array<mixed>
      */
@@ -98,12 +104,17 @@ class FormService
         if (!is_array($content) || !is_array($content['sections'] ?? null) || !array_is_list($content['sections'])) {
             throw new RuntimeException('This form is not available.');
         }
-        $enabledForm = false;
+        $publishedForm = null;
         foreach ($content['sections'] as $section) {
             if (!is_array($section)) { throw new RuntimeException('This form is not available.'); }
-            if (($section['type'] ?? null) === 'form' && !empty($section['enabled'])) { $enabledForm = true; }
+            $type = $section['type'] ?? null;
+            if ($publishedForm === null && is_string($type) && strtolower(trim($type)) === 'form') {
+                $publishedForm = $section;
+            }
         }
-        if (!$enabledForm) { throw new RuntimeException('This form is not available.'); }
+        if ($publishedForm === null || empty($publishedForm['enabled'])) {
+            throw new RuntimeException('This form is not available.');
+        }
 
         $limit = (int) $this->app->config('security.form_requests_per_site_per_minute', 0);
         if ($limit > 0) {
@@ -116,6 +127,10 @@ class FormService
 
         $fields = [];
         foreach (self::FIELD_LIMITS as $field => $limit) {
+            if ($field === 'phone' && !self::collectsPhone($publishedForm)) {
+                $fields[$field] = '';
+                continue;
+            }
             $value = $request->input($field, '');
             if (!is_string($value) || !mb_check_encoding($value, 'UTF-8')) {
                 throw new RuntimeException(self::INPUT_FORMAT_ERROR);
@@ -140,7 +155,10 @@ class FormService
             throw new RuntimeException('Enter a valid email address.');
         }
 
-        $successMessage = $this->successMessage((string) ($page['content_json'] ?? ''));
+        $successMessage = $publishedForm['success_message'] ?? null;
+        if (!is_string($successMessage) || trim($successMessage) === '') {
+            $successMessage = 'Thanks. Your submission was received.';
+        }
         $pdo = $this->app->db()->pdo();
         FormSubmissionTransaction::run($pdo, function () use ($pdo, $websiteId, $pageId, $name, $email, $phone, $message, $page): void {
             $insert = $pdo->prepare(
@@ -154,7 +172,7 @@ class FormService
                 'page_id' => $pageId,
                 'submitted_name' => $name,
                 'submitted_email' => $email,
-                'submitted_phone' => $phone ?: null,
+                'submitted_phone' => $phone === '' ? null : $phone,
                 'submitted_message' => $message,
             ]);
 
@@ -167,7 +185,7 @@ class FormService
             $event->execute([
                 'service_id' => $page['service_id'],
                 'event_type' => 'form_submission_received',
-                'message' => 'New form submission received from ' . $name,
+                'message' => 'New website message received.',
             ]);
 
             $this->app->formDelivery()->recordIntent($submissionId, $websiteId, (int)$page['service_id']);
@@ -175,7 +193,6 @@ class FormService
             $this->app->audit()->log(null, 'form.submitted', 'website_form_submission', $submissionId, [
                 'website_id' => $websiteId,
                 'page_id' => $pageId,
-                'email' => $email,
             ]);
 
         });
@@ -204,24 +221,4 @@ class FormService
         return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    private function successMessage(string $contentJson): string
-    {
-        if ($contentJson === '') {
-            return 'Thanks. Your submission was received.';
-        }
-
-        $content = json_decode($contentJson, true);
-
-        if (!is_array($content)) {
-            return 'Thanks. Your submission was received.';
-        }
-
-        foreach (($content['sections'] ?? []) as $section) {
-            if (($section['type'] ?? null) === 'form' && !empty($section['success_message'])) {
-                return (string) $section['success_message'];
-            }
-        }
-
-        return 'Thanks. Your submission was received.';
-    }
 }

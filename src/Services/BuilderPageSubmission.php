@@ -15,7 +15,7 @@ class BuilderPageSubmission
         'button_label', 'button_url', 'content_heading', 'content_body',
         'features_heading', 'features_items', 'gallery_heading', 'gallery_images',
         'form_enabled', 'form_heading', 'form_intro', 'form_submit_label',
-        'form_success_message', 'section_order',
+        'form_success_message', 'form_layout', 'form_phone', 'section_order',
     ];
 
     /**
@@ -47,6 +47,12 @@ class BuilderPageSubmission
             if (!isset($errors[$required]) && trim($values[$required] ?? '') === '') {
                 $errors[$required] = 'Enter a page ' . $required . '.';
             }
+        }
+        if (isset($values['form_layout']) && !in_array($values['form_layout'], ['split', 'stacked'], true)) {
+            $errors['form_layout'] = 'Choose a contact form layout.';
+        }
+        if (isset($values['form_phone']) && !in_array($values['form_phone'], ['optional', 'hidden'], true)) {
+            $errors['form_phone'] = 'Choose whether to show the phone field.';
         }
         return ['values' => $values, 'errors' => $errors, 'too_large' => false];
     }
