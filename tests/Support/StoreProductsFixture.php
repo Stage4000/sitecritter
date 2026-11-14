@@ -37,7 +37,14 @@ function with_store_products_fixture(callable $test): void
             $database->exec($migration);
         }
         $database->exec('PRAGMA foreign_keys = ON; ALTER TABLE backups ADD COLUMN backup_type TEXT');
-        $database->exec("INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status)
+        $database->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
+            ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+            CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
+            CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, PRIMARY KEY (user_id, role_id));
+            INSERT INTO roles VALUES (1,'customer'), (2,'admin'), (3,'support');
+            INSERT INTO users (id,name,customer_id) VALUES (1,'Sample owner',1), (2,'Other owner',2);
+            INSERT INTO user_roles VALUES (1,1), (2,1);
+            INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status)
             VALUES (11,1,1,'Second website','website_hosting','active','paid'),
                    (12,2,1,'Other account website','website_hosting','active','paid');
             INSERT INTO websites (id,service_id,name,theme_json,publish_status,builder_enrolled)
@@ -48,11 +55,13 @@ function with_store_products_fixture(callable $test): void
         $config['paths']['views'] = $root . '/views';
         $auth = new class extends AuthService {
             public ?int $customerId = 1;
+            /** @var list<string> */
+            public array $roles = ['customer'];
             public function __construct() {}
             public function user(): ?array
             {
                 return $this->customerId === null ? null : [
-                    'id' => $this->customerId, 'customer_id' => $this->customerId, 'name' => 'Sample user', 'roles' => ['customer'],
+                    'id' => $this->customerId, 'customer_id' => $this->customerId, 'name' => 'Sample user', 'roles' => $this->roles,
                 ];
             }
             public function refreshUser(): ?array { return $this->user(); }
@@ -67,8 +76,9 @@ function with_store_products_fixture(callable $test): void
         };
         $production = (static fn (string $projectRoot): Application => require $projectRoot . '/bootstrap/app.php')($root);
         $router = $production->router();
-        $send = static function (string $method, string $url, array $fields = [], ?int $customer = 1) use ($app, $auth, $router): array {
+        $send = static function (string $method, string $url, array $fields = [], ?int $customer = 1, array $roles = ['customer']) use ($app, $auth, $router): array {
             $auth->customerId = $customer;
+            $auth->roles = $roles;
             $_SESSION = ['_csrf_token' => 'store-fixture-token'];
             $path = (string) parse_url($url, PHP_URL_PATH);
             parse_str((string) parse_url($url, PHP_URL_QUERY), $query);

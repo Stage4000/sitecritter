@@ -140,8 +140,12 @@ final class StoreCheckoutController
         if ($user === null) {
             return $this->app->redirect('/login');
         }
-        if (in_array('admin', (array) ($user['roles'] ?? []), true)) {
+        $roles = (array) ($user['roles'] ?? []);
+        if (in_array('admin', $roles, true)) {
             return $this->app->redirect('/admin');
+        }
+        if (!in_array('customer', $roles, true)) {
+            return $this->app->render('customer/store-products-unavailable', [], 404);
         }
         return [$this->identifier($user['customer_id'] ?? null), $this->identifier($request->route('id')), $this->identifier($user['id'] ?? null)];
     }

@@ -67,7 +67,7 @@ final class StoreCheckoutDrafts
         $keyHash = hash('sha256', $operationKey);
         $requestHash = hash('sha256', json_encode([$productId, $variantId, $productRevision, $variantRevision, $quantity], JSON_THROW_ON_ERROR));
         return $this->app->storeProducts()->writeCheckoutDraft(
-            $customerId, $serviceId,
+            $customerId, $serviceId, $actorId,
             function (PDO $pdo, int $websiteId) use (
                 $customerId, $serviceId, $actorId, $productId, $variantId, $productRevision, $variantRevision, $quantity, $keyHash, $requestHash
             ): int {

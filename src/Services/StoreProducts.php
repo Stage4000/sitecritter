@@ -265,15 +265,21 @@ final class StoreProducts
     }
 
     /** @param callable(PDO,int):int $save */
-    public function writeCheckoutDraft(int $customerId, int $serviceId, callable $save): int
+    public function writeCheckoutDraft(int $customerId, int $serviceId, int $actorId, callable $save): int
     {
-        return $this->writeForOwnedSite($customerId, $serviceId, [...self::CATALOG_TABLES, 'website_store_checkout_drafts', 'customers'], $save);
+        return $this->writeForOwnedSite(
+            $customerId,
+            $serviceId,
+            [...self::CATALOG_TABLES, 'website_store_checkout_drafts', 'customers', 'users', 'user_roles', 'roles'],
+            $save,
+            $actorId,
+        );
     }
 
     /** @param list<string> $tables
      * @param callable(PDO,int):int $save
      */
-    private function writeForOwnedSite(int $customerId, int $serviceId, array $tables, callable $save): int
+    private function writeForOwnedSite(int $customerId, int $serviceId, array $tables, callable $save, ?int $checkoutActorId = null): int
     {
         $pdo = $this->app->db()->pdo();
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
@@ -286,6 +292,9 @@ final class StoreProducts
                 throw new RuntimeException('Store draft transaction could not begin.');
             }
             $this->verifyTables([...self::SITE_WRITE_TABLES, ...$tables], $driver === 'mysql');
+            if ($checkoutActorId !== null) {
+                $this->requireCurrentCheckoutActor($checkoutActorId, $customerId, $driver === 'mysql');
+            }
             $site = $this->ownedSite($customerId, $serviceId, $driver === 'mysql');
             $saved = $save($pdo, (int) $site['id']);
             if (!$pdo->commit()) {
@@ -295,6 +304,23 @@ final class StoreProducts
         } catch (Throwable $error) {
             $this->rollbackIfActive($pdo, $error);
             throw $error;
+        }
+    }
+
+    private function requireCurrentCheckoutActor(int $actorId, int $customerId, bool $lock): void
+    {
+        // Take the actor and role locks before the website lock, as in Paid Access.
+        $actor = $this->rows(
+            'SELECT id FROM users WHERE id = :actor AND customer_id = :customer AND is_active = 1' . ($lock ? ' FOR UPDATE' : ''),
+            ['actor' => $actorId, 'customer' => $customerId],
+        )[0] ?? null;
+        $roles = $actor === null ? [] : array_column($this->rows(
+            'SELECT r.name FROM user_roles ur INNER JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = :actor'
+                . ($lock ? ' LOCK IN SHARE MODE' : ''),
+            ['actor' => $actorId],
+        ), 'name');
+        if (!in_array('customer', $roles, true) || in_array('admin', $roles, true)) {
+            throw new StoreProductConflict('Your website permissions changed. Return to the dashboard and reopen this website.');
         }
     }
 
