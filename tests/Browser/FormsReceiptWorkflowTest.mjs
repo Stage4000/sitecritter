@@ -70,7 +70,7 @@ async function environment(t, { width, javascript }) {
         }
         const submitting = url.origin === platformOrigin && /^\/forms\/submit\/20\/\d+$/.test(url.pathname) && request.method() === 'POST';
         const visiting = request.method() === 'GET' && ((url.origin === siteOrigin && url.pathname === '/contact')
-            || (url.origin === platformOrigin && /^\/services\/10(?:\/forms(?:\/\d+)?)?$/.test(url.pathname)));
+            || (url.origin === platformOrigin && /^\/services\/10(?:\/builder|\/forms(?:\/\d+)?)?$/.test(url.pathname)));
         if (!submitting && !visiting) {
             unexpected.push(url.href);
             return route.abort();
@@ -102,7 +102,12 @@ async function checkWidth(page) {
 }
 
 test('desktop keyboard journey saves once, explains validation or uncertainty, and displays the stored message', { timeout: 30000 }, async t => {
-    const { page, context, submissions, controls, unexpected } = await environment(t, { width: 1440, javascript: true });
+    const { page, context, fixture, submissions, controls, unexpected } = await environment(t, { width: 1440, javascript: true });
+    const owner = await context.newPage();
+    assert.equal((await owner.goto(platformOrigin + '/services/10/builder')).status(), 200);
+    await owner.getByRole('link', { name: 'Messages', exact: true }).press('Enter');
+    await owner.waitForURL(inbox);
+    assert.equal(await owner.getByRole('heading', { name: 'No messages yet' }).count(), 1);
     await page.goto(contact);
     assert.equal(await submit(page, '   ', 'Valid sample message with a missing name.'), 422);
     assert.match(await page.locator('h1').innerText(), /Please check your message/);
@@ -131,7 +136,6 @@ test('desktop keyboard journey saves once, explains validation or uncertainty, a
     assert.deepEqual(submissions[2].state, submissions[1].state);
     assert.equal(submissions.length, 3);
 
-    const owner = await context.newPage();
     await owner.goto(platformOrigin + '/services/10');
     await owner.getByRole('link', { name: 'Messages', exact: true }).press('Enter');
     await owner.waitForURL(inbox);
@@ -147,6 +151,12 @@ test('desktop keyboard journey saves once, explains validation or uncertainty, a
     assert.equal((await owner.goto(inbox + '/1')).status(), 404);
     assert.match(await owner.locator('h1').innerText(), /We could not open these messages/);
     assert.equal(await owner.getByText('Sample sender').count(), 0);
+    const visitor = await fixture({ method: 'GET', path: '/services/10/forms/1' });
+    assert.equal(visitor.status, 302);
+    assert.equal(visitor.location, '/login');
+    const admin = await fixture({ method: 'GET', path: '/services/10/forms/1', customer: 1, administrator: true });
+    assert.equal(admin.status, 302);
+    assert.equal(admin.location, '/admin');
     assert.deepEqual(unexpected, []);
 });
 

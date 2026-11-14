@@ -36,6 +36,7 @@ return [
         'default_ttl' => max(60, (int) env('DNS_DEFAULT_TTL', '3600')),
     ],
     'security' => [
+        'form_requests_per_site_per_minute' => max(0, min(10000, (int) env('FORMS_REQUESTS_PER_SITE_PER_MINUTE', '60'))),
         'auth_rate_limit' => [
             'login_attempts' => max(1, (int) env('AUTH_LOGIN_RATE_LIMIT_ATTEMPTS', '6')),
             'login_window_seconds' => max(1, (int) env('AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS', '900')),

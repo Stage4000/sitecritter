@@ -41,6 +41,20 @@ try {
     test_assert_same('Stored receipt',$app->forms()->submit(20,30,$request));
     foreach($tables as $table){test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn());}
     test_assert_same(false,$pdo->inTransaction());echo "[PASS] MariaDB receipt submission event audit commit together\n";$passed++;
+    $otherConnection = new PDO($dsn . ';dbname=' . $database, $user, $password, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false,
+    ]);
+    App\Services\FormRequestLimit::reserve($pdo, 20, 2, 120);
+    App\Services\FormRequestLimit::reserve($otherConnection, 20, 2, 124);
+    test_assert_throws(static fn () => App\Services\FormRequestLimit::reserve($pdo, 20, 2, 125), App\Services\FormRequestLimitReached::class);
+    App\Services\FormRequestLimit::reserve($otherConnection, 20, 2, 180);
+    test_assert_same(1, (int) $pdo->query('SELECT attempts FROM website_form_request_windows WHERE website_id=20')->fetchColumn());
+    foreach ($tables as $table) {
+        test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn());
+    }
+    unset($otherConnection);
+    echo "[PASS] MariaDB contact rate window is shared across connections and rotates without receipt side effects\n";
+    $passed++;
     foreach(['service_events','audit_logs'] as $fail) {
         foreach($tables as $table){$pdo->exec('DELETE FROM '.$table);}
         $pdo->exec("CREATE TRIGGER reject_form_receipt BEFORE INSERT ON $fail FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic receipt failure'");

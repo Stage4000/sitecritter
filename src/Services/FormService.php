@@ -105,6 +105,11 @@ class FormService
         }
         if (!$enabledForm) { throw new RuntimeException('This form is not available.'); }
 
+        $limit = (int) $this->app->config('security.form_requests_per_site_per_minute', 0);
+        if ($limit > 0) {
+            FormRequestLimit::reserve($this->app->db()->pdo(), $websiteId, $limit, time());
+        }
+
         if ($request->input('contact_extra', '') !== '') {
             throw new RuntimeException(self::UNEXPECTED_FIELD_ERROR);
         }
