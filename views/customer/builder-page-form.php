@@ -402,13 +402,13 @@
                                     data-hard-limit="26"
                                 >
                                 <div class="form-text d-flex justify-content-between">
-                                    <span>Keep CTA labels short for narrow buttons.</span>
+                                    <span>Optional. Use a short label and add a destination.</span>
                                     <span class="field-counter" data-counter-for="button_label"></span>
                                 </div>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label">Button URL</label>
-                                <input class="form-control" type="text" name="button_url" value="<?= e((string) $editor['button_url']) ?>">
+                                <label class="form-label" for="button_url">Button URL</label>
+                                <input class="form-control" type="text" id="button_url" name="button_url" value="<?= e((string) $editor['button_url']) ?>">
                             </div>
                         </div>
                     </div>

@@ -64,7 +64,7 @@ return [
         test_assert_true(str_contains($html, 'Follow us'), 'Expected social links heading to render.');
         test_assert_true(str_contains($html, 'https://facebook.com/brightoak'), 'Expected Facebook link to render.');
         test_assert_true(str_contains($html, 'https://instagram.com/brightoak'), 'Expected Instagram link to render.');
-        test_assert_true(str_contains($html, 'href="#"'), 'Expected unsafe hero button URLs to be sanitized.');
+        test_assert_true(!str_contains($html, '>Request a quote</a>'), 'Expected an invalid hero link to be omitted.');
         test_assert_true(!str_contains($html, 'javascript:alert(1)'), 'Unsafe URLs should not be rendered.');
     },
     'social footer escapes labels and omits invalid links in preview and published pages' => static function (): void {
@@ -95,7 +95,30 @@ return [
         }
         foreach (['javascript:alert(1)', "java\tscript:alert(1)", 'data:text/html,test', '//evil.test', '/\\evil.test', 'https://bad host/path'] as $url) {
             $html = $method->invoke($builder, ['button' => ['url' => $url]], ['title' => 'Home']);
-            test_assert_true(str_contains($html, 'href="#"'), 'Unsafe hero URL accepted: ' . $url);
+            test_assert_true(!str_contains($html, '<a class="button"'), 'Unsafe hero URL accepted: ' . $url);
         }
+    },
+    'builder pages omit blank optional sections and retain authored text and older valid links' => static function (): void {
+        $builder = new BuilderService(new Application(['url' => 'https://platform.example.test']));
+        $render = new ReflectionMethod(BuilderService::class, 'renderPageHtml');
+        $page = ['id' => 9, 'title' => 'Contact'];
+        $schema = ['sections' => [
+            ['type' => 'hero', 'heading' => 'Contact', 'subheading' => ' ', 'button' => ['label' => '', 'url' => '/contact']],
+            ['type' => 'content', 'body' => 'Authored text without a heading'],
+            ['type' => 'features', 'items' => [' ', '']],
+            ['type' => 'gallery', 'items' => ['']],
+        ]];
+        foreach ([false, true] as $preview) {
+            $html = $render->invoke($builder, 'Site', ['id' => 5], $page, $schema, [], $preview);
+            test_assert_same(2, substr_count($html, '<section'));
+            test_assert_true(str_contains($html, 'Authored text without a heading'));
+            foreach (['<a class="button"', '<p class="lead">', '<h2></h2>', '<footer>', 'Published from the unified hosting platform.'] as $empty) {
+                test_assert_true(!str_contains($html, $empty), 'Unexpected blank or generated markup: ' . $empty);
+            }
+        }
+        $schema['sections'][0]['button'] = ['url' => '/learn'];
+        $html = $render->invoke($builder, 'Site', ['id' => 5, 'theme_json' => '{"footer_text":"Authored footer"}'], $page, $schema, [], false);
+        test_assert_true(str_contains($html, '<a class="button" href="/learn">Learn more</a>'));
+        test_assert_true(str_contains($html, '<footer>') && str_contains($html, 'Authored footer'));
     },
 ];

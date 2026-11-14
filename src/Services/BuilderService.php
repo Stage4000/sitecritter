@@ -1263,7 +1263,7 @@ class BuilderService
         }
         $siteNameText = $siteName;
         $siteName = htmlspecialchars($siteNameText, ENT_QUOTES, 'UTF-8');
-        $footerText = htmlspecialchars((string) ($websiteTheme['footer_text'] ?? 'Published from the unified hosting platform.'), ENT_QUOTES, 'UTF-8');
+        $footerText = htmlspecialchars((string) $websiteTheme['footer_text'], ENT_QUOTES, 'UTF-8');
         $businessName = htmlspecialchars((string) (($websiteTheme['business_name'] ?: $siteNameText)), ENT_QUOTES, 'UTF-8');
         $businessPhone = trim((string) ($websiteTheme['business_phone'] ?? ''));
         $businessEmail = trim((string) ($websiteTheme['business_email'] ?? ''));
@@ -1336,6 +1336,20 @@ HTML;
             $sectionsHtml .= $this->renderContentSectionHtml($section, $page, $website, $preview) . PHP_EOL;
         }
 
+        $footerHtml = '';
+        if ($footerText !== '' || $businessInfoHtml !== '' || $socialLinksHtml !== '') {
+            $footerCopy = $footerText !== '' ? '<div>' . $footerText . '</div>' : '';
+            $footerHtml = <<<HTML
+    <footer>
+        <div class="shell footer-shell">
+            {$footerCopy}
+            {$businessInfoHtml}
+            {$socialLinksHtml}
+        </div>
+    </footer>
+HTML;
+        }
+
         return <<<HTML
 <!DOCTYPE html>
 <html lang="en">
@@ -1400,13 +1414,7 @@ HTML;
     <main>
         {$sectionsHtml}
     </main>
-    <footer>
-        <div class="shell footer-shell">
-            <div>{$footerText}</div>
-            {$businessInfoHtml}
-            {$socialLinksHtml}
-        </div>
-    </footer>
+    {$footerHtml}
 </body>
 </html>
 HTML;
@@ -1439,22 +1447,25 @@ HTML;
     private function renderHeroSectionHtml(array $section, array $page, array $website = []): string
     {
         $heading = htmlspecialchars((string) ($section['heading'] ?? $page['title']), ENT_QUOTES, 'UTF-8');
-        $subheading = htmlspecialchars((string) ($section['subheading'] ?? ''), ENT_QUOTES, 'UTF-8');
-        $body = nl2br(htmlspecialchars((string) ($section['body'] ?? ''), ENT_QUOTES, 'UTF-8'));
+        $subheading = htmlspecialchars(trim((string) ($section['subheading'] ?? '')), ENT_QUOTES, 'UTF-8');
+        $body = nl2br(htmlspecialchars(trim((string) ($section['body'] ?? '')), ENT_QUOTES, 'UTF-8'));
+        $subheadingHtml = $subheading !== '' ? '<p class="lead">' . $subheading . '</p>' : '';
+        $bodyHtml = $body !== '' ? '<div class="content-copy">' . $body . '</div>' : '';
         $imageUrl = trim((string) ($section['image_url'] ?? ''));
         $imageHtml = $imageUrl !== ''
             ? '<div class="hero-image"><img src="' . htmlspecialchars($this->assetUrl($imageUrl), ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($this->imageAlternative($imageUrl, $website), ENT_QUOTES, 'UTF-8') . '"></div>'
             : '';
-        $buttonLabel = htmlspecialchars((string) (($section['button']['label'] ?? 'Learn more')), ENT_QUOTES, 'UTF-8');
-        $buttonUrl = htmlspecialchars($this->safePublicUrl((string) ($section['button']['url'] ?? '#'), '#'), ENT_QUOTES, 'UTF-8');
+        $buttonLabel = htmlspecialchars(trim((string) ($section['button']['label'] ?? 'Learn more')), ENT_QUOTES, 'UTF-8');
+        $buttonUrl = htmlspecialchars($this->safePublicUrl((string) ($section['button']['url'] ?? '')), ENT_QUOTES, 'UTF-8');
+        $buttonHtml = $buttonLabel !== '' && $buttonUrl !== '' ? '<a class="button" href="' . $buttonUrl . '">' . $buttonLabel . '</a>' : '';
 
         return <<<HTML
         <section class="hero">
             <div class="shell">
                 <h1>{$heading}</h1>
-                <p class="lead">{$subheading}</p>
-                <div class="content-copy">{$body}</div>
-                <a class="button" href="{$buttonUrl}">{$buttonLabel}</a>
+                {$subheadingHtml}
+                {$bodyHtml}
+                {$buttonHtml}
                 {$imageHtml}
             </div>
         </section>
@@ -1466,14 +1477,19 @@ HTML;
      */
     private function renderTextSectionHtml(array $section): string
     {
-        $heading = htmlspecialchars((string) ($section['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
-        $body = nl2br(htmlspecialchars((string) ($section['body'] ?? ''), ENT_QUOTES, 'UTF-8'));
+        $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
+        $body = nl2br(htmlspecialchars(trim((string) ($section['body'] ?? '')), ENT_QUOTES, 'UTF-8'));
+        if ($heading === '' && $body === '') {
+            return '';
+        }
+        $headingHtml = $heading !== '' ? '<h2>' . $heading . '</h2>' : '';
+        $bodyHtml = $body !== '' ? '<div class="content-copy">' . $body . '</div>' : '';
 
         return <<<HTML
         <section>
             <div class="shell">
-                <h2>{$heading}</h2>
-                <div class="content-copy">{$body}</div>
+                {$headingHtml}
+                {$bodyHtml}
             </div>
         </section>
 HTML;
@@ -1484,18 +1500,25 @@ HTML;
      */
     private function renderFeaturesSectionHtml(array $section): string
     {
-        $heading = htmlspecialchars((string) ($section['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
         $items = '';
 
         foreach ((array) ($section['items'] ?? []) as $item) {
-            $items .= '<li>' . htmlspecialchars((string) $item, ENT_QUOTES, 'UTF-8') . '</li>';
+            if (is_scalar($item) && trim((string) $item) !== '') {
+                $items .= '<li>' . htmlspecialchars((string) $item, ENT_QUOTES, 'UTF-8') . '</li>';
+            }
         }
+        if ($heading === '' && $items === '') {
+            return '';
+        }
+        $headingHtml = $heading !== '' ? '<h2>' . $heading . '</h2>' : '';
+        $itemsHtml = $items !== '' ? '<ul class="feature-list">' . $items . '</ul>' : '';
 
         return <<<HTML
         <section>
             <div class="shell">
-                <h2>{$heading}</h2>
-                <ul class="feature-list">{$items}</ul>
+                {$headingHtml}
+                {$itemsHtml}
             </div>
         </section>
 HTML;
@@ -1507,19 +1530,27 @@ HTML;
      */
     private function renderGallerySectionHtml(array $section, array $website = []): string
     {
-        $heading = htmlspecialchars((string) ($section['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
         $items = '';
 
         foreach ((array) ($section['items'] ?? []) as $image) {
-            $src = $this->assetUrl((string) $image);
-            $items .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($this->imageAlternative((string) $image, $website), ENT_QUOTES, 'UTF-8') . '"></div>';
+            if (!is_string($image) || trim($image) === '') {
+                continue;
+            }
+            $src = $this->assetUrl($image);
+            $items .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($this->imageAlternative($image, $website), ENT_QUOTES, 'UTF-8') . '"></div>';
         }
+        if ($heading === '' && $items === '') {
+            return '';
+        }
+        $headingHtml = $heading !== '' ? '<h2>' . $heading . '</h2>' : '';
+        $itemsHtml = $items !== '' ? '<div class="gallery-grid">' . $items . '</div>' : '';
 
         return <<<HTML
         <section>
             <div class="shell">
-                <h2>{$heading}</h2>
-                <div class="gallery-grid">{$items}</div>
+                {$headingHtml}
+                {$itemsHtml}
             </div>
         </section>
 HTML;
