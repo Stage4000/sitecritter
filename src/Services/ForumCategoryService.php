@@ -13,11 +13,6 @@ use PDOStatement;
 
 final class ForumCategoryService
 {
-    private const SITE_JOINS = ' FROM websites w
-        INNER JOIN services s ON s.id = w.service_id
-        INNER JOIN plans p ON p.id = s.plan_id';
-    private const SITE_SCOPE = "s.id = :service AND s.customer_id = :customer
-        AND s.service_type = 'website_hosting' AND p.builder_enabled <> 0 AND w.builder_enrolled = 1";
     private const PAGE_SIZE = 25;
 
     public function __construct(private readonly Application $app)
@@ -39,7 +34,7 @@ final class ForumCategoryService
 
         $rows = $this->query(
             'SELECT w.name AS website_name, c.id, c.name, c.description, c.is_archived, c.revision'
-            . self::SITE_JOINS . $join . ' WHERE ' . self::SITE_SCOPE
+            . ForumWorkspaceRules::SITE_JOINS . $join . ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE
             . ' ORDER BY c.id DESC LIMIT ' . (self::PAGE_SIZE + 1),
             $params
         )->fetchAll(PDO::FETCH_ASSOC);
@@ -74,8 +69,8 @@ final class ForumCategoryService
 
     public function save(int $customerId, int $serviceId, ?int $categoryId, ?int $revision, mixed $name, mixed $description): void
     {
-        $name = $this->text($name, 80, 'Enter a category name of 1 to 80 characters.', false);
-        $description = $this->text($description, 400, 'Use up to 400 characters for the description.', true);
+        $name = ForumWorkspaceRules::text($name, 80, 'Enter a category name of 1 to 80 characters.');
+        $description = ForumWorkspaceRules::text($description, 400, 'Use up to 400 characters for the description.', true, false);
         $params = [
             'service' => $serviceId,
             'customer' => $customerId,
@@ -88,7 +83,7 @@ final class ForumCategoryService
             if ($categoryId === null) {
                 $changed = $this->query(
                     'INSERT INTO forum_categories (website_id, name, name_key, description)
-                     SELECT w.id, :name, :name_key, :description' . self::SITE_JOINS . ' WHERE ' . self::SITE_SCOPE,
+                     SELECT w.id, :name, :name_key, :description' . ForumWorkspaceRules::SITE_JOINS . ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE,
                     $params
                 )->rowCount();
                 if ($changed !== 1) {
@@ -128,29 +123,13 @@ final class ForumCategoryService
         $params['revision'] = $revision;
         $changed = $this->query(
             'UPDATE forum_categories SET ' . $fields . ', revision = revision + 1
-             WHERE id = :category AND revision = :revision AND EXISTS (SELECT 1' . self::SITE_JOINS
-            . ' WHERE w.id = forum_categories.website_id AND ' . self::SITE_SCOPE . ')',
+             WHERE id = :category AND revision = :revision AND EXISTS (SELECT 1' . ForumWorkspaceRules::SITE_JOINS
+            . ' WHERE w.id = forum_categories.website_id AND ' . ForumWorkspaceRules::SITE_SCOPE . ')',
             $params
         )->rowCount();
         if ($changed !== 1) {
             throw new ForumCategoryConflict('This category changed or is no longer available. Open it again to review the latest version.');
         }
-    }
-
-    private function text(mixed $value, int $limit, string $error, bool $multiline): string
-    {
-        $controls = $multiline ? '/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/' : '/[\x00-\x1F\x7F]/';
-        if (!is_string($value) || strlen($value) > $limit * 4 || !mb_check_encoding($value, 'UTF-8') || preg_match($controls, $value)) {
-            throw new InvalidArgumentException($error);
-        }
-
-        $value = str_replace(["\r\n", "\r"], "\n", $value);
-        $value = preg_replace('/^[\p{Z}\s]+|[\p{Z}\s]+$/uD', '', $value) ?? $value;
-        if ((!$multiline && $value === '') || mb_strlen($value, 'UTF-8') > $limit) {
-            throw new InvalidArgumentException($error);
-        }
-
-        return $value;
     }
 
     /** @param array<string, int|string> $params */

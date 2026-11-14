@@ -15,7 +15,7 @@ can tell which one they are working on and return to the same overview.
 | Messages | `/services/{id}/forms` and `/forms/{submissionId}` under the same service | `SiteWorkspaceController` and `FormService` provide a paginated inbox and individual messages. The public `POST /forms/submit/{websiteId}/{pageId}` reads an enabled form from the published page revision. |
 | Email alerts | `/services/{id}/forms/email-settings` | `SiteWorkspaceController` and `FormsDeliveryService` manage the recipient and delivery state. Pending email work and saved submissions have separate outcomes. |
 | Articles | `/services/{id}/articles` | `BlogController` and `BlogService` provide drafts, saved-version restore and private previews through the `article-*.php` views. `BlogReleaseRenderer` prepares release artifacts as a separate layer. Publishing and scheduling remain open. |
-| Forum | `/services/{id}/forum` | `ForumController` and `ForumCategoryService` let customers add, edit, archive and restore private discussion categories for the selected website. |
+| Forum | `/services/{id}/forum` | Customers manage private discussion categories and create, edit, lock and move threads for the selected website. |
 | Products | `/services/{id}/store/products` | `StoreProductsController` and `StoreProducts` let customers create, edit and preview private product drafts for the selected website. |
 
 `views/customer/partials/site-navigation.php` owns the shared labels, order and
@@ -30,7 +30,7 @@ write, including IDs copied from another site.
 
 | Module | Operations in the control panel | Design and preview in the builder |
 | --- | --- | --- |
-| Forum | Threads, member access, reports and moderation | Theme and category or thread layouts using a preview for the selected site |
+| Forum | Member access, replies, reports and moderator permissions | Theme and category or thread layouts using a preview for the selected site |
 | Store | Publishing products, inventory, orders and fulfillment | Catalog, product, cart and storefront presentation |
 | Paid access | Offers, subscribers, entitlements and revocations | Plan display and what members or visitors see on members-only pages |
 

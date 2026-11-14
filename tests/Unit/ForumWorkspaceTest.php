@@ -7,6 +7,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\AuthService;
 use App\Services\ForumCategoryConflict;
+use App\Services\ForumThreadConflict;
 
 function forum_fixture(AuthService $auth): Application
 {
@@ -37,6 +38,11 @@ function forum_fixture(AuthService $auth): Application
             name_key TEXT NOT NULL, description TEXT NOT NULL, is_archived INTEGER NOT NULL DEFAULT 0,
             revision INTEGER NOT NULL DEFAULT 1, UNIQUE(website_id, name_key)
         );
+        CREATE TABLE forum_threads (
+            id INTEGER PRIMARY KEY, category_id INTEGER NOT NULL REFERENCES forum_categories(id) ON DELETE CASCADE,
+            create_key TEXT NOT NULL UNIQUE, title TEXT NOT NULL, body_text TEXT NOT NULL,
+            is_locked INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1
+        );
         INSERT INTO plans VALUES (1, 1), (2, 0);
         INSERT INTO services VALUES (10, 1, 'website_hosting', 1), (11, 1, 'website_hosting', 1),
             (12, 2, 'website_hosting', 1), (13, 1, 'website_hosting', 2), (14, 1, 'website_hosting', 1);
@@ -58,6 +64,17 @@ function forum_fixture_auth(): AuthService
         {
             return $this->identity;
         }
+    };
+}
+
+function forum_fixture_dispatch(Application $app): Closure
+{
+    $registeredRoutes = static fn (): \App\Http\Router => (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router();
+    $router = $registeredRoutes();
+    return static function (string $method, string $path, array $form = [], array $query = []) use ($router, $app): array {
+        $response = $router->dispatch(new Request($method, $path, $query, $form, '', []), $app);
+        $property = static fn (string $name): mixed => (new ReflectionProperty(Response::class, $name))->getValue($response);
+        return [$property('status'), $property('headers'), $property('body')];
     };
 }
 
@@ -115,13 +132,7 @@ return [
         $previousSession = $_SESSION ?? null;
         $_SESSION = ['_csrf_token' => 'forum-test-token'];
         try {
-            $registeredRoutes = static fn (): \App\Http\Router => (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router();
-            $router = $registeredRoutes();
-            $send = static function (string $method, string $path, array $form = []) use ($router, $app): array {
-                $response = $router->dispatch(new Request($method, $path, [], $form, '', []), $app);
-                $property = static fn (string $name): mixed => (new ReflectionProperty(Response::class, $name))->getValue($response);
-                return [$property('status'), $property('headers'), $property('body')];
-            };
+            $send = forum_fixture_dispatch($app);
 
             $start = '/services/10/forum';
             $new = $start . '/categories/new';
@@ -161,6 +172,122 @@ return [
             test_assert_same('/admin', $send('GET', $start)[1]['Location']);
             $auth->identity = null;
             test_assert_same('/login', $send('GET', $start)[1]['Location']);
+        } finally {
+            if ($previousSession === null) {
+                unset($_SESSION);
+            } else {
+                $_SESSION = $previousSession;
+            }
+        }
+    },
+
+    'Forum thread writes pin the thread and both categories to the selected customer website' => static function (): void {
+        $app = forum_fixture(forum_fixture_auth());
+        $categories = $app->forumCategories();
+        $threads = $app->forumThreads();
+        $categories->save(1, 10, null, null, 'General', '');
+        $categories->save(1, 10, null, null, 'Help', '');
+        $categories->save(1, 11, null, null, 'Other website', '');
+        $categories->save(2, 12, null, null, 'Other customer', '');
+        $key = str_repeat('a', 32);
+        $thread = $threads->create(1, 10, 1, 1, 'Welcome', "First line\r\nSecond line", $key);
+        test_assert_same("First line\nSecond line", $threads->workspace(1, 10, null, $thread)['thread']['body']);
+        test_assert_throws(fn () => $threads->create(1, 10, 1, 1, 'Retry', 'Duplicate', $key), ForumThreadConflict::class, 'already been used');
+        test_assert_throws(fn () => $threads->create(1, 10, 3, 1, 'Wrong category', 'Text', str_repeat('b', 32)), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->workspace(1, 11, null, $thread), DomainException::class);
+        test_assert_throws(fn () => $threads->workspace(2, 10, null, $thread), DomainException::class);
+        test_assert_throws(fn () => $threads->move(1, 10, $thread, 1, 1, 3, 1), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->move(1, 10, $thread, 1, 1, 4, 1), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->setLocked(2, 10, $thread, 1, 1, true), ForumThreadConflict::class);
+
+        $threads->save(1, 10, $thread, 1, 1, 'Welcome, everyone', 'An edited introduction');
+        test_assert_throws(fn () => $threads->save(1, 10, $thread, 1, 1, 'Stale title', 'Do not write'), ForumThreadConflict::class);
+        $threads->setLocked(1, 10, $thread, 2, 1, true);
+        $categories->setArchived(1, 10, 1, 1, true);
+        test_assert_throws(fn () => $threads->create(1, 10, 1, 2, 'Archived', 'Do not write', str_repeat('c', 32)), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->setLocked(1, 10, $thread, 3, 2, false), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->move(1, 10, $thread, 3, 1, 2, 1), ForumThreadConflict::class);
+        $categories->save(1, 10, 2, 1, 'Questions', '');
+        test_assert_throws(fn () => $threads->move(1, 10, $thread, 3, 2, 2, 1), ForumThreadConflict::class);
+        $threads->move(1, 10, $thread, 3, 2, 2, 2);
+        $moved = $threads->workspace(1, 10, 2, $thread)['thread'];
+        test_assert_same(true, $moved['locked']);
+        test_assert_same('Questions', $moved['category']['name']);
+        test_assert_same('An edited introduction', $moved['body']);
+        $threads->setLocked(1, 10, $thread, 4, 2, false);
+        test_assert_same(false, $threads->workspace(1, 10, null, $thread)['thread']['locked']);
+        $app->db()->pdo()->exec('UPDATE websites SET builder_enrolled = 0 WHERE id = 20');
+        test_assert_throws(fn () => $threads->save(1, 10, $thread, 5, 2, 'No access', 'Do not write'), ForumThreadConflict::class);
+    },
+
+    'Forum thread pagination filters a category without counting empty categories as threads' => static function (): void {
+        $app = forum_fixture(forum_fixture_auth());
+        $categories = $app->forumCategories();
+        $threads = $app->forumThreads();
+        $categories->save(1, 10, null, null, 'General', '');
+        for ($i = 2; $i <= 28; $i++) {
+            $categories->save(1, 10, null, null, 'Category ' . $i, '');
+        }
+        test_assert_same([], $threads->workspace(1, 10)['threads']);
+        test_assert_same(null, $threads->workspace(1, 10)['nextBefore']);
+        for ($i = 1; $i <= 27; $i++) {
+            $threads->create(1, 10, 1, 1, 'Topic ' . $i, 'Example body', sprintf('%032x', $i));
+        }
+        $first = $threads->workspace(1, 10, 1);
+        test_assert_same(range(27, 3), array_column($first['threads'], 'id'));
+        test_assert_same(3, $first['nextBefore']);
+        test_assert_same([2, 1], array_column($threads->workspace(1, 10, 1, null, 3)['threads'], 'id'));
+        test_assert_same([], $threads->workspace(1, 10, 2)['threads']);
+    },
+
+    'Forum thread routes keep the workflow private and render opening messages as plain text' => static function (): void {
+        $auth = forum_fixture_auth();
+        $app = forum_fixture($auth);
+        $categories = $app->forumCategories();
+        $categories->save(1, 10, null, null, 'General', '');
+        $categories->save(1, 10, null, null, 'Help', '');
+        $previousSession = $_SESSION ?? null;
+        $_SESSION = ['_csrf_token' => 'thread-test-token'];
+        try {
+            $send = forum_fixture_dispatch($app);
+            $root = '/services/10/forum';
+            $list = $root . '/threads';
+            $new = $root . '/categories/1/threads/new';
+            $key = str_repeat('e', 32);
+            test_assert_true(str_contains($send('GET', $root)[2], 'All threads'));
+            test_assert_true(str_contains($send('GET', $list, [], ['category' => '1'])[2], 'Start a thread'));
+            test_assert_true(str_contains($send('GET', $new)[2], 'name="create_key"'));
+            $form = ['action' => 'save', 'title' => 'A discussion', 'body' => 'Opening <paragraph> & reply', 'category_revision' => '1', 'create_key' => $key];
+            test_assert_same(403, $send('POST', $new, $form)[0]);
+            test_assert_same([], $app->forumThreads()->workspace(1, 10)['threads']);
+            $form['_csrf'] = 'thread-test-token';
+            [$status, $headers] = $send('POST', $new, $form);
+            test_assert_same(303, $status);
+            $show = $headers['Location'];
+            test_assert_same($list . '/1', $show);
+            $body = $send('GET', $show)[2];
+            test_assert_true(str_contains($body, 'Opening &lt;paragraph&gt; &amp; reply'));
+            test_assert_true(!str_contains($body, '<paragraph>'));
+            test_assert_same(409, $send('POST', $new, $form)[0]);
+
+            $lock = ['action' => 'lock', '_csrf' => 'thread-test-token', 'thread_revision' => '1', 'category_revision' => '1'];
+            test_assert_same(303, $send('POST', $show, $lock)[0]);
+            test_assert_true(str_contains($send('GET', $show)[2], 'Unlock thread'));
+            [$status, , $body] = $send('POST', $show, array_replace($form, ['thread_revision' => '1', 'body' => 'Keep my edits']));
+            test_assert_same(409, $status);
+            test_assert_true(str_contains($body, 'Keep my edits'));
+            test_assert_true(str_contains($body, 'type="submit" disabled'));
+            test_assert_true(str_contains($send('GET', $show . '/move')[2], 'Move here: Help'));
+            $move = ['action' => 'move', '_csrf' => 'thread-test-token', 'thread_revision' => '2', 'category_revision' => '1',
+                'target_category' => '2', 'target_revision' => '1'];
+            test_assert_same(303, $send('POST', $show . '/move', $move)[0]);
+            test_assert_true(str_contains($send('GET', $show)[2], 'category=2">Help'));
+
+            $auth->identity['customer_id'] = 2;
+            test_assert_same(404, $send('GET', $show)[0]);
+            test_assert_same(404, $send('POST', $show, $form + ['thread_revision' => '3'])[0]);
+            $auth->identity = null;
+            test_assert_same('/login', $send('GET', $show)[1]['Location']);
         } finally {
             if ($previousSession === null) {
                 unset($_SESSION);
