@@ -31,6 +31,7 @@ final class BlogController
 
     private function layoutAction(Request $request, string $mode): Response
     {
+        $workspace = ['workspaceSection' => 'builder', 'workspaceBuilderEditor' => true];
         try {
             $user = $this->app->auth()->refreshUser();
             if (!$user) {
@@ -44,24 +45,24 @@ final class BlogController
             }
             $service = $this->number($request->route('id'), 1);
             $customer = (int) ($user['customer_id'] ?? 0);
-            $before = $mode === 'preview' && $request->input('before') !== null
-                ? $this->number($request->input('before'), 1)
-                : null;
-            $topic = $mode === 'preview' ? $request->input('topic') : null;
-            if ($topic !== null && !is_string($topic)) {
-                throw new \DomainException('Invalid topic.');
+            if ($mode === 'preview') {
+                $cursor = $request->input('before');
+                $before = $cursor === null ? null : $this->number($cursor, 1);
+                $topic = $request->input('topic');
+                if ($topic !== null && !is_string($topic)) {
+                    throw new \DomainException('Invalid topic.');
+                }
+                $context = $this->app->blog()->workspace($customer, $service, before: $before, includeLayout: true, topic: $topic);
+                return $this->app->render('customer/blog-index-preview', $context + $workspace + ['before' => $before, 'topic' => $topic]);
             }
-            $context = $this->app->blog()->workspace($customer, $service, before: $before, includeLayout: true, topic: $topic);
+            $context = $this->app->blog()->workspace($customer, $service, includeLayout: true);
         } catch (\DomainException) {
             return $this->app->render('customer/articles-unavailable', [], 404);
         } catch (\Throwable) {
             return $this->app->render('customer/articles-unavailable', [], 503);
         }
 
-        $context += ['workspaceSection' => 'builder', 'workspaceBuilderEditor' => true];
-        if ($mode === 'preview') {
-            return $this->app->render('customer/blog-index-preview', $context + ['before' => $before, 'topic' => $topic]);
-        }
+        $context += $workspace;
 
         $status = 200;
         $notice = '';
