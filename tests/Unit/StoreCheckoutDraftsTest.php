@@ -107,4 +107,51 @@ return [
             test_assert_true(str_contains($send('GET', $quotes, [], 2)['body'], 'No saved quotes yet'));
         });
     },
+    'Quote writes and replays require current actor authority after the route check' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $products = '/services/10/store/products';
+            $form = $products . '/1/quote';
+            $quotes = '/services/10/store/quotes';
+            $existing = store_quote_fields();
+            $new = store_quote_fields(['operation_key' => str_repeat('b', 64)]);
+            test_assert_same(302, $send('POST', $products . '/new', store_product_draft())['status']);
+            test_assert_same(302, $send('POST', $form, $existing)['status']);
+            foreach ([
+                ['DELETE FROM user_roles WHERE user_id = 1', 'INSERT INTO user_roles VALUES (1,1)'],
+                ['INSERT INTO user_roles VALUES (1,2)', 'DELETE FROM user_roles WHERE user_id = 1 AND role_id = 2'],
+                ['UPDATE users SET is_active = 0 WHERE id = 1', 'UPDATE users SET is_active = 1 WHERE id = 1'],
+                ['UPDATE users SET customer_id = 2 WHERE id = 1', 'UPDATE users SET customer_id = 1 WHERE id = 1'],
+            ] as [$revoke, $restore]) {
+                $db->exec($revoke);
+                foreach ([$existing, $new] as $fields) {
+                    $result = $send('POST', $form, $fields);
+                    test_assert_same(409, $result['status']);
+                    test_assert_true(str_contains($result['body'], 'Your website permissions changed'));
+                    test_assert_true(!str_contains($result['body'], '>Save quote<') && !isset($result['headers']['Location']));
+                }
+                $db->exec($restore);
+            }
+            test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_store_checkout_drafts')->fetchColumn());
+            test_assert_same(1, (int) $db->query("SELECT COUNT(*) FROM audit_logs WHERE action = 'store.checkout_quote_saved'")->fetchColumn());
+            test_assert_same($quotes . '/1', $send('POST', $form, $existing)['headers']['Location']);
+            test_assert_same($quotes . '/2', $send('POST', $form, $new)['headers']['Location']);
+        });
+    },
+    'A same-customer support role cannot open private quote routes' => static function (): void {
+        with_store_products_fixture(static function (callable $send): void {
+            $quotes = '/services/10/store/quotes';
+            $products = '/services/10/store/products';
+            $form = $products . '/1/quote';
+            test_assert_same(302, $send('POST', $products . '/new', store_product_draft())['status']);
+            test_assert_same(302, $send('POST', $form, store_quote_fields())['status']);
+            foreach ([$quotes, $quotes . '/1', $form] as $path) {
+                $result = $send('GET', $path, [], 1, ['support']);
+                test_assert_same(404, $result['status']);
+                test_assert_true(!str_contains($result['body'], '59.70 USD'));
+            }
+            test_assert_same(404, $send('POST', $form, store_quote_fields(), 1, ['support'])['status']);
+            test_assert_same('/admin', $send('GET', $quotes, [], 1, ['admin', 'customer'])['headers']['Location']);
+            test_assert_same(200, $send('GET', $quotes . '/1')['status']);
+        });
+    },
 ];

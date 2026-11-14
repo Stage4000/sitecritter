@@ -164,6 +164,30 @@ $tests = [
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_offer_revisions')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_thread_reports')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_report_decisions')->fetchColumn());
+
+            $pdo->exec(<<<'SQL'
+                INSERT INTO users (id, customer_id, name, email, password_hash, created_at, updated_at)
+                VALUES (9, 2, 'Store fixture owner', 'store-quote@example.invalid', 'fixture-unused', NOW(), NOW());
+                INSERT INTO user_roles (user_id, role_id, created_at) SELECT 9, id, NOW() FROM roles WHERE name = 'customer';
+                SQL);
+            $productId = $app->storeProducts()->saveDraft(2, 2, null, 0, [
+                'name' => 'Sample product', 'sku' => 'SAMPLE', 'description' => '', 'price' => '12.30', 'available' => '1',
+            ], 9);
+            $checkout = $app->storeCheckoutDrafts();
+            $key = str_repeat('a', 64);
+            $quoteId = $checkout->save(2, 2, 9, $productId, null, 1, null, '2', $key);
+            test_assert_same($quoteId, $checkout->save(2, 2, 9, $productId, null, 1, null, '2', $key));
+            $pdo->exec("INSERT INTO user_roles (user_id, role_id, created_at) SELECT 9, id, NOW() FROM roles WHERE name = 'admin'");
+            foreach ([$key, str_repeat('b', 64)] as $attempt) {
+                test_assert_throws(fn () => $checkout->save(2, 2, 9, $productId, null, 1, null, '2', $attempt),
+                    App\Services\StoreProductConflict::class, 'permissions changed');
+            }
+            $pdo->exec("DELETE ur FROM user_roles ur INNER JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = 9 AND r.name = 'admin'");
+            $pdo->exec('UPDATE users SET customer_id = 1 WHERE id = 9');
+            test_assert_throws(fn () => $checkout->save(2, 2, 9, $productId, null, 1, null, '2', $key),
+                App\Services\StoreProductConflict::class, 'permissions changed');
+            test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM website_store_checkout_drafts')->fetchColumn());
+            test_assert_same(2460, (int) $pdo->query('SELECT subtotal_minor FROM website_store_checkout_drafts')->fetchColumn());
         });
     },
     'builder enrollment migration preserves legacy website content and publication without inferring enrollment' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
