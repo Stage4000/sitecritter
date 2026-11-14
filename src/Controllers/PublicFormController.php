@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\FormService;
 use RuntimeException;
 
 class PublicFormController
@@ -23,6 +24,9 @@ class PublicFormController
             $validation = in_array($exception->getMessage(), [
                 'Name, email, and message are required.',
                 'Enter a valid email address.',
+                FormService::INPUT_FORMAT_ERROR,
+                FormService::INPUT_LENGTH_ERROR,
+                FormService::UNEXPECTED_FIELD_ERROR,
             ], true);
             $title = $validation ? 'Please check your message' : 'We could not confirm your message';
             $text = $validation ? $exception->getMessage() . ' Return to the form to make the correction.'

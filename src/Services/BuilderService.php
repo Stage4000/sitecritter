@@ -1518,6 +1518,7 @@ HTML;
             ENT_QUOTES,
             'UTF-8'
         );
+        $limits = FormService::FIELD_LIMITS;
 
         return <<<HTML
         <section id="contact">
@@ -1529,22 +1530,24 @@ HTML;
                         <p class="small-note">Successful submissions return: {$successMessage}</p>
                     </div>
                     <form method="post" action="{$formAction}" class="contact-form">
+                        <input type="hidden" name="contact_extra" value="">
                         <label>
                             <span>Name</span>
-                            <input type="text" name="name" required>
+                            <input type="text" name="name" maxlength="{$limits['name']}" autocomplete="name" required>
                         </label>
                         <label>
                             <span>Email</span>
-                            <input type="email" name="email" required>
+                            <input type="email" name="email" maxlength="{$limits['email']}" autocomplete="email" required>
                         </label>
                         <label>
                             <span>Phone</span>
-                            <input type="text" name="phone">
+                            <input type="tel" name="phone" maxlength="{$limits['phone']}" autocomplete="tel" aria-description="Optional">
                         </label>
                         <label>
                             <span>Message</span>
-                            <textarea name="message" rows="5" required></textarea>
+                            <textarea name="message" rows="5" maxlength="{$limits['message']}" aria-description="Use up to {$limits['message']} characters." required></textarea>
                         </label>
+                        <p class="small-note">Use up to {$limits['message']} characters. Phone is optional. The website owner receives the details you enter so they can reply.</p>
                         <button type="submit">{$submitLabel}</button>
                     </form>
                 </div>

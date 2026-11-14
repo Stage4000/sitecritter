@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { after, before, test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+assert.ok(process.env.FORMS_BOOTSTRAP_CSS, 'Set FORMS_BOOTSTRAP_CSS to a local copy of Bootstrap 5.3.3.');
+const bootstrapCss = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
+assert.match(bootstrapCss.slice(0, 250), /Bootstrap[ \t]+v5\.3\.3\b/);
+const appCss = readFileSync(new URL('../../public/assets/app.css', import.meta.url), 'utf8');
+const fixturePath = fileURLToPath(new URL('./forms-receipt-fixture.php', import.meta.url));
+const siteOrigin = 'https://site.example.test';
+const platformOrigin = 'https://platform.example.test';
+const contact = siteOrigin + '/contact';
+const inbox = platformOrigin + '/services/10/forms';
+let browser;
+
+before(async () => {
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/google-chrome' });
+});
+after(async () => { await browser?.close(); });
+
+function startFixture(t) {
+    const php = spawn(process.env.PHP_BINARY || 'php', ['-d', 'display_errors=stderr', fixturePath]);
+    const messages = createInterface({ input: php.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
+    let stderr = '';
+    let pending = Promise.resolve();
+    const completion = once(php, 'exit');
+    php.stderr.setEncoding('utf8').on('data', data => { stderr += data; });
+    t.after(async () => {
+        php.stdin.end();
+        const [code] = await completion;
+        assert.equal(code, 0, stderr);
+    });
+    return input => {
+        const result = pending.then(async () => {
+            php.stdin.write(JSON.stringify(input) + '\n');
+            const line = await messages.next();
+            assert.equal(line.done, false, stderr);
+            return JSON.parse(line.value);
+        });
+        pending = result.catch(() => {});
+        return result;
+    };
+}
+
+async function environment(t, { width, javascript }) {
+    const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: javascript });
+    t.after(() => context.close());
+    const fixture = startFixture(t);
+    const submissions = [];
+    const unexpected = [];
+    const controls = { customer: 1, failAudit: false };
+    await context.route('**/*', async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
+            return route.fulfill({ contentType: 'text/css', body: bootstrapCss });
+        }
+        if (url.origin === platformOrigin && url.pathname === '/assets/app.css') {
+            return route.fulfill({ contentType: 'text/css', body: appCss });
+        }
+        if ((url.origin === platformOrigin || url.origin === siteOrigin) && url.pathname === '/favicon.ico') {
+            return route.fulfill({ status: 204 });
+        }
+        const submitting = url.origin === platformOrigin && /^\/forms\/submit\/20\/\d+$/.test(url.pathname) && request.method() === 'POST';
+        const visiting = request.method() === 'GET' && ((url.origin === siteOrigin && url.pathname === '/contact')
+            || (url.origin === platformOrigin && /^\/services\/10(?:\/forms(?:\/\d+)?)?$/.test(url.pathname)));
+        if (!submitting && !visiting) {
+            unexpected.push(url.href);
+            return route.abort();
+        }
+        const result = await fixture({
+            method: request.method(), path: url.pathname, customer: visiting ? controls.customer : null,
+            form: Object.fromEntries(new URLSearchParams(request.postData() || '')),
+            failAudit: submitting && controls.failAudit,
+        });
+        if (submitting) submissions.push({ status: result.status, state: result.state });
+        return route.fulfill({ status: result.status, contentType: 'text/html; charset=utf-8', body: result.body });
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    return { page, context, fixture, submissions, unexpected, controls };
+}
+
+async function submit(page, name, message) {
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
+    await page.getByRole('textbox', { name: 'Email', exact: true }).fill('sample-visitor@example.test');
+    await page.getByRole('textbox', { name: 'Message', exact: true }).fill(message);
+    const response = page.waitForResponse(result => result.request().method() === 'POST' && result.url().startsWith(platformOrigin + '/forms/submit/'));
+    await page.getByRole('button', { name: 'Send message', exact: true }).press('Enter');
+    return (await response).status();
+}
+
+async function checkWidth(page) {
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+}
+
+test('desktop keyboard journey saves once, explains validation or uncertainty, and displays the stored message', { timeout: 30000 }, async t => {
+    const { page, context, submissions, controls, unexpected } = await environment(t, { width: 1440, javascript: true });
+    await page.goto(contact);
+    assert.equal(await submit(page, '   ', 'Valid sample message with a missing name.'), 422);
+    assert.match(await page.locator('h1').innerText(), /Please check your message/);
+    assert.deepEqual(submissions[0].state, { messages: 0, events: 0, audits: 0, alerts: [], jobs: 0 });
+    const back = page.getByRole('button', { name: 'Return to the previous page' });
+    await page.keyboard.press('Tab');
+    assert.equal(await back.evaluate(button => button === document.activeElement), true);
+    assert.equal(await back.evaluate(button => button.getBoundingClientRect().height >= 44 && getComputedStyle(button).outlineStyle !== 'none'), true);
+    await Promise.all([page.waitForURL(contact), page.keyboard.press('Enter')]);
+
+    const message = 'First sample line\nSecond line <b>shown as text</b>';
+    assert.equal(await submit(page, 'Sample sender', message), 200);
+    assert.match(await page.locator('h1').innerText(), /Message received/);
+    assert.match(await page.locator('main').innerText(), /saved for the website owner/);
+    assert.match(await page.locator('main').innerText(), /does not confirm an email notification/);
+    assert.deepEqual(submissions[1].state, { messages: 1, events: 1, audits: 1, alerts: ['disabled'], jobs: 0 });
+    await checkWidth(page);
+    await Promise.all([page.waitForURL(contact), back.press('Enter')]);
+
+    controls.failAudit = true;
+    assert.equal(await submit(page, 'Another sample sender', 'Message that must roll back.'), 503);
+    assert.match(await page.locator('h1').innerText(), /could not confirm/);
+    const uncertainty = await page.locator('main').innerText();
+    assert.match(uncertainty, /may have been saved.*before sending it again/s);
+    assert.doesNotMatch(uncertainty, /fixture-audit-fault|Message that must roll back/);
+    assert.deepEqual(submissions[2].state, submissions[1].state);
+    assert.equal(submissions.length, 3);
+
+    const owner = await context.newPage();
+    await owner.goto(platformOrigin + '/services/10');
+    await owner.getByRole('link', { name: 'Messages', exact: true }).press('Enter');
+    await owner.waitForURL(inbox);
+    await owner.getByRole('link', { name: /Sample sender.*Read message/s }).press('Enter');
+    await owner.waitForURL(inbox + '/1');
+    assert.equal(await owner.locator('.message-body').innerText(), message);
+    assert.equal(await owner.locator('.message-body b').count(), 0);
+    assert.match(await owner.locator('main').innerText(), /Email notifications were off/);
+    await owner.getByRole('link', { name: 'Back to messages', exact: true }).press('Enter');
+    await owner.waitForURL(inbox);
+    assert.equal(await owner.getByText('Another sample sender').count(), 0);
+    controls.customer = 2;
+    assert.equal((await owner.goto(inbox + '/1')).status(), 404);
+    assert.match(await owner.locator('h1').innerText(), /We could not open these messages/);
+    assert.equal(await owner.getByText('Sample sender').count(), 0);
+    assert.deepEqual(unexpected, []);
+});
+
+test('phone-sized no-JavaScript journey submits a message and distinguishes a held email alert', { timeout: 30000 }, async t => {
+    const { page, context, fixture, submissions, unexpected } = await environment(t, { width: 390, javascript: false });
+    const prepared = await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, siteAlerts: true });
+    assert.match(prepared.body, /No messages yet/);
+    await page.goto(contact);
+    await checkWidth(page);
+    const message = 'A sample mobile message\n' + 'longword'.repeat(50);
+    assert.equal(await submit(page, 'Phone sample sender', message), 200);
+    assert.equal(await page.getByRole('button', { name: 'Return to the previous page' }).isEnabled(), false);
+    assert.match(await page.locator('main').innerText(), /Use your browser’s Back button/);
+    await checkWidth(page);
+    await Promise.all([page.waitForURL(contact), page.goBack()]);
+    assert.deepEqual(submissions, [{ status: 200, state: { messages: 1, events: 1, audits: 1, alerts: ['held'], jobs: 0 } }]);
+
+    const owner = await context.newPage();
+    await owner.goto(inbox);
+    await owner.getByRole('link', { name: /Phone sample sender.*Read message/s }).click();
+    await owner.waitForURL(inbox + '/1');
+    assert.equal(await owner.locator('.message-body').innerText(), message);
+    assert.match(await owner.locator('main').innerText(), /Saved; email sending is paused/);
+    assert.equal(await owner.getByRole('button', { name: 'Try this email alert' }).count(), 0);
+    await checkWidth(owner);
+    if (process.env.FORMS_TEST_SCREENSHOT) {
+        await owner.screenshot({ path: process.env.FORMS_TEST_SCREENSHOT, fullPage: true });
+    }
+    assert.deepEqual(unexpected, []);
+});
