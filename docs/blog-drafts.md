@@ -1,6 +1,8 @@
 # Private article drafts
 
-This source increment stacks on the Forms delivery draft PR30. It adds a real customer article list, title-first draft editor, immutable saved versions and private escaped preview. It does not publish, schedule, write hosting files, send notifications or activate providers. Saving an article cannot publish another page's draft.
+The article workspace includes a list of saved drafts, a title-first editor,
+immutable versions and a private preview. Saving a draft or its layout keeps
+the changes in the website workspace.
 
 Every read and write rechecks the current service/customer relationship and existing BuilderEnrollmentPolicy. Saves repeat that check under a database lock, validate a same-website image and use optimistic revision matching. A stale editor cannot silently overwrite a newer revision. Earlier JSON snapshots are retained. The initial PR31 workspace listed timestamps; the subsequent saved-version workflow now provides read-only review and explicit restoration as a new private draft (see blog-saved-versions.md). The current revision counter selects the exact immutable snapshot, avoiding a foreign revision pointer.
 
@@ -12,7 +14,24 @@ opens the latest saved draft or the article list in a new tab so the writer can
 compare and copy their changes. The recovery page cannot submit another save.
 Validation errors with a known draft version still allow corrections and retry.
 
+## Private article layouts
+
+Open **Edit website → Blog layout** to choose a single-column reading layout or
+a photo feature layout. The feature layout places a saved photo beside the
+headline on wider screens and stacks them on phones. Author and topic can be
+hidden in either layout. Save the layout, then follow the preview link to see it
+with the site's most recent saved draft. Any saved article's preview also links
+back to the design page.
+
+Existing sites start in the reading layout. Layout saves create immutable site
+revisions and use the revision shown in the editor to reject stale changes.
+Layout revisions and audit records are written in one transaction. The layout
+save leaves saved article revisions, page settings, published files and
+publication state untouched. A website without a saved article links to the
+article editor.
+
 An owned transaction covers article/revision/audit writes. The exact seven-table profile includes websites, services, plans and website_assets so ownership/eligibility/media locks are transactional too. MySQL requires InnoDB; SQLite supports synthetic fixtures. Ambient transactions and unsupported drivers fail closed. There is no automatic retry after uncertain commit or rollback. No schema is applied live by this source work.
+Layout writes use the same checks and also verify the layout revision table.
 
 ## Targeted publication remains separate
 

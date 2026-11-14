@@ -11,7 +11,10 @@
             <h1 class="h3 mb-1">Website Builder</h1>
             <p class="text-muted mb-0"><?= e($website['name']) ?></p>
         </div>
-        <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create page</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/blog-layout">Blog layout</a>
+            <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create page</a>
+        </div>
     </div>
     <?php
         $canEdit = true;
