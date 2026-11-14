@@ -104,6 +104,12 @@ $app->router()->post('/services/{id}/articles/{articleId}/versions/{version}/res
 $app->router()->get('/services/{id}/articles/{articleId}/preview', [App\Controllers\BlogController::class, 'preview']);
 $app->router()->get('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'edit']);
 $app->router()->post('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'save']);
+$app->router()->get('/services/{id}/store/products', [App\Controllers\StoreProductsController::class, 'index']);
+$app->router()->get('/services/{id}/store/products/new', [App\Controllers\StoreProductsController::class, 'create']);
+$app->router()->post('/services/{id}/store/products/new', [App\Controllers\StoreProductsController::class, 'store']);
+$app->router()->get('/services/{id}/store/products/{productId}/preview', [App\Controllers\StoreProductsController::class, 'preview']);
+$app->router()->get('/services/{id}/store/products/{productId}', [App\Controllers\StoreProductsController::class, 'edit']);
+$app->router()->post('/services/{id}/store/products/{productId}', [App\Controllers\StoreProductsController::class, 'update']);
 $app->router()->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
 $app->router()->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
 $app->router()->post('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'saveEmailSettings']);

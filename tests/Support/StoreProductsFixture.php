@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Application;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\AuthService;
+use Tests\Support\BuilderSocialLinksFixture;
+
+require_once __DIR__ . '/BuilderSocialLinksFixture.php';
+
+/** Route dispatch uses the production registry, controllers and views with a disposable SQLite database. */
+function with_store_products_fixture(callable $test): void
+{
+    $root = dirname(__DIR__, 2);
+    $fixture = new BuilderSocialLinksFixture();
+    $session = $_SESSION ?? null;
+    try {
+        $source = $fixture->application();
+        $database = $source->db()->pdo();
+        $migration = file_get_contents($root . '/migrations/026_website_store_products.sql');
+        if (!is_string($migration)) {
+            throw new RuntimeException('Store Products migration is missing.');
+        }
+        $database->exec(str_replace(
+            ['BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY', 'BIGINT UNSIGNED', 'DECIMAL(10,2)', 'TINYINT(1)',
+                'UNIQUE KEY uq_store_product_website_sku', '    INDEX idx_store_products_website (website_id, id),', ' ENGINE=InnoDB'],
+            ['INTEGER PRIMARY KEY', 'INTEGER', 'TEXT', 'INTEGER', 'UNIQUE', '', ''],
+            $migration
+        ));
+        $database->exec('PRAGMA foreign_keys = ON; ALTER TABLE backups ADD COLUMN backup_type TEXT');
+        $database->exec("INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status)
+            VALUES (11,1,1,'Second website','website_hosting','active','paid'),
+                   (12,2,1,'Other account website','website_hosting','active','paid');
+            INSERT INTO websites (id,service_id,name,theme_json,publish_status,builder_enrolled)
+            VALUES (21,11,'Second website','{}','draft',1), (22,12,'Other account website','{}','draft',1)");
+
+        $config = $source->config();
+        $config['name'] = 'SiteCritter fixture';
+        $config['paths']['views'] = $root . '/views';
+        $auth = new class extends AuthService {
+            public ?int $customerId = 1;
+            public function __construct() {}
+            public function user(): ?array
+            {
+                return $this->customerId === null ? null : [
+                    'id' => $this->customerId, 'customer_id' => $this->customerId, 'name' => 'Sample user', 'roles' => ['customer'],
+                ];
+            }
+            public function refreshUser(): ?array { return $this->user(); }
+        };
+        $app = new class($config, $auth, $source) extends Application {
+            public function __construct(array $config, private readonly AuthService $fixtureAuth, private readonly Application $source)
+            {
+                parent::__construct($config);
+            }
+            public function auth(): AuthService { return $this->fixtureAuth; }
+            public function db(): App\Database\Database { return $this->source->db(); }
+        };
+        $production = (static fn (string $projectRoot): Application => require $projectRoot . '/bootstrap/app.php')($root);
+        $router = $production->router();
+        $send = static function (string $method, string $url, array $fields = [], ?int $customer = 1) use ($app, $auth, $router): array {
+            $auth->customerId = $customer;
+            $_SESSION = ['_csrf_token' => 'store-fixture-token'];
+            $path = (string) parse_url($url, PHP_URL_PATH);
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+            $response = $router->dispatch(new Request($method, $path, $query, $fields, '', []), $app);
+            return [
+                'status' => (new ReflectionProperty(Response::class, 'status'))->getValue($response),
+                'body' => (new ReflectionProperty(Response::class, 'body'))->getValue($response),
+                'headers' => (new ReflectionProperty(Response::class, 'headers'))->getValue($response),
+            ];
+        };
+        $test($send, $database, $fixture);
+    } finally {
+        if ($session === null) {
+            unset($_SESSION);
+        } else {
+            $_SESSION = $session;
+        }
+        unset($send, $router, $app, $source, $database);
+        gc_collect_cycles();
+        $fixture->cleanup();
+    }
+}

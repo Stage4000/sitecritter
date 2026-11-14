@@ -21,4 +21,5 @@
     <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms" <?= ($workspaceSection ?? 'messages') === 'messages' ? 'aria-current="' . (($message ?? null) === null ? 'page' : 'location') . '"' : '' ?>>Messages</a>
     <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms/email-settings" <?= ($workspaceSection ?? 'messages') === 'email' ? 'aria-current="page"' : '' ?>>Email alerts</a>
     <?php if ($canEdit): ?><a class="site-link" href="/services/<?= e((string)$service['id']) ?>/articles" <?= ($workspaceSection ?? 'messages') === 'articles' ? 'aria-current="' . (!empty($workspaceArticleIndex) ? 'page' : 'location') . '"' : '' ?>>Articles</a><?php endif; ?>
+    <?php if ($canEdit): ?><a class="site-link" href="/services/<?= e((string)$service['id']) ?>/store/products" <?= ($workspaceSection ?? '') === 'products' ? 'aria-current="' . (!empty($workspaceProductsIndex) ? 'page' : 'location') . '"' : '' ?>>Products</a><?php endif; ?>
 </nav>
