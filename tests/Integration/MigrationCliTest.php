@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require dirname(__DIR__) . '/bootstrap.php';
+require_once dirname(__DIR__) . '/Support/MemberDownloadFixture.php';
 
 // Explicit opt-in: this suite creates and drops only randomly named fixture databases.
 $dsn = getenv('MIGRATION_TEST_DSN');
@@ -61,7 +62,7 @@ function run_migration_cli(string $root): array
 
 $tests = [
     'fresh MariaDB install applies every repository migration and repeat execution is a no-op' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
-        migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function ($root, $pdo) use ($sourceRoot): void {
+        migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function ($root, $pdo) use ($sourceRoot, $dsn, $user, $password): void {
             $files = glob($sourceRoot . '/migrations/*.sql');
             foreach ($files as $file) { copy($file, $root . '/migrations/' . basename($file)); }
             [$status, $output] = run_migration_cli($root);
@@ -73,6 +74,242 @@ $tests = [
             test_assert_same(0, $status, $output);
             test_assert_same($ledger, $pdo->query('SELECT * FROM migrations ORDER BY id')->fetchAll());
             test_assert_true(!str_contains($output, 'Applied migration:'));
+
+            $pdo->exec(<<<'SQL'
+                INSERT INTO customers (id, name, billing_email, created_at, updated_at)
+                VALUES (1, 'Forum fixture 1', 'forum1@example.invalid', NOW(), NOW()),
+                       (2, 'Forum fixture 2', 'forum2@example.invalid', NOW(), NOW());
+                INSERT INTO users (id, customer_id, name, email, password_hash, created_at, updated_at)
+                VALUES (1, 1, 'Forum owner 1', 'owner1@example.invalid', 'fixture-no-login', NOW(), NOW()),
+                       (2, 2, 'Forum owner 2', 'owner2@example.invalid', 'fixture-no-login', NOW(), NOW());
+                INSERT INTO roles (id, name) VALUES (1, 'customer'), (2, 'admin');
+                INSERT INTO user_roles (user_id, role_id, created_at) VALUES (1, 1, NOW()), (2, 1, NOW());
+                INSERT INTO products (id, name, service_type, created_at, updated_at)
+                VALUES (1, 'Forum fixture', 'website_hosting', NOW(), NOW());
+                INSERT INTO plans (id, product_id, name, price_monthly, builder_enabled, created_at, updated_at)
+                VALUES (1, 1, 'Forum fixture plan', 10.00, 1, NOW(), NOW());
+                INSERT INTO services (id, customer_id, plan_id, name, service_type, status, billing_status, created_at, updated_at)
+                VALUES (1, 1, 1, 'Forum fixture service 1', 'website_hosting', 'active', 'current', NOW(), NOW()),
+                       (2, 2, 1, 'Forum fixture service 2', 'website_hosting', 'active', 'current', NOW(), NOW());
+                INSERT INTO websites (id, service_id, name, site_path, builder_enrolled, created_at, updated_at)
+                VALUES (1, 1, 'Forum fixture site 1', '/fixture/forum-1', 1, NOW(), NOW()),
+                       (2, 2, 'Forum fixture site 2', '/fixture/forum-2', 1, NOW(), NOW());
+                SQL);
+            $fixtureDb = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
+            $app = new App\Application(['db' => [
+                'dsn' => $dsn . ';dbname=' . $fixtureDb, 'user' => $user, 'pass' => $password,
+                'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false],
+            ]]);
+            $categories = $app->forumCategories();
+            $categories->save(1, 1, null, null, 'General', 'First website');
+            $categories->save(2, 2, null, null, 'General', 'Second website');
+            $first = $categories->workspace(1, 1)['categories'][0]['id'];
+            test_assert_throws(fn () => $categories->save(1, 1, null, null, 'GENERAL', ''), InvalidArgumentException::class, 'already uses that name');
+            test_assert_throws(fn () => $categories->setArchived(2, 2, $first, 1, true), App\Services\ForumCategoryConflict::class);
+            $categories->save(1, 1, $first, 1, 'Introductions', 'First website');
+            $categories->save(1, 1, null, null, 'Help', 'Same website destination');
+            $destination = $categories->workspace(1, 1)['categories'][0]['id'];
+            $foreign = $categories->workspace(2, 2)['categories'][0]['id'];
+            $threads = $app->forumThreads();
+            $key = str_repeat('a', 32);
+            $thread = $threads->create(1, 1, $first, 2, 'Welcome', 'Private opening message', $key);
+            test_assert_true($thread > 0);
+            test_assert_throws(fn () => $threads->create(1, 1, $first, 2, 'Retry', 'Duplicate', $key), App\Services\ForumThreadConflict::class, 'already been used');
+            test_assert_throws(fn () => $threads->move(1, 1, $thread, 1, 2, $foreign, 1), App\Services\ForumThreadConflict::class);
+            $threads->setLocked(1, 1, $thread, 1, 2, true);
+            $categories->setArchived(1, 1, $first, 2, true);
+            test_assert_same(true, $categories->workspace(1, 1, $first)['category']['archived']);
+            test_assert_throws(fn () => $threads->move(1, 1, $thread, 2, 2, $destination, 1), App\Services\ForumThreadConflict::class);
+            $threads->move(1, 1, $thread, 2, 3, $destination, 1);
+            $movedThread = $threads->workspace(1, 1, $destination, $thread)['thread'];
+            test_assert_same(true, $movedThread['locked']);
+            test_assert_same('Private opening message', $movedThread['body']);
+            test_assert_same([], $threads->workspace(2, 2)['threads']);
+            test_assert_same('Second website', $categories->workspace(2, 2)['categories'][0]['description']);
+
+            $pdo->exec(<<<'SQL'
+                INSERT INTO website_pages (id, website_id, title, slug, created_at, updated_at)
+                VALUES (1, 1, 'First page', 'first', NOW(), NOW()), (2, 2, 'Other site page', 'other', NOW(), NOW());
+                SQL);
+            $offers = $app->paidAccessOffers();
+            $offerInput = ['name' => 'Course offer', 'price' => '11.07', 'term' => 'once', 'pages' => [1], 'create_key' => str_repeat('a', 32)];
+            test_assert_throws(fn () => $offers->save(1, 1, null, 0, ['pages' => [2]] + $offerInput, 1), DomainException::class, 'selected pages');
+            $offer = $offers->save(1, 1, null, 0, $offerInput, 1);
+            test_assert_same($offer, $offers->save(1, 1, null, 0, $offerInput, 1));
+            $offers->save(1, 1, $offer, 1, ['term' => 'yearly'] + $offerInput, 1);
+            $pdo->exec('INSERT INTO user_roles (user_id, role_id, created_at) VALUES (1, 2, NOW())');
+            test_assert_throws(fn () => $offers->save(1, 1, $offer, 2, $offerInput, 1), DomainException::class, 'permissions changed');
+            $pdo->exec('DELETE FROM user_roles WHERE user_id = 1 AND role_id = 2');
+            test_assert_throws(fn () => $offers->save(1, 1, $offer, 1, $offerInput, 1), DomainException::class, 'changed in another tab');
+            test_assert_same('yearly', $offers->workspace(1, 1, $offer, null, false)['offer']['term']);
+            test_assert_same(false, $offers->workspace(1, 1, $offer, null, false)['canAcceptPayments']);
+            test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_offer_revisions')->fetchColumn());
+
+            $memberConfig = $app->config();
+            $memberConfig['paths'] = ['views' => $sourceRoot . '/views'];
+            $memberApp = new MemberDownloadFixtureApplication($memberConfig);
+            $memberApp->signedIn = ['id' => 1, 'customer_id' => 1, 'name' => 'Sample owner', 'roles' => ['customer']];
+            $send = member_download_dispatch($memberApp);
+            $privateDownloads = $memberApp->paidAccessDownloads();
+            $ownerPath = '/services/1/paid-access/member-downloads';
+            $priorSession = $_SESSION ?? [];
+            $_SESSION = ['_csrf_token' => 'member-migration-check', 'auth_user_id' => 1];
+            try {
+                $ownerCsrf = ['_csrf' => 'member-migration-check'];
+                test_assert_same(303, $send('POST', $ownerPath, ['action' => 'add_member', 'name' => 'Workshop member'] + $ownerCsrf)['status']);
+                $key = $privateDownloads->workspace(1, 1)['portalKey'];
+                $portalPath = '/my-access/' . $key;
+                $assetPath = $portalPath . '/downloads/1';
+                $content = member_download_fixture_pdf();
+                $privateDownloads->addPdf(1, 1, 1, 'Private workshop notes', $content);
+                test_assert_same(303, $send('POST', $ownerPath, ['action' => 'grant', 'days' => '7', 'member' => '1', 'asset' => '1'] + $ownerCsrf)['status']);
+                test_assert_same(404, $send('HEAD', $assetPath)['status']);
+                $lateCode = $privateDownloads->issueCode(1, 1, 1, 1);
+                $pdo->exec('UPDATE paid_access_members SET code_expires = 1 WHERE id = 1');
+                test_assert_same(null, $privateDownloads->redeem($key, $lateCode));
+                $code = $privateDownloads->issueCode(1, 1, 1, 1);
+                $token = $memberApp->memberDownloadSession()->csrf($key);
+                test_assert_same(303, $send('POST', $portalPath, ['action' => 'sign_in', '_csrf' => $token, 'code' => $code])['status']);
+                test_assert_same(null, $privateDownloads->redeem($key, $code));
+                test_assert_same($content, $send('GET', $assetPath)['body']);
+                $head = $send('HEAD', $assetPath);
+                test_assert_same(200, $head['status']);
+                test_assert_same('', $head['body']);
+                test_assert_same((string) strlen($content), $head['headers']['Content-Length']);
+                test_assert_same('private, no-store', $head['headers']['Cache-Control']);
+                $pdo->exec("UPDATE services SET status = 'suspended' WHERE id = 1");
+                test_assert_same(404, $send('GET', $assetPath)['status']);
+                $pdo->exec("UPDATE services SET status = 'active' WHERE id = 1");
+                $pdo->exec('UPDATE paid_access_asset_grants SET expires_at = 1 WHERE website_id = 1');
+                test_assert_same(404, $send('HEAD', $assetPath)['status']);
+                $oldGrant = ['action' => 'grant', 'days' => '0', 'member' => '1', 'asset' => '1'] + $ownerCsrf;
+                test_assert_same(409, $send('POST', $ownerPath, $oldGrant)['status']);
+                $oldRestore = ['action' => 'restore_grant', 'revision' => '1'] + $oldGrant;
+                test_assert_same(303, $send('POST', $ownerPath, $oldRestore)['status']);
+                test_assert_same(303, $send('POST', $ownerPath, ['action' => 'revoke_grant', 'revision' => '2'] + $oldGrant)['status']);
+                test_assert_same(409, $send('POST', $ownerPath, $oldGrant)['status']);
+                test_assert_same(409, $send('POST', $ownerPath, $oldRestore)['status']);
+                test_assert_same(404, $send('HEAD', $assetPath)['status']);
+                test_assert_same(303, $send('POST', $ownerPath, ['revision' => '3'] + $oldRestore)['status']);
+
+                $pagesPath = '/services/1/paid-access/private-pages';
+                $privatePagePath = $pagesPath . '/1';
+                $readerPath = $portalPath . '/pages/1';
+                $savePage = ['action' => 'save', 'draft' => '0', 'create_key' => str_repeat('e', 32), 'title' => 'Private workshop guide',
+                    'body' => 'Read <workshop notes> before class.'] + $ownerCsrf;
+                test_assert_same(303, $send('POST', $pagesPath, $savePage)['status']);
+                test_assert_same(404, $send('GET', $readerPath)['status']);
+                $publish = ['action' => 'publish', 'draft' => '1', 'generation' => '0'] + $ownerCsrf;
+                test_assert_same(303, $send('POST', $privatePagePath, $publish)['status']);
+                $grantPage = ['action' => 'grant', 'generation' => '1', 'member' => '1', 'days' => '7'] + $ownerCsrf;
+                test_assert_same(303, $send('POST', $privatePagePath, $grantPage)['status']);
+                $privateHtml = $send('GET', $readerPath);
+                test_assert_same(200, $privateHtml['status']);
+                test_assert_true(str_contains($privateHtml['body'], '&lt;workshop notes&gt;'));
+                $privateHead = $send('HEAD', $readerPath);
+                test_assert_same(200, $privateHead['status']);
+                test_assert_same('', $privateHead['body']);
+                test_assert_same('private, no-store', $privateHead['headers']['Cache-Control']);
+                test_assert_same(303, $send('POST', $privatePagePath, ['action' => 'unpublish', 'generation' => '1'] + $publish)['status']);
+                test_assert_same(404, $send('GET', $readerPath)['status']);
+                test_assert_same(303, $send('POST', $privatePagePath, ['generation' => '2'] + $publish)['status']);
+                test_assert_same(404, $send('HEAD', $readerPath)['status']);
+                test_assert_same(409, $send('POST', $privatePagePath, $grantPage)['status']);
+                test_assert_same(303, $send('POST', $privatePagePath, ['generation' => '3'] + $grantPage)['status']);
+                test_assert_same(200, $send('HEAD', $readerPath)['status']);
+
+                $pdo->exec('INSERT INTO user_roles (user_id, role_id, created_at) VALUES (1, 2, NOW())');
+                $remove = ['action' => 'revoke_member', 'member' => '1'] + $ownerCsrf;
+                test_assert_same(409, $send('POST', $ownerPath, $remove)['status']);
+                test_assert_same(200, $send('HEAD', $assetPath)['status']);
+                $pdo->exec('DELETE FROM user_roles WHERE user_id = 1 AND role_id = 2');
+                test_assert_same(303, $send('POST', $ownerPath, $remove)['status']);
+                test_assert_same(404, $send('GET', $assetPath)['status']);
+                test_assert_same(404, $send('GET', $readerPath)['status']);
+                test_assert_true(!str_contains((string) json_encode($pdo->query("SELECT context_json FROM audit_logs WHERE action LIKE 'paid_access.%'")->fetchAll()), $code));
+            } finally {
+                $_SESSION = $priorSession;
+            }
+
+            $reports = $app->forumReports();
+            $reportKey = str_repeat('b', 32);
+            $reportId = $reports->flag(1, 1, 1, $thread, 3, 1, 'Review the moved message', $reportKey);
+            test_assert_true($reportId > 0);
+            test_assert_throws(fn () => $reports->flag(1, 1, 2, $thread, 3, 1, 'Foreign operator', str_repeat('c', 32)), App\Services\ForumReportConflict::class);
+            test_assert_throws(fn () => $reports->flag(1, 1, 1, $thread, 3, 1, 'Duplicate form', $reportKey), App\Services\ForumReportConflict::class);
+            test_assert_same([], $reports->queue(2, 2, false, null)['reports']);
+            test_assert_same([$reportId], array_map('intval', array_column($reports->queue(1, 1, false, null)['reports'], 'id')));
+            $reports->decide(1, 1, 1, $reportId, 0, 3, 1, true, 'Reviewed');
+            test_assert_throws(fn () => $reports->decide(1, 1, 1, $reportId, 0, 3, 1, true, 'Stale decision'), App\Services\ForumReportConflict::class);
+            test_assert_same([$reportId], array_map('intval', array_column($reports->queue(1, 1, true, null)['reports'], 'id')));
+            $reports->decide(1, 1, 1, $reportId, 1, 3, 1, false, 'Follow up');
+            test_assert_same(['Follow up', 'Reviewed'], array_column($reports->report(1, 1, $reportId)['decisions'], 'reason'));
+
+            $pdo->exec('DELETE FROM websites WHERE id=1');
+            test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM forum_categories')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_threads')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_offer_revisions')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_private_assets')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_asset_grants')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_private_publications')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_page_grants')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_thread_reports')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_report_decisions')->fetchColumn());
+
+            $pdo->exec(<<<'SQL'
+                INSERT INTO users (id, customer_id, name, email, password_hash, created_at, updated_at)
+                VALUES (9, 2, 'Store fixture owner', 'store-quote@example.invalid', 'fixture-unused', NOW(), NOW());
+                INSERT INTO user_roles (user_id, role_id, created_at) SELECT 9, id, NOW() FROM roles WHERE name = 'customer';
+                SQL);
+            $store = $app->storeProducts();
+            $productFields = [
+                'name' => 'Sample product', 'sku' => 'SAMPLE', 'description' => '', 'price' => '12.30', 'available' => '1',
+            ];
+            $productId = $store->saveDraft(2, 2, null, 0, $productFields, 9);
+            $checkout = $app->storeCheckoutDrafts();
+            $key = str_repeat('a', 64);
+            $quoteId = $checkout->save(2, 2, 9, $productId, null, 1, null, '2', $key);
+            test_assert_same($quoteId, $checkout->save(2, 2, 9, $productId, null, 1, null, '2', $key));
+            $variantFields = ['name' => 'Blue', 'sku' => 'SAMPLE-BLUE', 'stock_quantity' => '4', 'available' => '1'];
+            $variantId = $store->saveVariant(2, 2, $productId, null, 0, $variantFields, 9);
+            test_assert_same(1, $store->saveStockThreshold(2, 2, 0, '2', 9));
+            $catalogWrites = [
+                fn () => $store->saveDraft(2, 2, $productId, 1, ['name' => 'New draft name'] + $productFields, 9),
+                fn () => $store->saveVariant(2, 2, $productId, $variantId, 1, ['stock_quantity' => '8'] + $variantFields, 9),
+                fn () => $store->saveStockThreshold(2, 2, 1, '6', 9),
+            ];
+            foreach ([
+                ["DELETE ur FROM user_roles ur INNER JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = 9 AND r.name = 'customer'",
+                    "INSERT INTO user_roles (user_id, role_id, created_at) SELECT 9, id, NOW() FROM roles WHERE name = 'customer'"],
+                ["INSERT INTO user_roles (user_id, role_id, created_at) SELECT 9, id, NOW() FROM roles WHERE name = 'admin'",
+                    "DELETE ur FROM user_roles ur INNER JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = 9 AND r.name = 'admin'"],
+                ['UPDATE users SET is_active = 0 WHERE id = 9', 'UPDATE users SET is_active = 1 WHERE id = 9'],
+                ['UPDATE users SET customer_id = 1 WHERE id = 9', 'UPDATE users SET customer_id = 2 WHERE id = 9'],
+            ] as [$revoke, $restore]) {
+                $pdo->exec($revoke);
+                foreach ($catalogWrites as $write) {
+                    test_assert_throws($write, App\Services\StoreWritePermissionChanged::class, 'permissions changed');
+                }
+                $pdo->exec($restore);
+            }
+            test_assert_same(4, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'store.%'")->fetchColumn());
+            foreach ($catalogWrites as $write) {
+                $write();
+            }
+            foreach (['website_store_products', 'website_store_variants', 'website_store_settings'] as $table) {
+                test_assert_same(2, (int) $pdo->query('SELECT revision FROM ' . $table)->fetchColumn());
+            }
+            $pdo->exec("INSERT INTO user_roles (user_id, role_id, created_at) SELECT 9, id, NOW() FROM roles WHERE name = 'admin'");
+            foreach ([$key, str_repeat('b', 64)] as $attempt) {
+                test_assert_throws(fn () => $checkout->save(2, 2, 9, $productId, null, 1, null, '2', $attempt),
+                    App\Services\StoreProductConflict::class, 'permissions changed');
+            }
+            $pdo->exec("DELETE ur FROM user_roles ur INNER JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = 9 AND r.name = 'admin'");
+            $pdo->exec('UPDATE users SET customer_id = 1 WHERE id = 9');
+            test_assert_throws(fn () => $checkout->save(2, 2, 9, $productId, null, 1, null, '2', $key),
+                App\Services\StoreProductConflict::class, 'permissions changed');
+            test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM website_store_checkout_drafts')->fetchColumn());
+            test_assert_same(2460, (int) $pdo->query('SELECT subtotal_minor FROM website_store_checkout_drafts')->fetchColumn());
         });
     },
     'builder enrollment migration preserves legacy website content and publication without inferring enrollment' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {

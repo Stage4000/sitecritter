@@ -46,7 +46,8 @@ This repository contains the first executable foundation for the unified hosting
 - admin-triggered billing automation for renewals and collections
 - guided onboarding checklists and next-step UX tied to live service state
 - staged site import jobs with raw-file retention and best-effort builder reconstruction
-- Ubuntu 24.04 full appliance bootstrap installer with GitHub retrieval or verified local release artifacts
+- secure Ubuntu 24.04 quickstart and advanced bootstrap using verified local release artifacts
+- experimental Ubuntu 26.04 PHP-FPM quickstart companion (real-host acceptance pending)
 - scheduler entrypoint for recurring billing/DNS/SSL/mail maintenance queue jobs
 - job attempt logging for worker diagnostics
 - audit logging
@@ -61,7 +62,7 @@ This repository contains the first executable foundation for the unified hosting
 - Apache or PHP built-in server for development
 - Bootstrap via CDN for the initial UI shell
 
-## Quick start
+## Manual development setup
 
 1. Create a MySQL or MariaDB database.
 2. Copy `.env.example` to `.env` or set equivalent environment variables.
@@ -85,11 +86,13 @@ MariaDB service. To run it locally, explicitly set `MIGRATION_TEST_ALLOW_CREATE=
 The test creates and drops only randomly named `sitecritter_migration_test_*`
 databases and checks fresh installation, repeat execution and partial failure.
 
-4. Seed baseline roles, admin user, and sample plans:
+4. Seed catalog plans and starter templates only (this does **not** create an administrator):
 
 ```powershell
 php bin/seed.php
 ```
+
+Before signing in, create the first administrator with the stdin-only identity helper described below. For a fresh Ubuntu machine, prefer the interactive installer rather than this manual development path.
 
 5. Start the application:
 
@@ -139,18 +142,25 @@ later paid confirmation. Settlement requires matching invoice/customer metadata,
 amount and currency; receiving a completion event alone does not establish payment.
 Configure and accept webhook delivery separately in an authorized Stripe test environment.
 
-## Ubuntu 24.04 appliance installer
+## Choose an installer
+
+| Fresh target | Entrypoint | Operator input |
+| --- | --- | --- |
+| Ubuntu 24.04 LTS | [Secure quickstart](docs/ubuntu-quickstart.md) | Admin email (sign-in name), hidden password and confirmation |
+| Ubuntu 26.04 LTS | [Experimental FPM companion](docs/ubuntu26-companion.md) | Same identity prompts; separate 26.04 script |
+| Ubuntu 24.04 LTS, advanced configuration | [Advanced bootstrap](docs/appliance-installation.md) | Hostname, database, administrator and optional provider settings |
+
+All paths require an independently verified local archive and exact reviewed commit before privileged installation. Quickstart binds the panel to **127.0.0.1:8080**; use existing private access/SSH forwarding. Other Ubuntu versions are rejected. Do not substitute the advanced bootstrap for the loopback quickstart: its configurable HTTP vhost requires separate access/TLS review.
 
 Use the existing [Ubuntu 24.04 LTS bootstrap](install/ubuntu-24.04/bootstrap.sh) with a reviewed immutable commit for fresh installation. The [two-command installation guide](docs/appliance-installation.md) separates credential-free local artifact acquisition/verification from privileged installation, and defines prerequisites, private secret prompts, current/target version and stage status, candidate health checks, maintenance outages and manual recovery limits. Updates and interrupted migration recovery are blocked before shared-state mutation until verified backup and recovery acceptance exists. Fresh-machine execution still requires disposable appliance acceptance.
 
 Installing the control plane does not establish production-ready hosting. The hosting runtime backend remains unavailable by default; a reviewed isolated backend must confirm state before website provisioning becomes active. See the [runtime/recovery architecture and phased launch gap map](docs/hosting-runtime-foundation.md). Full custom PHP/database/assets/mail recovery and atomic rollback are not implemented by builder snapshots.
 
-## Default seeded users
+## Initial administrator and catalog seeding
 
 Before any future upgrade, use the [offline recovery-material workflow](docs/offline-upgrade-recovery.md) to prepare and check rehearsal artifacts. This copies operator-staged bytes only; installer updates remain disabled until actual backup/restore and interruption acceptance is demonstrated.
 
-- Admin: `admin@example.com` / `ChangeMe123!`
-- Customer: `owner@example.com` / `ChangeMe123!`
+There are no default administrator/customer credentials. The reviewed installer prompts for a sign-in email and hidden password and creates only the first administrator. `bin/seed.php` now seeds catalog/templates only; it never creates accounts. Manual development setup must provision an initial administrator through the stdin-only `bin/install-initial-admin.php` hash/identity helper with privately handled input, not a plaintext command argument. See [secret retirement and legacy recovery](docs/installer-secret-retirement.md).
 
 ## Notes
 

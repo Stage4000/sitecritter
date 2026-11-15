@@ -1,0 +1,180 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Application;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\StoreProductConflict;
+use DomainException;
+use Throwable;
+
+final class StoreCheckoutController
+{
+    public function __construct(private readonly Application $app)
+    {
+    }
+
+    public function index(Request $request): Response { return $this->show($request, false); }
+    public function detail(Request $request): Response { return $this->show($request, true); }
+    public function productQuote(Request $request): Response { return $this->editor($request, false, false); }
+    public function saveProductQuote(Request $request): Response { return $this->editor($request, false, true); }
+    public function variantQuote(Request $request): Response { return $this->editor($request, true, false); }
+    public function saveVariantQuote(Request $request): Response { return $this->editor($request, true, true); }
+
+    private function show(Request $request, bool $detail): Response
+    {
+        try {
+            $operator = $this->operator($request);
+            if ($operator instanceof Response) {
+                return $operator;
+            }
+            [$customer, $service] = $operator;
+            $draft = $detail ? $this->identifier($request->route('draftId')) : null;
+            $before = !$detail && $request->input('before') !== null ? $this->identifier($request->input('before')) : null;
+            $context = $this->app->storeCheckoutDrafts()->workspace($customer, $service, $draft, $before);
+        } catch (DomainException) {
+            return $this->app->render('customer/store-products-unavailable', [], 404);
+        } catch (Throwable) {
+            return $this->app->render('customer/store-products-unavailable', [], 503);
+        }
+        return $this->app->render('customer/' . ($detail ? 'store-quote-detail' : 'store-quotes'), $context + $this->links($service));
+    }
+
+    private function editor(Request $request, bool $hasVariant, bool $saving): Response
+    {
+        try {
+            $operator = $this->operator($request);
+            if ($operator instanceof Response) {
+                return $operator;
+            }
+            [$customer, $service, $actor] = $operator;
+            $product = $this->identifier($request->route('productId'));
+            $variant = $hasVariant ? $this->identifier($request->route('variantId')) : null;
+            $checkout = $this->app->storeCheckoutDrafts();
+            $links = $this->links($service);
+            $catalog = $this->app->storeProducts()->workspace($customer, $service);
+        } catch (DomainException) {
+            return $this->app->render('customer/store-products-unavailable', [], 404);
+        } catch (Throwable) {
+            return $this->app->render('customer/store-products-unavailable', [], 503);
+        }
+
+        $productPath = $links['productsPath'] . '/' . $product;
+        $sourcePath = $variant === null ? $productPath : $productPath . '/variants/' . $variant;
+        $notice = '';
+        $status = 200;
+        $recovery = false;
+        $quantity = '1';
+        $key = '';
+        $expectedProduct = null;
+        $expectedVariant = null;
+        if ($saving) {
+            $input = $request->input('quantity');
+            $quantity = is_string($input) && strlen($input) <= 10 ? $input : '';
+            $submittedKey = $request->input('operation_key');
+            $key = is_string($submittedKey) && strlen($submittedKey) === 64 ? $submittedKey : '';
+            try {
+                $expectedProduct = $this->identifier($request->input('product_revision'));
+                $expectedVariant = $variant === null ? null : $this->identifier($request->input('variant_revision'));
+                $csrf = $request->input('_csrf');
+                if (!is_string($csrf) || !verify_csrf($csrf)) {
+                    throw new DomainException('Your session needs refreshing. Review the estimate and save again.');
+                }
+                $id = $checkout->save($customer, $service, $actor, $product, $variant, $expectedProduct, $expectedVariant, $input, $key);
+                return $this->app->redirect($links['quotesPath'] . '/' . $id);
+            } catch (StoreProductConflict $error) {
+                $notice = $error->getMessage();
+                $status = 409;
+                $recovery = true;
+            } catch (DomainException $error) {
+                $recovery = $expectedProduct === null || ($hasVariant && $expectedVariant === null);
+                $notice = $recovery ? 'The saved details could not be verified. Review the source draft before preparing another quote.' : $error->getMessage();
+                $status = 422;
+            } catch (Throwable) {
+                $notice = 'We could not confirm the save. Check your checkout drafts before preparing another quote.';
+                $status = 503;
+                $recovery = true;
+            }
+        }
+
+        $form = [
+            'source' => null, 'quantity' => $quantity, 'key' => $key, 'productRevision' => $expectedProduct,
+            'variantRevision' => $expectedVariant, 'quotePath' => $sourcePath . '/quote',
+            'sourcePath' => $sourcePath, 'variantPickerPath' => $productPath . '/quote',
+            'hasSelectedVariant' => $hasVariant, 'recovery' => $recovery, 'notice' => $notice,
+        ];
+        // A conflict or uncertain write is recoverable without reading changing source data again.
+        if (!$recovery) {
+            try {
+                $estimate = $checkout->estimate($customer, $service, $product, $variant);
+                $form['source'] = $estimate['source'];
+                if (!$saving && !$hasVariant && $estimate['source']['product_available'] && $estimate['source']['has_variants']) {
+                    $before = $request->input('before');
+                    $before = $before === null ? null : $this->identifier($before);
+                    $choices = $this->app->storeProducts()->variantWorkspace($customer, $service, $product, null, $before, true, forQuote: true);
+                    return $this->app->render('customer/store-quote-variant-picker', $choices + $links + [
+                        'productPath' => $productPath, 'variantPickerPath' => $form['variantPickerPath'],
+                    ]);
+                }
+                if ($saving && ($expectedProduct !== $estimate['source']['product_revision'] || $expectedVariant !== $estimate['source']['variant_revision'])) {
+                    $form['notice'] = 'The saved product changed. Review it before preparing another quote.';
+                    $status = 409;
+                    $form['recovery'] = true;
+                } elseif ($estimate['eligibility'] !== '') {
+                    $form['notice'] = $estimate['eligibility'];
+                    $form['recovery'] = true;
+                    $status = 422;
+                }
+                if (!$saving) {
+                    $form['key'] = bin2hex(random_bytes(32));
+                    $form['productRevision'] = $estimate['source']['product_revision'];
+                    $form['variantRevision'] = $estimate['source']['variant_revision'];
+                }
+            } catch (DomainException) {
+                return $this->app->render('customer/store-products-unavailable', [], 404);
+            } catch (Throwable) {
+                return $this->app->render('customer/store-products-unavailable', [], 503);
+            }
+        }
+        return $this->app->render('customer/store-quote-editor', $catalog + $links + $form, $status);
+    }
+
+    /** @return array{int,int,int}|Response */
+    private function operator(Request $request): array|Response
+    {
+        $user = $this->app->auth()->refreshUser();
+        if ($user === null) {
+            return $this->app->redirect('/login');
+        }
+        $roles = (array) ($user['roles'] ?? []);
+        if (in_array('admin', $roles, true)) {
+            return $this->app->redirect('/admin');
+        }
+        if (!in_array('customer', $roles, true)) {
+            return $this->app->render('customer/store-products-unavailable', [], 404);
+        }
+        return [$this->identifier($user['customer_id'] ?? null), $this->identifier($request->route('id')), $this->identifier($user['id'] ?? null)];
+    }
+
+    private function identifier(mixed $value): int
+    {
+        if (!is_string($value) && !is_int($value)) {
+            throw new DomainException('A saved reference could not be verified.');
+        }
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false) {
+            throw new DomainException('A saved reference could not be verified.');
+        }
+        return $id;
+    }
+
+    /** @return array{productsPath:string,quotesPath:string,workspaceSection:string} */
+    private function links(int $service): array
+    {
+        $base = '/services/' . $service . '/store';
+        return ['productsPath' => $base . '/products', 'quotesPath' => $base . '/quotes', 'workspaceSection' => 'products'];
+    }
+}

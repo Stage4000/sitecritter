@@ -14,6 +14,8 @@ const fixtures = Object.fromEntries(['edit', 'create', 'settings', 'settings-fai
     .map(mode => [mode, readFileSync(resolve(fixtureDirectory, mode + '.html'), 'utf8')]));
 let browser;
 const test = (name, callback) => browserTest(name, { timeout: 20000 }, callback);
+const websiteNavigation = page => page.getByRole('navigation', { name: 'Website navigation', exact: true });
+const websiteOverview = page => websiteNavigation(page).getByRole('link', { name: 'Overview', exact: true });
 before(async () => {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium', headless: true });
 });
@@ -81,6 +83,38 @@ test('preview and published images expose authored accessible names and keep dec
     assert.deepEqual(alternatives[0], alternatives[1]);
 });
 
+test('website navigation stays compact and keyboard operable without JavaScript on phones', async t => {
+    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+    t.after(() => context.close());
+    await context.route('**/*', route => route.abort());
+    const page = await context.newPage();
+    await page.setContent(fixtures.settings);
+    const nav = websiteNavigation(page);
+    const menu = nav.locator('summary');
+    const builder = nav.getByRole('link', { name: 'Edit website', exact: true });
+    const messages = nav.getByRole('link', { name: 'Messages', exact: true });
+
+    assert.match(await menu.innerText(), /Website menu\s+Edit website/);
+    assert.ok((await menu.boundingBox()).height >= 44);
+    const closed = await nav.boundingBox();
+    assert.equal(await nav.getByRole('link').count(), 0);
+    await menu.press('Enter');
+    const opened = await nav.boundingBox();
+    assert.ok(opened.height > closed.height);
+    assert.equal(await nav.getByRole('link').count(), 8);
+    assert.equal(await builder.getAttribute('aria-current'), 'page');
+    assert.equal(await messages.getAttribute('href'), '/services/10/forms');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('href')), '/services/10');
+    await menu.press('Space');
+    assert.equal(await nav.getByRole('link').count(), 0);
+
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    assert.equal(await menu.isVisible(), false);
+    assert.equal(await nav.getByRole('link').count(), 8);
+    assert.equal(await builder.getAttribute('aria-current'), 'page');
+});
+
 for (const failure of ['settings-failed', 'settings-storage-failed']) {
     test(failure + ': retained settings stay escaped and unsaved across canceled navigation and corrected save', async t => {
         const { page, requests } = await editor(t, 'edit', { fixture: failure });
@@ -90,7 +124,7 @@ for (const failure of ['settings-failed', 'settings-storage-failed']) {
         assert.ok(!(await page.content()).includes('SECRET-SMTP'));
         assert.match(await page.locator('#builder-settings-status').textContent(), /Unsaved settings/);
         const canceled = new Promise(resolve => page.once('dialog', async dialog => { await dialog.dismiss(); resolve(); }));
-        await page.getByRole('link', { name: 'Back to service', exact: true }).click();
+        await websiteOverview(page).click();
         await canceled;
         assert.equal(await page.locator('[name="business_address"]').inputValue(), 'Retained settings address.');
         await page.locator('[name="website_name"]').fill('Corrected settings');
@@ -107,6 +141,8 @@ for (const failure of ['settings-failed', 'settings-storage-failed']) {
 
 test('site settings warn on canceled navigation and keep authored business/SEO edits available to save', async t => {
     const { page, requests } = await editor(t, 'edit', { fixture: 'settings' });
+    assert.equal(await websiteOverview(page).getAttribute('href'), '/services/10');
+    assert.equal(await websiteNavigation(page).getByRole('link', { name: 'Edit website', exact: true }).getAttribute('aria-current'), 'page');
     await page.locator('#builder-page-filter').fill('home');
     assert.equal(await page.locator('#builder-settings-status').textContent(), 'No unsaved settings changes.');
     await page.locator('[name="business_address"]').fill('Retained synthetic address');
@@ -114,7 +150,7 @@ test('site settings warn on canceled navigation and keep authored business/SEO e
     await page.locator('[name="social_links"]').fill('Synthetic | https://social.example.test/profile');
     for (let attempt = 0; attempt < 2; attempt++) {
         const canceled = new Promise(resolve => page.once('dialog', async dialog => { await dialog.dismiss(); resolve(); }));
-        await page.getByRole('link', { name: 'Back to service', exact: true }).click();
+        await websiteOverview(page).click();
         await canceled;
         assert.equal(await page.locator('[name="business_address"]').inputValue(), 'Retained synthetic address');
     }
@@ -136,7 +172,7 @@ test('restored settings documents re-enable leave protection after a prior submi
         window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
     });
     const canceled = new Promise(resolve => page.once('dialog', async dialog => { await dialog.dismiss(); resolve(); }));
-    await page.getByRole('link', { name: 'Back to service', exact: true }).click();
+    await websiteOverview(page).click();
     await canceled;
     assert.equal(await page.locator('[name="footer_text"]').inputValue(), 'Unsaved footer');
 });

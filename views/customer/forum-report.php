@@ -1,0 +1,95 @@
+<?php
+$forumPath = '/services/' . (int) $service['id'] . '/forum';
+$threadPath = $forumPath . '/threads/' . (int) ($newReport ? $thread['id'] : $report['thread_id']);
+$queuePath = $forumPath . '/reports';
+$reportPath = $newReport ? $threadPath . '/report' : $queuePath . '/' . (int) $report['id'];
+$resolved = !$newReport && (bool) $report['is_resolved'];
+$submittedDecision = match ($submittedAction) {
+    'resolve' => 'Resolve report',
+    'reopen' => 'Reopen report',
+    default => null,
+};
+?>
+<div class="site-workspace forum-workspace">
+    <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
+    <h1><?= $newReport ? 'Report thread' : 'Review report' ?></h1>
+    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <p>Thread <a href="<?= e($threadPath) ?>"><?= e($newReport ? $thread['title'] : $report['thread_title']) ?></a></p>
+    <?php if ($notice !== ''): ?>
+        <div class="alert alert-warning" role="alert">
+            <p class="mb-0"><?= e($notice) ?></p>
+            <?php if ($reloadRequired): ?><a class="site-link mt-2" href="<?= e($reportPath) ?>" target="_blank" rel="noopener">Open a fresh copy in a new tab</a><?php endif; ?>
+        </div>
+    <?php endif; ?>
+
+    <?php if ($newReport): ?>
+        <p>Save an issue for website owners to review in the private report queue.</p>
+    <?php else: ?>
+        <section class="card card-body mb-4" aria-labelledby="forum-report-issue">
+            <h2 class="h5" id="forum-report-issue">Reported issue</h2>
+            <p><?= $currentStatus ? 'Current saved status' : 'Last known saved status' ?> <span class="badge <?= $resolved ? 'text-bg-secondary' : 'text-bg-primary' ?>"><?= $resolved ? 'Resolved' : 'Open' ?></span></p>
+            <p class="text-body-secondary">Reported <?= e($report['created_at']) ?></p>
+            <p class="forum-description mb-0"><?= e($report['reason']) ?></p>
+            <?php if ((int) $report['reported_revision'] !== (int) $report['thread_revision']): ?><p class="mt-3 mb-0">The thread has changed since this report was saved.</p><?php endif; ?>
+        </section>
+    <?php endif; ?>
+
+    <?php if (!$newReport && $reloadRequired): ?>
+        <section class="card card-body d-grid gap-3 mb-4" aria-labelledby="forum-submitted-decision">
+            <h2 class="h5 mb-0" id="forum-submitted-decision">Your submitted decision note</h2>
+            <?php if ($submittedDecision !== null): ?><p class="mb-0">Attempted action <strong><?= e($submittedDecision) ?></strong></p><?php endif; ?>
+            <div>
+                <label class="form-label fw-semibold" for="forum-report-reason">Your note</label>
+                <textarea class="form-control" id="forum-report-reason" rows="4" readonly><?= e($values['reason']) ?></textarea>
+            </div>
+        </section>
+    <?php else: ?>
+        <form method="post" action="<?= e($reportPath) ?>" class="card card-body d-grid gap-3 mb-4">
+            <?= csrf_input() ?>
+            <input type="hidden" name="thread_revision" value="<?= e($values['threadRevision']) ?>">
+            <input type="hidden" name="category_revision" value="<?= e($values['categoryRevision']) ?>">
+            <?php if ($newReport): ?>
+                <input type="hidden" name="create_key" value="<?= e($values['key']) ?>">
+            <?php else: ?>
+                <input type="hidden" name="revision" value="<?= e($values['revision']) ?>">
+                <input type="hidden" name="action" value="<?= $resolved ? 'reopen' : 'resolve' ?>">
+                <h2 class="h5 mb-0"><?= $resolved ? 'Reopen this report' : 'Resolve this report' ?></h2>
+                <p class="mb-0"><?= $resolved ? 'Reopening returns this report to the open queue.' : 'Resolving moves this report to the resolved queue.' ?> Open the thread to change its lock status.</p>
+            <?php endif; ?>
+            <div>
+                <label class="form-label fw-semibold" for="forum-report-reason"><?= $newReport ? 'What should be reviewed?' : 'Reason for this decision' ?></label>
+                <textarea class="form-control" name="reason" id="forum-report-reason" rows="4" required maxlength="500" aria-describedby="forum-report-help"><?= e($values['reason']) ?></textarea>
+                <div class="form-text" id="forum-report-help">Use up to 500 characters.</div>
+            </div>
+            <div><button type="submit" class="btn btn-primary"<?= $reloadRequired ? ' disabled' : '' ?>><?= $newReport ? 'Save report' : ($resolved ? 'Reopen report' : 'Resolve report') ?></button></div>
+        </form>
+    <?php endif; ?>
+
+    <?php if (!$newReport): ?>
+        <section class="mb-4" aria-labelledby="forum-report-history">
+            <h2 class="h5" id="forum-report-history">Decision history</h2>
+            <?php if ($decisions === []): ?>
+                <p><?= $before === null ? 'No decisions have been recorded.' : 'No older decisions.' ?></p>
+            <?php else: ?>
+                <ol class="list-unstyled d-grid gap-2">
+                    <?php foreach ($decisions as $decision): ?>
+                        <li class="card card-body">
+                            <p class="mb-1"><strong><?= (bool) $decision['is_resolved'] ? 'Resolved' : 'Reopened' ?></strong> <span class="text-body-secondary"><?= e($decision['created_at']) ?></span></p>
+                            <p class="forum-description mb-0"><?= e($decision['reason']) ?></p>
+                        </li>
+                    <?php endforeach; ?>
+                </ol>
+            <?php endif; ?>
+            <?php if ($before !== null || $nextBefore !== null): ?>
+                <nav aria-label="Decision pages">
+                    <?php if ($before !== null): ?><a class="site-link" href="<?= e($reportPath) ?>">Newest decisions</a><?php endif; ?>
+                    <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($reportPath) ?>?before=<?= (int) $nextBefore ?>">Older decisions</a><?php endif; ?>
+                </nav>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
+    <nav aria-label="Report navigation">
+        <a class="site-link" href="<?= e($threadPath) ?>">Back to thread</a>
+        <a class="site-link" href="<?= e($queuePath . ($resolved ? '?state=resolved' : '')) ?>">Back to owner reports</a>
+    </nav>
+</div>

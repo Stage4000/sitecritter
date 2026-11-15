@@ -1,0 +1,121 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Application;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\AuthService;
+use Tests\Support\BuilderSocialLinksFixture;
+
+require_once __DIR__ . '/BuilderSocialLinksFixture.php';
+
+/** Route dispatch uses the production registry, controllers and views with a disposable SQLite database. */
+function with_store_products_fixture(callable $test): void
+{
+    $root = dirname(__DIR__, 2);
+    $fixture = new BuilderSocialLinksFixture();
+    $session = $_SESSION ?? null;
+    try {
+        $source = $fixture->application();
+        $database = $source->db()->pdo();
+        foreach (['026_website_store_products.sql', '032_website_store_variants.sql', '034_website_store_settings.sql',
+            '036_website_store_checkout_drafts.sql'] as $name) {
+            $migration = file_get_contents($root . '/migrations/' . $name);
+            if (!is_string($migration)) {
+                throw new RuntimeException('Store migration is missing.');
+            }
+            $migration = str_replace(
+                ['BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY', 'BIGINT UNSIGNED', 'DECIMAL(10,2)', 'TINYINT(1)',
+                    'UNIQUE KEY uq_store_product_website_sku', 'UNIQUE KEY uq_store_variant_website_sku',
+                    'UNIQUE KEY uq_store_checkout_operation', '    INDEX idx_store_products_website (website_id, id),',
+                    '    INDEX idx_store_variant_product (website_id, product_id, id),',
+                    '    INDEX idx_store_checkout_drafts (website_id, customer_id, id),', ' ENGINE=InnoDB'],
+                ['INTEGER PRIMARY KEY', 'INTEGER', 'TEXT', 'INTEGER', 'UNIQUE', 'UNIQUE', 'UNIQUE', '', '', '', ''],
+                $migration
+            );
+            $database->exec($migration);
+        }
+        $database->exec('PRAGMA foreign_keys = ON; ALTER TABLE backups ADD COLUMN backup_type TEXT');
+        $database->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
+            ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+            CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
+            CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, PRIMARY KEY (user_id, role_id));
+            INSERT INTO roles VALUES (1,'customer'), (2,'admin'), (3,'support');
+            INSERT INTO users (id,name,customer_id) VALUES (1,'Sample owner',1), (2,'Other owner',2);
+            INSERT INTO user_roles VALUES (1,1), (2,1);
+            INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status)
+            VALUES (11,1,1,'Second website','website_hosting','active','paid'),
+                   (12,2,1,'Other account website','website_hosting','active','paid');
+            INSERT INTO websites (id,service_id,name,theme_json,publish_status,builder_enrolled)
+            VALUES (21,11,'Second website','{}','draft',1), (22,12,'Other account website','{}','draft',1)");
+
+        $config = $source->config();
+        $config['name'] = 'SiteCritter fixture';
+        $config['paths']['views'] = $root . '/views';
+        $auth = new class extends AuthService {
+            public ?int $customerId = 1;
+            /** @var list<string> */
+            public array $roles = ['customer'];
+            public function __construct() {}
+            public function user(): ?array
+            {
+                return $this->customerId === null ? null : [
+                    'id' => $this->customerId, 'customer_id' => $this->customerId, 'name' => 'Sample user', 'roles' => $this->roles,
+                ];
+            }
+            public function refreshUser(): ?array { return $this->user(); }
+        };
+        $app = new class($config, $auth, $source) extends Application {
+            public function __construct(array $config, private readonly AuthService $fixtureAuth, private readonly Application $source)
+            {
+                parent::__construct($config);
+            }
+            public function auth(): AuthService { return $this->fixtureAuth; }
+            public function db(): App\Database\Database { return $this->source->db(); }
+        };
+        $production = (static fn (string $projectRoot): Application => require $projectRoot . '/bootstrap/app.php')($root);
+        $router = $production->router();
+        $send = static function (string $method, string $url, array $fields = [], ?int $customer = 1, array $roles = ['customer']) use ($app, $auth, $router): array {
+            $auth->customerId = $customer;
+            $auth->roles = $roles;
+            $_SESSION = ['_csrf_token' => 'store-fixture-token'];
+            $path = (string) parse_url($url, PHP_URL_PATH);
+            parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+            $response = $router->dispatch(new Request($method, $path, $query, $fields, '', []), $app);
+            return [
+                'status' => (new ReflectionProperty(Response::class, 'status'))->getValue($response),
+                'body' => (new ReflectionProperty(Response::class, 'body'))->getValue($response),
+                'headers' => (new ReflectionProperty(Response::class, 'headers'))->getValue($response),
+            ];
+        };
+        $test($send, $database, $fixture);
+    } finally {
+        if ($session === null) {
+            unset($_SESSION);
+        } else {
+            $_SESSION = $session;
+        }
+        unset($send, $router, $app, $source, $database);
+        gc_collect_cycles();
+        $fixture->cleanup();
+    }
+}
+
+/** @return array<string,string> */
+function store_product_draft(array $overrides = []): array
+{
+    return $overrides + [
+        'name' => 'Sample <b>mug</b>', 'sku' => 'mug-01', 'description' => "First line\nSecond line",
+        'price' => '19.9', 'available' => '1', '_csrf' => 'store-fixture-token', 'revision' => '0',
+    ];
+}
+
+/** @return array<string,string> */
+function store_variant_draft(array $overrides = []): array
+{
+    return $overrides + [
+        'name' => 'Blue <b>glaze</b>', 'sku' => 'mug-blue', 'stock_quantity' => '7', 'available' => '1',
+        '_csrf' => 'store-fixture-token', 'revision' => '0',
+    ];
+}

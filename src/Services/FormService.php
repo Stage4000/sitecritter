@@ -6,25 +6,137 @@ namespace App\Services;
 
 use App\Application;
 use App\Http\Request;
+use DomainException;
 use PDO;
 use RuntimeException;
 
 class FormService
 {
+    public const FIELD_LIMITS = ['name' => 255, 'email' => 255, 'phone' => 100, 'message' => 5000];
+    public const INPUT_FORMAT_ERROR = 'Enter text in the form fields.';
+    public const INPUT_LENGTH_ERROR = 'One or more fields are too long. Check the character limits in the form.';
+    public const UNEXPECTED_FIELD_ERROR = 'This form could not be submitted.';
+
     public function __construct(private readonly Application $app)
     {
+    }
+
+    /** @param array<mixed> $section */
+    public static function collectsPhone(array $section): bool
+    {
+        return ($section['collect_phone'] ?? true) !== false;
+    }
+
+    /** Standalone workspace, including sites not enrolled in the builder.
+     * @return array<mixed>
+     */
+    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false): array
+    {
+        if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1)) {
+            throw new RuntimeException('Website messages are unavailable.');
+        }
+        $service = $this->app->services()->forCustomer($customerId, $serviceId);
+        if (!$service || ($service['service_type'] ?? null) !== 'website_hosting'
+            || !is_array($service['website'] ?? null)) {
+            throw new RuntimeException('Website messages are unavailable.');
+        }
+        $websiteId = (int) $service['website']['id'];
+        $sql = "SELECT m.id, m.submitted_name, m.submitted_email, m.submitted_phone,
+                       m.submitted_message, m.created_at, m.inbox_archived_at, m.inbox_revision, p.title AS page_title,
+                       d.id AS email_intent_id,d.state AS email_state,d.attempts AS email_attempts,d.updated_at AS email_updated_at,
+                       d.config_revision,d.recipient
+                FROM website_form_submissions m
+                INNER JOIN website_pages p ON p.id=m.page_id AND p.website_id=m.website_id
+                INNER JOIN websites w ON w.id=m.website_id
+                INNER JOIN services s ON s.id=w.service_id
+                LEFT JOIN form_delivery_intents d ON d.submission_id=m.id AND d.website_id=w.id AND d.service_id=s.id AND d.customer_id=s.customer_id
+                WHERE s.id=:service AND s.customer_id=:customer AND w.id=:website
+                  AND s.service_type='website_hosting'";
+        if ($submissionId !== null) { $sql .= ' AND m.id=:submission'; }
+        else {
+            $sql .= $archiveView ? ' AND m.inbox_archived_at IS NOT NULL' : ' AND m.inbox_archived_at IS NULL';
+            if ($before !== null) { $sql .= ' AND m.id<:before'; }
+        }
+        $sql .= ' ORDER BY m.id DESC LIMIT ' . ($submissionId !== null ? '1' : '26');
+        $query = $this->app->db()->pdo()->prepare($sql);
+        $parameters = ['service'=>$serviceId, 'customer'=>$customerId, 'website'=>$websiteId];
+        if ($submissionId !== null) { $parameters['submission']=$submissionId; }
+        elseif ($before !== null) { $parameters['before']=$before; }
+        foreach ($parameters as $key=>$value) { $query->bindValue($key, $value, PDO::PARAM_INT); }
+        $query->execute();$messages = $query->fetchAll(PDO::FETCH_ASSOC);
+        if ($submissionId !== null && $messages === []) { throw new RuntimeException('Website message is unavailable.'); }
+        $deliverySettings=$this->app->formDelivery()->settingsForCustomer($customerId,$serviceId);
+        foreach ($messages as &$entry) {
+            $entry['email_state']=$entry['email_state']??'not_recorded';
+            $entry['email_can_retry']=$this->app->formDelivery()->retryAllowed(['service_id'=>$serviceId,'customer_id'=>$customerId,'state'=>$entry['email_state'],'attempts'=>$entry['email_attempts'],'recipient'=>$entry['recipient'],'config_revision'=>$entry['config_revision']],$deliverySettings);
+            unset($entry['recipient'],$entry['config_revision']);
+        }
+        unset($entry);
+        $hasOlder = count($messages) > 25;
+        if ($hasOlder) { array_pop($messages); }
+        return ['service'=>['id'=>$serviceId, 'name'=>(string)$service['name']],
+            'website'=>['id'=>$websiteId, 'name'=>(string)$service['website']['name']],
+            'canEdit'=>BuilderEnrollmentPolicy::allows($service), 'messages'=>$messages, 'delivery_settings'=>$deliverySettings,
+            'message'=>$submissionId !== null ? $messages[0] : null,
+            'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
+            'archiveView'=>$archiveView];
+    }
+
+    public function changeInboxStatus(int $customer, int $service, int $submission, int $actor, int $revision, bool $archive): string
+    {
+        $pdo = $this->app->db()->pdo();
+        return FormSubmissionTransaction::run($pdo, function () use ($pdo, $customer, $service, $submission, $actor, $revision, $archive): string {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            try {
+                PaidAccessActor::requireCurrent($pdo, $actor, $customer, $lock);
+            } catch (DomainException) {
+                return 'unavailable';
+            }
+
+            $website = $pdo->prepare("SELECT w.id FROM services s INNER JOIN websites w ON w.service_id=s.id
+                WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting'" . $lock);
+            $website->execute(['service'=>$service, 'customer'=>$customer]);
+            $websiteId = $website->fetchColumn();
+            if ($websiteId === false) {
+                return 'unavailable';
+            }
+            $message = $pdo->prepare('SELECT m.inbox_revision, m.inbox_archived_at FROM website_form_submissions m
+                INNER JOIN website_pages p ON p.id=m.page_id AND p.website_id=m.website_id
+                WHERE m.id=:submission AND m.website_id=:website' . $lock);
+            $identity = ['submission'=>$submission, 'website'=>(int)$websiteId];
+            $message->execute($identity);
+            $current = $message->fetch(PDO::FETCH_ASSOC);
+            if ($current === false) {
+                return 'unavailable';
+            }
+            if ((int)$current['inbox_revision'] !== $revision || ($current['inbox_archived_at'] !== null) === $archive) {
+                return 'stale';
+            }
+
+            $stamp = $archive ? 'NOW()' : 'NULL';
+            $change = $pdo->prepare('UPDATE website_form_submissions SET inbox_archived_at=' . $stamp . ', inbox_revision=inbox_revision+1
+                WHERE id=:submission AND website_id=:website AND inbox_revision=:revision');
+            $change->execute($identity + ['revision'=>$revision]);
+            if ($change->rowCount() !== 1) {
+                return 'stale';
+            }
+            $this->app->audit()->log($actor, $archive ? 'forms.message_archived' : 'forms.message_restored', 'website_form_submission', $submission,
+                ['website_id'=>(int)$websiteId, 'service_id'=>$service, 'revision'=>$revision + 1]);
+            return 'saved';
+        }, inboxChange: true);
     }
 
     public function submit(int $websiteId, int $pageId, Request $request): string
     {
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT wp.id, wp.title, w.service_id,
-                    COALESCE(published_rev.content_json, current_rev.content_json) AS content_json
+                    published_rev.content_json AS content_json
              FROM website_pages wp
              INNER JOIN websites w ON w.id = wp.website_id
-             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id
-             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id
+             INNER JOIN services owner_service ON owner_service.id = w.service_id
+             INNER JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id AND published_rev.page_id = wp.id
              WHERE wp.id = :page_id AND wp.website_id = :website_id
+               AND w.publish_status = \'published\' AND wp.is_published = 1
              LIMIT 1'
         );
         $statement->execute([
@@ -37,10 +149,52 @@ class FormService
             throw new RuntimeException('Form target page was not found.');
         }
 
-        $name = trim((string) $request->input('name'));
-        $email = strtolower(trim((string) $request->input('email')));
-        $phone = trim((string) $request->input('phone'));
-        $message = trim((string) $request->input('message'));
+        $content = json_decode((string) $page['content_json'], true);
+        if (!is_array($content) || !is_array($content['sections'] ?? null) || !array_is_list($content['sections'])) {
+            throw new RuntimeException('This form is not available.');
+        }
+        $publishedForm = null;
+        foreach ($content['sections'] as $section) {
+            if (!is_array($section)) { throw new RuntimeException('This form is not available.'); }
+            $type = $section['type'] ?? null;
+            if ($publishedForm === null && is_string($type) && strtolower(trim($type)) === 'form') {
+                $publishedForm = $section;
+            }
+        }
+        if ($publishedForm === null || empty($publishedForm['enabled'])) {
+            throw new RuntimeException('This form is not available.');
+        }
+
+        $limit = (int) $this->app->config('security.form_requests_per_site_per_minute', 0);
+        if ($limit > 0) {
+            FormRequestLimit::reserve($this->app->db()->pdo(), $websiteId, $limit, time());
+        }
+
+        if ($request->input('contact_extra', '') !== '') {
+            throw new RuntimeException(self::UNEXPECTED_FIELD_ERROR);
+        }
+
+        $fields = [];
+        foreach (self::FIELD_LIMITS as $field => $limit) {
+            if ($field === 'phone' && !self::collectsPhone($publishedForm)) {
+                $fields[$field] = '';
+                continue;
+            }
+            $value = $request->input($field, '');
+            if (!is_string($value) || !mb_check_encoding($value, 'UTF-8')) {
+                throw new RuntimeException(self::INPUT_FORMAT_ERROR);
+            }
+            $value = trim($value);
+            if (mb_strlen($value, 'UTF-8') > $limit) {
+                throw new RuntimeException(self::INPUT_LENGTH_ERROR);
+            }
+            $fields[$field] = $value;
+        }
+
+        $name = $fields['name'];
+        $email = strtolower($fields['email']);
+        $phone = $fields['phone'];
+        $message = $fields['message'];
 
         if ($name === '' || $email === '' || $message === '') {
             throw new RuntimeException('Name, email, and message are required.');
@@ -50,42 +204,50 @@ class FormService
             throw new RuntimeException('Enter a valid email address.');
         }
 
-        $insert = $this->app->db()->pdo()->prepare(
-            'INSERT INTO website_form_submissions
-                (website_id, page_id, submitted_name, submitted_email, submitted_phone, submitted_message, ip_address, user_agent, created_at)
-             VALUES
-                (:website_id, :page_id, :submitted_name, :submitted_email, :submitted_phone, :submitted_message, :ip_address, :user_agent, NOW())'
-        );
-        $insert->execute([
-            'website_id' => $websiteId,
-            'page_id' => $pageId,
-            'submitted_name' => $name,
-            'submitted_email' => $email,
-            'submitted_phone' => $phone ?: null,
-            'submitted_message' => $message,
-            'ip_address' => (string) $request->input('_ip_address', $_SERVER['REMOTE_ADDR'] ?? ''),
-            'user_agent' => (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''),
-        ]);
+        $successMessage = $publishedForm['success_message'] ?? null;
+        if (!is_string($successMessage) || trim($successMessage) === '') {
+            $successMessage = 'Thanks. Your submission was received.';
+        }
+        $pdo = $this->app->db()->pdo();
+        FormSubmissionTransaction::run($pdo, function () use ($pdo, $websiteId, $pageId, $name, $email, $phone, $message, $page): void {
+            $insert = $pdo->prepare(
+                'INSERT INTO website_form_submissions
+                    (website_id, page_id, submitted_name, submitted_email, submitted_phone, submitted_message, created_at)
+                 VALUES
+                    (:website_id, :page_id, :submitted_name, :submitted_email, :submitted_phone, :submitted_message, NOW())'
+            );
+            $insert->execute([
+                'website_id' => $websiteId,
+                'page_id' => $pageId,
+                'submitted_name' => $name,
+                'submitted_email' => $email,
+                'submitted_phone' => $phone === '' ? null : $phone,
+                'submitted_message' => $message,
+            ]);
 
-        $submissionId = (int) $this->app->db()->pdo()->lastInsertId();
+            $submissionId = (int) $pdo->lastInsertId();
 
-        $event = $this->app->db()->pdo()->prepare(
-            'INSERT INTO service_events (service_id, event_type, message, created_at)
-             VALUES (:service_id, :event_type, :message, NOW())'
-        );
-        $event->execute([
-            'service_id' => $page['service_id'],
-            'event_type' => 'form_submission_received',
-            'message' => 'New form submission received from ' . $name,
-        ]);
+            $event = $pdo->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $page['service_id'],
+                'event_type' => 'form_submission_received',
+                'message' => 'New website message received.',
+            ]);
 
-        $this->app->audit()->log(null, 'form.submitted', 'website_form_submission', $submissionId, [
-            'website_id' => $websiteId,
-            'page_id' => $pageId,
-            'email' => $email,
-        ]);
+            $this->app->formDelivery()->recordIntent($submissionId, $websiteId, (int)$page['service_id']);
 
-        return $this->successMessage((string) ($page['content_json'] ?? ''));
+            $this->app->audit()->log(null, 'form.submitted', 'website_form_submission', $submissionId, [
+                'website_id' => $websiteId,
+                'page_id' => $pageId,
+            ]);
+
+        });
+
+        return $successMessage;
+
     }
 
     /**
@@ -96,7 +258,7 @@ class FormService
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT s.*, p.title AS page_title
              FROM website_form_submissions s
-             INNER JOIN website_pages p ON p.id = s.page_id
+             INNER JOIN website_pages p ON p.id = s.page_id AND p.website_id = s.website_id
              WHERE s.website_id = :website_id
              ORDER BY s.id DESC
              LIMIT :limit'
@@ -108,24 +270,4 @@ class FormService
         return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    private function successMessage(string $contentJson): string
-    {
-        if ($contentJson === '') {
-            return 'Thanks. Your submission was received.';
-        }
-
-        $content = json_decode($contentJson, true);
-
-        if (!is_array($content)) {
-            return 'Thanks. Your submission was received.';
-        }
-
-        foreach (($content['sections'] ?? []) as $section) {
-            if (($section['type'] ?? null) === 'form' && !empty($section['success_message'])) {
-                return (string) $section['success_message'];
-            }
-        }
-
-        return 'Thanks. Your submission was received.';
-    }
 }

@@ -22,6 +22,7 @@ return [
                 'gallery_heading' => 'Our work', 'gallery_images' => 'https://images.example.test/gallery.jpg',
                 'form_enabled' => '1', 'form_heading' => 'Ask our team', 'form_intro' => 'Tell us about your project.',
                 'form_submit_label' => 'Send inquiry', 'form_success_message' => 'Thank you, synthetic customer.',
+                'form_layout' => 'stacked', 'form_phone' => 'hidden',
                 'section_order' => 'content,hero,features,gallery,form',
             ];
             $pageId = $fixture->application()->builder()->createPage(1, 10, $input, null);
@@ -38,15 +39,22 @@ return [
             test_assert_same(0, (int) $context['page']['is_published']);
             test_assert_same(null, $context['page']['published_revision_id']);
             $preview = $app->builder()->previewHtml(1, 10, $pageId);
+            test_assert_true(str_contains($preview, 'Sending is off in preview.'));
+            test_assert_true(str_contains($preview, 'Thank you, synthetic customer.'));
+            test_assert_true(!str_contains($preview, '/forms/submit/') && !str_contains($preview, '<form '));
             test_assert_true(!is_file($fixture->root . '/published/landing/index.html'), 'Creation and preview must not publish.');
             $app->builder()->publishWebsite(1, 10, null);
-            foreach ([$preview, $fixture->publishedHtml('landing/index.html')] as $html) {
+            $published = $fixture->publishedHtml('landing/index.html');
+            test_assert_true(str_contains($published, 'action="https://platform.example.test/forms/submit/20/' . $pageId . '"'));
+            test_assert_true(!str_contains($published, 'Thank you, synthetic customer.'));
+            foreach ([$preview, $published] as $html) {
                 foreach (['Synthetic search title', 'Synthetic search description.', 'A customer-authored story.',
                     'Meet our synthetic team', 'https://images.example.test/hero.jpg', 'https://images.example.test/gallery.jpg',
-                    'Ask our team', 'Send inquiry', 'Thank you, synthetic customer.'] as $text) {
+                    'Ask our team', 'Send inquiry', 'class="contact-shell contact-shell--stacked"'] as $text) {
                     test_assert_true(str_contains($html, $text), 'Created content missing from rendered output: ' . $text);
                 }
                 test_assert_true(strpos($html, '<h2>Our story</h2>') < strpos($html, '<h1>Meet our synthetic team</h1>'), 'Created section order must reach rendered output.');
+                test_assert_true(!str_contains($html, 'name="phone"'));
             }
         } finally {
             $fixture->cleanup();
@@ -95,6 +103,8 @@ return [
             test_assert_same('Metadata only', $context['page']['seo_title']);
             test_assert_same(null, $context['page']['seo_description']);
             test_assert_same('1', $context['editor']['form_enabled']);
+            test_assert_same('split', $context['editor']['form_layout']);
+            test_assert_same('optional', $context['editor']['form_phone']);
         } finally {
             $fixture->cleanup();
         }

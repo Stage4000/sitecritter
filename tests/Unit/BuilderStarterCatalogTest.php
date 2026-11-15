@@ -70,7 +70,8 @@ return [
                     test_assert_true(!str_contains($html, 'rel="stylesheet"') && !str_contains($html, '<script') && !str_contains($html, '<iframe'));
                     test_assert_same(0, (int) $page['is_published']);
                     if (in_array($page['slug'], ['/attend', '/early-access'], true)) {
-                        test_assert_true(str_contains($html, 'method="post" action="https://platform.example.test/forms/submit/20/'));
+                        test_assert_true(str_contains($html, 'Sending is off in preview.'));
+                        test_assert_true(!str_contains($html, '/forms/submit/'));
                         test_assert_true(str_contains($html, 'not reserved') || str_contains($html, 'No account, subscription, or access entitlement'));
                     }
                 }

@@ -1,0 +1,1 @@
+<div class="container py-4"><h1>We could not open these articles</h1><p>This website or article may no longer be available to your account, or the service may be temporarily unavailable. Return to your websites and open Articles again.</p><a class="btn btn-primary" style="min-height:48px;padding:12px 18px" href="/dashboard">Back to my websites</a></div>

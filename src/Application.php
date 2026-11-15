@@ -80,6 +80,8 @@ class Application
 
     private ?BuilderService $builder = null;
 
+    private \App\Services\ManagedContentPaths $managedContentPaths;
+
     private ?TemplateService $templates = null;
 
     private ?FormService $forms = null;
@@ -105,9 +107,10 @@ class Application
     /**
      * @param array<string, mixed> $config
      */
-    public function __construct(private readonly array $config, ?HostingRuntimeAdapter $hostingRuntimeAdapter = null)
+    public function __construct(private readonly array $config, ?HostingRuntimeAdapter $hostingRuntimeAdapter = null, ?\App\Services\ManagedPathRegistry $managedPathRegistry = null)
     {
         $this->router = new Router();
+        $this->managedContentPaths = new \App\Services\ManagedContentPaths($this, $managedPathRegistry ?? new \App\Services\NoManagedPathEnrollment());
         $this->hostingRuntime = new HostingRuntimeService($this, $hostingRuntimeAdapter);
     }
 
@@ -273,6 +276,11 @@ class Application
         return $this->backups;
     }
 
+    public function managedContentPaths(): \App\Services\ManagedContentPaths
+    {
+        return $this->managedContentPaths;
+    }
+
     public function builder(): BuilderService
     {
         if ($this->builder === null) {
@@ -289,6 +297,61 @@ class Application
         }
 
         return $this->templates;
+    }
+
+    public function blog(): \App\Services\BlogService
+    {
+        return new \App\Services\BlogService($this);
+    }
+
+    public function forumCategories(): \App\Services\ForumCategoryService
+    {
+        return new \App\Services\ForumCategoryService($this);
+    }
+
+    public function forumThreads(): \App\Services\ForumThreadService
+    {
+        return new \App\Services\ForumThreadService($this);
+    }
+
+    public function forumReports(): \App\Services\ForumReportService
+    {
+        return new \App\Services\ForumReportService($this);
+    }
+
+    public function storeProducts(): \App\Services\StoreProducts
+    {
+        return new \App\Services\StoreProducts($this);
+    }
+
+    public function storeCheckoutDrafts(): \App\Services\StoreCheckoutDrafts
+    {
+        return new \App\Services\StoreCheckoutDrafts($this);
+    }
+
+    public function paidAccessOffers(): \App\Services\PaidAccessOffers
+    {
+        return new \App\Services\PaidAccessOffers($this, new \App\Services\PaidAccessCheckout());
+    }
+
+    public function paidAccessDownloads(): \App\Services\PaidAccessDownloads
+    {
+        return new \App\Services\PaidAccessDownloads($this);
+    }
+
+    public function paidAccessPages(): \App\Services\PaidAccessPages
+    {
+        return new \App\Services\PaidAccessPages($this);
+    }
+
+    public function memberDownloadSession(): \App\Services\MemberDownloadSession
+    {
+        return new \App\Services\MemberDownloadSession();
+    }
+
+    public function formDelivery(): \App\Services\FormsDeliveryService
+    {
+        return new \App\Services\FormsDeliveryService($this);
     }
 
     public function forms(): FormService
@@ -389,6 +452,17 @@ class Application
             CustomerController::class => new CustomerController($this),
             ProfileController::class => new ProfileController($this),
             BuilderController::class => new BuilderController($this),
+            \App\Controllers\BlogController::class => new \App\Controllers\BlogController($this),
+            \App\Controllers\ForumController::class => new \App\Controllers\ForumController($this),
+            \App\Controllers\ForumThreadController::class => new \App\Controllers\ForumThreadController($this),
+            \App\Controllers\ForumReportController::class => new \App\Controllers\ForumReportController($this),
+            \App\Controllers\StoreProductsController::class => new \App\Controllers\StoreProductsController($this),
+            \App\Controllers\StoreCheckoutController::class => new \App\Controllers\StoreCheckoutController($this),
+            \App\Controllers\PaidAccessController::class => new \App\Controllers\PaidAccessController($this),
+            \App\Controllers\MemberDownloadOwnerController::class => new \App\Controllers\MemberDownloadOwnerController($this),
+            \App\Controllers\MemberDownloadController::class => new \App\Controllers\MemberDownloadController($this),
+            \App\Controllers\PrivatePageController::class => new \App\Controllers\PrivatePageController($this),
+            \App\Controllers\SiteWorkspaceController::class => new \App\Controllers\SiteWorkspaceController($this),
             AdminController::class => new AdminController($this),
             PublicFormController::class => new PublicFormController($this),
             WebhookController::class => new WebhookController($this),

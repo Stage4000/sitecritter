@@ -1,0 +1,75 @@
+<?php
+$forumPath = '/services/' . (int) $service['id'] . '/forum';
+$categoryPath = $forumPath . '/threads?category=' . (int) $category['id'];
+$threadPath = $thread === null
+    ? $forumPath . '/categories/' . (int) $category['id'] . '/threads/new'
+    : $forumPath . '/threads/' . (int) $thread['id'];
+?>
+<div class="site-workspace forum-workspace">
+    <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
+    <h1><?= $thread === null ? 'Start a thread' : e($thread['title']) ?></h1>
+    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <p>Category <a href="<?= e($categoryPath) ?>"><?= e($category['name']) ?></a><?php if ($thread !== null && $thread['locked']): ?> <span class="badge text-bg-secondary">Locked</span><?php endif; ?></p>
+    <?php if ($notice !== ''): ?>
+        <div class="alert alert-warning" role="alert">
+            <p class="mb-0"><?= e($notice) ?></p>
+            <?php if ($reloadRequired): ?><a class="site-link mt-2" href="<?= e($threadPath) ?>" target="_blank" rel="noopener">Open a fresh copy in a new tab</a><?php endif; ?>
+        </div>
+    <?php endif; ?>
+
+    <?php if ($thread !== null): ?>
+        <section class="card card-body mb-4" aria-labelledby="forum-saved-thread">
+            <h2 class="h5" id="forum-saved-thread">Saved message</h2>
+            <p class="forum-description mb-0"><?= e($thread['body']) ?></p>
+        </section>
+    <?php endif; ?>
+
+    <?php if ($category['archived']): ?>
+        <p>This category is archived.<?php if ($thread !== null): ?> Move the thread to an active category to edit it.<?php endif; ?></p>
+    <?php endif; ?>
+    <?php if (!$category['archived'] || $values['title'] !== ($thread['title'] ?? '') || $values['body'] !== ($thread['body'] ?? '')): ?>
+        <form method="post" action="<?= e($threadPath) ?>" class="card card-body d-grid gap-3 mb-4">
+            <?= csrf_input() ?>
+            <input type="hidden" name="action" value="save">
+            <input type="hidden" name="category_revision" value="<?= e($values['categoryRevision']) ?>">
+            <?php if ($thread === null): ?>
+                <input type="hidden" name="create_key" value="<?= e($values['createKey']) ?>">
+            <?php else: ?>
+                <input type="hidden" name="thread_revision" value="<?= e($values['threadRevision']) ?>">
+                <h2 class="h5 mb-0">Edit thread</h2>
+            <?php endif; ?>
+            <div>
+                <label class="form-label fw-semibold" for="forum-thread-title">Title</label>
+                <input class="form-control" id="forum-thread-title" name="title" maxlength="120" required value="<?= e($values['title']) ?>">
+            </div>
+            <div>
+                <label class="form-label fw-semibold" for="forum-thread-body">Message</label>
+                <textarea class="form-control" id="forum-thread-body" name="body" rows="8" maxlength="6000" required aria-describedby="forum-thread-body-help"><?= e($values['body']) ?></textarea>
+                <div class="form-text" id="forum-thread-body-help">Use up to 6,000 characters. Text stays private in this workspace.</div>
+            </div>
+            <div>
+                <button class="btn btn-primary" type="submit"<?= $reloadRequired || $category['archived'] ? ' disabled' : '' ?>>Save thread</button>
+            </div>
+        </form>
+    <?php endif; ?>
+
+    <?php if ($thread !== null && $notice === ''): ?>
+        <section class="card card-body mb-4" aria-labelledby="forum-thread-settings">
+            <h2 class="h5" id="forum-thread-settings">Thread actions</h2>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <a class="site-link" href="<?= e($threadPath) ?>/move">Move to another category</a>
+                <a class="site-link" href="<?= e($threadPath) ?>/report">Report thread</a>
+                <?php if (!$category['archived']): ?>
+                    <form method="post" action="<?= e($threadPath) ?>" class="m-0">
+                        <?= csrf_input() ?>
+                        <input type="hidden" name="thread_revision" value="<?= (int) $thread['revision'] ?>">
+                        <input type="hidden" name="category_revision" value="<?= (int) $category['revision'] ?>">
+                        <input type="hidden" name="action" value="<?= $thread['locked'] ? 'unlock' : 'lock' ?>">
+                        <button class="btn btn-outline-secondary" type="submit"><?= $thread['locked'] ? 'Unlock thread' : 'Lock thread' ?></button>
+                    </form>
+                <?php endif; ?>
+            </div>
+        </section>
+    <?php endif; ?>
+    <a class="site-link" href="<?= e($categoryPath) ?>">Back to category threads</a>
+</div>

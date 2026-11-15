@@ -402,13 +402,13 @@
                                     data-hard-limit="26"
                                 >
                                 <div class="form-text d-flex justify-content-between">
-                                    <span>Keep CTA labels short for narrow buttons.</span>
+                                    <span>Optional. Use a short label and add a destination.</span>
                                     <span class="field-counter" data-counter-for="button_label"></span>
                                 </div>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label">Button URL</label>
-                                <input class="form-control" type="text" name="button_url" value="<?= e((string) $editor['button_url']) ?>">
+                                <label class="form-label" for="button_url">Button URL</label>
+                                <input class="form-control" type="text" id="button_url" name="button_url" value="<?= e((string) $editor['button_url']) ?>">
                             </div>
                         </div>
                     </div>
@@ -534,25 +534,48 @@
                             <input class="form-check-input" type="checkbox" name="form_enabled" id="form_enabled" value="1" <?= $editor['form_enabled'] ? 'checked' : '' ?>>
                             <label class="form-check-label" for="form_enabled">Show contact form on this page</label>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label">Form heading</label>
-                            <input class="form-control" type="text" name="form_heading" value="<?= e((string) $editor['form_heading']) ?>">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label" for="form_layout">Layout</label>
+                                <select class="form-select" id="form_layout" name="form_layout" aria-describedby="form-layout-help<?= isset($draftErrors['form_layout']) ? ' form-layout-error' : '' ?>" <?= isset($draftErrors['form_layout']) ? 'aria-invalid="true"' : '' ?>>
+                                    <option value="split" <?= ($editor['form_layout'] ?? 'split') !== 'stacked' ? 'selected' : '' ?>>Beside the introduction</option>
+                                    <option value="stacked" <?= ($editor['form_layout'] ?? null) === 'stacked' ? 'selected' : '' ?>>Below the introduction</option>
+                                </select>
+                                <div class="form-text" id="form-layout-help">On narrow screens the form always appears below the introduction.</div>
+                                <?php if (isset($draftErrors['form_layout'])): ?>
+                                    <div class="invalid-feedback d-block" id="form-layout-error"><?= e((string) $draftErrors['form_layout']) ?></div>
+                                <?php endif; ?>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="form_phone">Phone field</label>
+                                <select class="form-select" id="form_phone" name="form_phone" <?= isset($draftErrors['form_phone']) ? 'aria-invalid="true" aria-describedby="form-phone-error"' : '' ?>>
+                                    <option value="optional" <?= ($editor['form_phone'] ?? 'optional') !== 'hidden' ? 'selected' : '' ?>>Show as optional</option>
+                                    <option value="hidden" <?= ($editor['form_phone'] ?? null) === 'hidden' ? 'selected' : '' ?>>Hide phone field</option>
+                                </select>
+                                <?php if (isset($draftErrors['form_phone'])): ?>
+                                    <div class="invalid-feedback d-block" id="form-phone-error"><?= e((string) $draftErrors['form_phone']) ?></div>
+                                <?php endif; ?>
+                            </div>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Intro text</label>
-                            <textarea class="form-control" name="form_intro" rows="4"><?= e((string) $editor['form_intro']) ?></textarea>
+                            <label class="form-label" for="form_heading">Form heading</label>
+                            <input class="form-control" type="text" id="form_heading" name="form_heading" value="<?= e((string) $editor['form_heading']) ?>">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="form_intro">Intro text</label>
+                            <textarea class="form-control" id="form_intro" name="form_intro" rows="4"><?= e((string) $editor['form_intro']) ?></textarea>
                         </div>
                         <div class="row g-3">
                             <div class="col-md-6">
-                                <label class="form-label">Submit button label</label>
-                                <input class="form-control" type="text" name="form_submit_label" value="<?= e((string) $editor['form_submit_label']) ?>">
+                                <label class="form-label" for="form_submit_label">Submit button label</label>
+                                <input class="form-control" type="text" id="form_submit_label" name="form_submit_label" value="<?= e((string) $editor['form_submit_label']) ?>">
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label">Success message</label>
-                                <input class="form-control" type="text" name="form_success_message" value="<?= e((string) $editor['form_success_message']) ?>">
+                                <label class="form-label" for="form_success_message">Confirmation message</label>
+                                <input class="form-control" type="text" id="form_success_message" name="form_success_message" value="<?= e((string) $editor['form_success_message']) ?>">
                             </div>
                         </div>
-                        <div class="form-text mt-3">The live form posts back into the platform and stores submissions in the website record for staff follow-up.</div>
+                        <p class="form-text mt-3 mb-0">Published forms send submissions to this website’s Messages inbox. You can fill in the preview without sending anything.</p>
                         <button class="btn btn-outline-primary mt-2" type="submit"><?= $mode === 'create' ? 'Create page' : 'Save draft' ?></button>
                     </div>
                 </div>
