@@ -53,3 +53,24 @@ checks covered adding a variant, changing its stock to zero, displaying the
 out-of-stock state and retaining a rejected stale stock edit.
 The settings checks covered saving a threshold, identifying the Low stock state,
 recovering a stale setting and keeping other websites' thresholds separate.
+
+## Retained edit protection
+
+Product, variant and stock-threshold editors warn before leaving changed or
+rejected edits. A stale or unconfirmed save keeps its existing recovery screen
+and opens the saved copy in a separate tab. Invalid input can still be corrected
+and saved. Browser history restoration also rechecks restored fields. These
+warnings require JavaScript and browser confirmation support; they do not store
+edits, retry a write or confirm a save. Save transactions and revision checks
+remain authoritative.
+
+`StoreWorkflowTest.mjs` uses the production route registry/controllers/views and
+a disposable SQLite database. From the dashboard it selects a website and tests
+product creation/editing, variant stock, a low-stock threshold, variant selection
+and saving/reopening an immutable USD quote. At 390px and 1440px it checks native
+keyboard focus, wrapping, stale/invalid recovery, comparison in a new tab and a
+real leave dialog. It also checks another website/customer, support-only quote reads,
+and writes after actor/role changes. Browser transport is intercepted and uses
+a fresh local navigation after each verified controller redirect. Billing tables
+are empty fixture dependencies; no provider or financial transaction is run.
+Human/novice and assistive-technology acceptance remain separate and unverified.

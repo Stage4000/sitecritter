@@ -95,7 +95,7 @@ jobs:
         run: python3 tests/Integration/QuickstartWizardAcceptance.py
 
       - name: Run builder editor interaction regressions
-        run: node --test tests/Browser/BuilderSectionOrderTest.mjs tests/Browser/ArticleDraftGuardTest.mjs
+        run: node --test tests/Browser/BuilderSectionOrderTest.mjs tests/Browser/ArticleDraftGuardTest.mjs tests/Browser/StoreDraftGuardTest.mjs
 
       - name: Inventory every screenshot route, view and seeded template
         env:
@@ -133,6 +133,7 @@ jobs:
           node --test tests/Browser/FormsReceiptWorkflowTest.mjs
           node --test tests/Browser/ArticlePreviewTest.mjs
           node --test tests/Browser/ArticleHistoryTest.mjs
+          node --test tests/Browser/StoreWorkflowTest.mjs
 
       - name: Run real MariaDB migration CLI regressions
         env:

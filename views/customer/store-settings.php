@@ -1,4 +1,4 @@
-<div class="site-workspace">
+<div class="site-workspace" data-store-draft data-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>" data-save-paused="<?= $recovery ? 'true' : 'false' ?>">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1>Store settings</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
@@ -25,4 +25,5 @@
             <div><button class="btn btn-primary" style="min-height:48px" type="submit">Save settings</button></div>
         </form>
         <?php endif; ?>
+    <?php require __DIR__ . '/partials/store-draft-guard.php'; ?>
 </div>
