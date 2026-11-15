@@ -16,6 +16,7 @@ class BuilderPageSubmission
         'features_heading', 'features_items', 'gallery_heading', 'gallery_images',
         'form_enabled', 'form_heading', 'form_intro', 'form_submit_label',
         'form_success_message', 'form_layout', 'form_phone', 'section_order',
+        'access_visibility', 'access_offer', 'access_visitor_copy', 'access_revision',
     ];
 
     /**

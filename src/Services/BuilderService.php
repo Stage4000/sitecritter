@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Application;
+use DomainException;
 use PDO;
+use PDOException;
 use RuntimeException;
 
 class BuilderService
@@ -81,12 +83,26 @@ class BuilderService
         $page['quality_report'] = $qualityReport;
 
         $page['revisions'] = $this->fetchRevisions($pageId);
+        $policy = BuilderPageAccess::policy($page['current_content']);
+        $accessEditor = ['access_visibility' => $policy === null ? 'everyone' : 'members',
+            'access_offer' => (string) ($policy['offer_id'] ?? ''), 'access_visitor_copy' => $policy['visitor_copy'] ?? '',
+            'access_revision' => (string) ($page['current_revision_id'] ?? 0)];
+        $accessOffers = [];
+        if ($page['published_revision_id'] === null && !(bool) $page['is_published']) {
+            try {
+                $accessOffers = (new BuilderPageAccess($this->app))->choices((int) $context['website']['id'], $pageId);
+            } catch (PDOException) {
+                // The page can still be edited while offer drafts cannot be loaded.
+            }
+        }
 
         return [
             'service' => $context['service'],
             'website' => $context['website'],
             'page' => $page,
-            'editor' => $this->schemaToEditorFields($page['current_content']),
+            'editor' => $this->schemaToEditorFields($page['current_content']) + $accessEditor,
+            'access_policy' => $policy,
+            'access_offers' => $accessOffers,
             'quality_report' => $qualityReport,
             'preview_viewports' => $this->previewViewports()->presets(),
             'default_preview_viewport' => $this->previewViewports()->defaultPresetId(),
@@ -174,6 +190,9 @@ class BuilderService
      */
     public function createPage(int $customerId, int $serviceId, array $input, ?int $actorUserId): int
     {
+        if (isset($input['access_visibility']) && $input['access_visibility'] !== 'everyone') {
+            throw new BuilderPageValidationException(['access_visibility' => 'Save the new page before choosing members-only access.']);
+        }
         $context = $this->websiteForCustomerService($customerId, $serviceId);
         $websiteId = (int) $context['website']['id'];
         $title = trim((string) ($input['title'] ?? ''));
@@ -313,11 +332,37 @@ class BuilderService
             ];
         }
         $schema = $this->editorFieldsToSchema($input);
-        $revisionNumber = ((int) $page['latest_revision_number']) + 1;
-
         $pdo->beginTransaction();
 
         try {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $startingPolicy = BuilderPageAccess::policy(json_decode((string) $page['current_content_json'], true));
+            if (($input['access_visibility'] ?? null) === 'members' || ($startingPolicy !== null && isset($input['access_visibility']))) {
+                try {
+                    PaidAccessActor::requireCurrent($pdo, (int) $actorUserId, $customerId, $lock);
+                } catch (DomainException) {
+                    throw new BuilderPageValidationException(['access_visibility' => 'Your website permissions changed. Open the page again.']);
+                }
+            }
+            $this->lockBuilderPages($websiteId, $customerId, $serviceId, $lock, $pageId);
+            $current = $this->fetchPage($websiteId, $pageId);
+            if ($current === null || (isset($input['access_revision']) && (string) $input['access_revision'] !== (string) ($current['current_revision_id'] ?? 0))) {
+                throw new BuilderPageValidationException(['access_visibility' => 'This draft changed. Open the saved page in a new tab and compare your changes.']);
+            }
+            $prior = BuilderPageAccess::policy(json_decode((string) $current['current_content_json'], true));
+            if (!isset($input['access_revision']) && (($input['access_visibility'] ?? null) === 'members'
+                || ($prior !== null && isset($input['access_visibility'])))) {
+                throw new BuilderPageValidationException(['access_visibility' => 'Open the saved page again before changing access.']);
+            }
+            $gate = (new BuilderPageAccess($this->app))->save($input, $prior, $websiteId, $pageId,
+                $current['published_revision_id'] !== null || (bool) $current['is_published'], $lock);
+            if ($gate !== null) {
+                if (!empty($input['hero_image_url']) || !empty($input['gallery_images']) || !empty($input['form_enabled']) || !empty($input['button_url'])) {
+                    throw new BuilderPageValidationException(['access_visibility' => 'Remove images, linked buttons and forms before saving a members-only draft.']);
+                }
+                $schema['page_access'] = $gate;
+            }
+            $revisionNumber = ((int) $current['latest_revision_number']) + 1;
             $isHomepage = !empty($input['is_homepage']) ? 1 : 0;
 
             if ($isHomepage === 1) {
@@ -376,37 +421,40 @@ class BuilderService
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
         $website = $context['website'];
-        $pages = $this->listPages((int) $website['id']);
-        $this->app->managedContentPaths()->assertServicePages($serviceId, $pages);
-
-        if (!$pages) {
-            throw new RuntimeException('Create at least one page before publishing.');
-        }
-
-        $publishBlockingIssues = $this->collectPublishBlockingIssues($pages);
-        if ($publishBlockingIssues !== []) {
-            throw new RuntimeException(
-                'Publish blocked by responsive quality guardrails. ' . implode(' ', $publishBlockingIssues)
-            );
-        }
-
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
 
         try {
+            $websiteId = (int) $website['id'];
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $this->lockBuilderPages($websiteId, $customerId, $serviceId, $lock);
+            $pages = $this->listPages($websiteId);
+            $this->app->managedContentPaths()->assertServicePages($serviceId, $pages);
+            if (!$pages) {
+                throw new RuntimeException('Create at least one page before publishing.');
+            }
+            $export = [];
             foreach ($pages as $page) {
                 if (!$page['current_revision_id']) {
                     continue;
                 }
+                $page['published_content'] = BuilderPageAccess::publicSchema($page['current_content_json']) ?: $this->blankSchema($page['title']);
+                $export[] = $page;
+            }
+            $publishBlockingIssues = $this->collectPublishBlockingIssues($pages);
+            if ($publishBlockingIssues !== []) {
+                throw new RuntimeException('Publish blocked by responsive quality guardrails. ' . implode(' ', $publishBlockingIssues));
+            }
 
+            foreach ($export as $page) {
                 $update = $pdo->prepare(
                     'UPDATE website_pages
-                     SET published_revision_id = current_revision_id,
+                     SET published_revision_id = :revision,
                          is_published = 1,
                          updated_at = NOW()
-                     WHERE id = :id'
+                     WHERE id = :id AND website_id = :website_id'
                 );
-                $update->execute(['id' => $page['id']]);
+                $update->execute(['id' => $page['id'], 'website_id' => $websiteId, 'revision' => $page['current_revision_id']]);
             }
 
             $websiteUpdate = $pdo->prepare(
@@ -439,8 +487,23 @@ class BuilderService
             throw $throwable;
         }
 
-        $freshPages = $this->publishedPages((int) $website['id']);
-        $this->renderPublishedSite($context['service'], $website, $freshPages);
+        $this->renderPublishedSite($context['service'], $website, $export);
+    }
+
+    private function lockBuilderPages(int $website, int $customer, int $service, string $lock, ?int $page = null): void
+    {
+        $site = $this->app->db()->prepare("SELECT w.id FROM websites w INNER JOIN services s ON s.id = w.service_id
+            INNER JOIN plans p ON p.id = s.plan_id WHERE w.id = :website AND s.id = :service AND s.customer_id = :customer
+            AND s.service_type = 'website_hosting' AND p.builder_enabled <> 0 AND w.builder_enrolled = 1" . $lock);
+        $site->execute(['website' => $website, 'service' => $service, 'customer' => $customer]);
+        if ($site->fetchColumn() === false) {
+            throw new RuntimeException('The website editor is unavailable.');
+        }
+        $bound = $page === null ? [] : ['page' => $page];
+        $rows = $this->app->db()->prepare('SELECT id FROM website_pages WHERE website_id = :website'
+            . ($page === null ? '' : ' AND id = :page') . ' ORDER BY id' . $lock);
+        $rows->execute(['website' => $website] + $bound);
+        $rows->fetchAll(PDO::FETCH_COLUMN);
     }
 
     /**
@@ -705,19 +768,44 @@ class BuilderService
         );
     }
 
-    public function previewHtml(int $customerId, int $serviceId, int $pageId): string
+    public function previewHtml(int $customerId, int $serviceId, int $pageId, string $accessPreview = 'visitor', bool $allowAccessSimulation = false): string
     {
         $context = $this->pageForCustomerService($customerId, $serviceId, $pageId);
         $page = $context['page'];
-        $navPages = $this->listPages((int) $context['website']['id']);
+        $schema = $page['current_content'];
+        $gate = $context['access_policy'];
+        $state = '';
+        $navPages = [];
+        if ($gate === null) {
+            foreach ($this->listPages((int) $context['website']['id']) as $navPage) {
+                if (BuilderPageAccess::policy(json_decode((string) $navPage['current_content_json'], true)) === null) {
+                    $navPages[] = $navPage;
+                }
+            }
+        } else {
+            if (!$allowAccessSimulation) {
+                throw new RuntimeException('The members-only preview is unavailable.');
+            }
+            $state = match ($accessPreview) {
+                'pending' => 'Payment pending',
+                'active' => 'Active member',
+                default => 'Visitor',
+            };
+            if ($state !== 'Active member') {
+                $message = $state === 'Visitor' ? $gate['visitor_copy'] : 'Payment is processing. Access is unavailable while the status is pending.';
+                $page = ['title' => 'Members only', 'seo_title' => 'Members only', 'seo_description' => '', 'slug' => '/'];
+                $schema = ['theme' => $schema['theme'] ?? [], 'sections' => [['type' => 'hero', 'heading' => 'Members only', 'body' => $message]]];
+            }
+        }
 
         return $this->renderPageHtml(
             $this->renderSiteName($context['website'], $context['service']),
             $context['website'],
             $page,
-            $page['current_content'],
+            $schema,
             $navPages,
-            true
+            true,
+            $state
         );
     }
 
@@ -734,7 +822,7 @@ class BuilderService
         }
 
         $website = $context['website'];
-        $pages = $this->publishedPages((int) $website['id']);
+        $pages = $this->publishedPages((int) $website['id'], false);
         $this->app->managedContentPaths()->assertServicePages($serviceId, $pages);
 
         if (!$pages) {
@@ -850,8 +938,8 @@ class BuilderService
                     published_rev.content_json AS published_content_json,
                     COALESCE(latest.latest_revision_number, 0) AS latest_revision_number
              FROM website_pages wp
-             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id
-             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id
+             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id AND current_rev.page_id = wp.id
+             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id AND published_rev.page_id = wp.id
              LEFT JOIN (
                  SELECT page_id, MAX(revision_number) AS latest_revision_number
                  FROM website_page_revisions
@@ -892,8 +980,8 @@ class BuilderService
                     published_rev.content_json AS published_content_json,
                     COALESCE(latest.latest_revision_number, 0) AS latest_revision_number
              FROM website_pages wp
-             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id
-             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id
+             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id AND current_rev.page_id = wp.id
+             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id AND published_rev.page_id = wp.id
              LEFT JOIN (
                  SELECT page_id, MAX(revision_number) AS latest_revision_number
                  FROM website_page_revisions
@@ -931,12 +1019,13 @@ class BuilderService
     /**
      * @return array<mixed>
      */
-    private function publishedPages(int $websiteId): array
+    private function publishedPages(int $websiteId, bool $export = true): array
     {
         $statement = $this->app->db()->pdo()->prepare(
-            'SELECT wp.*, published_rev.content_json AS published_content_json
+            'SELECT wp.*, published_rev.content_json AS published_content_json, current_rev.content_json AS current_content_json
              FROM website_pages wp
-             INNER JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id
+             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id AND published_rev.page_id = wp.id
+             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id AND current_rev.page_id = wp.id
              WHERE wp.website_id = :website_id AND wp.is_published = 1
              ORDER BY wp.is_homepage DESC, wp.id ASC'
         );
@@ -944,7 +1033,13 @@ class BuilderService
         $pages = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($pages as &$page) {
-            $page['published_content'] = json_decode((string) $page['published_content_json'], true) ?: $this->blankSchema($page['title']);
+            if (!$export) {
+                continue;
+            }
+            if ($page['current_revision_id'] !== null) {
+                BuilderPageAccess::publicSchema($page['current_content_json']);
+            }
+            $page['published_content'] = BuilderPageAccess::publicSchema($page['published_content_json']) ?: $this->blankSchema($page['title']);
         }
         unset($page);
 
@@ -1199,6 +1294,9 @@ class BuilderService
         if (!$pages) {
             return;
         }
+        foreach ($pages as $page) {
+            BuilderPageAccess::assertPublic($page['published_content']);
+        }
 
         // Some lifecycle callers supply only the website row, unlike editor context.
         // Load only this website's metadata so regeneration preserves authored alt text.
@@ -1242,7 +1340,7 @@ class BuilderService
      * @param array<mixed> $schema
      * @param array<mixed> $website
      */
-    private function renderPageHtml(string $siteName, array $website, array $page, array $schema, array $navPages, bool $preview): string
+    private function renderPageHtml(string $siteName, array $website, array $page, array $schema, array $navPages, bool $preview, string $accessPreview = ''): string
     {
         $websiteTheme = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
         $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
@@ -1321,7 +1419,8 @@ HTML;
 HTML;
             }
         }
-        $previewBanner = $preview ? '<div class="preview-banner">Preview mode</div>' : '';
+        $previewBanner = $preview ? '<div class="preview-banner">' . ($accessPreview === '' ? 'Preview mode'
+            : 'Preview mode · ' . e($accessPreview) . ' simulation') . '</div>' : '';
         $orderedSections = $this->sectionLayout()->applyOrder(
             (array) ($schema['sections'] ?? []),
             $this->sectionLayout()->orderFromSchema((array) ($schema['sections'] ?? []))

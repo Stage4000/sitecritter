@@ -202,6 +202,44 @@
                     </div>
                 </div>
 
+                <?php if ($mode === 'edit' && array_key_exists('access_visibility', $editor)): ?>
+                    <section class="card table-card mb-4" aria-labelledby="builder-access-heading">
+                        <div class="card-body">
+                            <h2 class="h5" id="builder-access-heading">Page access</h2>
+                            <?php if ($page['published_revision_id'] !== null || (bool) $page['is_published']): ?>
+                                <p class="mb-0">This page has been published. Members-only access cannot replace an earlier public copy here.</p>
+                            <?php else: ?>
+                                <input type="hidden" name="access_revision" value="<?= e($editor['access_revision']) ?>">
+                                <label class="form-label" for="builder-access-visibility">Who can see this?</label>
+                                <select id="builder-access-visibility" class="form-select mb-3" name="access_visibility">
+                                    <option value="everyone"<?= $editor['access_visibility'] === 'everyone' ? ' selected' : '' ?>>Everyone</option>
+                                    <option value="members"<?= $editor['access_visibility'] === 'members' ? ' selected' : '' ?>>Members with an offer</option>
+                                </select>
+                                <label class="form-label" for="builder-access-offer">Offer draft</label>
+                                <select id="builder-access-offer" class="form-select" name="access_offer">
+                                    <option value="">Choose a saved offer</option>
+                                    <?php foreach (($access_offers ?? []) as $offer): ?>
+                                        <option value="<?= (int) $offer['id'] ?>"<?= (string) $offer['id'] === ($editor['access_offer'] ?? '') ? ' selected' : '' ?>><?= e($offer['name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <?php if (($access_offers ?? []) === []): ?>
+                                    <p class="form-text"><a href="/services/<?= (int) $service['id'] ?>/paid-access">Open Paid access</a> and save an offer that includes this page.</p>
+                                <?php endif; ?>
+                                <label class="form-label mt-2" for="builder-access-copy">Message visitors can see</label>
+                                <textarea id="builder-access-copy" class="form-control" name="access_visitor_copy" rows="3" maxlength="360"><?= e($editor['access_visitor_copy'] ?? '') ?></textarea>
+                                <p class="form-text">Members-only drafts are available for owner preview. Protected publishing is unavailable.</p>
+                            <?php endif; ?>
+                            <?php if (($access_policy ?? null) !== null): ?>
+                                <nav class="d-flex flex-wrap gap-2" aria-label="Saved page access preview">
+                                    <?php foreach (['visitor' => 'Visitor', 'pending' => 'Payment pending', 'active' => 'Active member'] as $state => $label): ?>
+                                        <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" target="_blank" rel="noreferrer" href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $page['id'] ?>/preview?access_preview=<?= $state ?>"><?= $label ?></a>
+                                    <?php endforeach; ?>
+                                </nav>
+                            <?php endif; ?>
+                        </div>
+                    </section>
+                <?php endif; ?>
+
                 <div class="card table-card mb-4 builder-shortcuts">
                     <div class="card-body">
                         <h2 class="h6 text-uppercase text-muted mb-3">Editor shortcuts</h2>

@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\BuilderPageAccess;
+
+require_once dirname(__DIR__) . '/Support/PaidAccessFixture.php';
+
+return [
+    'Builder privately drafts a same-site access policy and previews a themed redacted page' => static function (): void {
+        with_paid_access_fixture(static function (callable $send, PDO $db, object $fixture): void {
+            $pagePath = '/services/10/builder/pages/' . $fixture->homePageId;
+            $form = ['_csrf' => 'paid-access-fixture'];
+            $offer = ['name' => 'Studio offer draft', 'price' => '5.00', 'term' => 'once', 'pages' => [(string) $fixture->homePageId],
+                'revision' => '0', 'create_key' => str_repeat('b', 32)] + $form;
+            test_assert_same(302, $send('POST', '/services/10/paid-access/new', $offer)['status']);
+            test_assert_same(1, preg_match('/name="access_revision" value="([0-9]+)"/', $send('GET', $pagePath)['body'], $revision));
+            $input = ['title' => 'Private studio notebook', 'slug' => '/', 'seo_description' => 'Hidden studio metadata', 'is_homepage' => '1',
+                'hero_heading' => 'Private studio heading', 'hero_body' => 'Private member-only copy', 'accent_color' => '#347891',
+                'access_visibility' => 'members', 'access_offer' => '1', 'access_visitor_copy' => 'Ask about joining & supporting the studio.',
+                'access_revision' => $revision[1]] + $form;
+            test_assert_same(422, $send('POST', $pagePath, ['access_offer' => '999'] + $input)['status']);
+            test_assert_same(422, $send('POST', $pagePath, ['access_visitor_copy' => ''] + $input)['status']);
+            test_assert_same(422, $send('POST', $pagePath, ['hero_image_url' => '/uploads/workshop-card.pdf'] + $input)['status']);
+            $db->exec('INSERT INTO user_roles VALUES (1, 2)');
+            test_assert_same(422, $send('POST', $pagePath, $input)['status']);
+            $db->exec('DELETE FROM user_roles WHERE user_id = 1 AND role_id = 2');
+            test_assert_same(302, $send('POST', $pagePath, $input)['status']);
+            test_assert_same(422, $send('POST', $pagePath, ['access_visibility' => 'everyone'] + $input)['status']);
+            $state = $db->query('SELECT content_json FROM website_page_revisions ORDER BY id DESC LIMIT 1')->fetchColumn();
+            test_assert_same(1, BuilderPageAccess::policy(json_decode((string) $state, true))['offer_revision']);
+
+            $preview = $pagePath . '/preview';
+            foreach (['visitor', 'pending', 'invalid'] as $mode) {
+                $response = $send('GET', $preview . '?access_preview=' . $mode);
+                test_assert_same(200, $response['status']);
+                test_assert_same('private, no-store', $response['headers']['Cache-Control']);
+                foreach (['Private studio notebook', 'Private studio heading', 'Private member-only copy', 'Hidden studio metadata', 'Studio offer draft'] as $private) {
+                    test_assert_true(!str_contains($response['body'], $private));
+                }
+                test_assert_true(str_contains($response['body'], '#347891'));
+                test_assert_true(str_contains($response['body'], $mode === 'pending' ? 'Payment is processing' : 'Ask about joining &amp; supporting the studio.'));
+            }
+            test_assert_true(str_contains($send('GET', $preview . '?access_preview=active')['body'], 'Private member-only copy'));
+            test_assert_same('/login', $send('GET', $preview . '?access_preview=active', [], null)['headers']['Location']);
+            test_assert_same('/services/10/builder', $send('GET', $preview . '?access_preview=active', [], 1, 'support')['headers']['Location']);
+            test_assert_true(!str_contains($send('GET', $preview . '?access_preview=active', [], 2)['body'], 'Private member-only copy'));
+
+            $compatSave = $input;
+            foreach (['access_visibility', 'access_offer', 'access_visitor_copy', 'access_revision'] as $field) {
+                unset($compatSave[$field]);
+            }
+            test_assert_same(302, $send('POST', $pagePath, $compatSave)['status']);
+            test_assert_true(!str_contains($send('GET', $preview)['body'], 'Private member-only copy'));
+            $before = $db->query('SELECT published_revision_id FROM website_pages ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
+            $events = $db->query('SELECT COUNT(*) FROM service_events')->fetchColumn();
+            $audit = $db->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn();
+            test_assert_same(302, $send('POST', '/services/10/builder/publish', $form)['status']);
+            test_assert_same($before, $db->query('SELECT published_revision_id FROM website_pages ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+            test_assert_same($events, $db->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+            test_assert_same($audit, $db->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+            test_assert_true(!file_exists($fixture->root . '/published/index.html'));
+        });
+    },
+
+    'Builder denies gated restore, legacy output and form receipts without changing existing files' => static function (): void {
+        with_paid_access_fixture(static function (callable $send, PDO $db, object $fixture): void {
+            $siteRoot = $fixture->root . '/sites';
+            $public = $siteRoot . '/service-10/public';
+            mkdir($public, 0700, true);
+            $publicPath = str_replace('\\', '/', (string) realpath($public));
+            file_put_contents($publicPath . '/index.html', 'Previously public fixture');
+            $db->prepare('UPDATE websites SET site_path=:path WHERE id=20')->execute(['path' => $publicPath]);
+            $appConfig = $fixture->application()->config();
+            $appConfig['paths']['sites'] = $siteRoot;
+            $app = new App\Application($appConfig);
+            $gate = ['mode' => 'members', 'offer_id' => 1, 'offer_revision' => 1, 'visitor_copy' => 'Join the studio'];
+            $schema = ['page_access' => $gate, 'sections' => [['type' => 'form', 'enabled' => true, 'success_message' => 'Private receipt']]];
+            $snapshot = ['service' => ['id' => 10], 'website' => ['site_path' => $publicPath, 'pages' => [['slug' => '/', 'current_content' => $schema]]]];
+            $restore = new ReflectionMethod(App\Services\BackupService::class, 'restoreSnapshot');
+            test_assert_throws(fn () => $restore->invoke($app->backups(), 10, $snapshot), RuntimeException::class, 'Protected publishing');
+
+            $update = $db->prepare('UPDATE website_page_revisions SET content_json = :json WHERE id = (SELECT current_revision_id FROM website_pages WHERE id = :page)');
+            $update->execute(['json' => json_encode($schema, JSON_THROW_ON_ERROR), 'page' => $fixture->homePageId]);
+            $db->exec("UPDATE websites SET publish_status='published' WHERE id=20");
+            $db->prepare('UPDATE website_pages SET published_revision_id=current_revision_id,is_published=1 WHERE id=:page')->execute(['page' => $fixture->homePageId]);
+            test_assert_throws(fn () => $app->builder()->restorePublishedSiteForService(10), RuntimeException::class, 'Protected publishing');
+            test_assert_throws(fn () => $app->builder()->syncPublishedOutputForService(10), RuntimeException::class, 'Protected publishing');
+            test_assert_same('Previously public fixture', file_get_contents($publicPath . '/index.html'));
+            $snapshot['website']['pages'][0]['current_content'] = ['sections' => []];
+            test_assert_throws(fn () => $restore->invoke($app->backups(), 10, $snapshot), RuntimeException::class, 'Protected publishing');
+            $response = $send('POST', '/forms/submit/20/' . $fixture->homePageId, ['name'=>'Visitor','email'=>'visitor@example.test','message'=>'Hello'], null);
+            test_assert_same(503, $response['status']);
+            test_assert_true(!str_contains($response['body'], 'Private receipt'));
+            test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());
+        });
+    },
+];

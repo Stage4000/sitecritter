@@ -41,6 +41,27 @@ The adapter contract here is a design for a future implementation.
 
 ## Access controls in the builder
 
+### Page-level drafts and owner previews
+
+On a Builder page that has never been published, choose **Members with an
+offer**, select a saved offer draft that covers that page, and write the
+message visitors can see. This stores the offer draft revision with the page
+revision. Keep the draft text-only. Page images, linked buttons and contact
+forms need their own protected delivery support.
+
+Open **Visitor**, **Payment pending** or **Active member** to see the saved
+draft with its theme. Visitor and payment-pending previews omit the private
+page title, metadata and body. The active-member preview is an owner-only
+simulation. No checkout or member access is created by these previews.
+
+While protected delivery is unavailable, publishing a site with a
+members-only draft stops before changing public files or publication state.
+Regeneration and backup restore also reject restricted content. Previously
+published Builder pages cannot be converted through this control. Existing
+public copies and custom-domain delivery need a separate serving cutover.
+
+### Full protected delivery design
+
 In the page or section editor, **Who can see this?** defaults to **Everyone**.
 Selecting **Members with an offer** displays eligible offers for the current
 site and an editable short explanation for visitors. Require at least one
