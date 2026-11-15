@@ -1,0 +1,141 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Application;
+use App\Controllers\BuilderController;
+use App\Controllers\CustomerController;
+use App\Controllers\PublicFormController;
+use App\Controllers\SiteWorkspaceController;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\AuthService;
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+require dirname(__DIR__) . '/bootstrap.php';
+require_once dirname(__DIR__) . '/Support/FormsDeliveryFixture.php';
+
+[$fixture, $source, $database] = forms_delivery_fixture(false);
+try {
+    $config = $source->config();
+    $config['paths']['views'] = dirname(__DIR__, 2) . '/views';
+    $config['name'] = 'SiteCritter fixture';
+    $auth = new class extends AuthService {
+        public ?int $customerId = null;
+        public bool $administrator = false;
+
+        public function __construct() {}
+
+        public function user(): ?array
+        {
+            if ($this->customerId === null) {
+                return null;
+            }
+            return ['id' => $this->customerId, 'customer_id' => $this->customerId, 'name' => 'Sample account',
+                'roles' => [$this->administrator ? 'admin' : 'customer']];
+        }
+
+        public function hasRole(string $role): bool
+        {
+            return $this->customerId !== null && $role === ($this->administrator ? 'admin' : 'customer');
+        }
+    };
+    $app = new class($config, $auth, $source) extends Application {
+        public function __construct(array $config, private readonly AuthService $fixtureAuth, private readonly Application $source)
+        {
+            parent::__construct($config);
+        }
+
+        public function auth(): AuthService
+        {
+            return $this->fixtureAuth;
+        }
+
+        public function db(): App\Database\Database
+        {
+            return $this->source->db();
+        }
+    };
+    if ($app->formDelivery()->platformEnabled()) {
+        throw new RuntimeException('The fixture must never enable email delivery.');
+    }
+    // The service overview also queries the type of any pending manual backup.
+    $database->exec('ALTER TABLE backups ADD COLUMN backup_type TEXT');
+    $app->builder()->saveDraft(1, 10, $fixture->contactPageId, [
+        'title' => 'Contact',
+        'slug' => '/contact',
+        'hero_heading' => 'Contact the sample website',
+        'hero_body' => 'Use this page to reach the sample website owner.',
+        'content_heading' => 'Questions and comments',
+        'content_body' => 'Tell us how we can help and include a reply address.',
+        'form_enabled' => '1',
+        'form_heading' => 'Contact the website owner',
+        'form_intro' => 'Write a note for the sample website.',
+        'form_submit_label' => 'Send message',
+        'form_success_message' => 'Thanks for contacting the sample website.',
+    ], null);
+    $app->builder()->publishWebsite(1, 10, null);
+    $contact = $fixture->publishedHtml('contact/index.html');
+    if (!str_contains($contact, '/forms/submit/20/' . $fixture->contactPageId)) {
+        throw new RuntimeException('The published contact form is missing.');
+    }
+
+    $router = $app->router();
+    $router->get('/services/{id}', [CustomerController::class, 'serviceDetail']);
+    $router->get('/services/{id}/builder', [BuilderController::class, 'index']);
+    $router->get('/services/{id}/builder/pages/{pageId}', [BuilderController::class, 'editPage']);
+    $router->post('/services/{id}/builder/pages/{pageId}', [BuilderController::class, 'updatePage']);
+    $router->get('/services/{id}/builder/pages/{pageId}/preview', [BuilderController::class, 'previewPage']);
+    $router->get('/services/{id}/forms', [SiteWorkspaceController::class, 'messages']);
+    $router->get('/services/{id}/forms/{submissionId}', [SiteWorkspaceController::class, 'message']);
+    $router->post('/forms/submit/{websiteId}/{pageId}', [PublicFormController::class, 'submit']);
+    $body = new ReflectionProperty(Response::class, 'body');
+    $status = new ReflectionProperty(Response::class, 'status');
+    $headers = new ReflectionProperty(Response::class, 'headers');
+    $report = static function () use ($database): array {
+        return [
+            'messages' => (int) $database->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn(),
+            'events' => (int) $database->query("SELECT COUNT(*) FROM service_events WHERE event_type='form_submission_received'")->fetchColumn(),
+            'audits' => (int) $database->query("SELECT COUNT(*) FROM audit_logs WHERE action='form.submitted'")->fetchColumn(),
+            'alerts' => $database->query('SELECT state FROM form_delivery_intents ORDER BY id')->fetchAll(PDO::FETCH_COLUMN),
+            'jobs' => (int) $database->query('SELECT COUNT(*) FROM jobs')->fetchColumn(),
+        ];
+    };
+    while (($line = fgets(STDIN)) !== false) {
+        $input = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
+        $auth->customerId = $input['customer'] ?? null;
+        $auth->administrator = (bool) ($input['administrator'] ?? false);
+        $_SESSION = ['_csrf_token' => 'fixture-forms-token'];
+        if ($input['siteAlerts'] ?? false) {
+            $app->formDelivery()->saveSettings(1, 10, 'sample-recipient@example.test', true, 0);
+        }
+        $failure = $input['failAudit'] ?? false;
+        if ($failure) {
+            $database->exec("CREATE TRIGGER fail_sample_form_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'fixture-audit-fault'); END");
+        }
+        try {
+            $response = $input['path'] === '/contact'
+                ? new Response($contact)
+                : $router->dispatch(new Request($input['method'], $input['path'], [], $input['form'] ?? [], '', []), $app);
+        } finally {
+            if ($failure) {
+                $database->exec('DROP TRIGGER fail_sample_form_audit');
+            }
+        }
+        echo json_encode([
+            'status' => $status->getValue($response),
+            'body' => $body->getValue($response),
+            'location' => $headers->getValue($response)['Location'] ?? null,
+            'state' => $report(),
+        ], JSON_THROW_ON_ERROR) . "\n";
+        flush();
+    }
+} finally {
+    unset($report, $router, $app, $source, $database);
+    gc_collect_cycles();
+    $fixture->cleanup();
+}

@@ -1,0 +1,28 @@
+<div class="site-workspace">
+    <p><?= e($website['name']) ?></p>
+    <h1>Message from <?= e($message['submitted_name']) ?></h1>
+    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms<?= $before !== null ? '?before=' . e((string)$before) : '' ?>">Back to messages</a>
+    <p>This message is saved in your inbox.</p>
+    <h2>Email alert status</h2>
+    <p><strong><?= e(\App\Services\FormsDeliveryService::statusLabel((string)($message['email_state'] ?? 'not_recorded'))) ?></strong></p>
+    <?php if (!empty($message['email_updated_at'])): ?><p>Last updated (website time): <?= e($message['email_updated_at']) ?></p><?php endif; ?>
+    <?php if (in_array($message['email_state'] ?? '', ['unknown', 'sending'], true)): ?><p>We cannot confirm what happened to this email. Check the receiving inbox before sending another message. Automatic retry is off to avoid duplicates.</p><?php endif; ?>
+    <?php if (!empty($message['email_can_retry'])): ?>
+        <form method="post" action="/services/<?= e((string)$service['id']) ?>/forms/<?= e((string)$message['id']) ?>/retry-email">
+            <?= csrf_input() ?><input type="hidden" name="revision" value="<?= e((string)$delivery_settings['revision']) ?>">
+            <p>This alert has not been handed to the mail system. You can ask the system to try it now.</p>
+            <button class="email-retry-button" type="submit">Try this email alert</button>
+        </form>
+    <?php endif; ?>
+    <p>Times are shown as recorded by this website.</p>
+    <dl>
+        <dt>Received (website time)</dt><dd><?= e($message['created_at']) ?></dd>
+        <dt>From website page</dt><dd><?= e($message['page_title']) ?></dd>
+        <dt>Email address</dt><dd><?= e($message['submitted_email']) ?></dd>
+        <dt>Phone number</dt><dd><?= e((string)($message['submitted_phone'] ?: 'Not provided')) ?></dd>
+    </dl>
+    <h2>Message</h2>
+    <div class="message-body"><?= e($message['submitted_message']) ?></div>
+    <p>To reply, copy the email address into your usual email app. Replying to the visitor is separate from an email alert.</p>
+</div>

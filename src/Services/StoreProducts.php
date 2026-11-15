@@ -1,0 +1,480 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Application;
+use DomainException;
+use PDO;
+use PDOStatement;
+use RuntimeException;
+use Throwable;
+
+final class StoreProducts
+{
+    private const SITE_WRITE_TABLES = ['websites', 'services', 'plans', 'audit_logs'];
+    private const CATALOG_TABLES = ['website_store_products', 'website_store_variants'];
+    private const PAGE_SIZE = 25;
+    public const MAX_STOCK_QUANTITY = 2_147_483_647;
+
+    public function __construct(private readonly Application $app)
+    {
+    }
+
+    /** @return array<mixed> */
+    public function workspace(int $customerId, int $serviceId, ?int $productId = null, ?int $before = null, bool $list = false): array
+    {
+        $site = $this->ownedSite($customerId, $serviceId);
+        $websiteId = (int) $site['id'];
+        $product = null;
+        $products = [];
+        $nextBefore = null;
+        if ($productId !== null || $list) {
+            $sql = 'SELECT d.id, d.revision, d.name, d.sku, d.description, d.price_usd, d.available
+                FROM website_store_products d
+                INNER JOIN websites w ON w.id = d.website_id
+                INNER JOIN services s ON s.id = w.service_id
+                INNER JOIN plans p ON p.id = s.plan_id
+                WHERE d.website_id = :website AND s.customer_id = :customer AND s.id = :service
+                    AND s.service_type = \'website_hosting\' AND p.builder_enabled = 1 AND w.builder_enrolled = 1';
+            $parameters = ['website' => $websiteId, 'customer' => $customerId, 'service' => $serviceId];
+            if ($productId !== null) {
+                $product = $this->rows($sql . ' AND d.id = :product', $parameters + ['product' => $productId])[0] ?? null;
+                if ($product === null) {
+                    throw new DomainException('Product draft unavailable.');
+                }
+            } else {
+                if ($before !== null) {
+                    $sql .= ' AND d.id < :before';
+                    $parameters['before'] = $before;
+                }
+                $products = $this->rows($sql . ' ORDER BY d.id DESC LIMIT ' . (self::PAGE_SIZE + 1), $parameters);
+                if (count($products) > self::PAGE_SIZE) {
+                    array_pop($products);
+                    $nextBefore = (int) $products[self::PAGE_SIZE - 1]['id'];
+                }
+            }
+        }
+
+        return [
+            'service' => ['id' => $serviceId],
+            'website' => ['id' => $websiteId, 'name' => $site['name']],
+            'canEdit' => true,
+            'product' => $product,
+            'products' => $products,
+            'before' => $before,
+            'nextBefore' => $nextBefore,
+        ];
+    }
+
+    /** @param array<mixed> $input */
+    public function saveDraft(int $customerId, int $serviceId, ?int $productId, int $revision, array $input, int $actorId): int
+    {
+        $this->verifyRevision($productId, $revision);
+        $fields = $this->fields($input);
+        return $this->writeForOwnedSite($customerId, $serviceId, self::CATALOG_TABLES, function (PDO $pdo, int $websiteId) use ($fields, $productId, $revision, $actorId): int {
+            $fields['website'] = $websiteId;
+            if ($productId !== null) {
+                $product = $this->rows('SELECT revision FROM website_store_products WHERE id = :id AND website_id = :website' . $this->currentRead(),
+                    ['id' => $productId, 'website' => $fields['website']])[0] ?? null;
+                if ($product === null) {
+                    throw new DomainException('Product draft unavailable.');
+                }
+                if ((int) $product['revision'] !== $revision) {
+                    throw new StoreProductConflict('This product changed in another tab.');
+                }
+            }
+            $this->verifyAvailableSku($websiteId, $fields['sku'], $productId, null);
+
+            if ($productId === null) {
+                $insert = $pdo->prepare('INSERT INTO website_store_products
+                    (website_id, revision, name, sku, description, price_usd, available, created_at, updated_at)
+                    VALUES (:website, 1, :name, :sku, :description, :price, :available, NOW(), NOW())');
+                $insert->execute($fields);
+                $productId = (int) $pdo->lastInsertId();
+            } else {
+                $update = $pdo->prepare('UPDATE website_store_products SET name = :name, sku = :sku,
+                    description = :description, price_usd = :price, available = :available,
+                    revision = revision + 1, updated_at = NOW()
+                    WHERE website_id = :website AND id = :product AND revision = :revision');
+                $update->execute($fields + ['product' => $productId, 'revision' => $revision]);
+                if ($update->rowCount() !== 1) {
+                    throw new StoreProductConflict('This product changed in another tab.');
+                }
+            }
+            $this->app->audit()->log($actorId, 'store.product_draft_saved', 'website_store_product', $productId, [
+                'website_id' => $fields['website'],
+                'revision' => $revision + 1,
+            ]);
+            return $productId;
+        });
+    }
+
+    /** @return array<mixed> */
+    public function variantWorkspace(int $customerId, int $serviceId, int $productId, ?int $variantId, ?int $before, bool $list, bool $forQuote = false): array
+    {
+        $context = $this->workspace($customerId, $serviceId, $productId);
+        $variant = null;
+        $variants = [];
+        $nextBefore = null;
+        if ($variantId !== null || $list) {
+            $sql = 'SELECT v.id, v.revision, v.name, v.sku, v.stock_quantity, v.available
+                FROM website_store_variants v
+                INNER JOIN websites w ON w.id = v.website_id
+                INNER JOIN services s ON s.id = w.service_id
+                INNER JOIN plans p ON p.id = s.plan_id
+                WHERE v.website_id = :website AND v.product_id = :product AND s.customer_id = :customer AND s.id = :service
+                    AND s.service_type = \'website_hosting\' AND p.builder_enabled = 1 AND w.builder_enrolled = 1';
+            $parameters = ['website' => (int) $context['website']['id'], 'product' => $productId, 'customer' => $customerId, 'service' => $serviceId];
+            if ($variantId !== null) {
+                $variant = $this->rows($sql . ' AND v.id = :variant', $parameters + ['variant' => $variantId])[0] ?? null;
+                if ($variant === null) {
+                    throw new DomainException('Product variant unavailable.');
+                }
+            } else {
+                if ($forQuote) {
+                    $sql .= ' AND v.available = 1 AND v.stock_quantity > 0
+                        AND EXISTS (SELECT 1 FROM website_store_products d
+                            WHERE d.id = v.product_id AND d.website_id = v.website_id AND d.available = 1)';
+                }
+                if ($before !== null) {
+                    $sql .= ' AND v.id < :before';
+                    $parameters['before'] = $before;
+                }
+                $variants = $this->rows($sql . ' ORDER BY v.id DESC LIMIT ' . (self::PAGE_SIZE + 1), $parameters);
+                if (count($variants) > self::PAGE_SIZE) {
+                    array_pop($variants);
+                    $nextBefore = (int) $variants[self::PAGE_SIZE - 1]['id'];
+                }
+            }
+        }
+        $threshold = $list && !$forQuote ? $this->stockSettings($customerId, $serviceId, (int) $context['website']['id'])['low_stock_threshold'] : 0;
+        return array_replace($context, ['variant' => $variant, 'variants' => $variants, 'before' => $before, 'nextBefore' => $nextBefore,
+            'lowStockThreshold' => $threshold]);
+    }
+
+    /** @param array<mixed> $input */
+    public function saveVariant(int $customerId, int $serviceId, int $productId, ?int $variantId, int $revision, array $input, int $actorId): int
+    {
+        $this->verifyRevision($variantId, $revision);
+        $name = $this->plainText($input['name'] ?? null, 150, 'Shorten the variant name.');
+        if ($name === '') {
+            throw new DomainException('Enter a variant name, such as Blue or Large.');
+        }
+        $sku = $this->normalizeSku($input['sku'] ?? null);
+        $quantity = $this->stockQuantity($input['stock_quantity'] ?? null);
+        $available = $this->availability($input['available'] ?? null);
+
+        return $this->writeForOwnedSite($customerId, $serviceId, self::CATALOG_TABLES, function (PDO $pdo, int $websiteId) use (
+            $productId, $variantId, $revision, $actorId, $name, $sku, $quantity, $available
+        ): int {
+            $target = ['website' => $websiteId, 'product' => $productId];
+            if ($this->rows('SELECT id FROM website_store_products WHERE website_id = :website AND id = :product' . $this->currentRead(), $target) === []) {
+                throw new DomainException('Product draft unavailable.');
+            }
+            $previousQuantity = null;
+            if ($variantId !== null) {
+                $variant = $this->rows('SELECT revision, stock_quantity FROM website_store_variants
+                    WHERE website_id = :website AND product_id = :product AND id = :variant' . $this->currentRead(),
+                    $target + ['variant' => $variantId])[0] ?? null;
+                if ($variant === null) {
+                    throw new DomainException('Product variant unavailable.');
+                }
+                if ((int) $variant['revision'] !== $revision) {
+                    throw new StoreProductConflict('This variant changed in another tab.');
+                }
+                $previousQuantity = (int) $variant['stock_quantity'];
+            }
+            $this->verifyAvailableSku($websiteId, $sku, null, $variantId);
+            $fields = $target + ['name' => $name, 'sku' => $sku, 'quantity' => $quantity, 'available' => $available];
+            if ($variantId === null) {
+                $insert = $pdo->prepare('INSERT INTO website_store_variants
+                    (website_id, product_id, revision, name, sku, stock_quantity, available, created_at, updated_at)
+                    VALUES (:website, :product, 1, :name, :sku, :quantity, :available, NOW(), NOW())');
+                $insert->execute($fields);
+                $variantId = (int) $pdo->lastInsertId();
+            } else {
+                $update = $pdo->prepare('UPDATE website_store_variants SET name = :name, sku = :sku,
+                    stock_quantity = :quantity, available = :available, revision = revision + 1, updated_at = NOW()
+                    WHERE website_id = :website AND product_id = :product AND id = :variant AND revision = :revision');
+                $update->execute($fields + ['variant' => $variantId, 'revision' => $revision]);
+                if ($update->rowCount() !== 1) {
+                    throw new StoreProductConflict('This variant changed in another tab.');
+                }
+            }
+            $this->app->audit()->log($actorId, 'store.variant_draft_saved', 'website_store_variant', $variantId, [
+                'website_id' => $websiteId, 'product_id' => $productId, 'revision' => $revision + 1,
+                'stock_quantity' => $quantity, 'previous_stock_quantity' => $previousQuantity,
+            ]);
+            return $variantId;
+        });
+    }
+
+    /** @return array<mixed> */
+    public function settingsWorkspace(int $customerId, int $serviceId): array
+    {
+        $context = $this->workspace($customerId, $serviceId);
+        return $context + ['settings' => $this->stockSettings($customerId, $serviceId, (int) $context['website']['id'])];
+    }
+
+    /** @return array{revision:int,low_stock_threshold:int} */
+    private function stockSettings(int $customerId, int $serviceId, int $websiteId): array
+    {
+        $setting = $this->rows('SELECT o.revision, o.low_stock_threshold
+            FROM website_store_settings o
+            INNER JOIN websites w ON w.id = o.website_id
+            INNER JOIN services s ON s.id = w.service_id
+            INNER JOIN plans p ON p.id = s.plan_id
+            WHERE o.website_id = :website AND s.customer_id = :customer AND s.id = :service
+                AND s.service_type = \'website_hosting\' AND p.builder_enabled = 1 AND w.builder_enrolled = 1',
+            ['website' => $websiteId, 'customer' => $customerId, 'service' => $serviceId])[0] ?? [];
+        return ['revision' => (int) ($setting['revision'] ?? 0), 'low_stock_threshold' => (int) ($setting['low_stock_threshold'] ?? 0)];
+    }
+
+    public function saveStockThreshold(int $customerId, int $serviceId, int $revision, mixed $input, int $actorId): int
+    {
+        if ($revision < 0 || $revision >= PHP_INT_MAX) {
+            throw new DomainException('The settings version could not be verified.');
+        }
+        $threshold = $this->stockQuantity($input);
+        return $this->writeForOwnedSite($customerId, $serviceId, ['website_store_settings'], function (PDO $pdo, int $websiteId) use ($revision, $threshold, $actorId): int {
+            $record = $this->rows('SELECT revision, low_stock_threshold FROM website_store_settings WHERE website_id = :website' . $this->currentRead(),
+                ['website' => $websiteId])[0] ?? null;
+            $previous = (int) ($record['low_stock_threshold'] ?? 0);
+            if ($revision !== (int) ($record['revision'] ?? 0)) {
+                throw new StoreProductConflict('These store settings changed in another tab.');
+            }
+            if ($threshold === $previous) {
+                return $revision;
+            }
+            $fields = ['website' => $websiteId, 'threshold' => $threshold];
+            if ($record === null) {
+                $insert = $pdo->prepare('INSERT INTO website_store_settings (website_id, revision, low_stock_threshold, updated_at)
+                    VALUES (:website, 1, :threshold, NOW())');
+                $insert->execute($fields);
+            } else {
+                $update = $pdo->prepare('UPDATE website_store_settings SET low_stock_threshold = :threshold,
+                    revision = revision + 1, updated_at = NOW() WHERE website_id = :website AND revision = :revision');
+                $update->execute($fields + ['revision' => $revision]);
+                if ($update->rowCount() !== 1) {
+                    throw new StoreProductConflict('These store settings changed in another tab.');
+                }
+            }
+            $newRevision = $revision + 1;
+            $this->app->audit()->log($actorId, 'store.stock_threshold_saved', 'website_store_settings', $websiteId, [
+                'revision' => $newRevision, 'low_stock_threshold' => $threshold, 'previous_low_stock_threshold' => $previous,
+            ]);
+            return $newRevision;
+        });
+    }
+
+    /** @param callable(PDO,int):int $save */
+    public function writeCheckoutDraft(int $customerId, int $serviceId, int $actorId, callable $save): int
+    {
+        return $this->writeForOwnedSite(
+            $customerId,
+            $serviceId,
+            [...self::CATALOG_TABLES, 'website_store_checkout_drafts', 'customers', 'users', 'user_roles', 'roles'],
+            $save,
+            $actorId,
+        );
+    }
+
+    /** @param list<string> $tables
+     * @param callable(PDO,int):int $save
+     */
+    private function writeForOwnedSite(int $customerId, int $serviceId, array $tables, callable $save, ?int $checkoutActorId = null): int
+    {
+        $pdo = $this->app->db()->pdo();
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($pdo->inTransaction() || !in_array($driver, ['mysql', 'sqlite'], true)
+            || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
+            throw new RuntimeException('A transactional connection is required.');
+        }
+        try {
+            if (!$pdo->beginTransaction()) {
+                throw new RuntimeException('Store draft transaction could not begin.');
+            }
+            $this->verifyTables([...self::SITE_WRITE_TABLES, ...$tables], $driver === 'mysql');
+            if ($checkoutActorId !== null) {
+                $this->requireCurrentCheckoutActor($checkoutActorId, $customerId, $driver === 'mysql');
+            }
+            $site = $this->ownedSite($customerId, $serviceId, $driver === 'mysql');
+            $saved = $save($pdo, (int) $site['id']);
+            if (!$pdo->commit()) {
+                throw new RuntimeException('The store draft commit could not be confirmed.');
+            }
+            return $saved;
+        } catch (Throwable $error) {
+            $this->rollbackIfActive($pdo, $error);
+            throw $error;
+        }
+    }
+
+    private function requireCurrentCheckoutActor(int $actorId, int $customerId, bool $lock): void
+    {
+        // Take the actor and role locks before the website lock, as in Paid Access.
+        $actor = $this->rows(
+            'SELECT id FROM users WHERE id = :actor AND customer_id = :customer AND is_active = 1' . ($lock ? ' FOR UPDATE' : ''),
+            ['actor' => $actorId, 'customer' => $customerId],
+        )[0] ?? null;
+        $roles = $actor === null ? [] : array_column($this->rows(
+            'SELECT r.name FROM user_roles ur INNER JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = :actor'
+                . ($lock ? ' LOCK IN SHARE MODE' : ''),
+            ['actor' => $actorId],
+        ), 'name');
+        if (!in_array('customer', $roles, true) || in_array('admin', $roles, true)) {
+            throw new StoreProductConflict('Your website permissions changed. Return to the dashboard and reopen this website.');
+        }
+    }
+
+    private function verifyRevision(?int $id, int $revision): void
+    {
+        if ($revision < 0 || $revision >= PHP_INT_MAX || ($id !== null && $id < 1)) {
+            throw new DomainException('The draft version could not be verified.');
+        }
+        if ($id === null && $revision !== 0) {
+            throw new StoreProductConflict('The draft version could not be verified.');
+        }
+    }
+
+    private function verifyAvailableSku(int $websiteId, string $sku, ?int $productId, ?int $variantId): void
+    {
+        // All product and variant writes hold the same website row lock before checking both tables.
+        $binding = ['website' => $websiteId, 'sku' => $sku];
+        $products = $this->rows('SELECT id FROM website_store_products WHERE website_id = :website AND sku = :sku AND id <> :exclude' . $this->currentRead(),
+            $binding + ['exclude' => $productId ?? 0]);
+        $variants = $this->rows('SELECT id FROM website_store_variants WHERE website_id = :website AND sku = :sku AND id <> :exclude' . $this->currentRead(),
+            $binding + ['exclude' => $variantId ?? 0]);
+        if ($products !== [] || $variants !== []) {
+            throw new DomainException('A product or variant already uses this SKU on this website.');
+        }
+    }
+
+    private function currentRead(): string
+    {
+        return $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+    }
+
+    private function rollbackIfActive(PDO $pdo, Throwable $error): void
+    {
+        if ($pdo->inTransaction() && !$pdo->rollBack()) {
+            throw new RuntimeException('The store draft rollback could not be confirmed.', 0, $error);
+        }
+    }
+
+    /** @return array<mixed> */
+    private function ownedSite(int $customerId, int $serviceId, bool $lock = false): array
+    {
+        $site = $this->rows('SELECT w.id, w.name, w.builder_enrolled, s.service_type, p.builder_enabled
+            FROM websites w INNER JOIN services s ON s.id = w.service_id INNER JOIN plans p ON p.id = s.plan_id
+            WHERE s.id = :service AND s.customer_id = :customer' . ($lock ? ' FOR UPDATE' : ''),
+            ['service' => $serviceId, 'customer' => $customerId])[0] ?? null;
+        if ($site === null || !BuilderEnrollmentPolicy::allows($site + ['website' => $site])) {
+            throw new DomainException('Website products are unavailable.');
+        }
+        return $site;
+    }
+
+    /** @param array<mixed> $input
+     * @return array{name:string,sku:string,description:string,price:string,available:int}
+     */
+    private function fields(array $input): array
+    {
+        $name = $this->plainText($input['name'] ?? null, 150, 'Enter a product name under 150 bytes.');
+        if ($name === '') {
+            throw new DomainException('Enter a product name.');
+        }
+        $sku = $this->normalizeSku($input['sku'] ?? null);
+        $description = $this->plainText($input['description'] ?? '', 4000, 'Shorten the product description.');
+        $price = $input['price'] ?? null;
+        if (!is_string($price)) {
+            throw new DomainException('Enter a valid USD price, such as 19.99.');
+        }
+        try {
+            $price = UsdAmount::decimal(trim($price), 'USD');
+        } catch (RuntimeException $error) {
+            throw new DomainException('Enter a valid USD price with up to two decimal places, such as 19.99.', 0, $error);
+        }
+        $available = $this->availability($input['available'] ?? null);
+        return ['name' => $name, 'sku' => $sku, 'description' => $description, 'price' => $price, 'available' => $available];
+    }
+
+    private function normalizeSku(mixed $value): string
+    {
+        $sku = strtoupper($this->plainText($value, 64, 'Enter a SKU up to 64 characters.'));
+        if (!preg_match('/\A[A-Z0-9][A-Z0-9_-]*\z/D', $sku)) {
+            throw new DomainException('Use letters, numbers, dashes or underscores in the SKU, starting with a letter or number.');
+        }
+        return $sku;
+    }
+
+    private function availability(mixed $available): int
+    {
+        if (!in_array($available, ['0', '1'], true)) {
+            throw new DomainException('Choose an availability option.');
+        }
+        return (int) $available;
+    }
+
+    private function stockQuantity(mixed $value): int
+    {
+        if (is_string($value) && strlen($value) <= 10 && preg_match('/\A[0-9]+\z/D', $value)) {
+            $digits = ltrim($value, '0');
+            $quantity = filter_var($digits === '' ? '0' : $digits, FILTER_VALIDATE_INT, [
+                'options' => ['min_range' => 0, 'max_range' => self::MAX_STOCK_QUANTITY],
+            ]);
+            if ($quantity !== false) {
+                return $quantity;
+            }
+        }
+        throw new DomainException('Enter a whole number of units from 0 to 2,147,483,647.');
+    }
+
+    private function plainText(mixed $value, int $limit, string $message): string
+    {
+        if (!is_string($value) || strlen($value) > $limit || !preg_match('//u', $value)
+            || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value)) {
+            throw new DomainException($message);
+        }
+        return trim($value);
+    }
+
+    /** @param list<string> $tables */
+    private function verifyTables(array $tables, bool $verifyEngines): void
+    {
+        $pdo = $this->app->db()->pdo();
+        foreach ($tables as $table) {
+            $probe = $pdo->query('SELECT 1 FROM ' . $table . ' LIMIT 0');
+            if (!$probe instanceof PDOStatement) {
+                throw new RuntimeException('Product draft tables could not be verified.');
+            }
+            $probe->closeCursor();
+        }
+        if ($verifyEngines) {
+            $names = implode(',', array_map(static fn (string $table): string => "'" . $table . "'", $tables));
+            $probe = $pdo->query('SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (' . $names . ')');
+            if (!$probe instanceof PDOStatement) {
+                throw new RuntimeException('Product draft storage engines could not be verified.');
+            }
+            $engines = $probe->fetchAll(PDO::FETCH_KEY_PAIR);
+            foreach ($tables as $table) {
+                if (strtolower((string) ($engines[$table] ?? '')) !== 'innodb') {
+                    throw new RuntimeException('Product draft tables must use InnoDB.');
+                }
+            }
+        }
+    }
+
+    /** @param array<string,int|string> $parameters
+     * @return list<array<mixed>>
+     */
+    private function rows(string $sql, array $parameters): array
+    {
+        $query = $this->app->db()->pdo()->prepare($sql);
+        $query->execute($parameters);
+        return array_values($query->fetchAll(PDO::FETCH_ASSOC));
+    }
+}

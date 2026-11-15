@@ -359,7 +359,7 @@ class ServiceQueryService
             $submissionStatement = $this->app->db()->pdo()->prepare(
                 'SELECT s.*, p.title AS page_title
                  FROM website_form_submissions s
-                 INNER JOIN website_pages p ON p.id = s.page_id
+                 INNER JOIN website_pages p ON p.id = s.page_id AND p.website_id = s.website_id
                  WHERE s.website_id = :website_id
                  ORDER BY s.id DESC
                  LIMIT 10'

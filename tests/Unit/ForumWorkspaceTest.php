@@ -1,0 +1,411 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Application;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\AuthService;
+use App\Services\ForumCategoryConflict;
+use App\Services\ForumReportConflict;
+use App\Services\ForumThreadConflict;
+
+function forum_fixture(AuthService $auth): Application
+{
+    $app = new class($auth) extends Application {
+        public function __construct(private readonly AuthService $fixtureAuth)
+        {
+            parent::__construct([
+                'db' => [
+                    'dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '',
+                    'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+                ],
+                'name' => 'Forum fixture', 'paths' => ['views' => dirname(__DIR__, 2) . '/views'],
+            ]);
+        }
+
+        public function auth(): AuthService
+        {
+            return $this->fixtureAuth;
+        }
+    };
+    $app->db()->pdo()->exec(<<<'SQL'
+        PRAGMA foreign_keys = ON;
+        CREATE TABLE plans (id INTEGER PRIMARY KEY, builder_enabled INTEGER NOT NULL);
+        CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, service_type TEXT NOT NULL, plan_id INTEGER NOT NULL);
+        CREATE TABLE websites (id INTEGER PRIMARY KEY, service_id INTEGER NOT NULL UNIQUE, name TEXT NOT NULL, builder_enrolled INTEGER NOT NULL);
+        CREATE TABLE users (id INTEGER PRIMARY KEY, customer_id INTEGER, is_active INTEGER NOT NULL);
+        CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE user_roles (user_id INTEGER NOT NULL, role_id INTEGER NOT NULL, PRIMARY KEY (user_id, role_id));
+        CREATE TABLE forum_categories (
+            id INTEGER PRIMARY KEY, website_id INTEGER NOT NULL REFERENCES websites(id) ON DELETE CASCADE, name TEXT NOT NULL,
+            name_key TEXT NOT NULL, description TEXT NOT NULL, is_archived INTEGER NOT NULL DEFAULT 0,
+            revision INTEGER NOT NULL DEFAULT 1, UNIQUE(website_id, name_key)
+        );
+        CREATE TABLE forum_threads (
+            id INTEGER PRIMARY KEY, category_id INTEGER NOT NULL REFERENCES forum_categories(id) ON DELETE CASCADE,
+            create_key TEXT NOT NULL UNIQUE, title TEXT NOT NULL, body_text TEXT NOT NULL,
+            is_locked INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1
+        );
+        CREATE TABLE forum_thread_reports (
+            id INTEGER PRIMARY KEY, thread_id INTEGER NOT NULL REFERENCES forum_threads(id) ON DELETE CASCADE,
+            thread_revision INTEGER NOT NULL, create_key TEXT NOT NULL UNIQUE, reason TEXT NOT NULL,
+            actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE forum_report_decisions (
+            report_id INTEGER NOT NULL REFERENCES forum_thread_reports(id) ON DELETE CASCADE, revision INTEGER NOT NULL,
+            is_resolved INTEGER NOT NULL, reason TEXT NOT NULL, actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (report_id, revision)
+        );
+        INSERT INTO users VALUES (1, 1, 1), (2, 2, 1), (3, 1, 0), (4, 1, 1), (5, 1, 1);
+        INSERT INTO roles VALUES (1, 'customer'), (2, 'admin'), (3, 'member');
+        INSERT INTO user_roles VALUES (1, 1), (2, 1), (3, 1), (4, 1), (4, 2), (5, 3);
+        INSERT INTO plans VALUES (1, 1), (2, 0);
+        INSERT INTO services VALUES (10, 1, 'website_hosting', 1), (11, 1, 'website_hosting', 1),
+            (12, 2, 'website_hosting', 1), (13, 1, 'website_hosting', 2), (14, 1, 'website_hosting', 1);
+        INSERT INTO websites VALUES (20, 10, 'Design shop', 1), (21, 11, 'Other website', 1),
+            (22, 12, 'Other customer', 1), (23, 13, 'No entitlement', 1), (24, 14, 'Not enrolled', 0);
+        SQL);
+
+    return $app;
+}
+
+function forum_fixture_auth(): AuthService
+{
+    return new class extends AuthService {
+        public ?array $identity = ['id' => 1, 'customer_id' => 1, 'roles' => ['customer'], 'name' => 'Fixture owner'];
+
+        public function __construct() {}
+
+        public function user(): ?array
+        {
+            return $this->identity;
+        }
+    };
+}
+
+function forum_fixture_dispatch(Application $app): Closure
+{
+    $registeredRoutes = static fn (): \App\Http\Router => (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router();
+    $router = $registeredRoutes();
+    return static function (string $method, string $path, array $form = [], array $query = []) use ($router, $app): array {
+        $response = $router->dispatch(new Request($method, $path, $query, $form, '', []), $app);
+        $property = static fn (string $name): mixed => (new ReflectionProperty(Response::class, $name))->getValue($response);
+        return [$property('status'), $property('headers'), $property('body')];
+    };
+}
+
+return [
+    'Forum creates, edits, archives and restores a category without crossing a website boundary' => static function (): void {
+        $app = forum_fixture(forum_fixture_auth());
+        $categories = $app->forumCategories();
+        test_assert_same([], $categories->workspace(1, 10)['categories']);
+        $categories->save(1, 10, null, null, '  Introductions  ', "Welcome!\r\nSay hello.");
+        $categories->save(1, 11, null, null, 'Introductions', 'A different website');
+        test_assert_throws(fn () => $categories->save(1, 10, null, null, 'INTRODUCTIONS', ''), InvalidArgumentException::class, 'already uses that name');
+        test_assert_throws(fn () => $categories->workspace(1, 11, 1), DomainException::class);
+        test_assert_throws(fn () => $categories->workspace(2, 10, 1), DomainException::class);
+        test_assert_throws(fn () => $categories->save(2, 10, null, null, 'Wrong owner', ''), DomainException::class);
+        test_assert_throws(fn () => $categories->save(1, 11, 1, 1, 'Wrong website', ''), ForumCategoryConflict::class);
+        test_assert_throws(fn () => $categories->setArchived(2, 10, 1, 1, true), ForumCategoryConflict::class);
+        test_assert_same("Welcome!\nSay hello.", $categories->workspace(1, 10, 1)['category']['description']);
+
+        $categories->save(1, 10, 1, 1, 'Community introductions', 'Say hello.');
+        test_assert_throws(fn () => $categories->save(1, 10, 1, 1, 'Stale update', ''), ForumCategoryConflict::class);
+        $categories->setArchived(1, 10, 1, 2, true);
+        test_assert_same(true, $categories->workspace(1, 10, 1)['category']['archived']);
+        test_assert_throws(fn () => $categories->setArchived(1, 10, 1, 2, false), ForumCategoryConflict::class);
+        $categories->setArchived(1, 10, 1, 3, false);
+        test_assert_same(['id' => 1, 'name' => 'Community introductions', 'description' => 'Say hello.', 'archived' => false, 'revision' => 4], $categories->workspace(1, 10, 1)['category']);
+
+        test_assert_throws(fn () => $categories->workspace(1, 13), DomainException::class);
+        test_assert_throws(fn () => $categories->save(1, 14, null, null, 'No enrollment', ''), DomainException::class);
+        $app->db()->pdo()->exec('UPDATE websites SET builder_enrolled=0 WHERE id=20');
+        test_assert_throws(fn () => $categories->setArchived(1, 10, 1, 4, true), ForumCategoryConflict::class);
+        test_assert_same('A different website', $categories->workspace(1, 11, 2)['category']['description']);
+    },
+
+    'Forum validates names and descriptions and pages through every category on the selected site' => static function (): void {
+        $app = forum_fixture(forum_fixture_auth());
+        $categories = $app->forumCategories();
+        foreach ([['  ', ''], ["\u{3000}", ''], [[], ''], ["Break\nname", ''], [str_repeat('ð', 81), ''], ['Valid', str_repeat('x', 401)]] as [$name, $description]) {
+            test_assert_throws(fn () => $categories->save(1, 10, null, null, $name, $description), InvalidArgumentException::class);
+        }
+
+        for ($i = 1; $i <= 27; $i++) {
+            $categories->save(1, 10, null, null, 'Topic ' . $i, '');
+        }
+        $first = $categories->workspace(1, 10);
+        test_assert_same(range(27, 3), array_column($first['categories'], 'id'));
+        test_assert_same(3, $first['nextBefore']);
+        $older = $categories->workspace(1, 10, null, $first['nextBefore']);
+        test_assert_same([2, 1], array_column($older['categories'], 'id'));
+        test_assert_same(null, $older['nextBefore']);
+    },
+
+    'Forum routes require the current customer and CSRF and render private text and stale edits safely' => static function (): void {
+        $auth = forum_fixture_auth();
+        $app = forum_fixture($auth);
+        $previousSession = $_SESSION ?? null;
+        $_SESSION = ['_csrf_token' => 'forum-test-token'];
+        try {
+            $send = forum_fixture_dispatch($app);
+
+            $start = '/services/10/forum';
+            $new = $start . '/categories/new';
+            test_assert_true(str_contains($send('GET', $start)[2], 'No categories yet'));
+            test_assert_true(str_contains($send('GET', $new)[2], 'for="forum-category-name"'));
+            $text = ['action' => 'save', 'name' => '"<Topic>', 'description' => '</textarea><b>Text</b>'];
+            test_assert_same(403, $send('POST', $new, $text)[0]);
+            test_assert_same([], $app->forumCategories()->workspace(1, 10)['categories']);
+            $text['_csrf'] = 'forum-test-token';
+            [$status, $headers] = $send('POST', $new, $text);
+            test_assert_same(303, $status);
+            test_assert_same($start, $headers['Location']);
+
+            $index = $send('GET', $start)[2];
+            test_assert_true(str_contains($index, 'aria-current="page">Forum'));
+            test_assert_true(str_contains($index, '&quot;&lt;Topic&gt;'));
+            test_assert_true(str_contains($index, '&lt;/textarea&gt;&lt;b&gt;Text&lt;/b&gt;'));
+            test_assert_true(!str_contains($index, '<b>Text</b>'));
+            $edit = $start . '/categories/1';
+            test_assert_true(str_contains($send('GET', $edit)[2], 'Archive category'));
+            test_assert_same(303, $send('POST', $edit, ['action' => 'archive', 'revision' => '1', '_csrf' => 'forum-test-token'])[0]);
+            test_assert_true(str_contains($send('GET', $edit)[2], 'Restore category'));
+
+            [$status, , $body] = $send('POST', $edit, array_replace($text, ['name' => 'Unsaved change', 'revision' => '1']));
+            test_assert_same(409, $status);
+            test_assert_true(str_contains($body, 'value="Unsaved change"'));
+            test_assert_true(str_contains($body, 'type="submit" disabled'));
+            test_assert_same('"<Topic>', $app->forumCategories()->workspace(1, 10, 1)['category']['name']);
+
+            $auth->identity['customer_id'] = 2;
+            test_assert_same(404, $send('GET', $edit)[0]);
+            test_assert_same(404, $send('POST', $edit, $text + ['revision' => '2'])[0]);
+            $auth->identity['customer_id'] = 1;
+            $auth->identity['roles'] = [];
+            test_assert_same(404, $send('GET', $start)[0]);
+            $auth->identity['roles'] = ['admin'];
+            test_assert_same('/admin', $send('GET', $start)[1]['Location']);
+            $auth->identity = null;
+            test_assert_same('/login', $send('GET', $start)[1]['Location']);
+        } finally {
+            if ($previousSession === null) {
+                unset($_SESSION);
+            } else {
+                $_SESSION = $previousSession;
+            }
+        }
+    },
+
+    'Forum thread writes pin the thread and both categories to the selected customer website' => static function (): void {
+        $app = forum_fixture(forum_fixture_auth());
+        $categories = $app->forumCategories();
+        $threads = $app->forumThreads();
+        $categories->save(1, 10, null, null, 'General', '');
+        $categories->save(1, 10, null, null, 'Help', '');
+        $categories->save(1, 11, null, null, 'Other website', '');
+        $categories->save(2, 12, null, null, 'Other customer', '');
+        $key = str_repeat('a', 32);
+        $thread = $threads->create(1, 10, 1, 1, 'Welcome', "First line\r\nSecond line", $key);
+        test_assert_same("First line\nSecond line", $threads->workspace(1, 10, null, $thread)['thread']['body']);
+        test_assert_throws(fn () => $threads->create(1, 10, 1, 1, 'Retry', 'Duplicate', $key), ForumThreadConflict::class, 'already been used');
+        test_assert_throws(fn () => $threads->create(1, 10, 3, 1, 'Wrong category', 'Text', str_repeat('b', 32)), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->workspace(1, 11, null, $thread), DomainException::class);
+        test_assert_throws(fn () => $threads->workspace(2, 10, null, $thread), DomainException::class);
+        test_assert_throws(fn () => $threads->move(1, 10, $thread, 1, 1, 3, 1), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->move(1, 10, $thread, 1, 1, 4, 1), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->setLocked(2, 10, $thread, 1, 1, true), ForumThreadConflict::class);
+
+        $threads->save(1, 10, $thread, 1, 1, 'Welcome, everyone', 'An edited introduction');
+        test_assert_throws(fn () => $threads->save(1, 10, $thread, 1, 1, 'Stale title', 'Do not write'), ForumThreadConflict::class);
+        $threads->setLocked(1, 10, $thread, 2, 1, true);
+        $categories->setArchived(1, 10, 1, 1, true);
+        test_assert_throws(fn () => $threads->create(1, 10, 1, 2, 'Archived', 'Do not write', str_repeat('c', 32)), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->setLocked(1, 10, $thread, 3, 2, false), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->move(1, 10, $thread, 3, 1, 2, 1), ForumThreadConflict::class);
+        $categories->save(1, 10, 2, 1, 'Questions', '');
+        test_assert_throws(fn () => $threads->move(1, 10, $thread, 3, 2, 2, 1), ForumThreadConflict::class);
+        $threads->move(1, 10, $thread, 3, 2, 2, 2);
+        $moved = $threads->workspace(1, 10, 2, $thread)['thread'];
+        test_assert_same(true, $moved['locked']);
+        test_assert_same('Questions', $moved['category']['name']);
+        test_assert_same('An edited introduction', $moved['body']);
+        $threads->setLocked(1, 10, $thread, 4, 2, false);
+        test_assert_same(false, $threads->workspace(1, 10, null, $thread)['thread']['locked']);
+        $app->db()->pdo()->exec('UPDATE websites SET builder_enrolled = 0 WHERE id = 20');
+        test_assert_throws(fn () => $threads->save(1, 10, $thread, 5, 2, 'No access', 'Do not write'), ForumThreadConflict::class);
+    },
+
+    'Forum thread pagination filters a category without counting empty categories as threads' => static function (): void {
+        $app = forum_fixture(forum_fixture_auth());
+        $categories = $app->forumCategories();
+        $threads = $app->forumThreads();
+        $categories->save(1, 10, null, null, 'General', '');
+        for ($i = 2; $i <= 28; $i++) {
+            $categories->save(1, 10, null, null, 'Category ' . $i, '');
+        }
+        test_assert_same([], $threads->workspace(1, 10)['threads']);
+        test_assert_same(null, $threads->workspace(1, 10)['nextBefore']);
+        for ($i = 1; $i <= 27; $i++) {
+            $threads->create(1, 10, 1, 1, 'Topic ' . $i, 'Example body', sprintf('%032x', $i));
+        }
+        $first = $threads->workspace(1, 10, 1);
+        test_assert_same(range(27, 3), array_column($first['threads'], 'id'));
+        test_assert_same(3, $first['nextBefore']);
+        test_assert_same([2, 1], array_column($threads->workspace(1, 10, 1, null, 3)['threads'], 'id'));
+        test_assert_same([], $threads->workspace(1, 10, 2)['threads']);
+    },
+
+    'Forum thread routes keep the workflow private and render opening messages as plain text' => static function (): void {
+        $auth = forum_fixture_auth();
+        $app = forum_fixture($auth);
+        $categories = $app->forumCategories();
+        $categories->save(1, 10, null, null, 'General', '');
+        $categories->save(1, 10, null, null, 'Help', '');
+        $previousSession = $_SESSION ?? null;
+        $_SESSION = ['_csrf_token' => 'thread-test-token'];
+        try {
+            $send = forum_fixture_dispatch($app);
+            $root = '/services/10/forum';
+            $list = $root . '/threads';
+            $new = $root . '/categories/1/threads/new';
+            $key = str_repeat('e', 32);
+            test_assert_true(str_contains($send('GET', $root)[2], 'All threads'));
+            test_assert_true(str_contains($send('GET', $list, [], ['category' => '1'])[2], 'Start a thread'));
+            test_assert_true(str_contains($send('GET', $new)[2], 'name="create_key"'));
+            $form = ['action' => 'save', 'title' => 'A discussion', 'body' => 'Opening <paragraph> & reply', 'category_revision' => '1', 'create_key' => $key];
+            test_assert_same(403, $send('POST', $new, $form)[0]);
+            test_assert_same([], $app->forumThreads()->workspace(1, 10)['threads']);
+            $form['_csrf'] = 'thread-test-token';
+            [$status, $headers] = $send('POST', $new, $form);
+            test_assert_same(303, $status);
+            $show = $headers['Location'];
+            test_assert_same($list . '/1', $show);
+            $body = $send('GET', $show)[2];
+            test_assert_true(str_contains($body, 'Opening &lt;paragraph&gt; &amp; reply'));
+            test_assert_true(!str_contains($body, '<paragraph>'));
+            test_assert_same(409, $send('POST', $new, $form)[0]);
+
+            $lock = ['action' => 'lock', '_csrf' => 'thread-test-token', 'thread_revision' => '1', 'category_revision' => '1'];
+            test_assert_same(303, $send('POST', $show, $lock)[0]);
+            test_assert_true(str_contains($send('GET', $show)[2], 'Unlock thread'));
+            [$status, , $body] = $send('POST', $show, array_replace($form, ['thread_revision' => '1', 'body' => 'Keep my edits']));
+            test_assert_same(409, $status);
+            test_assert_true(str_contains($body, 'Keep my edits'));
+            test_assert_true(str_contains($body, 'type="submit" disabled'));
+            test_assert_true(str_contains($send('GET', $show . '/move')[2], 'Move here: Help'));
+            $move = ['action' => 'move', '_csrf' => 'thread-test-token', 'thread_revision' => '2', 'category_revision' => '1',
+                'target_category' => '2', 'target_revision' => '1'];
+            test_assert_same(303, $send('POST', $show . '/move', $move)[0]);
+            test_assert_true(str_contains($send('GET', $show)[2], 'category=2">Help'));
+
+            $auth->identity['customer_id'] = 2;
+            test_assert_same(404, $send('GET', $show)[0]);
+            test_assert_same(404, $send('POST', $show, $form + ['thread_revision' => '3'])[0]);
+            $auth->identity = null;
+            test_assert_same('/login', $send('GET', $show)[1]['Location']);
+        } finally {
+            if ($previousSession === null) {
+                unset($_SESSION);
+            } else {
+                $_SESSION = $previousSession;
+            }
+        }
+    },
+
+    'Owner reports bind the active operator and expected thread and keep every decision' => static function (): void {
+        $app = forum_fixture(forum_fixture_auth());
+        $app->forumCategories()->save(1, 10, null, null, 'General', '');
+        $app->forumCategories()->save(1, 11, null, null, 'Same owner other site', '');
+        $threads = $app->forumThreads();
+        $id = $threads->create(1, 10, 1, 1, 'Discussion', 'Opening message', str_repeat('a', 32));
+        $reports = $app->forumReports();
+        foreach ([2, 3, 4, 5] as $wrongActor) {
+            test_assert_throws(fn () => $reports->flag(1, 10, $wrongActor, $id, 1, 1, 'Denied', str_repeat('b', 32)), ForumReportConflict::class);
+        }
+        test_assert_throws(fn () => $reports->flag(1, 11, 1, $id, 1, 1, 'Other site', str_repeat('b', 32)), ForumReportConflict::class);
+        test_assert_throws(fn () => $reports->flag(1, 10, 1, $id, 2, 1, 'Changed thread', str_repeat('b', 32)), ForumReportConflict::class);
+        test_assert_same([], $reports->queue(1, 10, false, null)['reports']);
+
+        $report = $reports->flag(1, 10, 1, $id, 1, 1, 'Review opening message', str_repeat('b', 32));
+        test_assert_throws(fn () => $reports->flag(1, 10, 1, $id, 1, 1, 'Repeated form', str_repeat('b', 32)), ForumReportConflict::class);
+        test_assert_throws(fn () => $reports->report(2, 10, $report), DomainException::class);
+        test_assert_throws(fn () => $reports->report(1, 11, $report), DomainException::class);
+        test_assert_same([$report], array_map('intval', array_column($reports->queue(1, 10, false, null)['reports'], 'id')));
+        test_assert_same([], $reports->queue(1, 11, false, null)['reports']);
+
+        $threads->setLocked(1, 10, $id, 1, 1, true);
+        test_assert_throws(fn () => $reports->decide(1, 10, 1, $report, 0, 1, 1, true, 'Thread changed'), ForumReportConflict::class);
+        test_assert_throws(fn () => $reports->decide(1, 10, 1, $report, 0, 2, 1, false, 'Already open'), ForumReportConflict::class);
+        $reports->decide(1, 10, 1, $report, 0, 2, 1, true, 'Reviewed after locking');
+        test_assert_same(1, (int) $reports->report(1, 10, $report)['report']['is_resolved']);
+        test_assert_same([], $reports->queue(1, 10, false, null)['reports']);
+        test_assert_same([$report], array_map('intval', array_column($reports->queue(1, 10, true, null)['reports'], 'id')));
+        test_assert_throws(fn () => $reports->decide(1, 10, 1, $report, 0, 2, 1, false, 'Stale reopen'), ForumReportConflict::class);
+        $reports->decide(1, 10, 1, $report, 1, 2, 1, false, 'Review again');
+        $detail = $reports->report(1, 10, $report);
+        test_assert_same(0, (int) $detail['report']['is_resolved']);
+        test_assert_same(['Review again', 'Reviewed after locking'], array_column($detail['decisions'], 'reason'));
+        test_assert_same(true, $threads->workspace(1, 10, null, $id)['thread']['locked']);
+        test_assert_same([1, 1], array_map('intval', $app->db()->pdo()->query('SELECT actor_user_id FROM forum_report_decisions ORDER BY revision')->fetchAll(PDO::FETCH_COLUMN)));
+        $app->db()->pdo()->exec('UPDATE users SET customer_id = 2 WHERE id = 1');
+        test_assert_throws(fn () => $reports->decide(1, 10, 1, $report, 2, 2, 1, true, 'Moved account'), ForumReportConflict::class);
+    },
+
+    'Owner report routes need CSRF, preserve stale notes and escape report and decision text' => static function (): void {
+        $auth = forum_fixture_auth();
+        $app = forum_fixture($auth);
+        $app->forumCategories()->save(1, 10, null, null, 'General', '');
+        $thread = $app->forumThreads()->create(1, 10, 1, 1, 'Public rules discussion', 'Private thread text', str_repeat('a', 32));
+        $previousSession = $_SESSION ?? null;
+        $_SESSION = ['_csrf_token' => 'report-test-token'];
+        try {
+            $send = forum_fixture_dispatch($app);
+            $forum = '/services/10/forum';
+            $queue = $forum . '/reports';
+            $new = $forum . '/threads/' . $thread . '/report';
+            test_assert_true(str_contains($send('GET', $forum)[2], 'Owner reports'));
+            test_assert_true(str_contains($send('GET', $queue)[2], 'No open reports'));
+            test_assert_true(str_contains($send('GET', $new)[2], 'What should be reviewed?'));
+            $form = ['thread_revision' => '1', 'category_revision' => '1', 'create_key' => str_repeat('b', 32),
+                'reason' => 'Review <note> & follow up'];
+            test_assert_same(403, $send('POST', $new, $form)[0]);
+            $form['_csrf'] = 'report-test-token';
+            [$status, $headers] = $send('POST', $new, $form);
+            test_assert_same(303, $status);
+            $detail = $headers['Location'];
+            test_assert_same($queue . '/1', $detail);
+            test_assert_true(str_contains($send('GET', $queue)[2], 'Review &lt;note&gt; &amp; follow up'));
+            test_assert_same(409, $send('POST', $new, $form)[0]);
+
+            $resolve = ['action' => 'resolve', '_csrf' => 'report-test-token', 'revision' => '0', 'thread_revision' => '1',
+                'category_revision' => '1', 'reason' => 'Recorded <decision>'];
+            test_assert_same(303, $send('POST', $detail, $resolve)[0]);
+            test_assert_true(str_contains($send('GET', $queue, [], ['state' => 'resolved'])[2], 'Review &lt;note&gt;'));
+            $body = $send('GET', $detail)[2];
+            test_assert_true(str_contains($body, 'Reopen report'));
+            test_assert_true(str_contains($body, 'Recorded &lt;decision&gt;') && !str_contains($body, '<decision>'));
+            [$status, , $body] = $send('POST', $detail, array_replace($resolve, ['reason' => 'Keep my note']));
+            test_assert_same(409, $status);
+            test_assert_true(str_contains($body, 'Keep my note') && str_contains($body, 'btn-primary" disabled'));
+            test_assert_same(409, $send('POST', $detail, array_replace($resolve, ['reason' => '']))[0]);
+
+            $auth->identity['customer_id'] = 2;
+            test_assert_same(404, $send('GET', $detail)[0]);
+            test_assert_same(404, $send('POST', $detail, $resolve)[0]);
+            $auth->identity['customer_id'] = 1;
+            $auth->identity['roles'] = ['member'];
+            test_assert_same(404, $send('GET', $queue)[0]);
+            test_assert_same(404, $send('POST', $new, $form)[0]);
+            $auth->identity = null;
+            test_assert_same('/login', $send('GET', $detail)[1]['Location']);
+        } finally {
+            if ($previousSession === null) {
+                unset($_SESSION);
+            } else {
+                $_SESSION = $previousSession;
+            }
+        }
+    },
+];

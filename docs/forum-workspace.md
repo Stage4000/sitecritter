@@ -1,0 +1,79 @@
+# Forum workspace
+
+From a builder-enrolled website, choose **Forum** in the website navigation.
+The category list belongs to that website. **Add category** opens a form for a
+name and optional explanation. **Save category** returns to the list. **Edit
+category** opens the saved category and its archive or restore action. Archiving
+retains the category and description. Names are unique per website, including
+archived categories, and are compared without case distinctions.
+
+Every query uses the signed-in customer, selected service and current builder
+enrollment. An edit or status change checks the category revision in the same
+database statement as the change. If another tab saved a different version, the
+form keeps the submitted text and opens a fresh copy for comparison. Visitor
+routes and rendering remain future work.
+
+## Private threads
+
+From **Forum**, open **All threads** or use **View threads** on a category. Start
+a thread in an active category and save a title and opening message. An operator
+can then read the saved message, edit it, lock or unlock the thread, or move it to
+another active category. Archive a category to keep its threads readable while
+stopping new or edited threads there. Move an archived category's thread to an
+active category to resume editing. Moving preserves the message and lock status.
+
+Each write checks the current customer, website enrollment and category revision.
+Editing, locking and moving check the thread revision too. Moves check the target
+category is current, active and on the same website. Replaying a new-thread form
+cannot create a second copy. Opening messages render as escaped plain text.
+
+## Owner reports
+
+Open a thread and choose **Report thread** to save a private issue with a reason.
+**Owner reports** in the Forum lists open and resolved reports for that website.
+Review the report and follow its thread link to inspect or lock the thread. Resolve
+or reopen the report with a decision reason. Each action keeps the prior decisions,
+the actor, and the time. The history records the report decision separately from
+the thread's lock state.
+
+The report records the version of the thread it describes. The queue remains
+available for threads in archived categories. A change to the thread, category,
+or another report decision invalidates a stale form and preserves the entered note
+for review. The current customer account, role and website enrollment govern
+access. The operation is for owners, with member submissions and site moderator
+permissions still to implement.
+
+## Member and moderation workflows to implement
+
+- Add member replies, author and activity filters, and separate site moderator
+  permissions to the thread workspace. A locked thread stays readable to members
+  who already have access and closes to new replies. A moderator sees the thread
+  and the effect of the change before confirming it.
+- **Members** lists memberships of the selected website. An operator opens a
+  member to review their status and site role, resend an invitation, adjust site
+  permissions, or revoke access. Revocation applies to that website and keeps
+  moderation history. Members from separate websites are never selected by a
+  bare account ID.
+- **Reports** opens the selected website’s open reports with a reason, affected
+  content and handling state. An active member can report a thread or reply for
+  spam, harassment or another issue. Show the reporter a receipt and keep the
+  report details private to the site’s moderators and owner. A moderator can
+  dismiss a report, lock a thread or hide a reply while retaining the evidence.
+  The report remains open until a moderator records a dismissal or action.
+
+| Role in this website | Access |
+| --- | --- |
+| Owner | Manage categories, memberships and moderators. Review reports and make moderation changes. |
+| Moderator | Review reports, lock or unlock threads, and hide or restore replies. Membership and role changes stay with the owner. |
+| Active member | Read allowed categories, participate in unlocked threads and submit reports. |
+| Visitor or revoked member | Private categories, drafts, reports and member details are unavailable. |
+
+For a moderation action, show the affected content, the requested change, and
+what members will see afterward. The operator enters a reason and chooses an
+action-specific confirmation or cancels. The write verifies the moderator’s
+current role, website and content revision. On a stale request, keep the report
+open, show the current state and let the operator review it again. The recorded
+decision keeps the actor, time, reason and prior visibility state.
+
+Theme inheritance, visitor access, member roles, reports, moderation, retention
+and browser and human workflow acceptance remain open.

@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+require_once dirname(__DIR__) . '/Support/ManualBackupFixture.php';
+
+return [
+    'Manual backup customer controller refreshes auth validates CSRF and service id then reports queue state accurately' => static function(): void {
+        $real=manual_backup_fixture();$pdo=$real->db()->pdo();
+        $auth=new class extends App\Services\AuthService {
+            public ?array $current=['id'=>1,'customer_id'=>1,'roles'=>['customer']]; public int $refreshes=0;
+            public function __construct(){} public function refreshUser():?array{$this->refreshes++;return $this->current;}
+        };
+        $app=new class($auth,$real->backups()) extends App\Application {
+            public string $destination='';
+            public function __construct(private readonly App\Services\AuthService $fakeAuth,private readonly App\Services\BackupService $realBackups){parent::__construct([]);}
+            public function auth():App\Services\AuthService{return $this->fakeAuth;}
+            public function backups():App\Services\BackupService{return $this->realBackups;}
+            public function redirect(string $url,int $status=302):App\Http\Response{$this->destination=$url;return new App\Http\Response('',$status);}
+        };
+        $controller=new App\Controllers\CustomerController($app);$old=$_SESSION??[];
+        try {
+            $_SESSION['_csrf_token']='synthetic';consume_flashes();
+            $request=static fn(mixed $id='10',mixed $token='synthetic')=>new App\Http\Request('POST','/services/10/backups',[],['_csrf'=>$token],'',[],[],['id'=>$id]);
+            foreach ([null,[], 'wrong'] as $token) {$controller->createBackup($request('10',$token));test_assert_same(0,manual_backup_counts($pdo)['backups']);test_assert_same('/services/10#backups',$app->destination);consume_flashes();}
+            foreach (['10oops','0','-1',[],str_repeat('9',30)] as $id) {$controller->createBackup($request($id));test_assert_same('/dashboard',$app->destination);test_assert_same(0,manual_backup_counts($pdo)['backups']);consume_flashes();}
+            $auth->current=null;$controller->createBackup($request());test_assert_same('/login',$app->destination);
+            $auth->current=['id'=>1,'customer_id'=>1,'roles'=>['admin']];$controller->createBackup($request());test_assert_same('/admin',$app->destination);
+            $auth->current=['id'=>1,'customer_id'=>1,'roles'=>['customer']];$controller->createBackup($request('20'));test_assert_same('/dashboard',$app->destination);test_assert_same(0,manual_backup_counts($pdo)['backups']);consume_flashes();
+            $pdo->exec("CREATE TRIGGER fail_queue BEFORE INSERT ON jobs WHEN NEW.type='backup.create' BEGIN SELECT RAISE(ABORT,'secret internal diagnostic'); END;");
+            $controller->createBackup($request());$flashes=consume_flashes();test_assert_same('warning',$flashes[0]['type']);test_assert_true(str_contains($flashes[0]['message'],'could not confirm'));test_assert_true(!str_contains($flashes[0]['message'],'secret'));test_assert_same(0,manual_backup_counts($pdo)['backups']);
+            $pdo->exec('DROP TRIGGER fail_queue');$controller->createBackup($request());test_assert_same('/services/10#backups',$app->destination);$flashes=consume_flashes();test_assert_same('success',$flashes[0]['type']);test_assert_true(str_contains($flashes[0]['message'],'queued, not finished'));test_assert_same(1,manual_backup_counts($pdo)['backups']);
+            $controller->createBackup($request());$flashes=consume_flashes();test_assert_same('info',$flashes[0]['type']);test_assert_same(1,manual_backup_counts($pdo)['backups']);test_assert_same(2,manual_backup_counts($pdo)['jobs']);test_assert_true($auth->refreshes>=14);
+        } finally {$_SESSION=$old;}
+    },
+    'Manual backup panel shows pending state without changing the limited recovery scope' => static function(): void {
+        $render=static function(array $backups, bool $manual_backup_pending = false):string {
+            $service=['id'=>10,'backups'=>$backups];ob_start();try{require dirname(__DIR__,2).'/views/customer/partials/service-backups.php';return (string)ob_get_contents();}finally{ob_end_clean();}
+        };
+        $row=['id'=>1,'backup_type'=>'manual','status'=>'queued','created_at'=>'2026-10-31','storage_path'=>null,'size_bytes'=>null,'last_error'=>null];
+        $html=$render([$row],true);test_assert_true(str_contains($html,'id="backups"')&&str_contains($html,'disabled aria-describedby="backup-request-status"'));test_assert_true(str_contains($html,'role="status"')&&str_contains($html,'queued or running'));
+        test_assert_true(str_contains($html,e(App\Services\BackupRecoveryScope::DESCRIPTION)));test_assert_true(str_contains($html,'Back up builder content and settings'));
+        foreach(['failed','completed'] as $status){$row['status']=$status;$html=$render([$row]);test_assert_true(!str_contains($html,'disabled aria-describedby'));}
+        $row['status']='running';$row['backup_type']='daily';test_assert_true(!str_contains($render([$row]),'disabled aria-describedby'));
+        test_assert_true(str_contains($render([]),'No backups yet.'));
+        $row['last_error']='<script>bad</script>';test_assert_true(!str_contains($render([$row]),'<script>'));
+    },
+];
