@@ -1,5 +1,5 @@
 <?php $variantPath = $variantsPath . '/' . ($variant['id'] ?? 'new'); ?>
-<div class="site-workspace">
+<div class="site-workspace" data-store-draft data-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>" data-save-paused="<?= $recovery ? 'true' : 'false' ?>">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1><?= $variant === null ? 'Add variant' : 'Edit variant draft' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
@@ -50,4 +50,5 @@
             <div><button class="btn btn-primary" type="submit" style="min-height:48px">Save variant draft</button></div>
         </form>
         <?php endif; ?>
+    <?php require __DIR__ . '/partials/store-draft-guard.php'; ?>
 </div>

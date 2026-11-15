@@ -1,0 +1,216 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+assert.ok(process.env.FORMS_BOOTSTRAP_CSS, 'Provide a local Bootstrap 5.3.3 stylesheet.');
+const css = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
+const appCss = readFileSync(new URL('../../public/assets/app.css', import.meta.url), 'utf8');
+const origin = 'https://store.example.test';
+const base = '/services/10/store';
+const product = base + '/products/1';
+const variant = product + '/variants/1';
+const csrf = { _csrf: 'store-fixture-token' };
+const productFields = { ...csrf, name: 'Studio mug', sku: 'MUG-01', description: 'Private description', price: '19.90', available: '1', revision: '0' };
+const variantFields = { ...csrf, name: 'Blue glaze', sku: 'MUG-BLUE', stock_quantity: '7', available: '1', revision: '0' };
+let browser;
+before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
+after(async () => { await browser?.close(); });
+
+async function environment(t, width) {
+    const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./store-workflow-fixture.php', import.meta.url))]);
+    const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
+    let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
+    const completion = once(child, 'exit');
+    t.after(async () => { child.stdin.end(); const [code] = await completion; assert.equal(code, 0, errors); });
+    const ready = await lines.next(); assert.equal(JSON.parse(ready.value).ready, true, errors);
+    let pending = Promise.resolve();
+    const fixture = input => {
+        const next = pending.then(async () => { child.stdin.write(JSON.stringify(input) + '\n'); const line = await lines.next(); assert.equal(line.done, false, errors); return JSON.parse(line.value); });
+        pending = next.catch(() => {}); return next;
+    };
+    const context = await browser.newContext({ viewport: { width, height: 950 } });
+    t.after(() => context.close());
+    const responses = [];
+    await context.route('**/*', async route => {
+        const req = route.request(); const url = new URL(req.url());
+        if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
+        assert.equal(url.origin, origin, 'No external requests');
+        if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
+        if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
+        if (url.pathname === '/assets/store-draft.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/store-draft.js', import.meta.url), 'utf8') });
+        assert.ok(url.pathname === '/dashboard' || /^\/services\/(10|11)(?:\/store\/[a-z0-9/-]+)?$/.test(url.pathname));
+        const result = await fixture({ method: req.method(), path: url.pathname + url.search,
+            form: Object.fromEntries(new URLSearchParams(req.postData() || '')) });
+        responses.push(result);
+        if (result.headers.Location) {
+            assert.ok([302, 303].includes(result.status));
+            const destination = new URL(result.headers.Location, url);
+            assert.equal(destination.origin, origin);
+            // Keep the real redirect result in responses; a fresh navigation
+            // ensures the follow-up remains intercepted, as in Forms acceptance.
+            return route.fulfill({ status: 200, contentType: 'text/html',
+                headers: { refresh: `0; url=${destination.href}` }, body: '' });
+        }
+        return route.fulfill({ status: result.status, headers: { 'content-type': 'text/html', ...(result.headers.Location ? { location: result.headers.Location } : {}) }, body: result.body });
+    });
+    const page = await context.newPage(); page.setDefaultTimeout(5000);
+    return { page, context, fixture, responses };
+}
+
+async function keyboard(page, target) {
+    for (let i = 0; i < 45 && !(await target.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    assert.ok(await target.evaluate(el => el === document.activeElement), 'Target reachable by Tab');
+    assert.ok(await target.evaluate(el => {
+        const css = getComputedStyle(el); return el.getBoundingClientRect().height >= 44
+            && ((css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) > 0) || css.boxShadow !== 'none');
+    }), 'Large visible keyboard focus target');
+    await page.keyboard.press('Enter');
+}
+async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+async function protectedEdits(page) {
+    assert.ok(await page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), 'Retained edits must warn before leaving');
+}
+
+for (const width of [390, 1440]) {
+    test(`private website/product/variant/stock/quote workflow and recovery at ${width}px`, { timeout: 60000 }, async t => {
+        const { page, context, fixture, responses } = await environment(t, width);
+        await page.goto(origin + '/dashboard');
+        await page.locator('a[href="/services/10"]').first().press('Enter');
+        await page.waitForURL(origin + '/services/10');
+        if (width < 768) await page.locator('.site-navigation-compact summary').press('Enter');
+        await page.getByRole('link', { name: 'Products', exact: true }).filter({ visible: true }).press('Enter');
+        await page.getByRole('link', { name: 'Add product', exact: true }).press('Enter');
+        await page.getByLabel('Product name', { exact: true }).fill(productFields.name);
+        await page.getByLabel('SKU', { exact: true }).fill(productFields.sku);
+        await page.getByLabel('Price in USD', { exact: true }).fill(productFields.price);
+        await page.getByLabel('Availability shown in preview', { exact: true }).selectOption('1');
+        await keyboard(page, page.getByRole('button', { name: 'Save draft', exact: true }));
+        await page.waitForURL(origin + product);
+        await page.getByLabel('Price in USD', { exact: true }).fill('25.00');
+        await page.getByLabel('Description (optional)', { exact: true }).fill('Revised <guide>\nSecond line');
+        await keyboard(page, page.getByRole('button', { name: 'Save draft', exact: true }));
+        await page.waitForFunction(() => document.querySelector('input[name="revision"]')?.value === '2');
+        await page.getByRole('link', { name: 'Manage variants and stock', exact: true }).press('Enter');
+        await page.getByRole('link', { name: 'Add variant', exact: true }).press('Enter');
+        await page.getByLabel('Variant name', { exact: true }).fill(variantFields.name);
+        await page.getByLabel('SKU', { exact: true }).fill(variantFields.sku);
+        await page.getByLabel('Stock on hand', { exact: true }).fill('7');
+        await page.getByLabel('Availability', { exact: true }).selectOption('1');
+        await keyboard(page, page.getByRole('button', { name: 'Save variant draft', exact: true }));
+        await page.waitForURL(origin + variant);
+        await page.getByLabel('Stock on hand', { exact: true }).fill('3');
+        await keyboard(page, page.getByRole('button', { name: 'Save variant draft', exact: true }));
+        await page.waitForFunction(() => document.querySelector('input[name="revision"]')?.value === '2');
+        await page.getByRole('link', { name: 'Back to variants and stock', exact: true }).press('Enter');
+        await page.getByRole('link', { name: 'Store settings', exact: true }).press('Enter');
+        await page.getByLabel('Low-stock threshold', { exact: true }).fill('4');
+        await keyboard(page, page.getByRole('button', { name: 'Save settings', exact: true }));
+        await page.getByRole('link', { name: 'Back to products', exact: true }).press('Enter');
+        await page.getByRole('link', { name: 'Studio mug', exact: true }).press('Enter');
+        await page.getByRole('link', { name: 'Manage variants and stock', exact: true }).press('Enter');
+        await page.getByText('Low stock', { exact: true }).waitFor(); await fits(page);
+        await page.getByRole('link', { name: 'Back to product draft', exact: true }).press('Enter');
+        await page.getByRole('link', { name: 'Prepare quote', exact: true }).press('Enter');
+        await page.getByRole('heading', { name: 'Choose a variant for your quote' }).waitFor();
+        await page.getByRole('link', { name: 'Blue glaze', exact: true }).press('Enter');
+        await page.getByLabel('Quantity', { exact: true }).fill('2');
+        await keyboard(page, page.getByRole('button', { name: 'Save quote', exact: true }));
+        await page.getByRole('heading', { name: 'Checkout quote 1' }).waitFor();
+        await page.getByText('50.00 USD', { exact: true }).waitFor();
+        await page.getByRole('link', { name: 'Back to checkout drafts', exact: true }).press('Enter');
+        await page.getByRole('link', { name: /Quote 1/ }).press('Enter');
+        await page.getByText('50.00 USD', { exact: true }).waitFor(); await fits(page);
+        if (process.env.STORE_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.STORE_SCREENSHOT_DIR, `quote-${width}.png`), fullPage: true });
+        const state = (await fixture({ path: product })).state;
+        assert.equal(state.website_store_variants[0].stock_quantity, 3, 'A quote reserves no stock');
+        assert.equal(state.website_store_checkout_drafts.length, 1); assert.equal(state.jobs, 0); assert.deepEqual(state.published, ['.', '..']);
+
+        // A second tab saves while this editor still has the old revision.
+        await page.goto(origin + product);
+        const concurrent = await fixture({ method: 'POST', path: product,
+            form: { ...productFields, revision: '2', name: 'Saved elsewhere', price: '26.00' } });
+        assert.equal(concurrent.status, 302);
+        await page.getByLabel('Product name', { exact: true }).fill('Keep rejected edits');
+        await keyboard(page, page.getByRole('button', { name: 'Save draft', exact: true }));
+        await page.getByRole('alert').waitFor();
+        assert.equal(responses.at(-1).status, 409);
+        assert.deepEqual(responses.at(-1).state, concurrent.state);
+        assert.equal(await page.getByLabel('Product name', { exact: true }).inputValue(), 'Keep rejected edits');
+        assert.equal(await page.getByRole('button', { name: 'Save draft', exact: true }).count(), 0);
+        await protectedEdits(page); await fits(page);
+        if (width < 768) await page.locator('.site-navigation-compact summary').press('Enter');
+        const prompt = page.waitForEvent('dialog').then(async dialog => {
+            assert.equal(dialog.type(), 'beforeunload'); await dialog.dismiss();
+        });
+        await Promise.all([prompt, keyboard(page, page.getByRole('link', { name: 'Products', exact: true }).filter({ visible: true }))]);
+        assert.equal(page.url(), origin + product);
+        if (process.env.STORE_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.STORE_SCREENSHOT_DIR, `recovery-${width}.png`), fullPage: true });
+        const opened = context.waitForEvent('page');
+        await keyboard(page, page.getByRole('link', { name: 'Open saved product draft (new tab)', exact: true }));
+        const saved = await opened;
+        await saved.getByLabel('Product name', { exact: true }).waitFor();
+        assert.equal(await saved.getByLabel('Product name', { exact: true }).inputValue(), 'Saved elsewhere');
+        assert.equal(await page.getByLabel('Product name', { exact: true }).inputValue(), 'Keep rejected edits');
+        await saved.getByLabel('Price in USD', { exact: true }).fill('19.999');
+        await keyboard(saved, saved.getByRole('button', { name: 'Save draft', exact: true }));
+        await saved.getByRole('alert').waitFor();
+        assert.equal(responses.at(-1).status, 422);
+        assert.deepEqual(responses.at(-1).state, concurrent.state);
+        assert.equal(await saved.getByLabel('Price in USD', { exact: true }).inputValue(), '19.999');
+        await protectedEdits(saved);
+        await saved.getByLabel('Price in USD', { exact: true }).fill('26.00');
+        await keyboard(saved, saved.getByRole('button', { name: 'Save draft', exact: true }));
+        await saved.waitForFunction(() => document.querySelector('input[name="revision"]')?.value === '4');
+
+        const stock = await context.newPage(); await stock.goto(origin + variant);
+        assert.equal((await fixture({ method: 'POST', path: variant, form: { ...variantFields, revision: '2', stock_quantity: '2' } })).status, 302);
+        await stock.getByLabel('Stock on hand', { exact: true }).fill('9');
+        await keyboard(stock, stock.getByRole('button', { name: 'Save variant draft', exact: true }));
+        await stock.getByRole('alert').waitFor();
+        assert.equal(responses.at(-1).status, 409);
+        assert.equal(await stock.getByLabel('Stock on hand', { exact: true }).inputValue(), '9');
+        assert.equal(await stock.getByRole('button', { name: 'Save variant draft', exact: true }).count(), 0);
+        await protectedEdits(stock); await fits(stock);
+        const settings = await context.newPage(); await settings.goto(origin + base + '/settings');
+        assert.equal((await fixture({ method: 'POST', path: base + '/settings', form: { ...csrf, revision: '1', low_stock_threshold: '5' } })).status, 302);
+        await settings.getByLabel('Low-stock threshold', { exact: true }).fill('8');
+        await keyboard(settings, settings.getByRole('button', { name: 'Save settings', exact: true }));
+        await settings.getByRole('alert').waitFor();
+        assert.equal(responses.at(-1).status, 409);
+        assert.equal(await settings.getByLabel('Low-stock threshold', { exact: true }).inputValue(), '8');
+        assert.equal(await settings.getByRole('button', { name: 'Save settings', exact: true }).count(), 0);
+        await protectedEdits(settings); await fits(settings);
+
+        const current = (await fixture({ path: product })).state;
+        for (const request of [
+            { path: '/services/11/store/products/1' }, { path: product, customer: 2 },
+            { path: base + '/quotes/1', customer: 2 }, { path: base + '/quotes/1', roles: ['support'] },
+        ]) {
+            const denied = await fixture(request); assert.ok(denied.status >= 400);
+            assert.deepEqual(denied.state, current); assert.ok(!denied.body.includes('Saved elsewhere'));
+        }
+        for (const actorChange of ['inactive', 'role', 'admin', 'customer']) {
+            for (const [path, form] of [
+                [product, { ...productFields, revision: '4' }],
+                [variant, { ...variantFields, revision: '3' }],
+                [base + '/settings', { ...csrf, revision: '2', low_stock_threshold: '6' }],
+                [variant + '/quote', { ...csrf, operation_key: 'e'.repeat(64), product_revision: '4', variant_revision: '3', quantity: '1' }],
+            ]) {
+                const denied = await fixture({ method: 'POST', path, form, actorChange });
+                assert.equal(denied.status, path.endsWith('/quote') ? 409 : 403, `${actorChange} ${path}: ${denied.body.match(/<p[^>]*role="alert"[^>]*>(.*?)<\/p>/s)?.[1] || denied.status}`); assert.deepEqual(denied.state, current);
+                assert.match(denied.body, /Your website permissions changed/);
+                await fixture({ path: product, actorChange: 'reset' });
+            }
+        }
+        const reopened = await fixture({ path: base + '/quotes/1' });
+        assert.match(reopened.body, /50.00 USD/); assert.deepEqual(reopened.state, current);
+        assert.equal(current.jobs, 0); assert.deepEqual(current.published, ['.', '..']);
+    });
+}

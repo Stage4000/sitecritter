@@ -1,5 +1,5 @@
 <?php $productPath = $productsPath . '/' . ($product['id'] ?? 'new'); ?>
-<div class="site-workspace">
+<div class="site-workspace" data-store-draft data-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>" data-save-paused="<?= $recovery ? 'true' : 'false' ?>">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1><?= $product === null ? 'Add product' : 'Edit product draft' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
@@ -59,4 +59,5 @@
             <p class="mb-0">Keep this tab open while you review the saved details.</p>
         </div>
         <?php endif; ?>
+    <?php require __DIR__ . '/partials/store-draft-guard.php'; ?>
 </div>
