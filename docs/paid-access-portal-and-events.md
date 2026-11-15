@@ -83,6 +83,30 @@ caches cannot reuse.
 
 ## Member portal
 
+### Private member downloads
+
+Owners of an active, enrolled website can open **Paid access** and choose
+**Member downloads**. Add a named member and a PDF up to 1 MB, then grant that
+member access to the PDF. Access can last until it is removed, for 7 days, or
+for 30 days. Removing the member ends access to all their downloads. To end
+access to one PDF, remove only that download grant.
+The access list shows removed and expired grants. Choose **Restore access** on
+that record to grant access again.
+
+Share the site's **My access** link and send the sign-in code separately. A
+code expires after 30 minutes or one successful sign-in. Issuing a new code
+replaces an unused one. A sign-in lasts up to six hours in that browser session.
+The member needs a new code after signing out or after the session expires.
+
+The site, member, grant and private PDF record must still agree when a member
+requests a download. The application serves the PDF as a private attachment
+and disables caching. The PDF is stored in the database outside the public
+website and panel file directories. The owner grants this access directly.
+Offer activation, payment-linked grants, protected published pages and
+custom-domain member sign-in remain separate deliverables.
+
+### Planned offer and billing portal
+
 The visitor opens **My access** on the selected website. The portal keeps the
 website name visible across sign-in, access details and account settings. Every
 request resolves the current website and signed-in membership. A member cannot

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require dirname(__DIR__) . '/bootstrap.php';
+require_once dirname(__DIR__) . '/Support/MemberDownloadFixture.php';
 
 // Explicit opt-in: this suite creates and drops only randomly named fixture databases.
 $dsn = getenv('MIGRATION_TEST_DSN');
@@ -144,6 +145,64 @@ $tests = [
             test_assert_same(false, $offers->workspace(1, 1, $offer, null, false)['canAcceptPayments']);
             test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_offer_revisions')->fetchColumn());
 
+            $memberConfig = $app->config();
+            $memberConfig['paths'] = ['views' => $sourceRoot . '/views'];
+            $memberApp = new MemberDownloadFixtureApplication($memberConfig);
+            $memberApp->signedIn = ['id' => 1, 'customer_id' => 1, 'name' => 'Sample owner', 'roles' => ['customer']];
+            $send = member_download_dispatch($memberApp);
+            $privateDownloads = $memberApp->paidAccessDownloads();
+            $ownerPath = '/services/1/paid-access/member-downloads';
+            $priorSession = $_SESSION ?? [];
+            $_SESSION = ['_csrf_token' => 'member-migration-check', 'auth_user_id' => 1];
+            try {
+                $ownerCsrf = ['_csrf' => 'member-migration-check'];
+                test_assert_same(303, $send('POST', $ownerPath, ['action' => 'add_member', 'name' => 'Workshop member'] + $ownerCsrf)['status']);
+                $key = $privateDownloads->workspace(1, 1)['portalKey'];
+                $portalPath = '/my-access/' . $key;
+                $assetPath = $portalPath . '/downloads/1';
+                $content = member_download_fixture_pdf();
+                $privateDownloads->addPdf(1, 1, 1, 'Private workshop notes', $content);
+                test_assert_same(303, $send('POST', $ownerPath, ['action' => 'grant', 'days' => '7', 'member' => '1', 'asset' => '1'] + $ownerCsrf)['status']);
+                test_assert_same(404, $send('HEAD', $assetPath)['status']);
+                $lateCode = $privateDownloads->issueCode(1, 1, 1, 1);
+                $pdo->exec('UPDATE paid_access_members SET code_expires = 1 WHERE id = 1');
+                test_assert_same(null, $privateDownloads->redeem($key, $lateCode));
+                $code = $privateDownloads->issueCode(1, 1, 1, 1);
+                $token = $memberApp->memberDownloadSession()->csrf($key);
+                test_assert_same(303, $send('POST', $portalPath, ['action' => 'sign_in', '_csrf' => $token, 'code' => $code])['status']);
+                test_assert_same(null, $privateDownloads->redeem($key, $code));
+                test_assert_same($content, $send('GET', $assetPath)['body']);
+                $head = $send('HEAD', $assetPath);
+                test_assert_same(200, $head['status']);
+                test_assert_same('', $head['body']);
+                test_assert_same((string) strlen($content), $head['headers']['Content-Length']);
+                test_assert_same('private, no-store', $head['headers']['Cache-Control']);
+                $pdo->exec("UPDATE services SET status = 'suspended' WHERE id = 1");
+                test_assert_same(404, $send('GET', $assetPath)['status']);
+                $pdo->exec("UPDATE services SET status = 'active' WHERE id = 1");
+                $pdo->exec('UPDATE paid_access_asset_grants SET expires_at = 1 WHERE website_id = 1');
+                test_assert_same(404, $send('HEAD', $assetPath)['status']);
+                $oldGrant = ['action' => 'grant', 'days' => '0', 'member' => '1', 'asset' => '1'] + $ownerCsrf;
+                test_assert_same(409, $send('POST', $ownerPath, $oldGrant)['status']);
+                $oldRestore = ['action' => 'restore_grant', 'revision' => '1'] + $oldGrant;
+                test_assert_same(303, $send('POST', $ownerPath, $oldRestore)['status']);
+                test_assert_same(303, $send('POST', $ownerPath, ['action' => 'revoke_grant', 'revision' => '2'] + $oldGrant)['status']);
+                test_assert_same(409, $send('POST', $ownerPath, $oldGrant)['status']);
+                test_assert_same(409, $send('POST', $ownerPath, $oldRestore)['status']);
+                test_assert_same(404, $send('HEAD', $assetPath)['status']);
+                test_assert_same(303, $send('POST', $ownerPath, ['revision' => '3'] + $oldRestore)['status']);
+                $pdo->exec('INSERT INTO user_roles (user_id, role_id, created_at) VALUES (1, 2, NOW())');
+                $remove = ['action' => 'revoke_member', 'member' => '1'] + $ownerCsrf;
+                test_assert_same(409, $send('POST', $ownerPath, $remove)['status']);
+                test_assert_same(200, $send('HEAD', $assetPath)['status']);
+                $pdo->exec('DELETE FROM user_roles WHERE user_id = 1 AND role_id = 2');
+                test_assert_same(303, $send('POST', $ownerPath, $remove)['status']);
+                test_assert_same(404, $send('GET', $assetPath)['status']);
+                test_assert_true(!str_contains((string) json_encode($pdo->query("SELECT context_json FROM audit_logs WHERE action LIKE 'paid_access.%'")->fetchAll()), $code));
+            } finally {
+                $_SESSION = $priorSession;
+            }
+
             $reports = $app->forumReports();
             $reportKey = str_repeat('b', 32);
             $reportId = $reports->flag(1, 1, 1, $thread, 3, 1, 'Review the moved message', $reportKey);
@@ -162,6 +221,8 @@ $tests = [
             test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM forum_categories')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_threads')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_offer_revisions')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_private_assets')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_asset_grants')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_thread_reports')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_report_decisions')->fetchColumn());
 

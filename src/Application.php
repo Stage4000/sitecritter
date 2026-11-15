@@ -334,6 +334,16 @@ class Application
         return new \App\Services\PaidAccessOffers($this, new \App\Services\PaidAccessCheckout());
     }
 
+    public function paidAccessDownloads(): \App\Services\PaidAccessDownloads
+    {
+        return new \App\Services\PaidAccessDownloads($this);
+    }
+
+    public function memberDownloadSession(): \App\Services\MemberDownloadSession
+    {
+        return new \App\Services\MemberDownloadSession();
+    }
+
     public function formDelivery(): \App\Services\FormsDeliveryService
     {
         return new \App\Services\FormsDeliveryService($this);
@@ -444,6 +454,8 @@ class Application
             \App\Controllers\StoreProductsController::class => new \App\Controllers\StoreProductsController($this),
             \App\Controllers\StoreCheckoutController::class => new \App\Controllers\StoreCheckoutController($this),
             \App\Controllers\PaidAccessController::class => new \App\Controllers\PaidAccessController($this),
+            \App\Controllers\MemberDownloadOwnerController::class => new \App\Controllers\MemberDownloadOwnerController($this),
+            \App\Controllers\MemberDownloadController::class => new \App\Controllers\MemberDownloadController($this),
             \App\Controllers\SiteWorkspaceController::class => new \App\Controllers\SiteWorkspaceController($this),
             AdminController::class => new AdminController($this),
             PublicFormController::class => new PublicFormController($this),
