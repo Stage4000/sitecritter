@@ -257,6 +257,10 @@ try {
     test_assert_same($previous, $pdo->query('SELECT id, published_revision_id FROM website_pages ORDER BY id')->fetchAll());
     test_assert_same($eventsBeforeBlock, (int)$pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
     echo "[PASS] MariaDB locked Builder publication refuses a private draft without changing release state\n";$passed++;
+    // End this fixture before the later receipt-retention test backs up and
+    // restores public pages. A protected draft must continue to block recovery.
+    $pdo->prepare('DELETE FROM paid_access_offers WHERE id = :offer AND website_id = 20')->execute(['offer' => $offerId]);
+    $pdo->prepare('DELETE FROM website_pages WHERE id = :page AND website_id = 20')->execute(['page' => $gatedPage]);
     $app->forms()->submit(20,30,$request);$overlapJob=$app->queue()->claimNext('overlap-worker');
     $secondApp=new Application($app->config());test_assert_true($secondApp->db()->pdo() !== $pdo);$firstCalls=0;$secondCalls=0;
     $secondWorker=new App\Services\FormsDeliveryService($secondApp,new App\Services\FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$secondCalls){$secondCalls++;return true;}));
