@@ -55,6 +55,19 @@ final class BlogService
             $theme = (new BuilderSiteSettings())->hydrate($site['theme_json']);
             $accent = (string) $theme['accent'];
             $workspace['blogAccent'] = preg_match('/^#[0-9a-fA-F]{6}$/D', $accent) ? $accent : '#124a83';
+            if ($article !== null) {
+                $websiteId = (int) $site['id'];
+                try {
+                    $pagePaths = $this->app->managedContentPaths()->reviewProposedSubtree($websiteId, $serviceId, $customerId, '/blog');
+                } catch (RuntimeException) {
+                    $pagePaths = null;
+                }
+                $workspace['releaseCheck'] = [
+                    'missingBody' => !BlogReleaseRenderer::hasArticleBody($article['content']['body']),
+                    'reservedSlug' => BlogReleaseRenderer::isReservedArticleSlug($article['content']['slug']),
+                    'pagePaths' => $pagePaths,
+                ];
+            }
         }
         return $workspace;
     }

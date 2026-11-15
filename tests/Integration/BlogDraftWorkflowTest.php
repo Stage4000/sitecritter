@@ -95,6 +95,24 @@ try {
     echo "[PASS] MariaDB topic archive matches exact latest saved labels before pagination\n";
     $passed++;
 
+    $pdo->exec(<<<'SQL'
+        INSERT INTO website_pages (id, website_id, title, slug, created_at, updated_at)
+        VALUES (101, 20, 'Neighbor page', '/blogger', NOW(), NOW()),
+               (102, 20, 'Conflicting page', '/blog/news', NOW(), NOW()),
+               (103, 20, 'Legacy page', '/%62log', NOW(), NOW())
+        SQL);
+    $checkDraft = $app->blog()->saveDraft(1, 10, null, ['title' => 'Review this draft', 'slug' => 'manifest'], 0);
+    $checked = $app->blog()->workspace(1, 10, $checkDraft, includeLayout: true);
+    test_assert_same(1, $checked['article']['revision']);
+    test_assert_same([
+        'missingBody' => true,
+        'reservedSlug' => true,
+        'pagePaths' => ['collision' => ['id' => 102, 'path' => '/blog/news'], 'uncheckablePageId' => 103],
+    ], $checked['releaseCheck']);
+    test_assert_same('draft', $pdo->query('SELECT publish_status FROM websites WHERE id = 20')->fetchColumn());
+    echo "[PASS] MariaDB checks saved draft content and stored Builder paths without publishing\n";
+    $passed++;
+
     $pdo->exec('DELETE FROM websites WHERE id=20');
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());

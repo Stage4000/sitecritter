@@ -211,12 +211,61 @@ return [
             test_assert_true(str_contains($send('GET', $indexPath, [], ['topic' => $topic])[1], 'style="--blog-accent:#124a83"'));
             test_assert_true(str_contains($send('GET', $articleLink)[1], 'style="border-top:4px solid #124a83"'));
 
+            $checkArticle = $real->blog()->saveDraft(1, 10, null, ['title' => 'Draft to check', 'slug' => 'index'], 0);
+            $checkDraft = '/services/10/articles/' . $checkArticle;
+            $checkPreview = $checkDraft . '/preview';
+            $real->builder()->createPage(2, 11, ['title' => 'Other website Blog', 'slug' => '/blog'], null);
+            $pageId = $real->builder()->createPage(1, 10, ['title' => 'Neighboring page', 'slug' => '/blogger'], null);
+            $unchangedFile = $fixture->root . '/published/index.html';
+            file_put_contents($unchangedFile, 'Baseline public file');
+            $review = static function (array $query = []) use ($send, $checkPreview, $pdo, $unchangedFile): string {
+                $before = (int) $pdo->query('SELECT total_changes()')->fetchColumn();
+                [$status, $body] = $send('GET', $checkPreview, [], $query);
+                test_assert_same(200, $status);
+                test_assert_same($before, (int) $pdo->query('SELECT total_changes()')->fetchColumn());
+                test_assert_same('Baseline public file', file_get_contents($unchangedFile));
+                test_assert_true(!str_contains($body, 'method="post"') && !str_contains($body, 'Ready to publish'));
+                return $body;
+            };
+
+            $issues = $review(['revision' => '99', 'body' => 'Unsaved text']);
+            test_assert_true(str_contains($issues, '<details class="mb-4" open>'));
+            test_assert_true(str_contains($issues, 'Saved revision 1.'));
+            test_assert_true(str_contains($issues, 'href="' . $checkDraft . '#article-body">Edit the article body'));
+            test_assert_true(str_contains($issues, '<code>index</code> is reserved'));
+            test_assert_true(!str_contains($issues, 'Unsaved text') && !str_contains($issues, 'Review the conflicting page'));
+            test_assert_true(str_contains($issues, 'Hosting files and live publication need a separate check.'));
+            $real->blog()->saveDraft(1, 10, $checkArticle, ['title' => 'Draft to check', 'slug' => 'coast', 'body' => 'Saved article.'], 1);
+            $clear = $review();
+            test_assert_true(str_contains($clear, 'Saved revision 2.') && str_contains($clear, 'No issues found in these checks.'));
+            test_assert_true(str_contains($clear, '<details class="mb-4">') && !str_contains($clear, 'Review the conflicting page'));
+
+            foreach (['/blog', '/blog/archive'] as $collisionPath) {
+                $pdo->prepare('UPDATE website_pages SET slug = :slug WHERE id = :id')->execute(['slug' => $collisionPath, 'id' => $pageId]);
+                $collision = $review();
+                test_assert_true(str_contains($collision, '<code class="text-break">' . $collisionPath . '</code>'));
+                test_assert_true(str_contains($collision, 'href="/services/10/builder/pages/' . $pageId . '">Review the conflicting page'));
+                test_assert_true(!str_contains($collision, 'No issues found'));
+            }
+
+            $pdo->exec("UPDATE website_pages SET slug = '/%62log' WHERE id = " . $pageId);
+            test_assert_true(str_contains($review(), 'A stored page address could not be checked.'));
+            $pdo->exec('ALTER TABLE website_pages RENAME TO fixture_hidden_pages');
+            try {
+                $unconfirmed = $review();
+                test_assert_true(str_contains($unconfirmed, 'Builder page addresses could not be checked.'));
+                test_assert_true(!str_contains($unconfirmed, 'No issues found'));
+            } finally {
+                $pdo->exec('ALTER TABLE fixture_hidden_pages RENAME TO website_pages');
+            }
+
             $auth->identity['customer_id'] = 2;
             test_assert_same(404, $send('GET', $path)[0]);
             test_assert_same(404, $send('GET', $indexPath)[0]);
             test_assert_same(404, $send('GET', $indexPath, [], ['topic' => $topic])[0]);
             test_assert_same(404, $send('POST', $path, $fields)[0]);
             test_assert_same(404, $send('GET', $preview)[0]);
+            test_assert_same(404, $send('GET', $checkPreview)[0]);
             $auth->identity['customer_id'] = 1;
             $auth->identity['roles'] = [];
             test_assert_same(404, $send('GET', $path)[0]);

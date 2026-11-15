@@ -7,6 +7,16 @@ use DomainException;
 /** Pure artifact rendering. Snapshot provenance and host activation are separate capabilities. */
 final class BlogReleaseRenderer
 {
+    public static function hasArticleBody(string $body): bool
+    {
+        return trim($body) !== '';
+    }
+
+    public static function isReservedArticleSlug(string $slug): bool
+    {
+        return in_array($slug, ['index', 'manifest'], true);
+    }
+
     /** @param array<mixed> $snapshot
      * @return array<mixed>
      */
@@ -21,7 +31,7 @@ final class BlogReleaseRenderer
         $articles=[];foreach($previous as $input){$article=$this->article($input,$websiteId,$serviceId);if(isset($articles[$article['id']])){throw new DomainException('Duplicate article identity.');}$articles[$article['id']]=$article;}
         $articles[$selected['id']]=$selected;if(count($articles)>100){throw new DomainException('Release exceeds article limit.');}ksort($articles,SORT_NUMERIC);
         $slugs=[];$files=[];$bindings=[];$index='';
-        foreach($articles as $article){$content=$article['content'];$slug=$content['slug'];if(isset($slugs[$slug])||in_array($slug,['index','manifest'],true)){throw new DomainException('Article paths collide.');}$slugs[$slug]=true;
+        foreach($articles as $article){$content=$article['content'];$slug=$content['slug'];if(isset($slugs[$slug])||self::isReservedArticleSlug($slug)){throw new DomainException('Article paths collide.');}$slugs[$slug]=true;
             $image=$article['media']===null?'':'<img loading="lazy" src="'.$this->e($article['media']['path']).'" alt="'.$this->e($content['alt_text']).'">';
             $body='<article><h1>'.$this->e($content['title']).'</h1>'.($content['author_name']===''?'':'<p>By '.$this->e($content['author_name']).'</p>').($content['category']===''?'':'<p>Topic: '.$this->e($content['category']).'</p>').$image.'<p>'.$this->e($content['summary']).'</p><div class="article-body">'.$this->e($content['body']).'</div></article><p><a href="/blog/">All articles</a></p>';
             $files[$slug.'/index.html']=$this->page($name,$content['seo_title']?:$content['title'],$content['seo_description']?:$content['summary'],$body,$accent,$footer,$navigation);
@@ -37,7 +47,8 @@ final class BlogReleaseRenderer
     private function article(mixed $input,int $website,int $service):array
     {
         $a=$this->map($input);$id=$this->id($a['id']??null);$revision=$this->id($a['revision']??null);if($this->id($a['website_id']??null)!==$website){throw new DomainException('Article belongs to another website.');}$inputContent=$this->map($a['content']??null);$content=[];
-        foreach(['title'=>200,'slug'=>150,'summary'=>500,'body'=>50000,'author_name'=>120,'category'=>80,'alt_text'=>255,'seo_title'=>200,'seo_description'=>500] as $field=>$limit){$content[$field]=$this->text($inputContent[$field]??'', $limit,in_array($field,['title','slug','body'],true));}
+        foreach(['title'=>200,'slug'=>150,'summary'=>500,'body'=>50000,'author_name'=>120,'category'=>80,'alt_text'=>255,'seo_title'=>200,'seo_description'=>500] as $field=>$limit){$content[$field]=$this->text($inputContent[$field]??'', $limit,in_array($field,['title','slug'],true));}
+        if (!self::hasArticleBody($content['body'])) { throw new DomainException('An article body is required.'); }
         if(!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',$content['slug'])){throw new DomainException('Invalid article path.');}
         $asset=$inputContent['asset_id']??null;$media=$a['media']??null;
         if($asset!==null){$asset=$this->id($asset);$media=$this->map($media);if($this->id($media['asset_id']??null)!==$asset||$this->id($media['website_id']??null)!==$website||$this->id($media['service_id']??null)!==$service){throw new DomainException('Media snapshot binding does not match.');}
