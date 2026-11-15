@@ -74,10 +74,11 @@ return [
             require dirname(__DIR__, 2) . '/views/customer/service-detail.php';
             $output = (string) ob_get_clean();
             test_assert_same(1, preg_match('/<nav class="site-navigation"[^>]*>(.*?)<\/nav>/s', $output, $navigation));
-            test_assert_true(str_contains($navigation[1], 'href="/services/10" aria-current="page"'));
+            test_assert_same(2, substr_count($navigation[1], 'href="/services/10" aria-current="page"'));
+            test_assert_true(str_contains($navigation[1], '<strong>Overview</strong>'));
             test_assert_true(str_contains($navigation[1], 'href="/services/10/forms"'));
             test_assert_true(str_contains($navigation[1], 'href="/services/10/forms/email-settings"'));
-            foreach (['articles', 'forum', 'store/products'] as $workspace) {
+            foreach (['articles', 'forum', 'store/products', 'paid-access'] as $workspace) {
                 test_assert_same(
                     $enabled === 1 && $enrolled === 1,
                     str_contains($navigation[1], 'href="/services/10/' . $workspace . '"')

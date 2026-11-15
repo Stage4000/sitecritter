@@ -83,6 +83,38 @@ test('preview and published images expose authored accessible names and keep dec
     assert.deepEqual(alternatives[0], alternatives[1]);
 });
 
+test('website navigation stays compact and keyboard operable without JavaScript on phones', async t => {
+    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+    t.after(() => context.close());
+    await context.route('**/*', route => route.abort());
+    const page = await context.newPage();
+    await page.setContent(fixtures.settings);
+    const nav = websiteNavigation(page);
+    const menu = nav.locator('summary');
+    const builder = nav.getByRole('link', { name: 'Edit website', exact: true });
+    const messages = nav.getByRole('link', { name: 'Messages', exact: true });
+
+    assert.match(await menu.innerText(), /Website menu\s+Edit website/);
+    assert.ok((await menu.boundingBox()).height >= 44);
+    const closed = await nav.boundingBox();
+    assert.equal(await nav.getByRole('link').count(), 0);
+    await menu.press('Enter');
+    const opened = await nav.boundingBox();
+    assert.ok(opened.height > closed.height);
+    assert.equal(await nav.getByRole('link').count(), 8);
+    assert.equal(await builder.getAttribute('aria-current'), 'page');
+    assert.equal(await messages.getAttribute('href'), '/services/10/forms');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('href')), '/services/10');
+    await menu.press('Space');
+    assert.equal(await nav.getByRole('link').count(), 0);
+
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    assert.equal(await menu.isVisible(), false);
+    assert.equal(await nav.getByRole('link').count(), 8);
+    assert.equal(await builder.getAttribute('aria-current'), 'page');
+});
+
 for (const failure of ['settings-failed', 'settings-storage-failed']) {
     test(failure + ': retained settings stay escaped and unsaved across canceled navigation and corrected save', async t => {
         const { page, requests } = await editor(t, 'edit', { fixture: failure });

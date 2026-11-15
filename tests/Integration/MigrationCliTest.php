@@ -231,13 +231,44 @@ $tests = [
                 VALUES (9, 2, 'Store fixture owner', 'store-quote@example.invalid', 'fixture-unused', NOW(), NOW());
                 INSERT INTO user_roles (user_id, role_id, created_at) SELECT 9, id, NOW() FROM roles WHERE name = 'customer';
                 SQL);
-            $productId = $app->storeProducts()->saveDraft(2, 2, null, 0, [
+            $store = $app->storeProducts();
+            $productFields = [
                 'name' => 'Sample product', 'sku' => 'SAMPLE', 'description' => '', 'price' => '12.30', 'available' => '1',
-            ], 9);
+            ];
+            $productId = $store->saveDraft(2, 2, null, 0, $productFields, 9);
             $checkout = $app->storeCheckoutDrafts();
             $key = str_repeat('a', 64);
             $quoteId = $checkout->save(2, 2, 9, $productId, null, 1, null, '2', $key);
             test_assert_same($quoteId, $checkout->save(2, 2, 9, $productId, null, 1, null, '2', $key));
+            $variantFields = ['name' => 'Blue', 'sku' => 'SAMPLE-BLUE', 'stock_quantity' => '4', 'available' => '1'];
+            $variantId = $store->saveVariant(2, 2, $productId, null, 0, $variantFields, 9);
+            test_assert_same(1, $store->saveStockThreshold(2, 2, 0, '2', 9));
+            $catalogWrites = [
+                fn () => $store->saveDraft(2, 2, $productId, 1, ['name' => 'New draft name'] + $productFields, 9),
+                fn () => $store->saveVariant(2, 2, $productId, $variantId, 1, ['stock_quantity' => '8'] + $variantFields, 9),
+                fn () => $store->saveStockThreshold(2, 2, 1, '6', 9),
+            ];
+            foreach ([
+                ["DELETE ur FROM user_roles ur INNER JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = 9 AND r.name = 'customer'",
+                    "INSERT INTO user_roles (user_id, role_id, created_at) SELECT 9, id, NOW() FROM roles WHERE name = 'customer'"],
+                ["INSERT INTO user_roles (user_id, role_id, created_at) SELECT 9, id, NOW() FROM roles WHERE name = 'admin'",
+                    "DELETE ur FROM user_roles ur INNER JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = 9 AND r.name = 'admin'"],
+                ['UPDATE users SET is_active = 0 WHERE id = 9', 'UPDATE users SET is_active = 1 WHERE id = 9'],
+                ['UPDATE users SET customer_id = 1 WHERE id = 9', 'UPDATE users SET customer_id = 2 WHERE id = 9'],
+            ] as [$revoke, $restore]) {
+                $pdo->exec($revoke);
+                foreach ($catalogWrites as $write) {
+                    test_assert_throws($write, App\Services\StoreWritePermissionChanged::class, 'permissions changed');
+                }
+                $pdo->exec($restore);
+            }
+            test_assert_same(4, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'store.%'")->fetchColumn());
+            foreach ($catalogWrites as $write) {
+                $write();
+            }
+            foreach (['website_store_products', 'website_store_variants', 'website_store_settings'] as $table) {
+                test_assert_same(2, (int) $pdo->query('SELECT revision FROM ' . $table)->fetchColumn());
+            }
             $pdo->exec("INSERT INTO user_roles (user_id, role_id, created_at) SELECT 9, id, NOW() FROM roles WHERE name = 'admin'");
             foreach ([$key, str_repeat('b', 64)] as $attempt) {
                 test_assert_throws(fn () => $checkout->save(2, 2, 9, $productId, null, 1, null, '2', $attempt),

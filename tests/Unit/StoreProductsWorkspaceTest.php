@@ -84,4 +84,54 @@ return [
             test_assert_same(1, (int) $db->query("SELECT COUNT(*) FROM audit_logs WHERE action = 'store.product_draft_saved'")->fetchColumn());
         });
     },
+    'Product, variant and settings saves require a current active Store customer' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $store = '/services/10/store';
+            $products = $store . '/products';
+            $variants = $products . '/1/variants';
+            $settings = $store . '/settings';
+            $threshold = ['low_stock_threshold' => '5', 'revision' => '0', '_csrf' => 'store-fixture-token'];
+            test_assert_same(302, $send('POST', $products . '/new', store_product_draft())['status']);
+            test_assert_same(302, $send('POST', $variants . '/new', store_variant_draft())['status']);
+            test_assert_same(302, $send('POST', $settings, $threshold)['status']);
+
+            $writes = [
+                [$products . '/new', store_product_draft(['sku' => 'new-product'])],
+                [$products . '/1', store_product_draft(['revision' => '1', 'name' => 'Updated product'])],
+                [$variants . '/new', store_variant_draft(['sku' => 'new-variant'])],
+                [$variants . '/1', store_variant_draft(['revision' => '1', 'stock_quantity' => '9'])],
+                [$settings, ['low_stock_threshold' => '8', 'revision' => '1'] + $threshold],
+            ];
+            foreach ([
+                ['DELETE FROM user_roles WHERE user_id = 1', 'INSERT INTO user_roles VALUES (1,1)'],
+                ['INSERT INTO user_roles VALUES (1,2)', 'DELETE FROM user_roles WHERE user_id = 1 AND role_id = 2'],
+                ['UPDATE users SET is_active = 0 WHERE id = 1', 'UPDATE users SET is_active = 1 WHERE id = 1'],
+                ['UPDATE users SET customer_id = 2 WHERE id = 1', 'UPDATE users SET customer_id = 1 WHERE id = 1'],
+            ] as [$revoke, $restore]) {
+                // Keep the route's auth snapshot intact while changing the current database authority.
+                $db->exec($revoke);
+                foreach ($writes as [$route, $fields]) {
+                    $denied = $send('POST', $route, $fields);
+                    test_assert_same(403, $denied['status']);
+                    test_assert_true(str_contains($denied['body'], 'Your website permissions changed'));
+                    test_assert_true(!str_contains($denied['body'], 'Sample &lt;b&gt;mug&lt;/b&gt;') && !str_contains($denied['body'], 'action="' . $route . '"'));
+                    test_assert_true(!isset($denied['headers']['Location']));
+                }
+                $db->exec($restore);
+            }
+            test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_store_products')->fetchColumn());
+            test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_store_variants')->fetchColumn());
+            foreach (['website_store_products', 'website_store_variants', 'website_store_settings'] as $table) {
+                test_assert_same(1, (int) $db->query('SELECT revision FROM ' . $table)->fetchColumn());
+            }
+            test_assert_same(3, (int) $db->query("SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'store.%'")->fetchColumn());
+
+            test_assert_same(200, $send('GET', $products . '/1', [], 1, ['support'])['status']);
+            test_assert_same('/admin', $send('GET', $products . '/1', [], 1, ['admin', 'customer'])['headers']['Location']);
+            foreach ($writes as [$route, $fields]) {
+                test_assert_same(302, $send('POST', $route, $fields)['status']);
+            }
+            test_assert_same(8, (int) $db->query("SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'store.%'")->fetchColumn());
+        });
+    },
 ];

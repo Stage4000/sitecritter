@@ -13,7 +13,7 @@ use Throwable;
 
 final class StoreProducts
 {
-    private const SITE_WRITE_TABLES = ['websites', 'services', 'plans', 'audit_logs'];
+    private const SITE_WRITE_TABLES = ['users', 'user_roles', 'roles', 'websites', 'services', 'plans', 'audit_logs'];
     private const CATALOG_TABLES = ['website_store_products', 'website_store_variants'];
     private const PAGE_SIZE = 25;
     public const MAX_STOCK_QUANTITY = 2_147_483_647;
@@ -73,7 +73,7 @@ final class StoreProducts
     {
         $this->verifyRevision($productId, $revision);
         $fields = $this->fields($input);
-        return $this->writeForOwnedSite($customerId, $serviceId, self::CATALOG_TABLES, function (PDO $pdo, int $websiteId) use ($fields, $productId, $revision, $actorId): int {
+        return $this->writeForOwnedSite($customerId, $serviceId, $actorId, self::CATALOG_TABLES, function (PDO $pdo, int $websiteId) use ($fields, $productId, $revision, $actorId): int {
             $fields['website'] = $websiteId;
             if ($productId !== null) {
                 $product = $this->rows('SELECT revision FROM website_store_products WHERE id = :id AND website_id = :website' . $this->currentRead(),
@@ -166,7 +166,7 @@ final class StoreProducts
         $quantity = $this->stockQuantity($input['stock_quantity'] ?? null);
         $available = $this->availability($input['available'] ?? null);
 
-        return $this->writeForOwnedSite($customerId, $serviceId, self::CATALOG_TABLES, function (PDO $pdo, int $websiteId) use (
+        return $this->writeForOwnedSite($customerId, $serviceId, $actorId, self::CATALOG_TABLES, function (PDO $pdo, int $websiteId) use (
             $productId, $variantId, $revision, $actorId, $name, $sku, $quantity, $available
         ): int {
             $target = ['website' => $websiteId, 'product' => $productId];
@@ -238,7 +238,7 @@ final class StoreProducts
             throw new DomainException('The settings version could not be verified.');
         }
         $threshold = $this->stockQuantity($input);
-        return $this->writeForOwnedSite($customerId, $serviceId, ['website_store_settings'], function (PDO $pdo, int $websiteId) use ($revision, $threshold, $actorId): int {
+        return $this->writeForOwnedSite($customerId, $serviceId, $actorId, ['website_store_settings'], function (PDO $pdo, int $websiteId) use ($revision, $threshold, $actorId): int {
             $record = $this->rows('SELECT revision, low_stock_threshold FROM website_store_settings WHERE website_id = :website' . $this->currentRead(),
                 ['website' => $websiteId])[0] ?? null;
             $previous = (int) ($record['low_stock_threshold'] ?? 0);
@@ -275,16 +275,16 @@ final class StoreProducts
         return $this->writeForOwnedSite(
             $customerId,
             $serviceId,
-            [...self::CATALOG_TABLES, 'website_store_checkout_drafts', 'customers', 'users', 'user_roles', 'roles'],
-            $save,
             $actorId,
+            [...self::CATALOG_TABLES, 'website_store_checkout_drafts', 'customers'],
+            $save,
         );
     }
 
     /** @param list<string> $tables
      * @param callable(PDO,int):int $save
      */
-    private function writeForOwnedSite(int $customerId, int $serviceId, array $tables, callable $save, ?int $checkoutActorId = null): int
+    private function writeForOwnedSite(int $customerId, int $serviceId, int $actorId, array $tables, callable $save): int
     {
         $pdo = $this->app->db()->pdo();
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
@@ -297,9 +297,7 @@ final class StoreProducts
                 throw new RuntimeException('Store draft transaction could not begin.');
             }
             $this->verifyTables([...self::SITE_WRITE_TABLES, ...$tables], $driver === 'mysql');
-            if ($checkoutActorId !== null) {
-                $this->requireCurrentCheckoutActor($checkoutActorId, $customerId, $driver === 'mysql');
-            }
+            $this->requireCurrentActor($actorId, $customerId, $driver === 'mysql');
             $site = $this->ownedSite($customerId, $serviceId, $driver === 'mysql');
             $saved = $save($pdo, (int) $site['id']);
             if (!$pdo->commit()) {
@@ -312,7 +310,7 @@ final class StoreProducts
         }
     }
 
-    private function requireCurrentCheckoutActor(int $actorId, int $customerId, bool $lock): void
+    private function requireCurrentActor(int $actorId, int $customerId, bool $lock): void
     {
         // Take the actor and role locks before the website lock, as in Paid Access.
         $actor = $this->rows(
@@ -325,7 +323,7 @@ final class StoreProducts
             ['actor' => $actorId],
         ), 'name');
         if (!in_array('customer', $roles, true) || in_array('admin', $roles, true)) {
-            throw new StoreProductConflict('Your website permissions changed. Return to the dashboard and reopen this website.');
+            throw new StoreWritePermissionChanged('Your website permissions changed. Return to the dashboard and reopen this website.');
         }
     }
 
