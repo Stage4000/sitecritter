@@ -3,8 +3,182 @@
 declare(strict_types=1);
 
 use App\Application;
+use App\Http\Request;
+use App\Http\Response;
 
 require dirname(__DIR__) . '/bootstrap.php';
+
+/** @return array{payload:array<mixed>} */
+function forms_fixture_backup_job(PDO $pdo, int $jobId, string $type): array
+{
+    $query = $pdo->prepare('SELECT payload_json FROM jobs WHERE id = :id AND type = :type');
+    $query->execute(['id' => $jobId, 'type' => $type]);
+    $payload = $query->fetchColumn();
+    test_assert_true(is_string($payload));
+    return ['payload' => json_decode($payload, true, 32, JSON_THROW_ON_ERROR)];
+}
+
+function forms_fixture_restore_preserves_receipts(Application $app, Application $secondApp, string $root): void
+{
+    $pdo = $app->db()->pdo();
+    $fkRule = $pdo->query("SELECT DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS
+        WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='website_form_submissions' AND REFERENCED_TABLE_NAME='website_pages'");
+    test_assert_same('SET NULL', $fkRule->fetchColumn());
+
+    $sites = str_replace('\\', '/', (string) realpath($root)) . '/sites';
+    $public = $sites . '/service-10/public';
+    test_assert_true(mkdir($public . '/contact', 0700, true));
+    $output = $public . '/contact/index.html';
+    $oldHtml = '<p>Current synthetic public page</p>';
+    test_assert_same(strlen($oldHtml), file_put_contents($output, $oldHtml));
+    $pdo->prepare('UPDATE websites SET site_path = :path WHERE id = 20')->execute(['path' => $public]);
+    $pdo->exec("UPDATE website_pages SET title='Restored contact page' WHERE id=30;
+        INSERT INTO customers (id,name,billing_email,created_at,updated_at)
+        VALUES (2,'Neighboring customer','neighbor@example.invalid',NOW(),NOW());
+        INSERT INTO users (id,customer_id,name,email,password_hash,created_at,updated_at)
+        VALUES (2,2,'Neighboring owner','neighbor-owner@example.invalid','fixture-unused',NOW(),NOW());
+        INSERT INTO user_roles (user_id,role_id,created_at) VALUES (2,1,NOW());
+        INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at)
+        VALUES (11,1,1,'Sibling site','website_hosting','active','paid',NOW(),NOW()),
+               (12,2,1,'Neighboring site','website_hosting','active','paid',NOW(),NOW());
+        INSERT INTO websites (id,service_id,name,site_path,publish_status,theme_json,builder_enrolled,created_at,updated_at)
+        VALUES (21,11,'Sibling site','/synthetic-unused-sibling','draft','{}',1,NOW(),NOW()),
+               (22,12,'Neighboring site','/synthetic-unused-neighbor','draft','{}',1,NOW(),NOW());");
+
+    $received = static fn (): array => $pdo->query('SELECT * FROM website_form_submissions ORDER BY id')->fetchAll();
+    $delivery = static fn (): array => $pdo->query('SELECT * FROM form_delivery_intents ORDER BY id')->fetchAll();
+    $original = $received();
+    $archivedId = (int) $original[0]['id'];
+    $archiveRevision = (int) $original[0]['inbox_revision'];
+    test_assert_same('saved', $app->forms()->changeInboxStatus(1, 10, $archivedId, 1, $archiveRevision, true));
+    $beforeReceipts = $received();
+    $beforeIntents = $delivery();
+    test_assert_same('accepted', $beforeIntents[0]['state']);
+    test_assert_true(count($beforeReceipts) >= 2);
+    foreach ($beforeReceipts as $receipt) {
+        test_assert_same(30, (int) $receipt['source_page_id']);
+        test_assert_same('Contact', $receipt['source_page_title']);
+    }
+
+    $backupJob = forms_fixture_backup_job($pdo, $app->backups()->queueManualBackupForCustomer(1, 10, 1), 'backup.create');
+    $app->backups()->handle($backupJob);
+    $backupId = (int) $backupJob['payload']['backup_id'];
+    $backupRow = $pdo->query("SELECT status, storage_path, content_summary_json FROM backups WHERE id=$backupId")->fetch();
+    test_assert_same('completed', $backupRow['status']);
+    $originalBytes = file_get_contents($backupRow['storage_path']);
+    test_assert_true(is_string($originalBytes));
+    $snapshot = json_decode($originalBytes, true, 32, JSON_THROW_ON_ERROR);
+    $summary = json_decode($backupRow['content_summary_json'], true, 32, JSON_THROW_ON_ERROR);
+    test_assert_same(1, $snapshot['version']);
+    test_assert_same(hash('sha256', $originalBytes), $summary['integrity']['sha256']);
+    test_assert_same(['Restored contact page'], array_column($snapshot['website']['pages'], 'title'));
+    test_assert_true(!str_contains($originalBytes, 'Synthetic receipt only'));
+    test_assert_true(!str_contains($originalBytes, '"submissions"') && !str_contains($originalBytes, '"delivery_intents"'));
+
+    $assertUnchanged = static function () use ($pdo, $received, $delivery, $beforeReceipts, $beforeIntents, $output, $oldHtml): void {
+        test_assert_same($beforeReceipts, $received());
+        test_assert_same($beforeIntents, $delivery());
+        test_assert_same(30, (int) $pdo->query("SELECT id FROM website_pages WHERE website_id=20 AND slug='/contact'")->fetchColumn());
+        test_assert_same($oldHtml, file_get_contents($output));
+    };
+    $queue = static fn (): array => forms_fixture_backup_job($pdo, $app->backups()->queueRestore(10, $backupId, 1), 'backup.restore');
+    $restoreStatus = static function (array $job) use ($pdo): string {
+        $find = $pdo->prepare('SELECT status FROM backup_restores WHERE id = :id');
+        $find->execute(['id' => $job['payload']['backup_restore_id']]);
+        return (string) $find->fetchColumn();
+    };
+    test_assert_throws(fn () => $app->backups()->queueRestore(11, $backupId, 1), RuntimeException::class, 'Backup not found');
+    $assertUnchanged();
+
+    $damaged = $queue();
+    test_assert_same(1, file_put_contents($backupRow['storage_path'], ' ', FILE_APPEND));
+    test_assert_throws(fn () => $app->backups()->handleRestore($damaged), RuntimeException::class);
+    test_assert_same('failed', $restoreStatus($damaged));
+    $assertUnchanged();
+    test_assert_same(strlen($originalBytes), file_put_contents($backupRow['storage_path'], $originalBytes));
+
+    // A competing transaction on a receipt prevents FK detachment. The failed
+    // restore must leave the durable message, intent and output intact.
+    $busy = $queue();
+    $second = $secondApp->db()->pdo();
+    $timeout = (int) $pdo->query('SELECT @@SESSION.innodb_lock_wait_timeout')->fetchColumn();
+    $second->beginTransaction();
+    try {
+        $lock = $second->prepare('SELECT id FROM website_form_submissions WHERE id = :id FOR UPDATE');
+        $lock->execute(['id' => $archivedId]);
+        test_assert_same($archivedId, (int) $lock->fetchColumn());
+        $pdo->exec('SET SESSION innodb_lock_wait_timeout = 1');
+        test_assert_throws(fn () => $app->backups()->handleRestore($busy), PDOException::class, 'Lock wait timeout');
+        test_assert_same('failed', $restoreStatus($busy));
+    } finally {
+        $second->rollBack();
+        $pdo->exec("SET SESSION innodb_lock_wait_timeout = $timeout");
+    }
+    $assertUnchanged();
+    echo "[PASS] MariaDB denied and contended restores leave receipts, delivery intents and public output unchanged\n";
+
+    $restored = $queue();
+    $app->backups()->handleRestore($restored);
+    test_assert_same('completed', $restoreStatus($restored));
+    $replacement = (int) $pdo->query("SELECT id FROM website_pages WHERE website_id=20 AND slug='/contact'")->fetchColumn();
+    test_assert_true($replacement > 0 && $replacement !== 30);
+    $restoredHtml = file_get_contents($output);
+    test_assert_true(is_string($restoredHtml) && str_contains($restoredHtml, 'Restored contact page'));
+    test_assert_true(str_contains($restoredHtml, '/forms/submit/20/' . $replacement));
+    test_assert_true(!str_contains($restoredHtml, 'Synthetic receipt only'));
+
+    $detached = array_map(static fn (array $receipt): array => array_replace($receipt, ['page_id' => null]), $beforeReceipts);
+    test_assert_same($detached, $received());
+    test_assert_same($beforeIntents, $delivery());
+    $inbox = $app->forms()->workspace(1, 10)['messages'];
+    $archive = $app->forms()->workspace(1, 10, null, null, true)['messages'];
+    test_assert_same(count($beforeReceipts) - 1, count($inbox));
+    test_assert_same([$archivedId], array_map('intval', array_column($archive, 'id')));
+    test_assert_same('Contact', $inbox[0]['page_title']);
+    test_assert_same('Contact', $archive[0]['page_title']);
+    test_assert_same('accepted', $archive[0]['email_state']);
+    test_assert_same('Contact', $app->forms()->workspace(1, 10, null, $archivedId)['message']['page_title']);
+    $overview = $app->forms()->recentForWebsite(20, 25, true);
+    test_assert_same(array_column($inbox, 'id'), array_column($overview, 'id'));
+    test_assert_same('Contact', $overview[0]['page_title']);
+    test_assert_same([], $app->forms()->recentForWebsite(21));
+    foreach ([[1, 11], [2, 10], [2, 12]] as [$customer, $service]) {
+        test_assert_throws(fn () => $app->forms()->workspace($customer, $service, null, $archivedId), RuntimeException::class);
+        test_assert_same('unavailable', $app->forms()->changeInboxStatus($customer, $service, $archivedId, $customer, $archiveRevision + 1, false));
+    }
+    test_assert_same('stale', $app->forms()->changeInboxStatus(1, 10, $archivedId, 1, $archiveRevision, false));
+    test_assert_same('saved', $app->forms()->changeInboxStatus(1, 10, $archivedId, 1, $archiveRevision + 1, false));
+    test_assert_same([], $app->forms()->workspace(1, 10, null, null, true)['messages']);
+    test_assert_same($beforeIntents, $delivery());
+
+    $router = (static fn () => (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router())();
+    $post = static function (int $pageId) use ($router, $app): Response {
+        return $router->dispatch(new Request('POST', '/forms/submit/20/' . $pageId, [], [
+            'name' => 'Replacement visitor', 'email' => 'replacement@example.invalid', 'message' => 'New synthetic message',
+        ], '', []), $app);
+    };
+    $counts = static function () use ($pdo): array {
+        $count = [];
+        foreach (['website_form_submissions', 'form_delivery_intents', 'jobs', 'audit_logs', 'service_events'] as $table) {
+            $count[$table] = (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn();
+        }
+        return $count;
+    };
+    $status = new ReflectionProperty(Response::class, 'status');
+    $body = new ReflectionProperty(Response::class, 'body');
+    $beforePost = $counts();
+    $denied = $post(30);
+    test_assert_same(503, $status->getValue($denied));
+    test_assert_true(!str_contains((string) $body->getValue($denied), 'Synthetic receipt only'));
+    test_assert_same($beforePost, $counts());
+    test_assert_same($restoredHtml, file_get_contents($output));
+    test_assert_same(200, $status->getValue($post($replacement)));
+    $newReceipt = $pdo->query('SELECT page_id, source_page_id, source_page_title FROM website_form_submissions ORDER BY id DESC LIMIT 1')->fetch();
+    test_assert_same([$replacement, $replacement, 'Restored contact page'], [
+        (int) $newReceipt['page_id'], (int) $newReceipt['source_page_id'], $newReceipt['source_page_title'],
+    ]);
+    echo "[PASS] MariaDB Builder v1 restore detaches receipts and preserves both inbox folders, their access and original delivery state\n";
+}
 
 $dsn = getenv('MIGRATION_TEST_DSN');
 if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn) || $dsn === '' || preg_match('/(?:^|;)dbname\s*=/i', $dsn)) {
@@ -16,11 +190,13 @@ $password = (string) getenv('MIGRATION_TEST_PASSWORD');
 $server = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $database = 'sitecritter_forms_delivery_test_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `' . $database . '`');
+$root = sys_get_temp_dir() . '/' . $database;
 $passed = 0;
 try {
+    test_assert_true(mkdir($root, 0700));
     $app = new Application(['forms_delivery'=>['enabled'=>true,'transport'=>'mail','from_address'=>'sender@example.test'],'db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password,
         'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
-        'paths' => ['uploads' => '/synthetic-unused-uploads']]);
+        'paths' => ['uploads' => $root . '/uploads', 'backups' => $root . '/backups', 'sites' => $root . '/sites']]);
     $pdo = $app->db()->pdo();
     foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
         $sql = file_get_contents($migration);
@@ -93,11 +269,24 @@ try {
         $pdo->exec('ALTER TABLE '.$table.' ENGINE=InnoDB');$pdo->exec('ALTER TABLE '.$table.' ADD CONSTRAINT '.$foreign[0].' FOREIGN KEY ('.$foreign[1].') REFERENCES '.$foreign[2].'(id) ON DELETE CASCADE');
         echo "[PASS] MariaDB nontransactional $table refused before receipt writes\n";$passed++;
     }
+    forms_fixture_restore_preserves_receipts($app, $secondApp, $root);
+    $passed += 2;
     $pdo->exec('DELETE FROM website_form_submissions');test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM form_delivery_intents')->fetchColumn());
     $pdo->exec('DELETE FROM websites WHERE id=20');test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM form_delivery_settings')->fetchColumn());
     echo "[PASS] MariaDB deletion lifecycle removes dependent recipient snapshots and settings\n";$passed++;
 } finally {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
+    if (is_dir($root)) {
+        $entries = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($entries as $entry) {
+            if ($entry->isDir() && !$entry->isLink()) {
+                rmdir($entry->getPathname());
+            } else {
+                unlink($entry->getPathname());
+            }
+        }
+        rmdir($root);
+    }
     $server->exec('DROP DATABASE `' . $database . '`');
 }
 echo 'Passed: ' . $passed . '; Failed: 0' . PHP_EOL;

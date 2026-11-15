@@ -32,6 +32,7 @@ $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
         </form>
     <?php endif; ?>
     <p>Times are shown as recorded by this website.</p>
+    <?php if (!empty($message['page_removed'])): ?><p>The original page has been removed or replaced. This message is still available.</p><?php endif; ?>
     <dl>
         <dt>Received (website time)</dt><dd><?= e($message['created_at']) ?></dd>
         <dt>From website page</dt><dd><?= e($message['page_title']) ?></dd>

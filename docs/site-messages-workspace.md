@@ -8,10 +8,10 @@ and a readable message detail at `/services/{id}/forms/{submissionId}`. No build
 enrollment is required to read an existing site's stored messages. Edit website
 appears only when the existing BuilderEnrollmentPolicy allows it.
 
-Every message query binds current customer, service and website, and joins the
-message's page to that same website. Foreign or absent services have
-a generic unavailable page rather than leaked identifiers/errors. Existing
-recent-message queries also enforce page/website binding. Owned suspended sites retain read access to saved messages, matching the existing
+Message queries bind the current customer, service and website. A message linked
+to a page must match that same website. When page replacement removes the link,
+a message remains available if it has a recorded source page ID and title.
+Foreign or absent services return a generic unavailable page. Owned suspended sites retain read access to saved messages, matching the existing
 service overview; this grants no publishing or dispatch authority. Timestamps
 are labelled as website time without assuming UTC or performing a conversion.
 That original increment introduced no new schema, roles, security policy, provider
@@ -36,6 +36,12 @@ website and the message version. A stale tab prompts you to review the current
 status. These actions save state and a minimal audit record together. The
 receipt, submitted contact details and email-alert workflow retain their own
 lifecycles.
+
+Replacing Builder pages preserves existing inbox and archived messages and
+their email-alert history. The original page ID and title stay with each new
+message so it can still show where it came from. Older messages use the page
+title available during the upgrade, when the saved page and message belong to
+the same website.
 
 ## Novice workflow acceptance checklist
 
