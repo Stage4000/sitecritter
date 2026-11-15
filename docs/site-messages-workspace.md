@@ -26,6 +26,17 @@ addresses are escaped plain text, not executable links. IP addresses and user
 agents are excluded from the workspace projection. Existing stored-message data
 and website publication remain untouched.
 
+## Inbox and archive
+
+Use **Archive message** on a message after you have handled it. The **Archive**
+folder retains the message and its email-alert history. **Restore to inbox**
+moves it back to the inbox. Folder links and pagination return you to the same
+folder when you finish reading. Archive and restore check your current account,
+website and the message version. A stale tab prompts you to review the current
+status. These actions save state and a minimal audit record together. The
+receipt, submitted contact details and email-alert workflow retain their own
+lifecycles.
+
 ## Novice workflow acceptance checklist
 
 Automated fixture/HTML coverage is not browser or human acceptance. The following

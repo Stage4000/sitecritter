@@ -65,6 +65,12 @@ try {
     }
     // The service overview also queries the type of any pending manual backup.
     $database->exec('ALTER TABLE backups ADD COLUMN backup_type TEXT');
+    $database->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
+        ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+        CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
+        CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, PRIMARY KEY (user_id, role_id));
+        INSERT INTO users (id,name,customer_id) VALUES (1,'Owner',1),(2,'Another customer',2);
+        INSERT INTO roles VALUES (1,'customer'); INSERT INTO user_roles VALUES (1,1),(2,1);");
     $app->builder()->saveDraft(1, 10, $fixture->contactPageId, [
         'title' => 'Contact',
         'slug' => '/contact',
@@ -92,6 +98,7 @@ try {
     $router->get('/services/{id}/builder/pages/{pageId}/preview', [BuilderController::class, 'previewPage']);
     $router->get('/services/{id}/forms', [SiteWorkspaceController::class, 'messages']);
     $router->get('/services/{id}/forms/{submissionId}', [SiteWorkspaceController::class, 'message']);
+    $router->post('/services/{id}/forms/{submissionId}/inbox-status', [SiteWorkspaceController::class, 'changeInboxStatus']);
     $router->post('/forms/submit/{websiteId}/{pageId}', [PublicFormController::class, 'submit']);
     $body = new ReflectionProperty(Response::class, 'body');
     $status = new ReflectionProperty(Response::class, 'status');
@@ -120,7 +127,7 @@ try {
         try {
             $response = $input['path'] === '/contact'
                 ? new Response($contact)
-                : $router->dispatch(new Request($input['method'], $input['path'], [], $input['form'] ?? [], '', []), $app);
+                : $router->dispatch(new Request($input['method'], $input['path'], $input['query'] ?? [], $input['form'] ?? [], '', []), $app);
         } finally {
             if ($failure) {
                 $database->exec('DROP TRIGGER fail_sample_form_audit');

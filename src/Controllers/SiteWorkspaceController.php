@@ -87,6 +87,54 @@ final class SiteWorkspaceController
         return $this->app->redirect('/services/' . $serviceId . '/forms/' . $submissionId);
     }
 
+    public function changeInboxStatus(Request $request): Response
+    {
+        try {
+            $user = $this->app->auth()->refreshUser();
+            if (!$user) { return $this->app->redirect('/login'); }
+            $roles = (array) ($user['roles'] ?? []);
+            if (in_array('admin', $roles, true)) { return $this->app->redirect('/admin'); }
+            if (!in_array('customer', $roles, true)) { return $this->app->render('customer/messages-unavailable', [], 404); }
+
+            $service = $this->positiveId($request->route('id'));
+            $submission = $this->positiveId($request->route('submissionId'));
+            $customer = $this->positiveId($user['customer_id'] ?? null);
+            $actor = $this->positiveId($user['id'] ?? null);
+            $before = $this->inboxCursor($request);
+        } catch (\Throwable) {
+            return $this->app->render('customer/messages-unavailable', [], 404);
+        }
+
+        $query = http_build_query(['view'=>$request->input('view') === 'archived' ? 'archived' : null, 'before'=>$before]);
+        $path = '/services/' . $service . '/forms/' . $submission . ($query !== '' ? '?' . $query : '');
+        $csrf = $request->bodyInput('_csrf');
+        if (!is_string($csrf) || !verify_csrf($csrf)) {
+            flash('warning', 'Your session needs refreshing. Reopen this message and try again.');
+            return $this->app->redirect($path);
+        }
+        try {
+            $action = $request->bodyInput('action');
+            if (!in_array($action, ['archive', 'restore'], true)) {
+                throw new \DomainException('Invalid inbox action.');
+            }
+            $result = $this->app->forms()->changeInboxStatus($customer, $service, $submission, $actor,
+                $this->revision($request->bodyInput('revision')), $action === 'archive');
+            if ($result === 'unavailable') {
+                return $this->app->render('customer/messages-unavailable', [], 404);
+            }
+            if ($result === 'saved') {
+                flash('success', $action === 'archive' ? 'Message moved to the archive.' : 'Message restored to your inbox.');
+            } else {
+                flash('warning', 'This message changed in another tab. Check its current status below.');
+            }
+        } catch (\DomainException) {
+            flash('warning', 'Open the current message before changing its inbox status.');
+        } catch (\Throwable) {
+            flash('warning', 'The change could not be confirmed. Check the saved message before trying again.');
+        }
+        return $this->app->redirect($path);
+    }
+
     private function revision(mixed $value): int
     {
         if ((!is_string($value) && !is_int($value)) || preg_match('/\A(?:0|[1-9][0-9]*)\z/D', (string)$value) !== 1
@@ -101,14 +149,21 @@ final class SiteWorkspaceController
         if ($this->app->auth()->hasRole('admin')) { return $this->app->redirect('/admin'); }
         try {
             $serviceId = $this->positiveId($request->route('id'));
-            $cursor = $request->input('before');
-            $before = $cursor === null || $cursor === '' ? null : $this->positiveId($cursor);
+            $before = $this->inboxCursor($request);
+            $submission = $detail ? $this->positiveId($request->route('submissionId')) : null;
             $context = $this->app->forms()->workspace((int)($user['customer_id'] ?? 0), $serviceId, $before,
-                $detail ? $this->positiveId($request->route('submissionId')) : null);
+                $submission, $request->input('view') === 'archived');
+            $context['canChangeInbox'] = in_array('customer', (array)($user['roles'] ?? []), true);
         } catch (RuntimeException $error) {
             return $this->app->render('customer/messages-unavailable', [], 404);
         }
         return $this->app->render($detail ? 'customer/message-detail' : 'customer/messages-index', $context);
+    }
+
+    private function inboxCursor(Request $request): ?int
+    {
+        $cursor = $request->input('before');
+        return $cursor === null || $cursor === '' ? null : $this->positiveId($cursor);
     }
 
     private function positiveId(mixed $value): int

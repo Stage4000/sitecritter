@@ -70,14 +70,16 @@ async function environment(t, { width, javascript }) {
         }
         const submitting = url.origin === platformOrigin && /^\/forms\/submit\/20\/\d+$/.test(url.pathname) && request.method() === 'POST';
         const saving = url.origin === platformOrigin && /^\/services\/10\/builder\/pages\/\d+$/.test(url.pathname) && request.method() === 'POST';
+        const archiving = url.origin === platformOrigin && /^\/services\/10\/forms\/\d+\/inbox-status$/.test(url.pathname) && request.method() === 'POST';
         const visiting = request.method() === 'GET' && ((url.origin === siteOrigin && url.pathname === '/contact')
             || (url.origin === platformOrigin && /^\/services\/10(?:\/builder(?:\/pages\/\d+(?:\/preview)?)?|\/forms(?:\/\d+)?)?$/.test(url.pathname)));
-        if (!submitting && !visiting && !saving) {
+        if (!submitting && !visiting && !saving && !archiving) {
             unexpected.push(url.href);
             return route.abort();
         }
         const result = await fixture({
-            method: request.method(), path: url.pathname, customer: visiting || saving ? controls.customer : null,
+            method: request.method(), path: url.pathname, customer: visiting || saving || archiving ? controls.customer : null,
+            query: Object.fromEntries(url.searchParams),
             form: Object.fromEntries(new URLSearchParams(request.postData() || '')),
             failAudit: submitting && controls.failAudit,
         });
@@ -102,6 +104,39 @@ async function submit(page, name, message) {
 async function checkWidth(page) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 }
+
+test('an owner can archive and restore a saved message by keyboard on a phone without JavaScript', { timeout: 30000 }, async t => {
+    const { page, context, fixture, unexpected } = await environment(t, { width: 390, javascript: false });
+    await page.goto(contact);
+    assert.equal(await submit(page, 'Archive sample visitor', 'Keep this message available after triage.'), 200);
+    const owner = await context.newPage();
+    await owner.goto(inbox);
+    await owner.getByRole('link', { name: /Archive sample visitor/ }).press('Enter');
+    const messageUrl = owner.url();
+    const expired = await fixture({ method: 'POST', path: new URL(messageUrl).pathname + '/inbox-status', customer: 1,
+        form: { _csrf: 'expired', action: 'archive', revision: '0' } });
+    assert.equal(expired.location, new URL(messageUrl).pathname);
+    await owner.getByRole('button', { name: 'Archive message', exact: true }).press('Enter');
+    await owner.getByText('This message is saved in your archive.', { exact: true }).waitFor();
+    await checkWidth(owner);
+    await owner.getByRole('link', { name: 'Back to messages', exact: true }).press('Enter');
+    await owner.getByRole('heading', { name: 'No messages yet' }).waitFor();
+    await owner.getByRole('link', { name: 'Archive', exact: true }).press('Enter');
+    await owner.getByRole('heading', { name: 'Archived messages' }).waitFor();
+    await owner.getByRole('link', { name: /Archive sample visitor/ }).press('Enter');
+    await owner.getByText('Keep this message available after triage.', { exact: true }).waitFor();
+    const denied = await fixture({ method: 'POST', path: new URL(messageUrl).pathname + '/inbox-status', customer: 2,
+        form: { _csrf: 'fixture-forms-token', action: 'restore', revision: '1' } });
+    assert.equal(denied.status, 404);
+    await owner.getByRole('button', { name: 'Restore to inbox', exact: true }).press('Enter');
+    await owner.getByText('This message is saved in your inbox.', { exact: true }).waitFor();
+    await owner.getByRole('link', { name: 'Back to archive', exact: true }).press('Enter');
+    await owner.getByRole('heading', { name: 'No archived messages' }).waitFor();
+    await owner.getByRole('link', { name: 'Inbox', exact: true }).press('Enter');
+    await owner.getByRole('link', { name: /Archive sample visitor/ }).waitFor();
+    assert.deepEqual(denied.state, { messages: 1, events: 1, audits: 1, alerts: ['disabled'], jobs: 0 });
+    assert.deepEqual(unexpected, []);
+});
 
 test('desktop keyboard journey saves once, explains validation or uncertainty, and displays the stored message', { timeout: 30000 }, async t => {
     const { page, context, fixture, submissions, controls, unexpected } = await environment(t, { width: 1440, javascript: true });
