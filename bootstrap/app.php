@@ -144,11 +144,17 @@ $app->router()->post('/services/{id}/store/products/{productId}/quote', [App\Con
 $app->router()->get('/services/{id}/store/products/{productId}/variants/{variantId}/quote', [App\Controllers\StoreCheckoutController::class, 'variantQuote']);
 $app->router()->post('/services/{id}/store/products/{productId}/variants/{variantId}/quote', [App\Controllers\StoreCheckoutController::class, 'saveVariantQuote']);
 $app->router()->get('/services/{id}/paid-access', [App\Controllers\PaidAccessController::class, 'index']);
+$app->router()->get('/services/{id}/paid-access/member-downloads', [App\Controllers\MemberDownloadOwnerController::class, 'workspace']);
+$app->router()->post('/services/{id}/paid-access/member-downloads', [App\Controllers\MemberDownloadOwnerController::class, 'workspace']);
 $app->router()->get('/services/{id}/paid-access/new', [App\Controllers\PaidAccessController::class, 'create']);
 $app->router()->post('/services/{id}/paid-access/new', [App\Controllers\PaidAccessController::class, 'create']);
 $app->router()->get('/services/{id}/paid-access/{offerId}/review', [App\Controllers\PaidAccessController::class, 'review']);
 $app->router()->get('/services/{id}/paid-access/{offerId}', [App\Controllers\PaidAccessController::class, 'edit']);
 $app->router()->post('/services/{id}/paid-access/{offerId}', [App\Controllers\PaidAccessController::class, 'edit']);
+$app->router()->get('/my-access/{portalKey}', [App\Controllers\MemberDownloadController::class, 'portal']);
+$app->router()->post('/my-access/{portalKey}', [App\Controllers\MemberDownloadController::class, 'portal']);
+$app->router()->get('/my-access/{portalKey}/downloads/{assetId}', [App\Controllers\MemberDownloadController::class, 'download']);
+$app->router()->add('HEAD', '/my-access/{portalKey}/downloads/{assetId}', [App\Controllers\MemberDownloadController::class, 'download']);
 $app->router()->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
 $app->router()->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
 $app->router()->post('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'saveEmailSettings']);

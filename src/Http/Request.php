@@ -71,6 +71,11 @@ class Request
         return $this->body[$key] ?? $this->query[$key] ?? $default;
     }
 
+    public function bodyInput(string $key): mixed
+    {
+        return $this->body[$key] ?? null;
+    }
+
     /**
      * @param list<string> $keys
      * @return array<mixed>

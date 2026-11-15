@@ -386,10 +386,27 @@ return [
             $body = $send('GET', $detail)[2];
             test_assert_true(str_contains($body, 'Reopen report'));
             test_assert_true(str_contains($body, 'Recorded &lt;decision&gt;') && !str_contains($body, '<decision>'));
-            [$status, , $body] = $send('POST', $detail, array_replace($resolve, ['reason' => 'Keep my note']));
+            [$status, , $body] = $send('POST', $detail, array_replace($resolve, ['reason' => 'Keep my <resolve note>']));
             test_assert_same(409, $status);
-            test_assert_true(str_contains($body, 'Keep my note') && str_contains($body, 'btn-primary" disabled'));
+            test_assert_true(str_contains($body, 'Current saved status <span class="badge text-bg-secondary">Resolved</span>'));
+            test_assert_true(str_contains($body, 'Attempted action <strong>Resolve report</strong>'));
+            test_assert_true(str_contains($body, 'readonly>Keep my &lt;resolve note&gt;</textarea>'));
+            test_assert_true(!str_contains($body, 'Reopen this report') && !str_contains($body, 'action="' . $detail . '"'));
+            test_assert_true(str_contains($body, 'Open a fresh copy in a new tab'));
             test_assert_same(409, $send('POST', $detail, array_replace($resolve, ['reason' => '']))[0]);
+
+            $reopen = array_replace($resolve, ['action' => 'reopen', 'revision' => '1', 'reason' => 'Accepted reopen']);
+            test_assert_same(303, $send('POST', $detail, $reopen)[0]);
+            $body = $send('GET', $detail)[2];
+            test_assert_true(str_contains($body, 'Resolve this report') && str_contains($body, '>Resolve report</button>'));
+            [$status, , $body] = $send('POST', $detail, array_replace($reopen, ['reason' => 'Keep my reopen note']));
+            test_assert_same(409, $status);
+            test_assert_true(str_contains($body, 'Current saved status <span class="badge text-bg-primary">Open</span>'));
+            test_assert_true(str_contains($body, 'Attempted action <strong>Reopen report</strong>'));
+            test_assert_true(str_contains($body, 'readonly>Keep my reopen note</textarea>'));
+            test_assert_true(!str_contains($body, 'Resolve this report') && !str_contains($body, 'action="' . $detail . '"'));
+            test_assert_same(['Accepted reopen', 'Recorded <decision>'],
+                array_column($app->forumReports()->report(1, 10, 1)['decisions'], 'reason'));
 
             $auth->identity['customer_id'] = 2;
             test_assert_same(404, $send('GET', $detail)[0]);

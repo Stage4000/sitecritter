@@ -31,6 +31,12 @@ class View
         return $this->renderFile($layout, array_merge($shared, $data, ['content' => $content]));
     }
 
+    /** @param array<mixed> $data */
+    public function renderStandalone(string $template, array $data): string
+    {
+        return $this->renderFile($template, $data);
+    }
+
     /**
      * @param array<mixed> $data
      */
