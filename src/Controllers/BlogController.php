@@ -150,6 +150,10 @@ final class BlogController
         $values=(array)($context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice='';$status=200;$unsaved=false;$recoveryRequired=false;
         if(in_array($mode,['save','save-new'],true)){
             $raw=$r->only(['title','slug','summary','body','seo_title','seo_description','author_name','category','asset_id','alt_text']);
+            // The explicit empty selection removes the photo. An omitted field keeps the saved reference.
+            if ($raw['asset_id'] === null && isset($context['article']['content']['asset_id'])) {
+                $raw['asset_id'] = (string) $context['article']['content']['asset_id'];
+            }
             $values=array_map(static fn(mixed $v):string=>is_string($v)?$v:'',$raw);$unsaved=true;
             $expectedRevision=null;
             try{

@@ -5,6 +5,7 @@
 .article-draft-preview { margin-top: 24px; padding-top: 16px; }
 .article-preview-intro { margin-bottom: 20px; }
 .article-preview-intro .article-photo { display: block; margin: 12px 0 0; }
+.article-photo-choice { display: block; max-height: 15rem; }
 .blog-index-drafts { display: grid; gap: 16px; margin-top: 24px; }
 .blog-index-drafts article { border: 1px solid #d0d5dd; border-top: 4px solid var(--blog-accent); }
 .blog-index-drafts h2 a, .blog-topic-link { display: inline-flex; min-height: 44px; align-items: center; }

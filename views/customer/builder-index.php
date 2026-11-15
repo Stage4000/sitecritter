@@ -171,7 +171,7 @@
 
             <div class="card table-card">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Media library</h2>
+                    <h2 class="h5 mb-3" id="builder-media-library">Media library</h2>
                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/assets" enctype="multipart/form-data" class="mb-4">
                         <?= csrf_input() ?>
                         <div class="mb-3">

@@ -8,6 +8,12 @@ Every read and write rechecks the current service/customer relationship and exis
 
 Input is UTF-8 plain text, with bounded field lengths and an ASCII lowercase URL slug. HTML remains text in previews. A blank slug is generated from the title; a title with no ASCII letters/numbers requires an explicit slug. Blank bodies are valid unfinished drafts. The image selector accepts only existing same-site assets with the platform's local `/uploads/service-ID/filename` image path; no remote image URLs, path traversal or visitor-controlled links. Search title/description fall back to title/summary in preview. No uniqueness/public URL allocation is promised before a targeted publisher exists.
 
+The editor previews the selected photo and links to the website's media
+library in a new tab. The saved choice is visible when JavaScript is off.
+If a saved photo becomes unavailable, the editor keeps its selection until
+the author chooses a replacement or explicitly selects **No photo**. Saves
+lock and revalidate the selected asset on that website in the draft transaction.
+
 After a conflict, an invalid draft version, or a save whose result cannot be
 confirmed, the editor keeps the submitted text on the page. A recovery link
 opens the latest saved draft or the article list in a new tab so the writer can

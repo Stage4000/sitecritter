@@ -47,7 +47,7 @@ final class BlogService
             $revisions=$this->rows('SELECT revision,created_at FROM website_article_revisions WHERE article_id=:id ORDER BY revision DESC LIMIT 50',['id'=>$articleId]);
             foreach($assets as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
         }
-        $workspace = ['service'=>['id'=>$serviceId,'name'=>$site['service_name']],'website'=>['id'=>(int)$site['id'],'name'=>$site['name'],'theme_json'=>$site['theme_json']], 'canEdit'=>true,'articles'=>$articles,'article'=>$article,'assets'=>array_map(static fn(array $a):array=>['id'=>$a['id'],'original_name'=>$a['original_name']],$assets),'revisions'=>$revisions,'nextBefore'=>$more?(int)$articles[count($articles)-1]['id']:null,'selectedAsset'=>$selected];
+        $workspace = ['service'=>['id'=>$serviceId,'name'=>$site['service_name']],'website'=>['id'=>(int)$site['id'],'name'=>$site['name'],'theme_json'=>$site['theme_json']], 'canEdit'=>true,'articles'=>$articles,'article'=>$article,'assets'=>$assets,'revisions'=>$revisions,'nextBefore'=>$more?(int)$articles[count($articles)-1]['id']:null,'selectedAsset'=>$selected];
         if ($includeLayout) {
             $workspace['blogLayout'] = $this->currentLayout((int) $site['id']);
             $theme = (new BuilderSiteSettings())->hydrate($site['theme_json']);
@@ -130,7 +130,9 @@ final class BlogService
             $source=$this->rows('SELECT content_json FROM website_article_revisions WHERE article_id=:article AND revision=:revision'.$this->lock(),['article'=>$articleId,'revision'=>$sourceRevision])[0]??null;
             if(!$source){throw new DomainException('Saved version unavailable.');}
             $content=$this->decode((string)$source['content_json']);
-            if($content['asset_id']!==null){$valid=false;foreach($this->assets((int)$site['id'],$serviceId,true) as $asset){if($asset['id']===$content['asset_id']){$valid=true;}}if(!$valid){throw new DomainException('The saved photo is no longer available on this website.');}}
+            if ($content['asset_id'] !== null && $this->assets((int) $site['id'], $serviceId, $content['asset_id']) === []) {
+                throw new DomainException('The saved photo is no longer available on this website.');
+            }
             $revision=$expectedCurrentRevision+1;
             $this->execute('INSERT INTO website_article_revisions(article_id,revision,content_json,created_at) VALUES(:article,:revision,:json,NOW())',['article'=>$articleId,'revision'=>$revision,'json'=>(string)$source['content_json']]);
             $query=$this->app->db()->pdo()->prepare('UPDATE website_articles SET revision=:new,updated_at=NOW() WHERE id=:id AND website_id=:website AND revision=:old');
@@ -145,7 +147,9 @@ final class BlogService
         $content=$this->normalize($input);$this->owned($customerId,$serviceId);
         return BlogTransaction::run($this->app->db()->pdo(),function()use($customerId,$serviceId,$articleId,$expectedRevision,$actor,$content):int {
             $site=$this->owned($customerId,$serviceId,true);
-            if($content['asset_id']!==null){$valid=false;foreach($this->assets((int)$site['id'],$serviceId,true) as $asset){if($asset['id']===$content['asset_id']){$valid=true;}}if(!$valid){throw new DomainException('Choose a photo from this website.');}}
+            if ($content['asset_id'] !== null && $this->assets((int) $site['id'], $serviceId, $content['asset_id']) === []) {
+                throw new DomainException('Choose a photo from this website.');
+            }
             $id=$articleId;
             if($id===null){if($expectedRevision!==0){throw new BlogConflict('Draft changed.');}$this->execute('INSERT INTO website_articles(website_id,revision,created_at,updated_at) VALUES(:website,0,NOW(),NOW())',['website'=>(int)$site['id']]);$id=(int)$this->app->db()->pdo()->lastInsertId();}
             else{$row=$this->rows('SELECT revision FROM website_articles WHERE id=:id AND website_id=:website'.$this->lock(),['id'=>$id,'website'=>(int)$site['id']])[0]??null;if(!$row){throw new DomainException('Article unavailable.');}if((int)$row['revision']!==$expectedRevision){throw new BlogConflict('Draft changed.');}}
@@ -162,10 +166,24 @@ final class BlogService
         if(!$row || !BuilderEnrollmentPolicy::allows(['service_type'=>$row['service_type'],'builder_enabled'=>$row['builder_enabled'],'website'=>['builder_enrolled'=>$row['builder_enrolled']]])){throw new DomainException('Website articles unavailable.');}return $row;
     }
     /** @return list<array<mixed>> */
-    private function assets(int $website,int $service,bool $lock=false):array
+    private function assets(int $website, int $service, ?int $selectedId = null): array
     {
-        $rows=$this->rows('SELECT id,original_name,public_path FROM website_assets WHERE website_id=:website ORDER BY id DESC'.($lock?$this->lock():''),['website'=>$website]);$safe=[];
-        foreach($rows as $row){$path=(string)$row['public_path'];if(preg_match('~^/uploads/service-'. $service .'/[A-Za-z0-9_-]+\.(?:png|jpe?g|gif|webp)$~Di',$path)){ $row['id']=(int)$row['id'];$safe[]=$row; }}return $safe;
+        $sql = 'SELECT id, original_name, public_path FROM website_assets WHERE website_id = :website';
+        $parameters = ['website' => $website];
+        if ($selectedId !== null) {
+            $sql .= ' AND id = :asset' . $this->lock();
+            $parameters['asset'] = $selectedId;
+        } else {
+            $sql .= ' ORDER BY id DESC';
+        }
+        $safe = [];
+        foreach ($this->rows($sql, $parameters) as $row) {
+            if (preg_match('~^/uploads/service-' . $service . '/[A-Za-z0-9_-]+\.(?:png|jpe?g|gif|webp)$~Di', (string) $row['public_path'])) {
+                $row['id'] = (int) $row['id'];
+                $safe[] = $row;
+            }
+        }
+        return $safe;
     }
     /** @param array<mixed> $input
      * @return array<mixed>

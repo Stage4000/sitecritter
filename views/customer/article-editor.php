@@ -3,6 +3,15 @@ $articleId=isset($article['id'])?(int)$article['id']:null;
 $base='/services/'.(int)$service['id'].'/articles';
 $recoveryRequired=$recoveryRequired??false;
 $savedTopic = $article['content']['category'] ?? '';
+$photoId = filter_var($values['asset_id'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+$photoPath = '';
+foreach ($assets as $asset) {
+    if ((int) $asset['id'] === $photoId) {
+        $photoPath = (string) ($asset['public_path'] ?? '');
+        break;
+    }
+}
+$photoUnavailable = $photoId !== false && $photoPath === '';
 ?>
 <div class="site-workspace"><p><?= e($website['name']) ?></p><h1><?= $articleId===null?'Write an article':'Edit article draft' ?></h1>
 <?php require __DIR__.'/partials/site-navigation.php';require __DIR__.'/partials/article-style.php'; ?>
@@ -19,9 +28,25 @@ $savedTopic = $article['content']['category'] ?? '';
 <label for="article-title">Article title</label><input id="article-title" name="title" maxlength="200" required value="<?= e((string)($values['title']??'')) ?>">
 <label for="article-body">Your article</label><textarea class="article-body" id="article-body" name="body" maxlength="50000" aria-describedby="body-help"><?= e((string)($values['body']??'')) ?></textarea><small id="body-help">Write in plain text. Use a blank line between paragraphs.<?php if(!$recoveryRequired): ?> You can save an unfinished draft.<?php endif; ?></small>
 <label for="article-summary">Short introduction (optional)</label><textarea id="article-summary" name="summary" maxlength="500"><?= e((string)($values['summary']??'')) ?></textarea>
-<details><summary>Photo and article details</summary>
-<label for="article-photo">Photo from this website</label><select id="article-photo" name="asset_id"><option value="">No photo</option><?php foreach($assets as $asset): ?><option value="<?= e((string)$asset['id']) ?>" <?= (string)($values['asset_id']??'')===(string)$asset['id']?'selected':'' ?>><?= e((string)$asset['original_name']) ?></option><?php endforeach; ?></select>
-<small>Only this website’s existing photos are listed. To add a photo, open Edit website in a new tab and use its media library.</small>
+<details<?= $photoUnavailable ? ' open' : '' ?>><summary>Photo and article details</summary>
+<label for="article-photo">Photo from this website</label>
+<select id="article-photo" name="asset_id" aria-describedby="article-photo-help article-photo-unavailable">
+    <option value="">No photo</option>
+    <?php if ($photoUnavailable): ?><option value="<?= e((string) $photoId) ?>" data-photo-unavailable selected>Selected photo unavailable</option><?php endif; ?>
+    <?php foreach ($assets as $asset): ?>
+        <option value="<?= e((string) $asset['id']) ?>" data-photo-path="<?= e((string) ($asset['public_path'] ?? '')) ?>"<?= (int) $asset['id'] === $photoId && !$photoUnavailable ? ' selected' : '' ?>><?= e((string) $asset['original_name']) ?></option>
+    <?php endforeach; ?>
+</select>
+<p class="small mt-2 mb-0" id="article-photo-unavailable"<?= $photoUnavailable ? '' : ' hidden' ?>>The previously selected photo is unavailable. Choose another photo or select No photo to remove it.</p>
+<figure class="mt-3 mb-0" id="article-photo-preview"<?= $photoPath === '' ? ' hidden' : '' ?>>
+    <img class="article-photo article-photo-choice" id="article-photo-image"<?= $photoPath === '' ? '' : ' src="' . e($photoPath) . '"' ?> alt="<?= e((string) ($values['alt_text'] ?? '')) ?>" loading="lazy">
+    <figcaption class="small mt-1">Selected photo preview</figcaption>
+    <noscript><p class="small mb-0">This preview shows the photo selected when this page opened.</p></noscript>
+</figure>
+<p class="small mt-2 mb-0" id="article-photo-help">
+    <a class="site-link" target="_blank" rel="noopener" href="<?= e('/services/' . (int) $service['id'] . '/builder#builder-media-library') ?>">Open media library (new tab)</a>
+    <?php if (!$recoveryRequired): ?><span class="d-block">After uploading a photo, save your draft before reloading the editor to see it here.</span><?php endif; ?>
+</p>
 <?php foreach(['alt_text'=>['Describe the photo for someone who cannot see it',255],'author_name'=>['Author name (optional)',120],'category'=>['Topic (optional)',80]] as $field=>$info): ?><label for="article-<?= e($field) ?>"><?= e($info[0]) ?></label><input id="article-<?= e($field) ?>" name="<?= e($field) ?>" maxlength="<?= e((string)$info[1]) ?>" value="<?= e((string)($values[$field]??'')) ?>"<?= $field === 'category' ? ' aria-describedby="article-topic-help"' : '' ?>><?php endforeach; ?>
 <small id="article-topic-help">Use the same spelling and capitalization to group drafts in a topic archive.</small>
 </details>
