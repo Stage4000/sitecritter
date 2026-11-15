@@ -20,8 +20,10 @@ can tell which one they are working on and return to the same overview.
 | Paid access | `/services/{id}/paid-access` | Owners draft and review one-time, monthly or yearly offers in USD for pages on the selected site. Saves append immutable price and page bindings. Checkout is unavailable. |
 
 `views/customer/partials/site-navigation.php` owns the shared labels, order and
-active states. The builder landing and the website overview use the same links
-as the content workspaces. Custom hosting can use Messages and Email alerts
+active states. On phones, the **Website menu** displays the current section and
+opens the same destinations with a tap or keyboard press. The builder landing
+and the website overview use the same links as the content workspaces. Custom
+hosting can use Messages and Email alerts
 where a website exists, with access to Edit website, Articles, Forum, Products and Paid access determined by
 `BuilderEnrollmentPolicy`. A service without a website has its own overview and
 dashboard link. Controllers and services enforce ownership on every read or
