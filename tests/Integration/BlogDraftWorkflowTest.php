@@ -89,6 +89,29 @@ try {
     echo "[PASS] MariaDB topic archive matches exact latest saved labels before pagination\n";
     $passed++;
 
+    $pdo->exec(<<<'SQL'
+        INSERT INTO services (id, customer_id, plan_id, name, service_type, status, billing_status, created_at, updated_at)
+        VALUES (11, 1, 1, 'Second site', 'website_hosting', 'active', 'paid', NOW(), NOW());
+        INSERT INTO websites (id, service_id, name, site_path, publish_status, theme_json, builder_enrolled, created_at, updated_at)
+        VALUES (21, 11, 'Second site', '/synthetic-second-site', 'draft', '{}', 1, NOW(), NOW());
+        INSERT INTO website_assets (id, website_id, original_name, stored_name, mime_type, public_path, created_at, updated_at)
+        VALUES (1, 20, 'fixture.jpg', 'fixture.jpg', 'image/jpeg', '/uploads/service-10/fixture.jpg', NOW(), NOW());
+        SQL);
+    $photoDraft = ['title' => 'Draft with photo', 'asset_id' => '1', 'alt_text' => 'Sample photo'];
+    $photoId = $app->blog()->saveDraft(1, 10, null, $photoDraft, 0);
+    test_assert_same('/uploads/service-10/fixture.jpg', $app->blog()->workspace(1, 10, $photoId)['selectedAsset']['public_path']);
+    $second->db()->pdo()->exec('UPDATE website_assets SET website_id = 21 WHERE id = 1');
+    test_assert_throws(fn () => $app->blog()->saveDraft(1, 10, $photoId, $photoDraft, 1),
+        DomainException::class, 'Choose a photo from this website');
+    test_assert_same(1, $app->blog()->workspace(1, 10, $photoId)['article']['revision']);
+    $app->blog()->saveDraft(1, 10, $photoId, ['asset_id' => ''] + $photoDraft, 1);
+    $removed = $app->blog()->workspace(1, 10, $photoId);
+    test_assert_same(2, $removed['article']['revision']);
+    test_assert_same(null, $removed['article']['content']['asset_id']);
+    test_assert_true($app->blog()->version(1, 10, $photoId, 1)['sourcePhotoUnavailable']);
+    echo "[PASS] MariaDB validates the selected same-site asset and preserves the unavailable historical reference\n";
+    $passed++;
+
     $pdo->exec('DELETE FROM websites WHERE id=20');
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
