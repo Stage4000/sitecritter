@@ -150,7 +150,8 @@ final class RegistrarOperationLedger
         return ServiceLifecycleTransaction::run($this->pdo, (int) $serviceId, function (array $service) use ($operationId, $expectedRevision, $actorUserId, $action, $evidenceSha256): array {
             $this->assertTransactional();
             $operation = $this->row('SELECT * FROM domain_registrar_operations WHERE id=:id', ['id' => $operationId]);
-            if (!$operation || (int) $operation['revision'] !== $expectedRevision || (int) $operation['customer_id'] !== (int) $service['customer_id']
+            if (!$operation || (int) $operation['revision'] !== $expectedRevision || (int) $operation['service_id'] !== (int) $service['id']
+                || (int) $operation['customer_id'] !== (int) $service['customer_id']
                 || !in_array($operation['state'], ['held', 'uncertain'], true) || $operation['active_domain'] !== $operation['domain_name']) {
                 throw new RuntimeException('Registrar operation review changed.');
             }

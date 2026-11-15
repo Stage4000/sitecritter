@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { sourceInventory, validateCoverage, sha256 } from './screenshot-inventory.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const fixtureDir = process.env.SCREENSHOT_FIXTURE_DIR;
+const output = process.env.SCREENSHOT_OUTPUT_DIR;
+const revision = process.env.SCREENSHOT_SOURCE_REVISION;
+assert.ok(fixtureDir && output, 'Set SCREENSHOT_FIXTURE_DIR and a new SCREENSHOT_OUTPUT_DIR');
+assert.match(revision || '', /^[a-f0-9]{40}$/, 'Source revision must be explicit; working-tree input hashes are also recorded');
+assert.ok(!existsSync(output), 'Never overwrite a prior capture or silently approve a baseline');
+const bootstrap = readFileSync(process.env.SCREENSHOT_BOOTSTRAP_CSS || '');
+assert.match(bootstrap.toString('utf8', 0, 256), /Bootstrap[ \t]+v5\.3\.3\b/, 'Use the Bootstrap 5.3.3 style dependency');
+const manifest = JSON.parse(readFileSync(resolve(fixtureDir, 'manifest.json'), 'utf8'));
+const inventory = sourceInventory(root);
+const exclusions = validateCoverage(inventory, manifest);
+const pages = new Map(manifest.entries.map(e => [e.id, readFileSync(resolve(fixtureDir, e.file))]));
+for (const entry of manifest.entries) assert.equal(sha256(pages.get(entry.id)), entry.sha256, 'Rendered input drift');
+const fixtureOrigin = 'http://screenshots.invalid';
+const previewFixture = manifest.entries.find(entry => entry.kind === 'route' && entry.route === '/services/{id}/builder/pages/{pageId}/preview');
+if (previewFixture) {
+    assert.match(previewFixture.preview_path ?? '', /^\/services\/[1-9][0-9]*\/builder\/pages\/[1-9][0-9]*\/preview$/, 'The editor preview requires a concrete local fixture path');
+}
+const inputs = ['bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php', 'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', 'tests/Browser/ScreenshotCapture.mjs', 'tests/Browser/screenshot-inventory.mjs', 'public/assets/app.css', 'views/layouts/app.php', ...[...inventory.views, ...(inventory.partials || [])].map(v => `views/${v}.php`)]
+    .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+mkdirSync(output, { recursive: true });
+const result = { version: 1, revision, timestamp: new Date().toISOString(), scope: manifest.scope,
+    source_inputs: inputs, source_manifest_sha256: sha256(JSON.stringify(inputs)), bootstrap_sha256: sha256(bootstrap),
+    authentication: 'Explicit synthetic view roles; controller authorization/login are not exercised by this capture.',
+    exclusions, templates: manifest.templates, screenshots: [], errors: [], limitations: [
+        'No live NameSilo, billing, mail, hosting, TLS, DNS or control transport acceptance.',
+        'Screen captures do not prove functional correctness; existing controller/browser tests remain separate.',
+        'Seeded source templates only. Private administrator-created runtime templates are not loaded.',
+        'One deterministic default state per GET route and PHP view; not every possible conditional/error/permission state.',
+        'No visual baseline is accepted or updated automatically.',
+    ] };
+let browser;
+try {
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium', headless: true });
+    result.browser = browser.version();
+    for (const entry of manifest.entries) for (const [viewport, size] of Object.entries({ desktop: { width: 1440, height: 1000 }, mobile: { width: 390, height: 844 } })) {
+        const record = { ...entry, viewport, ...size, revision, timestamp: new Date().toISOString(), errors: [], missing_assets: [] };
+        const context = await browser.newContext({ viewport: size, deviceScaleFactor: 1, locale: 'en-US', timezoneId: 'UTC', reducedMotion: 'reduce', serviceWorkers: 'block' });
+        try {
+            await context.addInitScript(() => {
+                const OriginalDate = Date;
+                globalThis.Date = class extends OriginalDate {
+                    constructor(...args) { super(...(args.length ? args : ['2026-10-27T00:00:00Z'])); }
+                    static now() { return new OriginalDate('2026-10-27T00:00:00Z').getTime(); }
+                };
+            });
+            const page = await context.newPage();page.setDefaultTimeout(10000);
+            page.on('pageerror', e => record.errors.push(`pageerror: ${e.message}`));
+            page.on('console', m => { if (m.type() === 'error') record.errors.push(`console: ${m.text()}`); });
+            await context.route('**/*', async route => {
+                const request = route.request(), url = new URL(request.url());
+                if (request.method() !== 'GET') { record.errors.push('Blocked non-GET request');return route.abort(); }
+                if (url.href === `${fixtureOrigin}/screen/${entry.id}`) return route.fulfill({ contentType: 'text/html', body: pages.get(entry.id) });
+                if (previewFixture && url.href === `${fixtureOrigin}${previewFixture.preview_path}` && request.resourceType() === 'document') {
+                    return route.fulfill({ contentType: 'text/html', body: pages.get(previewFixture.id) });
+                }
+                if (url.href === `${fixtureOrigin}/assets/app.css`) return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/app.css')) });
+                if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
+                if (url.href === `${fixtureOrigin}/favicon.ico`) return route.fulfill({ status: 204 });
+                record.missing_assets.push(url.href);return route.abort();
+            });
+            const response = await page.goto(`${fixtureOrigin}/screen/${entry.id}`, { waitUntil: 'networkidle', timeout: 15000 });
+            assert.equal(response.status(), 200);
+            await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}' });
+            await page.evaluate(async () => { await document.fonts.ready;await Promise.all([...document.images].map(image => image.decode()));await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); });
+            record.layout = await page.evaluate(() => ({ body_height: document.body.scrollHeight, body_width: document.body.scrollWidth, horizontal_overflow: document.documentElement.scrollWidth > innerWidth,
+                headings: document.querySelectorAll('h1,h2').length, broken_images: [...document.images].filter(i => !i.complete || i.naturalWidth === 0).length, text_length: document.body.innerText.trim().length }));
+            assert.ok(record.layout.text_length > 20 && record.layout.body_height > 50 && record.layout.headings > 0, 'Blank or visibly broken load');
+            assert.equal(record.layout.broken_images, 0);
+            assert.equal(record.errors.length, 0, 'Browser page/console error');assert.equal(record.missing_assets.length, 0, 'Missing or unexpected external asset');
+            const png = `${entry.id}-${viewport}.png`;
+            await page.screenshot({ path: resolve(output, png), fullPage: true, animations: 'disabled', timeout: 15000 });
+            const digest = sha256(readFileSync(resolve(output, png)));
+            record.png = png;record.png_sha256 = digest;
+        } catch (error) { record.errors.push(error.message); }
+        finally {
+            try { await context.close(); }
+            catch (error) { record.errors.push(`context-cleanup: ${error.message}`); }
+            result.screenshots.push(record);
+            if (record.errors.length) result.errors.push({ id: entry.id, viewport, errors: record.errors, missing_assets: record.missing_assets });
+        }
+    }
+} catch (error) {
+    result.errors.push({ stage: 'browser-launch-or-session', error: error.message });
+} finally {
+    if (browser) {
+        try { await browser.close(); }
+        catch (error) { result.errors.push({ stage: 'browser-cleanup', error: error.message }); }
+    }
+    writeFileSync(resolve(output, 'manifest.json'), JSON.stringify(result, null, 2) + '\n');
+    const lines = ['# SiteCritter screenshot run', '', `Revision: \`${revision}\`; capture started ${result.timestamp}.`, '',
+        `Actual browser rendering of synthetic fixtures; ${result.screenshots.filter(s => s.png && s.png_sha256).length} images, ${result.errors.length} failures.`, '',
+        ...result.limitations.map(s => `- ${s}`), '', '| Screen / route / template | Viewport | Result |', '| --- | --- | --- |',
+        ...result.screenshots.map(s => `| ${s.id}: ${s.template_name || s.route} ${s.slug || ''} | ${s.viewport} | ${s.png && s.png_sha256 ? `[PNG](${s.png})${s.errors.length ? `; FAILED: ${s.errors.join('; ')}` : ''}` : `FAILED: ${s.errors.join('; ')}`} |`), '',
+        'Action routes excluded from navigation:', '', ...exclusions.map(e => `- ${e.method} \`${e.route}\`: ${e.reason}`)];
+    writeFileSync(resolve(output, 'README.md'), lines.join('\n') + '\n');
+}
+assert.equal(result.errors.length, 0, `Screenshot capture failed; see ${output}/manifest.json`);
+assert.equal(result.screenshots.length, manifest.entries.length * 2);
+console.log(JSON.stringify({ screenshots: result.screenshots.length, routes: manifest.routes.length, templates: manifest.templates.length, excluded_actions: exclusions.length, revision, failures: result.errors.length }));

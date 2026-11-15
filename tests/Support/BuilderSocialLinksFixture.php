@@ -85,6 +85,8 @@ final class BuilderSocialLinksFixture
                 'title' => 'Contact', 'slug' => '/contact',
             ], null);
         } catch (\Throwable $throwable) {
+            unset($insert, $pdo, $app);
+            gc_collect_cycles();
             $this->cleanup();
             throw $throwable;
         }
@@ -103,7 +105,13 @@ final class BuilderSocialLinksFixture
             ],
             'paths' => ['uploads' => $this->root . '/uploads'],
         ]);
-        $app->db()->pdo()->sqliteCreateFunction('NOW', static fn (): string => '2026-01-01 00:00:00');
+        $pdo = $app->db()->pdo();
+        $now = static fn (): string => '2026-01-01 00:00:00';
+        if ($pdo instanceof \Pdo\Sqlite) {
+            $pdo->createFunction('NOW', $now);
+        } else {
+            $pdo->sqliteCreateFunction('NOW', $now);
+        }
 
         return $app;
     }

@@ -1,0 +1,119 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { dirname, resolve, join } from 'node:path';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { sourceInventory, validateCoverage } from './screenshot-inventory.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const fixture = () => ({ version: 1, routes: ['/'], templates: [{ id: 1, name: 'Seed', page_count: 1 }], entries: [
+    { id: 'home', file: 'home.html', sha256: 'a'.repeat(64), status: 'synthetic-rendered-fixture', kind: 'route', route: '/', view: 'home', role: 'public' },
+    { id: 'template-1', file: 'template-1.html', sha256: 'b'.repeat(64), status: 'synthetic-rendered-fixture', kind: 'template', template_id: 1, template_name: 'Seed', slug: '/', role: 'customer' },
+] });
+const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', route: '/orders' }], views: ['home'], templateNames: ['Seed'] };
+
+test('Current actual route/view/template registry is readable and nonempty', () => {
+    const actual = sourceInventory(root);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 63);
+    assert.ok(actual.views.includes('customer/service-detail') && actual.views.includes('errors/404'));
+    assert.equal(actual.routes.filter(r => r.method === 'HEAD').length, 2);
+    assert.ok(actual.routes.some(r => r.route === '/services/{id}/paid-access/private-pages'));
+    assert.equal(actual.templateNames.length, 10);
+});
+test('Screenshot inventory lists mutation exclusions rather than executing them', () => {
+    const excluded = validateCoverage(inventory, fixture());assert.equal(excluded.length, 1);assert.equal(excluded[0].route, '/orders');
+});
+test('New GET routes, PHP views and seeded templates cannot be silently omitted', () => {
+    for (const changed of [{ ...inventory, routes: [...inventory.routes, { method: 'GET', route: '/new' }] },
+        { ...inventory, views: [...inventory.views, 'new-view'] }, { ...inventory, templateNames: [...inventory.templateNames, 'New'] }]) {
+        assert.throws(() => validateCoverage(changed, fixture()));
+    }
+});
+test('A named route without an actual rendered screen is refused', () => {
+    const value = fixture();value.entries = value.entries.filter(e => e.kind !== 'route');assert.throws(() => validateCoverage(inventory, value));
+});
+test('Template page omissions, duplicate pages and foreign template IDs are refused', () => {
+    const missing = fixture();missing.templates[0].page_count = 2;assert.throws(() => validateCoverage(inventory, missing));
+    const foreign = fixture();foreign.entries[1].template_id = 2;assert.throws(() => validateCoverage(inventory, foreign));
+    const duplicate = fixture();duplicate.templates[0].page_count = 2;duplicate.entries.push({ ...duplicate.entries[1], id: 'template-2', file: 'template-2.html' });assert.throws(() => validateCoverage(inventory, duplicate));
+});
+test('Unsafe fixture paths, duplicate IDs, invalid roles and unlabelled live claims are refused', () => {
+    for (const replacement of [{ file: '../secret' }, { id: 'home', file: 'home.html' }, { role: 'root' }, { status: 'live-accepted' }, { sha256: 'not-a-hash' }]) {
+        const value = fixture();Object.assign(value.entries[1], replacement);assert.throws(() => validateCoverage(inventory, value));
+    }
+});
+
+test('Duplicate template identities and mismatched page names cannot hide missing coverage', () => {
+    const duplicate = fixture();duplicate.templates.push({ ...duplicate.templates[0] });assert.throws(() => validateCoverage(inventory, duplicate));
+    const mismatch = fixture();mismatch.entries[1].template_name = 'Foreign';assert.throws(() => validateCoverage(inventory, mismatch));
+    const unknown = fixture();unknown.entries.push({ id: 'extra', file: 'extra.html', sha256: 'c'.repeat(64), status: 'synthetic-rendered-fixture', kind: 'invented', role: 'public' });assert.throws(() => validateCoverage(inventory, unknown));
+});
+
+// Minimal synthetic source trees exercise registry parsing only. No PHP, browser,
+// application bootstrap, registrar request or live content is executed.
+function withRouteSource(source, check) {
+    const directory = mkdtempSync(join(tmpdir(), 'sc-route-inventory-'));
+    try {
+        for (const path of ['bootstrap', 'views', 'src/Services']) mkdirSync(join(directory, path), { recursive: true });
+        writeFileSync(join(directory, 'bootstrap/app.php'), source);
+        writeFileSync(join(directory, 'views/home.php'), '<?php // synthetic view');
+        writeFileSync(join(directory, 'src/Services/TemplateService.php'), "$this->createTemplate(['name' => 'Seed']);");
+        check(sourceInventory(directory));
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+}
+
+test('Whitespace, line breaks, method case and literal quote style cannot hide registered pages', () => {
+    for (const declaration of [
+        "$app->router()->get ('/new', $handler);",
+        "$app->ROUTER()->get('/new', $handler);",
+        "$app->router /* comment */ ()->get('/new', $handler);",
+        "$app->router() /* comment */ ->get('/new', $handler);",
+        "$app->router( /* comment */ )->get('/new', $handler);",
+        "$app->router // comment\n ()->get('/new', $handler);",
+        "$app->router # comment\n ()->get('/new', $handler);",
+        '$app->router()->get("/new", $handler);',
+        "$app->router ( )-> get ( '/new' , $handler);",
+        "$app->router()\n ->\n GET\n (\n '/new', $handler);",
+    ]) {
+        withRouteSource("$app->router()->get('/', $handler);\n" + declaration, actual => {
+            assert.deepEqual(actual.routes, [{ method: 'GET', route: '/' }, { method: 'GET', route: '/new' }]);
+            assert.throws(() => validateCoverage(actual, fixture()), /GET route inventory omission/);
+        });
+    }
+});
+
+test('Unsupported, computed, interpolated and escaped declarations fail closed instead of disappearing', () => {
+    for (const declaration of [
+        "$app->router()->put ('/new', $handler);",
+        "$app->router()->get($path, $handler);",
+        "$app->router()->get('/new' . $suffix, $handler);",
+        '$app->router()->get("/new/$id", $handler);',
+        '$app->router()->get("/new/{$id}", $handler);',
+        '$app->router()->get("/new/\\x61", $handler);',
+        "$app->router()->$method('/new', $handler);",
+        "$app->router()->get(/* dynamic declaration */ '/new', $handler);",
+    ]) {
+        assert.throws(() => withRouteSource("$app->router()->get('/', $handler);\n" + declaration, () => {}),
+            /Unrecognized route|Unsupported route|Interpolated route/);
+    }
+});
+
+test('Duplicate route declarations are rejected but GET and POST on one path remain distinct', () => {
+    assert.throws(() => withRouteSource("$app->router()->get('/', $a); $app->router()->GET (\"/\", $b);", () => {}), /Duplicate route/);
+    withRouteSource("$app->router()->get('/', $a); $app->router()->post ('/', $b);", actual => {
+        assert.deepEqual(actual.routes, [{ method: 'GET', route: '/' }, { method: 'POST', route: '/' }]);
+        assert.equal(validateCoverage(actual, fixture())[0].method, 'POST');
+    });
+});
+
+
+test('Shared partial coverage is explicit and missing partials fail closed', () => {
+    const inv = { ...inventory, partials: ['customer/partials/site-navigation'] };
+    assert.throws(() => validateCoverage(inv, fixture()), /Unrendered shared/);
+    const manifest = fixture(); manifest.rendered_partials = [...inv.partials];
+    assert.equal(validateCoverage(inv, manifest).length, 1);
+});
+test('Unrecognized download-like GET routes still require rendered coverage', () => {
+    assert.throws(() => validateCoverage({ ...inventory, routes: [...inventory.routes, { method: 'GET', route: '/downloads/new' }] }, fixture()), /GET route inventory omission/);
+});

@@ -23,12 +23,13 @@ class Database
     {
         if ($this->pdo === null) {
             try {
-                $this->pdo = new PDO(
-                    $this->config['dsn'],
-                    $this->config['user'],
-                    $this->config['pass'],
-                    $this->config['options']
-                );
+                $dsn = $this->config['dsn'];
+                $user = $this->config['user'];
+                $password = $this->config['pass'];
+                $options = $this->config['options'];
+                $this->pdo = str_starts_with($dsn, 'sqlite:') && class_exists(\Pdo\Sqlite::class)
+                    ? new \Pdo\Sqlite($dsn, $user, $password, $options)
+                    : new PDO($dsn, $user, $password, $options);
             } catch (PDOException $exception) {
                 throw new RuntimeException(
                     'Database connection failed. Ensure a PDO driver is installed and the database is reachable.',

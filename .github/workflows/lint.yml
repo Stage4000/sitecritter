@@ -97,6 +97,25 @@ jobs:
       - name: Run builder editor interaction regressions
         run: node --test tests/Browser/BuilderSectionOrderTest.mjs tests/Browser/ArticleDraftGuardTest.mjs
 
+      - name: Inventory every screenshot route, view and seeded template
+        env:
+          SCREENSHOT_FIXTURE_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
+          SCREENSHOT_SOURCE_REVISION: ${{ github.sha }}
+        run: |
+          node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs tests/Browser/ScreenshotHeadRoutesTest.mjs
+          mkdir "$SCREENSHOT_FIXTURE_DIR"
+          php tests/Browser/render-screenshot-fixtures.php "$SCREENSHOT_FIXTURE_DIR"
+          node tests/Browser/ScreenshotCoverageCheck.mjs
+
+      - name: Retain synthetic screenshot inputs and coverage (not PNG captures)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-screenshot-inputs-${{ github.sha }}
+          path: ${{ runner.temp }}/sitecritter-screenshot-fixtures
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Run native browser editor form regressions
         env:
           BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
