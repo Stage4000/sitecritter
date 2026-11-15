@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\StoreProductConflict;
+use App\Services\StoreWritePermissionChanged;
 use DomainException;
 use Throwable;
 
@@ -82,6 +83,8 @@ final class StoreProductsController
                 $saved = $products->saveDraft($customerId, $serviceId, $productId, $revision, $raw, $actorId);
                 flash('success', 'Product draft saved.');
                 return $this->app->redirect($productsPath . '/' . $saved);
+            } catch (StoreWritePermissionChanged $error) {
+                return $this->permissionChanged($error);
             } catch (StoreProductConflict) {
                 $notice = $productId === null
                     ? 'The draft version could not be verified. Check your products before copying your edits.'
@@ -153,6 +156,8 @@ final class StoreProductsController
                 $saved = $products->saveVariant($customerId, $serviceId, $productId, $variantId, $revision, $raw, $actorId);
                 flash('success', 'Variant draft saved.');
                 return $this->app->redirect($variantsPath . '/' . $saved);
+            } catch (StoreWritePermissionChanged $error) {
+                return $this->permissionChanged($error);
             } catch (StoreProductConflict) {
                 $notice = $variantId === null
                     ? 'The draft version could not be verified. Check your saved variants before copying your edits.'
@@ -209,6 +214,8 @@ final class StoreProductsController
                 $store->saveStockThreshold($customerId, $serviceId, $revision, $raw, $actorId);
                 flash('success', 'Store settings saved.');
                 return $this->app->redirect($settingsPath);
+            } catch (StoreWritePermissionChanged $error) {
+                return $this->permissionChanged($error);
             } catch (StoreProductConflict) {
                 $notice = 'These store settings changed in another tab. Compare the latest setting with your entry below.';
                 $status = 409;
@@ -228,6 +235,11 @@ final class StoreProductsController
             'productsPath' => '/services/' . $serviceId . '/store/products', 'threshold' => $threshold,
             'revision' => $revision, 'notice' => $notice, 'recovery' => $recovery,
         ], $status);
+    }
+
+    private function permissionChanged(StoreWritePermissionChanged $error): Response
+    {
+        return $this->app->render('customer/store-products-unavailable', ['notice' => $error->getMessage()], 403);
     }
 
     /** @return array{int,int}|Response */

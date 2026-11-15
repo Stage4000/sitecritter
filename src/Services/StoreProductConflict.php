@@ -6,6 +6,6 @@ namespace App\Services;
 
 use RuntimeException;
 
-final class StoreProductConflict extends RuntimeException
+class StoreProductConflict extends RuntimeException
 {
 }
