@@ -36,6 +36,7 @@ return [
         'default_ttl' => max(60, (int) env('DNS_DEFAULT_TTL', '3600')),
     ],
     'security' => [
+        'form_requests_per_site_per_minute' => max(0, min(10000, (int) env('FORMS_REQUESTS_PER_SITE_PER_MINUTE', '60'))),
         'auth_rate_limit' => [
             'login_attempts' => max(1, (int) env('AUTH_LOGIN_RATE_LIMIT_ATTEMPTS', '6')),
             'login_window_seconds' => max(1, (int) env('AUTH_LOGIN_RATE_LIMIT_WINDOW_SECONDS', '900')),
@@ -70,6 +71,11 @@ return [
         'dkim_public_key' => env('MAIL_DKIM_PUBLIC_KEY', 'replace-with-public-key'),
         'from_address' => env('MAIL_FROM_ADDRESS', 'no-reply@example.test'),
         'from_name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Unified Hosting Platform')),
+    ],
+    'forms_delivery' => [
+        'enabled' => env('FORMS_EMAIL_ENABLED', '0') === '1',
+        'transport' => env('FORMS_EMAIL_TRANSPORT', 'log'),
+        'from_address' => env('MAIL_FROM_ADDRESS', 'no-reply@example.test'),
     ],
     'notifications' => [
         'email_transport' => env('NOTIFICATION_EMAIL_TRANSPORT', 'log'),

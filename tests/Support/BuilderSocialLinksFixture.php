@@ -64,6 +64,9 @@ final class BuilderSocialLinksFixture
                 INSERT INTO services (id, customer_id, plan_id, parent_service_id, name, service_type, status, billing_status) VALUES (10, 1, 1, NULL, 'Synthetic Site', 'website_hosting', 'active', 'paid');
                 SQL);
 
+            require_once __DIR__ . '/FormDeliveryFixtureSchema.php';
+            \form_delivery_fixture_schema($pdo);
+
             $insert = $pdo->prepare(
                 'INSERT INTO websites (id, service_id, name, theme_json, site_path, publish_status, builder_enrolled)
                  VALUES (20, 10, :name, :theme, :path, :status, 1)'

@@ -15,6 +15,67 @@ final class RegistrarOperationLedger
 {
     public function __construct(private readonly PDO $pdo) {}
 
+    /** Read-only allowlisted projection; never an authorization to dispatch.
+     * @return array<string,int|string>|null
+     */
+    public function summaryForJob(int $jobId): ?array
+    {
+        $job = $this->readSummaryRow('SELECT id,type,payload_json FROM jobs WHERE id=:id', ['id' => $jobId]);
+        if (!$job || !in_array($job['type'], ['domain.register', 'domain.renew'], true)) { return null; }
+        $jobPayload = json_decode((string) $job['payload_json'], true);
+        $expectsNameSilo = is_array($jobPayload) && ($jobPayload['expected_provider'] ?? null) === 'namesilo';
+        try {
+            $row = $this->readSummaryRow('SELECT * FROM domain_registrar_operations WHERE job_id=:id', ['id' => $jobId]);
+        } catch (PDOException $error) {
+            // Only the optional ledger table being absent is a compatibility case.
+            $driver = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+            if (($driver === 'mysql' && ($error->errorInfo[1] ?? null) === 1146)
+                || ($driver === 'sqlite' && str_ends_with($error->getMessage(), 'no such table: domain_registrar_operations'))) {
+                return $expectsNameSilo ? ['availability' => 'unavailable'] : null;
+            }
+            throw $error;
+        }
+        if (!$row) { return $expectsNameSilo ? ['availability' => 'absent'] : null; }
+        $service = $this->readSummaryRow('SELECT id,customer_id FROM services WHERE id=:id', ['id' => $row['service_id']]);
+        $customer = $this->readSummaryRow('SELECT id FROM customers WHERE id=:id', ['id' => $row['customer_id']]);
+        try {
+            $this->assertRecord($row);
+            $context = json_decode((string) $row['context_json'], true, 16, JSON_THROW_ON_ERROR);
+            $payload = json_decode((string) $job['payload_json'], true, 16, JSON_THROW_ON_ERROR);
+            if (!is_array($payload) || !$service || !$customer
+                || (int) $row['job_id'] !== $jobId || (int) $row['id'] < 1
+                || (int) $service['customer_id'] !== (int) $row['customer_id']
+                || ($payload['service_id'] ?? null) !== (int) $row['service_id']
+                || ($payload['expected_customer_id'] ?? null) !== (int) $row['customer_id']
+                || ($payload['expected_provider'] ?? null) !== 'namesilo'
+                || $context['operation'] !== ($job['type'] === 'domain.register' ? 'register' : 'renew')
+                || $context['payload_sha256'] !== hash('sha256', (string) $job['payload_json'])
+                || !in_array($row['state'], ['held', 'uncertain', 'cancelled'], true)
+                || ($row['state'] === 'cancelled'
+                    ? ($row['active_domain'] !== null || $row['dispatch_fenced_at'] !== null)
+                    : $row['active_domain'] !== $row['domain_name'])
+                || ($row['state'] === 'held' && $row['dispatch_fenced_at'] !== null)) {
+                return ['availability' => 'inconsistent'];
+            }
+        } catch (\JsonException|RuntimeException $error) {
+            return ['availability' => 'inconsistent'];
+        }
+        return ['availability' => 'available', 'operation_id' => (int) $row['id'],
+            'job_id' => $jobId, 'service_id' => (int) $row['service_id'],
+            'customer_id' => (int) $row['customer_id'], 'domain_name' => (string) $row['domain_name'],
+            'revision' => (int) $row['revision'], 'state' => (string) $row['state']];
+    }
+
+    /** @param array<string,int|string> $parameters
+     * @return array<mixed>|false
+     */
+    private function readSummaryRow(string $sql, array $parameters): array|false
+    {
+        $query = $this->pdo->prepare($sql);
+        $query->execute($parameters);
+        return $query->fetch(PDO::FETCH_ASSOC);
+    }
+
     /** @param array<mixed> $job
      * @return array{operation_id:int,revision:int,state:string}
      */

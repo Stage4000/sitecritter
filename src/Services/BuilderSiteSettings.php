@@ -13,7 +13,7 @@ class BuilderSiteSettings
     {
         return [
             'accent' => '#0d6efd',
-            'footer_text' => 'Published from the unified hosting platform.',
+            'footer_text' => '',
             'default_seo_title' => '',
             'default_seo_description' => '',
             'business_name' => '',
@@ -50,7 +50,7 @@ class BuilderSiteSettings
             $value = $settings[$key] ?? $default;
             $value = is_string($value) ? trim($value) : $default;
 
-            if ($value === '' && in_array($key, ['accent', 'footer_text'], true)) {
+            if ($value === '' && $key === 'accent') {
                 $value = $default;
             }
 
@@ -73,7 +73,7 @@ class BuilderSiteSettings
 
         return [
             'accent' => trim((string) ($input['accent_color'] ?? $current['accent'])) ?: $current['accent'],
-            'footer_text' => trim((string) ($input['footer_text'] ?? $current['footer_text'])) ?: $current['footer_text'],
+            'footer_text' => trim((string) ($input['footer_text'] ?? $current['footer_text'])),
             'default_seo_title' => trim((string) ($input['default_seo_title'] ?? $current['default_seo_title'])),
             'default_seo_description' => trim((string) ($input['default_seo_description'] ?? $current['default_seo_description'])),
             'business_name' => $businessName !== '' ? $businessName : $websiteName,

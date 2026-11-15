@@ -14,6 +14,31 @@
         <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Updated</div><div class="h6 mt-2 mb-0"><?= e((string) $job['updated_at']) ?></div></div></div></div>
     </div>
 
+    <?php if (!empty($registrarIntent)): ?>
+        <section class="card mb-4" aria-labelledby="registrar-intent-heading">
+            <div class="card-body">
+                <h2 id="registrar-intent-heading" class="h5">Registrar intent</h2>
+                <p>Paid registrar dispatch is disabled. This record does not confirm a registration, renewal, payment, or provider outcome.</p>
+                <?php if ($registrarIntent['availability'] === 'available'): ?>
+                    <dl>
+                        <?php foreach (['operation_id' => 'Operation', 'job_id' => 'Job', 'service_id' => 'Service', 'customer_id' => 'Customer', 'domain_name' => 'Domain', 'revision' => 'Revision', 'state' => 'Intent state'] as $key => $label): ?>
+                            <dt><?= e($label) ?></dt><dd><?= e((string) $registrarIntent[$key]) ?></dd>
+                        <?php endforeach; ?>
+                    </dl>
+                    <?php if ($registrarIntent['state'] === 'uncertain'): ?>
+                        <p>Reconciliation is required before any further action. Do not retry a paid operation based on this job status.</p>
+                    <?php elseif ($registrarIntent['state'] === 'cancelled'): ?>
+                        <p>This local intent is cancelled; cancellation does not establish a refund or a provider outcome.</p>
+                    <?php else: ?>
+                        <p>This intent is held for review. No paid dispatch is enabled by this page.</p>
+                    <?php endif; ?>
+                <?php else: ?>
+                    <p>Registrar intent details are unavailable or unverified (<?= e((string) $registrarIntent['availability']) ?>). Reconciliation is required; absence of a verified record does not establish a provider outcome.</p>
+                <?php endif; ?>
+            </div>
+        </section>
+    <?php endif; ?>
+
     <div class="row g-4">
         <div class="col-lg-5">
             <div class="card table-card">

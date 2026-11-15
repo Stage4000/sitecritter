@@ -1,0 +1,137 @@
+<?php
+
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/Support/StoreProductsFixture.php';
+
+return [
+    'Website overview leads to a private product draft list, save, edit and preview' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {
+            $base = '/services/10/store/products';
+            $overview = $send('GET', '/services/10');
+            test_assert_same(200, $overview['status']);
+            test_assert_true(str_contains($overview['body'], 'href="' . $base . '"'));
+            $request = $send('GET', $base);
+            test_assert_same(200, $request['status']);
+            test_assert_true(str_contains($request['body'], 'No product drafts yet'));
+            $form = $send('GET', $base . '/new');
+            test_assert_true(str_contains($form['body'], 'Price in USD') && str_contains($form['body'], 'name="_csrf"'));
+
+            $created = $send('POST', $base . '/new', store_product_draft());
+            test_assert_same(302, $created['status']);
+            test_assert_same($base . '/1', $created['headers']['Location']);
+            $list = $send('GET', $base);
+            test_assert_true(str_contains($list['body'], 'Sample &lt;b&gt;mug&lt;/b&gt;') && str_contains($list['body'], '19.90 USD'));
+            $updated = $send('POST', $base . '/1', store_product_draft([
+                'revision' => '1', 'price' => '29.03', 'available' => '0',
+            ]));
+            test_assert_same(302, $updated['status']);
+            $preview = $send('GET', $base . '/1/preview');
+            test_assert_same(200, $preview['status']);
+            test_assert_true(str_contains($preview['body'], 'Product draft preview') && str_contains($preview['body'], '29.03 USD'));
+            test_assert_true(str_contains($preview['body'], 'Unavailable') && str_contains($preview['body'], "First line\nSecond line"));
+            test_assert_true(!str_contains($preview['body'], 'Sample <b>mug</b>') && !str_contains($preview['body'], 'Add to cart'));
+            test_assert_same(2, (int) $db->query("SELECT COUNT(*) FROM audit_logs WHERE action = 'store.product_draft_saved'")->fetchColumn());
+            test_assert_same('draft', $db->query('SELECT publish_status FROM websites WHERE id = 20')->fetchColumn());
+            test_assert_same(['.', '..'], scandir($fixture->root . '/published'));
+        });
+    },
+    'Draft reads and writes are isolated by website and current customer' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $base = '/services/10/store/products';
+            test_assert_same(302, $send('POST', $base . '/new', store_product_draft())['status']);
+            foreach ([
+                ['GET', $base . '/1', [], 2],
+                ['GET', $base . '/1/preview', [], 2],
+                ['GET', '/services/11/store/products/1', [], 1],
+                ['POST', '/services/11/store/products/1', store_product_draft(['revision' => '1']), 1],
+                ['POST', $base . '/1', store_product_draft(['revision' => '1']), 2],
+            ] as [$method, $path, $fields, $customer]) {
+                $denied = $send($method, $path, $fields, $customer);
+                test_assert_same(404, $denied['status']);
+                test_assert_true(!str_contains($denied['body'], 'Sample &lt;b&gt;mug&lt;/b&gt;'));
+            }
+            test_assert_same('/login', $send('GET', $base, [], null)['headers']['Location']);
+            $db->exec('UPDATE websites SET builder_enrolled = 0 WHERE id = 20');
+            test_assert_same(404, $send('GET', $base)['status']);
+            test_assert_same(1, (int) $db->query('SELECT revision FROM website_store_products')->fetchColumn());
+            test_assert_same(302, $send('POST', '/services/11/store/products/new', store_product_draft())['status']);
+            test_assert_same(2, (int) $db->query('SELECT COUNT(*) FROM website_store_products')->fetchColumn());
+        });
+    },
+    'Invalid prices, reused site SKUs, stale edits and uncertain writes preserve the saved draft' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $base = '/services/10/store/products';
+            foreach (['19.999', '-1', '1e3', '999999999.00', '19,99'] as $price) {
+                test_assert_same(422, $send('POST', $base . '/new', store_product_draft(['price' => $price]))['status']);
+            }
+            test_assert_same(422, $send('POST', $base . '/new', store_product_draft(['_csrf' => 'bad']))['status']);
+            test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM website_store_products')->fetchColumn());
+            test_assert_same(302, $send('POST', $base . '/new', store_product_draft())['status']);
+            test_assert_same(422, $send('POST', $base . '/new', store_product_draft(['sku' => 'MUG-01']))['status']);
+            $unsaved = store_product_draft(['revision' => '0', 'name' => 'Keep my unsaved name']);
+            $conflict = $send('POST', $base . '/1', $unsaved);
+            test_assert_same(409, $conflict['status']);
+            test_assert_true(str_contains($conflict['body'], 'Keep my unsaved name') && str_contains($conflict['body'], 'Open saved product draft (new tab)'));
+            test_assert_true(!str_contains($conflict['body'], '>Save draft<'));
+            $db->exec("CREATE TRIGGER reject_store_fixture_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'fixture-audit'); END");
+            $failed = $send('POST', $base . '/1', ['revision' => '1'] + $unsaved);
+            test_assert_same(503, $failed['status']);
+            test_assert_true(str_contains($failed['body'], 'Keep my unsaved name') && !str_contains($failed['body'], 'fixture-audit'));
+            test_assert_true(!str_contains($failed['body'], '>Save draft<'));
+            test_assert_same('Sample <b>mug</b>', $db->query('SELECT name FROM website_store_products WHERE id = 1')->fetchColumn());
+            test_assert_same(1, (int) $db->query('SELECT revision FROM website_store_products WHERE id = 1')->fetchColumn());
+            test_assert_same(1, (int) $db->query("SELECT COUNT(*) FROM audit_logs WHERE action = 'store.product_draft_saved'")->fetchColumn());
+        });
+    },
+    'Product, variant and settings saves require a current active Store customer' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $store = '/services/10/store';
+            $products = $store . '/products';
+            $variants = $products . '/1/variants';
+            $settings = $store . '/settings';
+            $threshold = ['low_stock_threshold' => '5', 'revision' => '0', '_csrf' => 'store-fixture-token'];
+            test_assert_same(302, $send('POST', $products . '/new', store_product_draft())['status']);
+            test_assert_same(302, $send('POST', $variants . '/new', store_variant_draft())['status']);
+            test_assert_same(302, $send('POST', $settings, $threshold)['status']);
+
+            $writes = [
+                [$products . '/new', store_product_draft(['sku' => 'new-product'])],
+                [$products . '/1', store_product_draft(['revision' => '1', 'name' => 'Updated product'])],
+                [$variants . '/new', store_variant_draft(['sku' => 'new-variant'])],
+                [$variants . '/1', store_variant_draft(['revision' => '1', 'stock_quantity' => '9'])],
+                [$settings, ['low_stock_threshold' => '8', 'revision' => '1'] + $threshold],
+            ];
+            foreach ([
+                ['DELETE FROM user_roles WHERE user_id = 1', 'INSERT INTO user_roles VALUES (1,1)'],
+                ['INSERT INTO user_roles VALUES (1,2)', 'DELETE FROM user_roles WHERE user_id = 1 AND role_id = 2'],
+                ['UPDATE users SET is_active = 0 WHERE id = 1', 'UPDATE users SET is_active = 1 WHERE id = 1'],
+                ['UPDATE users SET customer_id = 2 WHERE id = 1', 'UPDATE users SET customer_id = 1 WHERE id = 1'],
+            ] as [$revoke, $restore]) {
+                // Keep the route's auth snapshot intact while changing the current database authority.
+                $db->exec($revoke);
+                foreach ($writes as [$route, $fields]) {
+                    $denied = $send('POST', $route, $fields);
+                    test_assert_same(403, $denied['status']);
+                    test_assert_true(str_contains($denied['body'], 'Your website permissions changed'));
+                    test_assert_true(!str_contains($denied['body'], 'Sample &lt;b&gt;mug&lt;/b&gt;') && !str_contains($denied['body'], 'action="' . $route . '"'));
+                    test_assert_true(!isset($denied['headers']['Location']));
+                }
+                $db->exec($restore);
+            }
+            test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_store_products')->fetchColumn());
+            test_assert_same(1, (int) $db->query('SELECT COUNT(*) FROM website_store_variants')->fetchColumn());
+            foreach (['website_store_products', 'website_store_variants', 'website_store_settings'] as $table) {
+                test_assert_same(1, (int) $db->query('SELECT revision FROM ' . $table)->fetchColumn());
+            }
+            test_assert_same(3, (int) $db->query("SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'store.%'")->fetchColumn());
+
+            test_assert_same(200, $send('GET', $products . '/1', [], 1, ['support'])['status']);
+            test_assert_same('/admin', $send('GET', $products . '/1', [], 1, ['admin', 'customer'])['headers']['Location']);
+            foreach ($writes as [$route, $fields]) {
+                test_assert_same(302, $send('POST', $route, $fields)['status']);
+            }
+            test_assert_same(8, (int) $db->query("SELECT COUNT(*) FROM audit_logs WHERE action LIKE 'store.%'")->fetchColumn());
+        });
+    },
+];

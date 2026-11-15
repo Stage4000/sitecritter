@@ -46,7 +46,7 @@ class ReleaseAcceptance(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(SECRET)
         (self.repo / '.env.example').write_text('DB_PASS=\n')
-        (self.repo / 'src').mkdir()
+        (self.repo / 'src').mkdir(exist_ok=True)
         (self.repo / 'src/Example.php').write_bytes(b'<?php\r\n// Exact original bytes\r\n')
         self.commit = self.commit_all()
         self.archive = self.root / 'release.tar.gz'
@@ -290,6 +290,60 @@ main --target "$FIXTURE_COMMIT" --archive "$CASE_ROOT/release.tar.gz" --sha256 "
         for args in [['--archive', str(self.archive)], ['--sha256', self.digest], ['--archive', 'relative.tar.gz', '--sha256', self.digest]]:
             result = subprocess.run(['bash', '-c', 'source "$1"; shift; parse_arguments "$@"', 'fixture', str(BOOTSTRAP), '--target', self.commit, *args], capture_output=True, text=True, timeout=10)
             self.assertNotEqual(result.returncode, 0)
+
+    def test_quickstart_rejects_legacy_release_without_new_components(self):
+        with self.assertRaises(ValueError):
+            ARTIFACT.verify(self.archive, self.commit, self.digest, check_installer_scripts=True, check_quickstart=True)
+
+    def test_quickstart_requires_matching_reviewed_entrypoint(self):
+        paths = ['install/ubuntu-24.04/quickstart.sh', 'bin/install-initial-admin.php',
+                 'src/Installer/InitialAdmin.php', 'src/Installer/InstallerConfig.php',
+                 'src/Installer/InstallerRenderer.php']
+        for name in paths:
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes((SOURCE / name).read_bytes())
+        self.commit = self.commit_all()
+        complete = self.root / 'quickstart.tar.gz'
+        digest = ARTIFACT.pack(self.repo, self.commit, complete)
+        self.assertGreater(ARTIFACT.verify(complete, self.commit, digest,
+            check_installer_scripts=True, check_quickstart=True), 5)
+        (self.repo / paths[0]).write_text('# altered reviewed identity\n')
+        self.commit = self.commit_all()
+        changed = self.root / 'changed-quickstart.tar.gz'
+        digest = ARTIFACT.pack(self.repo, self.commit, changed)
+        with self.assertRaises(ValueError):
+            ARTIFACT.verify(changed, self.commit, digest, check_installer_scripts=True, check_quickstart=True)
+
+    def test_ubuntu26_companion_requires_exact_core_and_companion(self):
+        paths = ['install/ubuntu-24.04/quickstart.sh', 'bin/install-initial-admin.php',
+                 'src/Installer/InitialAdmin.php', 'src/Installer/InstallerConfig.php',
+                 'src/Installer/InstallerRenderer.php']
+        for name in paths:
+            target = self.repo / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((SOURCE / name).read_bytes())
+        commit = self.commit_all()
+        archive = self.root / 'no26.tar.gz'
+        digest = ARTIFACT.pack(self.repo, commit, archive)
+        with self.assertRaises(ValueError):
+            ARTIFACT.verify(archive, commit, digest, check_installer_scripts=True, check_quickstart=True, check_quickstart26=True)
+        name = 'install/ubuntu-26.04/quickstart.sh'
+        target = self.repo / name
+        target.parent.mkdir(parents=True)
+        target.write_bytes((SOURCE / name).read_bytes())
+        commit = self.commit_all()
+        archive = self.root / 'yes26.tar.gz'
+        digest = ARTIFACT.pack(self.repo, commit, archive)
+        self.assertGreater(ARTIFACT.verify(archive, commit, digest, check_installer_scripts=True, check_quickstart=True, check_quickstart26=True), 5)
+        with self.assertRaises(ValueError):
+            ARTIFACT.verify(archive, commit, digest, check_quickstart26=True)
+        target.write_text('changed companion')
+        commit = self.commit_all()
+        archive = self.root / 'changed26.tar.gz'
+        digest = ARTIFACT.pack(self.repo, commit, archive)
+        with self.assertRaises(ValueError):
+            ARTIFACT.verify(archive, commit, digest, check_installer_scripts=True, check_quickstart=True, check_quickstart26=True)
 
     @unittest.skipUnless(os.environ.get('RELEASE_TEST_CURRENT_SOURCE') == '1', 'CI additionally requires an artifact of the exact tracked repository commit')
     def test_exact_current_repository_commit_packages_and_verifies(self):

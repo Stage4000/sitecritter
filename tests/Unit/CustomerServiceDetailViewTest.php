@@ -61,6 +61,7 @@ return [
         test_assert_true(str_contains($output, 'ns1.platform.test'));
         test_assert_true(str_contains($output, 'ns2.platform.test'));
         test_assert_true(str_contains($output, 'unlock SSL issuance automatically'));
+        test_assert_same(false, str_contains($output, 'aria-label="Website navigation"'));
 
         $service['website'] = ['publish_status'=>'published','site_path'=>'/fixture/public','pages'=>[]];
         foreach ([[0, 1], [1, 1], [1, 0], [1, null]] as [$enabled, $enrolled]) {
@@ -72,6 +73,17 @@ return [
             ob_start();
             require dirname(__DIR__, 2) . '/views/customer/service-detail.php';
             $output = (string) ob_get_clean();
+            test_assert_same(1, preg_match('/<nav class="site-navigation"[^>]*>(.*?)<\/nav>/s', $output, $navigation));
+            test_assert_same(2, substr_count($navigation[1], 'href="/services/10" aria-current="page"'));
+            test_assert_true(str_contains($navigation[1], '<strong>Overview</strong>'));
+            test_assert_true(str_contains($navigation[1], 'href="/services/10/forms"'));
+            test_assert_true(str_contains($navigation[1], 'href="/services/10/forms/email-settings"'));
+            foreach (['articles', 'forum', 'store/products', 'paid-access'] as $workspace) {
+                test_assert_same(
+                    $enabled === 1 && $enrolled === 1,
+                    str_contains($navigation[1], 'href="/services/10/' . $workspace . '"')
+                );
+            }
             test_assert_same($enabled === 1 && $enrolled === 1, str_contains($output, '/services/10/builder'));
             test_assert_same($enabled === 0, str_contains($output, 'This plan hosts your custom website.'));
             test_assert_same($enabled === 1 && $enrolled !== 1, str_contains($output, '/services/10/enroll-builder'));

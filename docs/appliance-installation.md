@@ -1,6 +1,11 @@
-# Appliance installation and update status
+# Advanced Ubuntu 24.04 installation and update status
 
-The supported target is a dedicated, brand-new **Ubuntu Server 24.04 LTS** machine booted with systemd, with root/sudo access, an interactive terminal, outbound HTTPS for the existing configuration lookup and Ubuntu package mirrors (plus GitHub when using network release retrieval), and `bash`, `curl`, `ca-certificates`, `tar`, `util-linux` and coreutils already present. The local-artifact path additionally requires Python 3 before starting. Containers, chroots, shared customer servers, other OS versions and existing unmanaged installations are not supported by this bootstrap. No DNS, TLS, mail delivery, workload isolation or complete recovery acceptance is implied by successful installation.
+For the minimal email/password wizard and loopback-only panel, use the
+[secure 24.04 quickstart](ubuntu-quickstart.md). Ubuntu26.04 uses the separate
+[experimental FPM companion](ubuntu26-companion.md), not this bootstrap.
+The commands below are the advanced, configurable 24.04 path.
+
+The supported target is a dedicated, brand-new **Ubuntu Server 24.04 LTS** machine booted with systemd, with root/sudo access, an interactive terminal, outbound HTTPS for the existing configuration lookup and Ubuntu package mirrors, and `bash`, `curl`, `ca-certificates`, `tar`, `util-linux` and coreutils already present. Python 3 and a reviewed local artifact are required before starting. Containers, chroots, shared customer servers, other OS versions and existing unmanaged installations are not supported by this bootstrap. No DNS, TLS, mail delivery, workload isolation or complete recovery acceptance is implied by successful installation.
 
 Use the existing `install/ubuntu-24.04/bootstrap.sh` for fresh installation only. Updates and interrupted migration/activation recovery remain disabled until verified backup and recovery acceptance exists. There is no accepted updater. Choose a reviewed immutable 40-character lowercase commit containing the local-artifact tool.
 
@@ -29,15 +34,9 @@ The first command is unprivileged verification. The second is an operator-run pr
 
 The expected commit must come from reviewed trusted source. The SHA-256 must be independently expected, not accepted solely from an untrusted neighboring checksum file. Verification hashes a bounded private snapshot, checks Git commit/tree object proofs and each included blob, enforces the payload selection, and rejects unexpected paths, duplicates, traversal, links, special files, damaged proofs and noncanonical archive metadata. Extraction creates only regular files in a new directory under a canonical caller-owned parent that is not group/world writable; existing destinations are refused. Exactly one gzip member and canonical regular-file USTAR entries are accepted. Archive proof metadata contains tracked tree names/hashes, not excluded file contents. SHA-1 Git identity plus the independently trusted archive SHA-256 binds bytes to the chosen commit; this does not manufacture a publisher signature or authenticate the human who selected that commit. Packaging is deterministic for the same commit, policy and Python/zlib implementation; CI checks repeat-byte equality. Limits: 64 MiB compressed, 128 MiB included payload/proof, 16 MiB per source file, 8 MiB manifest, 20,000 paths and tree depth 32. Larger releases require a separately reviewed policy change.
 
-The existing network retrieval option remains available where repository access already works:
+Remote-only bootstrap has been retired for fresh installs: the secure helper/catalog payload must be verified before host changes. A reviewed local archive and independent SHA256 are mandatory. Mutable targets remain rejected.
 
-```bash
-sudo bash ./bootstrap.sh --target "$RELEASE"
-```
-
-It retains its existing GitHub access requirements and does not gain credentials from the local-artifact feature. No public access, private-repository download success or fresh-machine acceptance is implied. `main` and other mutable targets are rejected in both paths.
-
-The interactive prompts collect the application hostname, local database configuration, initial administrator and optional provider settings. Passwords/API secrets use hidden input, never command-line arguments or printed final status. Saved shell configuration is root-owned under `/var/lib/unified-hosting-installer`, its directory is mode 0700, and new files inherit umask 077. Do not put secrets in a shell command/history or enable tracing. The rendered application `.env` remains accessible only to its service account and web group. Saved configuration may resume a fresh attempt before migrations, but an existing current release, shared directory or pending migration marker is rejected before configuration persistence or any application/shared-state mutation.
+The interactive prompts collect the application hostname, local database configuration, initial administrator and optional provider settings. The administrator password is hidden, confirmed and immediately hashed via stdin; no account password is saved/exported/rendered. Other provider/database secrets still use protected configuration and are not covered by that account-password guarantee. Saved shell configuration is root-owned under `/var/lib/unified-hosting-installer`, its directory is mode 0700, and new files inherit umask 077. Do not put secrets in a shell command/history or enable tracing. The rendered application `.env` remains accessible only to its service account and web group. Saved configuration may resume a fresh attempt before migrations, but an existing current release, shared directory or pending migration marker is rejected before configuration persistence or any application/shared-state mutation.
 
 The supported appliance database is local MariaDB on `127.0.0.1:3306`. Packages and service-account setup retain completion markers, but any attempt that already created shared state needs a reviewed offline recovery procedure before retry; the guard deliberately refuses to overwrite partial or legacy state. Configuration, candidate download, migrations, health check and activation are rerun intentionally. A single `flock` excludes overlapping installer/update executions. A failed candidate directory is retained; inspect and move it aside before retrying the same target. No automatic deletion of an unknown candidate or customer storage occurs.
 
@@ -70,7 +69,7 @@ The [offline upgrade recovery-material tool](offline-upgrade-recovery.md) can no
 
 Before declaring the service production ready, use a disposable supported Ubuntu 24.04 host and synthetic accounts only:
 
-1. Verify the two-command install, every progress stage, private file ownership/modes, web/service identity and health check; confirm no secret appears in logs, argv or status. Verify no sample customer is seeded unless requested.
+1. Verify the two-command install, every progress stage, private file ownership/modes, web/service identity and health check; confirm no secret appears in logs, argv or status. Verify no sample customer or default-password account is seeded.
 2. Exercise download, render, package and health failures; inspect retained candidates and useful failure status. Kill the installer before and during migrations and activation; verify the pending marker refuses blind resume and that maintenance services do not silently resume against an uncertain schema.
 3. Confirm updates, existing current entries and interrupted migrations are rejected before shared-state mutation, including with repair acknowledgement. Before enabling updates in a future release, implement and accept verified pre-change backups and restoration of database, shared state and code, then test updates between reviewed commits. Check concurrent invocations are denied by the lock.
 4. Exercise real MariaDB migration failures and backup reconciliation. Prove a reviewed manual recovery procedure for database, shared state and code; do not interpret a release symlink as database rollback.

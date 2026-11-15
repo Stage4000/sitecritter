@@ -91,8 +91,11 @@ jobs:
           RELEASE_TEST_CURRENT_SOURCE: '1'
         run: python3 tests/Integration/ReleaseArtifactAcceptance.py
 
+      - name: Verify quickstart wizard with synthetic credentials only
+        run: python3 tests/Integration/QuickstartWizardAcceptance.py
+
       - name: Run builder editor interaction regressions
-        run: node --test tests/Browser/BuilderSectionOrderTest.mjs
+        run: node --test tests/Browser/BuilderSectionOrderTest.mjs tests/Browser/ArticleDraftGuardTest.mjs
 
       - name: Inventory every screenshot route, view and seeded template
         env:
@@ -159,6 +162,11 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/InterruptedLifecycleJobTest.php
 
+      - name: Verify legacy account-secret retirement with isolated fixtures
+        run: |
+          python3 tests/Integration/InstallerSecretRetirementAcceptance.py
+          QUICKSTART_TEST_ENTRY=legacy python3 tests/Integration/QuickstartWizardAcceptance.py
+
       - name: Run PHPStan level 7
         run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
 
@@ -169,6 +177,38 @@ jobs:
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/BuilderSettingsTransactionTest.php
+
+      - name: Run atomic contact receipt transaction regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/FormSubmissionTransactionTest.php
+
+      - name: Run website email alert outbox regressions with fake transport
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/FormsDeliveryWorkflowTest.php
+
+      - name: Run MariaDB article draft and rollback regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/BlogDraftWorkflowTest.php
+
+      - name: Run atomic manual backup request and contention regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/ManualBackupRequestWorkflowTest.php
 
       - name: Run paid invoice settlement and contention regressions
         env:

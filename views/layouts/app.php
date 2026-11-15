@@ -8,7 +8,7 @@
     <link href="/assets/app.css" rel="stylesheet">
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg bg-white border-bottom">
+    <nav class="navbar navbar-expand-lg bg-white border-bottom site-header" aria-label="Main navigation">
         <div class="container">
             <a class="navbar-brand" href="/">Unified Hosting</a>
             <div class="collapse navbar-collapse show">
@@ -29,9 +29,9 @@
                         <?php endif; ?>
                     <?php endif; ?>
                 </ul>
-                <div class="d-flex align-items-center gap-3">
+                <div class="d-flex align-items-center site-header-actions">
                     <?php if ($authUser): ?>
-                        <span class="text-muted small"><?= e($authUser['name']) ?></span>
+                        <span class="text-muted small site-account-name"><?= e($authUser['name']) ?></span>
                         <form method="post" action="/logout" class="m-0">
                             <?= csrf_input() ?>
                             <button type="submit" class="btn btn-outline-secondary btn-sm">Sign out</button>

@@ -69,6 +69,9 @@ do {
             case 'email.mailbox_reconcile_sweep':
                 $app->email()->handleMailboxReconciliationSweep($job);
                 break;
+            case 'forms.deliver':
+                $app->formDelivery()->handle($job);
+                break;
             case 'notification.deliver':
                 $app->notifications()->handleDelivery($job);
                 break;

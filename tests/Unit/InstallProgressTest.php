@@ -30,6 +30,7 @@ $tests = [
     'Installer blocks unsafe updates before configuration persistence' => static function(): void {
         $script=file_get_contents(dirname(__DIR__,2).'/install/ubuntu-24.04/bootstrap.sh');
         test_assert_true(is_string($script));
+        $script = str_replace("\r\n", "\n", $script);
         test_assert_true(str_contains($script,"    validate_configuration\n    assert_fresh_installation\n    persist_config"));
         test_assert_true(str_contains($script,'updates are disabled pending verified backup and recovery acceptance'));
         test_assert_true(str_contains($script,'! -L "${INSTALLER_INSTALL_PATH}/current"'));

@@ -19,51 +19,97 @@ class BackupService
         return $this->app->queue()->dispatch('backup.daily_sweep', [], $actorUserId);
     }
 
+    /** Trusted internal entry point. Customer requests must use the tenant-bound method below. */
     public function queueManualBackup(int $serviceId, ?int $actorUserId): int
     {
-        $service = $this->app->services()->forAdmin($serviceId);
+        return $this->queueManualRequest($serviceId, $actorUserId, null);
+    }
 
-        if (!$service) {
-            throw new RuntimeException('Service not found.');
+    public function queueManualBackupForCustomer(int $customerId, int $serviceId, int $actorUserId): int
+    {
+        if ($customerId < 1 || $actorUserId < 1) {
+            throw new \DomainException('Service not found.');
         }
+        return $this->queueManualRequest($serviceId, $actorUserId, $customerId);
+    }
 
-        $insert = $this->app->db()->pdo()->prepare(
-            'INSERT INTO backups (service_id, backup_type, status, created_at)
-             VALUES (:service_id, :backup_type, :status, NOW())'
-        );
-        $insert->execute([
-            'service_id' => $serviceId,
-            'backup_type' => 'manual',
-            'status' => 'queued',
-        ]);
+    private function queueManualRequest(int $serviceId, ?int $actorUserId, ?int $customerId): int
+    {
+        if ($serviceId < 1) { throw new \DomainException('Service not found.'); }
+        $pdo = $this->app->db()->pdo();
+        return ManualBackupTransaction::run($pdo, function () use ($pdo, $serviceId, $actorUserId, $customerId): int {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            // Lock the service before checking existing manual work, serializing concurrent requests.
+            $query = $pdo->prepare('SELECT customer_id FROM services WHERE id = :id' . $lock);
+            $query->execute(['id' => $serviceId]);
+            $owner = $query->fetchColumn();
+            if ($owner === false || ($customerId !== null && (int) $owner !== $customerId)) {
+                throw new \DomainException('Service not found.');
+            }
+            if ($customerId !== null) {
+                $query = $pdo->prepare('SELECT customer_id, is_active FROM users WHERE id = :id' . $lock);
+                $query->execute(['id' => $actorUserId]);
+                $actor = $query->fetch(PDO::FETCH_ASSOC);
+                if (!$actor || (int) $actor['customer_id'] !== $customerId || (int) $actor['is_active'] !== 1) {
+                    throw new \DomainException('Service not found.');
+                }
+            }
+            if ($this->hasPendingManualBackup($serviceId, true)) {
+                throw new ManualBackupPending('A manual backup is already queued or running. Check its status below.');
+            }
+            $insert = $this->app->db()->pdo()->prepare(
+                'INSERT INTO backups (service_id, backup_type, status, created_at)
+                 VALUES (:service_id, :backup_type, :status, NOW())'
+            );
+            $insert->execute([
+                'service_id' => $serviceId,
+                'backup_type' => 'manual',
+                'status' => 'queued',
+            ]);
 
-        $backupId = (int) $this->app->db()->pdo()->lastInsertId();
+            $backupId = (int) $this->app->db()->pdo()->lastInsertId();
 
-        $event = $this->app->db()->pdo()->prepare(
-            'INSERT INTO service_events (service_id, event_type, message, created_at)
-             VALUES (:service_id, :event_type, :message, NOW())'
-        );
-        $event->execute([
-            'service_id' => $serviceId,
-            'event_type' => 'backup_queued',
-            'message' => 'Manual backup queued.',
-        ]);
+            $event = $this->app->db()->pdo()->prepare(
+                'INSERT INTO service_events (service_id, event_type, message, created_at)
+                 VALUES (:service_id, :event_type, :message, NOW())'
+            );
+            $event->execute([
+                'service_id' => $serviceId,
+                'event_type' => 'backup_queued',
+                'message' => 'Manual backup queued.',
+            ]);
 
-        $this->app->notifications()->notifyService(
-            $serviceId,
-            'backup.queued',
-            'Backup queued',
-            'A manual backup has been queued for this service.',
-            ['backup_id' => $backupId]
-        );
-        $this->app->audit()->log($actorUserId, 'backup.queued', 'backup', $backupId, [
-            'service_id' => $serviceId,
-        ]);
+            $this->app->notifications()->notifyService(
+                $serviceId,
+                'backup.queued',
+                'Backup queued',
+                'A manual backup has been queued for this service.',
+                ['backup_id' => $backupId]
+            );
+            $this->app->audit()->log($actorUserId, 'backup.queued', 'backup', $backupId, [
+                'service_id' => $serviceId,
+            ]);
 
-        return $this->app->queue()->dispatch('backup.create', [
-            'service_id' => $serviceId,
-            'backup_id' => $backupId,
-        ], $actorUserId);
+            return $this->app->queue()->dispatch('backup.create', [
+                'service_id' => $serviceId,
+                'backup_id' => $backupId,
+            ], $actorUserId);
+        });
+    }
+
+    /** The job is authoritative: legacy backup status can lag a failed or retryable worker. */
+    public function hasPendingManualBackup(int $serviceId, bool $lock = false): bool
+    {
+        if ($serviceId < 1) { return false; }
+        $pdo = $this->app->db()->pdo();
+        $locking = $lock && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $query = $pdo->prepare("SELECT j.id FROM backups b INNER JOIN jobs j
+            ON b.id = CASE WHEN JSON_VALID(j.payload_json) THEN JSON_EXTRACT(j.payload_json, '$.backup_id') ELSE NULL END
+            WHERE b.service_id = :service AND b.backup_type = 'manual'
+              AND j.type = 'backup.create' AND j.status IN ('queued', 'running')
+            ORDER BY j.id LIMIT 1" . $locking);
+        $query->execute(['service' => $serviceId]);
+        return $query->fetchColumn() !== false;
     }
 
     public function queueRestore(int $serviceId, int $backupId, ?int $actorUserId, string $recoveryScope = BackupRecoveryScope::BUILDER_METADATA): int
@@ -724,6 +770,7 @@ class BackupService
      */
     private function restoreWebsiteSnapshot(int $serviceId, array $website): void
     {
+        $this->app->managedContentPaths()->assertServiceReplacement($serviceId, (array) ($website['pages'] ?? []));
         $serviceStatement = $this->app->db()->pdo()->prepare(
             'SELECT s.id, c.name AS customer_name
              FROM services s

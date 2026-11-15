@@ -1,0 +1,59 @@
+<?php
+
+declare(strict_types=1);
+namespace App\Services;
+use DomainException;
+
+/** Pure artifact rendering. Snapshot provenance and host activation are separate capabilities. */
+final class BlogReleaseRenderer
+{
+    /** @param array<mixed> $snapshot
+     * @return array<mixed>
+     */
+    public function render(array $snapshot):array
+    {
+        $website=$this->map($snapshot['website']??null);$websiteId=$this->id($website['id']??null);$serviceId=$this->id($website['service_id']??null);$name=$this->text($website['name']??null,200,true);
+        $publication=$this->map($snapshot['publication']??null);$themeRevision=$this->id($publication['theme_revision']??null);$navigationRevision=$this->id($publication['navigation_revision']??null);
+        $theme=$this->map($publication['theme']??null);$accent=$this->text($theme['accent']??'#124a83',7,true);if(!preg_match('/^#[0-9a-fA-F]{6}$/D',$accent)){throw new DomainException('Invalid theme color.');}$accent=strtolower($accent);
+        $footer=$this->text($theme['footer_text']??'',300);$nav=$publication['navigation']??null;if(!is_array($nav)||!array_is_list($nav)||count($nav)>20){throw new DomainException('Invalid navigation snapshot.');}$navigation=[];
+        foreach($nav as $entry){$entry=$this->map($entry);$path=$this->text($entry['path']??null,200,true);if(!preg_match('~^/(?:[a-z0-9]+(?:-[a-z0-9]+)*/?)*$~D',$path)){throw new DomainException('Invalid navigation path.');}$navigation[]=['label'=>$this->text($entry['label']??null,80,true),'path'=>$path];}
+        $selected=$this->article($snapshot['selected']??null,$websiteId,$serviceId);$previous=$snapshot['published']??null;if(!is_array($previous)||!array_is_list($previous)||count($previous)>100){throw new DomainException('Invalid published article snapshot.');}
+        $articles=[];foreach($previous as $input){$article=$this->article($input,$websiteId,$serviceId);if(isset($articles[$article['id']])){throw new DomainException('Duplicate article identity.');}$articles[$article['id']]=$article;}
+        $articles[$selected['id']]=$selected;if(count($articles)>100){throw new DomainException('Release exceeds article limit.');}ksort($articles,SORT_NUMERIC);
+        $slugs=[];$files=[];$bindings=[];$index='';
+        foreach($articles as $article){$content=$article['content'];$slug=$content['slug'];if(isset($slugs[$slug])||in_array($slug,['index','manifest'],true)){throw new DomainException('Article paths collide.');}$slugs[$slug]=true;
+            $image=$article['media']===null?'':'<img loading="lazy" src="'.$this->e($article['media']['path']).'" alt="'.$this->e($content['alt_text']).'">';
+            $body='<article><h1>'.$this->e($content['title']).'</h1>'.($content['author_name']===''?'':'<p>By '.$this->e($content['author_name']).'</p>').($content['category']===''?'':'<p>Topic: '.$this->e($content['category']).'</p>').$image.'<p>'.$this->e($content['summary']).'</p><div class="article-body">'.$this->e($content['body']).'</div></article><p><a href="/blog/">All articles</a></p>';
+            $files[$slug.'/index.html']=$this->page($name,$content['seo_title']?:$content['title'],$content['seo_description']?:$content['summary'],$body,$accent,$footer,$navigation);
+            $index.='<article><h2><a href="/blog/'.$slug.'/">'.$this->e($content['title']).'</a></h2>'.$image.'<p>'.$this->e($content['summary']).'</p></article>';
+            $bindings[]=['article_id'=>$article['id'],'revision'=>$article['revision'],'media_sha256'=>$article['media']['sha256']??null];
+        }
+        $files['index.html']=$this->page($name,'Articles — '.$name,'Articles from '.$name,'<h1>Articles</h1>'.$index,$accent,$footer,$navigation);ksort($files,SORT_STRING);
+        $manifest=[];$bytes=0;foreach($files as $path=>$content){$bytes+=strlen($content);if(strlen($content)>524288||$bytes>6291456){throw new DomainException('Rendered release exceeds size limit.');}$manifest[$path]=['sha256'=>hash('sha256',$content),'size'=>strlen($content)];}
+        $manifestJson=json_encode(['format'=>1,'website_id'=>$websiteId,'service_id'=>$serviceId,'selected_article_id'=>$selected['id'],'selected_revision'=>$selected['revision'],'theme_revision'=>$themeRevision,'navigation_revision'=>$navigationRevision,'articles'=>$bindings,'files'=>$manifest],JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
+        return ['releaseId'=>hash('sha256',$manifestJson),'files'=>$files,'manifest'=>$manifest,'manifestJson'=>$manifestJson];
+    }
+    /** @return array<mixed> */
+    private function article(mixed $input,int $website,int $service):array
+    {
+        $a=$this->map($input);$id=$this->id($a['id']??null);$revision=$this->id($a['revision']??null);if($this->id($a['website_id']??null)!==$website){throw new DomainException('Article belongs to another website.');}$inputContent=$this->map($a['content']??null);$content=[];
+        foreach(['title'=>200,'slug'=>150,'summary'=>500,'body'=>50000,'author_name'=>120,'category'=>80,'alt_text'=>255,'seo_title'=>200,'seo_description'=>500] as $field=>$limit){$content[$field]=$this->text($inputContent[$field]??'', $limit,in_array($field,['title','slug','body'],true));}
+        if(!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',$content['slug'])){throw new DomainException('Invalid article path.');}
+        $asset=$inputContent['asset_id']??null;$media=$a['media']??null;
+        if($asset!==null){$asset=$this->id($asset);$media=$this->map($media);if($this->id($media['asset_id']??null)!==$asset||$this->id($media['website_id']??null)!==$website||$this->id($media['service_id']??null)!==$service){throw new DomainException('Media snapshot binding does not match.');}
+            $path=$this->text($media['path']??null,255,true);$sha=$this->text($media['sha256']??null,64,true);if(!preg_match('~^/uploads/service-'.$service.'/[A-Za-z0-9_-]+\.(?:png|jpe?g|gif|webp)$~D',$path)||!preg_match('/^[a-f0-9]{64}$/D',$sha)){throw new DomainException('Invalid media snapshot.');}$media=['path'=>$path,'sha256'=>$sha];
+        }elseif($media!==null){throw new DomainException('Unbound media snapshot.');}
+        return ['id'=>$id,'revision'=>$revision,'content'=>$content,'media'=>$media];
+    }
+    /** @param list<array<mixed>> $navigation */
+    private function page(string $name,string $title,string $description,string $body,string $accent,string $footer,array $navigation):string
+    {
+        $nav='';foreach($navigation as $link){$nav.='<a href="'.$this->e($link['path']).'">'.$this->e($link['label']).'</a>';}
+        return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.$this->e($title).'</title><meta name="description" content="'.$this->e($description).'"><style>body{font:18px/1.6 system-ui,sans-serif;color:#182230;background:#fff;overflow-wrap:anywhere;max-width:960px;margin:auto;padding:24px}a{color:#124a83}a:focus-visible{outline:3px solid #182230;outline-offset:3px}nav{display:flex;flex-wrap:wrap;gap:16px}nav a{display:inline-flex;min-height:44px;align-items:center}header{border-bottom:4px solid '.$accent.'}img{max-width:100%;height:auto;max-height:480px;object-fit:contain}.article-body{white-space:pre-wrap;overflow-wrap:anywhere}article{margin:32px 0}footer{margin-top:40px}</style></head><body><header><p>'.$this->e($name).'</p><nav aria-label="Website navigation">'.$nav.'</nav></header><main>'.$body.'</main><footer>'.$this->e($footer).'</footer></body></html>';
+    }
+    private function id(mixed $value):int{if(!is_int($value)||$value<1){throw new DomainException('Invalid snapshot identifier.');}return $value;}
+    /** @return array<mixed> */
+    private function map(mixed $value):array{if(!is_array($value)){throw new DomainException('Invalid snapshot structure.');}return $value;}
+    private function text(mixed $value,int $limit,bool $required=false):string{if(!is_string($value)||strlen($value)>$limit||preg_match('//u',$value)!==1||preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/',$value)||($required&&trim($value)==='')){throw new DomainException('Invalid snapshot text.');}return $value;}
+    private function e(string $value):string{return htmlspecialchars($value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
+}
