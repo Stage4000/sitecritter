@@ -83,6 +83,12 @@ try {
     test_assert_same($matchIds[2], $archive['nextBefore']);
     $older = $app->blog()->workspace(1, 10, before: $archive['nextBefore'], includeLayout: true, topic: $topic);
     test_assert_same([$matchIds[1], $matchIds[0]], array_column($older['articles'], 'id'));
+    $drafts = $app->blog()->workspace(1, 10, topic: $topic, includeTopics: true);
+    test_assert_same(array_column($archive['articles'], 'id'), array_column($drafts['articles'], 'id'));
+    test_assert_same(array_fill(0, 25, $topic), array_column($drafts['articles'], 'category'));
+    test_assert_true(!isset($drafts['blogLayout']));
+    $olderDrafts = $app->blog()->workspace(1, 10, before: $drafts['nextBefore'], topic: $topic, includeTopics: true);
+    test_assert_same(array_column($older['articles'], 'id'), array_column($olderDrafts['articles'], 'id'));
     $app->blog()->saveDraft(1, 10, $matchIds[0], ['title' => 'Refiled', 'category' => 'Another topic'], 1);
     $older = $app->blog()->workspace(1, 10, before: $archive['nextBefore'], includeLayout: true, topic: $topic);
     test_assert_same([$matchIds[1]], array_column($older['articles'], 'id'));

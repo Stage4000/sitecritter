@@ -126,6 +126,8 @@ return [
 
             $topic = 'Café & coast / "A"';
             $archivePath = $indexPath . '?topic=' . rawurlencode($topic);
+            $articlesPath = '/services/10/articles';
+            $topicPath = $articlesPath . '?topic=' . rawurlencode($topic);
             $pdo->exec("UPDATE websites SET theme_json = '{\"accent\":\"#763ab7\"}' WHERE id = 20");
             $oldest = $real->blog()->saveDraft(1, 10, null, ['title' => 'First match', 'category' => ' ' . $topic . ' '], 0);
             $matching = [$oldest];
@@ -140,6 +142,35 @@ return [
             $real->blog()->saveDraft(2, 11, null, ['title' => 'Foreign match', 'category' => $topic], 0);
             $changes = (int) $pdo->query('SELECT total_changes()')->fetchColumn();
             $cursor = $matching[2];
+            [$status, $drafts] = $send('GET', $articlesPath);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($drafts, 'method="get" action="' . $articlesPath . '" role="search"'));
+            test_assert_true(str_contains($drafts, 'href="' . $topicPath . '"'));
+            test_assert_true(str_contains($drafts, 'aria-label="Filter by topic Café &amp; coast / &quot;A&quot;"'));
+            test_assert_true(str_contains($drafts, 'href="' . $articlesPath . '/new">Write an article'));
+            test_assert_true(!str_contains($drafts, 'Foreign match'));
+            [$status, $filteredDrafts] = $send('GET', $articlesPath, [], ['topic' => $topic]);
+            test_assert_same(200, $status);
+            test_assert_same(25, substr_count($filteredDrafts, '<article class="message-card">'));
+            test_assert_true(str_contains($filteredDrafts, 'Saved drafts for Café &amp; coast / &quot;A&quot;'));
+            test_assert_true(str_contains($filteredDrafts, 'href="' . $topicPath . '&amp;before=' . $cursor . '">Older articles'));
+            test_assert_true(str_contains($filteredDrafts, 'href="' . $articlesPath . '">Clear topic'));
+            test_assert_true(str_contains($filteredDrafts, 'href="' . $articlesPath . '/' . $matching[26] . '">Matching draft 27</a>'));
+            foreach (['Foreign match', 'Other topic draft', 'Case variant', 'Accent variant', 'First match'] as $excluded) {
+                test_assert_true(!str_contains($filteredDrafts, $excluded));
+            }
+            [$status, $filteredOlder] = $send('GET', $articlesPath, [], ['topic' => $topic, 'before' => (string) $cursor]);
+            test_assert_same(200, $status);
+            test_assert_same(2, substr_count($filteredOlder, '<article class="message-card">'));
+            test_assert_true(str_contains($filteredOlder, 'href="' . $articlesPath . '/' . $oldest . '">First match</a>'));
+            test_assert_true(str_contains($filteredOlder, 'href="' . $topicPath . '">Newest articles'));
+            test_assert_true(str_contains($send('GET', $articlesPath, [], ['topic' => 'Unknown topic'])[1], 'No saved drafts use Unknown topic'));
+            test_assert_true(str_contains($send('GET', $articlesPath, [], ['topic' => ''])[1], '>Case variant</a>'));
+            foreach ([['invalid'], ' trailing ', str_repeat('x', 81), "\xFF"] as $badTopic) {
+                test_assert_same(404, $send('GET', $articlesPath, [], ['topic' => $badTopic])[0]);
+            }
+            test_assert_same(404, $send('GET', '/services/11/articles', [], ['topic' => $topic])[0]);
+
             [$status, $archive] = $send('GET', $indexPath, [], ['topic' => $topic]);
             test_assert_same(200, $status);
             test_assert_same(25, substr_count($archive, '<article '));
@@ -164,6 +195,8 @@ return [
             test_assert_same($changes, (int) $pdo->query('SELECT total_changes()')->fetchColumn());
 
             $real->blog()->saveDraft(1, 10, $oldest, ['title' => 'First match', 'category' => 'New topic'], 1);
+            test_assert_true(!str_contains($send('GET', $articlesPath, [], ['topic' => $topic, 'before' => (string) $cursor])[1], 'First match'));
+            test_assert_true(str_contains($send('GET', $articlesPath, [], ['topic' => 'New topic'])[1], '>First match</a>'));
             test_assert_true(!str_contains($send('GET', $indexPath, [], ['topic' => $topic, 'before' => (string) $cursor])[1], 'First match'));
             test_assert_true(str_contains($send('GET', $indexPath, [], ['topic' => 'New topic'])[1], 'First match'));
             $real->blog()->restoreDraft(1, 10, $oldest, 1, 2);

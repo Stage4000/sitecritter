@@ -37,6 +37,11 @@ exact topic before paginating. Capitalization, accents and punctuation are
 significant. When a draft changes topic, it appears in its new archive after
 save. An unused topic shows an empty archive.
 
+In **Articles**, choose the topic on any saved draft or enter the exact topic
+and choose **Filter drafts**. Open a filtered draft by its title to edit it. The topic
+stays selected while paging through older drafts. **Clear topic** returns to
+the full list.
+
 Topics remain labels in saved drafts. The private preview links use the exact
 label within the website’s workspace and have no public category identity or
 public URL. Published archives require their own routing and authoritative
