@@ -15,6 +15,11 @@ class RestoreBindingPdo extends PDO
     public array $mutations = [];
     public bool $committed = false;
     public function __construct() {}
+    public function getAttribute(int $attribute): mixed
+    {
+        if ($attribute === PDO::ATTR_DRIVER_NAME) { return 'sqlite'; }
+        throw new \RuntimeException('Unexpected fixture connection attribute.');
+    }
     public function prepare(string $query, array $options = []): PDOStatement|false
     {
         return new RestoreBindingStatement($this, $query);
@@ -36,6 +41,11 @@ class RestoreBindingStatement extends PDOStatement
     {
         if ($this->query === 'SELECT customer_id FROM services WHERE id=:id') { return 1; }
         throw new \RuntimeException('Unexpected fixture scalar query.');
+    }
+    public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
+    {
+        if (str_contains($this->query, 'FROM website_pages p')) { return []; }
+        throw new \RuntimeException('Unexpected fixture rowset query.');
     }
     public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0): mixed
     {

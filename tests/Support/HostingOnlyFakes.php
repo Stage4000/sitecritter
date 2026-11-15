@@ -33,7 +33,7 @@ class HostingOnlyApplication extends FakeApplication
         parent::__construct($this->query, $this->lifecycle, $this->jobs, $this->mail,
             new FakeBuilderService(), new FakeNotificationService(), new FakeAuditService());
         $this->database = new Database(['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[]]);
-        $this->database->pdo()->exec('CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER); INSERT INTO services VALUES(1,1); CREATE TABLE website_pages (id INTEGER,website_id INTEGER,published_revision_id INTEGER,is_published INTEGER,is_homepage INTEGER); CREATE TABLE website_page_revisions (id INTEGER,content_json TEXT)');
+        $this->database->pdo()->exec('CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER); INSERT INTO services VALUES(1,1); CREATE TABLE website_pages (id INTEGER,website_id INTEGER,current_revision_id INTEGER,published_revision_id INTEGER,is_published INTEGER,is_homepage INTEGER); CREATE TABLE website_page_revisions (id INTEGER,page_id INTEGER,content_json TEXT)');
         $this->database->pdo()->sqliteCreateFunction('NOW', static fn()=>date('Y-m-d H:i:s'));
         $this->database->pdo()->exec('CREATE TABLE import_jobs (id INTEGER,service_id INTEGER,website_id INTEGER,storage_path TEXT,original_filename TEXT,status TEXT,stage TEXT,started_at TEXT,last_error TEXT,updated_at TEXT)');
     }

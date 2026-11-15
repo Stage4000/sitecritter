@@ -760,6 +760,11 @@ class BackupService
             throw new RuntimeException('This backup does not include website data.');
         }
 
+        foreach ((array) ($website['pages'] ?? []) as $page) {
+            BuilderPageAccess::assertPublic($page['current_content'] ?? null);
+            BuilderPageAccess::assertPublic($page['published_content'] ?? null);
+        }
+
         $website['site_path'] = $sitePath;
         $this->restoreWebsiteSnapshot($serviceId, $website);
         $this->app->builder()->syncPublishedOutputForService($serviceId);
@@ -799,14 +804,24 @@ class BackupService
         $pdo->beginTransaction();
 
         try {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $currentWebsite = $pdo->prepare(
-                'SELECT * FROM websites WHERE service_id = :service_id LIMIT 1'
+                'SELECT * FROM websites WHERE service_id = :service_id LIMIT 1' . $lock
             );
             $currentWebsite->execute(['service_id' => $serviceId]);
             $existingWebsite = $currentWebsite->fetch(PDO::FETCH_ASSOC) ?: null;
 
             if ($existingWebsite) {
                 $websiteId = (int) $existingWebsite['id'];
+                $currentPages = $pdo->prepare('SELECT draft.content_json, live.content_json AS live_json FROM website_pages p
+                    LEFT JOIN website_page_revisions draft ON draft.id = p.current_revision_id AND draft.page_id = p.id
+                    LEFT JOIN website_page_revisions live ON live.id = p.published_revision_id AND live.page_id = p.id
+                    WHERE p.website_id = :website' . $lock);
+                $currentPages->execute(['website' => $websiteId]);
+                foreach ($currentPages->fetchAll(PDO::FETCH_ASSOC) as $page) {
+                    BuilderPageAccess::assertPublic(json_decode((string) $page['content_json'], true));
+                    BuilderPageAccess::assertPublic(json_decode((string) $page['live_json'], true));
+                }
 
                 // Enrollment belongs to the current destination, never to a snapshot.
                 // Restoring content must not grant or revoke builder ownership.

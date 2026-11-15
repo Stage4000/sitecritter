@@ -143,6 +143,7 @@ class FormService
         }
 
         $content = json_decode((string) $page['content_json'], true);
+        BuilderPageAccess::assertPublic($content);
         if (!is_array($content) || !is_array($content['sections'] ?? null) || !array_is_list($content['sections'])) {
             throw new RuntimeException('This form is not available.');
         }

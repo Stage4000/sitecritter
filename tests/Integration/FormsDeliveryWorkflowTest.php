@@ -237,6 +237,26 @@ try {
     test_assert_same('saved', $app->forms()->changeInboxStatus(1,10,1,1,1,false));
     test_assert_same([], $app->forms()->workspace(1,10,null,null,true)['messages']);
     echo "[PASS] MariaDB archive/restore checks current owner and preserves delivery state\n";$passed++;
+    $builder = $app->builder();
+    $gatedPage = $builder->createPage(1, 10, ['title' => 'Workshop draft', 'slug' => '/workshop-draft'], 1);
+    $offerId = $app->paidAccessOffers()->save(1, 10, null, 0, ['name' => 'Workshop offer', 'price' => '5.00',
+        'term' => 'once', 'pages' => [(string) $gatedPage], 'create_key' => str_repeat('f', 32)], 1);
+    $draftId = $builder->pageForCustomerService(1, 10, $gatedPage)['page']['current_revision_id'];
+    $gateInput = ['title' => 'Private workshop title', 'slug' => '/workshop-draft', 'hero_heading' => 'Member heading',
+        'hero_body' => 'Protected draft text', 'access_visibility' => 'members', 'access_offer' => (string) $offerId,
+        'access_visitor_copy' => 'Workshop enquiries are welcome.', 'access_revision' => (string) $draftId];
+    $builder->saveDraft(1, 10, $gatedPage, $gateInput, 1);
+    $blockedPreview = $builder->previewHtml(1, 10, $gatedPage, 'visitor', true);
+    test_assert_true(str_contains($blockedPreview, 'Workshop enquiries are welcome.') && !str_contains($blockedPreview, 'Private workshop title')
+        && !str_contains($blockedPreview, 'Protected draft text'));
+    test_assert_throws(fn () => $builder->saveDraft(1, 10, $gatedPage, ['access_visibility' => 'everyone'] + $gateInput, 1),
+        App\Services\BuilderPageValidationException::class);
+    $previous = $pdo->query('SELECT id, published_revision_id FROM website_pages ORDER BY id')->fetchAll();
+    $eventsBeforeBlock = (int)$pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn();
+    test_assert_throws(fn () => $builder->publishWebsite(1, 10, 1), RuntimeException::class, 'Protected publishing');
+    test_assert_same($previous, $pdo->query('SELECT id, published_revision_id FROM website_pages ORDER BY id')->fetchAll());
+    test_assert_same($eventsBeforeBlock, (int)$pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+    echo "[PASS] MariaDB locked Builder publication refuses a private draft without changing release state\n";$passed++;
     $app->forms()->submit(20,30,$request);$overlapJob=$app->queue()->claimNext('overlap-worker');
     $secondApp=new Application($app->config());test_assert_true($secondApp->db()->pdo() !== $pdo);$firstCalls=0;$secondCalls=0;
     $secondWorker=new App\Services\FormsDeliveryService($secondApp,new App\Services\FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$secondCalls){$secondCalls++;return true;}));
