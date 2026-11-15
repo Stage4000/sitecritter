@@ -44,15 +44,19 @@ return [
             test_assert_same(range(56, 47), array_map('intval', array_column($ownerOverview, 'id')));
             test_assert_same(['id', 'submitted_name', 'created_at', 'page_title'], array_keys($ownerOverview[0]));
             test_assert_same(57, (int)$app->services()->forAdmin(10)['website']['recent_submissions'][0]['id']);
+            $pdo->exec("UPDATE website_form_submissions SET source_page_id=page_id, source_page_title='Original contact page', page_id=NULL WHERE id=57");
             $archived = $forms->workspace(1, 10, null, null, true)['messages'];
             test_assert_same([57], array_map('intval', array_column($archived, 'id')));
             $context = $forms->workspace(1, 10, 58, 57, true);
             test_assert_same('unknown', $context['message']['email_state']);
+            test_assert_same('Original contact page', $context['message']['page_title']);
+            test_assert_same(1, (int) $context['message']['page_removed']);
             test_assert_same("First line\nSecond line", $context['message']['submitted_message']);
             $canChangeInbox = true;
             extract($context, EXTR_SKIP);
             ob_start(); require dirname(__DIR__, 2) . '/views/customer/message-detail.php'; $detail = (string)ob_get_clean();
             test_assert_true(str_contains($detail, 'Restore to inbox') && str_contains($detail, 'view=archived&amp;before=58'));
+            test_assert_true(str_contains($detail, 'The original page has been removed or replaced.'));
             $pdo->exec("CREATE TRIGGER reject_archive_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'fixture fault'); END");
             test_assert_throws(fn () => $forms->changeInboxStatus(1, 10, 57, 1, 1, false), RuntimeException::class);
             test_assert_same(1, (int)$forms->workspace(1, 10, null, 57)['message']['inbox_revision']);
@@ -63,6 +67,9 @@ return [
             test_assert_same('stale', $forms->changeInboxStatus(1, 10, 57, 1, 0, true));
             test_assert_same('unknown', $pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
             test_assert_same(2, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action IN ('forms.message_archived','forms.message_restored')")->fetchColumn());
+            $pdo->exec('UPDATE website_form_submissions SET page_id=NULL WHERE id=56');
+            test_assert_throws(fn () => $forms->workspace(1, 10, null, 56), RuntimeException::class);
+            test_assert_same('unavailable', $forms->changeInboxStatus(1, 10, 56, 1, 0, true));
         } finally { $fixture->cleanup(); }
     },
     'Standalone messages page through all 57 records without writes or builder enrollment' => static function (): void {

@@ -16,6 +16,14 @@ class FormService
     public const INPUT_FORMAT_ERROR = 'Enter text in the form fields.';
     public const INPUT_LENGTH_ERROR = 'One or more fields are too long. Check the character limits in the form.';
     public const UNEXPECTED_FIELD_ERROR = 'This form could not be submitted.';
+    public const TARGET_CHANGED_ERROR = 'The form changed before your message was saved.';
+
+    /** Uses m for the receipt and p for its same-site, left-joined live page. */
+    public const RECEIPT_SCOPE = '((p.id IS NOT NULL AND ((m.source_page_id IS NULL AND m.source_page_title IS NULL)
+        OR (m.source_page_id = m.page_id AND m.source_page_title IS NOT NULL)))
+        OR (m.page_id IS NULL AND m.source_page_id > 0 AND m.source_page_title IS NOT NULL))';
+    private const RECEIPT_PAGE_JOIN = ' LEFT JOIN website_pages p ON p.id=m.page_id AND p.website_id=m.website_id ';
+    private const RECEIPT_TITLE = 'COALESCE(m.source_page_title, p.title) AS page_title';
 
     public function __construct(private readonly Application $app)
     {
@@ -42,16 +50,16 @@ class FormService
         }
         $websiteId = (int) $service['website']['id'];
         $sql = "SELECT m.id, m.submitted_name, m.submitted_email, m.submitted_phone,
-                       m.submitted_message, m.created_at, m.inbox_archived_at, m.inbox_revision, p.title AS page_title,
+                       m.submitted_message, m.created_at, m.inbox_archived_at, m.inbox_revision,
+                       m.page_id IS NULL AS page_removed, " . self::RECEIPT_TITLE . ",
                        d.id AS email_intent_id,d.state AS email_state,d.attempts AS email_attempts,d.updated_at AS email_updated_at,
                        d.config_revision,d.recipient
-                FROM website_form_submissions m
-                INNER JOIN website_pages p ON p.id=m.page_id AND p.website_id=m.website_id
+                FROM website_form_submissions m" . self::RECEIPT_PAGE_JOIN . "
                 INNER JOIN websites w ON w.id=m.website_id
                 INNER JOIN services s ON s.id=w.service_id
                 LEFT JOIN form_delivery_intents d ON d.submission_id=m.id AND d.website_id=w.id AND d.service_id=s.id AND d.customer_id=s.customer_id
                 WHERE s.id=:service AND s.customer_id=:customer AND w.id=:website
-                  AND s.service_type='website_hosting'";
+                  AND s.service_type='website_hosting' AND " . self::RECEIPT_SCOPE;
         if ($submissionId !== null) { $sql .= ' AND m.id=:submission'; }
         else {
             $sql .= $archiveView ? ' AND m.inbox_archived_at IS NOT NULL' : ' AND m.inbox_archived_at IS NULL';
@@ -100,9 +108,8 @@ class FormService
             if ($websiteId === false) {
                 return 'unavailable';
             }
-            $message = $pdo->prepare('SELECT m.inbox_revision, m.inbox_archived_at FROM website_form_submissions m
-                INNER JOIN website_pages p ON p.id=m.page_id AND p.website_id=m.website_id
-                WHERE m.id=:submission AND m.website_id=:website' . $lock);
+            $message = $pdo->prepare('SELECT m.inbox_revision, m.inbox_archived_at FROM website_form_submissions m'
+                . self::RECEIPT_PAGE_JOIN . ' WHERE m.id=:submission AND m.website_id=:website AND ' . self::RECEIPT_SCOPE . $lock);
             $identity = ['submission'=>$submission, 'website'=>(int)$websiteId];
             $message->execute($identity);
             $current = $message->fetch(PDO::FETCH_ASSOC);
@@ -128,22 +135,8 @@ class FormService
 
     public function submit(int $websiteId, int $pageId, Request $request): string
     {
-        $statement = $this->app->db()->pdo()->prepare(
-            'SELECT wp.id, wp.title, w.service_id,
-                    published_rev.content_json AS content_json
-             FROM website_pages wp
-             INNER JOIN websites w ON w.id = wp.website_id
-             INNER JOIN services owner_service ON owner_service.id = w.service_id
-             INNER JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id AND published_rev.page_id = wp.id
-             WHERE wp.id = :page_id AND wp.website_id = :website_id
-               AND w.publish_status = \'published\' AND wp.is_published = 1
-             LIMIT 1'
-        );
-        $statement->execute([
-            'page_id' => $pageId,
-            'website_id' => $websiteId,
-        ]);
-        $page = $statement->fetch(PDO::FETCH_ASSOC);
+        $pdo = $this->app->db()->pdo();
+        $page = $this->publishedPage($pdo, $websiteId, $pageId);
 
         if (!$page) {
             throw new RuntimeException('Form target page was not found.');
@@ -209,17 +202,28 @@ class FormService
         if (!is_string($successMessage) || trim($successMessage) === '') {
             $successMessage = 'Thanks. Your submission was received.';
         }
-        $pdo = $this->app->db()->pdo();
-        FormSubmissionTransaction::run($pdo, function () use ($pdo, $websiteId, $pageId, $name, $email, $phone, $message, $page): void {
+        $saved = FormSubmissionTransaction::run($pdo, function () use ($pdo, $websiteId, $pageId, $name, $email, $phone, $message, $page): bool {
+            $serviceId = (int) $page['service_id'];
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            if (!$this->lockPublishedWebsite($pdo, $serviceId, $websiteId, $lock)) {
+                return false;
+            }
+            $current = $this->publishedPage($pdo, $websiteId, $pageId, $lock);
+            if (!$current || (int) $current['published_revision_id'] !== (int) $page['published_revision_id']
+                || $current['content_json'] !== $page['content_json']) {
+                return false;
+            }
             $insert = $pdo->prepare(
                 'INSERT INTO website_form_submissions
-                    (website_id, page_id, submitted_name, submitted_email, submitted_phone, submitted_message, created_at)
+                    (website_id, page_id, source_page_id, source_page_title, submitted_name, submitted_email, submitted_phone, submitted_message, created_at)
                  VALUES
-                    (:website_id, :page_id, :submitted_name, :submitted_email, :submitted_phone, :submitted_message, NOW())'
+                    (:website_id, :page_id, :source_page_id, :source_page_title, :submitted_name, :submitted_email, :submitted_phone, :submitted_message, NOW())'
             );
             $insert->execute([
                 'website_id' => $websiteId,
                 'page_id' => $pageId,
+                'source_page_id' => $pageId,
+                'source_page_title' => (string) $current['title'],
                 'submitted_name' => $name,
                 'submitted_email' => $email,
                 'submitted_phone' => $phone === '' ? null : $phone,
@@ -233,22 +237,56 @@ class FormService
                  VALUES (:service_id, :event_type, :message, NOW())'
             );
             $event->execute([
-                'service_id' => $page['service_id'],
+                'service_id' => $serviceId,
                 'event_type' => 'form_submission_received',
                 'message' => 'New website message received.',
             ]);
 
-            $this->app->formDelivery()->recordIntent($submissionId, $websiteId, (int)$page['service_id']);
+            $this->app->formDelivery()->recordIntent($submissionId, $websiteId, $serviceId);
 
             $this->app->audit()->log(null, 'form.submitted', 'website_form_submission', $submissionId, [
                 'website_id' => $websiteId,
                 'page_id' => $pageId,
             ]);
 
-        });
+            return true;
+        }, pinPublishedPage: true);
+        if (!$saved) {
+            throw new RuntimeException(self::TARGET_CHANGED_ERROR);
+        }
 
         return $successMessage;
 
+    }
+
+    /** @return array<mixed>|false */
+    private function publishedPage(PDO $pdo, int $websiteId, int $pageId, string $lock = ''): array|false
+    {
+        $statement = $pdo->prepare(
+            'SELECT wp.title, wp.published_revision_id, w.service_id, published_rev.content_json
+             FROM website_pages wp
+             INNER JOIN websites w ON w.id = wp.website_id
+             INNER JOIN services owner_service ON owner_service.id = w.service_id
+             INNER JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id AND published_rev.page_id = wp.id
+             WHERE wp.id = :page_id AND wp.website_id = :website_id
+               AND w.publish_status = \'published\' AND wp.is_published = 1
+             LIMIT 1' . $lock
+        );
+        $statement->execute(['page_id' => $pageId, 'website_id' => $websiteId]);
+        return $statement->fetch(PDO::FETCH_ASSOC);
+    }
+
+    private function lockPublishedWebsite(PDO $pdo, int $serviceId, int $websiteId, string $lock): bool
+    {
+        // Keep the service and website bound before locking the page that the restore can replace.
+        $service = $pdo->prepare('SELECT id FROM services WHERE id=:service' . $lock);
+        $service->execute(['service' => $serviceId]);
+        if ($service->fetchColumn() === false) {
+            return false;
+        }
+        $website = $pdo->prepare("SELECT id FROM websites WHERE id=:website AND service_id=:service AND publish_status='published'" . $lock);
+        $website->execute(['website' => $websiteId, 'service' => $serviceId]);
+        return $website->fetchColumn() !== false;
     }
 
     /**
@@ -257,12 +295,10 @@ class FormService
     public function recentForWebsite(int $websiteId, int $limit = 25, bool $inboxSummary = false): array
     {
         $statement = $this->app->db()->pdo()->prepare(
-            'SELECT s.*, p.title AS page_title
-             FROM website_form_submissions s
-             INNER JOIN website_pages p ON p.id = s.page_id AND p.website_id = s.website_id
-             WHERE s.website_id = :website_id'
-            . ($inboxSummary ? ' AND s.inbox_archived_at IS NULL' : '')
-            . ' ORDER BY s.id DESC
+            'SELECT m.*, ' . self::RECEIPT_TITLE . ' FROM website_form_submissions m'
+            . self::RECEIPT_PAGE_JOIN . ' WHERE m.website_id = :website_id AND ' . self::RECEIPT_SCOPE
+            . ($inboxSummary ? ' AND m.inbox_archived_at IS NULL' : '')
+            . ' ORDER BY m.id DESC
              LIMIT :limit'
         );
         $statement->bindValue('website_id', $websiteId, PDO::PARAM_INT);

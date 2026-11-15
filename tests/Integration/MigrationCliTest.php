@@ -418,6 +418,110 @@ $tests = [
             }
         });
     },
+    'Forms receipt upgrade preserves live records during clean and interrupted migrations' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
+        $migration = '043_forms_preserve_receipts_on_page_delete.sql';
+        $pageKey = 'fk_form_submissions_page';
+        $transitionKey = 'fk_form_submissions_page_migration_043';
+        $websiteKey = 'fk_form_submissions_website';
+        $interruptions = [
+            'clean upgrade' => null,
+            'interrupted after dropping the old key' => 'DROP FOREIGN KEY IF EXISTS ' . $pageKey . ';',
+            'interrupted after installing the new key' => "ADD CONSTRAINT $pageKey FOREIGN KEY (page_id)\n        REFERENCES website_pages(id) ON DELETE SET NULL;",
+        ];
+        foreach ($interruptions as $case => $boundary) {
+            migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function ($root, $pdo) use ($sourceRoot, $migration, $pageKey, $transitionKey, $websiteKey, $case, $boundary): void {
+                foreach (glob($sourceRoot . '/migrations/*.sql') as $file) {
+                    if (basename($file) < $migration) {
+                        copy($file, $root . '/migrations/' . basename($file));
+                    }
+                }
+                [$status, $output] = run_migration_cli($root);
+                test_assert_same(0, $status, $output);
+
+                $pdo->exec(<<<'SQL'
+                    INSERT INTO customers (id, name, billing_email, created_at, updated_at)
+                    VALUES (1, 'First account', 'first@example.invalid', NOW(), NOW()),
+                           (2, 'Second account', 'second@example.invalid', NOW(), NOW());
+                    INSERT INTO products (id, name, service_type, created_at, updated_at)
+                    VALUES (1, 'Fixture hosting', 'website_hosting', NOW(), NOW());
+                    INSERT INTO plans (id, product_id, name, price_monthly, created_at, updated_at)
+                    VALUES (1, 1, 'Fixture plan', 0.00, NOW(), NOW());
+                    INSERT INTO services (id, customer_id, plan_id, name, service_type, status, billing_status, created_at, updated_at)
+                    VALUES (10, 1, 1, 'First service', 'website_hosting', 'active', 'current', NOW(), NOW()),
+                           (11, 2, 1, 'Second service', 'website_hosting', 'active', 'current', NOW(), NOW());
+                    INSERT INTO websites (id, service_id, name, site_path, created_at, updated_at)
+                    VALUES (20, 10, 'First site', '/fixture/forms-first', NOW(), NOW()),
+                           (21, 11, 'Second site', '/fixture/forms-second', NOW(), NOW());
+                    INSERT INTO website_pages (id, website_id, title, slug, created_at, updated_at)
+                    VALUES (30, 20, 'First contact', '/contact', NOW(), NOW()),
+                           (31, 21, 'Second contact', '/contact', NOW(), NOW());
+                    INSERT INTO website_form_submissions
+                        (id, website_id, page_id, submitted_name, submitted_email, submitted_message, created_at, inbox_archived_at, inbox_revision)
+                    VALUES (1, 20, 30, 'First sender', 'sender1@example.invalid', 'Preserve the archived message', NOW(), '2026-01-02 12:00:00', 3),
+                           (2, 20, 31, 'Mismatched sender', 'sender2@example.invalid', 'Legacy mismatch receives no provenance', NOW(), NULL, 0),
+                           (3, 21, 31, 'Second sender', 'sender3@example.invalid', 'Preserve another account’s message', NOW(), NULL, 0);
+                    INSERT INTO form_delivery_intents
+                        (id, submission_id, website_id, service_id, customer_id, recipient, config_revision, state, attempts, claim_token, created_at, updated_at)
+                    VALUES (5, 1, 20, 10, 1, 'alerts1@example.invalid', 4, 'unknown', 1, 'fixture-receipt-claim', NOW(), NOW()),
+                           (6, 3, 21, 11, 2, 'alerts2@example.invalid', 2, 'held', 0, NULL, NOW(), NOW());
+                    SQL);
+                $receipts = static fn () => $pdo->query('SELECT id, website_id, submitted_name, submitted_email, submitted_message,
+                    created_at, inbox_archived_at, inbox_revision FROM website_form_submissions ORDER BY id')->fetchAll();
+                $intents = static fn () => $pdo->query('SELECT * FROM form_delivery_intents ORDER BY id')->fetchAll();
+                $deleteRules = static fn () => $pdo->query("SELECT CONSTRAINT_NAME, DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS
+                    WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'website_form_submissions'
+                    ORDER BY CONSTRAINT_NAME")->fetchAll(PDO::FETCH_KEY_PAIR);
+                $originalReceipts = $receipts();
+                $originalIntents = $intents();
+                test_assert_same([$pageKey => 'CASCADE', $websiteKey => 'CASCADE'], $deleteRules(), $case);
+
+                $migrationPath = $sourceRoot . '/migrations/' . $migration;
+                if ($boundary !== null) {
+                    $sql = file_get_contents($migrationPath);
+                    test_assert_true(is_string($sql));
+                    $sql = str_replace("\r\n", "\n", $sql);
+                    $offset = strpos($sql, $boundary);
+                    if ($offset === false) {
+                        throw new RuntimeException('The interruption boundary is missing from the migration.');
+                    }
+                    $pdo->exec(substr($sql, 0, $offset + strlen($boundary)));
+                    $expectedRules = [$transitionKey => 'SET NULL', $websiteKey => 'CASCADE'];
+                    if (str_starts_with($boundary, 'ADD CONSTRAINT')) {
+                        $expectedRules = [$pageKey => 'SET NULL'] + $expectedRules;
+                    }
+                    test_assert_same($expectedRules, $deleteRules(), $case);
+                    test_assert_throws(fn () => $pdo->exec('UPDATE website_form_submissions SET page_id = 999 WHERE id = 1'), PDOException::class);
+                    $pdo->exec("UPDATE website_pages SET title = 'Title changed before migration resumed' WHERE id = 30");
+                }
+
+                copy($migrationPath, $root . '/migrations/' . $migration);
+                [$status, $output] = run_migration_cli($root);
+                test_assert_same(0, $status, $case . ': ' . $output);
+                test_assert_true(str_contains($output, 'Applied migration: ' . $migration), $output);
+                test_assert_same([$pageKey => 'SET NULL', $websiteKey => 'CASCADE'], $deleteRules(), $case);
+                test_assert_same($originalReceipts, $receipts(), $case);
+                test_assert_same($originalIntents, $intents(), $case);
+
+                $sources = static fn () => $pdo->query('SELECT source_page_id, source_page_title FROM website_form_submissions ORDER BY id')->fetchAll();
+                $sourceFields = $sources();
+                test_assert_same(30, (int) $sourceFields[0]['source_page_id']);
+                test_assert_same('First contact', $sourceFields[0]['source_page_title'], $case);
+                test_assert_same(['source_page_id' => null, 'source_page_title' => null], $sourceFields[1]);
+                test_assert_same(31, (int) $sourceFields[2]['source_page_id']);
+                test_assert_same('Second contact', $sourceFields[2]['source_page_title']);
+
+                $pdo->exec('DELETE FROM website_pages WHERE id IN (30,31)');
+                test_assert_same([null, null, null], $pdo->query('SELECT page_id FROM website_form_submissions ORDER BY id')->fetchAll(PDO::FETCH_COLUMN));
+                test_assert_same($sourceFields, $sources(), $case);
+                test_assert_same($originalReceipts, $receipts(), $case);
+                test_assert_same($originalIntents, $intents(), $case);
+
+                $pdo->exec('DELETE FROM websites WHERE id = 20');
+                test_assert_same([$originalReceipts[2]], $receipts());
+                test_assert_same([$originalIntents[1]], $intents());
+            });
+        }
+    },
     'partial DDL failure reports original SQL error and filename without claiming rollback or running later files' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
         migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function ($root, $pdo): void {
             file_put_contents($root . '/migrations/001_prior.sql', 'CREATE TABLE fixture_prior (id INT PRIMARY KEY);');

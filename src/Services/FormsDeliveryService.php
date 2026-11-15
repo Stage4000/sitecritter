@@ -75,7 +75,7 @@ final class FormsDeliveryService
             if((int)($settings['revision']??0)!==$expectedRevision){throw new FormDeliveryConflict('Email settings changed. Reload this page.');}
             $intent=$this->row('SELECT * FROM form_delivery_intents WHERE submission_id=:submission AND website_id=:website AND service_id=:service AND customer_id=:customer',
                 ['submission'=>$submissionId,'website'=>(int)$site['id'],'service'=>$serviceId,'customer'=>$customerId],true);
-            if(!$intent || !$this->retryAllowed($intent,$settings?:[])){throw new DomainException('This email cannot safely be retried.');}
+            if(!$intent || !$this->retryAllowed($intent,$settings?:[]) || !$this->receiptForIntent($intent)){throw new DomainException('This email cannot safely be retried.');}
             $this->execute("UPDATE form_delivery_intents SET state='queued',claim_token=NULL,updated_at=NOW() WHERE id=:id",['id'=>(int)$intent['id']]);$this->enqueue((int)$intent['id']);
             $this->app->audit()->log($actor,'form.email_retry_requested','website_form_submission',$submissionId,[]);
         });
@@ -102,8 +102,7 @@ final class FormsDeliveryService
             if(!$intent || $intent['website_id']!==$preview['website_id'] || $intent['customer_id']!==$preview['customer_id'] || $intent['service_id']!==$preview['service_id']){throw new RuntimeException('Email intent binding changed.');}
             if($intent['state']==='sending'){$this->state((int)$intent['id'],'unknown');return null;}
             if($intent['state']!=='queued'){return null;}
-            $message=$this->row('SELECT m.submitted_name,m.submitted_email,m.submitted_phone,m.submitted_message FROM website_form_submissions m INNER JOIN website_pages p ON p.id=m.page_id AND p.website_id=m.website_id INNER JOIN websites w ON w.id=m.website_id INNER JOIN services s ON s.id=w.service_id WHERE m.id=:submission AND w.id=:website AND s.id=:service AND s.customer_id=:customer',
-                ['submission'=>(int)$intent['submission_id'],'website'=>(int)$intent['website_id'],'service'=>(int)$intent['service_id'],'customer'=>(int)$intent['customer_id']]);
+            $message=$this->receiptForIntent($intent);
             if(!$site || !$message || !$this->settingsMatch($intent,$settings?:[])){$this->state((int)$intent['id'],'cancelled');return null;}
             if(!$this->platformEnabled()){$this->state((int)$intent['id'],'held');return null;}
             if((int)$intent['attempts']>=3){$this->state((int)$intent['id'],'cancelled');return null;}
@@ -121,6 +120,24 @@ final class FormsDeliveryService
             $this->execute("UPDATE form_delivery_intents SET state=:state,updated_at=NOW() WHERE id=:id AND state='sending' AND claim_token=:token",['state'=>$outcome,'id'=>$claim['id'],'token'=>$claim['token']]);
         });
     }
+    /** @param array<mixed> $intent
+     * @return array<mixed>|false
+     */
+    private function receiptForIntent(array $intent): array|false
+    {
+        return $this->row(
+            'SELECT m.submitted_name, m.submitted_email, m.submitted_phone, m.submitted_message
+             FROM website_form_submissions m
+             LEFT JOIN website_pages p ON p.id = m.page_id AND p.website_id = m.website_id
+             INNER JOIN websites w ON w.id = m.website_id
+             INNER JOIN services s ON s.id = w.service_id
+             WHERE m.id = :submission AND w.id = :website AND s.id = :service AND s.customer_id = :customer
+               AND ' . FormService::RECEIPT_SCOPE,
+            ['submission' => (int) $intent['submission_id'], 'website' => (int) $intent['website_id'],
+                'service' => (int) $intent['service_id'], 'customer' => (int) $intent['customer_id']]
+        );
+    }
+
     /** @param array<mixed> $intent
      * @param array<mixed> $settings
      */

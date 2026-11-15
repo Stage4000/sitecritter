@@ -21,14 +21,16 @@ class AtomicReceiptFaultPDO extends PDO
     public string $driver='sqlite';
     public string $engine='InnoDB';
     public string $fault='';
-    public function __construct() {parent::__construct('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);$this->exec('CREATE TABLE website_form_submissions(id INTEGER);CREATE TABLE service_events(id INTEGER);CREATE TABLE audit_logs(id INTEGER);CREATE TABLE form_delivery_settings(id INTEGER);CREATE TABLE form_delivery_intents(id INTEGER);CREATE TABLE jobs(id INTEGER);CREATE TABLE job_attempts(id INTEGER);CREATE TABLE websites(id INTEGER);CREATE TABLE services(id INTEGER)');}
+    public function __construct() {parent::__construct('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);$this->exec('CREATE TABLE website_form_submissions(id INTEGER);CREATE TABLE service_events(id INTEGER);CREATE TABLE audit_logs(id INTEGER);CREATE TABLE form_delivery_settings(id INTEGER);CREATE TABLE form_delivery_intents(id INTEGER);CREATE TABLE jobs(id INTEGER);CREATE TABLE job_attempts(id INTEGER);CREATE TABLE websites(id INTEGER);CREATE TABLE services(id INTEGER);CREATE TABLE website_pages(id INTEGER);CREATE TABLE website_page_revisions(id INTEGER)');}
     public function getAttribute(int $attribute): mixed {return $attribute===PDO::ATTR_DRIVER_NAME?$this->driver:parent::getAttribute($attribute);}
     public function beginTransaction(): bool {$this->trace[]='begin';return $this->fault==='begin-false'?false:parent::beginTransaction();}
     public function query(string $query, ?int $fetchMode=null,mixed ...$fetchModeArgs): PDOStatement|false {
         $this->trace[]=$query;
         if(str_contains($query,'information_schema.TABLES')) {
+            $pinPage = str_contains($query, 'website_page_revisions');
             $query="SELECT 'website_form_submissions' AS TABLE_NAME,'InnoDB' AS ENGINE UNION ALL SELECT 'service_events','InnoDB'";
-            $query.=" UNION ALL SELECT 'form_delivery_settings','InnoDB' UNION ALL SELECT 'form_delivery_intents','InnoDB' UNION ALL SELECT 'jobs','InnoDB' UNION ALL SELECT 'job_attempts','InnoDB' UNION ALL SELECT 'websites','InnoDB' UNION ALL SELECT 'services','InnoDB'";
+            $query.=" UNION ALL SELECT 'form_delivery_settings','InnoDB' UNION ALL SELECT 'form_delivery_intents','InnoDB' UNION ALL SELECT 'jobs','InnoDB' UNION ALL SELECT 'job_attempts','InnoDB' UNION ALL SELECT 'websites','InnoDB' UNION ALL SELECT 'services','InnoDB' UNION ALL SELECT 'website_pages','InnoDB'";
+            if ($pinPage) { $query .= " UNION ALL SELECT 'website_page_revisions','InnoDB'"; }
             if($this->engine!=='missing') {$query.=" UNION ALL SELECT 'audit_logs','".$this->engine."'";}
         }
         return parent::query($query);
@@ -50,11 +52,55 @@ return [
             [$fixture,$app,$pdo,$request]=atomic_form_fixture();try {
                 $tables=['website_form_submissions','service_events','audit_logs'];$before=[];foreach($tables as $table){$before[$table]=(int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn();}
                 if($fail!=='success') {$pdo->exec("CREATE TRIGGER reject_receipt BEFORE INSERT ON $fail BEGIN SELECT RAISE(FAIL,'synthetic failure'); END");}
-                if($fail==='success'){test_assert_same('Stored receipt',$app->forms()->submit(20,$fixture->contactPageId,$request));}
+                if($fail==='success'){
+                    test_assert_same('Stored receipt',$app->forms()->submit(20,$fixture->contactPageId,$request));
+                    $receipt = $pdo->query('SELECT source_page_id, source_page_title FROM website_form_submissions')->fetch(PDO::FETCH_ASSOC);
+                    test_assert_same($fixture->contactPageId, (int) $receipt['source_page_id']);
+                    test_assert_same('Contact', $receipt['source_page_title']);
+                }
                 else{test_assert_throws(static fn()=>$app->forms()->submit(20,$fixture->contactPageId,$request),RuntimeException::class,'could not be confirmed');}
                 foreach($tables as $table){test_assert_same($before[$table]+($fail==='success'?1:0),(int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn());}
                 test_assert_same(false,$pdo->inTransaction());
             }finally{$fixture->cleanup();}
+        }
+    },
+    'A published target removed between validation and locking writes no receipt or delivery' => static function (): void {
+        [$fixture, $source, $pdo, $request] = atomic_form_fixture();
+        try {
+            $replace = static function () use ($pdo, $fixture): void {
+                $change = $pdo->prepare('UPDATE website_pages SET is_published = 0 WHERE id=:page');
+                $change->execute(['page' => $fixture->contactPageId]);
+            };
+            $connection = new class($source->config('db.dsn'), $replace) extends PDO {
+                public function __construct(string $dsn, private readonly Closure $replace)
+                {
+                    parent::__construct($dsn, null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+                }
+
+                public function beginTransaction(): bool
+                {
+                    ($this->replace)();
+                    return parent::beginTransaction();
+                }
+            };
+            $database = new class($connection) extends App\Database\Database {
+                public function __construct(private readonly PDO $connection) { parent::__construct([]); }
+                public function pdo(): PDO { return $this->connection; }
+            };
+            $app = new class($source->config(), $database) extends App\Application {
+                public function __construct(array $config, private readonly App\Database\Database $database) { parent::__construct($config); }
+                public function db(): App\Database\Database { return $this->database; }
+            };
+            $activity = (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn();
+            test_assert_throws(static fn () => $app->forms()->submit(20, $fixture->contactPageId, $request),
+                RuntimeException::class, App\Services\FormService::TARGET_CHANGED_ERROR);
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM website_form_submissions')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM form_delivery_intents')->fetchColumn());
+            test_assert_same($activity, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
+            test_assert_same(false, $connection->inTransaction());
+        } finally {
+            unset($app, $database, $connection, $replace, $pdo, $source);
+            $fixture->cleanup();
         }
     },
     'Receipt refuses ambient transactions without committing or rolling back the callers work' => static function(): void {
@@ -66,8 +112,19 @@ return [
         foreach(['InnoDB','MyISAM','missing'] as $engine){$pdo=new AtomicReceiptFaultPDO();$pdo->driver='mysql';$pdo->engine=$engine;$calls=0;
             $run=static function()use($pdo,&$calls){return FormSubmissionTransaction::run($pdo,static function()use($pdo,&$calls){$calls++;$pdo->exec('INSERT INTO website_form_submissions VALUES(1)');return 'ok';});};
             if($engine==='InnoDB'){test_assert_same('ok',$run());test_assert_same(1,$calls);}else{test_assert_throws($run,RuntimeException::class);test_assert_same(0,$calls);}
-            test_assert_same('begin',$pdo->trace[0]);test_assert_same('SELECT * FROM website_form_submissions LIMIT 0',$pdo->trace[1]);test_assert_same('SELECT * FROM service_events LIMIT 0',$pdo->trace[2]);test_assert_same('SELECT * FROM audit_logs LIMIT 0',$pdo->trace[3]);test_assert_true(str_contains($pdo->trace[10],'information_schema'));test_assert_same(false,$pdo->inTransaction());
+            test_assert_same('begin',$pdo->trace[0]);test_assert_same('SELECT * FROM website_form_submissions LIMIT 0',$pdo->trace[1]);test_assert_same('SELECT * FROM service_events LIMIT 0',$pdo->trace[2]);test_assert_same('SELECT * FROM audit_logs LIMIT 0',$pdo->trace[3]);test_assert_true(str_contains($pdo->trace[11],'information_schema'));test_assert_same(false,$pdo->inTransaction());
         }
+    },
+    'Submission lock profile verifies the published revision table before invoking the write' => static function (): void {
+        $pdo = new AtomicReceiptFaultPDO();
+        $pdo->driver = 'mysql';
+        test_assert_same('saved', FormSubmissionTransaction::run($pdo, static fn (): string => 'saved', pinPublishedPage: true));
+        test_assert_true(in_array('SELECT * FROM website_page_revisions LIMIT 0', $pdo->trace, true));
+        $pdo->exec('DROP TABLE website_page_revisions');
+        test_assert_throws(static fn () => FormSubmissionTransaction::run($pdo, static function (): void {
+            throw new LogicException('Must not reach the write.');
+        }, pinPublishedPage: true), RuntimeException::class);
+        test_assert_same(false, $pdo->inTransaction());
     },
     'Unsupported driver silent error mode and unavailable table fail without invoking writes' => static function(): void {
         foreach(['driver','silent','missing'] as $case){$pdo=new AtomicReceiptFaultPDO();$calls=0;if($case==='driver'){$pdo->driver='pgsql';}elseif($case==='silent'){$pdo->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_SILENT);}else{$pdo->exec('DROP TABLE audit_logs');}

@@ -16,16 +16,19 @@ final class FormSubmissionTransaction
      * @param callable(): T $write
      * @return T
      */
-    public static function run(PDO $pdo, callable $write, bool $inboxChange = false): mixed
+    public static function run(PDO $pdo, callable $write, bool $inboxChange = false, bool $pinPublishedPage = false): mixed
     {
         if ($pdo->inTransaction()) { throw new RuntimeException('Form receipt cannot join an existing transaction.'); }
         $driver = (string)$pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         if (!in_array($driver, ['mysql','sqlite'], true) || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
             throw new RuntimeException('Form receipt requires a supported transactional connection with exception reporting.');
         }
-        $tables = ['website_form_submissions','service_events','audit_logs','form_delivery_settings','form_delivery_intents','jobs','job_attempts','websites','services'];
+        $tables = ['website_form_submissions','service_events','audit_logs','form_delivery_settings','form_delivery_intents','jobs','job_attempts','websites','services','website_pages'];
+        if ($pinPublishedPage) {
+            $tables[] = 'website_page_revisions';
+        }
         if ($inboxChange) {
-            array_push($tables, 'website_pages', 'users', 'user_roles', 'roles');
+            array_push($tables, 'users', 'user_roles', 'roles');
         }
         try {
             if (!$pdo->beginTransaction()) { throw new RuntimeException('Form receipt transaction could not begin.'); }

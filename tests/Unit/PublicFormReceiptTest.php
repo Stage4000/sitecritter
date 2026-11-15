@@ -45,6 +45,12 @@ return [
             test_assert_true(str_contains($response['body'],$error) && str_contains($response['body'],'Return to the form to make the correction'));
         }
     },
+    'A form replaced during submission reports the confirmed absence of a saved receipt' => static function (): void {
+        $response = public_receipt_response(new RuntimeException(App\Services\FormService::TARGET_CHANGED_ERROR));
+        test_assert_same(409, $response['status']);
+        test_assert_true(str_contains($response['body'], 'Your message was not saved. Reopen the website'));
+        test_assert_true(!str_contains($response['body'], 'PRIVATE-USER-TEXT'));
+    },
     'Operational receipt failures do not leak errors or claim no write occurred or encourage duplicate retry' => static function(): void {
         foreach([new PDOException('SQLSTATE PRIVATE-DB-CREDENTIAL'),new RuntimeException('Form target page was not found.'),new RuntimeException('audit failed after durable INSERT PRIVATE-AUDIT')] as $error) {
             $response=public_receipt_response($error);test_assert_same(503,$response['status']);$html=$response['body'];

@@ -23,6 +23,71 @@ return [
             test_assert_throws(static fn()=>$app->formDelivery()->retryForCustomer(1,10,1,1),DomainException::class);
         }finally{$fixture->cleanup();}
     },
+    'A detached receipt still delivers once to its saved recipient' => static function (): void {
+        [$fixture, $app, $pdo, $request] = forms_delivery_fixture();
+        try {
+            $job = forms_delivery_queued($app, $fixture, $request);
+            $pdo->exec('UPDATE website_form_submissions SET page_id = NULL');
+            $pdo->prepare('DELETE FROM website_pages WHERE id = :page')->execute(['page' => $fixture->contactPageId]);
+            $receipt = $pdo->query('SELECT page_id, source_page_id, source_page_title FROM website_form_submissions')->fetch(PDO::FETCH_ASSOC);
+            test_assert_same(null, $receipt['page_id']);
+            test_assert_same($fixture->contactPageId, (int) $receipt['source_page_id']);
+            test_assert_same('Contact', $receipt['source_page_title']);
+            $messages = [];
+            $transport = new FormsDeliveryTransport(['transport' => 'mail', 'from_address' => 'sender@example.test'],
+                static function (string $to, string $subject, string $body) use (&$messages): bool {
+                    $messages[] = [$to, $body];
+                    return true;
+                });
+            $worker = new FormsDeliveryService($app, $transport);
+            $worker->handle($job);
+            $worker->handle($job);
+            test_assert_same(1, count($messages));
+            test_assert_same('recipient@example.test', $messages[0][0]);
+            test_assert_true(str_contains($messages[0][1], 'Synthetic message'));
+            test_assert_same('accepted', $pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
+        } finally {
+            unset($pdo, $app, $worker);
+            $fixture->cleanup();
+        }
+    },
+    'Foreign, unverified and inconsistent receipt bindings cannot queue a retry or send' => static function (): void {
+        foreach ([
+            'page_id = 101',
+            'page_id = NULL, source_page_id = NULL',
+            'page_id = NULL, source_page_title = NULL',
+            'source_page_id = 101',
+        ] as $brokenBinding) {
+            [$fixture, $app, $pdo, $request] = forms_delivery_fixture();
+            try {
+                $job = forms_delivery_queued($app, $fixture, $request);
+                $pdo->exec("INSERT INTO services (id, customer_id, plan_id, name, service_type, status)
+                        VALUES (11, 2, 1, 'Foreign site', 'website_hosting', 'active');
+                    INSERT INTO websites (id, service_id, name) VALUES (21, 11, 'Foreign site');
+                    INSERT INTO website_pages (id, website_id, title, slug)
+                        VALUES (101, 21, 'Foreign form', '/contact')");
+                $pdo->exec('UPDATE website_form_submissions SET ' . $brokenBinding);
+                $pdo->exec("UPDATE form_delivery_intents SET state = 'held'");
+                test_assert_throws(static fn () => $app->formDelivery()->retryForCustomer(1, 10, 1, 1), DomainException::class);
+                test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+                test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action = 'form.email_retry_requested'")->fetchColumn());
+                $pdo->exec("UPDATE form_delivery_intents SET state = 'queued'");
+                $sends = 0;
+                $transport = new FormsDeliveryTransport(['transport' => 'mail', 'from_address' => 'sender@example.test'],
+                    static function () use (&$sends): bool {
+                        ++$sends;
+                        return true;
+                    });
+                (new FormsDeliveryService($app, $transport))->handle($job);
+                test_assert_same(0, $sends);
+                test_assert_same('cancelled', $pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
+                test_assert_same('recipient@example.test', $pdo->query('SELECT recipient FROM form_delivery_intents')->fetchColumn());
+            } finally {
+                unset($pdo, $app);
+                $fixture->cleanup();
+            }
+        }
+    },
     'Unchanged email settings are a no-op but stale settings revisions still conflict' => static function():void {
         [$fixture,$app,$pdo,$request]=forms_delivery_fixture();try {
             $app->formDelivery()->saveSettings(1,10,'',false,0);test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM form_delivery_settings')->fetchColumn());
@@ -37,8 +102,9 @@ return [
             test_assert_same('recorded',$pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());test_assert_same(0,$calls);
         }finally{$fixture->cleanup();}
     },
-    'Forms recipient edits disable and ownership changes prevent unclaimed sends without rerouting snapshots' => static function():void {
+    'Forms recipient edits, disabling and ownership changes prevent sends even after detachment' => static function():void {
         foreach(['edit','disable','owner'] as $change){[$fixture,$app,$pdo,$request]=forms_delivery_fixture();try {$job=forms_delivery_queued($app,$fixture,$request);
+            $pdo->exec('UPDATE website_form_submissions SET page_id = NULL');
             if($change==='owner'){$pdo->exec('UPDATE services SET customer_id=2 WHERE id=10');}else{$app->formDelivery()->saveSettings(1,10,'new@example.test',$change==='edit',1);}
             $calls=0;$worker=new FormsDeliveryService($app,new FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$calls){$calls++;return true;}));$worker->handle($job);
             test_assert_same(0,$calls);test_assert_same('cancelled',$pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());test_assert_same('recipient@example.test',$pdo->query('SELECT recipient FROM form_delivery_intents')->fetchColumn());
@@ -77,12 +143,15 @@ return [
             test_assert_throws(static fn()=>$app->formDelivery()->retryForCustomer(1,10,1,1),DomainException::class);
         }finally{$fixture->cleanup();}
     },
-    'Safe manual retry succeeds after sender preflight repair without changing recipient snapshot' => static function():void {
+    'Safe manual retry of a detached receipt succeeds after sender preflight repair without changing recipient snapshot' => static function():void {
         [$fixture,$app,$pdo,$request]=forms_delivery_fixture();try {
             $job=forms_delivery_queued($app,$fixture,$request);$bad=new FormsDeliveryService($app,new FormsDeliveryTransport(['transport'=>'mail','from_address'=>'bad'],static function(){throw new RuntimeException('Unexpected sender invocation');}));$bad->handle($job);$app->queue()->complete((int)$job['id'],(int)$job['attempt_id']);
+            $pdo->exec('UPDATE website_form_submissions SET page_id = NULL');
+            $pdo->prepare('DELETE FROM website_pages WHERE id = :page')->execute(['page' => $fixture->contactPageId]);
             $app->formDelivery()->retryForCustomer(1,10,1,1);$next=$app->queue()->claimNext('safe-retry-worker');$calls=0;
             $good=new FormsDeliveryService($app,new FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$calls){$calls++;return true;}));$good->handle($next);
             test_assert_same(1,$calls);test_assert_same('accepted',$pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());test_assert_same('recipient@example.test',$pdo->query('SELECT recipient FROM form_delivery_intents')->fetchColumn());
+            test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action = 'form.email_retry_requested'")->fetchColumn());
         }finally{$fixture->cleanup();}
     },
     'Disabling settings cannot recall an already claimed handoff and never creates a second send' => static function():void {

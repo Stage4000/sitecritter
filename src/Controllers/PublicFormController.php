@@ -28,6 +28,11 @@ class PublicFormController
                 ['Content-Type' => 'text/html; charset=utf-8', 'Retry-After' => (string) $exception->retryAfterSeconds],
             );
         } catch (RuntimeException $exception) {
+            if ($exception->getMessage() === FormService::TARGET_CHANGED_ERROR) {
+                return new Response($this->renderMessage('This form changed',
+                    'Your message was not saved. Reopen the website and send it from the current form.'), 409,
+                    ['Content-Type' => 'text/html; charset=utf-8']);
+            }
             $validation = in_array($exception->getMessage(), [
                 'Name, email, and message are required.',
                 'Enter a valid email address.',
