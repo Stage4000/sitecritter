@@ -119,6 +119,7 @@ jobs:
       - name: Run native browser editor form regressions
         env:
           BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
+          FORUM_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-forum-fixtures
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           CHROMIUM_BIN: /usr/bin/google-chrome
         run: |
@@ -126,6 +127,8 @@ jobs:
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test tests/Browser/BuilderEditorFormsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
+          php tests/Browser/render-forum-fixtures.php "$FORUM_TEST_HTML_DIR"
+          node --test tests/Browser/ForumCategoryTest.mjs
 
       - name: Run real MariaDB migration CLI regressions
         env:

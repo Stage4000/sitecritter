@@ -98,6 +98,23 @@ keyboard focus. Existing save forms and saved-state messages are unchanged.
 There is no new preview or publication action.
 
 This contract covers category cards only. Thread and member components, saved
-site-theme binding, public rendering, browser checks at narrow widths and human
-acceptance with keyboard and assistive technology remain open. It creates no
-visitor route, member permission, migration or deployment capability.
+site-theme binding, public rendering and human acceptance with assistive technology
+remain open. It creates no visitor route, member permission, migration or
+deployment capability.
+
+### Automated browser acceptance
+
+`tests/Browser/render-forum-fixtures.php DIR` renders the actual private index
+and app stylesheet with synthetic categories, long names, archived state and
+script-shaped plain text. `FORUM_TEST_HTML_DIR=DIR node --test tests/Browser/ForumCategoryTest.mjs` runs Chromium acceptance (use
+`PLAYWRIGHT_MODULE` and `CHROMIUM_BIN` as in CI when needed).
+
+The checks cover 320px, 768px and 1280px viewports, no horizontal page overflow,
+44px action targets, inherited white/black/magenta decorative accents with stable
+reading colors, escaped content without executable elements, visible keyboard
+focus on every card action, and two keyboard navigation/return cycles. Requests
+are intercepted synthetic GET responses; these browser fixtures do not claim to
+exercise server authorization. `ForumWorkspaceTest.php` separately exercises the
+actual route/service scope, CSRF, foreign websites, revoked access and stale
+writes. Both layers are necessary. Screen-reader and human visual acceptance,
+including integration with saved site themes, remain open.
