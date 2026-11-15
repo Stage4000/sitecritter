@@ -52,7 +52,7 @@ function member_download_fixture_app(): MemberDownloadFixtureApplication
         INSERT INTO roles VALUES (1,'customer'), (2,'admin');
         INSERT INTO user_roles VALUES (1,1), (2,1);
         SQL);
-    foreach (['039_paid_access_member_downloads.sql', '040_paid_access_private_pages.sql'] as $filename) {
+    foreach (['039_paid_access_member_downloads.sql', '040_paid_access_private_pages.sql', '042_paid_access_private_page_attachments.sql'] as $filename) {
         $migration = file_get_contents(dirname(__DIR__, 2) . '/migrations/' . $filename);
         if ($migration === false) {
             throw new RuntimeException('Missing paid access migration ' . $filename);

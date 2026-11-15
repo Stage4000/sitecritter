@@ -72,18 +72,7 @@ final class MemberDownloadController
             $asset = filter_var($request->route('assetId'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
             $member = $this->app->memberDownloadSession()->member($key);
             $file = $member === null || $asset === false ? null : $this->app->paidAccessDownloads()->pdf($key, $member, $asset, $head);
-            if ($file === null) {
-                return $this->unavailable(404, $head);
-            }
-            $bytes = $head ? '' : $file['content'];
-            if (!is_string($bytes)) {
-                return $this->unavailable(503, $head);
-            }
-
-            return new Response($bytes, 200, [
-                'Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="member-download.pdf"',
-                'Content-Length' => (string) $file['length'], 'Accept-Ranges' => 'none',
-            ] + self::PRIVATE_HEADERS);
+            return $this->pdfResponse($file, $head);
         } catch (Throwable) {
             return $this->unavailable(503, $head);
         }
@@ -105,6 +94,40 @@ final class MemberDownloadController
         } catch (Throwable) {
             return $this->unavailable(503, $head);
         }
+    }
+
+    public function pageAttachment(Request $request): Response
+    {
+        $head = $request->method() === 'HEAD';
+        try {
+            $key = (string) $request->route('portalKey');
+            $id = filter_var($request->route('pageId'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $generation = filter_var($request->route('generation'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $member = $this->app->memberDownloadSession()->member($key);
+            $file = $member === null || $id === false || $generation === false ? null
+                : $this->app->paidAccessPages()->memberAttachment($key, $member, $id, $generation, $head);
+
+            return $this->pdfResponse($file, $head);
+        } catch (Throwable) {
+            return $this->unavailable(503, $head);
+        }
+    }
+
+    /** @param array<mixed>|null $file */
+    private function pdfResponse(?array $file, bool $head): Response
+    {
+        if ($file === null) {
+            return $this->unavailable(404, $head);
+        }
+        $bytes = $head ? '' : $file['content'];
+        if (!is_string($bytes)) {
+            return $this->unavailable(503, $head);
+        }
+
+        return new Response($bytes, 200, [
+            'Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="member-download.pdf"',
+            'Content-Length' => (string) $file['length'], 'Accept-Ranges' => 'none',
+        ] + self::PRIVATE_HEADERS);
     }
 
     /**

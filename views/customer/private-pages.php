@@ -4,6 +4,8 @@ $draft = (int) ($page['draft_revision'] ?? 0);
 $generation = (int) ($page['generation'] ?? 0);
 $published = $existing && (bool) $page['is_published'];
 $hasNewDraft = $existing && (!$published || (int) $page['published_revision'] !== $draft);
+$selectedAttachment = $selectedAttachment ?? (string) ($page['attachment_id'] ?? '');
+$publishedAttachment = $page['published_attachment_label'] ?? null;
 ?>
 <div class="site-workspace">
     <p class="text-body-secondary mb-1"><?= e((string) $website['name']) ?></p>
@@ -50,6 +52,20 @@ $hasNewDraft = $existing && (!$published || (int) $page['published_revision'] !=
                 <textarea class="form-control" id="private-page-body" name="body" rows="9" maxlength="8000" aria-describedby="private-page-body-help" required><?= e($pageBody) ?></textarea>
                 <p class="form-text mb-0" id="private-page-body-help">Use up to 8,000 characters of plain text.</p>
             </div>
+            <?php if (($attachments ?? []) !== []): ?>
+                <div>
+                    <label class="form-label" for="private-page-attachment">Private PDF (optional)</label>
+                    <select id="private-page-attachment" class="form-select" name="attachment_id" aria-describedby="private-page-attachment-help">
+                        <option value=""<?= $selectedAttachment === '' ? ' selected' : '' ?>>No PDF</option>
+                        <?php foreach ($attachments as $attachment): ?>
+                            <option value="<?= (int) $attachment['id'] ?>"<?= $selectedAttachment === (string) $attachment['id'] ? ' selected' : '' ?>><?= e((string) $attachment['label']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <p class="form-text mb-0" id="private-page-attachment-help">Members with access to this published version can download its PDF. Changes to the draft take effect the next time you publish.</p>
+                </div>
+            <?php elseif (isset($attachments)): ?>
+                <p class="form-text mb-0">To attach a PDF, first add one in <a href="/services/<?= (int) $service['id'] ?>/paid-access/member-downloads">Member downloads</a>.</p>
+            <?php endif; ?>
             <div><button class="btn btn-primary py-2" type="submit"<?= $reloadRequired ? ' disabled' : '' ?>>Save draft</button></div>
         </form>
     <?php endif; ?>
@@ -58,6 +74,9 @@ $hasNewDraft = $existing && (!$published || (int) $page['published_revision'] !=
             <h2 class="h5" id="page-publication-heading">Publication</h2>
             <?php if ($published): ?>
                 <p>Published to My access as <strong><?= e((string) $page['published_title']) ?></strong>.</p>
+                <?php if (is_string($publishedAttachment) && $publishedAttachment !== ''): ?>
+                    <p>This publication includes the PDF <strong><?= e($publishedAttachment) ?></strong>.</p>
+                <?php endif; ?>
             <?php else: ?>
                 <p>This page is available to the owner as a draft.</p>
             <?php endif; ?>
