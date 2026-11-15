@@ -89,7 +89,7 @@ final class PaidAccessOffers
             throw new RuntimeException('Could not start an offer draft transaction.');
         }
         try {
-            $this->requireCurrentActor($actorId, $customerId, $lock);
+            PaidAccessActor::requireCurrent($pdo, $actorId, $customerId, $lock);
             $site = $this->ownedSite($customerId, $serviceId, $lock);
             $websiteId = (int) $site['id'];
             if ($offerId === null) {
@@ -143,21 +143,6 @@ final class PaidAccessOffers
     {
         if (!$pdo->commit()) {
             throw new RuntimeException('Could not confirm the offer draft save.');
-        }
-    }
-
-    private function requireCurrentActor(int $actorId, int $customerId, string $lock): void
-    {
-        // Hold the user row while checking role mappings and committing the draft.
-        $actor = $this->rows('SELECT id FROM users WHERE id = :actor AND customer_id = :customer AND is_active = 1' . $lock,
-            ['actor' => $actorId, 'customer' => $customerId])[0] ?? null;
-        $share = $lock === '' ? '' : ' LOCK IN SHARE MODE';
-        $roles = $actor === null ? [] : array_column($this->rows(
-            'SELECT r.name FROM user_roles ur INNER JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = :actor' . $share,
-            ['actor' => $actorId]
-        ), 'name');
-        if (!in_array('customer', $roles, true) || in_array('admin', $roles, true)) {
-            throw new DomainException('Your website permissions changed. Return to the dashboard and reopen this website.', 409);
         }
     }
 
