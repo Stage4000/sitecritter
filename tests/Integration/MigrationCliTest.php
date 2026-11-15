@@ -101,26 +101,46 @@ $tests = [
                 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false],
             ]]);
             $categories = $app->forumCategories();
-            $categories->save(1, 1, null, null, 'General', 'First website');
-            $categories->save(2, 2, null, null, 'General', 'Second website');
+            $categories->save(1, 1, 1, null, null, 'General', 'First website');
+            $categories->save(2, 2, 2, null, null, 'General', 'Second website');
             $first = $categories->workspace(1, 1)['categories'][0]['id'];
-            test_assert_throws(fn () => $categories->save(1, 1, null, null, 'GENERAL', ''), InvalidArgumentException::class, 'already uses that name');
-            test_assert_throws(fn () => $categories->setArchived(2, 2, $first, 1, true), App\Services\ForumCategoryConflict::class);
-            $categories->save(1, 1, $first, 1, 'Introductions', 'First website');
-            $categories->save(1, 1, null, null, 'Help', 'Same website destination');
+            test_assert_throws(fn () => $categories->save(1, 1, 1, null, null, 'GENERAL', ''), InvalidArgumentException::class, 'already uses that name');
+            test_assert_throws(fn () => $categories->setArchived(2, 2, 2, $first, 1, true), App\Services\ForumCategoryConflict::class);
+            $categories->save(1, 1, 1, $first, 1, 'Introductions', 'First website');
+            $categories->save(1, 1, 1, null, null, 'Help', 'Same website destination');
             $destination = $categories->workspace(1, 1)['categories'][0]['id'];
             $foreign = $categories->workspace(2, 2)['categories'][0]['id'];
             $threads = $app->forumThreads();
             $key = str_repeat('a', 32);
-            $thread = $threads->create(1, 1, $first, 2, 'Welcome', 'Private opening message', $key);
+            $thread = $threads->create(1, 1, 1, $first, 2, 'Welcome', 'Private opening message', $key);
             test_assert_true($thread > 0);
-            test_assert_throws(fn () => $threads->create(1, 1, $first, 2, 'Retry', 'Duplicate', $key), App\Services\ForumThreadConflict::class, 'already been used');
-            test_assert_throws(fn () => $threads->move(1, 1, $thread, 1, 2, $foreign, 1), App\Services\ForumThreadConflict::class);
-            $threads->setLocked(1, 1, $thread, 1, 2, true);
-            $categories->setArchived(1, 1, $first, 2, true);
+            test_assert_throws(fn () => $threads->create(1, 1, 1, $first, 2, 'Retry', 'Duplicate', $key), App\Services\ForumThreadConflict::class, 'already been used');
+            test_assert_throws(fn () => $threads->move(1, 1, 1, $thread, 1, 2, $foreign, 1), App\Services\ForumThreadConflict::class);
+
+            $forumWrites = [
+                fn () => $categories->save(1, 1, 1, $first, 2, 'Rejected category change', ''),
+                fn () => $threads->setLocked(1, 1, 1, $thread, 1, 2, true),
+                fn () => $threads->move(1, 1, 1, $thread, 1, 2, $destination, 1),
+            ];
+            foreach ([
+                ['DELETE FROM user_roles WHERE user_id = 1 AND role_id = 1', 'INSERT INTO user_roles (user_id, role_id, created_at) VALUES (1, 1, NOW())'],
+                ['INSERT INTO user_roles (user_id, role_id, created_at) VALUES (1, 2, NOW())', 'DELETE FROM user_roles WHERE user_id = 1 AND role_id = 2'],
+                ['UPDATE users SET is_active = 0 WHERE id = 1', 'UPDATE users SET is_active = 1 WHERE id = 1'],
+                ['UPDATE users SET customer_id = 2 WHERE id = 1', 'UPDATE users SET customer_id = 1 WHERE id = 1'],
+            ] as [$revoke, $restore]) {
+                $pdo->exec($revoke);
+                foreach ($forumWrites as $write) {
+                    test_assert_throws($write, App\Services\ForumWritePermissionChanged::class, 'permissions changed');
+                }
+                $pdo->exec($restore);
+            }
+            test_assert_same(2, $categories->workspace(1, 1, $first)['category']['revision']);
+            test_assert_same(1, $threads->workspace(1, 1, $first, $thread)['thread']['revision']);
+            $threads->setLocked(1, 1, 1, $thread, 1, 2, true);
+            $categories->setArchived(1, 1, 1, $first, 2, true);
             test_assert_same(true, $categories->workspace(1, 1, $first)['category']['archived']);
-            test_assert_throws(fn () => $threads->move(1, 1, $thread, 2, 2, $destination, 1), App\Services\ForumThreadConflict::class);
-            $threads->move(1, 1, $thread, 2, 3, $destination, 1);
+            test_assert_throws(fn () => $threads->move(1, 1, 1, $thread, 2, 2, $destination, 1), App\Services\ForumThreadConflict::class);
+            $threads->move(1, 1, 1, $thread, 2, 3, $destination, 1);
             $movedThread = $threads->workspace(1, 1, $destination, $thread)['thread'];
             test_assert_same(true, $movedThread['locked']);
             test_assert_same('Private opening message', $movedThread['body']);

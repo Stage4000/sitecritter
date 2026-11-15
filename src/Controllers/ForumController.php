@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\ForumCategoryConflict;
+use App\Services\ForumWritePermissionChanged;
 use DomainException;
 use InvalidArgumentException;
 use Throwable;
@@ -91,10 +92,12 @@ final class ForumController
                     ], 403);
                 }
 
+                $actorId = $this->id($user['id'] ?? null);
                 if ($action === 'save') {
                     $this->app->forumCategories()->save(
                         $customerId,
                         $serviceId,
+                        $actorId,
                         $categoryId,
                         $categoryId === null ? null : $this->revision($request->input('revision')),
                         $request->input('name'),
@@ -103,13 +106,16 @@ final class ForumController
                     flash('success', $categoryId === null ? 'Category added.' : 'Category saved.');
                 } elseif ($categoryId !== null && in_array($action, ['archive', 'restore'], true)) {
                     $archived = $action === 'archive';
-                    $this->app->forumCategories()->setArchived($customerId, $serviceId, $categoryId, $this->revision($request->input('revision')), $archived);
+                    $this->app->forumCategories()->setArchived($customerId, $serviceId, $actorId, $categoryId,
+                        $this->revision($request->input('revision')), $archived);
                     flash('success', $archived ? 'Category archived.' : 'Category restored.');
                 } else {
                     throw new InvalidArgumentException('Choose an action on this page.');
                 }
 
                 return $this->app->redirect('/services/' . $serviceId . '/forum', 303);
+            } catch (ForumWritePermissionChanged) {
+                return $this->unavailable(403);
             } catch (DomainException) {
                 return $this->unavailable(404);
             } catch (ForumCategoryConflict $error) {
@@ -170,6 +176,6 @@ final class ForumController
 
     private function unavailable(int $status): Response
     {
-        return $this->app->render('customer/forum-unavailable', ['temporary' => $status === 503], $status);
+        return $this->app->render('customer/forum-unavailable', ['temporary' => $status === 503, 'permissionChanged' => $status === 403], $status);
     }
 }
