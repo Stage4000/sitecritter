@@ -339,12 +339,16 @@ class BuilderService
         try {
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $startingPolicy = BuilderPageAccess::policy(json_decode((string) $page['current_content_json'], true));
-            if (($input['access_visibility'] ?? null) === 'members' || ($startingPolicy !== null && isset($input['access_visibility']))) {
+            $verifyAccessActor = static function () use ($pdo, $actorUserId, $customerId, $lock): void {
                 try {
                     PaidAccessActor::requireCurrent($pdo, (int) $actorUserId, $customerId, $lock);
                 } catch (DomainException) {
                     throw new BuilderPageValidationException(['access_visibility' => 'Your website permissions changed. Open the page again.']);
                 }
+            };
+            $actorChecked = ($input['access_visibility'] ?? null) === 'members' || $startingPolicy !== null;
+            if ($actorChecked) {
+                $verifyAccessActor();
             }
             $this->lockBuilderPages($websiteId, $customerId, $serviceId, $lock, $pageId);
             $current = $this->fetchPage($websiteId, $pageId);
@@ -352,6 +356,10 @@ class BuilderService
                 throw new BuilderPageValidationException(['access_visibility' => 'This draft changed. Open the saved page in a new tab and compare your changes.']);
             }
             $prior = BuilderPageAccess::policy(json_decode((string) $current['current_content_json'], true));
+            if ($prior !== null && !$actorChecked) {
+                // A legacy form must also recheck authority if another save restricted the page meanwhile.
+                $verifyAccessActor();
+            }
             if (!isset($input['access_revision']) && (($input['access_visibility'] ?? null) === 'members'
                 || ($prior !== null && isset($input['access_visibility'])))) {
                 throw new BuilderPageValidationException(['access_visibility' => 'Open the saved page again before changing access.']);

@@ -7,6 +7,44 @@ use App\Services\BuilderPageAccess;
 require_once dirname(__DIR__) . '/Support/PaidAccessFixture.php';
 
 return [
+    'Restricted Builder compatibility saves recheck actor authority even without access fields' => static function (): void {
+        with_paid_access_fixture(static function (callable $send, PDO $db, object $fixture): void {
+            $path = '/services/10/builder/pages/' . $fixture->homePageId;
+            $csrf = ['_csrf' => 'paid-access-fixture'];
+            $offer = ['name' => 'Members offer', 'price' => '5.00', 'term' => 'once', 'pages' => [(string) $fixture->homePageId],
+                'revision' => '0', 'create_key' => str_repeat('d', 32)] + $csrf;
+            test_assert_same(302, $send('POST', '/services/10/paid-access/new', $offer)['status']);
+            preg_match('/name="access_revision" value="([0-9]+)"/', $send('GET', $path)['body'], $revision);
+            $content = ['title' => 'Private notes', 'slug' => '/', 'hero_heading' => 'Private notes', 'hero_body' => 'Saved member text'] + $csrf;
+            test_assert_same(302, $send('POST', $path, $content + ['access_visibility' => 'members', 'access_offer' => '1',
+                'access_visitor_copy' => 'Join to read', 'access_revision' => $revision[1]])['status']);
+            $snapshot = static fn (): array => [
+                $db->query('SELECT id, current_revision_id, title, slug FROM website_pages ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+                $db->query('SELECT * FROM website_page_revisions ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+                $db->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn(),
+            ];
+            $before = $snapshot();
+            foreach ([
+                ['UPDATE users SET is_active = 0 WHERE id = 1', 'UPDATE users SET is_active = 1 WHERE id = 1'],
+                ['DELETE FROM user_roles WHERE user_id = 1', 'INSERT INTO user_roles VALUES (1, 1)'],
+                ['INSERT INTO user_roles VALUES (1, 2)', 'DELETE FROM user_roles WHERE user_id = 1 AND role_id = 2'],
+                ['UPDATE users SET customer_id = 2 WHERE id = 1', 'UPDATE users SET customer_id = 1 WHERE id = 1'],
+            ] as [$revoke, $restore]) {
+                $db->exec($revoke);
+                $response = $send('POST', $path, ['hero_body' => 'Attempt after permission change'] + $content);
+                test_assert_same(422, $response['status']);
+                test_assert_true(str_contains($response['body'], 'Your website permissions changed'));
+                test_assert_same($before, $snapshot());
+                $db->exec($restore);
+            }
+            test_assert_same(302, $send('POST', $path, ['hero_body' => 'Authorized compatibility update'] + $content)['status']);
+            $raw = $db->query('SELECT content_json FROM website_page_revisions ORDER BY id DESC LIMIT 1')->fetchColumn();
+            test_assert_same(1, BuilderPageAccess::policy(json_decode((string) $raw, true))['offer_id']);
+            test_assert_true(str_contains($raw, 'Authorized compatibility update'));
+            test_assert_true(!str_contains($send('GET', $path . '/preview')['body'], 'Authorized compatibility update'));
+        });
+    },
+
     'Builder link review scans open drafts while restricted and unverifiable drafts keep their addresses' => static function (): void {
         with_paid_access_fixture(static function (callable $send, PDO $db, object $fixture): void {
             $builder = '/services/10/builder';
