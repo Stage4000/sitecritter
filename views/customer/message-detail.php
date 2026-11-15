@@ -1,15 +1,31 @@
+<?php
+$messageWorkspacePath = '/services/' . (string)$service['id'] . '/forms';
+$messageIsArchived = !empty($message['inbox_archived_at']);
+$messageArchiveView = !empty($archiveView);
+$messageListQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$before]);
+$messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
+?>
 <div class="site-workspace">
     <p><?= e($website['name']) ?></p>
     <h1>Message from <?= e($message['submitted_name']) ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
-    <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms<?= $before !== null ? '?before=' . e((string)$before) : '' ?>">Back to messages</a>
-    <p>This message is saved in your inbox.</p>
+    <a class="site-link" href="<?= e($messageWorkspacePath . $messageListSuffix) ?>"><?= $messageArchiveView ? 'Back to archive' : 'Back to messages' ?></a>
+    <p><?= $messageIsArchived ? 'This message is saved in your archive.' : 'This message is saved in your inbox.' ?></p>
+    <?php if ($canChangeInbox ?? false): ?>
+    <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/inbox-status' . $messageListSuffix) ?>">
+        <?= csrf_input() ?>
+        <input type="hidden" name="revision" value="<?= e((string)($message['inbox_revision'] ?? 0)) ?>">
+        <button class="btn btn-outline-primary mb-3" type="submit" name="action" value="<?= $messageIsArchived ? 'restore' : 'archive' ?>" style="min-height:44px">
+            <?= $messageIsArchived ? 'Restore to inbox' : 'Archive message' ?>
+        </button>
+    </form>
+    <?php endif; ?>
     <h2>Email alert status</h2>
     <p><strong><?= e(\App\Services\FormsDeliveryService::statusLabel((string)($message['email_state'] ?? 'not_recorded'))) ?></strong></p>
     <?php if (!empty($message['email_updated_at'])): ?><p>Last updated (website time): <?= e($message['email_updated_at']) ?></p><?php endif; ?>
     <?php if (in_array($message['email_state'] ?? '', ['unknown', 'sending'], true)): ?><p>We cannot confirm what happened to this email. Check the receiving inbox before sending another message. Automatic retry is off to avoid duplicates.</p><?php endif; ?>
     <?php if (!empty($message['email_can_retry'])): ?>
-        <form method="post" action="/services/<?= e((string)$service['id']) ?>/forms/<?= e((string)$message['id']) ?>/retry-email">
+        <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/retry-email' . $messageListSuffix) ?>">
             <?= csrf_input() ?><input type="hidden" name="revision" value="<?= e((string)$delivery_settings['revision']) ?>">
             <p>This alert has not been handed to the mail system. You can ask the system to try it now.</p>
             <button class="email-retry-button" type="submit">Try this email alert</button>

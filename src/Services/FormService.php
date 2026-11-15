@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Application;
 use App\Http\Request;
+use DomainException;
 use PDO;
 use RuntimeException;
 
@@ -29,7 +30,7 @@ class FormService
     /** Standalone workspace, including sites not enrolled in the builder.
      * @return array<mixed>
      */
-    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null): array
+    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false): array
     {
         if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1)) {
             throw new RuntimeException('Website messages are unavailable.');
@@ -41,7 +42,7 @@ class FormService
         }
         $websiteId = (int) $service['website']['id'];
         $sql = "SELECT m.id, m.submitted_name, m.submitted_email, m.submitted_phone,
-                       m.submitted_message, m.created_at, p.title AS page_title,
+                       m.submitted_message, m.created_at, m.inbox_archived_at, m.inbox_revision, p.title AS page_title,
                        d.id AS email_intent_id,d.state AS email_state,d.attempts AS email_attempts,d.updated_at AS email_updated_at,
                        d.config_revision,d.recipient
                 FROM website_form_submissions m
@@ -52,7 +53,10 @@ class FormService
                 WHERE s.id=:service AND s.customer_id=:customer AND w.id=:website
                   AND s.service_type='website_hosting'";
         if ($submissionId !== null) { $sql .= ' AND m.id=:submission'; }
-        elseif ($before !== null) { $sql .= ' AND m.id<:before'; }
+        else {
+            $sql .= $archiveView ? ' AND m.inbox_archived_at IS NOT NULL' : ' AND m.inbox_archived_at IS NULL';
+            if ($before !== null) { $sql .= ' AND m.id<:before'; }
+        }
         $sql .= ' ORDER BY m.id DESC LIMIT ' . ($submissionId !== null ? '1' : '26');
         $query = $this->app->db()->pdo()->prepare($sql);
         $parameters = ['service'=>$serviceId, 'customer'=>$customerId, 'website'=>$websiteId];
@@ -74,7 +78,52 @@ class FormService
             'website'=>['id'=>$websiteId, 'name'=>(string)$service['website']['name']],
             'canEdit'=>BuilderEnrollmentPolicy::allows($service), 'messages'=>$messages, 'delivery_settings'=>$deliverySettings,
             'message'=>$submissionId !== null ? $messages[0] : null,
-            'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null];
+            'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
+            'archiveView'=>$archiveView];
+    }
+
+    public function changeInboxStatus(int $customer, int $service, int $submission, int $actor, int $revision, bool $archive): string
+    {
+        $pdo = $this->app->db()->pdo();
+        return FormSubmissionTransaction::run($pdo, function () use ($pdo, $customer, $service, $submission, $actor, $revision, $archive): string {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            try {
+                PaidAccessActor::requireCurrent($pdo, $actor, $customer, $lock);
+            } catch (DomainException) {
+                return 'unavailable';
+            }
+
+            $website = $pdo->prepare("SELECT w.id FROM services s INNER JOIN websites w ON w.service_id=s.id
+                WHERE s.id=:service AND s.customer_id=:customer AND s.service_type='website_hosting'" . $lock);
+            $website->execute(['service'=>$service, 'customer'=>$customer]);
+            $websiteId = $website->fetchColumn();
+            if ($websiteId === false) {
+                return 'unavailable';
+            }
+            $message = $pdo->prepare('SELECT m.inbox_revision, m.inbox_archived_at FROM website_form_submissions m
+                INNER JOIN website_pages p ON p.id=m.page_id AND p.website_id=m.website_id
+                WHERE m.id=:submission AND m.website_id=:website' . $lock);
+            $identity = ['submission'=>$submission, 'website'=>(int)$websiteId];
+            $message->execute($identity);
+            $current = $message->fetch(PDO::FETCH_ASSOC);
+            if ($current === false) {
+                return 'unavailable';
+            }
+            if ((int)$current['inbox_revision'] !== $revision || ($current['inbox_archived_at'] !== null) === $archive) {
+                return 'stale';
+            }
+
+            $stamp = $archive ? 'NOW()' : 'NULL';
+            $change = $pdo->prepare('UPDATE website_form_submissions SET inbox_archived_at=' . $stamp . ', inbox_revision=inbox_revision+1
+                WHERE id=:submission AND website_id=:website AND inbox_revision=:revision');
+            $change->execute($identity + ['revision'=>$revision]);
+            if ($change->rowCount() !== 1) {
+                return 'stale';
+            }
+            $this->app->audit()->log($actor, $archive ? 'forms.message_archived' : 'forms.message_restored', 'website_form_submission', $submission,
+                ['website_id'=>(int)$websiteId, 'service_id'=>$service, 'revision'=>$revision + 1]);
+            return 'saved';
+        }, inboxChange: true);
     }
 
     public function submit(int $websiteId, int $pageId, Request $request): string
