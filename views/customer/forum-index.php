@@ -26,21 +26,9 @@
             <?php endif; ?>
         </div>
     <?php else: ?>
-        <ul class="list-unstyled d-grid gap-3">
+        <ul class="forum-categories">
             <?php foreach ($categories as $entry): ?>
-                <li class="card card-body d-flex flex-column gap-2">
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <h3 class="h5 mb-0"><?= e($entry['name']) ?></h3>
-                        <?php if ($entry['archived']): ?><span class="badge text-bg-secondary">Archived</span><?php endif; ?>
-                    </div>
-                    <?php if ($entry['description'] !== ''): ?>
-                        <p class="forum-description mb-0"><?= e($entry['description']) ?></p>
-                    <?php endif; ?>
-                    <div class="d-flex flex-wrap gap-2">
-                        <a class="site-link" href="<?= e($forumPath) ?>/threads?category=<?= (int) $entry['id'] ?>" aria-label="View threads in <?= e($entry['name']) ?>">View threads</a>
-                        <a class="site-link" href="<?= e($forumPath) ?>/categories/<?= (int) $entry['id'] ?>" aria-label="Edit category: <?= e($entry['name']) ?>">Edit category</a>
-                    </div>
-                </li>
+                <?= (new \App\Services\ForumCategoryRenderer())->render((int) $service['id'], $entry) ?>
             <?php endforeach; ?>
         </ul>
     <?php endif; ?>

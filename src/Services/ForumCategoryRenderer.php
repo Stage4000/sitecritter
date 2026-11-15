@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+/** Presentation only. Callers must obtain categories through the private workspace scope. */
+final class ForumCategoryRenderer
+{
+    /** @param array{id: int, name: string, description: string, archived: bool, revision: int} $category */
+    public function render(int $serviceId, array $category): string
+    {
+        if ($serviceId < 1 || $category['id'] < 1) {
+            throw new \InvalidArgumentException('A saved website and category are required.');
+        }
+
+        $path = '/services/' . $serviceId . '/forum';
+        $name = $this->escape($category['name']);
+        $status = $category['archived'] ? 'Archived' : 'Active';
+        $description = $category['description'] === '' ? ''
+            : '<p class="forum-category__description">' . $this->escape($category['description']) . '</p>';
+
+        return '<li class="forum-category" data-forum-component="category-v1">'
+            . '<div class="forum-category__heading"><h3>' . $name . '</h3>'
+            . '<span class="forum-category__status">' . $status . '</span></div>'
+            . $description
+            . ($category['archived'] ? '<p class="forum-category__note">Threads remain readable. New and edited threads are paused.</p>' : '')
+            . '<div class="forum-category__actions"><a href="' . $path . '/threads?category=' . $category['id']
+            . '" aria-label="View threads in ' . $name . '">View threads</a>'
+            . '<a href="' . $path . '/categories/' . $category['id']
+            . '" aria-label="Edit category: ' . $name . '">Edit category</a></div></li>';
+    }
+
+    private function escape(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+}
