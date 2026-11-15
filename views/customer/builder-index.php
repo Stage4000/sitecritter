@@ -241,23 +241,16 @@
 
             <div class="card table-card mt-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Recent form submissions</h2>
+                    <h2 class="h5 mb-3">Recent inbox messages</h2>
                     <div class="vstack gap-3">
                         <?php if (!$website['recent_submissions']): ?>
-                            <p class="text-muted mb-0">No submissions received yet.</p>
+                            <p class="text-muted mb-0">Your inbox is empty.</p>
                         <?php endif; ?>
                         <?php foreach ($website['recent_submissions'] as $submission): ?>
-                            <div class="border rounded p-3 bg-white">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
-                                    <div>
-                                        <div class="fw-semibold"><?= e($submission['submitted_name']) ?></div>
-                                        <div class="small text-muted"><?= e($submission['submitted_email']) ?><?php if ($submission['submitted_phone']): ?> / <?= e($submission['submitted_phone']) ?><?php endif; ?></div>
-                                    </div>
-                                    <div class="small text-muted"><?= e((string) $submission['created_at']) ?></div>
-                                </div>
-                                <div class="small text-muted mb-2">From page <?= e($submission['page_title']) ?></div>
-                                <div class="small"><?= nl2br(e($submission['submitted_message'])) ?></div>
-                            </div>
+                            <a class="border rounded p-3 bg-white d-block text-break" href="/services/<?= (int) $service['id'] ?>/forms/<?= (int) $submission['id'] ?>">
+                                <strong class="d-block"><?= e($submission['submitted_name']) ?></strong>
+                                <span class="small text-muted"><?= e((string) $submission['created_at']) ?> · <?= e($submission['page_title']) ?></span>
+                            </a>
                         <?php endforeach; ?>
                     </div>
                 </div>

@@ -121,14 +121,16 @@ jobs:
           BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
           FORUM_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-forum-fixtures
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
           CHROMIUM_BIN: /usr/bin/google-chrome
         run: |
-          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0
+          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test tests/Browser/BuilderEditorFormsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
           php tests/Browser/render-forum-fixtures.php "$FORUM_TEST_HTML_DIR"
           node --test tests/Browser/ForumCategoryTest.mjs
+          node --test tests/Browser/FormsReceiptWorkflowTest.mjs
 
       - name: Run real MariaDB migration CLI regressions
         env:

@@ -253,21 +253,28 @@ class FormService
     /**
      * @return array<mixed>
      */
-    public function recentForWebsite(int $websiteId, int $limit = 25): array
+    public function recentForWebsite(int $websiteId, int $limit = 25, bool $inboxSummary = false): array
     {
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT s.*, p.title AS page_title
              FROM website_form_submissions s
              INNER JOIN website_pages p ON p.id = s.page_id AND p.website_id = s.website_id
-             WHERE s.website_id = :website_id
-             ORDER BY s.id DESC
+             WHERE s.website_id = :website_id'
+            . ($inboxSummary ? ' AND s.inbox_archived_at IS NULL' : '')
+            . ' ORDER BY s.id DESC
              LIMIT :limit'
         );
         $statement->bindValue('website_id', $websiteId, PDO::PARAM_INT);
         $statement->bindValue('limit', $limit, PDO::PARAM_INT);
         $statement->execute();
 
-        return $statement->fetchAll(PDO::FETCH_ASSOC);
+        $messages = $statement->fetchAll(PDO::FETCH_ASSOC);
+        if ($inboxSummary) {
+            $fields = ['id' => true, 'submitted_name' => true, 'created_at' => true, 'page_title' => true];
+            return array_map(static fn (array $message): array => array_intersect_key($message, $fields), $messages);
+        }
+
+        return $messages;
     }
 
 }

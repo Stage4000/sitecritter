@@ -45,7 +45,7 @@ class BuilderService
             $website['template_page_options']
         );
         $website['assets'] = $this->listAssets((int) $website['id']);
-        $website['recent_submissions'] = $this->app->forms()->recentForWebsite((int) $website['id']);
+        $website['recent_submissions'] = $this->app->forms()->recentForWebsite((int) $website['id'], inboxSummary: true);
         $website['import_jobs'] = $this->app->imports()->recentForWebsite((int) $website['id']);
 
         return [
