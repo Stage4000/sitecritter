@@ -146,6 +146,10 @@ $app->router()->post('/services/{id}/store/products/{productId}/variants/{varian
 $app->router()->get('/services/{id}/paid-access', [App\Controllers\PaidAccessController::class, 'index']);
 $app->router()->get('/services/{id}/paid-access/member-downloads', [App\Controllers\MemberDownloadOwnerController::class, 'workspace']);
 $app->router()->post('/services/{id}/paid-access/member-downloads', [App\Controllers\MemberDownloadOwnerController::class, 'workspace']);
+$app->router()->get('/services/{id}/paid-access/private-pages', [App\Controllers\PrivatePageController::class, 'index']);
+$app->router()->post('/services/{id}/paid-access/private-pages', [App\Controllers\PrivatePageController::class, 'index']);
+$app->router()->get('/services/{id}/paid-access/private-pages/{pageId}', [App\Controllers\PrivatePageController::class, 'detail']);
+$app->router()->post('/services/{id}/paid-access/private-pages/{pageId}', [App\Controllers\PrivatePageController::class, 'detail']);
 $app->router()->get('/services/{id}/paid-access/new', [App\Controllers\PaidAccessController::class, 'create']);
 $app->router()->post('/services/{id}/paid-access/new', [App\Controllers\PaidAccessController::class, 'create']);
 $app->router()->get('/services/{id}/paid-access/{offerId}/review', [App\Controllers\PaidAccessController::class, 'review']);
@@ -155,10 +159,13 @@ $app->router()->get('/my-access/{portalKey}', [App\Controllers\MemberDownloadCon
 $app->router()->post('/my-access/{portalKey}', [App\Controllers\MemberDownloadController::class, 'portal']);
 $app->router()->get('/my-access/{portalKey}/downloads/{assetId}', [App\Controllers\MemberDownloadController::class, 'download']);
 $app->router()->add('HEAD', '/my-access/{portalKey}/downloads/{assetId}', [App\Controllers\MemberDownloadController::class, 'download']);
+$app->router()->get('/my-access/{portalKey}/pages/{pageId}', [App\Controllers\MemberDownloadController::class, 'page']);
+$app->router()->add('HEAD', '/my-access/{portalKey}/pages/{pageId}', [App\Controllers\MemberDownloadController::class, 'page']);
 $app->router()->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
 $app->router()->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
 $app->router()->post('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'saveEmailSettings']);
 $app->router()->post('/services/{id}/forms/{submissionId}/retry-email', [App\Controllers\SiteWorkspaceController::class, 'retryEmail']);
+$app->router()->post('/services/{id}/forms/{submissionId}/inbox-status', [App\Controllers\SiteWorkspaceController::class, 'changeInboxStatus']);
 $app->router()->get('/services/{id}/forms/{submissionId}', [App\Controllers\SiteWorkspaceController::class, 'message']);
 
 return $app;

@@ -14,12 +14,52 @@ function site_messages_fixture(): array
         ALTER TABLE website_form_submissions ADD COLUMN created_at TEXT;
         ALTER TABLE website_form_submissions ADD COLUMN ip_address TEXT;
         ALTER TABLE website_form_submissions ADD COLUMN user_agent TEXT;');
-    $insert=$pdo->prepare('INSERT INTO website_form_submissions VALUES(:id,20,:page,:name,:email,NULL,:message,:date,:ip,:agent)');
+    $insert=$pdo->prepare('INSERT INTO website_form_submissions(id,website_id,page_id,submitted_name,submitted_email,submitted_message,created_at,ip_address,user_agent) VALUES(:id,20,:page,:name,:email,:message,:date,:ip,:agent)');
     for($i=1;$i<=57;$i++) { $insert->execute(['id'=>$i,'page'=>$fixture->contactPageId,'name'=>'Visitor '.$i,'email'=>'visitor@example.test','message'=>"First line\nSecond line",'date'=>'2026-10-31 02:00:00','ip'=>'PRIVATE-IP','agent'=>'PRIVATE-AGENT']); }
     return [$fixture,$app,$pdo];
 }
 
 return [
+    'Inbox actions preserve submitted text and alert state through archive, stale attempts and restore' => static function (): void {
+        [$fixture, $app, $pdo] = site_messages_fixture();
+        try {
+            $pdo->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
+                ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+                CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
+                CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, PRIMARY KEY (user_id, role_id));
+                INSERT INTO users (id,name,customer_id) VALUES (1,'Owner',1),(2,'Another customer',2);
+                INSERT INTO roles VALUES (1,'customer'),(2,'admin');
+                INSERT INTO user_roles VALUES (1,1),(2,1);
+                INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at)
+                    VALUES (57,20,10,1,'fixture@example.test',1,'unknown',NOW(),NOW());");
+            $forms = $app->forms();
+            test_assert_same('unavailable', $forms->changeInboxStatus(2, 10, 57, 2, 0, true));
+            $pdo->exec('INSERT INTO user_roles VALUES (1,2)');
+            test_assert_same('unavailable', $forms->changeInboxStatus(1, 10, 57, 1, 0, true));
+            $pdo->exec('DELETE FROM user_roles WHERE role_id=2');
+            test_assert_same('saved', $forms->changeInboxStatus(1, 10, 57, 1, 0, true));
+            test_assert_same('stale', $forms->changeInboxStatus(1, 10, 57, 1, 0, false));
+            test_assert_same(56, (int)$forms->workspace(1, 10)['messages'][0]['id']);
+            $archived = $forms->workspace(1, 10, null, null, true)['messages'];
+            test_assert_same([57], array_map('intval', array_column($archived, 'id')));
+            $context = $forms->workspace(1, 10, 58, 57, true);
+            test_assert_same('unknown', $context['message']['email_state']);
+            test_assert_same("First line\nSecond line", $context['message']['submitted_message']);
+            $canChangeInbox = true;
+            extract($context, EXTR_SKIP);
+            ob_start(); require dirname(__DIR__, 2) . '/views/customer/message-detail.php'; $detail = (string)ob_get_clean();
+            test_assert_true(str_contains($detail, 'Restore to inbox') && str_contains($detail, 'view=archived&amp;before=58'));
+            $pdo->exec("CREATE TRIGGER reject_archive_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'fixture fault'); END");
+            test_assert_throws(fn () => $forms->changeInboxStatus(1, 10, 57, 1, 1, false), RuntimeException::class);
+            test_assert_same(1, (int)$forms->workspace(1, 10, null, 57)['message']['inbox_revision']);
+            $pdo->exec('DROP TRIGGER reject_archive_audit');
+            test_assert_same('saved', $forms->changeInboxStatus(1, 10, 57, 1, 1, false));
+            test_assert_same([], $forms->workspace(1, 10, null, null, true)['messages']);
+            test_assert_same('stale', $forms->changeInboxStatus(1, 10, 57, 1, 0, true));
+            test_assert_same('unknown', $pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
+            test_assert_same(2, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action IN ('forms.message_archived','forms.message_restored')")->fetchColumn());
+        } finally { $fixture->cleanup(); }
+    },
     'Standalone messages page through all 57 records without writes or builder enrollment' => static function (): void {
         [$fixture,$app,$pdo]=site_messages_fixture();try {
             $pdo->exec('UPDATE websites SET builder_enrolled=0');$before=$pdo->query('SELECT total_changes()')->fetchColumn();

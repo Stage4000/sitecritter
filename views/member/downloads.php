@@ -23,6 +23,19 @@
             <div><button class="btn btn-primary py-2" type="submit">Sign in</button></div>
         </form>
     <?php elseif ($admitted): ?>
+        <section class="mt-3" aria-labelledby="member-pages-heading">
+            <h2 id="member-pages-heading" class="h4">Your private pages</h2>
+            <?php if ($pages === []): ?><p>No private pages are available to you right now.</p><?php else: ?>
+                <ul class="list-unstyled d-grid gap-2">
+                    <?php foreach ($pages as $page): ?>
+                        <li class="card card-body p-3" style="overflow-wrap:anywhere">
+                            <a class="d-flex align-items-center" style="min-height:44px" href="<?= e($path) ?>/pages/<?= (int) $page['id'] ?>"><?= e((string) $page['title']) ?></a>
+                            <?php if ($page['expires_at'] !== null): ?><p class="mb-0">Available until <?= e(gmdate('M j, Y H:i', (int) $page['expires_at'])) ?> UTC</p><?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </section>
         <section class="mt-3" aria-labelledby="member-downloads-heading">
             <h2 id="member-downloads-heading" class="h4">Your downloads</h2>
             <?php if ($files === []): ?><p>No downloads are available to you right now.</p><?php else: ?>

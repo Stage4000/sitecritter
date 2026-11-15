@@ -47,6 +47,20 @@ try {
     $worker->handle($job);$worker->handle($job);test_assert_same(1,$calls);test_assert_same('accepted',$pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
     $app->queue()->complete((int)$job['id'],(int)$job['attempt_id']);
     echo "[PASS] MariaDB atomic intent/job and fake transport claimed once without real email\n";$passed++;
+    $pdo->exec("INSERT INTO users (id,customer_id,name,email,password_hash,created_at,updated_at)
+        VALUES (1,1,'Synthetic inbox owner','inbox@example.invalid','fixture-unused',NOW(),NOW());
+        INSERT INTO roles (id,name) VALUES (1,'customer'),(2,'admin');
+        INSERT INTO user_roles (user_id,role_id,created_at) VALUES (1,1,NOW());");
+    test_assert_same('saved', $app->forms()->changeInboxStatus(1,10,1,1,0,true));
+    test_assert_same([], $app->forms()->workspace(1,10)['messages']);
+    test_assert_same('accepted', $app->forms()->workspace(1,10,null,null,true)['messages'][0]['email_state']);
+    test_assert_same('stale', $app->forms()->changeInboxStatus(1,10,1,1,0,false));
+    $pdo->exec('INSERT INTO user_roles (user_id,role_id,created_at) VALUES (1,2,NOW())');
+    test_assert_same('unavailable', $app->forms()->changeInboxStatus(1,10,1,1,1,false));
+    $pdo->exec('DELETE FROM user_roles WHERE user_id=1 AND role_id=2');
+    test_assert_same('saved', $app->forms()->changeInboxStatus(1,10,1,1,1,false));
+    test_assert_same([], $app->forms()->workspace(1,10,null,null,true)['messages']);
+    echo "[PASS] MariaDB archive/restore checks current owner and preserves delivery state\n";$passed++;
     $app->forms()->submit(20,30,$request);$overlapJob=$app->queue()->claimNext('overlap-worker');
     $secondApp=new Application($app->config());test_assert_true($secondApp->db()->pdo() !== $pdo);$firstCalls=0;$secondCalls=0;
     $secondWorker=new App\Services\FormsDeliveryService($secondApp,new App\Services\FormsDeliveryTransport(['transport'=>'mail','from_address'=>'sender@example.test'],static function()use(&$secondCalls){$secondCalls++;return true;}));
