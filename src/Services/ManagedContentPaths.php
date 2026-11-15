@@ -46,6 +46,44 @@ final class ManagedContentPaths
     {
         $this->assertPages($this->rootsForService($serviceId),$pages);
     }
+
+    /**
+     * Inspect stored Builder page addresses for a proposed root.
+     * @return array{collision: ?array{id:int, path:string}, uncheckablePageId:?int}|null Null if the site is unavailable.
+     */
+    public function reviewProposedSubtree(int $websiteId, int $serviceId, int $customerId, string $root): ?array
+    {
+        if (!$this->isCanonicalRoot($root)) {
+            throw new RuntimeException('Invalid proposed managed root.');
+        }
+        $query = $this->app->db()->pdo()->prepare('SELECT p.id, p.slug
+            FROM websites w JOIN services s ON s.id = w.service_id JOIN plans plan ON plan.id = s.plan_id
+            LEFT JOIN website_pages p ON p.website_id = w.id
+            WHERE w.id = :website AND s.id = :service AND s.customer_id = :customer
+                AND s.service_type = \'website_hosting\' AND w.builder_enrolled = 1 AND plan.builder_enabled <> 0
+            ORDER BY p.id');
+        $query->execute(['website' => $websiteId, 'service' => $serviceId, 'customer' => $customerId]);
+        $row = $query->fetch(\PDO::FETCH_ASSOC);
+        if ($row === false) {
+            return null;
+        }
+        $collision = null;
+        $uncheckablePageId = null;
+        while ($row !== false && $row['id'] !== null) {
+            $slug = $row['slug'];
+            if (!$this->isCanonicalPagePath($slug)) {
+                $uncheckablePageId ??= (int) $row['id'];
+            } elseif ($collision === null && $this->overlapsRoot($slug, $root)) {
+                $collision = ['id' => (int) $row['id'], 'path' => $slug];
+            }
+            if ($collision !== null && $uncheckablePageId !== null) {
+                break;
+            }
+            $row = $query->fetch(\PDO::FETCH_ASSOC);
+        }
+        return ['collision' => $collision, 'uncheckablePageId' => $uncheckablePageId];
+    }
+
     /** @return list<string> */
     private function rootsForService(int $serviceId): array
     {
@@ -55,7 +93,7 @@ final class ManagedContentPaths
         if ($customer===false || (int)$customer<1) { throw new RuntimeException('Managed-path service unavailable.'); }
         $roots=$this->registry->rootsForService($serviceId,(int)$customer);
         foreach ($roots as $root) {
-            if (!preg_match('~^/[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$~D',$root)) {
+            if (!$this->isCanonicalRoot($root)) {
                 throw new RuntimeException('Invalid managed-path reservation.');
             }
         }
@@ -71,14 +109,30 @@ final class ManagedContentPaths
         if ($roots===[]) { return; }
         foreach ($pages as $page) {
             $slug=is_array($page)?($page['slug']??null):null;
-            if (!is_string($slug) || !preg_match('~^/(?:[a-z0-9]+(?:[-_][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_][a-z0-9]+)*)*)?$~D',$slug)) {
+            if (!$this->isCanonicalPagePath($slug)) {
                 throw new RuntimeException('Noncanonical page path cannot be checked against managed content.');
             }
             foreach ($roots as $root) {
-                if ($slug===$root || str_starts_with($slug,$root.'/')) {
+                if ($this->overlapsRoot($slug, $root)) {
                     throw new RuntimeException('Page path conflicts with managed content.');
                 }
             }
         }
+    }
+
+    private function isCanonicalRoot(string $root): bool
+    {
+        return preg_match('~^/[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*$~D', $root) === 1;
+    }
+
+    /** @phpstan-assert-if-true string $slug */
+    private function isCanonicalPagePath(mixed $slug): bool
+    {
+        return is_string($slug) && preg_match('~^/(?:[a-z0-9]+(?:[-_][a-z0-9]+)*(?:/[a-z0-9]+(?:[-_][a-z0-9]+)*)*)?$~D', $slug) === 1;
+    }
+
+    private function overlapsRoot(string $slug, string $root): bool
+    {
+        return $slug === $root || str_starts_with($slug, $root . '/');
     }
 }

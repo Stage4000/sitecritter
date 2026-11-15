@@ -52,6 +52,16 @@ article editor.
 An owned transaction covers article/revision/audit writes. The exact seven-table profile includes websites, services, plans and website_assets so ownership/eligibility/media locks are transactional too. MySQL requires InnoDB; SQLite supports synthetic fixtures. Ambient transactions and unsupported drivers fail closed. There is no automatic retry after uncertain commit or rollback. No schema is applied live by this source work.
 Layout writes use the same checks and also verify the layout revision table.
 
+## Checks for a saved draft
+
+In **Preview saved draft**, open **Checks for this saved draft** to review the
+displayed revision. The preview flags a missing body, reserved article web
+addresses, and existing Builder pages at the proposed Blog address or below
+it. It links back to the corresponding editor to review each issue. A stored
+page address outside the canonical format or an unavailable path check is
+reported for review. A clear result means only those checks passed. Current
+hosting files and live publication authority need separate checks.
+
 ## Targeted publication remains separate
 
 The existing BuilderService publishWebsite publishes all page drafts and updates database state before renderPublishedSite writes output. It is not safe to reuse for an individual article. A future publisher must snapshot only the selected article revision plus already-published article/index inputs, render to a separate staged artifact, verify output before activation, and record the exact activated revision only after successful output replacement. A failed output write must preserve prior public files and publication metadata. Hosting adapter/output atomicity and reconciliation of an uncertain activation need separate acceptance; this draft adds no fake publish button.
