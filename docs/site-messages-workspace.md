@@ -39,21 +39,19 @@ lifecycles.
 
 ## Novice workflow acceptance checklist
 
-Automated fixture/HTML coverage is not browser or human acceptance. The following
-browser/human checks remain **unrun** because browser execution is unavailable:
+Website Overview has an **Open message inbox** link, including for custom sites.
+Overview and the Builder show recent Inbox messages. Each preview opens the
+message detail, where the owner can read the submitted text and contact details.
+Archiving removes the preview from both pages and keeps it in Archive.
 
-- Start at website Overview; find the clearly labelled Messages button.
-- Identify the website name and understand that saved messages and email-alert outcomes are separate.
-- Open a message; comfortably read sender, received time, page, email, optional phone
-  and multiline message on a narrow phone screen and enlarged desktop text.
-- Copy the sender's email into the usual email app without accidentally sending.
-- Use Back to messages; keep the same page. Browse Older messages and return to Newest.
-- With no messages, understand what will appear here and find Website overview.
-- With a stale/foreign link, find Back to my websites without technical errors.
-- On a custom site without builder enrollment, read messages without an Edit website
-  option; on an enrolled site, navigate to the existing editor.
-- Keyboard through links; verify visible focus, readable contrast, 44px targets,
-  long-word wrapping, and no horizontal overflow at 200% text zoom.
+Automated Chromium checks use synthetic contacts and the application routes.
 
-No deployment, real client messages, email tests, browser screenshots or live
-acceptance are claimed by this draft.
+- Open Inbox from Overview on a phone with JavaScript off. Follow **Website overview** from the empty Inbox.
+- Open an older message by keyboard, read multiline content and contact details, and return to the same cursor before choosing **Newest messages**.
+- Find the archived message only in Archive. Verify that a site without Builder enrollment still has the Inbox link.
+- Locate the recovery link for an unavailable message. On a desktop with 200% text scaling, verify that long content wraps, keyboard focus is visible, and the return link is at least 44px tall.
+
+The assisted novice session remains open. Ask a site owner to find Inbox, open a
+new and an older message, explain the delivery status, copy the sender address,
+and demonstrate Archive and Restore without guidance. Record where the owner
+hesitates and whether they can recover from an unavailable link.

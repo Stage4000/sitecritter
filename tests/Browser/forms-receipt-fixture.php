@@ -121,6 +121,24 @@ try {
         if ($input['siteAlerts'] ?? false) {
             $app->formDelivery()->saveSettings(1, 10, 'sample-recipient@example.test', true, 0);
         }
+        if ($input['seedInbox'] ?? false) {
+            $submission = $database->prepare('INSERT INTO website_form_submissions
+                (id,website_id,page_id,submitted_name,submitted_email,submitted_phone,submitted_message,created_at)
+                VALUES (:id,20,:page,:name,:email,:phone,:message,NOW())');
+            for ($id = 1; $id <= 28; $id++) {
+                $submission->execute(['id' => $id, 'page' => $fixture->contactPageId,
+                    'name' => $id === 28 ? 'Archived sample visitor' : 'Sample visitor ' . $id,
+                    'email' => 'sample-visitor@example.test', 'phone' => '555-0100',
+                    'message' => "First message line\n" . str_repeat('LongMessageWord', 32)]);
+            }
+            if ($app->forms()->changeInboxStatus(1, 10, 28, 1, 0, true) !== 'saved') {
+                throw new RuntimeException('The synthetic archive could not be initialized.');
+            }
+        }
+        if (array_key_exists('builderEnrolled', $input)) {
+            $enrollment = $database->prepare('UPDATE websites SET builder_enrolled = :enrolled WHERE id = 20');
+            $enrollment->execute(['enrolled' => $input['builderEnrolled'] ? 1 : 0]);
+        }
         $failure = $input['failAudit'] ?? false;
         if ($failure) {
             $database->exec("CREATE TRIGGER fail_sample_form_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'fixture-audit-fault'); END");

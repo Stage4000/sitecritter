@@ -40,6 +40,10 @@ return [
             test_assert_same('saved', $forms->changeInboxStatus(1, 10, 57, 1, 0, true));
             test_assert_same('stale', $forms->changeInboxStatus(1, 10, 57, 1, 0, false));
             test_assert_same(56, (int)$forms->workspace(1, 10)['messages'][0]['id']);
+            $ownerOverview = $app->services()->forCustomer(1, 10)['website']['recent_submissions'];
+            test_assert_same(range(56, 47), array_map('intval', array_column($ownerOverview, 'id')));
+            test_assert_same(['id', 'submitted_name', 'created_at', 'page_title'], array_keys($ownerOverview[0]));
+            test_assert_same(57, (int)$app->services()->forAdmin(10)['website']['recent_submissions'][0]['id']);
             $archived = $forms->workspace(1, 10, null, null, true)['messages'];
             test_assert_same([57], array_map('intval', array_column($archived, 'id')));
             $context = $forms->workspace(1, 10, 58, 57, true);
@@ -54,6 +58,7 @@ return [
             test_assert_same(1, (int)$forms->workspace(1, 10, null, 57)['message']['inbox_revision']);
             $pdo->exec('DROP TRIGGER reject_archive_audit');
             test_assert_same('saved', $forms->changeInboxStatus(1, 10, 57, 1, 1, false));
+            test_assert_same(57, (int)$app->services()->forCustomer(1, 10)['website']['recent_submissions'][0]['id']);
             test_assert_same([], $forms->workspace(1, 10, null, null, true)['messages']);
             test_assert_same('stale', $forms->changeInboxStatus(1, 10, 57, 1, 0, true));
             test_assert_same('unknown', $pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());

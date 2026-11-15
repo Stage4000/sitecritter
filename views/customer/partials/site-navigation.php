@@ -26,7 +26,7 @@ foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $
 }
 ?>
 <style>
-.site-workspace { max-width: 960px; margin: 0 auto; padding: 24px 16px; color: #182230; font-size: 18px; line-height: 1.6; overflow-wrap: anywhere; }
+.site-workspace { max-width: 960px; margin: 0 auto; padding: 24px 16px; color: #182230; font-size: 1.125rem; line-height: 1.6; overflow-wrap: anywhere; }
 .site-workspace a { color: #124a83; text-decoration: underline; }
 .site-workspace a:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
 .site-navigation, .site-workspace nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 24px; }
