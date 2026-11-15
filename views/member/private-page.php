@@ -14,6 +14,13 @@
     <article class="card card-body p-3 p-md-4">
         <h1><?= e((string) $page['title']) ?></h1>
         <div style="white-space:pre-wrap"><?= e((string) $page['body']) ?></div>
+        <?php if (is_string($page['attachment_label'] ?? null) && $page['attachment_label'] !== ''
+            && (int) ($page['id'] ?? 0) > 0 && (int) ($page['generation'] ?? 0) > 0): ?>
+            <section class="border-top mt-4 pt-3" aria-labelledby="private-page-download">
+                <h2 class="h5" id="private-page-download">Page download</h2>
+                <a class="d-inline-flex align-items-center" style="min-height:44px" href="<?= e($path) ?>/pages/<?= (int) $page['id'] ?>/attachments/<?= (int) $page['generation'] ?>">Download <?= e($page['attachment_label']) ?> (PDF)</a>
+            </section>
+        <?php endif; ?>
     </article>
 </main>
 </body>

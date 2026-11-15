@@ -114,6 +114,13 @@ keeps the published version in place. Publishing a different draft, or
 unpublishing and publishing the same draft again, starts a new publication.
 Choose who can read it before sharing the page link again.
 
+To include a PDF, add it under **Member downloads**, then select it in the
+private page draft. The published page grants its readers access to that PDF
+through the page. A standalone download grant is separate. The selected PDF
+stays with its saved revision. To replace it or remove it, save and publish
+a new revision, then grant access to the new publication. Removing page access
+or unpublishing also closes the current publication’s PDF link.
+
 Removing access or unpublishing stops delivery through **My access**. The
 application stores the page revision in the database and checks the current
 website, member, publication and grant together for each request. Private

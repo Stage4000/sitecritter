@@ -54,6 +54,7 @@ final class PrivatePageController
             $title = (string) ($context['page']['title'] ?? '');
             $body = (string) ($context['page']['body'] ?? '');
             $key = $page === null ? bin2hex(random_bytes(16)) : '';
+            $selectedAttachment = (string) ($context['page']['attachment_id'] ?? '');
 
             if ($request->method() === 'POST') {
                 $save = $request->bodyInput('action') === 'save';
@@ -61,6 +62,12 @@ final class PrivatePageController
                     $title = $this->retain($request->bodyInput('title'), 480);
                     $body = $this->retain($request->bodyInput('body'), 32_000);
                     $key = $this->retain($request->bodyInput('create_key'), 32);
+                    $proposedAttachment = $request->bodyInput('attachment_id');
+                    $optionIds = array_map('strval', array_column($context['attachments'] ?? [], 'id'));
+                    if ($proposedAttachment === '' || ((is_int($proposedAttachment) || is_string($proposedAttachment))
+                        && in_array((string) $proposedAttachment, $optionIds, true))) {
+                        $selectedAttachment = (string) $proposedAttachment;
+                    }
                 }
                 try {
                     $token = $request->bodyInput('_csrf');
@@ -82,6 +89,7 @@ final class PrivatePageController
             $html = $this->app->view()->render('customer/private-pages', $context + [
                 'service' => ['id' => $service], 'canEdit' => true, 'workspaceSection' => 'paid-access',
                 'indexPath' => $index, 'pagePath' => $path, 'notice' => $notice, 'title' => $title, 'pageBody' => $body, 'createKey' => $key,
+                'selectedAttachment' => $selectedAttachment,
                 'reloadRequired' => in_array($status, [403, 404, 409, 503], true),
             ]);
             return new Response($html, $status, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store']);
@@ -98,7 +106,7 @@ final class PrivatePageController
         $action = $request->bodyInput('action');
         if ($action === 'save') {
             return $pages->save($owner, $service, $actor, $page, $this->number($request->bodyInput('draft'), 0),
-                $request->bodyInput('create_key'), $request->bodyInput('title'), $request->bodyInput('body'));
+                $request->bodyInput('create_key'), $request->bodyInput('title'), $request->bodyInput('body'), $request->bodyInput('attachment_id'));
         }
         if ($page === null) {
             throw new DomainException('Open a private page to make this change.');
