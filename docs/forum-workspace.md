@@ -77,3 +77,27 @@ decision keeps the actor, time, reason and prior visibility state.
 
 Theme inheritance, visitor access, member roles, reports, moderation, retention
 and browser and human workflow acceptance remain open.
+
+## Category component contract (private workspace)
+
+The category index now uses `ForumCategoryRenderer` and the `category-v1` CSS
+hook. This is a presentation function, not an authorization boundary: pass only
+categories already returned by the selected website's private workspace query.
+It emits one list item, escapes names and plain-text descriptions, preserves
+input order, and constructs only existing service-scoped control-panel links.
+The same input produces the same bytes; there are no timestamps, random IDs,
+queries, scripts or writes. Active and archived states have explicit text.
+
+Styles inherit the surrounding font and the builder's `--accent` token through
+`--forum-accent`, falling back to the standard site accent. Accent is decorative;
+reading colors, link colors and focus colors remain paired with a white surface.
+The control panel currently uses the fallback: this slice does not load saved
+builder appearance into the panel or add theme controls to daily operations.
+Cards wrap long text and actions, with 44px minimum link targets and visible
+keyboard focus. Existing save forms and saved-state messages are unchanged.
+There is no new preview or publication action.
+
+This contract covers category cards only. Thread and member components, saved
+site-theme binding, public rendering, browser checks at narrow widths and human
+acceptance with keyboard and assistive technology remain open. It creates no
+visitor route, member permission, migration or deployment capability.
