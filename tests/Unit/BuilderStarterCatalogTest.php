@@ -130,7 +130,9 @@ return [
                     test_assert_true(str_contains($html, 'font-size: clamp(') && str_contains($html, 'flex-wrap: wrap') && str_contains($html, 'repeat(auto-fit, minmax(260px, 1fr))'));
                     test_assert_true(!str_contains($html, '<script') && !str_contains($html, '<iframe') && !str_contains($html, '<img') && !str_contains($html, 'rel="stylesheet"'));
                     if (in_array($page['slug'], ['/visit', '/meet'], true)) {
-                        $formPages++;test_assert_true(str_contains($html, 'https://platform.example.test/forms/submit/20/'));
+                        $formPages++;test_assert_true(str_contains($html, 'Sending is off in preview.'));
+                        test_assert_true(!str_contains($html, '/forms/submit/'));
+                        test_assert_true(str_contains($html, '<button type="button" disabled>'));
                         foreach (['Name' => 'name', 'Email' => 'email', 'Phone' => 'phone', 'Message' => 'message'] as $label => $field) {
                             test_assert_same(1, preg_match('/<label>\s*<span>' . $label . '<\/span>\s*<(?:input|textarea)[^>]*name="' . $field . '"/s', $html));
                         }
