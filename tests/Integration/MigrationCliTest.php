@@ -101,26 +101,46 @@ $tests = [
                 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false],
             ]]);
             $categories = $app->forumCategories();
-            $categories->save(1, 1, null, null, 'General', 'First website');
-            $categories->save(2, 2, null, null, 'General', 'Second website');
+            $categories->save(1, 1, 1, null, null, 'General', 'First website');
+            $categories->save(2, 2, 2, null, null, 'General', 'Second website');
             $first = $categories->workspace(1, 1)['categories'][0]['id'];
-            test_assert_throws(fn () => $categories->save(1, 1, null, null, 'GENERAL', ''), InvalidArgumentException::class, 'already uses that name');
-            test_assert_throws(fn () => $categories->setArchived(2, 2, $first, 1, true), App\Services\ForumCategoryConflict::class);
-            $categories->save(1, 1, $first, 1, 'Introductions', 'First website');
-            $categories->save(1, 1, null, null, 'Help', 'Same website destination');
+            test_assert_throws(fn () => $categories->save(1, 1, 1, null, null, 'GENERAL', ''), InvalidArgumentException::class, 'already uses that name');
+            test_assert_throws(fn () => $categories->setArchived(2, 2, 2, $first, 1, true), App\Services\ForumCategoryConflict::class);
+            $categories->save(1, 1, 1, $first, 1, 'Introductions', 'First website');
+            $categories->save(1, 1, 1, null, null, 'Help', 'Same website destination');
             $destination = $categories->workspace(1, 1)['categories'][0]['id'];
             $foreign = $categories->workspace(2, 2)['categories'][0]['id'];
             $threads = $app->forumThreads();
             $key = str_repeat('a', 32);
-            $thread = $threads->create(1, 1, $first, 2, 'Welcome', 'Private opening message', $key);
+            $thread = $threads->create(1, 1, 1, $first, 2, 'Welcome', 'Private opening message', $key);
             test_assert_true($thread > 0);
-            test_assert_throws(fn () => $threads->create(1, 1, $first, 2, 'Retry', 'Duplicate', $key), App\Services\ForumThreadConflict::class, 'already been used');
-            test_assert_throws(fn () => $threads->move(1, 1, $thread, 1, 2, $foreign, 1), App\Services\ForumThreadConflict::class);
-            $threads->setLocked(1, 1, $thread, 1, 2, true);
-            $categories->setArchived(1, 1, $first, 2, true);
+            test_assert_throws(fn () => $threads->create(1, 1, 1, $first, 2, 'Retry', 'Duplicate', $key), App\Services\ForumThreadConflict::class, 'already been used');
+            test_assert_throws(fn () => $threads->move(1, 1, 1, $thread, 1, 2, $foreign, 1), App\Services\ForumThreadConflict::class);
+
+            $forumWrites = [
+                fn () => $categories->save(1, 1, 1, $first, 2, 'Rejected category change', ''),
+                fn () => $threads->setLocked(1, 1, 1, $thread, 1, 2, true),
+                fn () => $threads->move(1, 1, 1, $thread, 1, 2, $destination, 1),
+            ];
+            foreach ([
+                ['DELETE FROM user_roles WHERE user_id = 1 AND role_id = 1', 'INSERT INTO user_roles (user_id, role_id, created_at) VALUES (1, 1, NOW())'],
+                ['INSERT INTO user_roles (user_id, role_id, created_at) VALUES (1, 2, NOW())', 'DELETE FROM user_roles WHERE user_id = 1 AND role_id = 2'],
+                ['UPDATE users SET is_active = 0 WHERE id = 1', 'UPDATE users SET is_active = 1 WHERE id = 1'],
+                ['UPDATE users SET customer_id = 2 WHERE id = 1', 'UPDATE users SET customer_id = 1 WHERE id = 1'],
+            ] as [$revoke, $restore]) {
+                $pdo->exec($revoke);
+                foreach ($forumWrites as $write) {
+                    test_assert_throws($write, App\Services\ForumWritePermissionChanged::class, 'permissions changed');
+                }
+                $pdo->exec($restore);
+            }
+            test_assert_same(2, $categories->workspace(1, 1, $first)['category']['revision']);
+            test_assert_same(1, $threads->workspace(1, 1, $first, $thread)['thread']['revision']);
+            $threads->setLocked(1, 1, 1, $thread, 1, 2, true);
+            $categories->setArchived(1, 1, 1, $first, 2, true);
             test_assert_same(true, $categories->workspace(1, 1, $first)['category']['archived']);
-            test_assert_throws(fn () => $threads->move(1, 1, $thread, 2, 2, $destination, 1), App\Services\ForumThreadConflict::class);
-            $threads->move(1, 1, $thread, 2, 3, $destination, 1);
+            test_assert_throws(fn () => $threads->move(1, 1, 1, $thread, 2, 2, $destination, 1), App\Services\ForumThreadConflict::class);
+            $threads->move(1, 1, 1, $thread, 2, 3, $destination, 1);
             $movedThread = $threads->workspace(1, 1, $destination, $thread)['thread'];
             test_assert_same(true, $movedThread['locked']);
             test_assert_same('Private opening message', $movedThread['body']);
@@ -195,28 +215,39 @@ $tests = [
                 $pagesPath = '/services/1/paid-access/private-pages';
                 $privatePagePath = $pagesPath . '/1';
                 $readerPath = $portalPath . '/pages/1';
+                $attachmentPath = $readerPath . '/attachments/1';
                 $savePage = ['action' => 'save', 'draft' => '0', 'create_key' => str_repeat('e', 32), 'title' => 'Private workshop guide',
-                    'body' => 'Read <workshop notes> before class.'] + $ownerCsrf;
+                    'body' => 'Read <workshop notes> before class.', 'attachment_id' => '1'] + $ownerCsrf;
                 test_assert_same(303, $send('POST', $pagesPath, $savePage)['status']);
                 test_assert_same(404, $send('GET', $readerPath)['status']);
+                test_assert_same(404, $send('HEAD', $attachmentPath)['status']);
                 $publish = ['action' => 'publish', 'draft' => '1', 'generation' => '0'] + $ownerCsrf;
                 test_assert_same(303, $send('POST', $privatePagePath, $publish)['status']);
                 $grantPage = ['action' => 'grant', 'generation' => '1', 'member' => '1', 'days' => '7'] + $ownerCsrf;
                 test_assert_same(303, $send('POST', $privatePagePath, $grantPage)['status']);
                 $privateHtml = $send('GET', $readerPath);
                 test_assert_same(200, $privateHtml['status']);
-                test_assert_true(str_contains($privateHtml['body'], '&lt;workshop notes&gt;'));
+                test_assert_true(str_contains($privateHtml['body'], '&lt;workshop notes&gt;') && str_contains($privateHtml['body'], $attachmentPath));
+                $attachedPdf = $send('GET', $attachmentPath);
+                $attachedHead = $send('HEAD', $attachmentPath);
+                test_assert_same($content, $attachedPdf['body']);
+                test_assert_same(200, $attachedHead['status']);
+                test_assert_same('', $attachedHead['body']);
+                test_assert_same($attachedPdf['headers'], $attachedHead['headers']);
                 $privateHead = $send('HEAD', $readerPath);
                 test_assert_same(200, $privateHead['status']);
                 test_assert_same('', $privateHead['body']);
                 test_assert_same('private, no-store', $privateHead['headers']['Cache-Control']);
                 test_assert_same(303, $send('POST', $privatePagePath, ['action' => 'unpublish', 'generation' => '1'] + $publish)['status']);
                 test_assert_same(404, $send('GET', $readerPath)['status']);
+                test_assert_same(404, $send('GET', $attachmentPath)['status']);
                 test_assert_same(303, $send('POST', $privatePagePath, ['generation' => '2'] + $publish)['status']);
                 test_assert_same(404, $send('HEAD', $readerPath)['status']);
                 test_assert_same(409, $send('POST', $privatePagePath, $grantPage)['status']);
                 test_assert_same(303, $send('POST', $privatePagePath, ['generation' => '3'] + $grantPage)['status']);
                 test_assert_same(200, $send('HEAD', $readerPath)['status']);
+                test_assert_same(404, $send('HEAD', $attachmentPath)['status']);
+                test_assert_same(200, $send('HEAD', $readerPath . '/attachments/3')['status']);
 
                 $pdo->exec('INSERT INTO user_roles (user_id, role_id, created_at) VALUES (1, 2, NOW())');
                 $remove = ['action' => 'revoke_member', 'member' => '1'] + $ownerCsrf;
@@ -253,6 +284,7 @@ $tests = [
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_asset_grants')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_private_publications')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_page_grants')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_private_page_attachments')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_thread_reports')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_report_decisions')->fetchColumn());
 

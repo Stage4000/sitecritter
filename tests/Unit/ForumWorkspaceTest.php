@@ -100,28 +100,28 @@ return [
         $app = forum_fixture(forum_fixture_auth());
         $categories = $app->forumCategories();
         test_assert_same([], $categories->workspace(1, 10)['categories']);
-        $categories->save(1, 10, null, null, '  Introductions  ', "Welcome!\r\nSay hello.");
-        $categories->save(1, 11, null, null, 'Introductions', 'A different website');
-        test_assert_throws(fn () => $categories->save(1, 10, null, null, 'INTRODUCTIONS', ''), InvalidArgumentException::class, 'already uses that name');
+        $categories->save(1, 10, 1, null, null, '  Introductions  ', "Welcome!\r\nSay hello.");
+        $categories->save(1, 11, 1, null, null, 'Introductions', 'A different website');
+        test_assert_throws(fn () => $categories->save(1, 10, 1, null, null, 'INTRODUCTIONS', ''), InvalidArgumentException::class, 'already uses that name');
         test_assert_throws(fn () => $categories->workspace(1, 11, 1), DomainException::class);
         test_assert_throws(fn () => $categories->workspace(2, 10, 1), DomainException::class);
-        test_assert_throws(fn () => $categories->save(2, 10, null, null, 'Wrong owner', ''), DomainException::class);
-        test_assert_throws(fn () => $categories->save(1, 11, 1, 1, 'Wrong website', ''), ForumCategoryConflict::class);
-        test_assert_throws(fn () => $categories->setArchived(2, 10, 1, 1, true), ForumCategoryConflict::class);
+        test_assert_throws(fn () => $categories->save(2, 10, 2, null, null, 'Wrong owner', ''), DomainException::class);
+        test_assert_throws(fn () => $categories->save(1, 11, 1, 1, 1, 'Wrong website', ''), ForumCategoryConflict::class);
+        test_assert_throws(fn () => $categories->setArchived(2, 10, 2, 1, 1, true), ForumCategoryConflict::class);
         test_assert_same("Welcome!\nSay hello.", $categories->workspace(1, 10, 1)['category']['description']);
 
-        $categories->save(1, 10, 1, 1, 'Community introductions', 'Say hello.');
-        test_assert_throws(fn () => $categories->save(1, 10, 1, 1, 'Stale update', ''), ForumCategoryConflict::class);
-        $categories->setArchived(1, 10, 1, 2, true);
+        $categories->save(1, 10, 1, 1, 1, 'Community introductions', 'Say hello.');
+        test_assert_throws(fn () => $categories->save(1, 10, 1, 1, 1, 'Stale update', ''), ForumCategoryConflict::class);
+        $categories->setArchived(1, 10, 1, 1, 2, true);
         test_assert_same(true, $categories->workspace(1, 10, 1)['category']['archived']);
-        test_assert_throws(fn () => $categories->setArchived(1, 10, 1, 2, false), ForumCategoryConflict::class);
-        $categories->setArchived(1, 10, 1, 3, false);
+        test_assert_throws(fn () => $categories->setArchived(1, 10, 1, 1, 2, false), ForumCategoryConflict::class);
+        $categories->setArchived(1, 10, 1, 1, 3, false);
         test_assert_same(['id' => 1, 'name' => 'Community introductions', 'description' => 'Say hello.', 'archived' => false, 'revision' => 4], $categories->workspace(1, 10, 1)['category']);
 
         test_assert_throws(fn () => $categories->workspace(1, 13), DomainException::class);
-        test_assert_throws(fn () => $categories->save(1, 14, null, null, 'No enrollment', ''), DomainException::class);
+        test_assert_throws(fn () => $categories->save(1, 14, 1, null, null, 'No enrollment', ''), DomainException::class);
         $app->db()->pdo()->exec('UPDATE websites SET builder_enrolled=0 WHERE id=20');
-        test_assert_throws(fn () => $categories->setArchived(1, 10, 1, 4, true), ForumCategoryConflict::class);
+        test_assert_throws(fn () => $categories->setArchived(1, 10, 1, 1, 4, true), ForumCategoryConflict::class);
         test_assert_same('A different website', $categories->workspace(1, 11, 2)['category']['description']);
     },
 
@@ -129,11 +129,11 @@ return [
         $app = forum_fixture(forum_fixture_auth());
         $categories = $app->forumCategories();
         foreach ([['  ', ''], ["\u{3000}", ''], [[], ''], ["Break\nname", ''], [str_repeat('ð', 81), ''], ['Valid', str_repeat('x', 401)]] as [$name, $description]) {
-            test_assert_throws(fn () => $categories->save(1, 10, null, null, $name, $description), InvalidArgumentException::class);
+            test_assert_throws(fn () => $categories->save(1, 10, 1, null, null, $name, $description), InvalidArgumentException::class);
         }
 
         for ($i = 1; $i <= 27; $i++) {
-            $categories->save(1, 10, null, null, 'Topic ' . $i, '');
+            $categories->save(1, 10, 1, null, null, 'Topic ' . $i, '');
         }
         $first = $categories->workspace(1, 10);
         test_assert_same(range(27, 3), array_column($first['categories'], 'id'));
@@ -202,53 +202,53 @@ return [
         $app = forum_fixture(forum_fixture_auth());
         $categories = $app->forumCategories();
         $threads = $app->forumThreads();
-        $categories->save(1, 10, null, null, 'General', '');
-        $categories->save(1, 10, null, null, 'Help', '');
-        $categories->save(1, 11, null, null, 'Other website', '');
-        $categories->save(2, 12, null, null, 'Other customer', '');
+        $categories->save(1, 10, 1, null, null, 'General', '');
+        $categories->save(1, 10, 1, null, null, 'Help', '');
+        $categories->save(1, 11, 1, null, null, 'Other website', '');
+        $categories->save(2, 12, 2, null, null, 'Other customer', '');
         $key = str_repeat('a', 32);
-        $thread = $threads->create(1, 10, 1, 1, 'Welcome', "First line\r\nSecond line", $key);
+        $thread = $threads->create(1, 10, 1, 1, 1, 'Welcome', "First line\r\nSecond line", $key);
         test_assert_same("First line\nSecond line", $threads->workspace(1, 10, null, $thread)['thread']['body']);
-        test_assert_throws(fn () => $threads->create(1, 10, 1, 1, 'Retry', 'Duplicate', $key), ForumThreadConflict::class, 'already been used');
-        test_assert_throws(fn () => $threads->create(1, 10, 3, 1, 'Wrong category', 'Text', str_repeat('b', 32)), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->create(1, 10, 1, 1, 1, 'Retry', 'Duplicate', $key), ForumThreadConflict::class, 'already been used');
+        test_assert_throws(fn () => $threads->create(1, 10, 1, 3, 1, 'Wrong category', 'Text', str_repeat('b', 32)), ForumThreadConflict::class);
         test_assert_throws(fn () => $threads->workspace(1, 11, null, $thread), DomainException::class);
         test_assert_throws(fn () => $threads->workspace(2, 10, null, $thread), DomainException::class);
-        test_assert_throws(fn () => $threads->move(1, 10, $thread, 1, 1, 3, 1), ForumThreadConflict::class);
-        test_assert_throws(fn () => $threads->move(1, 10, $thread, 1, 1, 4, 1), ForumThreadConflict::class);
-        test_assert_throws(fn () => $threads->setLocked(2, 10, $thread, 1, 1, true), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->move(1, 10, 1, $thread, 1, 1, 3, 1), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->move(1, 10, 1, $thread, 1, 1, 4, 1), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->setLocked(2, 10, 2, $thread, 1, 1, true), ForumThreadConflict::class);
 
-        $threads->save(1, 10, $thread, 1, 1, 'Welcome, everyone', 'An edited introduction');
-        test_assert_throws(fn () => $threads->save(1, 10, $thread, 1, 1, 'Stale title', 'Do not write'), ForumThreadConflict::class);
-        $threads->setLocked(1, 10, $thread, 2, 1, true);
-        $categories->setArchived(1, 10, 1, 1, true);
-        test_assert_throws(fn () => $threads->create(1, 10, 1, 2, 'Archived', 'Do not write', str_repeat('c', 32)), ForumThreadConflict::class);
-        test_assert_throws(fn () => $threads->setLocked(1, 10, $thread, 3, 2, false), ForumThreadConflict::class);
-        test_assert_throws(fn () => $threads->move(1, 10, $thread, 3, 1, 2, 1), ForumThreadConflict::class);
-        $categories->save(1, 10, 2, 1, 'Questions', '');
-        test_assert_throws(fn () => $threads->move(1, 10, $thread, 3, 2, 2, 1), ForumThreadConflict::class);
-        $threads->move(1, 10, $thread, 3, 2, 2, 2);
+        $threads->save(1, 10, 1, $thread, 1, 1, 'Welcome, everyone', 'An edited introduction');
+        test_assert_throws(fn () => $threads->save(1, 10, 1, $thread, 1, 1, 'Stale title', 'Do not write'), ForumThreadConflict::class);
+        $threads->setLocked(1, 10, 1, $thread, 2, 1, true);
+        $categories->setArchived(1, 10, 1, 1, 1, true);
+        test_assert_throws(fn () => $threads->create(1, 10, 1, 1, 2, 'Archived', 'Do not write', str_repeat('c', 32)), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->setLocked(1, 10, 1, $thread, 3, 2, false), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->move(1, 10, 1, $thread, 3, 1, 2, 1), ForumThreadConflict::class);
+        $categories->save(1, 10, 1, 2, 1, 'Questions', '');
+        test_assert_throws(fn () => $threads->move(1, 10, 1, $thread, 3, 2, 2, 1), ForumThreadConflict::class);
+        $threads->move(1, 10, 1, $thread, 3, 2, 2, 2);
         $moved = $threads->workspace(1, 10, 2, $thread)['thread'];
         test_assert_same(true, $moved['locked']);
         test_assert_same('Questions', $moved['category']['name']);
         test_assert_same('An edited introduction', $moved['body']);
-        $threads->setLocked(1, 10, $thread, 4, 2, false);
+        $threads->setLocked(1, 10, 1, $thread, 4, 2, false);
         test_assert_same(false, $threads->workspace(1, 10, null, $thread)['thread']['locked']);
         $app->db()->pdo()->exec('UPDATE websites SET builder_enrolled = 0 WHERE id = 20');
-        test_assert_throws(fn () => $threads->save(1, 10, $thread, 5, 2, 'No access', 'Do not write'), ForumThreadConflict::class);
+        test_assert_throws(fn () => $threads->save(1, 10, 1, $thread, 5, 2, 'No access', 'Do not write'), ForumThreadConflict::class);
     },
 
     'Forum thread pagination filters a category without counting empty categories as threads' => static function (): void {
         $app = forum_fixture(forum_fixture_auth());
         $categories = $app->forumCategories();
         $threads = $app->forumThreads();
-        $categories->save(1, 10, null, null, 'General', '');
+        $categories->save(1, 10, 1, null, null, 'General', '');
         for ($i = 2; $i <= 28; $i++) {
-            $categories->save(1, 10, null, null, 'Category ' . $i, '');
+            $categories->save(1, 10, 1, null, null, 'Category ' . $i, '');
         }
         test_assert_same([], $threads->workspace(1, 10)['threads']);
         test_assert_same(null, $threads->workspace(1, 10)['nextBefore']);
         for ($i = 1; $i <= 27; $i++) {
-            $threads->create(1, 10, 1, 1, 'Topic ' . $i, 'Example body', sprintf('%032x', $i));
+            $threads->create(1, 10, 1, 1, 1, 'Topic ' . $i, 'Example body', sprintf('%032x', $i));
         }
         $first = $threads->workspace(1, 10, 1);
         test_assert_same(range(27, 3), array_column($first['threads'], 'id'));
@@ -261,8 +261,8 @@ return [
         $auth = forum_fixture_auth();
         $app = forum_fixture($auth);
         $categories = $app->forumCategories();
-        $categories->save(1, 10, null, null, 'General', '');
-        $categories->save(1, 10, null, null, 'Help', '');
+        $categories->save(1, 10, 1, null, null, 'General', '');
+        $categories->save(1, 10, 1, null, null, 'Help', '');
         $previousSession = $_SESSION ?? null;
         $_SESSION = ['_csrf_token' => 'thread-test-token'];
         try {
@@ -314,12 +314,71 @@ return [
         }
     },
 
+    'Forum routes recheck the authenticated owner before category and thread writes' => static function (): void {
+        $app = forum_fixture(forum_fixture_auth());
+        $pdo = $app->db()->pdo();
+        $pdo->exec('INSERT INTO users VALUES (6, 1, 1); INSERT INTO user_roles VALUES (6, 1)');
+        $categories = $app->forumCategories();
+        $categories->save(1, 10, 1, null, null, 'General', '');
+        $categories->save(1, 10, 1, null, null, 'Questions', '');
+        $categories->save(1, 10, 1, null, null, 'Archived', '');
+        $categories->setArchived(1, 10, 1, 3, 1, true);
+        $app->forumThreads()->create(1, 10, 1, 1, 1, 'Welcome', 'Opening message', str_repeat('a', 32));
+        $savedCategories = $pdo->query('SELECT * FROM forum_categories ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+        $savedThreads = $pdo->query('SELECT * FROM forum_threads ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+        $root = '/services/10/forum';
+        $categoryForm = ['action' => 'save', 'name' => 'Category change', 'description' => '', 'revision' => '1'];
+        $threadForm = ['action' => 'save', 'title' => 'Thread change', 'body' => 'Do not save',
+            'thread_revision' => '1', 'category_revision' => '1', 'create_key' => str_repeat('b', 32)];
+        $writes = [
+            [$root . '/categories/new', $categoryForm],
+            [$root . '/categories/1', $categoryForm],
+            [$root . '/categories/1', ['action' => 'archive', 'revision' => '1']],
+            [$root . '/categories/3', ['action' => 'restore', 'revision' => '2']],
+            [$root . '/categories/1/threads/new', $threadForm],
+            [$root . '/threads/1', $threadForm],
+            [$root . '/threads/1', ['action' => 'lock'] + $threadForm],
+            [$root . '/threads/1', ['action' => 'unlock'] + $threadForm],
+            [$root . '/threads/1/move', ['action' => 'move', 'target_category' => '2', 'target_revision' => '1'] + $threadForm],
+        ];
+        $oldSession = $_SESSION ?? [];
+        $_SESSION = ['_csrf_token' => 'forum-permissions-fixture'];
+        $send = forum_fixture_dispatch($app);
+        try {
+            foreach ([
+                ['DELETE FROM user_roles WHERE user_id = 1 AND role_id = 1', 'INSERT INTO user_roles VALUES (1, 1)'],
+                ['INSERT INTO user_roles VALUES (1, 2)', 'DELETE FROM user_roles WHERE user_id = 1 AND role_id = 2'],
+                ['UPDATE users SET is_active = 0 WHERE id = 1', 'UPDATE users SET is_active = 1 WHERE id = 1'],
+                ['UPDATE users SET customer_id = 2 WHERE id = 1', 'UPDATE users SET customer_id = 1 WHERE id = 1'],
+            ] as [$revoke, $restore]) {
+                $pdo->exec($revoke);
+                foreach ($writes as [$path, $form]) {
+                    [$status, , $body] = $send('POST', $path, $form + ['_csrf' => 'forum-permissions-fixture', 'actor_id' => '6']);
+                    test_assert_same(403, $status, $path . ' ' . $form['action']);
+                    test_assert_true(str_contains($body, 'Your website permissions changed.'));
+                    test_assert_true(str_contains($body, 'href="/dashboard"'));
+                }
+                test_assert_same($savedCategories, $pdo->query('SELECT * FROM forum_categories ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
+                test_assert_same($savedThreads, $pdo->query('SELECT * FROM forum_threads ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
+                test_assert_true(!$pdo->inTransaction());
+                $pdo->exec($restore);
+            }
+
+            test_assert_same(303, $send('POST', $root . '/categories/1', $categoryForm + ['_csrf' => 'forum-permissions-fixture'])[0]);
+            test_assert_same(303, $send('POST', $root . '/threads/1/move', ['action' => 'move', 'target_category' => '2',
+                'target_revision' => '1', 'category_revision' => '2', '_csrf' => 'forum-permissions-fixture'] + $threadForm)[0]);
+            test_assert_same(2, $app->forumThreads()->workspace(1, 10, threadId: 1)['thread']['category']['id']);
+        } finally {
+            $_SESSION = $oldSession;
+        }
+    },
+
     'Owner reports bind the active operator and expected thread and keep every decision' => static function (): void {
         $app = forum_fixture(forum_fixture_auth());
-        $app->forumCategories()->save(1, 10, null, null, 'General', '');
-        $app->forumCategories()->save(1, 11, null, null, 'Same owner other site', '');
+        $app->forumCategories()->save(1, 10, 1, null, null, 'General', '');
+        $app->forumCategories()->save(1, 11, 1, null, null, 'Same owner other site', '');
         $threads = $app->forumThreads();
-        $id = $threads->create(1, 10, 1, 1, 'Discussion', 'Opening message', str_repeat('a', 32));
+        $id = $threads->create(1, 10, 1, 1, 1, 'Discussion', 'Opening message', str_repeat('a', 32));
         $reports = $app->forumReports();
         foreach ([2, 3, 4, 5] as $wrongActor) {
             test_assert_throws(fn () => $reports->flag(1, 10, $wrongActor, $id, 1, 1, 'Denied', str_repeat('b', 32)), ForumReportConflict::class);
@@ -335,7 +394,7 @@ return [
         test_assert_same([$report], array_map('intval', array_column($reports->queue(1, 10, false, null)['reports'], 'id')));
         test_assert_same([], $reports->queue(1, 11, false, null)['reports']);
 
-        $threads->setLocked(1, 10, $id, 1, 1, true);
+        $threads->setLocked(1, 10, 1, $id, 1, 1, true);
         test_assert_throws(fn () => $reports->decide(1, 10, 1, $report, 0, 1, 1, true, 'Thread changed'), ForumReportConflict::class);
         test_assert_throws(fn () => $reports->decide(1, 10, 1, $report, 0, 2, 1, false, 'Already open'), ForumReportConflict::class);
         $reports->decide(1, 10, 1, $report, 0, 2, 1, true, 'Reviewed after locking');
@@ -356,8 +415,8 @@ return [
     'Owner report routes need CSRF, preserve stale notes and escape report and decision text' => static function (): void {
         $auth = forum_fixture_auth();
         $app = forum_fixture($auth);
-        $app->forumCategories()->save(1, 10, null, null, 'General', '');
-        $thread = $app->forumThreads()->create(1, 10, 1, 1, 'Public rules discussion', 'Private thread text', str_repeat('a', 32));
+        $app->forumCategories()->save(1, 10, 1, null, null, 'General', '');
+        $thread = $app->forumThreads()->create(1, 10, 1, 1, 1, 'Public rules discussion', 'Private thread text', str_repeat('a', 32));
         $previousSession = $_SESSION ?? null;
         $_SESSION = ['_csrf_token' => 'report-test-token'];
         try {

@@ -3,12 +3,18 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+const binaryDownloadHandlers = new Map([
+    ['/my-access/{portalKey}/downloads/{assetId}', 'download'],
+    ['/my-access/{portalKey}/pages/{pageId}/attachments/{generation}', 'pageAttachment'],
+]);
+
+export function isHtmlRoute({ method, route }) {
+    return method === 'GET' && !binaryDownloadHandlers.has(route);
+}
+
 export function sourceInventory(root) {
     const source = readFileSync(resolve(root, 'bootstrap/app.php'), 'utf8');
     const routes = routeInventory(source);
-    if (routes.some(r => r.method === 'GET' && r.route === binaryDownloadRoute)) {
-        assert.ok(source.includes("get('/my-access/{portalKey}/downloads/{assetId}', [App\\Controllers\\MemberDownloadController::class, 'download'])"), 'Binary download route handler changed; review exclusion');
-    }
     const views = [], partials = [];
     function walk(directory) {
         for (const entry of readdirSync(resolve(root, 'views', directory), { withFileTypes: true })) {
@@ -41,17 +47,23 @@ export function routeInventory(source) {
         const route = added ? added[4] : declaration[3];
         assert.ok(['get', 'post', 'head'].includes(method.toLowerCase()), 'Unsupported route method; update inventory explicitly');
         assert.ok(quote !== '"' || !route.includes('$'), 'Interpolated route is not a static inventory path');
+        const binaryHandler = binaryDownloadHandlers.get(route);
+        if (binaryHandler && /^(GET|HEAD)$/i.test(method)) {
+            const handler = remainder.slice((added ?? declaration)[0].length).match(
+                /^\s*\[\s*App\\Controllers\\MemberDownloadController\s*::\s*class\s*,\s*(['"])(\w+)\1\s*,?\s*\]\s*,?\s*\)/,
+            );
+            assert.equal(handler?.[2], binaryHandler, 'Binary download route handler changed; review exclusion');
+        }
         return { method: method.toUpperCase(), route };
     });
     assert.equal(new Set(routes.map(r => `${r.method} ${r.route}`)).size, routes.length, 'Duplicate route declaration');
     return routes;
 }
 
-export const binaryDownloadRoute = '/my-access/{portalKey}/downloads/{assetId}';
 export function validateCoverage(inventory, manifest) {
     assert.equal(manifest.version, 1);
     assert.ok(Array.isArray(manifest.entries) && manifest.entries.length > 0);
-    const routes = inventory.routes.filter(r => r.method === 'GET' && r.route !== binaryDownloadRoute).map(r => r.route).sort();
+    const routes = inventory.routes.filter(isHtmlRoute).map(r => r.route).sort();
     assert.deepEqual([...manifest.routes].sort(), routes, 'GET route inventory omission or substitution');
     assert.ok(Array.isArray(manifest.routes) && Array.isArray(manifest.templates));
     assert.equal(new Set(manifest.templates.map(t => t.id)).size, manifest.templates.length, 'Duplicate template identity');
@@ -82,7 +94,7 @@ export function validateCoverage(inventory, manifest) {
         }
     }
     assert.ok(manifest.entries.every(e => e.kind !== 'template' || manifest.templates.some(t => t.id === e.template_id)), 'Unknown template');
-    return inventory.routes.filter(r => r.method !== 'GET' || r.route === binaryDownloadRoute).map(r => ({ ...r, status: r.method === 'GET' ? 'excluded-binary-download' : r.method === 'HEAD' ? 'excluded-head-no-body' : 'excluded-action-not-page', reason: r.method === 'GET' ? 'Private PDF byte response, not an HTML page; admission and bytes require separate download tests.' : r.method === 'HEAD' ? 'HEAD has no response body to screenshot; authorization and headers require separate tests.' : 'No form submission, provider call or state mutation in screenshot capture.' }));
+    return inventory.routes.filter(r => !isHtmlRoute(r)).map(r => ({ ...r, status: r.method === 'GET' ? 'excluded-binary-download' : r.method === 'HEAD' ? 'excluded-head-no-body' : 'excluded-action-not-page', reason: r.method === 'GET' ? 'Private PDF byte response, not an HTML page; admission and bytes require separate download tests.' : r.method === 'HEAD' ? 'HEAD has no response body to screenshot; authorization and headers require separate tests.' : 'No form submission, provider call or state mutation in screenshot capture.' }));
 }
 
 export function sha256(bytes) { return createHash('sha256').update(bytes).digest('hex'); }

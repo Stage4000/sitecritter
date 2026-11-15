@@ -51,11 +51,13 @@ function startFixture(t) {
 
 async function environment(t, { width, javascript }) {
     const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: javascript });
+    context.setDefaultTimeout(8000);
     t.after(() => context.close());
     const fixture = startFixture(t);
     const submissions = [];
+    const redirects = [];
     const unexpected = [];
-    const controls = { customer: 1, failAudit: false };
+    const controls = { customer: 1, failAudit: false, enlargeText: false };
     await context.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
@@ -63,7 +65,8 @@ async function environment(t, { width, javascript }) {
             return route.fulfill({ contentType: 'text/css', body: bootstrapCss });
         }
         if (url.origin === platformOrigin && url.pathname === '/assets/app.css') {
-            return route.fulfill({ contentType: 'text/css', body: appCss });
+            const css = controls.enlargeText ? appCss + '\nhtml { font-size: 200%; }' : appCss;
+            return route.fulfill({ contentType: 'text/css', body: css });
         }
         if ((url.origin === platformOrigin || url.origin === siteOrigin) && url.pathname === '/favicon.ico') {
             return route.fulfill({ status: 204 });
@@ -84,12 +87,19 @@ async function environment(t, { width, javascript }) {
             failAudit: submitting && controls.failAudit,
         });
         if (submitting) submissions.push({ status: result.status, state: result.state });
+        if (result.location && (saving || archiving)) {
+            const destination = new URL(result.location, url);
+            assert.equal(destination.origin, platformOrigin);
+            redirects.push({ status: result.status, path: destination.pathname + destination.search });
+            // Start a fresh navigation so Playwright intercepts the next hop instead of sending it to the network.
+            return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8',
+                headers: { refresh: `0; url=${destination.href}`, 'cache-control': 'no-store' }, body: '' });
+        }
         const headers = result.location ? { location: result.location } : {};
         return route.fulfill({ status: result.status, contentType: 'text/html; charset=utf-8', body: result.body, headers });
     });
     const page = await context.newPage();
-    page.setDefaultTimeout(5000);
-    return { page, context, fixture, submissions, unexpected, controls };
+    return { page, context, fixture, submissions, redirects, unexpected, controls };
 }
 
 async function submit(page, name, message) {
@@ -105,8 +115,74 @@ async function checkWidth(page) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 }
 
+test('an owner finds the inbox from Overview and keeps the older page after reading a message', { timeout: 30000 }, async t => {
+    const { page: owner, fixture, controls, unexpected } = await environment(t, { width: 390, javascript: false });
+    const overview = platformOrigin + '/services/10';
+    const empty = await owner.goto(overview);
+    assert.equal(empty.status(), 200);
+    const entry = owner.getByRole('link', { name: 'Open message inbox', exact: true });
+    assert.ok(await entry.evaluate(link => link.getBoundingClientRect().height >= 44));
+    await entry.press('Enter');
+    await owner.getByRole('heading', { name: 'No messages yet' }).waitFor();
+    await owner.getByRole('link', { name: 'Website overview', exact: true }).press('Enter');
+    await owner.waitForURL(overview);
+
+    await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, seedInbox: true });
+    await owner.reload();
+    await owner.getByRole('link', { name: /Sample visitor 27/ }).waitFor();
+    assert.equal(await owner.getByText('Archived sample visitor', { exact: true }).count(), 0);
+    assert.equal(await owner.getByText('sample-visitor@example.test', { exact: true }).count(), 0);
+    await owner.goto(overview + '/builder');
+    await owner.getByRole('link', { name: /Sample visitor 27/ }).waitFor();
+    assert.equal(await owner.getByText('Archived sample visitor', { exact: true }).count(), 0);
+    await owner.goto(overview);
+    await entry.press('Enter');
+    await owner.waitForURL(inbox);
+    const older = owner.getByRole('link', { name: 'Older messages', exact: true });
+    const olderPath = await older.getAttribute('href');
+    await older.press('Enter');
+    await owner.waitForURL(platformOrigin + olderPath);
+    const row = owner.getByRole('link', { name: /Sample visitor 1\b.*Read message/s });
+    await row.press('Enter');
+    await owner.getByRole('heading', { name: 'Message from Sample visitor 1' }).waitFor();
+    assert.match(await owner.locator('.message-body').innerText(), /^First message line\nLongMessageWord/);
+    assert.equal(await owner.getByText('555-0100', { exact: true }).count(), 1);
+    assert.equal(await owner.getByText('sample-visitor@example.test', { exact: true }).count(), 1);
+    assert.equal(await owner.locator('a[href^="mailto:"]').count(), 0);
+    await checkWidth(owner);
+
+    await owner.setViewportSize({ width: 1440, height: 950 });
+    controls.enlargeText = true;
+    await owner.reload();
+    assert.equal(await owner.locator('.site-workspace').evaluate(element => getComputedStyle(element).fontSize), '36px');
+    await checkWidth(owner);
+    const back = owner.getByRole('link', { name: 'Back to messages', exact: true });
+    for (let index = 0; index < 25 && !(await back.evaluate(link => link === document.activeElement)); index++) {
+        await owner.keyboard.press('Tab');
+    }
+    assert.ok(await back.evaluate(link => link === document.activeElement && link.getBoundingClientRect().height >= 44
+        && getComputedStyle(link).outlineStyle === 'solid'));
+    await owner.keyboard.press('Enter');
+    await owner.waitForURL(platformOrigin + olderPath);
+    await owner.getByRole('link', { name: 'Newest messages', exact: true }).press('Enter');
+    await owner.waitForURL(inbox);
+    await owner.getByRole('link', { name: 'Archive', exact: true }).press('Enter');
+    await owner.getByRole('link', { name: /Archived sample visitor/ }).waitFor();
+
+    await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, builderEnrolled: false });
+    await owner.goto(overview);
+    await entry.press('Enter');
+    await owner.waitForURL(inbox);
+    assert.equal(await owner.getByRole('link', { name: 'Edit website', exact: true }).count(), 0);
+    controls.customer = 2;
+    assert.equal((await owner.goto(inbox + '/1')).status(), 404);
+    assert.equal(await owner.getByRole('link', { name: 'Back to my websites' }).getAttribute('href'), '/dashboard');
+    assert.equal(await owner.getByText('sample-visitor@example.test', { exact: true }).count(), 0);
+    assert.deepEqual(unexpected, []);
+});
+
 test('an owner can archive and restore a saved message by keyboard on a phone without JavaScript', { timeout: 30000 }, async t => {
-    const { page, context, fixture, unexpected } = await environment(t, { width: 390, javascript: false });
+    const { page, context, fixture, redirects, unexpected } = await environment(t, { width: 390, javascript: false });
     await page.goto(contact);
     assert.equal(await submit(page, 'Archive sample visitor', 'Keep this message available after triage.'), 200);
     const owner = await context.newPage();
@@ -137,6 +213,10 @@ test('an owner can archive and restore a saved message by keyboard on a phone wi
     await owner.getByRole('heading', { name: 'No archived messages' }).waitFor();
     await owner.getByRole('link', { name: 'Inbox', exact: true }).press('Enter');
     await owner.getByRole('link', { name: /Archive sample visitor/ }).waitFor();
+    assert.deepEqual(redirects, [
+        { status: 302, path: '/services/10/forms/1' },
+        { status: 302, path: '/services/10/forms/1?view=archived' },
+    ]);
     assert.deepEqual(denied.state, { messages: 1, events: 1, audits: 1, alerts: ['disabled'], jobs: 0 });
     assert.deepEqual(unexpected, []);
 });
@@ -236,7 +316,7 @@ test('phone-sized no-JavaScript journey submits a message and distinguishes a he
 });
 
 test('builder saves form choices and preview stays non-submitting even for a live page', { timeout: 30000 }, async t => {
-    const { page, fixture, submissions, unexpected } = await environment(t, { width: 900, javascript: false });
+    const { page, fixture, submissions, redirects, unexpected } = await environment(t, { width: 900, javascript: false });
     await page.goto(contact);
     const action = await page.locator('#contact form').getAttribute('action');
     const pageId = new URL(action).pathname.split('/').at(-1);
@@ -245,11 +325,12 @@ test('builder saves form choices and preview stays non-submitting even for a liv
     await page.getByLabel('Layout', { exact: true }).selectOption('stacked');
     await page.getByLabel('Phone field', { exact: true }).selectOption('hidden');
     await page.locator('[name="accent_color"]').fill('#fff4cc');
-    const saved = page.waitForResponse(response => response.url() === editor && response.request().method() === 'POST');
-    const reloaded = page.waitForResponse(response => response.url() === editor && response.request().method() === 'GET' && response.ok());
-    await page.locator('#section-form').getByRole('button', { name: 'Save draft', exact: true }).click();
-    assert.equal((await saved).status(), 302);
-    await reloaded;
+    const saveDraft = page.locator('#section-form').getByRole('button', { name: 'Save draft', exact: true });
+    await Promise.all([
+        page.waitForResponse(response => response.url() === editor && response.request().method() === 'GET' && response.ok()),
+        saveDraft.press('Enter'),
+    ]);
+    assert.deepEqual(redirects, [{ status: 302, path: new URL(editor).pathname }]);
     await page.waitForLoadState();
     assert.equal(await page.getByLabel('Layout', { exact: true }).inputValue(), 'stacked');
     assert.equal(await page.getByLabel('Phone field', { exact: true }).inputValue(), 'hidden');

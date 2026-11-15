@@ -4,7 +4,7 @@ import { dirname, resolve, join } from 'node:path';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { sourceInventory, validateCoverage } from './screenshot-inventory.mjs';
+import { isHtmlRoute, sourceInventory, validateCoverage } from './screenshot-inventory.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const fixture = () => ({ version: 1, routes: ['/'], templates: [{ id: 1, name: 'Seed', page_count: 1 }], entries: [
@@ -15,9 +15,10 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 63);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 64);
+    assert.equal(actual.routes.filter(isHtmlRoute).length, 62);
     assert.ok(actual.views.includes('customer/service-detail') && actual.views.includes('errors/404'));
-    assert.equal(actual.routes.filter(r => r.method === 'HEAD').length, 2);
+    assert.equal(actual.routes.filter(r => r.method === 'HEAD').length, 3);
     assert.ok(actual.routes.some(r => r.route === '/services/{id}/paid-access/private-pages'));
     assert.equal(actual.templateNames.length, 10);
 });
@@ -115,5 +116,21 @@ test('Shared partial coverage is explicit and missing partials fail closed', () 
     assert.equal(validateCoverage(inv, manifest).length, 1);
 });
 test('Unrecognized download-like GET routes still require rendered coverage', () => {
-    assert.throws(() => validateCoverage({ ...inventory, routes: [...inventory.routes, { method: 'GET', route: '/downloads/new' }] }, fixture()), /GET route inventory omission/);
+    for (const route of ['/downloads/new', '/my-access/{portalKey}/pages/{pageId}', '/my-access/{portalKey}/pages/{pageId}/attachments/preview']) {
+        assert.throws(() => validateCoverage({ ...inventory, routes: [...inventory.routes, { method: 'GET', route }] }, fixture()), /GET route inventory omission/);
+    }
+});
+
+test('Only registered binary PDF handlers can bypass rendered page coverage', () => {
+    const route = '/my-access/{portalKey}/pages/{pageId}/attachments/{generation}';
+    const prefix = "$app->router()->get('/', $handler);" + "\n$app->router()->get('" + route + "', ";
+    const handler = "[App\\Controllers\\MemberDownloadController::class, 'pageAttachment']";
+    withRouteSource(prefix + handler + ');', actual => {
+        const input = fixture();
+        assert.equal(validateCoverage(actual, input)[0].status, 'excluded-binary-download');
+        input.routes.push(route);
+        assert.throws(() => validateCoverage(actual, input), /GET route inventory omission/);
+    });
+    assert.throws(() => withRouteSource(prefix + handler.replace('pageAttachment', 'page') + ');', () => {}),
+        /Binary download route handler changed/);
 });

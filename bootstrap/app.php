@@ -161,6 +161,8 @@ $app->router()->get('/my-access/{portalKey}/downloads/{assetId}', [App\Controlle
 $app->router()->add('HEAD', '/my-access/{portalKey}/downloads/{assetId}', [App\Controllers\MemberDownloadController::class, 'download']);
 $app->router()->get('/my-access/{portalKey}/pages/{pageId}', [App\Controllers\MemberDownloadController::class, 'page']);
 $app->router()->add('HEAD', '/my-access/{portalKey}/pages/{pageId}', [App\Controllers\MemberDownloadController::class, 'page']);
+$app->router()->get('/my-access/{portalKey}/pages/{pageId}/attachments/{generation}', [App\Controllers\MemberDownloadController::class, 'pageAttachment']);
+$app->router()->add('HEAD', '/my-access/{portalKey}/pages/{pageId}/attachments/{generation}', [App\Controllers\MemberDownloadController::class, 'pageAttachment']);
 $app->router()->get('/services/{id}/forms', [App\Controllers\SiteWorkspaceController::class, 'messages']);
 $app->router()->get('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'emailSettings']);
 $app->router()->post('/services/{id}/forms/email-settings', [App\Controllers\SiteWorkspaceController::class, 'saveEmailSettings']);

@@ -37,6 +37,11 @@ exact topic before paginating. Capitalization, accents and punctuation are
 significant. When a draft changes topic, it appears in its new archive after
 save. An unused topic shows an empty archive.
 
+In **Articles**, choose the topic on any saved draft or enter the exact topic
+and choose **Filter drafts**. Open a filtered draft by its title to edit it. The topic
+stays selected while paging through older drafts. **Clear topic** returns to
+the full list.
+
 Topics remain labels in saved drafts. The private preview links use the exact
 label within the website’s workspace and have no public category identity or
 public URL. Published archives require their own routing and authoritative
@@ -51,6 +56,16 @@ article editor.
 
 An owned transaction covers article/revision/audit writes. The exact seven-table profile includes websites, services, plans and website_assets so ownership/eligibility/media locks are transactional too. MySQL requires InnoDB; SQLite supports synthetic fixtures. Ambient transactions and unsupported drivers fail closed. There is no automatic retry after uncertain commit or rollback. No schema is applied live by this source work.
 Layout writes use the same checks and also verify the layout revision table.
+
+## Checks for a saved draft
+
+In **Preview saved draft**, open **Checks for this saved draft** to review the
+displayed revision. The preview flags a missing body, reserved article web
+addresses, and existing Builder pages at the proposed Blog address or below
+it. It links back to the corresponding editor to review each issue. A stored
+page address outside the canonical format or an unavailable path check is
+reported for review. A clear result means only those checks passed. Current
+hosting files and live publication authority need separate checks.
 
 ## Targeted publication remains separate
 

@@ -83,10 +83,34 @@ try {
     test_assert_same($matchIds[2], $archive['nextBefore']);
     $older = $app->blog()->workspace(1, 10, before: $archive['nextBefore'], includeLayout: true, topic: $topic);
     test_assert_same([$matchIds[1], $matchIds[0]], array_column($older['articles'], 'id'));
+    $drafts = $app->blog()->workspace(1, 10, topic: $topic, includeTopics: true);
+    test_assert_same(array_column($archive['articles'], 'id'), array_column($drafts['articles'], 'id'));
+    test_assert_same(array_fill(0, 25, $topic), array_column($drafts['articles'], 'category'));
+    test_assert_true(!isset($drafts['blogLayout']));
+    $olderDrafts = $app->blog()->workspace(1, 10, before: $drafts['nextBefore'], topic: $topic, includeTopics: true);
+    test_assert_same(array_column($older['articles'], 'id'), array_column($olderDrafts['articles'], 'id'));
     $app->blog()->saveDraft(1, 10, $matchIds[0], ['title' => 'Refiled', 'category' => 'Another topic'], 1);
     $older = $app->blog()->workspace(1, 10, before: $archive['nextBefore'], includeLayout: true, topic: $topic);
     test_assert_same([$matchIds[1]], array_column($older['articles'], 'id'));
     echo "[PASS] MariaDB topic archive matches exact latest saved labels before pagination\n";
+    $passed++;
+
+    $pdo->exec(<<<'SQL'
+        INSERT INTO website_pages (id, website_id, title, slug, created_at, updated_at)
+        VALUES (101, 20, 'Neighbor page', '/blogger', NOW(), NOW()),
+               (102, 20, 'Conflicting page', '/blog/news', NOW(), NOW()),
+               (103, 20, 'Legacy page', '/%62log', NOW(), NOW())
+        SQL);
+    $checkDraft = $app->blog()->saveDraft(1, 10, null, ['title' => 'Review this draft', 'slug' => 'manifest'], 0);
+    $checked = $app->blog()->workspace(1, 10, $checkDraft, includeLayout: true);
+    test_assert_same(1, $checked['article']['revision']);
+    test_assert_same([
+        'missingBody' => true,
+        'reservedSlug' => true,
+        'pagePaths' => ['collision' => ['id' => 102, 'path' => '/blog/news'], 'uncheckablePageId' => 103],
+    ], $checked['releaseCheck']);
+    test_assert_same('draft', $pdo->query('SELECT publish_status FROM websites WHERE id = 20')->fetchColumn());
+    echo "[PASS] MariaDB checks saved draft content and stored Builder paths without publishing\n";
     $passed++;
 
     $pdo->exec('DELETE FROM websites WHERE id=20');

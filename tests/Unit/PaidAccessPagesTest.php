@@ -5,6 +5,92 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/Support/MemberDownloadFixture.php';
 
 return [
+    'A private page PDF uses only its saved publication and a current grant to that page' => static function (): void {
+        $app = member_download_fixture_app();
+        $db = $app->db()->pdo();
+        $send = member_download_dispatch($app);
+        $downloads = $app->paidAccessDownloads();
+        $pages = $app->paidAccessPages();
+        $oldSession = $_SESSION ?? [];
+        $_SESSION = ['_csrf_token' => 'fixture-attachment-csrf'];
+        try {
+            $downloads->createMember(1, 10, 1, 'Page reader');
+            $downloads->createMember(1, 10, 1, 'Standalone reader');
+            $downloads->createMember(2, 11, 2, 'Foreign reader');
+            $key = $downloads->workspace(1, 10)['portalKey'];
+            $foreign = $downloads->workspace(2, 11)['portalKey'];
+            $pdf = member_download_fixture_pdf();
+            $secondPdf = str_replace('Workshop fixture', 'Replacement handout', $pdf);
+            $downloads->addPdf(1, 10, 1, 'Notes <handout>', $pdf);
+            $downloads->addPdf(1, 10, 1, 'Replacement notes', $secondPdf);
+            $downloads->addPdf(2, 11, 2, 'Foreign notes', $pdf);
+            $downloads->grant(1, 10, 1, 2, 1, 0);
+
+            $owner = '/services/10/paid-access/private-pages';
+            $portal = '/my-access/' . $key;
+            $reader = $portal . '/pages/1';
+            $firstLink = $reader . '/attachments/1';
+            $secondLink = $reader . '/attachments/2';
+            $create = ['action' => 'save', 'draft' => '0', 'create_key' => str_repeat('c', 32), 'title' => 'Workshop',
+                'body' => 'Private notes', '_csrf' => 'fixture-attachment-csrf'];
+            $newPage = $send('GET', $owner)['body'];
+            test_assert_true(str_contains($newPage, 'Notes &lt;handout&gt;') && !str_contains($newPage, 'Foreign notes'));
+            test_assert_same(409, $send('POST', $owner, ['attachment_id' => '3'] + $create)['status']);
+            test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM paid_access_private_pages')->fetchColumn());
+            test_assert_same(303, $send('POST', $owner, ['attachment_id' => '1'] + $create)['status']);
+            test_assert_same(404, $send('HEAD', $firstLink)['status']);
+            $pages->publish(1, 10, 1, 1, 1, 0, true);
+            $pages->grant(1, 10, 1, 1, 1, 1, 7);
+            test_assert_same(404, $send('GET', $firstLink)['status']);
+
+            $app->memberDownloadSession()->signIn($key, 2);
+            test_assert_same(200, $send('HEAD', $portal . '/downloads/1')['status']);
+            test_assert_same(404, $send('HEAD', $firstLink)['status']);
+            $app->memberDownloadSession()->signIn($foreign, 3);
+            test_assert_same(404, $send('GET', '/my-access/' . $foreign . '/pages/1/attachments/1')['status']);
+            $app->memberDownloadSession()->signIn($key, 1);
+            $html = $send('GET', $reader)['body'];
+            test_assert_true(str_contains($html, $firstLink) && str_contains($html, 'Notes &lt;handout&gt;'));
+            test_assert_same(404, $send('HEAD', $portal . '/downloads/1')['status']);
+            $file = $send('GET', $firstLink, [], ['asset' => '2']);
+            $head = $send('HEAD', $firstLink);
+            test_assert_same($pdf, $file['body']);
+            test_assert_same(200, $head['status']);
+            test_assert_same('', $head['body']);
+            test_assert_same($file['headers'], $head['headers']);
+            test_assert_same('private, no-store', $file['headers']['Cache-Control']);
+            test_assert_same((string) strlen($pdf), $file['headers']['Content-Length']);
+
+            $pages->save(1, 10, 1, 1, 1, null, 'Revised workshop', 'Private revision');
+            test_assert_same(1, (int) $pages->workspace(1, 10, 1)['page']['attachment_id']);
+            test_assert_throws(fn () => $pages->save(1, 10, 1, 1, 2, null, 'Bad selection', 'Private draft', 3), DomainException::class);
+            test_assert_same(2, (int) $pages->workspace(1, 10, 1)['page']['draft_revision']);
+            $pages->save(1, 10, 1, 1, 2, null, 'New workshop', 'New notes', 2);
+            test_assert_same($pdf, $send('GET', $firstLink)['body']);
+            $pages->publish(1, 10, 1, 1, 3, 1, true);
+            test_assert_same(404, $send('HEAD', $secondLink)['status']);
+            $pages->grant(1, 10, 1, 1, 2, 1, 7);
+            test_assert_same(404, $send('HEAD', $firstLink)['status']);
+            test_assert_same($secondPdf, $send('GET', $secondLink)['body']);
+            $db->exec('UPDATE paid_access_page_grants SET expires_at = 1 WHERE generation = 2');
+            test_assert_same(404, $send('GET', $secondLink)['status']);
+            $pages->grant(1, 10, 1, 1, 2, 1, 0, 1);
+            $pages->revoke(1, 10, 1, 1, 2, 1, 2);
+            test_assert_same(404, $send('HEAD', $secondLink)['status']);
+            $pages->grant(1, 10, 1, 1, 2, 1, 0, 3);
+
+            $pages->save(1, 10, 1, 1, 3, null, 'No handout', 'Notes on the page', '');
+            test_assert_same($secondPdf, $send('GET', $secondLink)['body']);
+            $pages->publish(1, 10, 1, 1, 4, 2, true);
+            $pages->grant(1, 10, 1, 1, 3, 1, 0);
+            test_assert_true(!str_contains($send('GET', $reader)['body'], '/attachments/'));
+            test_assert_same(404, $send('GET', $reader . '/attachments/3')['status']);
+            test_assert_same(404, $send('HEAD', $secondLink)['status']);
+        } finally {
+            $_SESSION = $oldSession;
+        }
+    },
+
     'Private pages serve only a granted immutable publication and same-draft republishing never revives old grants' => static function (): void {
         $app = member_download_fixture_app();
         $send = member_download_dispatch($app);

@@ -48,10 +48,7 @@ final class BlogController
             if ($mode === 'preview') {
                 $cursor = $request->input('before');
                 $before = $cursor === null ? null : $this->number($cursor, 1);
-                $topic = $request->input('topic');
-                if ($topic !== null && !is_string($topic)) {
-                    throw new \DomainException('Invalid topic.');
-                }
+                $topic = $this->requestedTopic($request);
                 $context = $this->app->blog()->workspace($customer, $service, before: $before, includeLayout: true, topic: $topic);
                 return $this->app->render('customer/blog-index-preview', $context + $workspace + ['before' => $before, 'topic' => $topic]);
             }
@@ -144,7 +141,10 @@ final class BlogController
             $service=$this->number($r->route('id'),1);$customer=(int)($user['customer_id']??0);
             $id=in_array($mode,['edit','save','preview'],true)?$this->number($r->route('articleId'),1):null;
             $before=$mode==='list'&&$r->input('before')!==null?$this->number($r->input('before'),1):null;
-            $context=$this->app->blog()->workspace($customer,$service,$id,$before,includeLayout:$mode==='preview');
+            $topic = $mode === 'list' ? $this->requestedTopic($r) : null;
+            $topic = $topic === '' ? null : $topic;
+            $context = $this->app->blog()->workspace($customer, $service, $id, $before,
+                includeLayout: $mode === 'preview', topic: $topic, includeTopics: $mode === 'list');
         }catch(\DomainException){return $this->app->render('customer/articles-unavailable',[],404);}
         catch(\Throwable){return $this->app->render('customer/articles-unavailable',[],503);}
         $values=(array)($context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice='';$status=200;$unsaved=false;$recoveryRequired=false;
@@ -176,9 +176,19 @@ final class BlogController
                 $recoveryRequired=true;
             }
         }
-        $context=array_merge($context,['values'=>$values,'revision'=>$revision,'notice'=>$notice,'unsaved'=>$unsaved,'recoveryRequired'=>$recoveryRequired,'workspaceSection'=>'articles','workspaceArticleIndex'=>$mode==='list','message'=>null,'before'=>$before]);
+        $context=array_merge($context,['values'=>$values,'revision'=>$revision,'notice'=>$notice,'unsaved'=>$unsaved,'recoveryRequired'=>$recoveryRequired,'workspaceSection'=>'articles','workspaceArticleIndex'=>$mode==='list','message'=>null,'before'=>$before,'topic'=>$topic]);
         return $this->app->render('customer/'.($mode==='list'?'articles-index':($mode==='preview'?'article-preview':'article-editor')),$context,$status);
     }
+
+    private function requestedTopic(Request $request): ?string
+    {
+        $topic = $request->input('topic');
+        if ($topic !== null && !is_string($topic)) {
+            throw new \DomainException('Invalid topic.');
+        }
+        return $topic;
+    }
+
     private function number(mixed $value,int $minimum):int
     {
         if(!is_string($value)&&!is_int($value)){throw new \DomainException('Invalid identifier.');}

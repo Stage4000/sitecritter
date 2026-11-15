@@ -10,7 +10,7 @@ final class BlogService
 {
     public function __construct(private readonly Application $app) {}
     /** @return array<mixed> */
-    public function workspace(int $customerId,int $serviceId,?int $articleId=null,?int $before=null,bool $includeLayout=false,?string $topic=null):array
+    public function workspace(int $customerId,int $serviceId,?int $articleId=null,?int $before=null,bool $includeLayout=false,?string $topic=null,bool $includeTopics=false):array
     {
         $site=$this->owned($customerId,$serviceId);
         if(($articleId!==null && $articleId<1)||($before!==null && $before<1)){throw new DomainException('Invalid article.');}
@@ -36,6 +36,8 @@ final class BlogService
             $articleSummary = ['id' => (int) $row['id'], 'title' => $content['title'], 'updated_at' => $row['updated_at']];
             if ($includeLayout) {
                 $articleSummary += ['summary' => $content['summary'], 'author_name' => $content['author_name'], 'category' => $content['category']];
+            } elseif ($includeTopics) {
+                $articleSummary['category'] = $content['category'];
             }
             $articles[] = $articleSummary;
         }
@@ -53,6 +55,19 @@ final class BlogService
             $theme = (new BuilderSiteSettings())->hydrate($site['theme_json']);
             $accent = (string) $theme['accent'];
             $workspace['blogAccent'] = preg_match('/^#[0-9a-fA-F]{6}$/D', $accent) ? $accent : '#124a83';
+            if ($article !== null) {
+                $websiteId = (int) $site['id'];
+                try {
+                    $pagePaths = $this->app->managedContentPaths()->reviewProposedSubtree($websiteId, $serviceId, $customerId, '/blog');
+                } catch (RuntimeException) {
+                    $pagePaths = null;
+                }
+                $workspace['releaseCheck'] = [
+                    'missingBody' => !BlogReleaseRenderer::hasArticleBody($article['content']['body']),
+                    'reservedSlug' => BlogReleaseRenderer::isReservedArticleSlug($article['content']['slug']),
+                    'pagePaths' => $pagePaths,
+                ];
+            }
         }
         return $workspace;
     }

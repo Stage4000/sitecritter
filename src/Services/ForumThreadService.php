@@ -73,21 +73,27 @@ final class ForumThreadService
         ];
     }
 
-    public function create(int $customerId, int $serviceId, int $categoryId, int $categoryRevision, mixed $title, mixed $body, mixed $createKey): int
+    public function create(int $customerId, int $serviceId, int $actorId, int $categoryId, int $categoryRevision, mixed $title, mixed $body, mixed $createKey): int
     {
         if (!is_string($createKey) || preg_match('/^[a-f0-9]{32}$/D', $createKey) !== 1) {
             throw new ForumThreadConflict('Open a fresh copy of the form before creating a thread.');
         }
         $content = $this->content($title, $body);
+        $pdo = $this->app->db()->pdo();
         try {
-            $changed = $this->query(
-                'INSERT INTO forum_threads (category_id, title, body_text, create_key)
-                 SELECT c.id, :title, :body, :create_key' . ForumWorkspaceRules::SITE_JOINS . '
-                 INNER JOIN forum_categories c ON c.website_id = w.id WHERE ' . ForumWorkspaceRules::SITE_SCOPE . '
-                 AND c.id = :category AND c.revision = :category_revision AND c.is_archived = 0',
-                $content + ['service' => $serviceId, 'customer' => $customerId, 'category' => $categoryId,
-                    'category_revision' => $categoryRevision, 'create_key' => $createKey]
-            )->rowCount();
+            $params = $content + ['service' => $serviceId, 'customer' => $customerId, 'category' => $categoryId,
+                'category_revision' => $categoryRevision, 'create_key' => $createKey];
+            return ForumWriteAuthority::run($pdo, $customerId, $actorId, function () use ($pdo, $params): int {
+                $changed = $this->query(
+                    'INSERT INTO forum_threads (category_id, title, body_text, create_key)
+                     SELECT c.id, :title, :body, :create_key' . ForumWorkspaceRules::SITE_JOINS . '
+                     INNER JOIN forum_categories c ON c.website_id = w.id WHERE ' . ForumWorkspaceRules::SITE_SCOPE . '
+                     AND c.id = :category AND c.revision = :category_revision AND c.is_archived = 0',
+                    $params
+                )->rowCount();
+                $this->checkChanged($changed);
+                return (int) $pdo->lastInsertId();
+            }, withThread: true);
         } catch (PDOException $error) {
             $code = (int) ($error->errorInfo[1] ?? 0);
             if ($code === 1062 || ($code === 19 && str_contains($error->getMessage(), 'UNIQUE constraint failed: forum_threads.create_key'))) {
@@ -95,45 +101,45 @@ final class ForumThreadService
             }
             throw $error;
         }
-        $this->checkChanged($changed);
-
-        return (int) $this->app->db()->pdo()->lastInsertId();
     }
 
-    public function save(int $customerId, int $serviceId, int $threadId, int $revision, int $categoryRevision, mixed $title, mixed $body): void
+    public function save(int $customerId, int $serviceId, int $actorId, int $threadId, int $revision, int $categoryRevision, mixed $title, mixed $body): void
     {
-        $this->update($customerId, $serviceId, $threadId, $revision, $categoryRevision,
+        $this->update($customerId, $serviceId, $actorId, $threadId, $revision, $categoryRevision,
             'title = :title, body_text = :body', $this->content($title, $body));
     }
 
-    public function setLocked(int $customerId, int $serviceId, int $threadId, int $revision, int $categoryRevision, bool $locked): void
+    public function setLocked(int $customerId, int $serviceId, int $actorId, int $threadId, int $revision, int $categoryRevision, bool $locked): void
     {
-        $this->update($customerId, $serviceId, $threadId, $revision, $categoryRevision, 'is_locked = :locked', ['locked' => (int) $locked]);
+        $this->update($customerId, $serviceId, $actorId, $threadId, $revision, $categoryRevision, 'is_locked = :locked', ['locked' => (int) $locked]);
     }
 
-    public function move(int $customerId, int $serviceId, int $threadId, int $revision, int $categoryRevision, int $targetId, int $targetRevision): void
+    public function move(int $customerId, int $serviceId, int $actorId, int $threadId, int $revision, int $categoryRevision, int $targetId, int $targetRevision): void
     {
         // Category membership is the thread's website binding. An archived source can be moved to an active destination.
-        $this->update($customerId, $serviceId, $threadId, $revision, $categoryRevision, 'category_id = :destination', [
+        $this->update($customerId, $serviceId, $actorId, $threadId, $revision, $categoryRevision, 'category_id = :destination', [
             'destination' => $targetId, 'target' => $targetId, 'target_revision' => $targetRevision,
         ], ' AND EXISTS (SELECT 1 FROM forum_categories dest WHERE dest.website_id = c.website_id
             AND dest.id = :target AND dest.revision = :target_revision AND dest.is_archived = 0 AND dest.id <> c.id)');
     }
 
     /** @param array<string, int|string> $extra */
-    private function update(int $customerId, int $serviceId, int $threadId, int $revision, int $categoryRevision, string $fields, array $extra, string $categoryCondition = ' AND c.is_archived = 0'): void
+    private function update(int $customerId, int $serviceId, int $actorId, int $threadId, int $revision, int $categoryRevision, string $fields, array $extra, string $categoryCondition = ' AND c.is_archived = 0'): void
     {
         if ($revision < 1 || $revision >= self::MAX_REVISION || $categoryRevision < 1) {
             throw new ForumThreadConflict('Open the thread again before making a change.');
         }
-        $changed = $this->query(
-            'UPDATE forum_threads SET ' . $fields . ', revision = revision + 1
-             WHERE id = :thread AND revision = :revision AND EXISTS (SELECT 1' . ForumWorkspaceRules::SITE_JOINS . '
-             INNER JOIN forum_categories c ON c.website_id = w.id WHERE ' . ForumWorkspaceRules::SITE_SCOPE . '
-             AND c.id = forum_threads.category_id AND c.revision = :category_revision' . $categoryCondition . ')',
-            $extra + ['service' => $serviceId, 'customer' => $customerId, 'thread' => $threadId, 'revision' => $revision, 'category_revision' => $categoryRevision]
-        )->rowCount();
-        $this->checkChanged($changed);
+        $params = $extra + ['service' => $serviceId, 'customer' => $customerId, 'thread' => $threadId, 'revision' => $revision, 'category_revision' => $categoryRevision];
+        ForumWriteAuthority::run($this->app->db()->pdo(), $customerId, $actorId, function () use ($fields, $categoryCondition, $params): void {
+            $changed = $this->query(
+                'UPDATE forum_threads SET ' . $fields . ', revision = revision + 1
+                 WHERE id = :thread AND revision = :revision AND EXISTS (SELECT 1' . ForumWorkspaceRules::SITE_JOINS . '
+                 INNER JOIN forum_categories c ON c.website_id = w.id WHERE ' . ForumWorkspaceRules::SITE_SCOPE . '
+                 AND c.id = forum_threads.category_id AND c.revision = :category_revision' . $categoryCondition . ')',
+                $params
+            )->rowCount();
+            $this->checkChanged($changed);
+        }, withThread: true);
     }
 
     private function checkChanged(int $changed): void
