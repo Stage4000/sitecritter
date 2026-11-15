@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\ForumThreadConflict;
+use App\Services\ForumWritePermissionChanged;
 use DomainException;
 use InvalidArgumentException;
 use Throwable;
@@ -75,7 +76,7 @@ final class ForumThreadController
                 );
             }
 
-            return $this->editor($request, $screen, $customerId, $serviceId, $threadId, $context);
+            return $this->editor($request, $screen, $customerId, $serviceId, $this->id($user['id'] ?? null), $threadId, $context);
         } catch (DomainException) {
             return $this->unavailable(404);
         } catch (Throwable) {
@@ -84,7 +85,7 @@ final class ForumThreadController
     }
 
     /** @param array<string, mixed> $context */
-    private function editor(Request $request, string $screen, int $customerId, int $serviceId, ?int $threadId, array $context): Response
+    private function editor(Request $request, string $screen, int $customerId, int $serviceId, int $actorId, ?int $threadId, array $context): Response
     {
         $action = $request->input('action');
         $showSubmitted = $request->method() === 'POST' && $action === 'save';
@@ -111,8 +112,10 @@ final class ForumThreadController
                 $notice = 'Your session could not be verified. Open a fresh copy and review your changes before trying again.';
             } else {
                 try {
-                    $threadId = $this->change($request, $screen, $customerId, $serviceId, $threadId, (int) $context['category']['id']);
+                    $threadId = $this->change($request, $screen, $customerId, $serviceId, $actorId, $threadId, (int) $context['category']['id']);
                     return $this->app->redirect('/services/' . $serviceId . '/forum/threads/' . $threadId, 303);
+                } catch (ForumWritePermissionChanged) {
+                    return $this->unavailable(403);
                 } catch (ForumThreadConflict $error) {
                     $status = 409;
                     $notice = $error->getMessage();
@@ -131,13 +134,13 @@ final class ForumThreadController
         ], $status);
     }
 
-    private function change(Request $request, string $screen, int $customerId, int $serviceId, ?int $threadId, int $categoryId): int
+    private function change(Request $request, string $screen, int $customerId, int $serviceId, int $actorId, ?int $threadId, int $categoryId): int
     {
         $action = $request->input('action');
         $categoryRevision = $this->version($request->input('category_revision'));
         $threads = $this->app->forumThreads();
         if ($screen === 'new' && $action === 'save') {
-            $created = $threads->create($customerId, $serviceId, $categoryId, $categoryRevision,
+            $created = $threads->create($customerId, $serviceId, $actorId, $categoryId, $categoryRevision,
                 $request->input('title'), $request->input('body'), $request->input('create_key'));
             flash('success', 'Thread saved.');
             return $created;
@@ -148,15 +151,16 @@ final class ForumThreadController
 
         $revision = $this->version($request->input('thread_revision'));
         if ($screen === 'move' && $action === 'move') {
-            $threads->move($customerId, $serviceId, $threadId, $revision, $categoryRevision,
+            $threads->move($customerId, $serviceId, $actorId, $threadId, $revision, $categoryRevision,
                 $this->version($request->input('target_category')), $this->version($request->input('target_revision')));
             flash('success', 'Thread moved.');
         } elseif ($screen === 'edit' && $action === 'save') {
-            $threads->save($customerId, $serviceId, $threadId, $revision, $categoryRevision, $request->input('title'), $request->input('body'));
+            $threads->save($customerId, $serviceId, $actorId, $threadId, $revision, $categoryRevision,
+                $request->input('title'), $request->input('body'));
             flash('success', 'Thread saved.');
         } elseif ($screen === 'edit' && in_array($action, ['lock', 'unlock'], true)) {
             $locked = $action === 'lock';
-            $threads->setLocked($customerId, $serviceId, $threadId, $revision, $categoryRevision, $locked);
+            $threads->setLocked($customerId, $serviceId, $actorId, $threadId, $revision, $categoryRevision, $locked);
             flash('success', $locked ? 'Thread locked.' : 'Thread unlocked.');
         } else {
             throw new InvalidArgumentException('Choose an action on this page.');
@@ -195,6 +199,6 @@ final class ForumThreadController
 
     private function unavailable(int $status): Response
     {
-        return $this->app->render('customer/forum-unavailable', ['temporary' => $status === 503], $status);
+        return $this->app->render('customer/forum-unavailable', ['temporary' => $status === 503, 'permissionChanged' => $status === 403], $status);
     }
 }

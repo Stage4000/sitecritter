@@ -67,7 +67,7 @@ final class ForumCategoryService
         ];
     }
 
-    public function save(int $customerId, int $serviceId, ?int $categoryId, ?int $revision, mixed $name, mixed $description): void
+    public function save(int $customerId, int $serviceId, int $actorId, ?int $categoryId, ?int $revision, mixed $name, mixed $description): void
     {
         $name = ForumWorkspaceRules::text($name, 80, 'Enter a category name of 1 to 80 characters.');
         $description = ForumWorkspaceRules::text($description, 400, 'Use up to 400 characters for the description.', true, false);
@@ -80,7 +80,12 @@ final class ForumCategoryService
         ];
 
         try {
-            if ($categoryId === null) {
+            ForumWriteAuthority::run($this->app->db()->pdo(), $customerId, $actorId, function () use ($categoryId, $revision, $params): void {
+                if ($categoryId !== null) {
+                    $this->update('name = :name, name_key = :name_key, description = :description', $categoryId, $revision, $params);
+                    return;
+                }
+
                 $changed = $this->query(
                     'INSERT INTO forum_categories (website_id, name, name_key, description)
                      SELECT w.id, :name, :name_key, :description' . ForumWorkspaceRules::SITE_JOINS . ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE,
@@ -89,10 +94,7 @@ final class ForumCategoryService
                 if ($changed !== 1) {
                     throw new DomainException('Forum unavailable.');
                 }
-                return;
-            }
-
-            $this->update('name = :name, name_key = :name_key, description = :description', $categoryId, $revision, $params);
+            });
         } catch (PDOException $error) {
             $driverCode = (int) ($error->errorInfo[1] ?? 0);
             if ($driverCode === 1062 || ($driverCode === 19 && str_contains($error->getMessage(), 'UNIQUE constraint failed: forum_categories.website_id, forum_categories.name_key'))) {
@@ -102,13 +104,15 @@ final class ForumCategoryService
         }
     }
 
-    public function setArchived(int $customerId, int $serviceId, int $categoryId, int $revision, bool $archived): void
+    public function setArchived(int $customerId, int $serviceId, int $actorId, int $categoryId, int $revision, bool $archived): void
     {
-        $this->update('is_archived = :archived', $categoryId, $revision, [
-            'service' => $serviceId,
-            'customer' => $customerId,
-            'archived' => (int) $archived,
-        ]);
+        ForumWriteAuthority::run($this->app->db()->pdo(), $customerId, $actorId, function () use ($serviceId, $customerId, $categoryId, $revision, $archived): void {
+            $this->update('is_archived = :archived', $categoryId, $revision, [
+                'service' => $serviceId,
+                'customer' => $customerId,
+                'archived' => (int) $archived,
+            ]);
+        });
     }
 
     /** @param array<string, int|string> $params */
