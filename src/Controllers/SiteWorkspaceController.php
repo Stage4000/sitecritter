@@ -68,6 +68,7 @@ final class SiteWorkspaceController
             if (in_array('admin', (array)($user['roles'] ?? []), true)) { return $this->app->redirect('/admin'); }
             $serviceId = $this->positiveId($request->route('id'));
             $submissionId = $this->positiveId($request->route('submissionId'));
+            $path = $this->messagePath($request, $serviceId, $submissionId);
             $customerId = (int)($user['customer_id'] ?? 0);
             $this->app->formDelivery()->settingsForCustomer($customerId, $serviceId);
         } catch (\Throwable) { return $this->app->render('customer/messages-unavailable', [], 404); }
@@ -84,7 +85,7 @@ final class SiteWorkspaceController
                 flash('warning', 'The retry could not be confirmed. Check the status before trying again.');
             }
         }
-        return $this->app->redirect('/services/' . $serviceId . '/forms/' . $submissionId);
+        return $this->app->redirect($path);
     }
 
     public function changeInboxStatus(Request $request): Response
@@ -100,13 +101,11 @@ final class SiteWorkspaceController
             $submission = $this->positiveId($request->route('submissionId'));
             $customer = $this->positiveId($user['customer_id'] ?? null);
             $actor = $this->positiveId($user['id'] ?? null);
-            $before = $this->inboxCursor($request);
+            $path = $this->messagePath($request, $service, $submission);
         } catch (\Throwable) {
             return $this->app->render('customer/messages-unavailable', [], 404);
         }
 
-        $query = http_build_query(['view'=>$request->input('view') === 'archived' ? 'archived' : null, 'before'=>$before]);
-        $path = '/services/' . $service . '/forms/' . $submission . ($query !== '' ? '?' . $query : '');
         $csrf = $request->bodyInput('_csrf');
         if (!is_string($csrf) || !verify_csrf($csrf)) {
             flash('warning', 'Your session needs refreshing. Reopen this message and try again.');
@@ -158,6 +157,12 @@ final class SiteWorkspaceController
             return $this->app->render('customer/messages-unavailable', [], 404);
         }
         return $this->app->render($detail ? 'customer/message-detail' : 'customer/messages-index', $context);
+    }
+
+    private function messagePath(Request $request, int $service, int $submission): string
+    {
+        $query = http_build_query(['view'=>$request->input('view') === 'archived' ? 'archived' : null, 'before'=>$this->inboxCursor($request)]);
+        return '/services/' . $service . '/forms/' . $submission . ($query !== '' ? '?' . $query : '');
     }
 
     private function inboxCursor(Request $request): ?int

@@ -25,7 +25,7 @@ $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
     <?php if (!empty($message['email_updated_at'])): ?><p>Last updated (website time): <?= e($message['email_updated_at']) ?></p><?php endif; ?>
     <?php if (in_array($message['email_state'] ?? '', ['unknown', 'sending'], true)): ?><p>We cannot confirm what happened to this email. Check the receiving inbox before sending another message. Automatic retry is off to avoid duplicates.</p><?php endif; ?>
     <?php if (!empty($message['email_can_retry'])): ?>
-        <form method="post" action="/services/<?= e((string)$service['id']) ?>/forms/<?= e((string)$message['id']) ?>/retry-email">
+        <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/retry-email' . $messageListSuffix) ?>">
             <?= csrf_input() ?><input type="hidden" name="revision" value="<?= e((string)$delivery_settings['revision']) ?>">
             <p>This alert has not been handed to the mail system. You can ask the system to try it now.</p>
             <button class="email-retry-button" type="submit">Try this email alert</button>

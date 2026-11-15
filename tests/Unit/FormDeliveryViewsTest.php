@@ -37,10 +37,10 @@ return [
     },
     'Known-safe retry uses scoped POST and CSRF rather than a sending link' => static function (): void {
         $message=['id'=>3,'submitted_name'=>'Synthetic','created_at'=>'2026-10-31','page_title'=>'Contact','submitted_email'=>'visitor@example.test','submitted_phone'=>null,'submitted_message'=>'Fixture','email_state'=>'failed','email_can_retry'=>true];
-        $html=form_delivery_view('message-detail', ['website'=>['name'=>'Fixture'],'service'=>['id'=>10],'canEdit'=>false,'message'=>$message,'before'=>25,'delivery_settings'=>['revision'=>9]]);
-        test_assert_true(str_contains($html,'method="post" action="/services/10/forms/3/retry-email"'));
+        $html=form_delivery_view('message-detail', ['website'=>['name'=>'Fixture'],'service'=>['id'=>10],'canEdit'=>false,'message'=>$message,'before'=>25,'archiveView'=>true,'delivery_settings'=>['revision'=>9]]);
+        test_assert_true(str_contains($html,'method="post" action="/services/10/forms/3/retry-email?view=archived&amp;before=25"'));
         test_assert_true(str_contains($html,'name="_csrf"') && str_contains($html,'name="revision" value="9"'));
-        test_assert_true(str_contains($html,'Try this email alert') && str_contains($html,'/forms?before=25'));
-        test_assert_true(!str_contains($html,'href="/services/10/forms/3/retry-email"'));
+        test_assert_true(str_contains($html,'Try this email alert') && str_contains($html,'/forms?view=archived&amp;before=25'));
+        test_assert_true(!str_contains($html,'href="/services/10/forms/3/retry-email'));
     },
 ];

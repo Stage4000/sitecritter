@@ -99,6 +99,7 @@ try {
     $router->get('/services/{id}/forms', [SiteWorkspaceController::class, 'messages']);
     $router->get('/services/{id}/forms/{submissionId}', [SiteWorkspaceController::class, 'message']);
     $router->post('/services/{id}/forms/{submissionId}/inbox-status', [SiteWorkspaceController::class, 'changeInboxStatus']);
+    $router->post('/services/{id}/forms/{submissionId}/retry-email', [SiteWorkspaceController::class, 'retryEmail']);
     $router->post('/forms/submit/{websiteId}/{pageId}', [PublicFormController::class, 'submit']);
     $body = new ReflectionProperty(Response::class, 'body');
     $status = new ReflectionProperty(Response::class, 'status');

@@ -125,6 +125,9 @@ test('an owner can archive and restore a saved message by keyboard on a phone wi
     await owner.getByRole('heading', { name: 'Archived messages' }).waitFor();
     await owner.getByRole('link', { name: /Archive sample visitor/ }).press('Enter');
     await owner.getByText('Keep this message available after triage.', { exact: true }).waitFor();
+    const retry = await fixture({ method: 'POST', path: new URL(messageUrl).pathname + '/retry-email', customer: 1,
+        query: { view: 'archived', before: '25' }, form: { _csrf: 'expired' } });
+    assert.equal(retry.location, new URL(messageUrl).pathname + '?view=archived&before=25');
     const denied = await fixture({ method: 'POST', path: new URL(messageUrl).pathname + '/inbox-status', customer: 2,
         form: { _csrf: 'fixture-forms-token', action: 'restore', revision: '1' } });
     assert.equal(denied.status, 404);
