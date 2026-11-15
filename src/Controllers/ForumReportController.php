@@ -94,6 +94,7 @@ final class ForumReportController
 
         $status = 200;
         $notice = '';
+        $currentStatus = true;
         if ($post) {
             $token = $request->input('_csrf');
             if (!is_string($token) || !verify_csrf($token)) {
@@ -106,18 +107,29 @@ final class ForumReportController
                 } catch (ForumReportConflict $error) {
                     $status = 409;
                     $notice = $error->getMessage();
+                    if (!$new) {
+                        try {
+                            $context = $this->app->forumReports()->report($customerId, $serviceId, $id, $context['before']) + $context;
+                        } catch (DomainException) {
+                            return $this->unavailable(404);
+                        } catch (Throwable) {
+                            $currentStatus = false;
+                        }
+                    }
                 } catch (InvalidArgumentException $error) {
                     $status = 422;
                     $notice = $error->getMessage();
                 } catch (Throwable) {
                     $status = 503;
                     $notice = 'We could not confirm the change. Check the report queue before trying again.';
+                    $currentStatus = false;
                 }
             }
         }
 
         return $this->app->render('customer/forum-report', $context + [
             'newReport' => $new, 'values' => $values, 'notice' => $notice, 'reloadRequired' => in_array($status, [403, 409, 503], true),
+            'submittedAction' => $post && !$new ? $request->input('action') : null, 'currentStatus' => $currentStatus,
         ], $status);
     }
 
