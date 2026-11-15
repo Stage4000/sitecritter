@@ -262,12 +262,23 @@ class BuilderController
         if ($user instanceof Response) {
             return $user;
         }
+        $user = $this->app->auth()->refreshUser();
+        if ($user === null) {
+            return $this->app->redirect('/login');
+        }
+        $roles = (array) ($user['roles'] ?? []);
+        if (in_array('admin', $roles, true)) {
+            return $this->app->redirect('/admin');
+        }
+        $state = $request->input('access_preview', 'visitor');
 
         try {
             $html = $this->app->builder()->previewHtml(
                 (int) $user['customer_id'],
                 (int) $request->route('id'),
-                (int) $request->route('pageId')
+                (int) $request->route('pageId'),
+                is_string($state) ? $state : 'visitor',
+                in_array('customer', $roles, true)
             );
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
@@ -275,7 +286,7 @@ class BuilderController
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
 
-        return new Response($html, 200, ['Content-Type' => 'text/html; charset=utf-8']);
+        return new Response($html, 200, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store']);
     }
 
     public function applyTemplate(Request $request): Response
