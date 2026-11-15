@@ -51,7 +51,8 @@ from #78 are reused.
 Restore verifies the receipt, archive and members, stages only allowlisted
 regular files and uses the actual MariaDB client to import SQL into a unique,
 new empty database. Its target principal has SELECT/INSERT/CREATE/REFERENCES
-only on that one target schema; it has no privileges on the original or other
+only on that one target schema (database-pattern underscores are escaped and a
+lookalike-schema denial is tested); it has no privileges on the original or other
 tenant database. SQL is never placed in the public directory. The target database
 is chosen by the trusted harness, not by a manifest path or SQL claim.
 

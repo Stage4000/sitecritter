@@ -125,7 +125,8 @@ class MariaDbRecoveryTest(unittest.TestCase):
         cls.databases.append(database)
         sql(cls.admin, "CREATE USER '" + username + "'@'%' IDENTIFIED BY '" + credentials["password"] + "'")
         cls.users.append(username)
-        sql(cls.admin, "GRANT " + grants + " ON `" + database + "`.* TO '" + username + "'@'%'")
+        grant_database = database.replace("_", r"\_")
+        sql(cls.admin, "GRANT " + grants + " ON `" + grant_database + "`.* TO '" + username + "'@'%'")
         return database, credentials
 
     @classmethod
@@ -224,6 +225,13 @@ class MariaDbRecoveryTest(unittest.TestCase):
             sql(self.target_user, "SELECT * FROM `" + self.source_db + "`.products", self.target_db)
         with self.assertRaises(RuntimeError):
             sql(self.target_user, "SELECT * FROM `" + self.other_db + "`.sentinel", self.target_db)
+        # Underscores in GRANT database patterns must be escaped, not wildcards.
+        lookalike = self.target_db.replace("_", "x")
+        sql(self.admin, "CREATE DATABASE `" + lookalike + "`")
+        self.databases.append(lookalike)
+        sql(self.admin, "CREATE TABLE sentinel(value INT)", lookalike)
+        with self.assertRaises(RuntimeError):
+            sql(self.target_user, "SELECT * FROM `" + lookalike + "`.sentinel", self.target_db)
         with self.assertRaises(RuntimeError):
             sql(self.source_user, "INSERT INTO checkpoint VALUES (2)", self.source_db)
         with self.assertRaises(FileExistsError):
