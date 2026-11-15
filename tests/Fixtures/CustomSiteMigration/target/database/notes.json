@@ -1,0 +1,7 @@
+{
+    "schema_version": 1,
+    "table": "notes",
+    "rows": [
+        {"id": 1, "message": "Tide time unconfirmed."}
+    ]
+}

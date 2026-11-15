@@ -1,0 +1,8 @@
+{
+    "schema_version": 1,
+    "table": "notes",
+    "rows": [
+        {"id": 1, "message": "High tide at dawn."},
+        {"id": 2, "message": "The pier reopened."}
+    ]
+}

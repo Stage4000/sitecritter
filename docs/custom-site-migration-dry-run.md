@@ -1,0 +1,50 @@
+# Custom-site migration dry run
+
+Run this from the repository against the bundled disposable source and target.
+
+```sh
+php bin/plan-site-migration.php tests/Fixtures/CustomSiteMigration/source tests/Fixtures/CustomSiteMigration/target
+```
+
+The command inventories a static page, a PHP entry file, and a logical export
+of one SQLite table. The target has the same static page, a missing PHP file,
+and a different database export. Keep the source and target in separate local
+fixture directories. Each declares the Harbor Notes fixture ID, PHP version
+and database engine in `fixture.json`.
+
+The report gives source and target counts, SHA-256 checksums, and the fixed
+source-to-target IDs. Static and PHP checksums cover the file bytes. The
+database checksum covers the named table and its valid rows ordered by ID.
+JSON formatting and row order do not affect that checksum. The snapshot
+checksum covers the three ordered artifact observations. A missing artifact
+has no checksum.
+
+To compare runs, save the first report as a `.json` file and pass it as the
+optional third argument on a later run. The report distinguishes an unchanged item, an added
+item, a missing item, and changed content on each side. Stable IDs identify
+the same logical items even when the contents change. Use a prior report from
+the same fixture pair.
+
+Exit code 0 means the comparison is available for review. Exit code 2 means
+the rehearsal is blocked. An incompatible declared profile or missing source
+artifact gives reasons in the JSON report. An unsafe or malformed input gives
+a short error without echoing the path or data. The tests exercise a complete
+copy whose declared PHP version and database engine are incompatible.
+
+The command reads only declared files and writes the report to standard output.
+It skips undeclared paths, including hidden configuration, and leaves file
+contents and database rows out of the report. It does not execute supplied PHP
+or SQL, open a database, connect to a host, or invoke the Builder importer.
+Use stable, disposable fixture directories. The path checks do not isolate
+reads from a hostile concurrent filesystem writer. The version checks apply
+only to the declared fixture profile. Real runtime dependencies, database
+compatibility, production paths, and host acceptance need separate validation.
+
+Each artifact is limited to 512 KiB. The version-one database export accepts
+up to 1,000 rows with unique positive integer IDs and messages up to 4 KiB.
+Each profile is limited to 4 KiB and a previous report to 32 KiB. The fixture
+profile recognises PHP 8.2 through 8.5 and SQLite. The target's declared PHP
+version must meet the source's declared minimum.
+
+The cutover and rollback sections list steps for a future operator-led
+rehearsal with a verified backup. Running this command does not start a cutover.

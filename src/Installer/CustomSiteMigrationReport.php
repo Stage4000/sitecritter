@@ -1,0 +1,229 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Installer;
+
+use RuntimeException;
+
+/** A read-only report for the declared synthetic migration fixture, with no app or hosting dependencies. */
+final class CustomSiteMigrationReport
+{
+    private const FIXTURE = 'harbor-notes-demo';
+    private const ARTIFACTS = [
+        ['kind' => 'static', 'source' => 'public/index.html', 'target' => 'public/index.html'],
+        ['kind' => 'php', 'source' => 'public/status.php', 'target' => 'public/health.php'],
+        ['kind' => 'database', 'source' => 'database/notes.json', 'target' => 'database/notes.json'],
+    ];
+    private const SUPPORTED_PHP = ['8.2', '8.3', '8.4', '8.5'];
+    private const FILE_LIMIT = 524288;
+
+    public function __construct(private readonly RecoveryFileTree $files = new RecoveryFileTree()) {}
+
+    /** @return array<string, mixed> */
+    public function inspect(string $sourceRoot, string $targetRoot, ?string $previousReport = null): array
+    {
+        $sourceRoot = $this->localPath($sourceRoot);
+        $targetRoot = $this->localPath($targetRoot);
+        if (str_starts_with(strtolower($sourceRoot) . '/', strtolower($targetRoot) . '/')
+            || str_starts_with(strtolower($targetRoot) . '/', strtolower($sourceRoot) . '/')) {
+            throw new RuntimeException('Source and target fixtures must be separate.');
+        }
+        $sourceProfile = $this->profile($sourceRoot);
+        $targetProfile = $this->profile($targetRoot);
+        $prior = $previousReport === null ? null : $this->previousMapping($previousReport);
+
+        $blockers = [];
+        if (!in_array($sourceProfile['php_version'], self::SUPPORTED_PHP, true)
+            || !in_array($targetProfile['php_version'], self::SUPPORTED_PHP, true)) {
+            $blockers['php_runtime_unsupported'] = 'The fixture requires a PHP version outside this rehearsal profile.';
+        } elseif (version_compare($targetProfile['php_version'], $sourceProfile['php_version'], '<')) {
+            $blockers['php_target_older'] = 'The target fixture declares an older PHP version than the source requires.';
+        }
+        if ($sourceProfile['database_engine'] !== 'sqlite' || $targetProfile['database_engine'] !== 'sqlite') {
+            $blockers['database_engine_unsupported'] = 'The database rehearsal accepts the declared SQLite logical export only.';
+        }
+
+        $mapping = [];
+        $sourceInventory = [];
+        $targetInventory = [];
+        foreach (self::ARTIFACTS as $index => $artifact) {
+            $sourceId = 'source:' . $artifact['source'];
+            $targetId = 'target:' . $artifact['target'];
+            $source = $this->observation($sourceRoot, $artifact['source'], $artifact['kind']);
+            $target = $this->observation($targetRoot, $artifact['target'], $artifact['kind']);
+            $sourceInventory[$artifact['kind']] = $source;
+            $targetInventory[$artifact['kind']] = $target;
+            if ($source === null) {
+                $blockers['required_source_artifact_missing'] = 'One or more required source fixture artifacts are missing.';
+            }
+            $comparison = match (true) {
+                $source === null => 'source_missing',
+                $target === null => 'target_missing',
+                $source['sha256'] === $target['sha256'] => 'matched',
+                default => 'target_changed',
+            };
+            $mapping[] = [
+                'kind' => $artifact['kind'], 'source_id' => $sourceId, 'target_id' => $targetId,
+                'source' => $source, 'target' => $target, 'comparison' => $comparison,
+                'source_since_previous' => $prior === null ? null : $this->change($prior[$index]['source'], $source),
+                'target_since_previous' => $prior === null ? null : $this->change($prior[$index]['target'], $target),
+            ];
+        }
+
+        return [
+            'schema_version' => 1,
+            'fixture_id' => self::FIXTURE,
+            'scope' => 'synthetic_inventory_only',
+            'decision' => $blockers === [] ? 'review' : 'blocked',
+            'decision_explanation' => $blockers === []
+                ? 'Review the fixture comparison before planning any cutover.'
+                : 'Resolve the listed blockers before planning a cutover.',
+            'blockers' => $blockers,
+            'source' => $this->inventorySummary($sourceInventory),
+            'target' => $this->inventorySummary($targetInventory),
+            'mapping' => $mapping,
+            'cutover' => [
+                'Take and verify a restorable backup before changing the source.',
+                'Rehearse the copy on a separate target. Review missing and changed items and verify the static page, PHP response, and database results there.',
+                'Arrange a write freeze and compare a fresh source and target inventory. Switch traffic only after the operator has approved the rehearsal and rollback plan.',
+            ],
+            'rollback' => [
+                'Stop the cutover if verification fails. Keep the original site and backup available.',
+                'Return traffic to the verified original site. Reconcile any writes made on the target before reopening writes on the source.',
+            ],
+        ];
+    }
+
+    /** @return array{php_version: string, database_engine: string} */
+    private function profile(string $root): array
+    {
+        $data = $this->json($this->files->readDeclaredFile($root, 'fixture.json', 4096));
+        if (count($data) !== 3 || ($data['fixture_id'] ?? null) !== self::FIXTURE
+            || !is_string($data['php_version'] ?? null) || preg_match('/^\d{1,2}\.\d{1,2}$/D', $data['php_version']) !== 1
+            || !is_string($data['database_engine'] ?? null) || preg_match('/^[a-z0-9-]{1,24}$/D', $data['database_engine']) !== 1) {
+            throw new RuntimeException('Invalid synthetic fixture profile.');
+        }
+        return ['php_version' => $data['php_version'], 'database_engine' => $data['database_engine']];
+    }
+
+    /** @return array{bytes:int, sha256:string, tables?:int, rows?:int}|null */
+    private function observation(string $root, string $path, string $kind): ?array
+    {
+        $bytes = $this->files->readDeclaredFile($root, $path, self::FILE_LIMIT);
+        if ($bytes === null) {
+            return null;
+        }
+        if ($kind !== 'database') {
+            return ['bytes' => strlen($bytes), 'sha256' => hash('sha256', $bytes)];
+        }
+        $data = $this->json($bytes);
+        if (count($data) !== 3 || ($data['schema_version'] ?? null) !== 1 || ($data['table'] ?? null) !== 'notes'
+            || !is_array($data['rows'] ?? null) || !array_is_list($data['rows']) || count($data['rows']) > 1000) {
+            throw new RuntimeException('Invalid synthetic database export.');
+        }
+        $rows = [];
+        foreach ($data['rows'] as $row) {
+            if (!is_array($row) || count($row) !== 2 || !is_int($row['id'] ?? null) || $row['id'] < 1
+                || isset($rows[$row['id']]) || !is_string($row['message'] ?? null) || strlen($row['message']) > 4096) {
+                throw new RuntimeException('Invalid synthetic database row.');
+            }
+            $rows[$row['id']] = ['id' => $row['id'], 'message' => $row['message']];
+        }
+        ksort($rows, SORT_NUMERIC);
+        $canonical = json_encode(['schema_version' => 1, 'table' => 'notes', 'rows' => array_values($rows)], JSON_THROW_ON_ERROR);
+        return ['bytes' => strlen($bytes), 'sha256' => hash('sha256', $canonical), 'tables' => 1, 'rows' => count($rows)];
+    }
+
+    /** @param array<string, array{bytes:int, sha256:string, tables?:int, rows?:int}|null> $inventory
+     * @return array{static_files:int, php_files:int, database_tables:int, database_rows:int, snapshot_sha256:string}
+     */
+    private function inventorySummary(array $inventory): array
+    {
+        return [
+            'static_files' => (int) isset($inventory['static']),
+            'php_files' => (int) isset($inventory['php']),
+            'database_tables' => $inventory['database']['tables'] ?? 0,
+            'database_rows' => $inventory['database']['rows'] ?? 0,
+            'snapshot_sha256' => hash('sha256', json_encode(array_map(static fn (?array $observation): ?string => $observation['sha256'] ?? null,
+                $inventory), JSON_THROW_ON_ERROR)),
+        ];
+    }
+
+    /** @return list<array{source:?string, target:?string}> */
+    private function previousMapping(string $path): array
+    {
+        $path = $this->localPath($path);
+        if (!str_ends_with(strtolower($path), '.json')) {
+            throw new RuntimeException('A previous JSON report is required.');
+        }
+        $data = $this->json($this->files->readDeclaredFile(dirname($path), basename($path), 32768));
+        $mapping = $data['mapping'] ?? null;
+        if (($data['schema_version'] ?? null) !== 1 || ($data['fixture_id'] ?? null) !== self::FIXTURE
+            || ($data['scope'] ?? null) !== 'synthetic_inventory_only'
+            || !is_array($mapping) || !array_is_list($mapping) || count($mapping) !== count(self::ARTIFACTS)) {
+            throw new RuntimeException('Invalid previous migration report.');
+        }
+        $prior = [];
+        foreach (self::ARTIFACTS as $index => $artifact) {
+            $item = $mapping[$index];
+            if (!is_array($item) || ($item['kind'] ?? null) !== $artifact['kind']
+                || ($item['source_id'] ?? null) !== 'source:' . $artifact['source']
+                || ($item['target_id'] ?? null) !== 'target:' . $artifact['target']
+                || !array_key_exists('source', $item) || !array_key_exists('target', $item)) {
+                throw new RuntimeException('Previous migration report has a different mapping.');
+            }
+            $prior[] = ['source' => $this->previousDigest($item['source']), 'target' => $this->previousDigest($item['target'])];
+        }
+        return $prior;
+    }
+
+    private function previousDigest(mixed $observation): ?string
+    {
+        if ($observation === null) {
+            return null;
+        }
+        $digest = is_array($observation) ? ($observation['sha256'] ?? null) : null;
+        if (!is_string($digest) || preg_match('/^[a-f0-9]{64}$/D', $digest) !== 1) {
+            throw new RuntimeException('Invalid previous artifact digest.');
+        }
+        return $digest;
+    }
+
+    /** @param array{sha256:string}|null $current */
+    private function change(?string $previous, ?array $current): string
+    {
+        return match (true) {
+            $previous === ($current['sha256'] ?? null) => 'unchanged',
+            $previous === null => 'added',
+            $current === null => 'missing',
+            default => 'changed',
+        };
+    }
+
+    /** @return array<mixed> */
+    private function json(?string $bytes): array
+    {
+        $parsed = $bytes === null ? null : json_decode($bytes, true, 12, JSON_THROW_ON_ERROR);
+        if (!is_array($parsed)) {
+            throw new RuntimeException('Required fixture JSON is unavailable or invalid.');
+        }
+        return $parsed;
+    }
+
+    private function localPath(string $path): string
+    {
+        $path = rtrim(str_replace('\\', '/', $path), '/');
+        if ($path === '' || str_contains($path, '://') || str_starts_with($path, '//')) {
+            throw new RuntimeException('A local fixture path is required.');
+        }
+        if (str_starts_with($path, '/') || preg_match('~^[a-zA-Z]:/~D', $path) === 1) {
+            return $path;
+        }
+        $cwd = getcwd();
+        if ($cwd === false || str_starts_with(str_replace('\\', '/', $cwd), '//')) {
+            throw new RuntimeException('A local working directory is required.');
+        }
+        return rtrim(str_replace('\\', '/', $cwd), '/') . '/' . $path;
+    }
+}
