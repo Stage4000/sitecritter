@@ -52,14 +52,16 @@ function member_download_fixture_app(): MemberDownloadFixtureApplication
         INSERT INTO roles VALUES (1,'customer'), (2,'admin');
         INSERT INTO user_roles VALUES (1,1), (2,1);
         SQL);
-    $migration = file_get_contents(dirname(__DIR__, 2) . '/migrations/039_paid_access_member_downloads.sql');
-    if ($migration === false) {
-        throw new RuntimeException('Missing member download migration.');
+    foreach (['039_paid_access_member_downloads.sql', '040_paid_access_private_pages.sql'] as $filename) {
+        $migration = file_get_contents(dirname(__DIR__, 2) . '/migrations/' . $filename);
+        if ($migration === false) {
+            throw new RuntimeException('Missing paid access migration ' . $filename);
+        }
+        $migration = str_replace(['BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY', 'BIGINT UNSIGNED', 'TINYINT UNSIGNED', 'INT UNSIGNED', 'MEDIUMBLOB',
+            'CHARACTER SET ascii COLLATE ascii_bin', 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
+            ['INTEGER PRIMARY KEY AUTOINCREMENT', 'INTEGER', 'INTEGER', 'INTEGER', 'BLOB', '', ''], $migration);
+        $db->exec((string) preg_replace('/UNIQUE KEY \w+ /', 'UNIQUE ', $migration));
     }
-    $migration = str_replace(['BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY', 'BIGINT UNSIGNED', 'INT UNSIGNED', 'MEDIUMBLOB',
-        'CHARACTER SET ascii COLLATE ascii_bin', 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'],
-        ['INTEGER PRIMARY KEY AUTOINCREMENT', 'INTEGER', 'INTEGER', 'BLOB', '', ''], $migration);
-    $db->exec((string) preg_replace('/UNIQUE KEY \w+ /', 'UNIQUE ', $migration));
     $app->signedIn = ['id' => 1, 'customer_id' => 1, 'name' => 'Sample owner', 'roles' => ['customer']];
 
     return $app;

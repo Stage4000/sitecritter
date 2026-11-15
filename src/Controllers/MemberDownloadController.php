@@ -57,7 +57,8 @@ final class MemberDownloadController
                 $session->signOut($key);
             }
             return $this->screen($site['name'], $path, $session->csrf($key), $admitted,
-                $admitted ? $downloads->downloads($key, $member) : [], $notice, $status);
+                $admitted ? $downloads->downloads($key, $member) : [], $notice, $status,
+                $admitted ? $this->app->paidAccessPages()->memberPages($key, $member) : []);
         } catch (Throwable) {
             return $this->unavailable(503);
         }
@@ -88,10 +89,31 @@ final class MemberDownloadController
         }
     }
 
-    /** @param list<array<mixed>> $files */
-    private function screen(?string $website, string $path, string $csrf, bool $admitted, array $files, string $notice, int $status): Response
+    public function page(Request $request): Response
     {
-        $html = $this->app->view()->renderStandalone('member/downloads', compact('website', 'path', 'csrf', 'admitted', 'files', 'notice'));
+        $head = $request->method() === 'HEAD';
+        try {
+            $key = (string) $request->route('portalKey');
+            $id = filter_var($request->route('pageId'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $member = $this->app->memberDownloadSession()->member($key);
+            $page = $member === null || $id === false ? null : $this->app->paidAccessPages()->memberPage($key, $member, $id, $head);
+            if ($page === null) {
+                return $this->unavailable(404, $head);
+            }
+            $html = $head ? '' : $this->app->view()->renderStandalone('member/private-page', ['page' => $page, 'path' => '/my-access/' . $key]);
+            return new Response($html, 200, ['Content-Type' => 'text/html; charset=utf-8'] + self::PRIVATE_HEADERS);
+        } catch (Throwable) {
+            return $this->unavailable(503, $head);
+        }
+    }
+
+    /**
+     * @param list<array<mixed>> $files
+     * @param list<array<mixed>> $pages
+     */
+    private function screen(?string $website, string $path, string $csrf, bool $admitted, array $files, string $notice, int $status, array $pages = []): Response
+    {
+        $html = $this->app->view()->renderStandalone('member/downloads', compact('website', 'path', 'csrf', 'admitted', 'files', 'pages', 'notice'));
 
         return new Response($html, $status, ['Content-Type' => 'text/html; charset=utf-8'] + self::PRIVATE_HEADERS);
     }
@@ -101,7 +123,7 @@ final class MemberDownloadController
         if ($head) {
             return new Response('', $status, self::PRIVATE_HEADERS);
         }
-        return $this->screen(null, '', '', false, [], $status === 404 ? 'This download or member page is unavailable.'
+        return $this->screen(null, '', '', false, [], $status === 404 ? 'This page or download is unavailable.'
             : 'We could not check access. Return to My access and try again.', $status);
     }
 }
