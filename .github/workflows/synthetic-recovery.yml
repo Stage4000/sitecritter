@@ -1,0 +1,24 @@
+name: Synthetic custom-site recovery
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify bounded synthetic files and database recovery
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python3 tests/Integration/CustomSiteRecoveryTest.py
