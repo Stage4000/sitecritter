@@ -105,6 +105,22 @@ website and panel file directories. The owner grants this access directly.
 Offer activation, payment-linked grants, protected published pages and
 custom-domain member sign-in remain separate deliverables.
 
+### Pages for invited members
+
+Open **Paid access → Private pages** after adding a member. Save a plain-text
+draft and publish the saved revision. The page appears in **My access** only
+for members to whom you grant access to that publication. Saving more edits
+keeps the published version in place. Publishing a different draft, or
+unpublishing and publishing the same draft again, starts a new publication.
+Choose who can read it before sharing the page link again.
+
+Removing access or unpublishing stops delivery through **My access**. The
+application stores the page revision in the database and checks the current
+website, member, publication and grant together for each request. Private
+pages use their own signed-in route. Site Builder’s public files, page and
+section gates, protected media placements and custom-domain activation still
+need separate support.
+
 ### Planned offer and billing portal
 
 The visitor opens **My access** on the selected website. The portal keeps the

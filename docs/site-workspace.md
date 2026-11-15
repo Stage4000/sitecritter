@@ -17,7 +17,7 @@ can tell which one they are working on and return to the same overview.
 | Articles | `/services/{id}/articles` | `BlogController` and `BlogService` provide drafts and saved-version restore. Blog layout under Edit website sets the design for private article, list and topic archive previews. `BlogReleaseRenderer` prepares release artifacts separately. Publishing and scheduling remain open. |
 | Forum | `/services/{id}/forum` | Customers manage private discussion categories, create and moderate threads, and review owner reports for the selected website. |
 | Products | `/services/{id}/store/products` | Customers create, edit and preview private product drafts, manage variant stock and low-stock settings, and save checkout quotes for the selected website. |
-| Paid access | `/services/{id}/paid-access` | Owners draft and review offers and manage private PDF downloads for explicitly invited site members. Offer saves append immutable price and page bindings. |
+| Paid access | `/services/{id}/paid-access` | Owners draft and review offers and grant invited site members access to private PDFs or a specific private page publication. Offer saves append immutable price and page bindings. |
 
 `views/customer/partials/site-navigation.php` owns the shared labels, order and
 active states. The builder landing and the website overview use the same links

@@ -191,6 +191,33 @@ $tests = [
                 test_assert_same(409, $send('POST', $ownerPath, $oldRestore)['status']);
                 test_assert_same(404, $send('HEAD', $assetPath)['status']);
                 test_assert_same(303, $send('POST', $ownerPath, ['revision' => '3'] + $oldRestore)['status']);
+
+                $pagesPath = '/services/1/paid-access/private-pages';
+                $privatePagePath = $pagesPath . '/1';
+                $readerPath = $portalPath . '/pages/1';
+                $savePage = ['action' => 'save', 'draft' => '0', 'create_key' => str_repeat('e', 32), 'title' => 'Private workshop guide',
+                    'body' => 'Read <workshop notes> before class.'] + $ownerCsrf;
+                test_assert_same(303, $send('POST', $pagesPath, $savePage)['status']);
+                test_assert_same(404, $send('GET', $readerPath)['status']);
+                $publish = ['action' => 'publish', 'draft' => '1', 'generation' => '0'] + $ownerCsrf;
+                test_assert_same(303, $send('POST', $privatePagePath, $publish)['status']);
+                $grantPage = ['action' => 'grant', 'generation' => '1', 'member' => '1', 'days' => '7'] + $ownerCsrf;
+                test_assert_same(303, $send('POST', $privatePagePath, $grantPage)['status']);
+                $privateHtml = $send('GET', $readerPath);
+                test_assert_same(200, $privateHtml['status']);
+                test_assert_true(str_contains($privateHtml['body'], '&lt;workshop notes&gt;'));
+                $privateHead = $send('HEAD', $readerPath);
+                test_assert_same(200, $privateHead['status']);
+                test_assert_same('', $privateHead['body']);
+                test_assert_same('private, no-store', $privateHead['headers']['Cache-Control']);
+                test_assert_same(303, $send('POST', $privatePagePath, ['action' => 'unpublish', 'generation' => '1'] + $publish)['status']);
+                test_assert_same(404, $send('GET', $readerPath)['status']);
+                test_assert_same(303, $send('POST', $privatePagePath, ['generation' => '2'] + $publish)['status']);
+                test_assert_same(404, $send('HEAD', $readerPath)['status']);
+                test_assert_same(409, $send('POST', $privatePagePath, $grantPage)['status']);
+                test_assert_same(303, $send('POST', $privatePagePath, ['generation' => '3'] + $grantPage)['status']);
+                test_assert_same(200, $send('HEAD', $readerPath)['status']);
+
                 $pdo->exec('INSERT INTO user_roles (user_id, role_id, created_at) VALUES (1, 2, NOW())');
                 $remove = ['action' => 'revoke_member', 'member' => '1'] + $ownerCsrf;
                 test_assert_same(409, $send('POST', $ownerPath, $remove)['status']);
@@ -198,6 +225,7 @@ $tests = [
                 $pdo->exec('DELETE FROM user_roles WHERE user_id = 1 AND role_id = 2');
                 test_assert_same(303, $send('POST', $ownerPath, $remove)['status']);
                 test_assert_same(404, $send('GET', $assetPath)['status']);
+                test_assert_same(404, $send('GET', $readerPath)['status']);
                 test_assert_true(!str_contains((string) json_encode($pdo->query("SELECT context_json FROM audit_logs WHERE action LIKE 'paid_access.%'")->fetchAll()), $code));
             } finally {
                 $_SESSION = $priorSession;
@@ -223,6 +251,8 @@ $tests = [
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_offer_revisions')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_private_assets')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_asset_grants')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_private_publications')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_page_grants')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_thread_reports')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_report_decisions')->fetchColumn());
 

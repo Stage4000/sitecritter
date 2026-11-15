@@ -7,6 +7,7 @@
     <div class="d-flex flex-wrap gap-2 mb-3">
         <a class="site-link" href="<?= e($offersPath) ?>/new">New offer</a>
         <a class="site-link" href="<?= e($offersPath) ?>/member-downloads">Member downloads</a>
+        <a class="site-link" href="<?= e($offersPath) ?>/private-pages">Private pages</a>
     </div>
     <?php if ($offers === []): ?>
         <p><?= $before === null ? 'You have no offer drafts yet.' : 'There are no older offer drafts.' ?></p>
