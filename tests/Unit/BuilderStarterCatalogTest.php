@@ -127,7 +127,7 @@ return [
                     $html = $app->builder()->previewHtml(1, 10, (int) $page['id']);$rendered++;
                     test_assert_same(0, (int) $page['is_published']);test_assert_same(1, substr_count($html, '<h1>'));test_assert_true(str_contains($html, '<h2>'));
                     test_assert_true(str_contains($html, 'name="viewport" content="width=device-width, initial-scale=1"'));
-                    test_assert_true(str_contains($html, 'font-size: clamp(') && str_contains($html, 'flex-wrap: wrap') && str_contains($html, 'repeat(auto-fit, minmax(260px, 1fr))'));
+                    test_assert_true(str_contains($html, 'font-size: clamp(') && str_contains($html, 'flex-wrap: wrap') && str_contains($html, 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))'));
                     test_assert_true(!str_contains($html, '<script') && !str_contains($html, '<iframe') && !str_contains($html, '<img') && !str_contains($html, 'rel="stylesheet"'));
                     if (in_array($page['slug'], ['/visit', '/meet'], true)) {
                         $formPages++;test_assert_true(str_contains($html, 'Sending is off in preview.'));
