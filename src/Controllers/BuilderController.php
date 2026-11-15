@@ -20,6 +20,16 @@ class BuilderController
 
     public function index(Request $request): Response
     {
+        return $this->overview($request, false);
+    }
+
+    public function reviewLinks(Request $request): Response
+    {
+        return $this->overview($request, true);
+    }
+
+    private function overview(Request $request, bool $reviewLinks): Response
+    {
         $user = $this->requireCustomer();
         if ($user instanceof Response) {
             return $user;
@@ -31,6 +41,19 @@ class BuilderController
             flash('danger', $exception->getMessage());
 
             return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        if ($reviewLinks) {
+            $csrf = $request->bodyInput('_csrf');
+            if (!is_string($csrf) || !verify_csrf($csrf)) {
+                flash('danger', 'Your session needs refreshing. Open Builder and check the links again.');
+                return $this->app->redirect('/services/' . $request->route('id') . '/builder#link-review');
+            }
+            $redirects = $request->bodyInput('redirects') ?? '';
+            $context['link_review_input'] = is_string($redirects) && strlen($redirects) <= 8192 && mb_check_encoding($redirects, 'UTF-8') ? $redirects : '';
+            $context['link_review'] = $this->app->builder()->reviewSavedLinks($context, $redirects);
+            return new Response($this->app->view()->render('customer/builder-index', $context), 200,
+                ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store']);
         }
 
         return $this->app->render('customer/builder-index', $context);

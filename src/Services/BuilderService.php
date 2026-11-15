@@ -8,6 +8,7 @@ use App\Application;
 use PDO;
 use RuntimeException;
 
+/** @phpstan-import-type Report from BuilderLinkReview */
 class BuilderService
 {
     public function __construct(private readonly Application $app)
@@ -721,6 +722,33 @@ class BuilderService
         );
     }
 
+    /**
+     * @param array<mixed> $context Owned Builder context from websiteForCustomerService.
+     * @return Report
+     */
+    public function reviewSavedLinks(array $context, mixed $redirects): array
+    {
+        $website = $context['website'];
+        $service = $context['service'];
+        $pages = $website['pages'];
+        $hosts = [];
+        foreach ($service['domains'] ?? [] as $domain) {
+            if (is_string($domain['domain_name'] ?? null)) {
+                $hosts[] = strtolower(rtrim($domain['domain_name'], '.'));
+            }
+        }
+        $name = $this->renderSiteName($website, $service);
+        $navigation = array_slice($pages, 0, BuilderLinkReview::MAX_PAGES);
+
+        return (new BuilderLinkReview($this->app->managedContentPaths()))->review(
+            (int) $service['id'], $pages, $hosts, $redirects,
+            function (array $page) use ($website, $navigation, $name): ?string {
+                $schema = json_decode((string) $page['current_content_json'], true);
+                return is_array($schema) ? $this->renderPageHtml($name, $website, $page, $schema, $navigation, true) : null;
+            }
+        );
+    }
+
     public function suspendPublishedSiteForService(int $serviceId, string $reason): void
     {
         $context = $this->websiteContextForService($serviceId);
@@ -850,8 +878,8 @@ class BuilderService
                     published_rev.content_json AS published_content_json,
                     COALESCE(latest.latest_revision_number, 0) AS latest_revision_number
              FROM website_pages wp
-             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id
-             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id
+             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id AND current_rev.page_id = wp.id
+             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id AND published_rev.page_id = wp.id
              LEFT JOIN (
                  SELECT page_id, MAX(revision_number) AS latest_revision_number
                  FROM website_page_revisions

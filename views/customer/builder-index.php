@@ -12,6 +12,7 @@
             <p class="text-muted mb-0"><?= e($website['name']) ?></p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="#link-review">Review links</a>
             <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/blog-layout">Blog layout</a>
             <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create page</a>
         </div>
@@ -104,6 +105,81 @@
             </div>
         </div>
     </div>
+
+    <section class="card table-card mb-4" id="link-review" aria-labelledby="link-review-heading" tabindex="-1">
+        <div class="card-body">
+            <h2 class="h5 mb-2" id="link-review-heading">Link and redirect review</h2>
+            <p>Check links in this website’s saved Builder pages. You can also see where a proposed redirect would lead. The review skips external links and leaves your drafts and live website as they are.</p>
+            <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder#link-review">
+                <?= csrf_input() ?>
+                <div class="mb-3">
+                    <label class="form-label" for="link-review-redirects">Proposed redirects (optional)</label>
+                    <textarea class="form-control" id="link-review-redirects" name="redirects" rows="3" maxlength="8192" spellcheck="false" aria-describedby="link-review-redirect-help"><?= e((string) ($link_review_input ?? '')) ?></textarea>
+                    <div class="form-text text-break" id="link-review-redirect-help">Enter up to 20 rules, one per line. For example, <code>/old-page -&gt; /new-page</code>. Leave this blank to check links without a redirect preview.</div>
+                </div>
+                <button class="btn btn-primary" type="submit" style="min-height:44px">Check links</button>
+            </form>
+
+            <?php if (isset($link_review)): ?>
+                <?php
+                    $reviewErrors = $link_review['errors'];
+                    $reviewIssues = $link_review['issues'];
+                    $reviewRedirects = $link_review['redirects'];
+                    $reviewPages = (int) $link_review['scanned_pages'];
+                ?>
+                <section class="mt-4 pt-3 border-top" aria-labelledby="link-review-results">
+                    <h3 class="h6 mb-2" id="link-review-results">Review results</h3>
+                    <p role="status" class="mb-3">
+                        <?= e($reviewPages === 1 ? 'Checked 1 saved page.' : 'Checked ' . $reviewPages . ' saved pages.') ?>
+                        <?php if (!$link_review['complete']): ?>
+                            These results are partial. Review the items below before relying on them.
+                        <?php elseif ($reviewPages > 0 && $reviewErrors === [] && $reviewIssues === []): ?>
+                            No link issues found in the pages checked.
+                        <?php endif; ?>
+                    </p>
+
+                    <?php if ($reviewErrors !== []): ?>
+                        <div class="alert alert-warning text-break" id="link-review-errors">
+                            <h4 class="h6">Items to review</h4>
+                            <ul class="mb-0">
+                                <?php foreach ($reviewErrors as $message): ?>
+                                    <li><?= e((string) $message) ?></li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if ($reviewRedirects !== []): ?>
+                        <h4 class="h6">Redirect preview</h4>
+                        <ul class="list-group mb-3">
+                            <?php foreach ($reviewRedirects as $rule): ?>
+                                <li class="list-group-item text-break">
+                                    <code><?= e((string) $rule['from']) ?></code> to <code><?= e((string) $rule['to']) ?></code>
+                                    <?php if ((int) $rule['hops'] > 1): ?>
+                                        <div>Final destination <code><?= e((string) $rule['final']) ?></code> after <?= e((string) $rule['hops']) ?> redirects.</div>
+                                    <?php endif; ?>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+
+                    <?php if ($reviewIssues !== []): ?>
+                        <h4 class="h6">Links to fix</h4>
+                        <ul class="list-group">
+                            <?php foreach ($reviewIssues as $issue): ?>
+                                <li class="list-group-item text-break">
+                                    <p class="mb-1"><strong><?= e((string) $issue['page_title']) ?></strong> <code><?= e((string) $issue['path']) ?></code></p>
+                                    <p class="mb-1"><?= e((string) $issue['label']) ?> <code><?= e((string) $issue['destination']) ?></code></p>
+                                    <p class="mb-2"><?= e((string) $issue['reason']) ?> <?= e((string) $issue['repair']) ?></p>
+                                    <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) (int) $issue['page_id']) ?>" aria-label="Edit page <?= e((string) $issue['page_title']) ?>">Edit page</a>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                </section>
+            <?php endif; ?>
+        </div>
+    </section>
 
     <div class="row g-4">
         <div class="col-lg-5">
