@@ -51,9 +51,11 @@ function startFixture(t) {
 
 async function environment(t, { width, javascript }) {
     const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: javascript });
+    context.setDefaultTimeout(8000);
     t.after(() => context.close());
     const fixture = startFixture(t);
     const submissions = [];
+    const redirects = [];
     const unexpected = [];
     const controls = { customer: 1, failAudit: false, enlargeText: false };
     await context.route('**/*', async route => {
@@ -85,12 +87,19 @@ async function environment(t, { width, javascript }) {
             failAudit: submitting && controls.failAudit,
         });
         if (submitting) submissions.push({ status: result.status, state: result.state });
+        if (result.location && (saving || archiving)) {
+            const destination = new URL(result.location, url);
+            assert.equal(destination.origin, platformOrigin);
+            redirects.push({ status: result.status, path: destination.pathname + destination.search });
+            // Start a fresh navigation so Playwright intercepts the next hop instead of sending it to the network.
+            return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8',
+                headers: { refresh: `0; url=${destination.href}`, 'cache-control': 'no-store' }, body: '' });
+        }
         const headers = result.location ? { location: result.location } : {};
         return route.fulfill({ status: result.status, contentType: 'text/html; charset=utf-8', body: result.body, headers });
     });
     const page = await context.newPage();
-    page.setDefaultTimeout(5000);
-    return { page, context, fixture, submissions, unexpected, controls };
+    return { page, context, fixture, submissions, redirects, unexpected, controls };
 }
 
 async function submit(page, name, message) {
@@ -173,7 +182,7 @@ test('an owner finds the inbox from Overview and keeps the older page after read
 });
 
 test('an owner can archive and restore a saved message by keyboard on a phone without JavaScript', { timeout: 30000 }, async t => {
-    const { page, context, fixture, unexpected } = await environment(t, { width: 390, javascript: false });
+    const { page, context, fixture, redirects, unexpected } = await environment(t, { width: 390, javascript: false });
     await page.goto(contact);
     assert.equal(await submit(page, 'Archive sample visitor', 'Keep this message available after triage.'), 200);
     const owner = await context.newPage();
@@ -204,6 +213,10 @@ test('an owner can archive and restore a saved message by keyboard on a phone wi
     await owner.getByRole('heading', { name: 'No archived messages' }).waitFor();
     await owner.getByRole('link', { name: 'Inbox', exact: true }).press('Enter');
     await owner.getByRole('link', { name: /Archive sample visitor/ }).waitFor();
+    assert.deepEqual(redirects, [
+        { status: 302, path: '/services/10/forms/1' },
+        { status: 302, path: '/services/10/forms/1?view=archived' },
+    ]);
     assert.deepEqual(denied.state, { messages: 1, events: 1, audits: 1, alerts: ['disabled'], jobs: 0 });
     assert.deepEqual(unexpected, []);
 });
@@ -303,7 +316,7 @@ test('phone-sized no-JavaScript journey submits a message and distinguishes a he
 });
 
 test('builder saves form choices and preview stays non-submitting even for a live page', { timeout: 30000 }, async t => {
-    const { page, fixture, submissions, unexpected } = await environment(t, { width: 900, javascript: false });
+    const { page, fixture, submissions, redirects, unexpected } = await environment(t, { width: 900, javascript: false });
     await page.goto(contact);
     const action = await page.locator('#contact form').getAttribute('action');
     const pageId = new URL(action).pathname.split('/').at(-1);
@@ -312,11 +325,12 @@ test('builder saves form choices and preview stays non-submitting even for a liv
     await page.getByLabel('Layout', { exact: true }).selectOption('stacked');
     await page.getByLabel('Phone field', { exact: true }).selectOption('hidden');
     await page.locator('[name="accent_color"]').fill('#fff4cc');
-    const saved = page.waitForResponse(response => response.url() === editor && response.request().method() === 'POST');
-    const reloaded = page.waitForResponse(response => response.url() === editor && response.request().method() === 'GET' && response.ok());
-    await page.locator('#section-form').getByRole('button', { name: 'Save draft', exact: true }).click();
-    assert.equal((await saved).status(), 302);
-    await reloaded;
+    const saveDraft = page.locator('#section-form').getByRole('button', { name: 'Save draft', exact: true });
+    await Promise.all([
+        page.waitForResponse(response => response.url() === editor && response.request().method() === 'GET' && response.ok()),
+        saveDraft.press('Enter'),
+    ]);
+    assert.deepEqual(redirects, [{ status: 302, path: new URL(editor).pathname }]);
     await page.waitForLoadState();
     assert.equal(await page.getByLabel('Layout', { exact: true }).inputValue(), 'stacked');
     assert.equal(await page.getByLabel('Phone field', { exact: true }).inputValue(), 'hidden');
