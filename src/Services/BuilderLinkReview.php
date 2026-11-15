@@ -24,32 +24,47 @@ final class BuilderLinkReview
     /**
      * @param array<mixed> $pages
      * @param list<string> $hosts
-     * @param callable(array<mixed>): ?string $render
+     * @param callable(array<mixed>, array<mixed>, list<array<mixed>>): string $render
      * @return Report
      */
     public function review(int $serviceId, array $pages, array $hosts, mixed $input, callable $render): array
     {
         $documents = [];
-        $savedPaths = [];
+        $occupiedPaths = [];
+        $eligiblePaths = [];
+        $scannable = [];
         $errors = [];
-        $complete = count($pages) <= self::MAX_PAGES;
-        if (!$complete) {
-            $errors[] = 'This check covers the first 100 saved pages. Review the remaining pages separately.';
-        }
+        $complete = true;
 
         foreach ($pages as $page) {
             $path = $this->pagePath((string) ($page['slug'] ?? ''));
-            if ($path === null || isset($savedPaths[$path])) {
+            if ($path === null) {
                 $complete = false;
                 continue;
             }
-            $savedPaths[$path] = true;
-            if (count($documents) >= self::MAX_PAGES) {
+            if (isset($occupiedPaths[$path])) {
+                unset($eligiblePaths[$path], $scannable[$path]);
+                $complete = false;
                 continue;
             }
-            $html = $render($page);
+            // A members-only draft or an unverifiable revision still owns its address.
+            $occupiedPaths[$path] = true;
+            try {
+                $schema = BuilderPageAccess::publicSchema($page['current_content_json'] ?? null);
+            } catch (RuntimeException) {
+                continue;
+            }
+            $eligiblePaths[$path] = true;
+            if (count($scannable) < self::MAX_PAGES) {
+                $scannable[$path] = ['page' => $page, 'schema' => $schema];
+            }
+        }
+        $navigation = array_column($scannable, 'page');
+        foreach ($scannable as $path => ['page' => $page, 'schema' => $schema]) {
+            $html = $render($page, $schema, $navigation);
             $document = new DOMDocument();
-            if ($html === null || !$document->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+            if (!$document->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+                unset($eligiblePaths[$path]);
                 $complete = false;
                 continue;
             }
@@ -68,16 +83,21 @@ final class BuilderLinkReview
             }
             $documents[$path] = ['id' => (int) $page['id'], 'title' => (string) $page['title'], 'anchors' => $anchors, 'links' => $links];
         }
-        if (count($documents) < min(count($pages), self::MAX_PAGES) || count($savedPaths) !== count($pages)) {
+        if (!$complete || count($documents) < min(count($eligiblePaths), self::MAX_PAGES)) {
             $errors[] = 'Some saved page addresses or contents could not be checked.';
+            $complete = false;
+        }
+        if (count($eligiblePaths) > self::MAX_PAGES) {
+            $errors[] = 'This check covers the first 100 eligible saved pages. Review the remaining pages separately.';
+            $complete = false;
         }
 
-        [$rules, $ruleErrors] = $this->redirectRules($serviceId, $savedPaths, $input);
+        [$rules, $ruleErrors] = $this->redirectRules($serviceId, $occupiedPaths, $input);
         $errors = [...$errors, ...$ruleErrors];
         $redirects = [];
         if ($ruleErrors === []) {
             foreach ($rules as $from => $to) {
-                [$final, $hops, $problem] = $this->follow($from, $rules, $savedPaths);
+                [$final, $hops, $problem] = $this->follow($from, $rules, $eligiblePaths);
                 if ($problem !== null) {
                     $errors[] = $from . ' · ' . $problem;
                 } else {
@@ -95,7 +115,7 @@ final class BuilderLinkReview
                     continue;
                 }
                 [$destination, $fragment, $address] = $target;
-                $repair = 'Choose a saved page address in the link settings.';
+                $repair = 'Edit the link to use a saved page available to everyone.';
                 if ($destination !== null && isset($validRules[$destination])) {
                     $final = $validRules[$destination]['final'];
                     if ($fragment !== '' && isset($documents[$final]) && !isset($documents[$final]['anchors'][$fragment])) {
@@ -105,8 +125,8 @@ final class BuilderLinkReview
                         $reason = 'This address uses a proposed redirect.';
                         $repair = 'Link directly to ' . $final . ($fragment === '' ? '' : '#' . rawurlencode($fragment)) . '.';
                     }
-                } elseif ($destination === null || !isset($savedPaths[$destination])) {
-                    $reason = 'No saved Builder page matches this address.';
+                } elseif ($destination === null || !isset($eligiblePaths[$destination])) {
+                    $reason = 'This address does not lead to a saved page available to everyone.';
                 } elseif ($fragment !== '' && isset($documents[$destination]) && !isset($documents[$destination]['anchors'][$fragment])) {
                     $reason = 'The saved page has no matching section.';
                     $repair = 'Choose an existing section or link to the whole page.';
@@ -128,10 +148,10 @@ final class BuilderLinkReview
             'scanned_pages' => count($documents), 'complete' => $complete];
     }
 
-    /** @param array<string, true> $savedPaths
+    /** @param array<string, true> $occupiedPaths
      * @return array{array<string,string>,list<string>}
      */
-    private function redirectRules(int $serviceId, array $savedPaths, mixed $input): array
+    private function redirectRules(int $serviceId, array $occupiedPaths, mixed $input): array
     {
         if (!is_string($input) || strlen($input) > 8192) {
             return [[], ['Use up to 20 same-site redirect rules.']];
@@ -155,7 +175,7 @@ final class BuilderLinkReview
                 $errors[] = $prefix . 'Enter two same-site page paths, such as /old-page -> /new-page.';
                 continue;
             }
-            if ($from === '/' || isset($savedPaths[$from])) {
+            if ($from === '/' || isset($occupiedPaths[$from])) {
                 $errors[] = $prefix . 'That starting address is already used by the website.';
                 continue;
             }
@@ -176,10 +196,10 @@ final class BuilderLinkReview
     }
 
     /** @param array<string,string> $rules
-     * @param array<string,true> $savedPaths
+     * @param array<string,true> $eligiblePaths
      * @return array{string,int,?string}
      */
-    private function follow(string $path, array $rules, array $savedPaths): array
+    private function follow(string $path, array $rules, array $eligiblePaths): array
     {
         $visited = [];
         while (isset($rules[$path])) {
@@ -193,7 +213,7 @@ final class BuilderLinkReview
             $path = $rules[$path];
         }
 
-        return [$path, count($visited), isset($savedPaths[$path]) ? null : 'The chain does not end at a saved Builder page.'];
+        return [$path, count($visited), isset($eligiblePaths[$path]) ? null : 'The chain does not end at a saved Builder page available to everyone.'];
     }
 
     /** @param list<string> $hosts

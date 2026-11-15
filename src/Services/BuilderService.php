@@ -827,13 +827,10 @@ class BuilderService
             }
         }
         $name = $this->renderSiteName($website, $service);
-        $navigation = array_slice($pages, 0, BuilderLinkReview::MAX_PAGES);
-
         return (new BuilderLinkReview($this->app->managedContentPaths()))->review(
             (int) $service['id'], $pages, $hosts, $redirects,
-            function (array $page) use ($website, $navigation, $name): ?string {
-                $schema = json_decode((string) $page['current_content_json'], true);
-                return is_array($schema) ? $this->renderPageHtml($name, $website, $page, $schema, $navigation, true) : null;
+            function (array $page, array $schema, array $navigation) use ($website, $name): string {
+                return $this->renderPageHtml($name, $website, $page, $schema, $navigation, true);
             }
         );
     }

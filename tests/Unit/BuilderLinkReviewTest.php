@@ -21,9 +21,9 @@ return [
             $review = new BuilderLinkReview($app->managedContentPaths());
             $long = '/' . str_repeat('a', 254);
             $pages = [
-                ['id' => 1, 'title' => 'Home', 'slug' => '/'],
-                ['id' => 2, 'title' => 'Introduction', 'slug' => '/docs/-intro'],
-                ['id' => 3, 'title' => 'Long path', 'slug' => $long],
+                ['id' => 1, 'title' => 'Home', 'slug' => '/', 'current_content_json' => '{}'],
+                ['id' => 2, 'title' => 'Introduction', 'slug' => '/docs/-intro', 'current_content_json' => '{}'],
+                ['id' => 3, 'title' => 'Long path', 'slug' => $long, 'current_content_json' => '{}'],
             ];
             $html = static fn (array $page): string => $page['id'] === 1
                 ? '<a href="/docs/%2dintro/index.html#contact">Valid encoded address</a>'

@@ -109,7 +109,7 @@
     <section class="card table-card mb-4" id="link-review" aria-labelledby="link-review-heading" tabindex="-1">
         <div class="card-body">
             <h2 class="h5 mb-2" id="link-review-heading">Link and redirect review</h2>
-            <p>Check links in this website’s saved Builder pages. You can also see where a proposed redirect would lead. The review skips external links and leaves your drafts and live website as they are.</p>
+            <p>Check links in saved Builder drafts that are available to everyone. You can also see where a proposed redirect would lead. The review skips external links and leaves your drafts and live website as they are.</p>
             <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder#link-review">
                 <?= csrf_input() ?>
                 <div class="mb-3">

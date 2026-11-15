@@ -7,6 +7,78 @@ use App\Services\BuilderPageAccess;
 require_once dirname(__DIR__) . '/Support/PaidAccessFixture.php';
 
 return [
+    'Builder link review scans open drafts while restricted and unverifiable drafts keep their addresses' => static function (): void {
+        with_paid_access_fixture(static function (callable $send, PDO $db, object $fixture): void {
+            $builder = '/services/10/builder';
+            $form = ['_csrf' => 'paid-access-fixture'];
+            test_assert_same(302, $send('POST', $builder . '/publish', $form)['status']);
+            $publicHtml = [$fixture->publishedHtml(), $fixture->publishedHtml('contact/index.html')];
+
+            $create = static function (string $slug, string $title) use ($send, $builder, $form): string {
+                $response = $send('POST', $builder . '/pages', ['slug' => $slug, 'title' => $title] + $form);
+                test_assert_same(302, $response['status']);
+                return $response['headers']['Location'];
+            };
+            $private = $create('/members-only', 'Unlisted workshop title');
+            $privateId = basename($private);
+            $offer = ['name' => 'Members workshop', 'price' => '5.00', 'term' => 'once', 'pages' => [$privateId],
+                'revision' => '0', 'create_key' => str_repeat('c', 32)] + $form;
+            test_assert_same(302, $send('POST', '/services/10/paid-access/new', $offer)['status']);
+            test_assert_same(1, preg_match('/name="access_revision" value="([0-9]+)"/', $send('GET', $private)['body'], $revision));
+            test_assert_same(302, $send('POST', $private, [
+                'title' => 'Unlisted workshop title', 'slug' => '/members-only', 'hero_heading' => 'Unlisted workshop heading',
+                'hero_body' => 'Unlisted workshop body', 'seo_description' => 'Unlisted workshop metadata',
+                'access_visibility' => 'members', 'access_offer' => '1', 'access_visitor_copy' => 'Ask about joining.',
+                'access_revision' => $revision[1],
+            ] + $form)['status']);
+            test_assert_true(str_contains($send('GET', $private . '/preview?access_preview=active')['body'], 'Unlisted workshop body'));
+
+            $damaged = $create('/damaged-draft', 'Unverifiable policy title');
+            $wrongPage = $create('/wrong-revision', 'Wrong revision title');
+            $schema = ['page_access' => ['mode' => 'unknown'], 'sections' => [['type' => 'hero',
+                'button' => ['label' => 'Hidden broken link', 'url' => '/hidden-damaged-link']]]];
+            $updateRevision = $db->prepare('UPDATE website_page_revisions SET content_json = :schema WHERE id =
+                (SELECT current_revision_id FROM website_pages WHERE id = :page)');
+            $updateRevision->execute(['schema' => json_encode($schema, JSON_THROW_ON_ERROR), 'page' => (int) basename($damaged)]);
+            $updatePointer = $db->prepare('UPDATE website_pages SET current_revision_id =
+                (SELECT current_revision_id FROM website_pages WHERE id = :other) WHERE id = :page');
+            $updatePointer->execute(['other' => $fixture->contactPageId, 'page' => (int) basename($wrongPage)]);
+            $home = $builder . '/pages/' . $fixture->homePageId;
+            test_assert_same(302, $send('POST', $home, [
+                'title' => 'Home', 'slug' => '/', 'is_homepage' => '1', 'hero_heading' => 'Home',
+                'button_label' => 'Read the workshop', 'button_url' => '/members-only#notes',
+            ] + $form)['status']);
+
+            $beforeWrites = $db->query('SELECT total_changes()')->fetchColumn();
+            $db->exec('PRAGMA query_only = ON');
+            $report = static function (string $rules) use ($send, $builder, $form): string {
+                $response = $send('POST', $builder, ['redirects' => $rules] + $form);
+                test_assert_same(200, $response['status']);
+                test_assert_same('private, no-store', $response['headers']['Cache-Control']);
+                test_assert_same(1, preg_match('~<section[^>]+aria-labelledby="link-review-results"[^>]*>(.*?)</section>~s', $response['body'], $results));
+                return $results[1];
+            };
+            $ordinary = $report('/old-contact -> /contact');
+            test_assert_true(str_contains($ordinary, 'Checked 2 saved pages.'));
+            test_assert_true(str_contains($ordinary, '<code>/old-contact</code> to <code>/contact</code>'));
+            test_assert_true(str_contains($ordinary, 'Read the workshop') && str_contains($ordinary, '/members-only#notes'));
+            test_assert_true(str_contains($ordinary, 'This address does not lead to a saved page available to everyone.'));
+            foreach (['These results are partial', 'Unlisted workshop', 'Unverifiable policy title', 'Wrong revision title', 'hidden-damaged-link'] as $excluded) {
+                test_assert_true(!str_contains($ordinary, $excluded));
+            }
+            foreach (['/members-only', '/damaged-draft', '/wrong-revision'] as $unavailable) {
+                $asSource = $report($unavailable . ' -> /contact');
+                test_assert_true(str_contains($asSource, 'starting address is already used'));
+                test_assert_true(!str_contains($asSource, '>Redirect preview</h4>'));
+                $asTarget = $report('/old-page -> /intermediate' . "\n" . '/intermediate -> ' . $unavailable);
+                test_assert_true(str_contains($asTarget, 'does not end at a saved Builder page available to everyone'));
+                test_assert_true(!str_contains($asTarget, '>Redirect preview</h4>'));
+            }
+            test_assert_same($beforeWrites, $db->query('SELECT total_changes()')->fetchColumn());
+            test_assert_same($publicHtml, [$fixture->publishedHtml(), $fixture->publishedHtml('contact/index.html')]);
+        });
+    },
+
     'Builder privately drafts a same-site access policy and previews a themed redacted page' => static function (): void {
         with_paid_access_fixture(static function (callable $send, PDO $db, object $fixture): void {
             $pagePath = '/services/10/builder/pages/' . $fixture->homePageId;
