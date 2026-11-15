@@ -102,7 +102,7 @@ jobs:
           SCREENSHOT_FIXTURE_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
           SCREENSHOT_SOURCE_REVISION: ${{ github.sha }}
         run: |
-          node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs
+          node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs tests/Browser/ScreenshotHeadRoutesTest.mjs
           mkdir "$SCREENSHOT_FIXTURE_DIR"
           php tests/Browser/render-screenshot-fixtures.php "$SCREENSHOT_FIXTURE_DIR"
           node tests/Browser/ScreenshotCoverageCheck.mjs

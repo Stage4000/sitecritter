@@ -1,0 +1,77 @@
+<?php
+// Explicit sample data for actual PHP templates. No controllers, network, live
+// account data or provider actions. These are view fixtures, not auth acceptance.
+function screenshot_workspace_context(string $view, string $route, array $base): array
+{
+    $website = ['id'=>20,'name'=>'Synthetic workshop','theme_json'=>'{}'];
+    $articleContent = ['title'=>'A new season at the workshop','slug'=>'new-season','summary'=>'Fresh ideas for the coming season.','body'=>"Welcome to our workshop.\n\nThis is synthetic article content for layout acceptance.",'author_name'=>'Sample Editor','category'=>'Workshop news','seo_title'=>'','seo_description'=>'','asset_id'=>'','alt_text'=>''];
+    $article = ['id'=>1,'revision'=>1,'content'=>$articleContent];
+    $category = ['id'=>1,'name'=>'Introductions','description'=>'Meet the workshop community.','archived'=>false,'revision'=>1];
+    $thread = ['id'=>1,'title'=>'Welcome to the workshop','body'=>'Introduce yourself and share what you are making.','locked'=>false,'revision'=>1,'category'=>$category];
+    $product = ['id'=>1,'name'=>'Workshop mug','sku'=>'MUG-01','description'=>'A sample ceramic mug.','price_usd'=>'12.50','available'=>1,'revision'=>1];
+    $variant = ['id'=>1,'name'=>'Blue glaze','sku'=>'MUG-BLUE','stock_quantity'=>8,'available'=>1,'revision'=>1];
+    $offer = ['id'=>1,'name'=>'Workshop tutorials','amount_minor'=>1250,'currency'=>'USD','term'=>'once','pages'=>[1],'revision'=>1];
+    $message = ['id'=>1,'submitted_name'=>'Sample Visitor','submitted_email'=>'visitor@example.invalid','submitted_phone'=>null,'submitted_message'=>'Could you tell me about your next workshop?','created_at'=>'2026-11-14 12:00:00','page_title'=>'Contact','email_state'=>'disabled','email_can_retry'=>false,'inbox_revision'=>1,'inbox_archived_at'=>null];
+    $report = ['id'=>1,'thread_id'=>1,'thread_title'=>$thread['title'],'thread_revision'=>1,'reported_revision'=>1,'is_resolved'=>false,'reason'=>'Please review this sample discussion.','created_at'=>'2026-11-14 12:00:00'];
+    $prefix='/services/10';
+    $data=array_replace($base,[
+      'website'=>$website,'canEdit'=>true,'notice'=>'','temporary'=>false,'before'=>null,'nextBefore'=>null,
+      'revision'=>1,'unsaved'=>false,'recovery'=>false,'recoveryRequired'=>false,'reloadRequired'=>false,'savePaused'=>false,
+      'workspaceSection'=>'overview','message'=>null,
+      'articles'=>[$articleContent+['id'=>1,'updated_at'=>'2026-11-14 12:00:00']], 'article'=>$article,'values'=>$articleContent,
+      'assets'=>[],'selectedAsset'=>null,'revisions'=>[['revision'=>1,'created_at'=>'2026-11-14 12:00:00']],
+      'sourceRevision'=>1,'currentRevision'=>1,'sourcePhotoUnavailable'=>false,'canRestore'=>true,
+      'blogLayout'=>['layout'=>'reading','showDetails'=>true,'revision'=>1],'blogAccent'=>'#124a83','topic'=>null,
+      'category'=>$category,'categories'=>[$category], 'thread'=>$thread,'threads'=>[$thread],
+      'destinations'=>['before'=>null,'nextBefore'=>null,'categories'=>[array_replace($category,['id'=>2,'name'=>'Questions'])]],
+      'reports'=>[$report],'report'=>$report,'resolved'=>false,'newReport'=>false,'decisions'=>[], 'submittedDecision'=>'','submittedAction'=>'','currentStatus'=>true,
+      'productsPath'=>$prefix.'/store/products','product'=>$product,'products'=>[$product],
+      'productPath'=>$prefix.'/store/products/1','variantsPath'=>$prefix.'/store/products/1/variants','variant'=>$variant,'variants'=>[$variant],
+      'storeSettingsPath'=>$prefix.'/store/settings','settingsPath'=>$prefix.'/store/settings','threshold'=>'3','lowStockThreshold'=>3,
+      'quotesPath'=>$prefix.'/store/quotes','drafts'=>[],'draft'=>['id'=>1,'product_name'=>$product['name'],'variant_name'=>null,'sku'=>$product['sku'],'quantity'=>2,'unit_price_minor'=>1250,'subtotal_minor'=>2500,'currency'=>'USD'],
+      'sourcePath'=>$prefix.'/store/products/1','quotePath'=>$prefix.'/store/products/1/quote','variantPickerPath'=>$prefix.'/store/products/1/quote','hasSelectedVariant'=>false,
+      'source'=>['product_name'=>$product['name'],'variant_name'=>null,'price'=>'12.50','sku'=>$product['sku'],'stock_quantity'=>null,'has_variants'=>false,'product_available'=>true],
+      'key'=>str_repeat('a',64),'quantity'=>'2','productRevision'=>1,'variantRevision'=>null,
+      'offersPath'=>$prefix.'/paid-access','offer'=>$offer,'offers'=>[$offer],'pages'=>[['id'=>1,'title'=>'Workshop guide','is_published'=>false]],'canAcceptPayments'=>false,'createKey'=>str_repeat('b',32),
+      'downloadsPath'=>$prefix.'/paid-access/member-downloads','members'=>[],'grants'=>[],'portalKey'=>str_repeat('a',32),'issuedCode'=>null,
+      'indexPath'=>$prefix.'/paid-access/private-pages','pagePath'=>$prefix.'/paid-access/private-pages','page'=>null,'title'=>'','pageBody'=>'','available'=>true,
+      'messages'=>[$message],'archiveView'=>false,'canChangeInbox'=>true,'delivery_settings'=>['revision'=>1],
+      'platform_enabled'=>false,'recipient'=>'owner@example.invalid','enabled'=>false,
+    ]);
+    if(str_contains($view,'article')||str_contains($view,'blog-'))$data['workspaceSection']='articles';
+    if($view==='customer/article-editor'&&str_ends_with($route,'/new')){$data['article']=null;$data['revision']=0;}
+    if(str_contains($view,'forum-')){
+      $data['workspaceSection']='forum';
+      $data['values']=['name'=>$category['name'],'description'=>$category['description'],'title'=>$thread['title'],'body'=>$thread['body'],'threadRevision'=>'1','categoryRevision'=>'1','createKey'=>str_repeat('c',32),'key'=>str_repeat('d',32),'reason'=>$report['reason'],'revision'=>'0'];
+      if(str_ends_with($route,'categories/new'))$data['category']=null;
+      if(str_ends_with($route,'threads/new'))$data['thread']=null;
+      if(str_ends_with($route,'/report'))$data['newReport']=true;
+    }
+    if(str_contains($view,'store-')){
+      $data['workspaceSection']='products';$data['values']=$product+['price'=>'12.50'];
+      if(str_contains($view,'variant-'))$data['values']=$variant;
+      if(str_ends_with($route,'products/new'))$data['product']=null;
+      if(str_ends_with($route,'variants/new'))$data['variant']=null;
+      if(str_contains($route,'variants/{variantId}/quote')){
+        $data['hasSelectedVariant']=true;$data['variantRevision']=1;
+        $data['source']['variant_name']=$variant['name'];$data['source']['stock_quantity']=8;
+      }
+    }
+    if(str_contains($view,'paid-access-')){
+      $data['workspaceSection']='paid-access';$data['values']=['name'=>$offer['name'],'price'=>'12.50','term'=>'once','pages'=>[1]];
+      if(str_ends_with($route,'/new'))$data['offer']=null;
+    }
+    if($view==='customer/private-pages'&&str_ends_with($route,'/{pageId}')){
+      $data['page']=['id'=>1,'draft_revision'=>1,'generation'=>0,'is_published'=>false,'published_revision'=>0,'published_title'=>''];
+      $data['title']='Workshop guide';$data['pageBody']='Synthetic private guide content.';$data['pagePath'].='/1';
+    }
+    if(str_contains($view,'message'))$data['workspaceSection']='messages';
+    if($view==='customer/message-detail')$data['message']=$message;
+    if($view==='customer/email-alert-settings'){$data['workspaceSection']='email';$data['values']=['recipient'=>'owner@example.invalid','enabled'=>false];}
+    if(str_starts_with($view,'member/')){
+      $data['website']='Synthetic workshop';$data['path']='/my-access/'.str_repeat('a',32);$data['admitted']=false;$data['csrf']='synthetic-screenshot-token';
+      $data['page']=['title'=>'Workshop guide','website'=>'Synthetic workshop','body'=>'Synthetic private guide content.'];
+    }
+    if($view==='customer/profile')$data['values']=$base['values'];
+    return $data;
+}

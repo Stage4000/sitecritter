@@ -4,13 +4,18 @@ The capture runner writes browser screenshots, a Markdown index and a JSON
 manifest in a new output directory. The manifest identifies the exact source
 revision and records the SHA-256 of each screenshot.
 
-The test inventories the real GET/POST registry in `bootstrap/app.php`, every
-non-layout PHP view, and every starter in `TemplateService::seedDefaults()`.
-This catalog covers 21 GET routes, 20 non-layout views, and ten starters with
-30 pages. The 52 PHP-rendered screens include the 21 route screens, the 404 view
-and all 30 starter pages. A successful browser run produces 104 PNGs. The report
-lists all 43 POST actions as excluded. The catalog covers the default view states
-and seeded starters.
+The test inventories the real GET/POST/HEAD registry in `bootstrap/app.php`, every
+non-layout PHP view and actually included shared partial, and every seeded starter.
+The current catalog has 63 GET routes: 62 HTML screens and one verified private PDF
+byte response. Two HEAD routes and 70 POST actions are explicitly excluded from
+screenshots, not from their separate authorization/behavior tests. With 30 pages
+from ten starters and seven error/alternate screens, the fixture renders 99 HTML
+screens. A successful two-viewport browser run would produce 198 PNGs.
+
+The earlier 104 captures are historical evidence for the older 52-screen catalog,
+not acceptance of this expanded inventory. Current expanded PHP rendering and
+coverage checks passed; current PNG capture is unrun because the available local
+Chromium launch was denied (socket EPERM). No current visual acceptance is claimed.
 
 `render-screenshot-fixtures.php` uses disposable synthetic SQLite rows and the
 actual PHP views and builder seed/apply/preview implementation. The public,
@@ -39,7 +44,7 @@ errors, expected captures and **capture_stage=unrun**.
 Requires existing PHP8.2/PDO SQLite and Node. Use a fresh owned empty directory:
 
 ```sh
-node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs
+node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs tests/Browser/ScreenshotHeadRoutesTest.mjs
 mkdir "$SCREENSHOT_FIXTURE_DIR"
 php tests/Browser/render-screenshot-fixtures.php "$SCREENSHOT_FIXTURE_DIR"
 node tests/Browser/ScreenshotCoverageCheck.mjs

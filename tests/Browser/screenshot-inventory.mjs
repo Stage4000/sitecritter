@@ -5,6 +5,26 @@ import { resolve } from 'node:path';
 
 export function sourceInventory(root) {
     const source = readFileSync(resolve(root, 'bootstrap/app.php'), 'utf8');
+    const routes = routeInventory(source);
+    if (routes.some(r => r.method === 'GET' && r.route === binaryDownloadRoute)) {
+        assert.ok(source.includes("get('/my-access/{portalKey}/downloads/{assetId}', [App\\Controllers\\MemberDownloadController::class, 'download'])"), 'Binary download route handler changed; review exclusion');
+    }
+    const views = [], partials = [];
+    function walk(directory) {
+        for (const entry of readdirSync(resolve(root, 'views', directory), { withFileTypes: true })) {
+            const name = directory ? `${directory}/${entry.name}` : entry.name;
+            if (entry.isDirectory()) walk(name);
+            else if (name.endsWith('.php') && !name.startsWith('layouts/')) (name.includes('/partials/') ? partials : views).push(name.slice(0, -4));
+        }
+    }
+    walk('');
+    const templateNames = [...readFileSync(resolve(root, 'src/Services/TemplateService.php'), 'utf8')
+        .matchAll(/\$this->createTemplate\(\[\s*'name' => '([^']+)'/g)].map(([, name]) => name);
+    assert.ok(templateNames.length > 0, 'Seeded template registry not recognized');
+    return { routes, views: views.sort(), partials: partials.sort(), templateNames: templateNames.sort() };
+}
+
+export function routeInventory(source) {
     // This is a deliberately bounded source registry, not a PHP interpreter.
     // Every router call must be understood: formatting changes must not turn a
     // registered page into a silently omitted screenshot requirement.
@@ -12,34 +32,26 @@ export function sourceInventory(root) {
     const calls = [...source.matchAll(new RegExp(String.raw`\brouter${trivia}\(${trivia}\)${trivia}->`, 'gi'))];
     assert.ok(calls.length > 0, 'Route registry not recognized');
     const routes = calls.map(call => {
-        const declaration = source.slice(call.index + call[0].length)
-            .match(/^\s*([a-zA-Z_]\w*)\s*\(\s*(['"])(\/[^\\\r\n'"]*)\2\s*,/);
-        assert.ok(declaration, 'Unrecognized route declaration; update inventory explicitly');
-        const [, method, quote, route] = declaration;
-        assert.ok(['get', 'post'].includes(method.toLowerCase()), 'Unsupported route method; update inventory explicitly');
+        const remainder = source.slice(call.index + call[0].length);
+        const added = remainder.match(/^\s*add\s*\(\s*(['"])(HEAD)\1\s*,\s*(['"])(\/[^\\\r\n'"]*)\3\s*,/i);
+        const declaration = remainder.match(/^\s*([a-zA-Z_]\w*)\s*\(\s*(['"])(\/[^\\\r\n'"]*)\2\s*,/);
+        assert.ok(added || declaration, 'Unrecognized route declaration; update inventory explicitly');
+        const method = added ? added[2] : declaration[1];
+        const quote = added ? added[3] : declaration[2];
+        const route = added ? added[4] : declaration[3];
+        assert.ok(['get', 'post', 'head'].includes(method.toLowerCase()), 'Unsupported route method; update inventory explicitly');
         assert.ok(quote !== '"' || !route.includes('$'), 'Interpolated route is not a static inventory path');
         return { method: method.toUpperCase(), route };
     });
     assert.equal(new Set(routes.map(r => `${r.method} ${r.route}`)).size, routes.length, 'Duplicate route declaration');
-    const views = [];
-    function walk(directory) {
-        for (const entry of readdirSync(resolve(root, 'views', directory), { withFileTypes: true })) {
-            const name = directory ? `${directory}/${entry.name}` : entry.name;
-            if (entry.isDirectory()) walk(name);
-            else if (name.endsWith('.php') && !name.startsWith('layouts/')) views.push(name.slice(0, -4));
-        }
-    }
-    walk('');
-    const templateNames = [...readFileSync(resolve(root, 'src/Services/TemplateService.php'), 'utf8')
-        .matchAll(/\$this->createTemplate\(\[\s*'name' => '([^']+)'/g)].map(([, name]) => name);
-    assert.ok(templateNames.length > 0, 'Seeded template registry not recognized');
-    return { routes, views: views.sort(), templateNames: templateNames.sort() };
+    return routes;
 }
 
+export const binaryDownloadRoute = '/my-access/{portalKey}/downloads/{assetId}';
 export function validateCoverage(inventory, manifest) {
     assert.equal(manifest.version, 1);
     assert.ok(Array.isArray(manifest.entries) && manifest.entries.length > 0);
-    const routes = inventory.routes.filter(r => r.method === 'GET').map(r => r.route).sort();
+    const routes = inventory.routes.filter(r => r.method === 'GET' && r.route !== binaryDownloadRoute).map(r => r.route).sort();
     assert.deepEqual([...manifest.routes].sort(), routes, 'GET route inventory omission or substitution');
     assert.ok(Array.isArray(manifest.routes) && Array.isArray(manifest.templates));
     assert.equal(new Set(manifest.templates.map(t => t.id)).size, manifest.templates.length, 'Duplicate template identity');
@@ -57,6 +69,7 @@ export function validateCoverage(inventory, manifest) {
     }
     assert.deepEqual(manifest.entries.filter(e => e.kind === 'route').map(e => e.route).sort(), routes, 'Uncaptured GET route');
     assert.deepEqual([...new Set(manifest.entries.filter(e => e.view && e.view !== 'builder-preview').map(e => e.view))].sort(), inventory.views, 'Uncaptured PHP view');
+    assert.deepEqual([...(manifest.rendered_partials || [])].sort(), inventory.partials || [], 'Unrendered shared PHP partial');
     assert.deepEqual(manifest.templates.map(t => t.name).sort(), inventory.templateNames, 'Uncaptured seeded template');
     for (const template of manifest.templates) {
         assert.ok(Number.isInteger(template.id) && template.id > 0 && Number.isInteger(template.page_count) && template.page_count > 0);
@@ -69,7 +82,8 @@ export function validateCoverage(inventory, manifest) {
         }
     }
     assert.ok(manifest.entries.every(e => e.kind !== 'template' || manifest.templates.some(t => t.id === e.template_id)), 'Unknown template');
-    return inventory.routes.filter(r => r.method !== 'GET').map(r => ({ ...r, status: 'excluded-action-not-page', reason: 'No form submission, provider call or state mutation in screenshot capture.' }));
+    return inventory.routes.filter(r => r.method !== 'GET' || r.route === binaryDownloadRoute).map(r => ({ ...r, status: r.method === 'GET' ? 'excluded-binary-download' : r.method === 'HEAD' ? 'excluded-head-no-body' : 'excluded-action-not-page', reason: r.method === 'GET' ? 'Private PDF byte response, not an HTML page; admission and bytes require separate download tests.' : r.method === 'HEAD' ? 'HEAD has no response body to screenshot; authorization and headers require separate tests.' : 'No form submission, provider call or state mutation in screenshot capture.' }));
 }
 
 export function sha256(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
+

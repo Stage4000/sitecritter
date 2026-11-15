@@ -15,8 +15,10 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 21);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 63);
     assert.ok(actual.views.includes('customer/service-detail') && actual.views.includes('errors/404'));
+    assert.equal(actual.routes.filter(r => r.method === 'HEAD').length, 2);
+    assert.ok(actual.routes.some(r => r.route === '/services/{id}/paid-access/private-pages'));
     assert.equal(actual.templateNames.length, 10);
 });
 test('Screenshot inventory lists mutation exclusions rather than executing them', () => {
@@ -103,4 +105,15 @@ test('Duplicate route declarations are rejected but GET and POST on one path rem
         assert.deepEqual(actual.routes, [{ method: 'GET', route: '/' }, { method: 'POST', route: '/' }]);
         assert.equal(validateCoverage(actual, fixture())[0].method, 'POST');
     });
+});
+
+
+test('Shared partial coverage is explicit and missing partials fail closed', () => {
+    const inv = { ...inventory, partials: ['customer/partials/site-navigation'] };
+    assert.throws(() => validateCoverage(inv, fixture()), /Unrendered shared/);
+    const manifest = fixture(); manifest.rendered_partials = [...inv.partials];
+    assert.equal(validateCoverage(inv, manifest).length, 1);
+});
+test('Unrecognized download-like GET routes still require rendered coverage', () => {
+    assert.throws(() => validateCoverage({ ...inventory, routes: [...inventory.routes, { method: 'GET', route: '/downloads/new' }] }, fixture()), /GET route inventory omission/);
 });

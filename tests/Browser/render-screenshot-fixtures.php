@@ -6,6 +6,7 @@ declare(strict_types=1);
 // renderer, explicit view-role contexts, disposable SQLite seed/apply/preview only.
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
+require_once __DIR__ . '/screenshot-workspace-contexts.php';
 
 set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
     throw new ErrorException($message, 0, $severity, $file, $line);
@@ -55,6 +56,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $flashes = [];
         ob_start();
         try { require $root . '/views/' . $view . '.php';$content = (string) ob_get_contents(); } finally { ob_end_clean(); }
+        if (str_starts_with($view, 'member/')) { return str_replace('<main ', '<aside class="container alert alert-warning mt-3">Synthetic member view. No live login or access-grant acceptance.</aside><main ', $content); }
         $content = '<div class="container"><p class="alert alert-warning">Synthetic ' . e($role) . ' view fixture. No live accounts, registrar, billing, mail or hosting acceptance.</p></div>' . $content;
         ob_start();
         try { require $root . '/views/layouts/app.php';return (string) ob_get_contents(); } finally { ob_end_clean(); }
@@ -76,9 +78,50 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/admin/templates', 'admin/templates', 'admin'], ['/admin/services', 'admin/services', 'admin'],
         ['/admin/services/{id}', 'admin/service-detail', 'admin'], ['/admin/jobs', 'admin/jobs', 'admin'],
         ['/admin/jobs/{id}', 'admin/job-detail', 'admin'], ['/admin/audit', 'admin/audit', 'admin'],
+        ['/services/{id}/builder/blog-layout', 'customer/blog-layout', 'customer'],
+        ['/services/{id}/builder/blog-layout/preview', 'customer/blog-index-preview', 'customer'],
+        ['/services/{id}/articles', 'customer/articles-index', 'customer'],
+        ['/services/{id}/articles/new', 'customer/article-editor', 'customer'],
+        ['/services/{id}/articles/{articleId}/versions/{version}', 'customer/article-version', 'customer'],
+        ['/services/{id}/articles/{articleId}/preview', 'customer/article-preview', 'customer'],
+        ['/services/{id}/articles/{articleId}', 'customer/article-editor', 'customer'],
+        ['/services/{id}/forum', 'customer/forum-index', 'customer'],
+        ['/services/{id}/forum/categories/new', 'customer/forum-category', 'customer'],
+        ['/services/{id}/forum/categories/{categoryId}', 'customer/forum-category', 'customer'],
+        ['/services/{id}/forum/threads', 'customer/forum-threads', 'customer'],
+        ['/services/{id}/forum/categories/{categoryId}/threads/new', 'customer/forum-thread', 'customer'],
+        ['/services/{id}/forum/threads/{threadId}', 'customer/forum-thread', 'customer'],
+        ['/services/{id}/forum/threads/{threadId}/move', 'customer/forum-thread-move', 'customer'],
+        ['/services/{id}/forum/reports', 'customer/forum-reports', 'customer'],
+        ['/services/{id}/forum/threads/{threadId}/report', 'customer/forum-report', 'customer'],
+        ['/services/{id}/forum/reports/{reportId}', 'customer/forum-report', 'customer'],
+        ['/services/{id}/store/products', 'customer/store-product-list', 'customer'],
+        ['/services/{id}/store/products/new', 'customer/store-product-editor', 'customer'],
+        ['/services/{id}/store/products/{productId}/preview', 'customer/store-product-preview', 'customer'],
+        ['/services/{id}/store/products/{productId}', 'customer/store-product-editor', 'customer'],
+        ['/services/{id}/store/products/{productId}/variants', 'customer/store-variant-list', 'customer'],
+        ['/services/{id}/store/products/{productId}/variants/new', 'customer/store-variant-editor', 'customer'],
+        ['/services/{id}/store/products/{productId}/variants/{variantId}', 'customer/store-variant-editor', 'customer'],
+        ['/services/{id}/store/settings', 'customer/store-settings', 'customer'],
+        ['/services/{id}/store/quotes', 'customer/store-quotes', 'customer'],
+        ['/services/{id}/store/quotes/{draftId}', 'customer/store-quote-detail', 'customer'],
+        ['/services/{id}/store/products/{productId}/quote', 'customer/store-quote-editor', 'customer'],
+        ['/services/{id}/store/products/{productId}/variants/{variantId}/quote', 'customer/store-quote-editor', 'customer'],
+        ['/services/{id}/paid-access', 'customer/paid-access-index', 'customer'],
+        ['/services/{id}/paid-access/member-downloads', 'customer/member-downloads', 'customer'],
+        ['/services/{id}/paid-access/private-pages', 'customer/private-pages', 'customer'],
+        ['/services/{id}/paid-access/private-pages/{pageId}', 'customer/private-pages', 'customer'],
+        ['/services/{id}/paid-access/new', 'customer/paid-access-editor', 'customer'],
+        ['/services/{id}/paid-access/{offerId}/review', 'customer/paid-access-review', 'customer'],
+        ['/services/{id}/paid-access/{offerId}', 'customer/paid-access-editor', 'customer'],
+        ['/services/{id}/forms', 'customer/messages-index', 'customer'],
+        ['/services/{id}/forms/email-settings', 'customer/email-alert-settings', 'customer'],
+        ['/services/{id}/forms/{submissionId}', 'customer/message-detail', 'customer'],
+        ['/my-access/{portalKey}', 'member/downloads', 'public'],
+        ['/my-access/{portalKey}/pages/{pageId}', 'member/private-page', 'public'],
     ];
     foreach ($routes as $i => [$route, $view, $role]) {
-        $data = $base;
+        $data = screenshot_workspace_context($view, $route, $base);
         if ($view === 'customer/builder-index') { $data = array_merge($data, $context); }
         if ($view === 'customer/builder-page-form') {
             $data = array_merge($data, str_ends_with($route, '/create') ? $builder->createPageDraftForCustomerService(1, 10) : $builder->pageForCustomerService(1, 10, $fixture->homePageId));
@@ -95,6 +138,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $save('page-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $html, $metadata);
     }
     $save('error-404', $render('errors/404', $base, 'public'), ['kind' => 'error', 'route' => '/missing-fixture-page', 'view' => 'errors/404', 'role' => 'public']);
+    foreach (['articles-unavailable','forum-unavailable','messages-unavailable','paid-access-unavailable','store-products-unavailable','store-quote-variant-picker'] as $name) {
+        $view = 'customer/' . $name;
+        $save('state-' . $name, $render($view, screenshot_workspace_context($view, '', $base), 'customer'), ['kind'=>'error','view'=>$view,'role'=>'customer']);
+    }
     $templateInventory = [];
     foreach ($app->templates()->activeTemplates() as $template) {
         $id = (int) $template['id'];$builder->applyTemplate(1, 10, $id, null);
@@ -113,7 +160,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         }
     }
     file_put_contents($directory . '/manifest.json', json_encode(['version' => 1, 'scope' => 'synthetic views and disposable builder SQL, no live services',
-        'routes' => array_column($routes, 0), 'templates' => $templateInventory, 'entries' => $entries], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+        'routes' => array_column($routes, 0), 'rendered_partials' => array_values(array_map(static fn(string $file): string => substr($file, strlen($root . '/views/'), -4), array_filter(get_included_files(), static fn(string $file): bool => str_starts_with($file, $root . '/views/') && str_contains($file, '/partials/')))), 'templates' => $templateInventory, 'entries' => $entries], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
 };
 try {
     $generate($fixture, $directory, $root);
@@ -125,3 +172,4 @@ try {
         restore_error_handler();
     }
 }
+

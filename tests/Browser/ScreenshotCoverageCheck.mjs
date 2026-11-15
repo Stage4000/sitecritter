@@ -25,7 +25,7 @@ try {
     report.templates = manifest.templates;report.screens = manifest.entries;
     report.expected_capture_count = manifest.entries.length * 2;
     report.source_inputs = ['bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php',
-        'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', ...inventory.views.map(v => `views/${v}.php`)]
+        'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', ...[...inventory.views, ...(inventory.partials || [])].map(v => `views/${v}.php`)]
         .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
 } catch (error) { report.errors.push(error.message); }
 finally { writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' }); }
@@ -33,3 +33,4 @@ assert.equal(report.errors.length, 0, `Screenshot input coverage failed; see ${r
 console.log(JSON.stringify({ stage: report.stage, screens: report.screens.length, templates: report.templates.length,
     template_pages: report.screens.filter(e => e.kind === 'template').length, excluded_actions: report.exclusions.length,
     expected_captures: report.expected_capture_count, actual_captures: 0, capture_stage: 'unrun' }));
+

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { sourceInventory, sha256 } from './screenshot-inventory.mjs';
+import { sourceInventory, sha256, binaryDownloadRoute } from './screenshot-inventory.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const actual = sourceInventory(root);
@@ -16,7 +16,7 @@ function fixture(directory) {
         writeFileSync(join(directory, `${id}.html`), html);
         entries.push({ id, file: `${id}.html`, sha256: sha256(html), status: 'synthetic-rendered-fixture', role: 'public', ...metadata });
     };
-    actual.routes.filter(r => r.method === 'GET').forEach(({ route }) => {
+    actual.routes.filter(r => r.method === 'GET' && r.route !== binaryDownloadRoute).forEach(({ route }) => {
         const metadata = { kind: 'route', route };
         if (route === '/services/{id}/builder/pages/{pageId}/preview') {
             metadata.preview_path = '/services/10/builder/pages/1/preview';
@@ -28,7 +28,7 @@ function fixture(directory) {
         templates.push({ id: index + 1, name, page_count: 1 });
         save({ kind: 'template', template_id: index + 1, template_name: name, slug: 'home' });
     });
-    const manifest = { version: 1, routes: actual.routes.filter(r => r.method === 'GET').map(r => r.route), templates, entries };
+    const manifest = { version: 1, rendered_partials: actual.partials, routes: actual.routes.filter(r => r.method === 'GET' && r.route !== binaryDownloadRoute).map(r => r.route), templates, entries };
     writeFileSync(join(directory, 'manifest.json'), JSON.stringify(manifest));return manifest;
 }
 function run(directory) {
@@ -42,7 +42,7 @@ test('Inventory-only report explicitly records zero captures and refuses overwri
         const manifest = fixture(directory);const result = run(directory);assert.equal(result.status, 0, result.stderr);
         const before = readFileSync(join(directory, 'coverage.json'), 'utf8'), report = JSON.parse(before);
         assert.equal(report.captures, 0);assert.equal(report.capture_stage, 'unrun');assert.equal(report.errors.length, 0);
-        assert.deepEqual(report.templates, manifest.templates);assert.equal(report.exclusions.length, 43);assert.equal(report.revision, 'a'.repeat(40));
+        assert.deepEqual(report.templates, manifest.templates);assert.equal(report.exclusions.length, actual.routes.filter(r => r.method !== 'GET' || r.route === binaryDownloadRoute).length);assert.equal(report.revision, 'a'.repeat(40));
         assert.notEqual(run(directory).status, 0);assert.equal(readFileSync(join(directory, 'coverage.json'), 'utf8'), before);
     } finally { rmSync(directory, { recursive: true, force: true }); }
 });
@@ -168,3 +168,4 @@ test('Successful fake byte writes are counted only after screenshot and hash rea
         assert.ok(index.includes(`${expected} images, 0 failures`));assert.ok(!index.includes('FAILED:'));
     });
 });
+
