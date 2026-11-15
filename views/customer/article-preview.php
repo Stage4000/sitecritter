@@ -9,7 +9,7 @@ $featurePhoto = ($blogLayout['layout'] ?? 'reading') === 'feature' && $photoPath
 $showDetails = $blogLayout['showDetails'] ?? true;
 $servicePath = '/services/' . (int) $service['id'];
 ?>
-<div class="site-workspace">
+<div class="site-workspace article-preview-workspace">
     <p><?= e((string) $website['name']) ?></p>
     <h1>Preview saved draft</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; require __DIR__ . '/partials/article-style.php'; ?>

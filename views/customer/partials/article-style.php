@@ -3,6 +3,8 @@
 </style>
 <style>
 .article-draft-preview { margin-top: 24px; padding-top: 16px; }
+.article-preview-workspace > details > summary { box-sizing: border-box; min-height: 44px; padding: 8px; cursor: pointer; }
+.article-preview-workspace > details > summary:focus-visible { outline: 3px solid #182230; outline-offset: 3px; }
 .article-preview-intro { margin-bottom: 20px; }
 .article-preview-intro .article-photo { display: block; margin: 12px 0 0; }
 .blog-index-drafts { display: grid; gap: 16px; margin-top: 24px; }
