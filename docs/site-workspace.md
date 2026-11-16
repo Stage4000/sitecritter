@@ -48,3 +48,33 @@ staff permissions, unified member profiles and a site switcher remain open.
 Each module needs the same durable ownership checks, clear save and publish
 states, responsive navigation and a recovery path for errors. Keep live provider
 and clean-host acceptance tracked independently from source or fixture checks.
+
+## Content navigation while editing a page
+
+The create/edit page designer now includes the same selected-website menu as the
+Builder overview and content workspaces. **Messages**, **Articles**, **Forum**,
+**Products** and **Paid access** open the existing daily operations pages for that
+service. **Edit website** is marked as the current location while a page editor
+is open. The menu is outside the page-save and image-search forms, so navigation
+does not submit either form. The compact keyboard-operable menu is used on phones.
+Builder still owns appearance/layout; content workspaces own daily operations.
+
+The existing unsaved-design warning also applies to these links: cancel leaving
+to retain the current fields, or deliberately leave to manage content. No new
+storage, autosave or history persistence is introduced. After leaving deliberately,
+browser Back may restore the prior document or reload its last saved draft; do
+not rely on it as a save. Return through **Edit website** for the same selected
+site and reopen the page to continue. No arbitrary return URL or permissions
+expansion is added; destination controllers retain their existing checks.
+
+`WorkspaceNavigationTest.mjs` uses actual registered Builder and Messages routes,
+real services/views and one disposable SQLite database. Its 390px/1440px journeys
+exercise dirty-edit cancellation, deliberate transition to the inbox, browser
+Back, repeated design/content round trips, scoped links, keyboard focus and target
+size, foreign website/customer denial, signed-out and administrator redirects,
+and unchanged revision/audit/job counts and publication directory. HTTP and auth
+identities are synthetic; no provider, host or public submission is contacted.
+Run with `PHP_BINARY`, `FORMS_BOOTSTRAP_CSS`, `PLAYWRIGHT_MODULE` and `CHROMIUM_BIN`
+as for the other routed browser tests. Optional `WORKSPACE_SCREENSHOT_DIR` writes
+viewport screenshots to an existing directory. Human novice, assistive technology,
+physical-device, cross-browser and actual-host acceptance remain unverified.
