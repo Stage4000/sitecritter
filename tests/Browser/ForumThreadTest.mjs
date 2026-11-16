@@ -149,3 +149,56 @@ for (const width of [320, 768, 1280]) {
         assert.equal(await page.evaluate(() => window.forumInjected), undefined);
     });
 }
+
+for (const width of [390, 1280]) {
+    test(`saved website accent is safe and consistent across private Forum lists at ${width}px`, { timeout: 60000 }, async t => {
+        const { page, fixture, responses } = await environment(t, width);
+        const created = await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: {
+            _csrf: 'forum-browser-token', action: 'save', category_revision: '1', create_key: 'b'.repeat(32),
+            title: 'Theme discussion', body: 'Private saved message' } });
+        assert.equal(created.status, 303);
+        const savedThreads = created.threads;
+        const palette = [
+            ['{"accent":"#ffffff","smtp_password":"PRIVATE-THEME-DETAIL"}', 'rgb(255, 255, 255)'],
+            ['{"accent":"#000000"}', 'rgb(0, 0, 0)'],
+            ['{"accent":"#F0A"}', 'rgb(255, 0, 170)'],
+            ['{"accent":"#fff; background:url(https://invalid.test)"}', 'rgb(13, 110, 253)'],
+            ['{"accent":"</style><script>window.themeInjected=true</script>"}', 'rgb(13, 110, 253)'],
+            ['{', 'rgb(13, 110, 253)'],
+            [null, 'rgb(13, 110, 253)'],
+        ];
+        for (const [theme, expected] of palette) {
+            await fixture({ path: root, theme });
+            await page.goto(origin + root);
+            for (const selector of ['.forum-category', '.forum-thread']) {
+                if (selector === '.forum-thread') {
+                    await keyboard(page, page.getByRole('link', { name: 'All threads', exact: true }));
+                    await page.waitForURL(origin + root + '/threads');
+                }
+                const colors = await page.locator(selector).first().evaluate(el => {
+                    const style = getComputedStyle(el); return [style.borderInlineStartColor, style.color, style.backgroundColor];
+                });
+                assert.deepEqual(colors, [expected, 'rgb(15, 23, 42)', 'rgb(255, 255, 255)']);
+                assert.ok(!(await page.content()).includes('PRIVATE-THEME-DETAIL'));
+                assert.equal(await page.evaluate(() => window.themeInjected), undefined);
+                await fits(page);
+            }
+            assert.deepEqual(responses.at(-1).threads, savedThreads);
+        }
+        // A later valid save recovers without changing discussion data.
+        await fixture({ path: root, theme: '{"accent":"#ff00ff"}' });
+        await fixture({ path: '/services/11/forum', theme: '{"accent":"#000000"}', themeService: 11 });
+        await page.goto(origin + '/services/11/forum');
+        assert.equal(await page.locator('.forum-workspace').evaluate(el => el.style.getPropertyValue('--accent')), '#000000');
+        await page.goto(origin + root);
+        assert.equal(await page.locator('.forum-category').first().evaluate(el => getComputedStyle(el).borderInlineStartColor), 'rgb(255, 0, 255)');
+        await keyboard(page, page.getByRole('link', { name: 'All threads', exact: true }));
+        await page.waitForURL(origin + root + '/threads');
+        await keyboard(page, page.locator('.forum-thread h2 a'));
+        await page.waitForURL(origin + root + '/threads/1');
+        await page.goBack();
+        await page.locator('.forum-thread').waitFor();
+        assert.deepEqual(responses.at(-1).threads, savedThreads);
+        if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `saved-theme-${width}.png`), fullPage: true });
+    });
+}

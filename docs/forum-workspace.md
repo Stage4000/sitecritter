@@ -91,13 +91,13 @@ queries, scripts or writes. Active and archived states have explicit text.
 Styles inherit the surrounding font and the builder's `--accent` token through
 `--forum-accent`, falling back to the standard site accent. Accent is decorative;
 reading colors, link colors and focus colors remain paired with a white surface.
-The control panel currently uses the fallback: this slice does not load saved
-builder appearance into the panel or add theme controls to daily operations.
+The private category and thread lists now load only the saved decorative accent
+(see below). There are no theme controls in daily operations.
 Cards wrap long text and actions, with 44px minimum link targets and visible
 keyboard focus. Existing save forms and saved-state messages are unchanged.
 There is no new preview or publication action.
 
-This contract covers category cards only. Thread and member components, saved
+This contract covers category cards only. Member components, broader saved
 site-theme binding, public rendering and human acceptance with assistive technology
 remain open. It creates no visitor route, member permission, migration or
 deployment capability.
@@ -130,7 +130,7 @@ readable, with guidance to move it to an active category before editing.
 
 Thread cards share the category card's font and decorative `--accent` inheritance,
 paired reading colors, wrapping, 44px minimum link targets and visible focus.
-The panel still uses its fallback theme; saved builder-theme binding, public
+The private lists bind the saved decorative accent; other theme properties, public
 rendering, replies, member/moderator roles and member cards remain future work.
 The builder controls appearance/layout and the panel controls daily discussion
 operations. This presentation slice adds no preview, save or publication action;
@@ -147,3 +147,29 @@ intercepted; verified controller redirects use fresh local navigation. No real
 host, publication or provider is contacted. Optional `FORUM_SCREENSHOT_DIR` saves
 synthetic PNGs to an existing directory. Automated browser checks do not establish
 human novice, screen-reader, cross-browser or physical-device acceptance.
+
+## Saved accent on private lists
+
+Category and thread lists read the selected website's saved Builder accent through
+its existing customer/service/enrollment-scoped query. Only a validated three- or
+six-digit hex color is projected to `--accent`; raw theme JSON and other settings
+are never passed to these views. Missing, malformed or unsafe values use the
+standard blue accent. Reading, link and focus colors remain paired with their
+fixed surfaces even for black, white or vivid accents. Changes appear on the next
+list request; no discussion write, publication or cache invalidation is required.
+
+Use Builder to edit design. Forum remains the daily discussion workspace and
+adds no theme form or save action. This binds only decorative list-card accents,
+not typography, backgrounds, member roles or public Forum rendering. Existing
+Paid Access member records do not establish Forum membership or moderator roles;
+those need a separate reviewed workflow and data contract.
+
+The routed Chromium suite tests saved colors in disposable SQLite (not DOM-only
+style injection), category→thread navigation, repeated/Back navigation, distinct
+website accents, corrupt and injection-shaped values, and recovery to a later
+valid accent at390/1280px. The existing three thread journeys retain stale/replay,
+tenant/current-writer, lock/archive and keyboard coverage. Theme fixtures do not
+mutate discussion rows or contact a provider. Unit tests separately exercise
+customer isolation and ensure unrelated theme details stay out of view context.
+Human novice, screen-reader, physical-device, cross-browser and actual-host
+acceptance remain unrun. No migration or production activation is introduced.

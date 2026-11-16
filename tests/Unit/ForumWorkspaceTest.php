@@ -33,7 +33,7 @@ function forum_fixture(AuthService $auth): Application
         PRAGMA foreign_keys = ON;
         CREATE TABLE plans (id INTEGER PRIMARY KEY, builder_enabled INTEGER NOT NULL);
         CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL, service_type TEXT NOT NULL, plan_id INTEGER NOT NULL);
-        CREATE TABLE websites (id INTEGER PRIMARY KEY, service_id INTEGER NOT NULL UNIQUE, name TEXT NOT NULL, builder_enrolled INTEGER NOT NULL);
+        CREATE TABLE websites (id INTEGER PRIMARY KEY, service_id INTEGER NOT NULL UNIQUE, name TEXT NOT NULL, builder_enrolled INTEGER NOT NULL, theme_json TEXT);
         CREATE TABLE users (id INTEGER PRIMARY KEY, customer_id INTEGER, is_active INTEGER NOT NULL);
         CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
         CREATE TABLE user_roles (user_id INTEGER NOT NULL, role_id INTEGER NOT NULL, PRIMARY KEY (user_id, role_id));
@@ -63,7 +63,7 @@ function forum_fixture(AuthService $auth): Application
         INSERT INTO plans VALUES (1, 1), (2, 0);
         INSERT INTO services VALUES (10, 1, 'website_hosting', 1), (11, 1, 'website_hosting', 1),
             (12, 2, 'website_hosting', 1), (13, 1, 'website_hosting', 2), (14, 1, 'website_hosting', 1);
-        INSERT INTO websites VALUES (20, 10, 'Design shop', 1), (21, 11, 'Other website', 1),
+        INSERT INTO websites (id,service_id,name,builder_enrolled) VALUES (20, 10, 'Design shop', 1), (21, 11, 'Other website', 1),
             (22, 12, 'Other customer', 1), (23, 13, 'No entitlement', 1), (24, 14, 'Not enrolled', 0);
         SQL);
 
@@ -96,6 +96,33 @@ function forum_fixture_dispatch(Application $app): Closure
 }
 
 return [
+    'Forum saved theme accent stays selected-site scoped and projects no other settings' => static function (): void {
+        $app = forum_fixture(forum_fixture_auth());
+        $pdo = $app->db()->pdo();
+        $pdo->prepare('UPDATE websites SET theme_json=:theme WHERE id=20')->execute(['theme'=>'{"accent":"#f0a","smtp_password":"PRIVATE-THEME-DETAIL"}']);
+        $pdo->prepare('UPDATE websites SET theme_json=:theme WHERE id=21')->execute(['theme'=>'{"accent":"#000000"}']);
+        $app->forumCategories()->save(1,10,1,null,null,'First site','');
+        $app->forumCategories()->save(1,11,1,null,null,'Second site','');
+        $app->forumThreads()->create(1,10,1,1,1,'Discussion','Message',str_repeat('a',32));
+        $first = $app->forumCategories()->workspace(1,10);
+        test_assert_same('#f0a',$first['forumAccent'] ?? null);
+        test_assert_same('#f0a',$app->forumThreads()->workspace(1,10)['forumAccent'] ?? null);
+        test_assert_same('#000000',$app->forumCategories()->workspace(1,11)['forumAccent'] ?? null);
+        test_assert_true(!str_contains(json_encode($first,JSON_THROW_ON_ERROR),'PRIVATE-THEME-DETAIL'));
+        test_assert_throws(fn () => $app->forumCategories()->workspace(2,10),DomainException::class);
+        test_assert_throws(fn () => $app->forumThreads()->workspace(2,10),DomainException::class);
+    },
+    'Forum malformed or hostile saved theme falls back without preventing private reads' => static function (): void {
+        $app = forum_fixture(forum_fixture_auth());
+        $pdo = $app->db()->pdo();
+        foreach ([null,'{','null','[]','{"accent":17}','{"accent":"#fff; background:url(https://invalid.test)"}',
+            '{"accent":"</style><script>alert(1)</script>"}'] as $theme) {
+            $update=$pdo->prepare('UPDATE websites SET theme_json=:theme WHERE id=20');
+            $update->execute(['theme'=>$theme]);
+            test_assert_same('#0d6efd',$app->forumCategories()->workspace(1,10)['forumAccent'] ?? null);
+            test_assert_same('#0d6efd',$app->forumThreads()->workspace(1,10)['forumAccent'] ?? null);
+        }
+    },
     'Forum creates, edits, archives and restores a category without crossing a website boundary' => static function (): void {
         $app = forum_fixture(forum_fixture_auth());
         $categories = $app->forumCategories();

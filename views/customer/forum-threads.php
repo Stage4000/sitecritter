@@ -2,7 +2,7 @@
 $forumPath = '/services/' . (int) $service['id'] . '/forum';
 $listPath = $forumPath . '/threads' . ($category === null ? '' : '?category=' . (int) $category['id']);
 ?>
-<div class="site-workspace forum-workspace">
+<div class="site-workspace forum-workspace"<?= isset($forumAccent) ? ' style="--accent:' . e($forumAccent) . '"' : '' ?>>
     <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
     <h1><?= $category === null ? 'All threads' : e($category['name']) ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
