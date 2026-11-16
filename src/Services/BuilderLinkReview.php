@@ -37,7 +37,7 @@ final class BuilderLinkReview
         $complete = true;
 
         foreach ($pages as $page) {
-            $path = $this->pagePath((string) ($page['slug'] ?? ''));
+            $path = self::pagePath((string) ($page['slug'] ?? ''));
             if ($path === null) {
                 $complete = false;
                 continue;
@@ -92,19 +92,8 @@ final class BuilderLinkReview
             $complete = false;
         }
 
-        [$rules, $ruleErrors] = $this->redirectRules($serviceId, $occupiedPaths, $input);
+        [$redirects, $ruleErrors] = $this->previewRedirects($serviceId, $occupiedPaths, $eligiblePaths, $input);
         $errors = [...$errors, ...$ruleErrors];
-        $redirects = [];
-        if ($ruleErrors === []) {
-            foreach ($rules as $from => $to) {
-                [$final, $hops, $problem] = $this->follow($from, $rules, $eligiblePaths);
-                if ($problem !== null) {
-                    $errors[] = $from . ' · ' . $problem;
-                } else {
-                    $redirects[$from] = ['from' => $from, 'to' => $to, 'final' => $final, 'hops' => $hops];
-                }
-            }
-        }
         $validRules = $errors === [] ? $redirects : [];
 
         $issues = [];
@@ -148,6 +137,31 @@ final class BuilderLinkReview
             'scanned_pages' => count($documents), 'complete' => $complete];
     }
 
+    /**
+     * @param array<string,true> $occupiedPaths
+     * @param array<string,true> $eligiblePaths
+     * @return array{array<string,Preview>,list<string>}
+     */
+    public function previewRedirects(int $serviceId, array $occupiedPaths, array $eligiblePaths, mixed $input): array
+    {
+        [$rules, $errors] = $this->redirectRules($serviceId, $occupiedPaths, $input);
+        if ($errors !== []) {
+            return [[], $errors];
+        }
+
+        $redirects = [];
+        foreach ($rules as $from => $to) {
+            [$final, $hops, $problem] = $this->follow($from, $rules, $eligiblePaths);
+            if ($problem !== null) {
+                $errors[] = $from . ' · ' . $problem;
+            } else {
+                $redirects[$from] = ['from' => $from, 'to' => $to, 'final' => $final, 'hops' => $hops];
+            }
+        }
+
+        return [$errors === [] ? $redirects : [], $errors];
+    }
+
     /** @param array<string, true> $occupiedPaths
      * @return array{array<string,string>,list<string>}
      */
@@ -168,8 +182,8 @@ final class BuilderLinkReview
         $errors = [];
         foreach ($lines as $index => $line) {
             $parts = explode('->', $line);
-            $from = $this->pagePath(trim($parts[0]));
-            $to = $this->pagePath(trim($parts[1] ?? ''));
+            $from = self::pagePath(trim($parts[0]));
+            $to = self::pagePath(trim($parts[1] ?? ''));
             $prefix = 'Rule ' . ($index + 1) . ' · ';
             if (count($parts) !== 2 || $from === null || $to === null) {
                 $errors[] = $prefix . 'Enter two same-site page paths, such as /old-page -> /new-page.';
@@ -259,10 +273,10 @@ final class BuilderLinkReview
         $fragment = rawurldecode($encoded);
         $display = mb_strimwidth($address . ($encoded === '' ? '' : '#' . $encoded), 0, 250, '…', 'UTF-8');
 
-        return [$this->pagePath($address), $fragment, $display];
+        return [self::pagePath($address), $fragment, $display];
     }
 
-    private function pagePath(string $value): ?string
+    public static function pagePath(string $value): ?string
     {
         if ($value === '/') {
             return $value;

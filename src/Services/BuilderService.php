@@ -10,7 +10,10 @@ use PDO;
 use PDOException;
 use RuntimeException;
 
-/** @phpstan-import-type Report from BuilderLinkReview */
+/**
+ * @phpstan-import-type Report from BuilderLinkReview
+ * @phpstan-import-type Artifact from BuilderReleaseCandidate
+ */
 class BuilderService
 {
     public function __construct(private readonly Application $app)
@@ -843,6 +846,28 @@ class BuilderService
         );
     }
 
+    /**
+     * Builds an inert artifact for an explicitly supplied release origin.
+     * @return Artifact
+     */
+    public function buildWebsiteRelease(int $customerId, int $serviceId, string $canonicalOrigin, mixed $redirects): array
+    {
+        $context = $this->websiteForCustomerService($customerId, $serviceId);
+        $website = $context['website'];
+        $name = $this->renderSiteName($website, $context['service']);
+        $blockingIssues = $this->collectPublishBlockingIssues($website['pages']);
+        if ($blockingIssues !== []) {
+            throw new RuntimeException('Release blocked by responsive quality guardrails. ' . implode(' ', $blockingIssues));
+        }
+
+        return (new BuilderReleaseCandidate($this->app->managedContentPaths()))->build(
+            (int) $website['id'], $serviceId, $customerId, $canonicalOrigin, $website['pages'], $redirects,
+            function (array $page, array $schema, array $navigation, string $canonical) use ($website, $name): string {
+                return $this->renderPageHtml($name, $website, $page, $schema, $navigation, false, canonical: $canonical);
+            }
+        );
+    }
+
     public function suspendPublishedSiteForService(int $serviceId, string $reason): void
     {
         $context = $this->websiteContextForService($serviceId);
@@ -1374,7 +1399,16 @@ class BuilderService
      * @param array<mixed> $schema
      * @param array<mixed> $website
      */
-    private function renderPageHtml(string $siteName, array $website, array $page, array $schema, array $navPages, bool $preview, string $accessPreview = ''): string
+    private function renderPageHtml(
+        string $siteName,
+        array $website,
+        array $page,
+        array $schema,
+        array $navPages,
+        bool $preview,
+        string $accessPreview = '',
+        string $canonical = ''
+    ): string
     {
         $websiteTheme = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
         $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
@@ -1385,6 +1419,8 @@ class BuilderService
         $accentText = $this->accentTextColor($accent);
         $title = htmlspecialchars((string) ($metadata['title'] ?: $page['title']), ENT_QUOTES, 'UTF-8');
         $description = htmlspecialchars((string) ($metadata['description'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $canonicalTag = $canonical === '' ? '' : "\n    <link rel=\"canonical\" href=\""
+            . htmlspecialchars($canonical, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">';
 
         $navHtml = '';
         foreach ($navPages as $navPage) {
@@ -1490,7 +1526,7 @@ HTML;
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{$title}</title>
-    <meta name="description" content="{$description}">
+    <meta name="description" content="{$description}">{$canonicalTag}
     <style>
         :root { --accent: {$accent}; --accent-text: {$accentText}; --bg: #f8fafc; --ink: #0f172a; --muted: #475569; }
         * { box-sizing: border-box; }

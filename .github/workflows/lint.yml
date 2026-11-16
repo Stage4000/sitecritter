@@ -66,6 +66,9 @@ jobs:
       - name: Parse and probe complete denied Apache frontend candidates
         run: python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
 
+      - name: Verify Builder redirect release and rollback on rootless Apache
+        run: python3 tests/Integration/ApacheBuilderRedirectAcceptance.py --require-tools
+
       - name: Run primary MariaDB preparation authority regressions
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
