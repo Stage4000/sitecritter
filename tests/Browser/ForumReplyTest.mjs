@@ -18,7 +18,7 @@ let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
 
-async function environment(t, width) {
+async function environment(t, width, javaScriptEnabled = true) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./forum-thread-workflow-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
@@ -43,7 +43,7 @@ async function environment(t, width) {
         const next = pending.then(async () => { child.stdin.write(JSON.stringify(input) + '\n'); const line = await lines.next(); assert.equal(line.done, false, errors); return JSON.parse(line.value); });
         pending = next.catch(() => {}); return next;
     };
-    context = await browser.newContext({ viewport: { width, height: 950 } });
+    context = await browser.newContext({ javaScriptEnabled, viewport: { width, height: 950 } });
     const responses = [];
     await context.route('**/*', async route => {
         const req = route.request(); const url = new URL(req.url());
@@ -94,9 +94,33 @@ for (const width of [390, 1280]) {
         await keyboard(page, page.getByRole('link', { name: 'Private replies', exact: true }));
         await page.waitForURL(origin + path);
         await page.getByText('No replies yet.', { exact: true }).waitFor();
-        const body = '<script>window.replyInjected=true</script>\nPrivate follow-up';
+        const body = '<script>window.replyInjected=true</script>\nPrivate follow-up ' + 'Unbroken'.repeat(150);
         const input = page.getByLabel('Reply', { exact: true });
         await input.fill(body);
+        const requestCount = responses.length;
+        const previewButton = page.getByRole('button', { name: 'Preview reply', exact: true });
+        const preview = page.getByRole('region', { name: 'Reply preview', exact: true });
+        for (let cycle = 0; cycle < 2; cycle++) {
+            await keyboard(page, previewButton);
+            await preview.waitFor();
+            assert.equal(await preview.locator('[data-reply-preview-text]').innerText(), body);
+            assert.equal(await preview.locator('script').count(), 0);
+            assert.equal(await page.evaluate(() => document.activeElement.id), 'forum-reply-preview-heading');
+            assert.equal(await previewButton.getAttribute('aria-expanded'), 'true');
+            await fits(page);
+            if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `reply-preview-${width}.png`), fullPage: true });
+            await keyboard(page, page.getByRole('button', { name: 'Return to reply', exact: true }));
+            assert.equal(await input.evaluate(el => el === document.activeElement), true);
+            assert.equal(await previewButton.getAttribute('aria-expanded'), 'false');
+            assert.equal(await input.inputValue(), body);
+        }
+        await keyboard(page, previewButton);
+        await input.fill(body + ' changed');
+        assert.equal(await preview.isVisible(), false, 'Edits invalidate old preview');
+        await input.fill(body);
+        assert.equal(responses.length, requestCount, 'Preview must make no request or write');
+        assert.equal(await page.evaluate(() => window.replyInjected), undefined);
+
         const cancel = page.waitForEvent('dialog').then(async dialog => { assert.equal(dialog.type(), 'beforeunload'); await dialog.dismiss(); });
         await keyboard(page, page.getByRole('link', { name: 'Back to thread', exact: true })); await cancel;
         assert.equal(await input.inputValue(), body);
@@ -145,6 +169,13 @@ for (const width of [390, 1280]) {
         await keyboard(page, page.getByRole('button', { name: 'Save reply', exact: true }));
         await page.getByRole('alert').waitFor(); assert.equal(responses.at(-1).status, 503);
         assert.equal(await input.inputValue(), 'Keep my interrupted reply');
+        const failedCount = responses.length;
+        await keyboard(page, previewButton);
+        assert.equal(await preview.locator('[data-reply-preview-text]').innerText(), 'Keep my interrupted reply');
+        assert.equal(await page.getByRole('button', { name: 'Save reply', exact: true }).count(), 0, 'Preview cannot resume a paused write');
+        assert.equal(responses.length, failedCount);
+        await keyboard(page, page.getByRole('button', { name: 'Return to reply', exact: true }));
+
         assert.equal(await page.getByRole('button', { name: 'Save reply', exact: true }).count(), 0);
         assert.ok(!(await page.content()).includes('fixture storage failure'));
         await fixture({ path, failReply: false });
@@ -165,3 +196,17 @@ for (const width of [390, 1280]) {
         if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `replies-${width}.png`), fullPage: true });
     });
 }
+
+test('reply save remains usable without JavaScript or a preview', { timeout: 30000 }, async t => {
+    const { page, fixture, responses } = await environment(t, 390, false);
+    const csrf = { _csrf: 'forum-browser-token' };
+    assert.equal((await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: {
+        ...csrf, action: 'save', category_revision: '1', create_key: 'f'.repeat(32), title: 'No script', body: 'Opening' } })).status, 303);
+    await page.goto(origin + root + '/threads/1/replies');
+    assert.equal(await page.getByRole('button', { name: 'Preview reply', exact: true }).count(), 0);
+    await page.getByLabel('Reply', { exact: true }).fill('Saved without scripts');
+    await keyboard(page, page.getByRole('button', { name: 'Save reply', exact: true }));
+    await page.getByText('Private reply saved. Nothing was published.', { exact: true }).waitFor();
+    assert.equal(responses.at(-1).replies.length, 1);
+    await fits(page);
+});

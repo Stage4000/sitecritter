@@ -258,3 +258,22 @@ site moderator runtime roles, member-management components, reply reporting,
 public participation and human novice/assistive/device/cross-browser/actual-host
 acceptance remain separate unfinished work. No Paid Access member is implicitly
 granted a Forum role, and no provider, host or public activation is added.
+
+## Local private reply preview
+
+With JavaScript enabled, **Preview reply** shows the current text exactly as plain
+text before saving. It focuses the preview heading; **Return to reply** focuses
+the editable draft without changing it. Editing invalidates the old snapshot.
+Preview never sends a request, stores text, confirms a save or publishes anything.
+It is also available for retained text after a failed/stale write, without enabling
+paused saving. Existing leave warnings remain active. Without JavaScript the
+preview controls stay hidden and the normal server-backed save remains available.
+
+The routed browser acceptance covers repeated keyboard preview/edit cycles,
+long unbroken and script-shaped text at390/1280px, focus and wrapping, zero preview
+requests, recovery after storage failure, and saving without JavaScript. Existing
+current-actor/tenant/replay/lock checks still apply to every actual save. This adds
+no member identity, role, schema or public access contract. Forum membership and
+moderator identity still require a separately reviewed design; Paid Access member
+records are not implicitly Forum members. Human novice/assistive/device/cross-browser
+and actual-host acceptance, plus existing migration/recovery/release gates, remain.
