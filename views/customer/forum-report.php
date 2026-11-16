@@ -10,7 +10,7 @@ $submittedDecision = match ($submittedAction) {
     default => null,
 };
 ?>
-<div class="site-workspace forum-workspace">
+<div class="site-workspace forum-workspace" data-forum-editor data-unsaved="<?= $values['reason'] !== '' ? 'true' : 'false' ?>" data-paused="<?= $reloadRequired ? 'true' : 'false' ?>" data-save-action="<?= $newReport ? 'Save report' : ($resolved ? 'Reopen report' : 'Resolve report') ?>">
     <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
     <h1><?= $newReport ? 'Report thread' : 'Review report' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
@@ -35,16 +35,16 @@ $submittedDecision = match ($submittedAction) {
     <?php endif; ?>
 
     <?php if (!$newReport && $reloadRequired): ?>
-        <section class="card card-body d-grid gap-3 mb-4" aria-labelledby="forum-submitted-decision">
+        <section class="card card-body d-grid gap-3 mb-4" aria-labelledby="forum-submitted-decision" data-forum-editor-fields>
             <h2 class="h5 mb-0" id="forum-submitted-decision">Your submitted decision note</h2>
             <?php if ($submittedDecision !== null): ?><p class="mb-0">Attempted action <strong><?= e($submittedDecision) ?></strong></p><?php endif; ?>
             <div>
                 <label class="form-label fw-semibold" for="forum-report-reason">Your note</label>
-                <textarea class="form-control" id="forum-report-reason" rows="4" readonly><?= e($values['reason']) ?></textarea>
+                <textarea class="form-control" id="forum-report-reason" data-draft-field aria-describedby="forum-editor-status" rows="4" readonly><?= e($values['reason']) ?></textarea>
             </div>
         </section>
     <?php else: ?>
-        <form method="post" action="<?= e($reportPath) ?>" class="card card-body d-grid gap-3 mb-4">
+        <form method="post" action="<?= e($reportPath) ?>" class="card card-body d-grid gap-3 mb-4" data-forum-editor-fields>
             <?= csrf_input() ?>
             <input type="hidden" name="thread_revision" value="<?= e($values['threadRevision']) ?>">
             <input type="hidden" name="category_revision" value="<?= e($values['categoryRevision']) ?>">
@@ -58,12 +58,14 @@ $submittedDecision = match ($submittedAction) {
             <?php endif; ?>
             <div>
                 <label class="form-label fw-semibold" for="forum-report-reason"><?= $newReport ? 'What should be reviewed?' : 'Reason for this decision' ?></label>
-                <textarea class="form-control" name="reason" id="forum-report-reason" rows="4" required maxlength="500" aria-describedby="forum-report-help"><?= e($values['reason']) ?></textarea>
+                <textarea class="form-control" name="reason" data-draft-field id="forum-report-reason" rows="4" required maxlength="500" aria-describedby="forum-report-help forum-editor-status"><?= e($values['reason']) ?></textarea>
                 <div class="form-text" id="forum-report-help">Use up to 500 characters.</div>
             </div>
             <div><button type="submit" class="btn btn-primary"<?= $reloadRequired ? ' disabled' : '' ?>><?= $newReport ? 'Save report' : ($resolved ? 'Reopen report' : 'Resolve report') ?></button></div>
         </form>
     <?php endif; ?>
+
+    <p id="forum-editor-status" role="status"><?= $values['reason'] !== '' ? 'Your note is not confirmed saved. Keep this page open while you review it.' : 'Your note is not saved until you confirm the action. Nothing is published.' ?></p>
 
     <?php if (!$newReport): ?>
         <section class="mb-4" aria-labelledby="forum-report-history">
@@ -92,4 +94,5 @@ $submittedDecision = match ($submittedAction) {
         <a class="site-link" href="<?= e($threadPath) ?>">Back to thread</a>
         <a class="site-link" href="<?= e($queuePath . ($resolved ? '?state=resolved' : '')) ?>">Back to owner reports</a>
     </nav>
+    <script src="/assets/forum-editor.js" defer></script>
 </div>

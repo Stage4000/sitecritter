@@ -298,3 +298,26 @@ save, stale comparison and tenant/revoked-writer denial. Phone/desktop rendered
 states are inspected separately from unrun human novice/assistive/device/browser
 acceptance. No member identity, permission, schema, public route or production
 activation is introduced; all existing migration/recovery/release gates remain.
+
+## Category and report edit navigation protection
+
+Category name/description edits and private report/decision notes now show an
+explicit unsaved state. With JavaScript/browser support, leaving warns before
+discarding text. Cancel retains it. Category Archive/Restore asks before its
+separate POST when edits would be discarded; confirming does not silently save
+those edits. The intended Save category/Save report/Resolve/Reopen submission
+still uses the existing server checks and needs no extra leave confirmation.
+
+Stale category fields and readonly submitted report notes retain protection while
+a fresh comparison tab opens. History-restored fields are checked on pageshow.
+Without JavaScript, ordinary server saving and existing retained error screens
+remain available; navigation warnings are unavailable. This is no offline store,
+automatic retry or guarantee against browser closure/crash.
+
+Routed390/1280px browser journeys cover repeated canceled departure, canceled and
+confirmed Archive before POST, intentional saves, stale comparison and retained
+readonly notes, deliberate departure and tenant/role denial. A no-JavaScript
+journey saves a category, reports a thread and resolves it. Existing thread/reply
+safeguards, source044/045 and production/recovery/release gates are unchanged.
+Human novice/AT/device/cross-browser/actual-host, member/runtime-role and public
+Forum acceptance remain incomplete.

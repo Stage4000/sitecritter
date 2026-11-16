@@ -51,6 +51,7 @@ async function environment(t, width, javaScriptEnabled = true) {
         assert.equal(url.origin, origin, 'No external requests');
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/forum-thread.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-thread.js', import.meta.url), 'utf8') });
+        if (url.pathname === '/assets/forum-editor.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-editor.js', import.meta.url), 'utf8') });
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
 
         assert.ok(/^\/services\/(10|11)\/forum(?:\/[a-z0-9/-]+)?$/.test(url.pathname));
@@ -281,4 +282,103 @@ test('new thread saving remains usable without JavaScript', { timeout: 30000 }, 
     await page.getByRole('heading', { name: 'Saved without JavaScript', exact: true }).waitFor();
     assert.equal(responses.at(-1).threads.length, 1);
     await fits(page);
+});
+
+for (const width of [390, 1280]) {
+    test(`category and report edit protection with stale recovery at ${width}px`, { timeout: 90000 }, async t => {
+        const { page, context, fixture, responses } = await environment(t, width);
+        const csrf = { _csrf: 'forum-browser-token' };
+        const categoryPath = root + '/categories/1';
+        async function cancelLeave(link) {
+            const count = responses.length;
+            const dialog = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'beforeunload'); await d.dismiss(); });
+            await keyboard(page, link); await dialog;
+            assert.equal(responses.length, count);
+        }
+        await page.goto(origin + categoryPath);
+        const name = page.getByLabel('Category name', { exact: true });
+        await name.fill('Keep category <edits>');
+        for (let i = 0; i < 2; i++) await cancelLeave(page.getByRole('link', { name: 'Back to categories', exact: true }));
+        const count = responses.length;
+        const cancelArchive = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'confirm'); await d.dismiss(); });
+        await keyboard(page, page.getByRole('button', { name: 'Archive category', exact: true })); await cancelArchive;
+        assert.equal(responses.length, count); assert.equal(await name.inputValue(), 'Keep category <edits>');
+        await keyboard(page, page.getByRole('button', { name: 'Save category', exact: true }));
+        await page.waitForURL(origin + root);
+        await page.goto(origin + categoryPath);
+        await name.fill('Discard only after confirming');
+        const allowArchive = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'confirm'); await d.accept(); });
+        await keyboard(page, page.getByRole('button', { name: 'Archive category', exact: true })); await allowArchive;
+        await page.waitForURL(origin + root);
+        assert.equal(responses.at(-1).categories[0].name, 'Keep category <edits>');
+        assert.equal(responses.at(-1).categories[0].is_archived, 1);
+        await page.goto(origin + categoryPath);
+        await keyboard(page, page.getByRole('button', { name: 'Restore category', exact: true }));
+        await page.waitForURL(origin + root);
+        await page.goto(origin + categoryPath);
+        const current = responses.at(-1).categories[0];
+        await name.fill('Retain stale category');
+        assert.equal((await fixture({ method: 'POST', path: categoryPath, form: { ...csrf, action: 'save', revision: String(current.revision), name: 'Saved elsewhere', description: 'Current description' } })).status, 303);
+        await keyboard(page, page.getByRole('button', { name: 'Save category', exact: true }));
+        await page.getByRole('alert').waitFor(); assert.equal(responses.at(-1).status, 409);
+        assert.equal(await name.inputValue(), 'Retain stale category');
+        assert.ok(await page.getByRole('button', { name: 'Save category', exact: true }).isDisabled());
+        const [freshCategory] = await Promise.all([context.waitForEvent('page'), keyboard(page, page.getByRole('link', { name: 'Open a fresh copy in a new tab' }))]);
+        assert.equal(await freshCategory.getByLabel('Category name', { exact: true }).inputValue(), 'Saved elsewhere'); await freshCategory.close();
+        await cancelLeave(page.getByRole('link', { name: 'Back to categories', exact: true }));
+        await fits(page);
+        if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `category-retained-${width}.png`), fullPage: true });
+        const leave = page.waitForEvent('dialog').then(d => d.accept());
+        await keyboard(page, page.getByRole('link', { name: 'Back to categories', exact: true })); await leave;
+        await page.waitForURL(origin + root);
+        const revision = responses.at(-1).categories[0].revision;
+        await fixture({ method: 'POST', path: categoryPath + '/threads/new', form: { ...csrf, action: 'save', category_revision: String(revision), create_key: 'c'.repeat(32), title: 'Report workflow', body: 'Saved body' } });
+        await page.goto(origin + root + '/threads/1/report');
+        const reason = page.getByLabel('What should be reviewed?', { exact: true });
+        await reason.fill('Review <script> safely');
+        await cancelLeave(page.getByRole('link', { name: 'Back to thread', exact: true }));
+        assert.equal(await reason.inputValue(), 'Review <script> safely');
+        await keyboard(page, page.getByRole('button', { name: 'Save report', exact: true }));
+        await page.waitForURL(origin + root + '/reports/1');
+        const note = page.getByLabel('Reason for this decision', { exact: true });
+        await note.fill('Retain my decision note');
+        const decisionForm = { ...csrf, action: 'resolve', revision: '0', thread_revision: '1', category_revision: String(revision), reason: 'Decided in another tab' };
+        assert.equal((await fixture({ method: 'POST', path: root + '/reports/1', form: decisionForm })).status, 303);
+        await keyboard(page, page.getByRole('button', { name: 'Resolve report', exact: true }));
+        await page.getByRole('alert').waitFor(); assert.equal(responses.at(-1).status, 409);
+        assert.equal(await page.getByLabel('Your note', { exact: true }).inputValue(), 'Retain my decision note');
+        const savedDecisions = responses.at(-1).reportDecisions;
+        const [freshReport] = await Promise.all([context.waitForEvent('page'), keyboard(page, page.getByRole('link', { name: 'Open a fresh copy in a new tab' }))]);
+        await freshReport.getByRole('button', { name: 'Reopen report', exact: true }).waitFor(); await freshReport.close();
+        await cancelLeave(page.getByRole('link', { name: 'Back to owner reports', exact: true }));
+        await fits(page);
+        if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `report-retained-${width}.png`), fullPage: true });
+        const discard = page.waitForEvent('dialog').then(d => d.accept());
+        await keyboard(page, page.getByRole('link', { name: 'Back to owner reports', exact: true })); await discard;
+        await page.waitForURL(origin + root + '/reports?state=resolved');
+        const foreign = await fixture({ path: '/services/11/forum/reports/1' }); assert.equal(foreign.status, 404);
+        const denied = await fixture({ method: 'POST', path: root + '/reports/1', roles: ['member'], form: { ...decisionForm, action: 'reopen', revision: '1' } });
+        assert.equal(denied.status, 404); assert.deepEqual(denied.reportDecisions, savedDecisions);
+        const revoked = await fixture({ method: 'POST', path: categoryPath, actor: 'revoke', form: {
+            ...csrf, action: 'save', revision: String(denied.categories[0].revision), name: 'Denied after revocation', description: 'Denied' } });
+        assert.equal(revoked.status, 403); assert.deepEqual(revoked.categories, denied.categories);
+        assert.deepEqual(revoked.reportDecisions, savedDecisions);
+
+    });
+}
+
+test('category and report saving remain usable without JavaScript', { timeout: 30000 }, async t => {
+    const { page, fixture } = await environment(t, 390, false);
+    await page.goto(origin + root + '/categories/new');
+    await page.getByLabel('Category name', { exact: true }).fill('No script category');
+    await keyboard(page, page.getByRole('button', { name: 'Save category', exact: true }));
+    await page.waitForURL(origin + root);
+    await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: { _csrf: 'forum-browser-token', action: 'save', category_revision: '1', create_key: 'd'.repeat(32), title: 'No script report', body: 'Body' } });
+    await page.goto(origin + root + '/threads/1/report');
+    await page.getByLabel('What should be reviewed?', { exact: true }).fill('No script issue');
+    await keyboard(page, page.getByRole('button', { name: 'Save report', exact: true }));
+    await page.waitForURL(origin + root + '/reports/1');
+    await page.getByLabel('Reason for this decision', { exact: true }).fill('Reviewed without scripts');
+    await keyboard(page, page.getByRole('button', { name: 'Resolve report', exact: true }));
+    await page.getByRole('button', { name: 'Reopen report', exact: true }).waitFor(); await fits(page);
 });

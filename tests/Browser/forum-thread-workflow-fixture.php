@@ -31,6 +31,9 @@ while (($line = fgets(STDIN)) !== false) {
     parse_str($url['query'] ?? '', $query);
     [$status, $headers, $body] = $send($input['method'] ?? 'GET', $url['path'], $input['form'] ?? [], $query);
     echo json_encode(['status' => $status, 'headers' => $headers, 'body' => $body,
+        'reports' => $pdo->query('SELECT * FROM forum_thread_reports ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+        'reportDecisions' => $pdo->query('SELECT * FROM forum_report_decisions ORDER BY report_id,revision')->fetchAll(PDO::FETCH_ASSOC),
+        'categories' => $pdo->query('SELECT * FROM forum_categories ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
         'decisions' => $pdo->query('SELECT * FROM forum_reply_decisions ORDER BY reply_id,revision')->fetchAll(PDO::FETCH_ASSOC),
         'replies' => $pdo->query('SELECT * FROM forum_thread_replies ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
         'threads' => $pdo->query('SELECT * FROM forum_threads ORDER BY id')->fetchAll(PDO::FETCH_ASSOC)], JSON_THROW_ON_ERROR) . "\n";
