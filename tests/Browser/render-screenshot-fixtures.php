@@ -117,6 +117,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/paid-access/{offerId}/review', 'customer/paid-access-review', 'customer'],
         ['/services/{id}/paid-access/{offerId}', 'customer/paid-access-editor', 'customer'],
         ['/services/{id}/forms', 'customer/messages-index', 'customer'],
+        ['/services/{id}/statistics', 'customer/statistics', 'customer'],
         ['/services/{id}/forms/email-settings', 'customer/email-alert-settings', 'customer'],
         ['/services/{id}/forms/{submissionId}', 'customer/message-detail', 'customer'],
         ['/my-access/{portalKey}', 'member/downloads', 'public'],
@@ -140,7 +141,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $save('page-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $html, $metadata);
     }
     $save('error-404', $render('errors/404', $base, 'public'), ['kind' => 'error', 'route' => '/missing-fixture-page', 'view' => 'errors/404', 'role' => 'public']);
-    foreach (['articles-unavailable','forum-unavailable','messages-unavailable','paid-access-unavailable','store-products-unavailable','store-quote-variant-picker'] as $name) {
+    foreach (['articles-unavailable','forum-unavailable','messages-unavailable','paid-access-unavailable','store-products-unavailable','store-quote-variant-picker','statistics-error'] as $name) {
         $view = 'customer/' . $name;
         $save('state-' . $name, $render($view, screenshot_workspace_context($view, '', $base), 'customer'), ['kind'=>'error','view'=>$view,'role'=>'customer']);
     }
