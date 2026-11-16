@@ -74,13 +74,18 @@ final class StoreProducts
     public function previewWorkspace(int $customerId, int $serviceId, int $productId, ?int $before = null): array
     {
         $context = $this->variantWorkspace($customerId, $serviceId, $productId, null, $before, true);
+        $context['previewAccent'] = $this->previewAccent($customerId, $serviceId);
+        return $context;
+    }
+
+    /** Only a saved decorative accent is projected into private Store previews. */
+    public function previewAccent(int $customerId, int $serviceId): string
+    {
         $site = $this->ownedSite($customerId, $serviceId);
         $settings = (new BuilderSiteSettings())->hydrate(is_string($site['theme_json'] ?? null) ? $site['theme_json'] : null);
         $accent = (string) $settings['accent'];
-        // Accent decorates the preview; never project arbitrary theme settings/CSS.
-        $context['previewAccent'] = preg_match('/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/D', $accent)
+        return preg_match('/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/D', $accent)
             ? strtolower($accent) : '#0d6efd';
-        return $context;
     }
 
     /** @param array<mixed> $input */

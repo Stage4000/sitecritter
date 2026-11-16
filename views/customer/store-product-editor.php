@@ -4,6 +4,7 @@
     <h1><?= $product === null ? 'Add product' : 'Edit product draft' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <p>Saved product drafts stay in your control panel.</p>
+    <p><a class="site-link" target="_blank" rel="noopener" href="<?= e('/services/' . (int) $service['id'] . '/store/quotes') ?>">Preview saved quotes (new tab)</a> Only saved quotes are shown; your unsaved edits stay here.</p>
     <?php if ($product !== null && !$recovery): ?>
         <div class="d-flex flex-wrap gap-2 mb-3">
             <a class="site-link" href="<?= e($productPath) ?>/variants">Manage variants and stock</a>

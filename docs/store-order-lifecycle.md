@@ -24,6 +24,37 @@ under a previously used key is refused. The quote and audit entry commit
 together. Scope checks, stale catalog revisions, malformed input and price or
 quantity bounds are enforced on the server.
 
+## Saved quote presentation
+
+Opening a saved quote now presents a private, cart-style item panel and estimate
+summary. The SKU, option, quantity, unit price and subtotal remain the exact
+recorded quote terms even when the catalog changes. This preview shows one
+quote, not a combined shopper cart. It does not reserve stock, submit an order,
+take payment or calculate taxes, delivery or a final checkout total.
+
+The decorative accent comes from the website's current saved Builder theme,
+using the same strict color projection as the saved-product preview. Text and
+background colors stay paired for readability. Other business/theme settings
+are not projected. Builder still owns appearance; panel operators manage saved
+products and quotes. Configurable storefront/product/cart templates remain open.
+
+From a product draft, **Preview saved quotes (new tab)** opens the website's
+saved estimate list without navigating away from unsaved product edits. Open a
+quote to review its saved presentation; **Back to checkout drafts** returns to
+the list. **Review current products** opens the catalog without implying that
+the recorded item is still available. Empty lists and unavailable records retain
+their existing truthful states. Current quote ownership/role and website
+eligibility rules remain unchanged, including the stricter quote-role fence.
+
+Synthetic routed tests cover unchanged price/stock snapshots, safe accents and
+escaping, repeated reads without writes, foreign-site/current-role denial and
+missing quote-storage recovery. Registered phone/wide Chromium journeys cover
+keyboard list/quote/Back repetition, theme/readability, long text, edit-preserving
+new-tab navigation, retained #85 leave protection and failed-storage recovery.
+Actual novice/human, assistive technology, physical-device and live storefront
+acceptance must be reported separately; these tests do not complete the Store
+module or authorize public commerce.
+
 ## Order desk and permissions
 
 The future order desk starts with an order list grouped by payment and

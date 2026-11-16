@@ -1,7 +1,8 @@
-<div class="site-workspace">
+<div class="site-workspace store-quotes-preview" style="overflow-wrap:anywhere">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1>Checkout drafts</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <p>Private saved estimates only — not published. Opening a quote previews its recorded item, quantity and price; checkout is not enabled.</p>
     <a class="site-link mb-3" href="<?= e($productsPath) ?>">Back to products</a>
     <?php if ($drafts === []): ?>
         <h2 class="h4"><?= $before === null ? 'No saved quotes yet' : 'No older quotes' ?></h2>

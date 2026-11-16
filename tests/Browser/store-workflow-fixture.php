@@ -44,10 +44,16 @@ with_store_products_fixture(static function (callable $send, PDO $db, object $fi
             };
             $db->exec($sql);
         }
+        if (($input['quoteStorage'] ?? true) === false) {
+            $db->exec('ALTER TABLE website_store_checkout_drafts RENAME TO held_quote_preview');
+        }
         $response = $send($input['method'] ?? 'GET', $input['path'], $input['form'] ?? [],
             $input['customer'] ?? 1, $input['roles'] ?? ['customer']);
         if (($input['previewStorage'] ?? true) === false) {
             $db->exec('ALTER TABLE held_preview_options RENAME TO website_store_variants');
+        }
+        if (($input['quoteStorage'] ?? true) === false) {
+            $db->exec('ALTER TABLE held_quote_preview RENAME TO website_store_checkout_drafts');
         }
         $response['state'] = $state();
         echo json_encode($response, JSON_THROW_ON_ERROR) . "\n"; flush();
