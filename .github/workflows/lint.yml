@@ -95,7 +95,7 @@ jobs:
         run: python3 tests/Integration/QuickstartWizardAcceptance.py
 
       - name: Run builder editor interaction regressions
-        run: node --test tests/Browser/BuilderSectionOrderTest.mjs tests/Browser/ArticleDraftGuardTest.mjs tests/Browser/StoreDraftGuardTest.mjs
+        run: node --test tests/Browser/BuilderSectionOrderTest.mjs tests/Browser/ArticleDraftGuardTest.mjs tests/Browser/StoreDraftGuardTest.mjs tests/Fixtures/ContextGuide/guide-unit-test.mjs
 
       - name: Inventory every screenshot route, view and seeded template
         env:
@@ -123,6 +123,7 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
           CHROMIUM_BIN: /usr/bin/google-chrome
+          CONTEXT_GUIDE_SCREENSHOTS: ${{ runner.temp }}/sitecritter-context-guide
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
@@ -138,6 +139,16 @@ jobs:
           node --test tests/Browser/ArticlePreviewTest.mjs
           node --test tests/Browser/ArticleHistoryTest.mjs
           node --test tests/Browser/StoreWorkflowTest.mjs
+          node --test tests/Browser/ContextGuideTest.mjs
+
+      - name: Retain exploratory guide rendering evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contextual-guide-renders-${{ github.sha }}
+          path: ${{ runner.temp }}/sitecritter-context-guide
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Run real MariaDB migration CLI regressions
         env:

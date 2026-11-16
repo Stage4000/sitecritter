@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Private guide contract demonstration</title>
+<style>
+:root {color-scheme:light dark; font-family:system-ui,sans-serif; background:#f5f7fb; color:#172235}
+* {box-sizing:border-box} body {max-width:52rem; margin:auto; padding:1rem; line-height:1.6}
+section, aside {padding:1rem; margin-block:1rem; border:1px solid #64748b; border-radius:.75rem; background:#fff}
+button,input,a {font:inherit; min-height:44px} button,a {padding:.5rem; margin:.25rem; display:inline-block}
+input {display:block; width:100%; max-width:30rem; padding:.5rem; border:1px solid #64748b}
+a {color:#124a83} :focus-visible {outline:3px solid #124a83; outline-offset:3px}
+[hidden] {display:none!important} h1,h2 {line-height:1.25; overflow-wrap:anywhere}
+@media(prefers-color-scheme:dark) {:root {background:#111827;color:#f1f5f9} section,aside{background:#1e293b;border-color:#94a3b8} a{color:#93c5fd} :focus-visible{outline-color:#bfdbfe}}
+/* Static by default, including reduced-motion. No overlay or fixed positioning. */
+</style>
+<body><header><p>Private synthetic demonstration · no account or website changes</p><h1>Write a page title</h1></header>
+<p>This practice page keeps edits only until you reload. Nothing here saves or publishes a website.</p>
+<div id="guide"></div>
+<section aria-labelledby="editor-title"><h2 id="editor-title">Practice editor</h2>
+<p id="instruction">Enter a short title, then review it below. This instruction stays when you hide the tip.</p>
+<label for="title">Page title</label><input id="title" aria-describedby="instruction" autocomplete="off">
+<button id="review" type="button">Review practice title</button><p id="status" role="status">No title reviewed.</p></section>
+<section><h2>Practice preview</h2><p id="preview">Your title will appear here after review.</p></section>
+<noscript><p>The optional tip is unavailable. Follow the editor instruction above; practice review needs JavaScript.</p></noscript>
+<script type="module">
+import {mountGuide} from './guide.mjs';
+let preferences; try { preferences=localStorage; } catch {}
+mountGuide(document.querySelector('#guide'), {id:'practice-title',title:'Start with a clear title',text:'Use a few words that tell visitors what this page is about. Enter a title, then choose Review practice title.',target:'title',preferences});
+const input=document.querySelector('#title'), status=document.querySelector('#status');
+document.querySelector('#review').onclick=()=>{
+ if (!input.value.trim()) {status.textContent='Enter a title before reviewing. Nothing has been saved or published.'; input.focus(); return;}
+ document.querySelector('#preview').textContent=input.value.trim();
+ status.textContent='Practice preview updated. Nothing has been saved or published.';
+};
+input.oninput=()=>{status.textContent='Title changed. Review it again. Nothing has been saved or published.';};
+</script></body></html>
