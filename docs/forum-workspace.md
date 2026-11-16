@@ -118,3 +118,32 @@ exercise server authorization. `ForumWorkspaceTest.php` separately exercises the
 actual route/service scope, CSRF, foreign websites, revoked access and stale
 writes. Both layers are necessary. Screen-reader and human visual acceptance,
 including integration with saved site themes, remain open.
+
+## Thread card contract (private workspace)
+
+The private thread list uses `ForumThreadRenderer` with the `thread-v1` hook.
+It accepts only already-scoped saved thread/category data, returns one stable list
+item and performs no queries or writes. Titles and category names are escaped plain
+text. Its links open the saved thread or its category inside the selected service;
+lock and archived-category states are explicit text. An archived thread remains
+readable, with guidance to move it to an active category before editing.
+
+Thread cards share the category card's font and decorative `--accent` inheritance,
+paired reading colors, wrapping, 44px minimum link targets and visible focus.
+The panel still uses its fallback theme; saved builder-theme binding, public
+rendering, replies, member/moderator roles and member cards remain future work.
+The builder controls appearance/layout and the panel controls daily discussion
+operations. This presentation slice adds no preview, save or publication action;
+the existing saved-message, conflict and new-tab comparison states remain intact.
+
+`ForumThreadTest.mjs` drives actual private routes/controllers/views with a
+persistent disposable SQLite fixture (`forum-thread-workflow-fixture.php`). Run
+with `PHP_BINARY`, `FORMS_BOOTSTRAP_CSS`, `PLAYWRIGHT_MODULE` and `CHROMIUM_BIN` as
+in the other routed browser tests. It checks empty-to-created thread flow,
+escaped long titles/messages, repeated keyboard navigation, immutable create-key
+replay, stale editor retention, lock/archive display, tenant and revoked-writer
+denial, and pale/dark/decorative accents at 320px, 768px and 1280px. HTTP is
+intercepted; verified controller redirects use fresh local navigation. No real
+host, publication or provider is contacted. Optional `FORUM_SCREENSHOT_DIR` saves
+synthetic PNGs to an existing directory. Automated browser checks do not establish
+human novice, screen-reader, cross-browser or physical-device acceptance.

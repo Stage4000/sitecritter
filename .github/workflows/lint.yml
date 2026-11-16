@@ -130,6 +130,7 @@ jobs:
           node --test tests/Browser/CustomerProfileTest.mjs
           php tests/Browser/render-forum-fixtures.php "$FORUM_TEST_HTML_DIR"
           node --test tests/Browser/ForumCategoryTest.mjs
+          node --test tests/Browser/ForumThreadTest.mjs
           node --test tests/Browser/FormsReceiptWorkflowTest.mjs
           node --test tests/Browser/ArticlePreviewTest.mjs
           node --test tests/Browser/ArticleHistoryTest.mjs
