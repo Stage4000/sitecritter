@@ -215,6 +215,46 @@ navigation/Back, keyboard leave cancellation, fresh-tab comparison and recovery
 from a storage failure, tenant/member/revoked-writer denial and readable wrapping.
 PHP tests also cover all current-actor changes, enrollment, pagination and missing
 schema. The migrated MariaDB integration tests cover the new storage and engine
-fence. Member runtime permissions/replies, moderation of replies, broader member
+fence. Member runtime permissions/replies, member-role moderation, broader member
 components, public Forum activation and human novice/assistive/device/cross-browser
 and actual-host acceptance remain unfinished.
+
+## Owner review of reply visibility
+
+From **Private replies**, choose **Review reply visibility**. The owner sees the
+saved message, its current Visible/Hidden state and the effect of the requested
+action. Enter a decision reason and choose **Hide reply** or **Restore reply**,
+or cancel. Hiding removes the text from reply-list data and HTML; it does not
+delete the original. The owner-only review page retains that evidence. Restoring
+shows it in the private list again. This does not resolve thread reports, grant
+member access or activate public rendering.
+
+Each decision is appended with the current actor, reason, time, visibility state
+and thread/category revisions. The current owner and selected website/enrollment
+are checked inside a transaction, including transactional reply/decision storage.
+A replay, competing decision or stale thread/category version cannot overwrite
+a newer decision. Owners can review locked threads and archived categories;
+those states still prevent adding replies, while moderation remains available.
+History is newest first, with paging; actor deletion retains the decision record.
+
+Invalid reasons stay editable. Stale, expired-session and unconfirmed-storage
+responses retain the submitted reason, pause confirmation and offer a fresh copy
+in a new tab for comparison. The leave warning also protects decision reasons.
+Missing storage fails closed with links back to private replies and the saved
+thread, without automatic repair. There is no automatic retry or offline save.
+
+Source migration045 adds the decision ledger after044. Neither production
+migration has been run. Reply-list reads require the decision ledger so missing
+moderation state is not silently treated as visible. Existing migration043 write
+pause,044 production gate,032/042 recovery, verified backup and release safeguards
+remain. Disposable SQLite and real migrated-MariaDB tests exercise tenant and
+current-role/enrollment denial, stale/replayed decisions, history, preserved text,
+rollback and nontransactional storage refusal. The 390/1280px routed browser
+journeys cover explicit confirmation, cancel/Back, hidden-list redaction, fresh-tab
+recovery, keyboard focus, wrapping and revoked-writer/member denial.
+
+This increment uses the existing owner authority only. Forum member identity,
+site moderator runtime roles, member-management components, reply reporting,
+public participation and human novice/assistive/device/cross-browser/actual-host
+acceptance remain separate unfinished work. No Paid Access member is implicitly
+granted a Forum role, and no provider, host or public activation is added.

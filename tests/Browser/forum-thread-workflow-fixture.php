@@ -15,6 +15,8 @@ forum_reply_fixture_schema($pdo);
 echo "{\"ready\":true}\n";
 while (($line = fgets(STDIN)) !== false) {
     $input = json_decode($line, true, 16, JSON_THROW_ON_ERROR);
+    if (($input['failDecision'] ?? false) === true) { $pdo->exec("CREATE TRIGGER IF NOT EXISTS reject_decision BEFORE INSERT ON forum_reply_decisions BEGIN SELECT RAISE(ABORT,'fixture decision failure'); END"); }
+    if (($input['failDecision'] ?? null) === false) { $pdo->exec('DROP TRIGGER IF EXISTS reject_decision'); }
     if (($input['failReply'] ?? false) === true) { $pdo->exec("CREATE TRIGGER IF NOT EXISTS reject_reply BEFORE INSERT ON forum_thread_replies BEGIN SELECT RAISE(ABORT,'fixture storage failure'); END"); }
     if (($input['failReply'] ?? null) === false) { $pdo->exec('DROP TRIGGER IF EXISTS reject_reply'); }
     $auth->identity['customer_id'] = $input['customer'] ?? 1;
@@ -29,6 +31,7 @@ while (($line = fgets(STDIN)) !== false) {
     parse_str($url['query'] ?? '', $query);
     [$status, $headers, $body] = $send($input['method'] ?? 'GET', $url['path'], $input['form'] ?? [], $query);
     echo json_encode(['status' => $status, 'headers' => $headers, 'body' => $body,
+        'decisions' => $pdo->query('SELECT * FROM forum_reply_decisions ORDER BY reply_id,revision')->fetchAll(PDO::FETCH_ASSOC),
         'replies' => $pdo->query('SELECT * FROM forum_thread_replies ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
         'threads' => $pdo->query('SELECT * FROM forum_threads ORDER BY id')->fetchAll(PDO::FETCH_ASSOC)], JSON_THROW_ON_ERROR) . "\n";
 }

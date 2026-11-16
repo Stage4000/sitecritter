@@ -23,7 +23,9 @@
             <?php foreach ($replies as $reply): ?>
                 <li class="card card-body">
                     <p class="fw-semibold">Website owner · <?= e($reply['created_at']) ?></p>
-                    <p class="forum-description mb-0"><?= e($reply['body_text']) ?></p>
+                    <?php if (!empty($reply['is_hidden'])): ?><p>Hidden reply. The saved text is retained for owner review.</p>
+                    <?php else: ?><p class="forum-description mb-0"><?= e($reply['body_text']) ?></p><?php endif; ?>
+                    <a class="site-link mt-3" href="<?= e($repliesPath . '/' . (int)$reply['id'] . '/moderation') ?>">Review reply visibility</a>
                 </li>
             <?php endforeach; ?>
         </ol>
