@@ -18,7 +18,7 @@ let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
 
-async function environment(t, width) {
+async function environment(t, width, javaScriptEnabled = true) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./forum-thread-workflow-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
@@ -43,13 +43,14 @@ async function environment(t, width) {
         const next = pending.then(async () => { child.stdin.write(JSON.stringify(input) + '\n'); const line = await lines.next(); assert.equal(line.done, false, errors); return JSON.parse(line.value); });
         pending = next.catch(() => {}); return next;
     };
-    context = await browser.newContext({ viewport: { width, height: 950 } });
+    context = await browser.newContext({ javaScriptEnabled, viewport: { width, height: 950 } });
     const responses = [];
     await context.route('**/*', async route => {
         const req = route.request(); const url = new URL(req.url());
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
         assert.equal(url.origin, origin, 'No external requests');
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
+        if (url.pathname === '/assets/forum-thread.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-thread.js', import.meta.url), 'utf8') });
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
 
         assert.ok(/^\/services\/(10|11)\/forum(?:\/[a-z0-9/-]+)?$/.test(url.pathname));
@@ -124,6 +125,7 @@ for (const width of [320, 768, 1280]) {
         await comparison.getByRole('heading', { name: 'Saved elsewhere', exact: true }).waitFor();
         assert.equal(await page.getByLabel('Title', { exact: true }).inputValue(), 'Keep my interrupted edit');
         await comparison.close();
+        page.once('dialog', dialog => dialog.accept());
         await page.getByRole('link', { name: 'Back to category threads' }).press('Enter');
         await page.waitForURL(origin + root + '/threads?category=1');
         // Keyboard navigation into a saved card and back works repeatedly.
@@ -214,3 +216,69 @@ for (const width of [390, 1280]) {
         if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `saved-theme-${width}.png`), fullPage: true });
     });
 }
+
+for (const width of [390, 1280]) {
+    test(`thread edits survive canceled navigation and action, then stale recovery at ${width}px`, { timeout: 60000 }, async t => {
+        const { page, context, fixture, responses } = await environment(t, width);
+        const path = root + '/threads/1';
+        const csrf = { _csrf: 'forum-browser-token' };
+        assert.equal((await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: {
+            ...csrf, action: 'save', category_revision: '1', create_key: 'a'.repeat(32), title: 'Saved title', body: 'Saved message' } })).status, 303);
+        await page.goto(origin + path);
+        const title = page.getByLabel('Title', { exact: true });
+        await title.fill('Keep this unsaved title');
+        await page.getByRole('status').filter({ hasText: 'You have unsaved thread changes.' }).waitFor();
+        for (let cycle = 0; cycle < 2; cycle++) {
+            const count = responses.length;
+            const dialog = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'beforeunload'); await d.dismiss(); });
+            await keyboard(page, page.getByRole('link', { name: 'Back to category threads', exact: true })); await dialog;
+            assert.equal(await title.inputValue(), 'Keep this unsaved title');
+            assert.equal(responses.length, count, 'Canceled departure sends no request');
+        }
+        const count = responses.length;
+        const cancelAction = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'confirm'); assert.match(d.message(), /not be saved/); await d.dismiss(); });
+        await keyboard(page, page.getByRole('button', { name: 'Lock thread', exact: true })); await cancelAction;
+        assert.equal(responses.length, count, 'Cancel must happen before action POST');
+        assert.equal(await title.inputValue(), 'Keep this unsaved title');
+        assert.equal((await fixture({ method: 'POST', path, form: { ...csrf, action: 'save', thread_revision: '1', category_revision: '1', title: 'Saved elsewhere', body: 'Current saved message' } })).status, 303);
+        await keyboard(page, page.getByRole('button', { name: 'Save thread', exact: true }));
+        await page.getByRole('alert').waitFor(); assert.equal(responses.at(-1).status, 409);
+        assert.ok(await page.getByRole('button', { name: 'Save thread', exact: true }).isDisabled());
+        const [fresh] = await Promise.all([context.waitForEvent('page'), keyboard(page, page.getByRole('link', { name: 'Open a fresh copy in a new tab' }))]);
+        await fresh.getByRole('heading', { name: 'Saved elsewhere', exact: true }).waitFor();
+        assert.equal(await title.inputValue(), 'Keep this unsaved title'); await fresh.close();
+        const keep = page.waitForEvent('dialog').then(d => d.dismiss());
+        await keyboard(page, page.getByRole('link', { name: 'Back to category threads', exact: true })); await keep;
+        await fits(page);
+        if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `thread-retained-${width}.png`), fullPage: true });
+        const leave = page.waitForEvent('dialog').then(d => d.accept());
+        await keyboard(page, page.getByRole('link', { name: 'Back to category threads', exact: true })); await leave;
+        await page.waitForURL(origin + root + '/threads?category=1');
+        await keyboard(page, page.locator('.forum-thread h2 a'));
+        await page.waitForURL(origin + path);
+        await title.fill('Intentionally saved title');
+        await keyboard(page, page.getByRole('button', { name: 'Save thread', exact: true }));
+        await page.getByRole('heading', { name: 'Intentionally saved title', exact: true }).waitFor();
+        await title.fill('Do not save with lock');
+        const allowAction = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'confirm'); await d.accept(); });
+        await keyboard(page, page.getByRole('button', { name: 'Lock thread', exact: true })); await allowAction;
+        await page.getByRole('button', { name: 'Unlock thread', exact: true }).waitFor();
+        assert.equal(await title.inputValue(), 'Intentionally saved title');
+        const before = (await fixture({ path })).threads;
+        assert.equal(before[0].is_locked, 1);
+        assert.equal((await fixture({ path: '/services/11/forum/threads/1' })).status, 404);
+        const denied = await fixture({ method: 'POST', path, actor: 'revoke', form: { ...csrf, action: 'save', thread_revision: '4', category_revision: '1', title: 'Denied', body: 'Denied' } });
+        assert.equal(denied.status, 403); assert.deepEqual(denied.threads, before);
+    });
+}
+
+test('new thread saving remains usable without JavaScript', { timeout: 30000 }, async t => {
+    const { page, responses } = await environment(t, 390, false);
+    await page.goto(origin + root + '/categories/1/threads/new');
+    await page.getByLabel('Title', { exact: true }).fill('Saved without JavaScript');
+    await page.getByLabel('Message', { exact: true }).fill('Private plain text');
+    await keyboard(page, page.getByRole('button', { name: 'Save thread', exact: true }));
+    await page.getByRole('heading', { name: 'Saved without JavaScript', exact: true }).waitFor();
+    assert.equal(responses.at(-1).threads.length, 1);
+    await fits(page);
+});

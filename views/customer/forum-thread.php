@@ -5,7 +5,8 @@ $threadPath = $thread === null
     ? $forumPath . '/categories/' . (int) $category['id'] . '/threads/new'
     : $forumPath . '/threads/' . (int) $thread['id'];
 ?>
-<div class="site-workspace forum-workspace">
+<?php $unsaved = $values['title'] !== ($thread['title'] ?? '') || $values['body'] !== ($thread['body'] ?? ''); ?>
+<div class="site-workspace forum-workspace" data-forum-thread data-unsaved="<?= $unsaved ? 'true' : 'false' ?>" data-paused="<?= $reloadRequired || $category['archived'] ? 'true' : 'false' ?>">
     <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
     <h1><?= $thread === null ? 'Start a thread' : e($thread['title']) ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
@@ -28,7 +29,7 @@ $threadPath = $thread === null
         <p>This category is archived.<?php if ($thread !== null): ?> Move the thread to an active category to edit it.<?php endif; ?></p>
     <?php endif; ?>
     <?php if (!$category['archived'] || $values['title'] !== ($thread['title'] ?? '') || $values['body'] !== ($thread['body'] ?? '')): ?>
-        <form method="post" action="<?= e($threadPath) ?>" class="card card-body d-grid gap-3 mb-4">
+        <form method="post" action="<?= e($threadPath) ?>" data-thread-editor class="card card-body d-grid gap-3 mb-4">
             <?= csrf_input() ?>
             <input type="hidden" name="action" value="save">
             <input type="hidden" name="category_revision" value="<?= e($values['categoryRevision']) ?>">
@@ -40,16 +41,17 @@ $threadPath = $thread === null
             <?php endif; ?>
             <div>
                 <label class="form-label fw-semibold" for="forum-thread-title">Title</label>
-                <input class="form-control" id="forum-thread-title" name="title" maxlength="120" required value="<?= e($values['title']) ?>">
+                <input class="form-control" id="forum-thread-title" aria-describedby="forum-thread-save-status" name="title" maxlength="120" required value="<?= e($values['title']) ?>">
             </div>
             <div>
                 <label class="form-label fw-semibold" for="forum-thread-body">Message</label>
-                <textarea class="form-control" id="forum-thread-body" name="body" rows="8" maxlength="6000" required aria-describedby="forum-thread-body-help"><?= e($values['body']) ?></textarea>
+                <textarea class="form-control" id="forum-thread-body" name="body" rows="8" maxlength="6000" required aria-describedby="forum-thread-body-help forum-thread-save-status"><?= e($values['body']) ?></textarea>
                 <div class="form-text" id="forum-thread-body-help">Use up to 6,000 characters. Text stays private in this workspace.</div>
             </div>
             <div>
                 <button class="btn btn-primary" type="submit"<?= $reloadRequired || $category['archived'] ? ' disabled' : '' ?>>Save thread</button>
             </div>
+            <p class="mb-0" id="forum-thread-save-status" role="status"><?= $unsaved ? 'Your thread changes are not confirmed saved. Keep this page open while you review them.' : 'Choose Save thread to keep edits. Nothing is published.' ?></p>
         </form>
     <?php endif; ?>
 
@@ -73,4 +75,5 @@ $threadPath = $thread === null
         </section>
     <?php endif; ?>
     <a class="site-link" href="<?= e($categoryPath) ?>">Back to category threads</a>
+    <script src="/assets/forum-thread.js" defer></script>
 </div>
