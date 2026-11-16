@@ -104,7 +104,10 @@ marker permits repeating dependency preparation after an interrupted first run;
 completed package/account steps are reusable. Once shared application state,
 a staged release, an initial identity, or migration state exists, automatic
 continuation is deliberately refused. Inspect and recover the partial installation
-with backups; never delete these guards merely to make a retry proceed. MySQL DDL
+with backups; never delete these guards merely to make a retry proceed.
+Existing private identity files (including partial files and dangling links) are
+refused before asking for another email or password. Preserve that evidence for
+reviewed recovery; a new password prompt does not repair an interrupted run. MySQL DDL
 can partially commit, so **no automatic database rollback is claimed**.
 
 The advanced `bootstrap.sh` path also uses hash-only initial identity and no demo

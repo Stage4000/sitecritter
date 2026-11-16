@@ -40,6 +40,39 @@ application_php /synthetic/bin/migrate.php
         self.assertNotIn('not-local', run.stdout)
         self.assertNotIn('synthetichexonly', run.stdout)
 
+    def test_interrupted_identity_refuses_before_prompt_or_helper_and_preserves_evidence(self):
+        for shape in ('partial-file', 'dangling-link', 'directory'):
+            with self.subTest(shape=shape), tempfile.TemporaryDirectory(prefix='sitecritter-identity-retry-') as temp:
+                identity = Path(temp) / 'initial-admin.json'
+                if shape == 'partial-file':
+                    identity.write_bytes(b'{"email":"synthetic@example.test","password_hash":')
+                    identity.chmod(0o600)
+                elif shape == 'dangling-link':
+                    identity.symlink_to(Path(temp) / 'missing-evidence')
+                else:
+                    identity.mkdir(mode=0o700)
+                before = identity.lstat()
+                script = f"""source {shlex.quote(str(SCRIPT))}
+read() {{ echo UNEXPECTED_PROMPT >&2; return 92; }}
+php() {{ echo UNEXPECTED_HELPER >&2; return 93; }}
+INSTALLER_RELEASE_PATH={shlex.quote(str(SOURCE))}
+INSTALLER_STATE_DIR={shlex.quote(temp)}
+{'collect_initial_identity' if ENTRY == 'legacy' else 'collect_identity'}
+"""
+                run = subprocess.run(['bash', '-c', script], input='', text=True,
+                    capture_output=True, timeout=5)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn('private identity already exists; inspect interrupted installation', run.stderr)
+                self.assertNotIn('UNEXPECTED_', run.stdout + run.stderr)
+                after = identity.lstat()
+                self.assertEqual((before.st_ino, before.st_mode, before.st_mtime_ns),
+                                 (after.st_ino, after.st_mode, after.st_mtime_ns))
+                if shape == 'partial-file':
+                    self.assertEqual(identity.read_bytes(), b'{"email":"synthetic@example.test","password_hash":')
+                elif shape == 'dangling-link':
+                    self.assertEqual(os.readlink(identity), str(Path(temp) / 'missing-evidence'))
+                self.assertEqual(list(Path(temp).iterdir()), [identity])
+
     def test_retries_hash_storage_and_inherited_export_safety(self):
         for allexport in (False, True):
             with self.subTest(allexport=allexport), tempfile.TemporaryDirectory(prefix='sitecritter-wizard-') as temp:
