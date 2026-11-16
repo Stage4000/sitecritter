@@ -301,7 +301,8 @@ def exercise(php, root, selection, release, generation, expected, about_text, in
             fixture.evidence["held"] = True
             for path in ("/old", "/about", "/sitemap.xml"):
                 status, location, _ = request(port, HOST, path)
-                assert (status, location) == (403, None), (path, status, location)
+                # The native authenticator may deny before Apache reaches authorization.
+                assert status in (401, 403) and location is None, (path, status, location)
             assert len(backend.calls) == count, "Denied request reached redirect responder"
             fixture.evidence["held"] = False
             assert request(port, HOST, "/old")[:2] == (308, expected["/old"])
