@@ -143,6 +143,7 @@ jobs:
           node --test tests/Browser/ArticlePreviewTest.mjs
           node --test tests/Browser/ArticleHistoryTest.mjs
           node --test tests/Browser/StoreWorkflowTest.mjs
+          node --test tests/Browser/PaidAccessOfferTest.mjs
           node --test tests/Browser/ContextGuideTest.mjs
 
       - name: Retain synthetic statistics rendering evidence

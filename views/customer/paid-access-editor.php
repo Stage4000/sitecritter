@@ -5,7 +5,7 @@ $offerPath = $offersPath . '/' . ($offer['id'] ?? 'new');
 $selectedPages = array_map('strval', $values['pages']);
 $hasMissing = array_diff($offer['pages'] ?? [], array_column($pages, 'id')) !== [];
 ?>
-<div class="site-workspace">
+<div class="site-workspace" data-paid-offer-draft data-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>" data-paused="<?= $recovery ? 'true' : 'false' ?>">
     <p class="text-muted mb-1"><?= e((string) $website['name']) ?></p>
     <h1><?= $offer === null ? 'New offer' : 'Edit offer draft' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
@@ -26,16 +26,16 @@ $hasMissing = array_diff($offer['pages'] ?? [], array_column($pages, 'id')) !== 
             <?php if ($offer === null): ?><input type="hidden" name="create_key" value="<?= e($createKey) ?>"><?php endif; ?>
     <?php endif; ?>
         <label for="paid-offer-name" class="form-label fw-semibold">Offer name</label>
-        <input id="paid-offer-name" name="name" class="form-control mb-3" style="min-height:48px" value="<?= e($values['name']) ?>" maxlength="150" required>
+        <input id="paid-offer-name" aria-describedby="paid-offer-save-status" name="name" class="form-control mb-3" style="min-height:48px" value="<?= e($values['name']) ?>" maxlength="150" required>
         <div class="row g-3 mb-4">
             <div class="col-sm-6">
                 <label for="paid-offer-price" class="form-label fw-semibold">Price in USD</label>
-                <input id="paid-offer-price" name="price" class="form-control" style="min-height:48px" inputmode="decimal" value="<?= e($values['price']) ?>" maxlength="9" aria-describedby="paid-offer-price-hint" required>
+                <input id="paid-offer-price" name="price" class="form-control" style="min-height:48px" inputmode="decimal" value="<?= e($values['price']) ?>" maxlength="9" aria-describedby="paid-offer-price-hint paid-offer-save-status" required>
                 <div class="form-text" id="paid-offer-price-hint">For example, 19.99.</div>
             </div>
             <div class="col-sm-6">
                 <label for="paid-offer-term" class="form-label fw-semibold">How often members pay</label>
-                <select id="paid-offer-term" name="term" class="form-select" style="min-height:48px" required>
+                <select id="paid-offer-term" aria-describedby="paid-offer-save-status" name="term" class="form-select" style="min-height:48px" required>
                     <?php foreach (PaidAccessOffers::TERMS as $term => $label): ?>
                         <option value="<?= e($term) ?>" <?= $values['term'] === $term ? 'selected' : '' ?>><?= e($label) ?></option>
                     <?php endforeach; ?>
@@ -60,8 +60,13 @@ $hasMissing = array_diff($offer['pages'] ?? [], array_column($pages, 'id')) !== 
         <?php else: ?>
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <?php if ($pages !== []): ?><button type="submit" class="btn btn-primary" style="min-height:48px">Save and review draft</button><?php endif; ?>
+                <?php if ($offer !== null): ?><a class="site-link" href="<?= e($offerPath . '/review') ?>" target="_blank" rel="noopener">Preview saved draft (new tab)</a><?php endif; ?>
                 <a class="site-link" href="<?= e($offer === null ? $offersPath : $offerPath . '/review') ?>">Cancel</a>
             </div>
         </form>
         <?php endif; ?>
+    <?php if ($recovery): ?><a class="site-link mt-3" href="<?= e($offersPath) ?>">Back to offer drafts</a><?php endif; ?>
+    <p class="mt-3" id="paid-offer-save-status" role="status"><?= $notice !== '' ? 'Your offer edits are not confirmed saved. Keep this tab open while you review them.' : ($pages === [] ? 'Add a page to this website before saving an offer. Typed edits are not saved.' : 'Choose Save and review draft to keep changes. Nothing is published.') ?></p>
+    <?php if ($offer !== null && !$recovery): ?><p>The saved preview excludes unsaved edits. Keep this tab open while you compare.</p><?php endif; ?>
+    <script src="/assets/paid-offer-draft.js" defer></script>
 </div>

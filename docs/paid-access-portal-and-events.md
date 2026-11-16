@@ -246,3 +246,28 @@ or site bindings, uncertain writes, paid-through cancellation, refunds, grace
 expiry, revoked memberships and direct file access. Exercise each state with
 synthetic events and a sample website. Provider configuration, fulfillment and
 human browser acceptance require their own evidence.
+
+## Private offer edit recovery
+
+Offer drafts show unsaved state for name, price, billing term and selected pages.
+With JavaScript/browser support, leaving changed or retained edits warns before
+discarding them; cancel keeps the original tab. An ordinary valid **Save and review
+draft** proceeds through the existing server validation and revision checks.
+Invalid prices retain all entered values and page choices for correction. Existing
+stale/unconfirmed responses still pause saving; the local warning also protects
+those retained fields while checking saved offers in a new tab.
+
+On an existing draft, **Preview saved draft (new tab)** shows only the last saved
+revision without changing or discarding the editor. Recovery also has an explicit
+**Back to offer drafts** path. Neither action publishes content, creates checkout
+or changes access. Without JavaScript, existing server saving/recovery still works,
+but the leave warning is unavailable. This adds no offline storage or crash/retry
+recovery guarantee.
+
+Synthetic390/1440px routed browser checks cover price validation retention, page
+selection/term edits, canceled/confirmed navigation, saved-preview comparison,
+stale and failed-audit recovery, scoped reads and revoked-writer denial. A separate
+no-JavaScript journey saves/reviews a draft with checkout unavailable. Human novice,
+AT/device/cross-browser/actual-host and protected delivery/payment acceptance remain
+open. No authorization/provider/business-policy changes or activation are included;
+032/042 backup gates,043 pause,source044/045 and release safeguards remain.
