@@ -21,6 +21,16 @@ final class ForumController
 
     public function index(Request $request): Response
     {
+        return $this->listing($request, false);
+    }
+
+    public function appearancePreview(Request $request): Response
+    {
+        return $this->listing($request, true);
+    }
+
+    private function listing(Request $request, bool $preview): Response
+    {
         try {
             $user = $this->app->auth()->refreshUser();
             if ($user === null) {
@@ -34,8 +44,15 @@ final class ForumController
                 $this->customerId($user),
                 $this->id($request->route('id')),
                 null,
-                $request->input('before') === null ? null : $this->id($request->input('before'))
+                $preview || $request->input('before') === null ? null : $this->id($request->input('before'))
             );
+            if ($preview) {
+                // No discussion, report or member data enters the sample view.
+                $context = array_intersect_key($context, array_flip(['service', 'website', 'forumAccent', 'canEdit']));
+                return $this->app->render('customer/forum-appearance-preview', $context + [
+                    'workspaceSection' => 'forum', 'workspaceForumEditor' => true,
+                ]);
+            }
             return $this->app->render('customer/forum-index', $context + ['workspaceSection' => 'forum']);
         } catch (DomainException) {
             return $this->unavailable(404);

@@ -99,6 +99,41 @@ function forum_fixture_dispatch(Application $app): Closure
 }
 
 return [
+    'Private Forum appearance preview uses saved accent and samples without exposing discussion or hidden evidence' => static function (): void {
+        $app=forum_fixture(forum_fixture_auth());$pdo=$app->db()->pdo();forum_reply_fixture_schema($pdo);
+        $app->forumCategories()->save(1,10,1,null,null,'PRIVATE-CATEGORY','PRIVATE-DESCRIPTION');
+        $app->forumThreads()->create(1,10,1,1,1,'PRIVATE-THREAD','PRIVATE-OPENING',str_repeat('1',32));
+        (new ForumReplyService($app))->add(1,10,1,1,1,1,'PRIVATE-HIDDEN-REPLY',str_repeat('2',32));
+        (new App\Services\ForumReplyModeration($app))->decide(1,10,1,1,1,0,1,1,true,'PRIVATE-MODERATION-REASON');
+        $app->forumReports()->flag(1,10,1,1,1,1,'PRIVATE-REPORT-REASON',str_repeat('3',32));
+        $pdo->prepare('UPDATE websites SET name=?,theme_json=? WHERE id=20')->execute(['Site <script>','{"accent":"#F0A","smtp_password":"PRIVATE-THEME-DETAIL"}']);
+        $before=$pdo->query('SELECT total_changes()')->fetchColumn();$send=forum_fixture_dispatch($app);
+        [$status,,$body]=$send('GET','/services/10/forum/appearance-preview');test_assert_same(200,$status);
+        foreach(['Forum appearance preview','Sample forum index','Sample category','Sample thread','--accent:#f0a','Site &lt;script&gt;','/services/10/builder','Manage community'] as $text){test_assert_true(str_contains($body,$text),$text);}
+        foreach(['PRIVATE-CATEGORY','PRIVATE-DESCRIPTION','PRIVATE-THREAD','PRIVATE-OPENING','PRIVATE-HIDDEN-REPLY','PRIVATE-MODERATION-REASON','PRIVATE-REPORT-REASON','PRIVATE-THEME-DETAIL','Site <script>'] as $text){test_assert_true(!str_contains($body,$text),$text);}
+        test_assert_same($before,$pdo->query('SELECT total_changes()')->fetchColumn());
+        test_assert_same(404,$send('POST','/services/10/forum/appearance-preview')[0]);
+    },
+    'Forum appearance preview retains refreshed identity tenant and enrollment boundaries' => static function (): void {
+        $auth=forum_fixture_auth();$app=forum_fixture($auth);$send=forum_fixture_dispatch($app);$path='/services/10/forum/appearance-preview';
+        test_assert_same(200,$send('GET',$path)[0]);
+        $auth->identity['customer_id']=2;test_assert_same(404,$send('GET',$path)[0]);
+        $auth->identity['customer_id']=1;$auth->identity['roles']=['member'];test_assert_same(404,$send('GET',$path)[0]);
+        $auth->identity['roles']=['admin'];test_assert_same('/admin',$send('GET',$path)[1]['Location']);
+        $auth->identity=null;test_assert_same('/login',$send('GET',$path)[1]['Location']);
+        $auth->identity=['id'=>1,'customer_id'=>1,'roles'=>['customer']];
+        $app->db()->pdo()->exec('UPDATE websites SET builder_enrolled=0 WHERE id=20');test_assert_same(404,$send('GET',$path)[0]);
+    },
+    'Appearance sample component links stay inside preview while ordinary component contracts remain scoped' => static function (): void {
+        $category=['id'=>99,'name'=>'Sample <script>','description'=>'Plain <b>text','archived'=>true,'revision'=>1];
+        $thread=['id'=>77,'title'=>'Sample <img>','locked'=>true,'category'=>$category];
+        $a=(new App\Services\ForumCategoryRenderer())->render(10,$category,true);
+        $b=(new App\Services\ForumThreadRenderer())->render(10,$thread,true);
+        test_assert_true(str_contains($a,'href="#sample-category"')&&!str_contains($a,'/services/'));
+        test_assert_true(str_contains($b,'href="#sample-thread"')&&!str_contains($b,'/services/'));
+        test_assert_true(str_contains($a,'&lt;script&gt;')&&str_contains($b,'&lt;img&gt;'));
+        test_assert_true(str_contains((new App\Services\ForumCategoryRenderer())->render(10,$category),'/services/10/forum/categories/99'));
+    },
     'Owner reply moderation hides list text, preserves evidence and safely restores once' => static function (): void {
         $app=forum_fixture(forum_fixture_auth());$pdo=$app->db()->pdo();forum_reply_fixture_schema($pdo);
         $app->forumCategories()->save(1,10,1,null,null,'General','');

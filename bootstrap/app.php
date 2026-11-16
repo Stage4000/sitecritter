@@ -110,6 +110,7 @@ $app->router()->get('/services/{id}/articles/{articleId}/preview', [App\Controll
 $app->router()->get('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'edit']);
 $app->router()->post('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'save']);
 $app->router()->get('/services/{id}/forum', [App\Controllers\ForumController::class, 'index']);
+$app->router()->get('/services/{id}/forum/appearance-preview', [App\Controllers\ForumController::class, 'appearancePreview']);
 $app->router()->get('/services/{id}/forum/categories/new', [App\Controllers\ForumController::class, 'category']);
 $app->router()->post('/services/{id}/forum/categories/new', [App\Controllers\ForumController::class, 'category']);
 $app->router()->get('/services/{id}/forum/categories/{categoryId}', [App\Controllers\ForumController::class, 'category']);

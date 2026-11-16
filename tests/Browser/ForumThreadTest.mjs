@@ -382,3 +382,63 @@ test('category and report saving remain usable without JavaScript', { timeout: 3
     await keyboard(page, page.getByRole('button', { name: 'Resolve report', exact: true }));
     await page.getByRole('button', { name: 'Reopen report', exact: true }).waitFor(); await fits(page);
 });
+
+for (const [width, javascript] of [[390, true], [1280, true], [390, false]]) {
+    test(`private appearance sample preview at ${width}px javascript=${javascript}`, { timeout: 60000 }, async t => {
+        const { page, context, fixture, responses } = await environment(t, width, javascript);
+        const previewPath = root + '/appearance-preview';
+        await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: {
+            _csrf: 'forum-browser-token', action: 'save', category_revision: '1', create_key: 'e'.repeat(32), title: 'PRIVATE-THREAD-TITLE', body: 'PRIVATE-OPENING-MESSAGE' } });
+        const before = await fixture({ path: previewPath, theme: '{"accent":"#F0A","smtp_password":"PRIVATE-THEME-SETTING"}' });
+        await page.goto(origin + root);
+        await keyboard(page, page.getByRole('link', { name: 'Preview appearance', exact: true }));
+        await page.waitForURL(origin + previewPath);
+        await page.getByRole('heading', { name: 'Forum appearance preview', exact: true }).waitFor();
+        assert.ok(!(await page.content()).includes('PRIVATE-THREAD-TITLE'));
+        assert.ok(!(await page.content()).includes('PRIVATE-OPENING-MESSAGE'));
+        assert.ok(!(await page.content()).includes('Questions &lt;guide&gt;'));
+        assert.ok(!(await page.content()).includes('PRIVATE-THEME-SETTING'));
+        assert.equal(await page.locator('.forum-appearance-preview form, .forum-appearance-preview input, .forum-appearance-preview textarea').count(), 0);
+        assert.equal(await page.getByRole('link', { name: 'Edit design in Builder (new tab)', exact: true }).getAttribute('href'), '/services/10/builder');
+        assert.equal(await page.getByRole('link', { name: 'Edit design in Builder (new tab)', exact: true }).getAttribute('target'), '_blank');
+        // Sample components never link to records whose IDs might collide with samples.
+        for (const href of await page.locator('.forum-categories a, .forum-threads a').evaluateAll(links => links.map(a => a.getAttribute('href')))) assert.ok(href.startsWith('#sample-'));
+        for (let cycle = 0; cycle < 2; cycle++) {
+            await keyboard(page, page.getByRole('link', { name: 'View threads in Introductions', exact: true }));
+            await page.waitForURL(origin + previewPath + '#sample-category');
+            await keyboard(page, page.getByRole('link', { name: 'Welcome to the community', exact: true }));
+            await page.waitForURL(origin + previewPath + '#sample-thread');
+            await page.goBack(); await page.waitForURL(origin + previewPath + '#sample-category');
+            await page.goForward(); await page.waitForURL(origin + previewPath + '#sample-thread');
+            await keyboard(page, page.getByRole('link', { name: 'Back to sample category', exact: true }));
+            await page.waitForURL(origin + previewPath + '#sample-category');
+        }
+        for (const [theme, border] of [['{"accent":"#fff"}', 'rgb(255, 255, 255)'], ['{"accent":"#000"}', 'rgb(0, 0, 0)'], ['{"accent":"#fff; color:red"}', 'rgb(13, 110, 253)']]) {
+            await fixture({ path: previewPath, theme });
+            await page.goto(origin + previewPath);
+            assert.deepEqual(await page.locator('.forum-category').first().evaluate(el => { const s=getComputedStyle(el);return [s.color,s.backgroundColor,s.borderInlineStartColor]; }), ['rgb(15, 23, 42)', 'rgb(255, 255, 255)', border]);
+            await fits(page);
+        }
+        if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `appearance-${width}-${javascript}.png`), fullPage: true });
+        await keyboard(page, page.getByRole('link', { name: 'Close preview', exact: true }));
+        await page.waitForURL(origin + root);
+        await page.goBack(); await page.getByRole('heading', { name: 'Forum appearance preview', exact: true }).waitFor();
+        await keyboard(page, page.getByRole('link', { name: 'Manage community', exact: true }));
+        await page.waitForURL(origin + root);
+        // Recheck actual selected-site/current-role scope, including a distinct site theme.
+        const other = await fixture({ path: '/services/11/forum/appearance-preview', theme: '{"accent":"#abc"}', themeService: 11 });
+        assert.equal(other.status, 200); assert.ok(other.body.includes('--accent:#abc'));
+        assert.equal((await fixture({ path: previewPath, customer: 2 })).status, 404);
+        assert.equal((await fixture({ path: previewPath, roles: ['member'] })).status, 404);
+        const final = await fixture({ path: previewPath });
+        for (const field of ['categories','threads','replies','decisions','reports','reportDecisions']) assert.deepEqual(final[field], before[field]);
+        // A canceled load cannot write; the next authenticated request still previews safely.
+        await page.route(origin + previewPath, route => route.abort('failed'), { times: 1 });
+        const interrupted = await page.goto(origin + previewPath).then(() => null, error => error);
+        assert.ok(interrupted, 'Interrupted preview navigation must reject');
+        await page.waitForURL('chrome-error://chromewebdata/', { waitUntil: 'domcontentloaded' });
+        await page.goto(origin + previewPath);
+        await page.getByRole('heading', { name: 'Forum appearance preview', exact: true }).waitFor();
+        assert.equal(responses.at(-1).status, 200); await fits(page);
+    });
+}
