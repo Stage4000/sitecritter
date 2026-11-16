@@ -114,9 +114,10 @@ body {
     white-space: pre-wrap;
 }
 
-/* category-v1: inherit the builder accent as decoration only. Keep reading colors
+/* category-v1 and thread-v1: inherit the builder accent as decoration only. Keep reading colors
    paired so a pale or dark site accent cannot hide text or keyboard focus. */
-.forum-categories {
+.forum-categories,
+.forum-threads {
     list-style: none;
     display: grid;
     gap: 1rem;
@@ -124,7 +125,8 @@ body {
     padding: 0;
 }
 
-.forum-category {
+.forum-category,
+.forum-thread {
     --forum-accent: var(--accent, #0d6efd);
     color: #0f172a;
     background: #fff;
@@ -138,19 +140,22 @@ body {
 }
 
 .forum-category__heading,
-.forum-category__actions {
+.forum-category__actions,
+.forum-thread__heading {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: .5rem 1rem;
 }
 
-.forum-category h3 {
+.forum-category h3,
+.forum-thread h2 {
     font-size: 1.25rem;
     margin: 0;
 }
 
-.forum-category__status {
+.forum-category__status,
+.forum-thread__status {
     color: #334155;
     background: #f1f5f9;
     padding: .25rem .5rem;
@@ -162,12 +167,14 @@ body {
     margin: .75rem 0;
 }
 
-.forum-category__note {
+.forum-category__note,
+.forum-thread__note {
     color: #334155;
     margin: .75rem 0;
 }
 
-.forum-category__actions a {
+.forum-category__actions a,
+.forum-thread a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -177,7 +184,12 @@ body {
     text-decoration: underline;
 }
 
-.forum-category__actions a:focus-visible {
+.forum-category__actions a:focus-visible,
+.forum-thread a:focus-visible {
     outline: 3px solid #0f172a;
     outline-offset: 3px;
+}
+
+.forum-thread__category {
+    margin: .5rem 0 0;
 }

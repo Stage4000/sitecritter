@@ -24,12 +24,10 @@ $listPath = $forumPath . '/threads' . ($category === null ? '' : '?category=' . 
             <?php if ($before === null && $category === null): ?><p class="mb-0">Open an active category to start a discussion.</p><?php endif; ?>
         </section>
     <?php else: ?>
-        <ul class="list-unstyled d-grid gap-3">
+        <ul class="forum-threads">
+            <?php $threadRenderer = new \App\Services\ForumThreadRenderer(); ?>
             <?php foreach ($threads as $entry): ?>
-                <li class="card card-body">
-                    <h2 class="h5"><a class="site-link" href="<?= e($forumPath) ?>/threads/<?= (int) $entry['id'] ?>"><?= e($entry['title']) ?></a></h2>
-                    <p class="mb-0"><?= e($entry['category']['name']) ?><?php if ($entry['category']['archived']): ?> <span class="badge text-bg-secondary">Archived category</span><?php endif; ?><?php if ($entry['locked']): ?> <span class="badge text-bg-secondary">Locked</span><?php endif; ?></p>
-                </li>
+                <?= $threadRenderer->render((int) $service['id'], $entry) ?>
             <?php endforeach; ?>
         </ul>
     <?php endif; ?>
