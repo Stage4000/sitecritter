@@ -214,3 +214,89 @@ for (const width of [390, 1440]) {
         assert.equal(current.jobs, 0); assert.deepEqual(current.published, ['.', '..']);
     });
 }
+
+for (const width of [390, 1440]) {
+    test(`saved themed product/options preview and private quote navigation at ${width}px`, { timeout: 60000 }, async t => {
+        const { page, context, fixture, responses } = await environment(t, width);
+        const fields = { ...productFields, name: 'Studio <script> mug', description: '<script>window.previewInjected=true</script>\n' + 'LongText'.repeat(100) };
+        assert.equal((await fixture({ method: 'POST', path: base + '/products/new', form: fields })).status, 302);
+        await page.goto(origin + product + '/preview');
+        await page.getByRole('heading', { name: 'No saved options yet', exact: true }).waitFor();
+        for (const form of [variantFields, { ...variantFields, name: 'Empty option', sku: 'ZERO', stock_quantity: '0' },
+            { ...variantFields, name: 'Hidden <script> option', sku: 'OFF', available: '0' }]) {
+            assert.equal((await fixture({ method: 'POST', path: product + '/variants/new', form })).status, 302);
+        }
+        await fixture({ method: 'POST', path: base + '/settings', form: { ...csrf, revision: '0', low_stock_threshold: '7' } });
+        let snapshot;
+        for (const [theme, border] of [
+            ['{"accent":"#ffffff","business_phone":"PRIVATE-PREVIEW-SETTING"}', 'rgb(255, 255, 255)'],
+            ['{"accent":"#000000"}', 'rgb(0, 0, 0)'],
+            ['{"accent":"#fff; color:red"}', 'rgb(13, 110, 253)'],
+            ['{"accent":"#F0A"}', 'rgb(255, 0, 170)'],
+        ]) {
+            snapshot = (await fixture({ path: product + '/preview', theme })).state;
+            await page.goto(origin + product + '/preview');
+            const card = page.locator('article.store-product-preview__card');
+            assert.deepEqual(await card.evaluate(el => { const s = getComputedStyle(el); return [s.color, s.backgroundColor, s.borderInlineStartColor]; }), ['rgb(15, 23, 42)', 'rgb(255, 255, 255)', border]);
+            assert.equal(await card.locator('.store-product-preview__description').innerText(), fields.description);
+            assert.equal(await page.locator('.store-product-preview script, .store-product-preview img, .store-product-preview form').count(), 0);
+            assert.ok(!(await page.content()).includes('PRIVATE-PREVIEW-SETTING'));
+            assert.equal(await page.evaluate(() => window.previewInjected), undefined);
+            await fits(page); assert.deepEqual(responses.at(-1).state, snapshot);
+        }
+        await page.getByText('Low stock · Stock on hand 7', { exact: true }).waitFor();
+        await page.getByText('Out of stock · Stock on hand 0', { exact: true }).waitFor();
+        assert.equal(await page.getByRole('link', { name: /^Prepare private quote/ }).count(), 1);
+        await page.getByText('Checkout is not enabled.', { exact: false }).waitFor();
+        for (let cycle = 0; cycle < 2; cycle++) {
+            await keyboard(page, page.getByRole('link', { name: 'Prepare private quote for Blue glaze', exact: true }));
+            await page.waitForURL(origin + variant + '/quote');
+            await page.goBack();
+            await page.waitForURL(origin + product + '/preview');
+            assert.deepEqual(responses.at(-1).state, snapshot, 'Preview/quote reads cannot reserve or save');
+        }
+        if (process.env.STORE_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.STORE_SCREENSHOT_DIR, `product-options-${width}.png`), fullPage: true });
+        const editor = await context.newPage();
+        await editor.goto(origin + product);
+        await editor.getByLabel('Product name', { exact: true }).fill('Unsaved owner title');
+        const [savedPreview] = await Promise.all([context.waitForEvent('page'), keyboard(editor, editor.getByRole('link', { name: 'Preview saved product (new tab)', exact: true }))]);
+        await savedPreview.getByRole('heading', { name: fields.name, exact: true }).waitFor();
+        assert.equal(await editor.getByLabel('Product name', { exact: true }).inputValue(), 'Unsaved owner title');
+        await protectedEdits(editor); await savedPreview.close(); await editor.close();
+        let failed;
+        const unavailable = async route => {
+            failed = await fixture({ path: product + '/preview', previewStorage: false });
+            await route.fulfill({ status: failed.status, contentType: 'text/html', body: failed.body });
+        };
+        await page.route(origin + product + '/preview', unavailable);
+        await page.reload();
+        await page.getByRole('heading', { name: 'Products unavailable', exact: true }).waitFor();
+        await fits(page);
+        assert.equal(failed.status, 503); assert.deepEqual(failed.state, snapshot);
+        assert.ok(!failed.body.includes('held_preview_options') && !failed.body.includes('No saved options yet'));
+        await keyboard(page, page.getByRole('link', { name: 'Back to my websites', exact: true }));
+        await page.waitForURL(origin + '/dashboard');
+        await page.unroute(origin + product + '/preview', unavailable);
+        await page.goto(origin + product + '/preview');
+        await page.getByRole('heading', { name: 'Saved options and stock', exact: true }).waitFor();
+        // A link from an old preview must not bypass changed stock eligibility.
+        const empty = await fixture({ method: 'POST', path: variant, form: { ...variantFields, revision: '1', stock_quantity: '0' } });
+        assert.equal(empty.status, 302);
+        await keyboard(page, page.getByRole('link', { name: 'Prepare private quote for Blue glaze', exact: true }));
+        await page.waitForURL(origin + variant + '/quote');
+        await page.getByRole('alert').waitFor();
+        assert.equal(responses.at(-1).status, 422); assert.deepEqual(responses.at(-1).state, empty.state);
+        assert.equal(await page.getByRole('button', { name: 'Save quote', exact: true }).count(), 0);
+        await page.goBack(); await page.waitForURL(origin + product + '/preview');
+        await page.reload(); assert.equal(await page.getByRole('link', { name: /^Prepare private quote/ }).count(), 0);
+        const disabled = await fixture({ method: 'POST', path: product, form: { ...fields, revision: '1', available: '0' } });
+        assert.equal(disabled.status, 302);
+        await page.reload(); assert.equal(await page.getByRole('link', { name: /^Prepare private quote/ }).count(), 0);
+        assert.deepEqual(responses.at(-1).state, disabled.state);
+        for (const request of [{ path: '/services/11/store/products/1/preview' }, { path: product + '/preview', customer: 2 },
+            { path: variant + '/quote', roles: ['support'] }]) {
+            const denied = await fixture(request); assert.equal(denied.status, 404);
+            assert.ok(!denied.body.includes(fields.description)); assert.deepEqual(denied.state, disabled.state);
+        }
+    });
+}
