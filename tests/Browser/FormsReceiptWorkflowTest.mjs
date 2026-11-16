@@ -54,6 +54,8 @@ async function environment(t, { width, javascript }) {
     context.setDefaultTimeout(8000);
     t.after(() => context.close());
     const fixture = startFixture(t);
+    // Wait for disposable fixture initialization before browser navigation deadlines.
+    await fixture({ method: 'GET', path: '/contact', customer: null });
     const submissions = [];
     const redirects = [];
     const unexpected = [];
@@ -71,23 +73,25 @@ async function environment(t, { width, javascript }) {
         if ((url.origin === platformOrigin || url.origin === siteOrigin) && url.pathname === '/favicon.ico') {
             return route.fulfill({ status: 204 });
         }
+        if (url.origin === platformOrigin && url.pathname === '/assets/forms-settings.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forms-settings.js', import.meta.url), 'utf8') });
+        const settingsSave = url.origin === platformOrigin && url.pathname === '/services/10/forms/email-settings' && request.method() === 'POST';
         const submitting = url.origin === platformOrigin && /^\/forms\/submit\/20\/\d+$/.test(url.pathname) && request.method() === 'POST';
         const saving = url.origin === platformOrigin && /^\/services\/10\/builder\/pages\/\d+$/.test(url.pathname) && request.method() === 'POST';
         const archiving = url.origin === platformOrigin && /^\/services\/10\/forms\/\d+\/inbox-status$/.test(url.pathname) && request.method() === 'POST';
         const visiting = request.method() === 'GET' && ((url.origin === siteOrigin && url.pathname === '/contact')
-            || (url.origin === platformOrigin && /^\/services\/10(?:\/builder(?:\/pages\/\d+(?:\/preview)?)?|\/forms(?:\/\d+)?)?$/.test(url.pathname)));
-        if (!submitting && !visiting && !saving && !archiving) {
+            || (url.origin === platformOrigin && /^\/services\/10(?:\/builder(?:\/pages\/\d+(?:\/preview)?)?|\/forms(?:\/(?:\d+|email-settings))?)?$/.test(url.pathname)));
+        if (!submitting && !visiting && !saving && !archiving && !settingsSave) {
             unexpected.push(url.href);
             return route.abort();
         }
         const result = await fixture({
-            method: request.method(), path: url.pathname, customer: visiting || saving || archiving ? controls.customer : null,
+            method: request.method(), path: url.pathname, customer: visiting || saving || archiving || settingsSave ? controls.customer : null,
             query: Object.fromEntries(url.searchParams),
             form: Object.fromEntries(new URLSearchParams(request.postData() || '')),
-            failAudit: submitting && controls.failAudit,
+            failAudit: (submitting || settingsSave) && controls.failAudit,
         });
         if (submitting) submissions.push({ status: result.status, state: result.state });
-        if (result.location && (saving || archiving)) {
+        if (result.location && (saving || archiving || settingsSave)) {
             const destination = new URL(result.location, url);
             assert.equal(destination.origin, platformOrigin);
             redirects.push({ status: result.status, path: destination.pathname + destination.search });
@@ -354,4 +358,89 @@ test('builder saves form choices and preview stays non-submitting even for a liv
     assert.equal(await page.locator('#contact input[name="phone"]').count(), 1);
     assert.equal(await page.getByRole('button', { name: 'Send message', exact: true }).isEnabled(), true);
     assert.deepEqual(unexpected, []);
+});
+
+for (const width of [390, 1440]) {
+    test(`email settings preserve edits through validation conflict and interruption at ${width}px`, { timeout: 60000 }, async t => {
+        const { page, context, fixture, controls, unexpected } = await environment(t, { width, javascript: true });
+        const path = '/services/10/forms/email-settings';
+        const csrf = { _csrf: 'fixture-forms-token' };
+        const receiptState = (await fixture({ method: 'GET', path, customer: 1, seedInbox: true })).state;
+        await page.goto(platformOrigin + path);
+        const recipient = page.getByRole('textbox', { name: 'Where should email alerts go?', exact: true });
+        const requested = page.getByRole('checkbox', { name: 'Request email alerts for new messages', exact: true });
+        const save = page.getByRole('button', { name: 'Save email settings', exact: true });
+        async function keyboard(target) {
+            for (let i = 0; i < 35 && !(await target.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+            assert.ok(await target.evaluate(el => el === document.activeElement));
+            assert.ok(await target.evaluate(el => el.getBoundingClientRect().height >= 44 && getComputedStyle(el).outlineStyle !== 'none'));
+            await page.keyboard.press('Enter');
+        }
+        async function postSave(expected) {
+            const response = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(path));
+            await keyboard(save); assert.equal((await response).status(), expected);
+        }
+        async function cancelLeave() {
+            const dialog = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'beforeunload'); await d.dismiss(); });
+            await keyboard(page.getByRole('link', { name: 'Back to messages', exact: true })); await dialog;
+        }
+        await requested.check(); await cancelLeave(); assert.equal(await requested.isChecked(), true);
+        await recipient.fill('owner@example.test'); await cancelLeave();
+        await postSave(200); // Verified303/302 is intercepted as a fresh local GET.
+        await page.getByText('Email alert settings saved.', { exact: true }).waitFor();
+        // Bypass native validation only to exercise the server's malformed-request recovery.
+        await page.locator('.email-settings-form').evaluate(form => { form.noValidate = true; });
+        await recipient.fill('bad-address'); await postSave(422);
+        assert.equal(await recipient.inputValue(), 'bad-address'); assert.equal(await save.isEnabled(), true);
+        await recipient.fill('valid@example.test'); await postSave(200);
+        await page.getByText('Email alert settings saved.', { exact: true }).waitFor();
+        await recipient.fill('Keep-this-tab@example.test');
+        const before = await fixture({ method: 'POST', path, customer: 1, form: { ...csrf, revision: '2', recipient: 'Saved-elsewhere@example.test', enabled: '1' } });
+        assert.equal(before.status, 302); assert.deepEqual(before.state, receiptState);
+        await fixture({ method: 'GET', path, customer: 1 }); // Complete the competing tab's redirect and consume its confirmation.
+        await postSave(409); await page.getByRole('alert').waitFor();
+        assert.equal(await page.getByText('Email alert settings saved.', { exact: true }).count(), 0);
+        assert.equal(await recipient.inputValue(), 'Keep-this-tab@example.test'); assert.ok(await save.isDisabled());
+        const [fresh] = await Promise.all([context.waitForEvent('page'), keyboard(page.getByRole('link', { name: 'Open a fresh copy in a new tab' }))]);
+        await fresh.waitForLoadState('domcontentloaded');
+        assert.equal(await fresh.locator('#alert-recipient').inputValue(), 'Saved-elsewhere@example.test'); await fresh.close();
+        await cancelLeave(); await checkWidth(page);
+        if (process.env.FORMS_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORMS_SCREENSHOT_DIR, `email-settings-conflict-${width}.png`), fullPage: true });
+        const discard = page.waitForEvent('dialog').then(d => d.accept());
+        await keyboard(page.getByRole('link', { name: 'Back to messages', exact: true })); await discard;
+        await page.waitForURL(inbox);
+        await page.goto(platformOrigin + path);
+        controls.failAudit = true;
+        await recipient.fill('Keep-after-interruption@example.test'); await postSave(503);
+        assert.equal(await recipient.inputValue(), 'Keep-after-interruption@example.test'); assert.ok(await save.isDisabled());
+        assert.ok(!(await page.content()).includes('fixture-audit-fault'));
+        controls.failAudit = false;
+        const [recovery] = await Promise.all([context.waitForEvent('page'), keyboard(page.getByRole('link', { name: 'Open a fresh copy in a new tab' }))]);
+        await recovery.waitForLoadState('domcontentloaded');
+        assert.equal(await recovery.locator('#alert-recipient').inputValue(), 'Saved-elsewhere@example.test');
+        await recovery.locator('#alert-recipient').fill('Recovered@example.test');
+        await recovery.getByRole('button', { name: 'Save email settings', exact: true }).press('Enter');
+        await recovery.getByText('Email alert settings saved.', { exact: true }).waitFor(); await recovery.close();
+        assert.equal(await recipient.inputValue(), 'Keep-after-interruption@example.test');
+        const final = await fixture({ method: 'GET', path, customer: 1 });
+        assert.deepEqual(final.state, receiptState); assert.equal(final.settings[0].recipient, 'Recovered@example.test');
+        assert.equal(final.settings[0].revision, 4);
+        const foreign = await fixture({ method: 'GET', path, customer: 2 }); assert.equal(foreign.status, 404); assert.deepEqual(foreign.state, receiptState);
+        const admin = await fixture({ method: 'GET', path, customer: 1, administrator: true }); assert.equal(admin.location, '/admin');
+        assert.deepEqual(unexpected, []);
+    });
+}
+
+test('email settings save without JavaScript while sending stays off', { timeout: 30000 }, async t => {
+    const { page, fixture, unexpected } = await environment(t, { width: 390, javascript: false });
+    const path = '/services/10/forms/email-settings';
+    await fixture({ method: 'GET', path, customer: 1 });
+    await page.goto(platformOrigin + path);
+    await page.locator('#alert-recipient').fill('no-script@example.test');
+    await page.locator('#alert-enabled').check();
+    await page.getByRole('button', { name: 'Save email settings', exact: true }).press('Enter');
+    await page.getByText('Email alert settings saved.', { exact: true }).waitFor();
+    const final = await fixture({ method: 'GET', path, customer: 1 });
+    assert.equal(final.settings[0].recipient, 'no-script@example.test'); assert.equal(final.state.jobs, 0);
+    assert.deepEqual(final.state.alerts, []); await checkWidth(page); assert.deepEqual(unexpected, []);
 });

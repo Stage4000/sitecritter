@@ -16,7 +16,7 @@ return [
         $html = form_delivery_view('email-alert-settings', [
             'website'=>['name'=>'Synthetic <script>site</script>'], 'service'=>['id'=>10], 'canEdit'=>false,
             'workspaceSection'=>'email', 'message'=>null, 'platform_enabled'=>false,
-            'notice'=>'Review <script>bad</script>', 'unsaved'=>true, 'recipient'=>'saved@example.test', 'enabled'=>false,
+            'notice'=>'Review <script>bad</script>', 'unsaved'=>true, 'savePaused'=>true, 'recipient'=>'saved@example.test', 'enabled'=>false,
             'values'=>['recipient'=>'"><script>unsaved</script>', 'enabled'=>true], 'revision'=>7,
         ]);
         test_assert_true(str_contains($html, 'Email sending is not active on this platform.'));
@@ -24,6 +24,7 @@ return [
         test_assert_true(!str_contains($html, '<script>') && str_contains($html, '&lt;script&gt;unsaved&lt;/script&gt;'));
         test_assert_true(str_contains($html, 'name="revision" value="7"') && str_contains($html, 'name="_csrf"'));
         test_assert_true(str_contains($html, 'action="/services/10/forms/email-settings"') && str_contains($html, 'role="alert"'));
+        test_assert_true(str_contains($html, 'type="submit" disabled') && str_contains($html, 'Open a fresh copy in a new tab') && str_contains($html, 'forms-settings-status'));
         test_assert_true(str_contains($html, 'Save email settings') && str_contains($html, 'Back to messages'));
         test_assert_true(str_contains($html, 'min-height: 48px') && str_contains($html, ':focus-visible'));
         test_assert_true(str_contains($html, 'cannot be recalled') && !str_contains($html, 'Edit website'));
