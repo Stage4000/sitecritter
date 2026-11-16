@@ -9,9 +9,10 @@ for (const width of [390,1280]) {
     test(`Statistics routed filter recovery and labelled synthetic states at ${width}px`, async t => {
         const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN || '/usr/bin/chromium'});
         t.after(()=>browser.close());
-        const page=await browser.newPage({viewport:{width,height:950},javaScriptEnabled:false,reducedMotion:'reduce'});
+        const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false,reducedMotion:'reduce'});
+        let page=await context.newPage();
         let mode='unavailable'; let interrupt=false;
-        await page.route('**/*',async route=>{
+        await context.route('**/*',async route=>{
             const url=new URL(route.request().url());
             assert.equal(url.origin,'https://statistics.example.test');
             assert.equal(route.request().method(),'GET');
@@ -30,6 +31,10 @@ for (const width of [390,1280]) {
         if(process.env.STATISTICS_SCREENSHOT_DIR) await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-unavailable-${width}.png`),fullPage:true});
         interrupt=true;
         await assert.rejects(page.goto('https://statistics.example.test/services/10/statistics?period=30'));
+        // A browser error document can still be committing after goto rejects.
+        // Reopen deliberately, rather than racing that browser-owned navigation.
+        await page.close();
+        page=await context.newPage();
         await page.goto('https://statistics.example.test/services/10/statistics');
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
         const select=page.getByLabel('Period',{exact:true});
@@ -70,6 +75,6 @@ for (const width of [390,1280]) {
         mode='unavailable';
         assert.equal((await page.goto('https://statistics.example.test/services/999/statistics')).status(),404);
         assert.doesNotMatch(await page.locator('body').innerText(),/Synthetic Site/);
-        await page.unrouteAll({behavior:'wait'});
+        await context.unrouteAll({behavior:'wait'});
     });
 }
