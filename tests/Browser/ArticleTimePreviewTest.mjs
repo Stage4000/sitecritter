@@ -13,11 +13,11 @@ const css = readFileSync(new URL('../../public/assets/app.css', import.meta.url)
 const render = (mode, query = {}) => execFileSync(process.env.PHP_BINARY || 'php',
     [fixture, mode, JSON.stringify(query)], { encoding: 'utf8' });
 
-for (const width of [390, 1440]) {
-    test(`article time checks recover without changing original edits at ${width}px`, { timeout: 45000 }, async t => {
+for (const [width, javaScriptEnabled] of [[390, true], [1440, true], [390, false]]) {
+    test(`article time checks recover without changing original edits at ${width}px (JavaScript ${javaScriptEnabled})`, { timeout: 45000 }, async t => {
         const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
         t.after(() => browser.close());
-        const context = await browser.newContext({ viewport: { width, height: 900 } });
+        const context = await browser.newContext({ viewport: { width, height: 900 }, javaScriptEnabled });
         let interrupted = false;
         let writes = 0;
         await context.route('**/*', async route => {
@@ -48,7 +48,7 @@ for (const width of [390, 1440]) {
         const check = async (time, zone, expected) => {
             await preview.locator('#publication-local-time').fill(time);
             await preview.locator('#publication-timezone').selectOption(zone);
-            await preview.getByRole('button', { name: 'Check time', exact: true }).press('Enter');
+            await Promise.all([preview.waitForNavigation(), preview.getByRole('button', { name: 'Check time', exact: true }).press('Enter')]);
             await preview.locator('#time-result-heading').waitFor();
             assert.match(await preview.locator('[role="status"]').innerText(), expected);
             assert.equal(await preview.locator('#publication-local-time').inputValue(), time);
@@ -59,7 +59,7 @@ for (const width of [390, 1440]) {
         assert.equal(await preview.locator('[role="status"] time').count(), 2);
         await check('2099-12-01T17:00', 'UTC', /2099-12-01T17:00:00Z/);
         await check('2099-12-01T17:00', 'Asia/Kathmandu', /2099-12-01T11:15:00Z/);
-        await preview.getByRole('link', { name: 'Cancel time check', exact: true }).press('Enter');
+        await Promise.all([preview.waitForNavigation(), preview.getByRole('link', { name: 'Cancel time check', exact: true }).press('Enter')]);
         await preview.waitForFunction(() => !location.search.includes('check='));
         assert.equal(await preview.locator('[role="status"]').count(), 0);
         assert.equal(await preview.locator('#publication-local-time').inputValue(), '');
@@ -90,7 +90,7 @@ for (const width of [390, 1440]) {
         assert.equal(await editor.locator('#article-title').inputValue(), 'My unsaved title');
         assert.equal(await editor.locator('#article-body').inputValue(), 'My unsaved article body');
         assert.match(await editor.locator('#article-save-status').innerText(), /unsaved changes/);
-        assert.equal(await editor.evaluate(() => {
+        if (javaScriptEnabled) assert.equal(await editor.evaluate(() => {
             const event = new Event('beforeunload', { cancelable: true });
             window.dispatchEvent(event); return event.defaultPrevented;
         }), true);
