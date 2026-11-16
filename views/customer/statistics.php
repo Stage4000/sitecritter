@@ -29,7 +29,7 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
     <?php if (!empty($syntheticPreview)): ?><p class="stats-warning"><strong>Synthetic preview — not real traffic.</strong> Test fixtures only. Live collection is unavailable.</p><?php endif; ?>
     <?php if ($notice !== ''): ?><p class="stats-warning" role="alert"><?= e($notice) ?></p><?php endif; ?>
     <form class="stats-filters" method="get" action="/services/<?= e($site['id']) ?>/statistics" aria-label="Statistics date filters">
-        <label>Period<select name="period"><?php foreach (['7'=>'Last 7 completed days','30'=>'Last 30 completed days','custom'=>'Custom range'] as $value=>$label): ?><option value="<?= e($value) ?>" <?= $period->preset === (string) $value ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select></label>
+        <label><span id="statistics-period-label">Period</span><select name="period" aria-labelledby="statistics-period-label"><?php foreach (['7'=>'Last 7 completed days','30'=>'Last 30 completed days','custom'=>'Custom range'] as $value=>$label): ?><option value="<?= e($value) ?>" <?= $period->preset === (string) $value ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select></label>
         <label>Start (custom only)<input type="date" name="start" value="<?= e($period->start->format('Y-m-d')) ?>"></label>
         <label>End (custom only)<input type="date" name="end" value="<?= e($period->end->format('Y-m-d')) ?>"></label>
         <label>Reporting timezone<input name="timezone" value="<?= e($period->timezone) ?>" list="statistics-zones" maxlength="100" required></label>
