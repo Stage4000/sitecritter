@@ -300,3 +300,83 @@ for (const width of [390, 1440]) {
         }
     });
 }
+
+for (const width of [390, 1440]) {
+    test(`saved quote cart-style preview preserves recorded terms and original edits at ${width}px`, { timeout: 60000 }, async t => {
+        const { page, context, fixture, responses } = await environment(t, width);
+        const quote = base + '/quotes/1';
+        await page.goto(origin + base + '/quotes');
+        await page.getByRole('heading', { name: 'No saved quotes yet', exact: true }).waitFor();
+        assert.match(await page.locator('main').innerText(), /Private saved estimates only/);
+        const fields = { ...productFields, name: 'Saved <script> mug ' + 'LongName'.repeat(16) };
+        await fixture({ method: 'POST', path: base + '/products/new', form: fields });
+        await fixture({ method: 'POST', path: product + '/variants/new', form: variantFields });
+        await fixture({ method: 'POST', path: variant + '/quote', form: { ...csrf, operation_key: 'f'.repeat(64),
+            product_revision: '1', variant_revision: '1', quantity: '2' } });
+        await page.goto(origin + quote);
+        await page.getByRole('heading', { name: 'Estimate summary', exact: true }).waitFor();
+        assert.match(await page.locator('.store-quote-preview').innerText(), /39.80 USD/);
+        assert.equal(await page.locator('.store-quote-preview form, .store-quote-preview button').count(), 0);
+        for (const [theme, border] of [
+            ['{"accent":"#F0A","business_phone":"PRIVATE-QUOTE-THEME"}', 'rgb(255, 0, 170)'],
+            ['{"accent":"#fff; color:red"}', 'rgb(13, 110, 253)'],
+        ]) {
+            const saved = await fixture({ path: quote, theme });
+            await page.reload();
+            const panel = page.locator('.store-quote-preview__panel').first();
+            assert.deepEqual(await panel.evaluate(el => { const s=getComputedStyle(el);return [s.color,s.backgroundColor,s.borderInlineStartColor]; }),
+                ['rgb(15, 23, 42)', 'rgb(255, 255, 255)', border]);
+            assert.ok(!(await page.content()).includes('PRIVATE-QUOTE-THEME'));
+            assert.equal(await page.locator('.store-quote-preview h3').innerText(), fields.name);
+            await fits(page);
+            assert.deepEqual(responses.at(-1).state, saved.state);
+        }
+        for (let cycle=0;cycle<2;cycle++) {
+            await keyboard(page, page.getByRole('link', { name: 'Back to checkout drafts', exact: true }));
+            await page.waitForURL(origin + base + '/quotes');
+            await keyboard(page, page.getByRole('link', { name: 'Quote 1', exact: true }));
+            await page.waitForURL(origin + quote);
+            await page.goBack();await page.waitForURL(origin + base + '/quotes');
+            await page.goForward();await page.waitForURL(origin + quote);
+        }
+        const changed=await fixture({ method:'POST',path:product,form:{ ...fields, revision:'1', name:'Current changed product', price:'99', available:'0' } });
+        await fixture({ method:'POST',path:variant,form:{ ...variantFields, revision:'1', stock_quantity:'0' } });
+        const current=(await fixture({path:quote})).state;
+        await page.reload();
+        assert.match(await page.locator('.store-quote-preview').innerText(), /39.80 USD/);
+        assert.ok(!(await page.locator('.store-quote-preview').innerText()).includes('99.00 USD'));
+        assert.equal(await page.locator('.store-quote-preview h3').innerText(), fields.name);
+        assert.deepEqual(responses.at(-1).state,current);
+
+        // Native new-tab navigation leaves unsaved product fields and the #85 guard alone.
+        const editor=await context.newPage();await editor.goto(origin+product);
+        await editor.getByLabel('Product name', {exact:true}).fill('Keep my unsaved Store edit');
+        const [preview]=await Promise.all([context.waitForEvent('page'),
+            keyboard(editor,editor.getByRole('link',{name:'Preview saved quotes (new tab)',exact:true}))]);
+        await preview.getByRole('link',{name:'Quote 1',exact:true}).press('Enter');
+        await preview.waitForURL(origin+quote);
+        await preview.getByRole('heading',{name:'Estimate summary',exact:true}).waitFor();
+        await preview.close();
+        assert.equal(await editor.getByLabel('Product name',{exact:true}).inputValue(),'Keep my unsaved Store edit');
+        await protectedEdits(editor);await editor.close();
+
+        let failed;
+        const unavailable=async route=>{
+            failed=await fixture({path:quote,quoteStorage:false});
+            await route.fulfill({status:failed.status,contentType:'text/html',body:failed.body});
+        };
+        await page.route(origin+quote,unavailable);await page.reload();
+        await page.getByRole('heading',{name:'Products unavailable',exact:true}).waitFor();
+        assert.equal(failed.status,503);assert.deepEqual(failed.state,current);
+        assert.ok(!failed.body.includes('held_quote_preview'));
+        await keyboard(page,page.getByRole('link',{name:'Back to my websites',exact:true}));
+        await page.waitForURL(origin+'/dashboard');
+        await page.unroute(origin+quote,unavailable);await page.goto(origin+quote);
+        await page.getByRole('heading',{name:'Estimate summary',exact:true}).waitFor();
+        assert.deepEqual(responses.at(-1).state,current);
+        assert.equal((await fixture({path:quote,roles:['support']})).status,404);
+        assert.equal((await fixture({path:'/services/11/store/quotes/1'})).status,404);
+        assert.equal((await fixture({path:quote,customer:2})).status,404);
+        assert.equal(current.jobs,0);assert.deepEqual(current.published,['.','..']);
+    });
+}

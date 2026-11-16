@@ -33,7 +33,7 @@ final class StoreCheckoutDrafts
             if ($draft === null) {
                 throw new DomainException('Saved quote unavailable.');
             }
-            return $catalog + ['draft' => $draft];
+            return $catalog + ['draft' => $draft, 'previewAccent' => $this->app->storeProducts()->previewAccent($customerId, $serviceId)];
         }
         if ($before !== null) {
             $sql .= ' AND q.id < :before';
