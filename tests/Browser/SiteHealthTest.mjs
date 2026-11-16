@@ -49,7 +49,11 @@ for (const width of [390, 1280]) {
             assert.equal(await page.locator(href.slice(href.indexOf('#'))).count(), 1);
         }
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-        await links.nth(0).focus(); await page.keyboard.press('Enter');
+        await links.nth(0).focus();
+        await Promise.all([
+            page.waitForURL('https://health.example.test/services/10#domains'),
+            page.keyboard.press('Enter'),
+        ]);
         assert.equal(new URL(page.url()).hash, '#domains');
         assert.equal(requests, 1, 'Anchor links must not dispatch checks or writes');
         await page.goto('https://health.example.test/services/21');
