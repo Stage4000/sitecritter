@@ -91,7 +91,7 @@ for (const [width, javaScriptEnabled] of [[390, true], [1440, true], [390, false
         await preview.close();
         assert.equal(await editor.locator('#article-title').inputValue(), 'My unsaved title');
         assert.equal(await editor.locator('#article-body').inputValue(), 'My unsaved article body');
-        assert.match(await editor.locator('#article-save-status').innerText(), /unsaved changes/);
+        if (javaScriptEnabled) assert.match(await editor.locator('#article-save-status').innerText(), /unsaved changes/);
         if (javaScriptEnabled) assert.equal(await editor.evaluate(() => {
             const event = new Event('beforeunload', { cancelable: true });
             window.dispatchEvent(event); return event.defaultPrevented;

@@ -79,7 +79,9 @@ past/present/future, always labelled as a preview. No Schedule or Publish action
 is offered. **Cancel time check** clears the check while retaining article
 context. Back and repeated checks operate in this tab. Close it or switch to
 the original editor to continue writing; save the article there when ready.
-The workflow uses native links/forms and does not require JavaScript.
+The time-check workflow uses native links/forms and does not require JavaScript.
+The original editor's existing leave warning still requires JavaScript and
+browser confirmation support; the native journey only promises retained fields.
 
 Every request refreshes the user and requires the customer role, then uses the
 existing owned Blog workspace/eligibility checks, including the optional saved
