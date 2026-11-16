@@ -22,16 +22,30 @@ async function environment(t, width) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./workspace-navigation-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
-    const completion = once(child, 'exit');
-    t.after(async () => { child.stdin.end(); const [code] = await completion; assert.equal(code, 0, errors); });
-    const ready = await lines.next(); const meta = JSON.parse(ready.value); assert.equal(meta.ready, true, errors);
+    const lifecycle = { probeStarted: false, probeFinished: false, entered: () => {} };
+    let context;
     let pending = Promise.resolve();
+    const completion = once(child, 'exit');
+    t.after(async () => {
+        if (context) {
+            // Stop new page work, then drain existing handlers without hiding
+            // errors. The PHP protocol must stay open until all requests finish.
+            for (const openPage of context.pages()) await openPage.close();
+            await context.unrouteAll({ behavior: 'wait' });
+            await context.close();
+        }
+        await pending;
+        child.stdin.end();
+        const [code] = await completion;
+        assert.equal(code, 0, errors);
+        if (lifecycle.probeStarted) assert.ok(lifecycle.probeFinished, 'Late preview request must finish before fixture shutdown');
+    });
+    const ready = await lines.next(); const meta = JSON.parse(ready.value); assert.equal(meta.ready, true, errors);
     const fixture = input => {
         const next = pending.then(async () => { child.stdin.write(JSON.stringify(input) + '\n'); const line = await lines.next(); assert.equal(line.done, false, errors); return JSON.parse(line.value); });
         pending = next.catch(() => {}); return next;
     };
-    const context = await browser.newContext({ viewport: { width, height: 950 } });
-    t.after(() => context.close());
+    context = await browser.newContext({ viewport: { width, height: 950 } });
     const responses = [];
     await context.route('**/*', async route => {
         const req = route.request(); const url = new URL(req.url());
@@ -41,8 +55,11 @@ async function environment(t, width) {
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
 
         assert.ok(/^\/services\/(10|11)(?:\/[a-z0-9/-]+)?$/.test(url.pathname));
+        const probe = url.searchParams.get('fixture_teardown') === '1';
+        if (probe) { lifecycle.probeStarted = true; lifecycle.entered(); await new Promise(resolve => setTimeout(resolve, 100)); }
         const result = await fixture({ method: req.method(), path: url.pathname + url.search,
             form: Object.fromEntries(new URLSearchParams(req.postData() || '')) });
+        if (probe) lifecycle.probeFinished = true;
         responses.push(result);
         if (result.headers.Location) {
             assert.ok([302, 303].includes(result.status));
@@ -56,7 +73,7 @@ async function environment(t, width) {
         return route.fulfill({ status: result.status, headers: { 'content-type': 'text/html', ...(result.headers.Location ? { location: result.headers.Location } : {}) }, body: result.body });
     });
     const page = await context.newPage(); page.setDefaultTimeout(5000);
-    return { page, context, fixture, responses, editor: root + "/builder/pages/" + meta.page };
+    return { page, context, fixture, responses, lifecycle, editor: root + "/builder/pages/" + meta.page };
 }
 
 async function keyboard(page, target) {
@@ -136,3 +153,15 @@ for (const width of [390, 1440]) {
         for (const response of responses) assert.deepEqual(response.state, savedState);
     });
 }
+
+test('fixture teardown drains a late iframe preview request before PHP exits', { timeout: 30000 }, async t => {
+    const { page, editor, lifecycle } = await environment(t, 390);
+    await page.goto(origin + editor);
+    let entered;
+    const started = new Promise(resolve => { entered = resolve; });
+    lifecycle.entered = entered;
+    await page.evaluate(url => { document.querySelector('iframe').src = url; }, origin + editor + '/preview?fixture_teardown=1');
+    await started;
+    // End with an actual routed preview request still pending. Teardown must
+    // drain the browser handler/RPC before closing the PHP process.
+});
