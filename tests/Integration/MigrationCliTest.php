@@ -268,9 +268,19 @@ $tests = [
             $replies->add(1,1,1,$replyThread,1,1,'First private reply',str_repeat('e',32));
             test_assert_same('First private reply',$replies->listing(1,1,$replyThread)['replies'][0]['body_text']);
             test_assert_throws(fn()=>$replies->listing(2,2,$replyThread),DomainException::class);
+            $moderation=new App\Services\ForumReplyModeration($app);
+            $replyId=(int)$replies->listing(1,1,$replyThread)['replies'][0]['id'];
+            $moderation->decide(1,1,1,$replyThread,$replyId,0,1,1,true,'Private review');
+            test_assert_same('',$replies->listing(1,1,$replyThread)['replies'][0]['body_text']);
+            test_assert_same('First private reply',$moderation->review(1,1,$replyThread,$replyId)['reply']['body_text']);
+            test_assert_throws(fn()=>$moderation->decide(1,1,1,$replyThread,$replyId,0,1,1,true,'Replay'),App\Services\ForumThreadConflict::class);
+            $moderation->decide(1,1,1,$replyThread,$replyId,1,1,1,false,'Restored after review');
+            test_assert_same(2,count($moderation->review(1,1,$replyThread,$replyId)['decisions']));
+
             test_assert_throws(fn()=>$replies->add(1,1,1,$replyThread,1,1,'Replay',str_repeat('e',32)),App\Services\ForumThreadConflict::class);
             $pdo->exec('DELETE FROM user_roles WHERE user_id=1 AND role_id=1');
             test_assert_throws(fn()=>$replies->add(1,1,1,$replyThread,1,1,'Revoked',str_repeat('f',32)),App\Services\ForumWritePermissionChanged::class);
+            test_assert_throws(fn()=>$moderation->decide(1,1,1,$replyThread,$replyId,2,1,1,true,'Revoked'),App\Services\ForumWritePermissionChanged::class);
             $pdo->exec('INSERT INTO user_roles (user_id,role_id,created_at) VALUES (1,1,NOW())');
             $pdo->exec("CREATE TRIGGER fixture_reject_reply BEFORE INSERT ON forum_thread_replies FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture reply failure'");
             test_assert_throws(fn()=>$replies->add(1,1,1,$replyThread,1,1,'Failure',str_repeat('f',32)),PDOException::class);
@@ -286,6 +296,21 @@ $tests = [
             } finally {
                 $pdo->exec('DROP TABLE forum_thread_replies');
                 $pdo->exec('RENAME TABLE fixture_saved_replies TO forum_thread_replies');
+            }
+            $pdo->exec("CREATE TRIGGER fixture_reject_decision BEFORE INSERT ON forum_reply_decisions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture decision failure'");
+            test_assert_throws(fn()=>$moderation->decide(1,1,1,$replyThread,$replyId,2,1,1,true,'Failed storage'),PDOException::class);
+            test_assert_true(!$pdo->inTransaction());
+            $pdo->exec('DROP TRIGGER fixture_reject_decision');
+            test_assert_same(2,count($moderation->review(1,1,$replyThread,$replyId)['decisions']));
+            $pdo->exec('RENAME TABLE forum_reply_decisions TO fixture_saved_decisions');
+            try {
+                $pdo->exec('CREATE TABLE forum_reply_decisions LIKE fixture_saved_decisions');
+                $pdo->exec('ALTER TABLE forum_reply_decisions ENGINE=MyISAM');
+                test_assert_throws(fn()=>$moderation->decide(1,1,1,$replyThread,$replyId,0,1,1,true,'Nontransactional'),RuntimeException::class,'transactional tables');
+                test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM forum_reply_decisions')->fetchColumn());
+            } finally {
+                $pdo->exec('DROP TABLE forum_reply_decisions');
+                $pdo->exec('RENAME TABLE fixture_saved_decisions TO forum_reply_decisions');
             }
             $threads->setLocked(1,1,1,$replyThread,1,1,true);
             test_assert_throws(fn()=>$replies->add(1,1,1,$replyThread,2,1,'Locked',str_repeat('f',32)),App\Services\ForumThreadConflict::class);
@@ -309,6 +334,7 @@ $tests = [
             test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM forum_categories')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_threads')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_thread_replies')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_reply_decisions')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_offer_revisions')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_private_assets')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_asset_grants')->fetchColumn());

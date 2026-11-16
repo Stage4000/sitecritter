@@ -52,6 +52,12 @@ function screenshot_workspace_context(string $view, string $route, array $base):
       $data['repliesPath']=$prefix.'/forum/threads/1/replies';
       $data['replies']=[['id'=>1,'body_text'=>'A saved private follow-up.','created_at'=>'2026-11-14 12:00:00']];
     }
+    if($view==='customer/forum-reply-decision'){
+      $data['reason']='';$data['posted']=false;$data['paused']=false;$data['available']=true;$data['action']='hide';
+      $data['reply']=['id'=>1,'body_text'=>'A saved private follow-up.','is_hidden'=>false,'revision'=>0];
+      $data['decisions']=[];$data['values']=['revision'=>'0','threadRevision'=>'1','categoryRevision'=>'1'];
+      $data['repliesPath']=$prefix.'/forum/threads/1/replies';$data['moderationPath']=$data['repliesPath'].'/1/moderation';
+    }
     if(str_contains($view,'store-')){
       $data['workspaceSection']='products';$data['values']=$product+['price'=>'12.50'];
       if(str_contains($view,'variant-'))$data['values']=$variant;

@@ -120,6 +120,8 @@ $app->router()->get('/services/{id}/forum/threads/{threadId}', [App\Controllers\
 $app->router()->post('/services/{id}/forum/threads/{threadId}', [App\Controllers\ForumThreadController::class, 'thread']);
 $app->router()->get('/services/{id}/forum/threads/{threadId}/replies', [App\Controllers\ForumReplyController::class, 'workspace']);
 $app->router()->post('/services/{id}/forum/threads/{threadId}/replies', [App\Controllers\ForumReplyController::class, 'workspace']);
+$app->router()->get('/services/{id}/forum/threads/{threadId}/replies/{replyId}/moderation', [App\Controllers\ForumReplyModerationController::class, 'workspace']);
+$app->router()->post('/services/{id}/forum/threads/{threadId}/replies/{replyId}/moderation', [App\Controllers\ForumReplyModerationController::class, 'workspace']);
 $app->router()->get('/services/{id}/forum/threads/{threadId}/move', [App\Controllers\ForumThreadController::class, 'move']);
 $app->router()->post('/services/{id}/forum/threads/{threadId}/move', [App\Controllers\ForumThreadController::class, 'move']);
 $app->router()->get('/services/{id}/forum/reports', [App\Controllers\ForumReportController::class, 'queue']);

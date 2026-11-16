@@ -99,6 +99,99 @@ function forum_fixture_dispatch(Application $app): Closure
 }
 
 return [
+    'Owner reply moderation hides list text, preserves evidence and safely restores once' => static function (): void {
+        $app=forum_fixture(forum_fixture_auth());$pdo=$app->db()->pdo();forum_reply_fixture_schema($pdo);
+        $app->forumCategories()->save(1,10,1,null,null,'General','');
+        $app->forumThreads()->create(1,10,1,1,1,'Welcome','Opening',str_repeat('a',32));
+        $replies=new ForumReplyService($app);$replies->add(1,10,1,1,1,1,'Protected follow-up',str_repeat('b',32));
+        $moderation=new App\Services\ForumReplyModeration($app);
+        test_assert_same(0,(int)$moderation->review(1,10,1,1)['reply']['revision']);
+        $moderation->decide(1,10,1,1,1,0,1,1,true,'Contains private details');
+        $row=$replies->listing(1,10,1)['replies'][0];test_assert_same(true,$row['is_hidden']);test_assert_same('',$row['body_text']);
+        test_assert_same('Protected follow-up',$moderation->review(1,10,1,1)['reply']['body_text']);
+        test_assert_same(1,(int)$pdo->query('SELECT actor_user_id FROM forum_reply_decisions')->fetchColumn());
+        test_assert_throws(fn()=>$moderation->decide(1,10,1,1,1,0,1,1,true,'Replay'),ForumThreadConflict::class);
+        $moderation->decide(1,10,1,1,1,1,1,1,false,'Reviewed and safe');
+        test_assert_same('Protected follow-up',$replies->listing(1,10,1)['replies'][0]['body_text']);
+        test_assert_same(['Reviewed and safe','Contains private details'],array_column($moderation->review(1,10,1,1)['decisions'],'reason'));
+        test_assert_throws(fn()=>$moderation->review(2,10,1,1),DomainException::class);
+        test_assert_throws(fn()=>$moderation->review(1,11,1,1),DomainException::class);
+        $app->forumThreads()->create(1,10,1,1,1,'Other thread','Other opening',str_repeat('c',32));
+        test_assert_throws(fn()=>$moderation->review(1,10,2,1),DomainException::class);
+        test_assert_throws(fn()=>$moderation->decide(1,10,1,2,1,2,1,1,true,'Foreign thread'),ForumThreadConflict::class);
+        test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM forum_reply_decisions')->fetchColumn());
+    },
+    'Reply moderation rechecks actor enrollment and thread category versions and rolls back storage failures' => static function (): void {
+        $app=forum_fixture(forum_fixture_auth());$pdo=$app->db()->pdo();forum_reply_fixture_schema($pdo);
+        $app->forumCategories()->save(1,10,1,null,null,'General','');
+        $app->forumThreads()->create(1,10,1,1,1,'Welcome','Opening',str_repeat('a',32));
+        $replies=new ForumReplyService($app);$replies->add(1,10,1,1,1,1,'Retained evidence',str_repeat('b',32));
+        $moderation=new App\Services\ForumReplyModeration($app);
+        foreach ([
+            ['UPDATE users SET is_active=0 WHERE id=1','UPDATE users SET is_active=1 WHERE id=1'],
+            ['DELETE FROM user_roles WHERE user_id=1','INSERT INTO user_roles VALUES (1,1)'],
+            ['INSERT INTO user_roles VALUES (1,2)','DELETE FROM user_roles WHERE user_id=1 AND role_id=2'],
+            ['UPDATE users SET customer_id=2 WHERE id=1','UPDATE users SET customer_id=1 WHERE id=1'],
+        ] as [$revoke,$restore]) {
+            $pdo->exec($revoke);
+            test_assert_throws(fn()=>$moderation->decide(1,10,1,1,1,0,1,1,true,'Revoked'),App\Services\ForumWritePermissionChanged::class);
+            $pdo->exec($restore);
+        }
+        $pdo->exec('UPDATE websites SET builder_enrolled=0 WHERE id=20');
+        test_assert_throws(fn()=>$moderation->decide(1,10,1,1,1,0,1,1,true,'Unenrolled'),ForumThreadConflict::class);
+        $pdo->exec('UPDATE websites SET builder_enrolled=1 WHERE id=20');
+        $app->forumThreads()->setLocked(1,10,1,1,1,1,true);
+        test_assert_throws(fn()=>$moderation->decide(1,10,1,1,1,0,1,1,true,'Stale thread'),ForumThreadConflict::class);
+        $moderation->decide(1,10,1,1,1,0,2,1,true,'Moderated while locked');
+        $app->forumCategories()->setArchived(1,10,1,1,1,true);
+        test_assert_throws(fn()=>$moderation->decide(1,10,1,1,1,1,2,1,false,'Stale category'),ForumThreadConflict::class);
+        $pdo->exec("CREATE TRIGGER reject_decision BEFORE INSERT ON forum_reply_decisions BEGIN SELECT RAISE(ABORT,'fixture decision failure'); END");
+        test_assert_throws(fn()=>$moderation->decide(1,10,1,1,1,1,2,2,false,'Failed restore'),PDOException::class);
+        test_assert_true(!$pdo->inTransaction());test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM forum_reply_decisions')->fetchColumn());
+        $pdo->exec('DROP TRIGGER reject_decision');
+        $moderation->decide(1,10,1,1,1,1,2,2,false,'Reviewed while archived');
+        test_assert_same('Retained evidence',$replies->listing(1,10,1)['replies'][0]['body_text']);
+    },
+    'Reply decisions page history and retain records when actor is removed' => static function (): void {
+        $app=forum_fixture(forum_fixture_auth());$pdo=$app->db()->pdo();forum_reply_fixture_schema($pdo);
+        $app->forumCategories()->save(1,10,1,null,null,'General','');
+        $app->forumThreads()->create(1,10,1,1,1,'Welcome','Opening',str_repeat('a',32));
+        (new ForumReplyService($app))->add(1,10,1,1,1,1,'Evidence',str_repeat('b',32));
+        $moderation=new App\Services\ForumReplyModeration($app);
+        for($i=1;$i<=27;$i++){$moderation->decide(1,10,1,1,1,$i-1,1,1,$i%2===1,'Decision '.$i);}
+        $page=$moderation->review(1,10,1,1);test_assert_same(25,count($page['decisions']));test_assert_same(3,$page['nextBefore']);
+        test_assert_same([2,1],array_map('intval',array_column($moderation->review(1,10,1,1,3)['decisions'],'revision')));
+        test_assert_same(27,(int)$moderation->review(1,10,1,1,3)['reply']['revision']);
+        $pdo->exec('DELETE FROM users WHERE id=1');test_assert_same(27,(int)$pdo->query('SELECT COUNT(*) FROM forum_reply_decisions WHERE actor_user_id IS NULL')->fetchColumn());
+        $pdo->exec('DELETE FROM forum_threads WHERE id=1');test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM forum_reply_decisions')->fetchColumn());
+    },
+    'Owner reply decision routes confirm explicit actions and retain failed reasons without leaking hidden text' => static function (): void {
+        $auth=forum_fixture_auth();$app=forum_fixture($auth);$pdo=$app->db()->pdo();forum_reply_fixture_schema($pdo);
+        $app->forumCategories()->save(1,10,1,null,null,'General','');
+        $app->forumThreads()->create(1,10,1,1,1,'Welcome','Opening',str_repeat('a',32));
+        (new ForumReplyService($app))->add(1,10,1,1,1,1,'PRIVATE-REPLY-EVIDENCE',str_repeat('b',32));
+        $send=forum_fixture_dispatch($app);$path='/services/10/forum/threads/1/replies/1/moderation';
+        $prior=$_SESSION??null;$_SESSION=['_csrf_token'=>'decision-unit-token'];
+        try {
+            [$status,,$html]=$send('GET',$path);test_assert_same(200,$status);test_assert_true(str_contains($html,'>Hide reply</button>'));
+            $form=['action'=>'hide','revision'=>'0','thread_revision'=>'1','category_revision'=>'1','reason'=>'<script>retained</script>'];
+            test_assert_same(403,$send('POST',$path,$form)[0]);$form['_csrf']='decision-unit-token';
+            test_assert_same(422,$send('POST',$path,['reason'=>' ']+$form)[0]);
+            test_assert_same(303,$send('POST',$path,$form)[0]);
+            test_assert_true(!str_contains($send('GET','/services/10/forum/threads/1/replies')[2],'PRIVATE-REPLY-EVIDENCE'));
+            test_assert_same(409,$send('POST',$path,$form)[0]);
+            $restore=['action'=>'restore','revision'=>'1','reason'=>'Keep this reason']+$form;
+            $pdo->exec("CREATE TRIGGER reject_decision BEFORE INSERT ON forum_reply_decisions BEGIN SELECT RAISE(ABORT,'PRIVATE-DECISION-SQL'); END");
+            [$status,,$html]=$send('POST',$path,$restore);test_assert_same(503,$status);
+            test_assert_true(str_contains($html,'Keep this reason'));test_assert_true(!str_contains($html,'PRIVATE-DECISION-SQL'));
+            test_assert_true(!str_contains($html,'>Restore reply</button>'));
+            $pdo->exec('DROP TRIGGER reject_decision');test_assert_same(303,$send('POST',$path,$restore)[0]);
+            test_assert_same(404,$send('GET',str_replace('/10/','/11/',$path))[0]);
+            $auth->identity['roles']=['member'];test_assert_same(404,$send('GET',$path)[0]);$auth->identity['roles']=['customer'];
+            $pdo->exec('DROP TABLE forum_reply_decisions');
+            [$status,,$html]=$send('GET',$path);test_assert_same(503,$status);test_assert_true(str_contains($html,'Back to private replies'));
+        } finally {if($prior===null){unset($_SESSION);}else{$_SESSION=$prior;}}
+    },
     'Private reply routes retain failed text, reject CSRF and missing setup without a dead end' => static function (): void {
         $auth=forum_fixture_auth();$app=forum_fixture($auth);$pdo=$app->db()->pdo();
         $app->forumCategories()->save(1,10,1,null,null,'General','');

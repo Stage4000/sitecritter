@@ -92,6 +92,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/forum/categories/{categoryId}/threads/new', 'customer/forum-thread', 'customer'],
         ['/services/{id}/forum/threads/{threadId}', 'customer/forum-thread', 'customer'],
         ['/services/{id}/forum/threads/{threadId}/replies', 'customer/forum-replies', 'customer'],
+        ['/services/{id}/forum/threads/{threadId}/replies/{replyId}/moderation', 'customer/forum-reply-decision', 'customer'],
         ['/services/{id}/forum/threads/{threadId}/move', 'customer/forum-thread-move', 'customer'],
         ['/services/{id}/forum/reports', 'customer/forum-reports', 'customer'],
         ['/services/{id}/forum/threads/{threadId}/report', 'customer/forum-report', 'customer'],

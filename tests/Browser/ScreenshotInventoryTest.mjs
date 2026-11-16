@@ -15,13 +15,15 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 65);
-    assert.equal(actual.routes.filter(isHtmlRoute).length, 63);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 66);
+    assert.equal(actual.routes.filter(isHtmlRoute).length, 64);
     assert.ok(actual.views.includes('customer/service-detail') && actual.views.includes('errors/404'));
     assert.equal(actual.routes.filter(r => r.method === 'HEAD').length, 3);
     assert.ok(actual.routes.some(r => r.route === '/services/{id}/paid-access/private-pages'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/threads/{threadId}/replies'));
     assert.ok(actual.views.includes('customer/forum-replies'));
+    assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/threads/{threadId}/replies/{replyId}/moderation'));
+    assert.ok(actual.views.includes('customer/forum-reply-decision'));
     assert.equal(actual.templateNames.length, 10);
 });
 test('Screenshot inventory lists mutation exclusions rather than executing them', () => {

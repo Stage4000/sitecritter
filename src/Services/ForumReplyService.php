@@ -23,14 +23,14 @@ final class ForumReplyService
             if ($before < 1) { throw new \DomainException('Reply page unavailable.'); }
             $cursor = ' AND r.id < :before'; $params['before'] = $before;
         }
-        $query = $this->app->db()->prepare('SELECT r.id, r.body_text, r.created_at'
+        $query = $this->app->db()->prepare('SELECT r.id, r.body_text, r.created_at,COALESCE(d.is_hidden,0) AS is_hidden'
             . ForumWorkspaceRules::SITE_JOINS . ' INNER JOIN forum_categories c ON c.website_id=w.id
-            INNER JOIN forum_threads t ON t.category_id=c.id INNER JOIN forum_thread_replies r ON r.thread_id=t.id
-            WHERE ' . ForumWorkspaceRules::SITE_SCOPE . ' AND t.id=:thread' . $cursor . ' ORDER BY r.id DESC LIMIT 26');
+            INNER JOIN forum_threads t ON t.category_id=c.id INNER JOIN forum_thread_replies r ON r.thread_id=t.id'
+            . ForumReplyModeration::LATEST . ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE . ' AND t.id=:thread' . $cursor . ' ORDER BY r.id DESC LIMIT 26');
         $query->execute($params);
         $rows = [];
         foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $rows[] = ['id' => (int) $row['id'], 'body_text' => (string) $row['body_text'], 'created_at' => (string) $row['created_at']];
+            $rows[] = ['id' => (int) $row['id'], 'body_text' => $row['is_hidden'] ? '' : (string) $row['body_text'], 'is_hidden' => (bool)$row['is_hidden'], 'created_at' => (string) $row['created_at']];
         }
         return ['replies' => array_slice($rows, 0, 25), 'nextBefore' => count($rows) > 25 ? (int) $rows[24]['id'] : null];
     }
