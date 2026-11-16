@@ -45,10 +45,8 @@ final class BlogPublicationTimePreview
         // Include both sides of even a whole-day date-line change, not just one-hour DST.
         $transitions = $zone->getTransitions($wallTimestamp - 3 * 86400, $wallTimestamp + 3 * 86400);
         $offsets = [$zone->getOffset($wall)];
-        if (is_array($transitions)) {
-            foreach ($transitions as $transition) {
-                $offsets[] = $transition['offset'];
-            }
+        foreach ($transitions as $transition) {
+            $offsets[] = $transition['offset'];
         }
 
         $matches = [];
