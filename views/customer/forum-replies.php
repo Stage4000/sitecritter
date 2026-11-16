@@ -48,6 +48,13 @@
             <h2 class="h5">Add a private reply</h2>
             <label class="form-label" for="forum-reply-body">Reply</label>
             <textarea class="form-control" id="forum-reply-body" name="body" rows="6" required maxlength="6000" aria-describedby="forum-reply-status"><?= e($body) ?></textarea>
+            <button class="btn btn-outline-primary" style="min-height:44px" type="button" data-reply-preview aria-controls="forum-reply-preview" aria-expanded="false" hidden>Preview reply</button>
+            <section id="forum-reply-preview" class="border rounded p-3" aria-labelledby="forum-reply-preview-heading" hidden>
+                <h3 class="h5" id="forum-reply-preview-heading" tabindex="-1">Reply preview</h3>
+                <p>This is a private preview of your text. It has not been saved or published.</p>
+                <p class="forum-description" data-reply-preview-text></p>
+                <button class="btn btn-outline-primary" style="min-height:44px" type="button" data-reply-edit>Return to reply</button>
+            </section>
             <?php if (!$paused && !$thread['locked'] && !$category['archived']): ?>
                 <button class="btn btn-primary" style="min-height:44px" type="submit">Save reply</button>
             <?php endif; ?>

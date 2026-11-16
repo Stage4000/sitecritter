@@ -193,3 +193,14 @@ body {
 .forum-thread__category {
     margin: .5rem 0 0;
 }
+
+/* A reply preview is a local text snapshot, including long unbroken drafts. */
+#forum-reply-preview {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#forum-reply-preview-heading:focus {
+    outline: 3px solid #124a83;
+    outline-offset: 3px;
+}
