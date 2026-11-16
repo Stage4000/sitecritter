@@ -16,6 +16,7 @@
             $workspaceSection = 'overview';
             require __DIR__ . '/partials/site-navigation.php';
         ?>
+        <a class="btn btn-outline-primary mb-3" href="/services/<?= e($service['id']) ?>/statistics">View statistics</a>
         <a class="btn btn-primary d-inline-flex align-items-center mb-4" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/forms">Open message inbox</a>
     <?php endif; ?>
 
