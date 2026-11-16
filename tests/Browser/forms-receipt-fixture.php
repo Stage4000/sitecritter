@@ -97,6 +97,8 @@ try {
     $router->post('/services/{id}/builder/pages/{pageId}', [BuilderController::class, 'updatePage']);
     $router->get('/services/{id}/builder/pages/{pageId}/preview', [BuilderController::class, 'previewPage']);
     $router->get('/services/{id}/forms', [SiteWorkspaceController::class, 'messages']);
+    $router->get('/services/{id}/forms/email-settings', [SiteWorkspaceController::class, 'emailSettings']);
+    $router->post('/services/{id}/forms/email-settings', [SiteWorkspaceController::class, 'saveEmailSettings']);
     $router->get('/services/{id}/forms/{submissionId}', [SiteWorkspaceController::class, 'message']);
     $router->post('/services/{id}/forms/{submissionId}/inbox-status', [SiteWorkspaceController::class, 'changeInboxStatus']);
     $router->post('/services/{id}/forms/{submissionId}/retry-email', [SiteWorkspaceController::class, 'retryEmail']);
@@ -117,7 +119,8 @@ try {
         $input = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
         $auth->customerId = $input['customer'] ?? null;
         $auth->administrator = (bool) ($input['administrator'] ?? false);
-        $_SESSION = ['_csrf_token' => 'fixture-forms-token'];
+        // Preserve one-request flash state across the actual redirect/GET pair.
+        $_SESSION['_csrf_token'] = 'fixture-forms-token';
         if ($input['siteAlerts'] ?? false) {
             $app->formDelivery()->saveSettings(1, 10, 'sample-recipient@example.test', true, 0);
         }
@@ -157,6 +160,7 @@ try {
             'body' => $body->getValue($response),
             'location' => $headers->getValue($response)['Location'] ?? null,
             'state' => $report(),
+            'settings' => $database->query('SELECT recipient,enabled,revision FROM form_delivery_settings ORDER BY website_id')->fetchAll(PDO::FETCH_ASSOC),
         ], JSON_THROW_ON_ERROR) . "\n";
         flush();
     }

@@ -74,3 +74,25 @@ accepted staging workflow; configure the approved sender/transport and each actu
 recipient; confirm mail-system readiness. Do not enable from these tests alone.
 Spam/rate controls, retention policy, mailbox-delivery receipts and richer operator
 reconciliation are not claimed complete by this increment.
+
+## Interrupted private settings edits
+
+Email alert settings now show unsaved state for recipient and enable-checkbox
+changes and warn before leaving when JavaScript/browser support is available.
+After a conflict, expired-session check or unconfirmed save, saving is paused.
+**Open a fresh copy in a new tab** lets the owner inspect current saved preferences
+while retaining the original address and checkbox state. A normal invalid address
+remains editable and can be corrected and saved. Successful saves use the existing
+confirmation; no new autosave, retry, mail send or offline persistence is added.
+Without JavaScript, ordinary server saving, validation and paused recovery screens
+remain available, but the browser leave warning is unavailable.
+
+Synthetic routed390/1440px journeys cover checkbox/address leave cancellation,
+server validation correction, competing settings, fresh-tab comparison, deliberately
+leaving edits, audit/storage failure rollback and recovery, tenant/admin boundaries
+and no-JavaScript saving with platform sending disabled. Existing receipt history,
+published-revision, spam/privacy/atomic outbox and fake-delivery tests remain
+required. Browser checks do not establish human novice/AT/device/cross-browser or
+actual-host acceptance. Migration043 submission/page-replacement write pause,
+verified backup/recovery, source044/045 and release safeguards remain unchanged;
+no live sender/provider activation or production migration is authorized here.

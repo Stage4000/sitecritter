@@ -31,13 +31,13 @@ final class SiteWorkspaceController
         } catch (\DomainException) { return $this->app->render('customer/messages-unavailable', [], 404); }
         catch (\Throwable) { return $this->app->render('customer/messages-unavailable', [], 503); }
         $values = ['recipient'=>(string)$saved['recipient'], 'enabled'=>(bool)$saved['enabled']];
-        $revision = (int)$saved['revision']; $notice = ''; $status = 200; $unsaved = false;
+        $revision = (int)$saved['revision']; $notice = ''; $status = 200; $unsaved = false; $savePaused = false;
         if ($saving) {
             $raw = $request->input('recipient');
             $values = ['recipient'=>is_string($raw) ? $raw : '', 'enabled'=>$request->input('enabled') === '1'];
             $unsaved = true; $csrf = $request->input('_csrf');
             if (!is_string($csrf) || !verify_csrf($csrf)) {
-                $notice = 'Your session needs refreshing. Your edits are still below. Review them and save again.'; $status = 422;
+                $notice = 'Your session needs refreshing. Keep this page open and compare your edits with a fresh copy.'; $status = 422; $savePaused = true;
             } else {
                 try {
                     $revision = $this->revision($request->input('revision'));
@@ -48,15 +48,15 @@ final class SiteWorkspaceController
                 } catch (\App\Services\FormDeliveryConflict) {
                     try { $saved = $this->app->formDelivery()->settingsForCustomer($customerId, $serviceId); $revision = (int)$saved['revision']; }
                     catch (\Throwable) { return $this->app->render('customer/messages-unavailable', [], 503); }
-                    $notice = 'These settings changed in another tab. Compare the saved address below with your edits before saving again.'; $status = 409;
+                    $notice = 'These settings changed in another tab. Compare the saved address below with your edits before saving again.'; $status = 409; $savePaused = true;
                 } catch (\DomainException) {
                     $notice = 'Check the email address and reopen these settings if the page is out of date. Your edits have not been confirmed saved.'; $status = 422;
                 } catch (\Throwable) {
-                    $notice = 'Saving could not be confirmed. Your edits are still below. Check the saved settings before trying again.'; $status = 503;
+                    $notice = 'Saving could not be confirmed. Your edits are still below. Check the saved settings before trying again.'; $status = 503; $savePaused = true;
                 }
             }
         }
-        $context = array_merge($saved, ['values'=>$values, 'revision'=>$revision, 'notice'=>$notice, 'unsaved'=>$unsaved, 'workspaceSection'=>'email', 'message'=>null]);
+        $context = array_merge($saved, ['values'=>$values, 'revision'=>$revision, 'notice'=>$notice, 'unsaved'=>$unsaved, 'savePaused'=>$savePaused, 'workspaceSection'=>'email', 'message'=>null]);
         return $this->app->render('customer/email-alert-settings', $context, $status);
     }
 
