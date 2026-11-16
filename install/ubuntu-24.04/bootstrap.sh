@@ -651,6 +651,9 @@ collect_initial_identity() {
     local email password confirmation hash helper identity
     # Bash local variables inherit export attributes from an inherited environment.
     export -n email password confirmation hash helper identity
+    # Refuse interrupted identity state before collecting fresh credentials.
+    identity="${INSTALLER_STATE_DIR}/initial-admin.json"
+    [[ ! -e "$identity" && ! -L "$identity" ]] || fail 'private identity already exists; inspect interrupted installation'
     helper="${INSTALLER_RELEASE_PATH}/bin/install-initial-admin.php"
     [[ -f "$helper" && ! -L "$helper" ]] || fail "release lacks secure initial-admin helper"
     while true; do
@@ -665,7 +668,7 @@ collect_initial_identity() {
         if hash="$(printf '%s' "$password" | php "$helper" hash)"; then unset password confirmation; break; fi
         unset password confirmation; log 'password must be14–72 bytes'
     done
-    identity="${INSTALLER_STATE_DIR}/initial-admin.json"
+    # Recheck after prompting before opening the identity output.
     [[ ! -e "$identity" && ! -L "$identity" ]] || fail 'private identity already exists; inspect interrupted installation'
     # PHP variables must remain literal; identity values enter only through stdin.
     # shellcheck disable=SC2016
