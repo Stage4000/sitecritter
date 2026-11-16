@@ -151,9 +151,14 @@ class CustomerController
 
     public function serviceDetail(Request $request): Response
     {
+        $this->app->auth()->refreshUser();
         $user = $this->requireCustomer();
         if ($user instanceof Response) {
             return $user;
+        }
+
+        if (!$this->app->auth()->hasRole('customer') || empty($user['customer_id'])) {
+            return $this->app->redirect('/login');
         }
 
         $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
