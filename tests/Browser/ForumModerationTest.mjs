@@ -22,16 +22,28 @@ async function environment(t, width) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./forum-thread-workflow-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
-    const completion = once(child, 'exit');
-    t.after(async () => { child.stdin.end(); const [code] = await completion; assert.equal(code, 0, errors); });
-    const ready = await lines.next(); assert.equal(JSON.parse(ready.value).ready, true, errors);
+    let context;
     let pending = Promise.resolve();
+    const completion = once(child, 'exit');
+    t.after(async () => {
+        if (context) {
+            // Stop new page work, then drain existing handlers without hiding
+            // errors. The PHP protocol must stay open until all requests finish.
+            for (const openPage of context.pages()) await openPage.close();
+            await context.unrouteAll({ behavior: 'wait' });
+            await context.close();
+        }
+        await pending;
+        child.stdin.end();
+        const [code] = await completion;
+        assert.equal(code, 0, errors);
+    });
+    const ready = await lines.next(); assert.equal(JSON.parse(ready.value).ready, true, errors);
     const fixture = input => {
         const next = pending.then(async () => { child.stdin.write(JSON.stringify(input) + '\n'); const line = await lines.next(); assert.equal(line.done, false, errors); return JSON.parse(line.value); });
         pending = next.catch(() => {}); return next;
     };
-    const context = await browser.newContext({ viewport: { width, height: 950 } });
-    t.after(() => context.close());
+    context = await browser.newContext({ viewport: { width, height: 950 } });
     const responses = [];
     await context.route('**/*', async route => {
         const req = route.request(); const url = new URL(req.url());
