@@ -204,3 +204,21 @@ body {
     outline: 3px solid #124a83;
     outline-offset: 3px;
 }
+
+/* Saved product/options preview: site accent is decorative, never reading color. */
+.store-product-preview,
+.store-product-preview__card {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.store-product-preview__card {
+    color: #0f172a;
+    background: #fff;
+    border-inline-start: 6px solid var(--accent, #0d6efd);
+}
+.store-product-preview__description {
+    white-space: pre-wrap;
+}
+.store-product-preview__options {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}

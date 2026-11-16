@@ -68,6 +68,21 @@ final class StoreProducts
         ];
     }
 
+    /** Saved product presentation only; all data retains the existing owner/site scope.
+     * @return array<mixed>
+     */
+    public function previewWorkspace(int $customerId, int $serviceId, int $productId, ?int $before = null): array
+    {
+        $context = $this->variantWorkspace($customerId, $serviceId, $productId, null, $before, true);
+        $site = $this->ownedSite($customerId, $serviceId);
+        $settings = (new BuilderSiteSettings())->hydrate(is_string($site['theme_json'] ?? null) ? $site['theme_json'] : null);
+        $accent = (string) $settings['accent'];
+        // Accent decorates the preview; never project arbitrary theme settings/CSS.
+        $context['previewAccent'] = preg_match('/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/D', $accent)
+            ? strtolower($accent) : '#0d6efd';
+        return $context;
+    }
+
     /** @param array<mixed> $input */
     public function saveDraft(int $customerId, int $serviceId, ?int $productId, int $revision, array $input, int $actorId): int
     {
@@ -365,7 +380,7 @@ final class StoreProducts
     /** @return array<mixed> */
     private function ownedSite(int $customerId, int $serviceId, bool $lock = false): array
     {
-        $site = $this->rows('SELECT w.id, w.name, w.builder_enrolled, s.service_type, p.builder_enabled
+        $site = $this->rows('SELECT w.id, w.name, w.theme_json, w.builder_enrolled, s.service_type, p.builder_enabled
             FROM websites w INNER JOIN services s ON s.id = w.service_id INNER JOIN plans p ON p.id = s.plan_id
             WHERE s.id = :service AND s.customer_id = :customer' . ($lock ? ' FOR UPDATE' : ''),
             ['service' => $serviceId, 'customer' => $customerId])[0] ?? null;

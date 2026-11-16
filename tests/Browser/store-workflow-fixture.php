@@ -26,6 +26,13 @@ with_store_products_fixture(static function (callable $send, PDO $db, object $fi
     echo "{\"ready\":true}\n"; flush();
     while (($line = fgets(STDIN)) !== false) {
         $input = json_decode($line, true, 32, JSON_THROW_ON_ERROR);
+        if (array_key_exists('theme', $input)) {
+            $db->prepare('UPDATE websites SET theme_json=? WHERE service_id=?')->execute([
+                $input['theme'], ($input['themeService'] ?? 10) === 11 ? 11 : 10]);
+        }
+        if (($input['previewStorage'] ?? true) === false) {
+            $db->exec('ALTER TABLE website_store_variants RENAME TO held_preview_options');
+        }
         if (isset($input['actorChange'])) {
             $sql = match ($input['actorChange']) {
                 'inactive' => 'UPDATE users SET is_active=0 WHERE id=1',
@@ -39,6 +46,9 @@ with_store_products_fixture(static function (callable $send, PDO $db, object $fi
         }
         $response = $send($input['method'] ?? 'GET', $input['path'], $input['form'] ?? [],
             $input['customer'] ?? 1, $input['roles'] ?? ['customer']);
+        if (($input['previewStorage'] ?? true) === false) {
+            $db->exec('ALTER TABLE held_preview_options RENAME TO website_store_variants');
+        }
         $response['state'] = $state();
         echo json_encode($response, JSON_THROW_ON_ERROR) . "\n"; flush();
     }

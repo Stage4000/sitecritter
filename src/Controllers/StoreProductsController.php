@@ -46,10 +46,12 @@ final class StoreProductsController
             $serviceId = $this->number($request->route('id'), 1);
             $productId = in_array($action, ['edit', 'update', 'preview'], true)
                 ? $this->number($request->route('productId'), 1) : null;
-            $before = $action === 'list' && $request->input('before') !== null
+            $before = in_array($action, ['list', 'preview'], true) && $request->input('before') !== null
                 ? $this->number($request->input('before'), 1) : null;
             $products = $this->app->storeProducts();
-            $context = $products->workspace($customerId, $serviceId, $productId, $before, $action === 'list');
+            $context = $action === 'preview'
+                ? $products->previewWorkspace($customerId, $serviceId, $productId ?? throw new DomainException('Product unavailable.'), $before)
+                : $products->workspace($customerId, $serviceId, $productId, $before, $action === 'list');
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {

@@ -74,3 +74,31 @@ and writes after actor/role changes. Browser transport is intercepted and uses
 a fresh local navigation after each verified controller redirect. Billing tables
 are empty fixture dependencies; no provider or financial transaction is run.
 Human/novice and assistive-technology acceptance remain separate and unverified.
+
+## Saved product and option presentation
+
+**Preview saved product** now shows the saved description, exact USD unit price,
+product availability, and paged saved options with stock/low-stock states. Its
+cards bind the selected website's saved decorative accent; only a validated hex
+color is projected, with paired white/dark reading colors and wrapping text.
+Other theme settings are not passed through. Builder remains the place to change
+appearance; this read-only panel preview adds no theme form or publishing action.
+
+Available, stocked options of an available product link to the existing private
+quote editor. That editor and its save recheck current authority, availability and
+price; a preview neither reserves stock nor creates a quote/order/payment. Empty
+options lead back to variant management; unavailable storage shows the existing
+recoverable Products unavailable screen, rather than a fabricated empty catalog.
+Existing customer/site-scoped catalog reads and stricter quote-role checks are
+unchanged. Unsaved product edits stay in their original tab under the existing
+leave protection; preview reads only saved data.
+
+Routed Chromium acceptance at390/1440px covers safe saved accents, long and
+script-shaped text, keyboard preview→quote→Back cycles, retained edits in a second
+tab, empty/stock/unavailable states and recovery after missing option storage.
+PHP checks also cover pagination and separate-site/role boundaries. This is a
+bounded saved-data presentation increment; configurable Builder storefront,
+product/cart layouts, public commerce, orders/providers and human novice/AT/device/
+cross-browser/host acceptance remain unfinished. No production migration or
+publication is introduced; migration043 pause,044/045 source-only and032/042
+backup/recovery/release prerequisites remain unchanged.
