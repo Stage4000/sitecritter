@@ -38,6 +38,11 @@ $savedTopic = $article['content']['category'] ?? '';
 <?php if ($savedTopic !== ''): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e('/services/' . (int) $service['id'] . '/builder/blog-layout/preview?topic=' . rawurlencode($savedTopic)) ?>">Preview saved topic archive (new tab)</a><?php endif; ?></div>
 <p>Save first to include your latest changes in the preview. Unsaved changes stay only on this page.</p></form>
 <?php endif; ?>
+<section aria-labelledby="article-time-heading">
+<h2 id="article-time-heading">Publication time preview</h2>
+<p id="article-time-help">Check a date, local time and timezone in a separate tab. Your article edits stay here. This does not save a schedule or publish anything.</p>
+<a class="site-link" target="_blank" rel="noopener" aria-describedby="article-time-help" href="<?= e($base.'/time-preview'.($articleId===null?'':'?article='.$articleId)) ?>">Check a publication time (new tab)</a>
+</section>
 <?php if(!$recoveryRequired||$articleId!==null): ?>
 <a class="site-link" target="_blank" rel="noopener" href="<?= e($base) ?>">Article list (new tab)</a>
 <?php endif; ?>

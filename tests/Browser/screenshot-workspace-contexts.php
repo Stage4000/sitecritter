@@ -39,6 +39,7 @@ function screenshot_workspace_context(string $view, string $route, array $base):
       'platform_enabled'=>false,'recipient'=>'owner@example.invalid','enabled'=>false,
     ]);
     if(str_contains($view,'article')||str_contains($view,'blog-'))$data['workspaceSection']='articles';
+    if($view==='customer/article-time-preview'){$data['localTime']='';$data['timezone']='';$data['timezones']=['UTC','Europe/London'];$data['timeResult']=null;}
     if($view==='customer/article-editor'&&str_ends_with($route,'/new')){$data['article']=null;$data['revision']=0;}
     if(str_contains($view,'forum-')){
       $data['workspaceSection']='forum';
