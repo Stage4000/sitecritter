@@ -277,3 +277,24 @@ no member identity, role, schema or public access contract. Forum membership and
 moderator identity still require a separately reviewed design; Paid Access member
 records are not implicitly Forum members. Human novice/assistive/device/cross-browser
 and actual-host acceptance, plus existing migration/recovery/release gates, remain.
+
+## Thread edit navigation protection
+
+The private thread editor now shows its unsaved state for title/message edits.
+With JavaScript and browser support, leaving the page warns before discarding
+those edits. Canceling keeps the form and keyboard navigation on the same page.
+A separate Lock/Unlock action asks for confirmation **before** sending its POST
+when edits would be discarded; it does not implicitly save them. Saving the
+editor itself proceeds normally, with existing revision/current-authority checks.
+Failed/stale text stays protected while the owner opens a fresh comparison tab.
+Back/forward restored field values are checked again when a page is shown.
+
+This is a local navigation warning, not local storage, offline recovery, an
+undo ledger or a guarantee against closing/crashing a browser. Without JavaScript,
+normal server saving and retained error responses remain available, but these
+warnings are unavailable. The routed390/1280px journeys exercise repeated canceled
+navigation, cancellation before a Lock POST, explicit discard/Lock, intentional
+save, stale comparison and tenant/revoked-writer denial. Phone/desktop rendered
+states are inspected separately from unrun human novice/assistive/device/browser
+acceptance. No member identity, permission, schema, public route or production
+activation is introduced; all existing migration/recovery/release gates remain.
