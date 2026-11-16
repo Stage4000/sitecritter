@@ -47,6 +47,9 @@
         </div>
     <?php endif; ?>
 
+    <?php if ($service['service_type'] === 'website_hosting'): ?>
+        <?php require __DIR__ . '/partials/site-health.php'; ?>
+    <?php else: ?>
     <div class="card table-card mb-4">
         <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-3">
@@ -83,6 +86,8 @@
             </div>
         </div>
     </div>
+
+    <?php endif; ?>
 
     <div class="row g-4">
         <div class="col-lg-7">
