@@ -15,9 +15,11 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 67);
-    assert.equal(actual.routes.filter(isHtmlRoute).length, 65);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 68);
+    assert.equal(actual.routes.filter(isHtmlRoute).length, 66);
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/statistics'));
+    assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/articles/time-preview'));
+    assert.ok(actual.views.includes('customer/article-time-preview'));
     assert.ok(actual.views.includes('customer/statistics') && actual.views.includes('customer/statistics-error'));
     assert.ok(actual.views.includes('customer/service-detail') && actual.views.includes('errors/404'));
     assert.equal(actual.routes.filter(r => r.method === 'HEAD').length, 3);

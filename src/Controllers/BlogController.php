@@ -7,7 +7,7 @@ use App\Http\Response;
 use App\Services\BlogConflict;
 final class BlogController
 {
-    public function __construct(private readonly Application $app) {}
+    public function __construct(private readonly Application $app, private readonly ?\DateTimeImmutable $timePreviewClock = null) {}
     public function index(Request $r):Response{return $this->handle($r,'list');}
     public function create(Request $r):Response{return $this->handle($r,'new');}
     public function edit(Request $r):Response{return $this->handle($r,'edit');}
@@ -105,6 +105,58 @@ final class BlogController
         return $this->app->render('customer/blog-layout', $context + [
             'notice' => $notice,
             'savePaused' => $savePaused,
+        ], $status);
+    }
+
+
+    public function timePreview(Request $request): Response
+    {
+        try {
+            $user = $this->app->auth()->refreshUser();
+            if (!$user) {
+                return $this->app->redirect('/login');
+            }
+            if (in_array('admin', (array) ($user['roles'] ?? []), true)) {
+                return $this->app->redirect('/admin');
+            }
+            if (!in_array('customer', (array) ($user['roles'] ?? []), true)) {
+                throw new \DomainException('Article workspace unavailable.');
+            }
+            $service = $this->number($request->route('id'), 1);
+            $requestedArticle = $request->input('article');
+            $article = $requestedArticle === null ? null : $this->number($requestedArticle, 1);
+            $context = $this->app->blog()->workspace((int) ($user['customer_id'] ?? 0), $service, $article);
+        } catch (\DomainException) {
+            return $this->app->render('customer/articles-unavailable', [], 404);
+        } catch (\Throwable) {
+            return $this->app->render('customer/articles-unavailable', [], 503);
+        }
+
+        $rawTime = $request->input('local_time', '');
+        $rawZone = $request->input('timezone', '');
+        $localTime = is_string($rawTime) && strlen($rawTime) <= 32 ? $rawTime : '';
+        $timezone = is_string($rawZone) && strlen($rawZone) <= 100 ? $rawZone : '';
+        $notice = '';
+        $result = null;
+        $status = 200;
+        if ($request->input('check') !== null) {
+            try {
+                $result = (new \App\Services\BlogPublicationTimePreview())->check(
+                    $localTime, $timezone, $this->timePreviewClock ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'))
+                );
+            } catch (\DomainException $error) {
+                $notice = $error->getMessage() . ' Correct the fields below, then check again.';
+                $status = 422;
+            }
+        }
+        $zones = array_values(array_filter(
+            \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC),
+            static fn (string $zone): bool => $zone === 'UTC' || str_contains($zone, '/')
+        ));
+        return $this->app->render('customer/article-time-preview', $context + [
+            'localTime' => $localTime, 'timezone' => $timezone, 'timezones' => $zones,
+            'timeResult' => $result, 'notice' => $notice, 'workspaceSection' => 'articles',
+            'workspaceArticleIndex' => false, 'message' => null,
         ], $status);
     }
 

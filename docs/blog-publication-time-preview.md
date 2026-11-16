@@ -1,8 +1,8 @@
 # Blog publication time preview foundation
 
-This source-only helper interprets a proposed wall-clock time. It does not
-schedule, save or publish an article and is not wired to a customer control.
-The existing private-draft and saved-version workflows remain authoritative.
+The article editor links to a read-only publication-time check in a separate tab.
+The page consumes the pure time helper and does not schedule, save or publish
+an article. The private-draft and saved-version workflows remain authoritative.
 
 ## Existing state and boundary
 
@@ -63,12 +63,43 @@ folds, half-hour transitions, a skipped day, clock equality including subsecond
 precision, repeated checks and ambient-timezone independence. No database,
 customer records, queue, live clock or filesystem publication is involved.
 
-This increment has no UI or save/cancel changes. Existing failed-save edit
-retention and article-history recovery are untouched. Customer scheduling,
-draft/scheduled/published UI, repeated save/cancel browser workflows, desktop/
-mobile keyboard behavior, actual novice and assistive-technology acceptance
-still require implementation and separate verification. Passing source tests
-does not complete Blog scheduling or the broader Blog card.
+## Editor workflow
+
+From a new, saved or recovery editor, choose **Check a publication time (new
+tab)**. Unsaved article text remains in the original tab, under the existing
+leave protection. The check page asks for a date/local time and an explicit
+timezone; it never infers or saves a site timezone. **Check time** only sends a
+GET to the currently authorized website workspace. Article text is not sent.
+Time inputs appear in that tab's URL/history, not in an article revision.
+
+Invalid values remain available for correction. A clock gap explains that the
+time does not exist. A repeated time lists both UTC instants but selects
+neither; choose an unambiguous time to continue. A unique result shows UTC and
+past/present/future, always labelled as a preview. No Schedule or Publish action
+is offered. **Cancel time check** clears the check while retaining article
+context. Back and repeated checks operate in this tab. Close it or switch to
+the original editor to continue writing; save the article there when ready.
+The workflow uses native links/forms and does not require JavaScript.
+
+Every request refreshes the user and requires the customer role, then uses the
+existing owned Blog workspace/eligibility checks, including the optional saved
+article identifier. Revoked access and foreign articles are denied. It makes
+no article/revision/audit/queue writes. The optional controller clock exists
+for deterministic synthetic fixtures; normal requests use an explicit UTC
+reference clock.
+
+Automated controller/view checks cover retained input, repeated validation,
+clearing, actual tenant/role denial, escaping and unchanged database writes.
+The registered Chromium journeys exercise the actual controller/helper/views
+at 390 and 1440px: unsaved original text, gaps/folds, invalid-zone recovery,
+repeated checks, Cancel/Back, an interrupted request and retry, keyboard focus,
+44px targets, overflow and retained original leave protection. Browser results
+must be reported separately from source checks. These fixtures are not human
+novice or assistive-technology acceptance.
+
+Customer scheduling persistence, draft/scheduled/published UI, worker behavior
+and real scheduling save/cancel workflows remain unfinished. Passing these
+checks does not complete Blog scheduling or the broader Blog card.
 
 No production deployment, migration or worker activation is part of this work.
 Migration 043's write pause, source-only 044/045 and migration 032/042 backup
