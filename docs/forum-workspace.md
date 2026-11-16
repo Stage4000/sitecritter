@@ -321,3 +321,29 @@ journey saves a category, reports a thread and resolves it. Existing thread/repl
 safeguards, source044/045 and production/recovery/release gates are unchanged.
 Human novice/AT/device/cross-browser/actual-host, member/runtime-role and public
 Forum acceptance remain incomplete.
+
+## Private appearance preview
+
+From Forum, choose **Preview appearance**. The authenticated page shows fixed sample
+index/category/thread presentations using the existing card renderers and the
+selected website's saved decorative accent. Reading colors stay paired; font and
+layout follow the shared workspace. Black/white/unsafe accents retain readable
+content through the existing validated-token/fallback contract. Other raw theme
+settings are not projected.
+
+No discussion, hidden reply, report or member data is rendered. Sample component
+links use local anchors, even if their sample IDs collide with real records.
+**Edit design in Builder (new tab)** hands off to the existing selected-site Builder;
+**Manage community** and **Close preview** return to the private daily workspace.
+This adds no appearance editing form, publication, membership/moderator grant,
+public route or write action. It is a sample appearance check, not a public Forum
+simulation. Broader typography/background inheritance and member cards remain open.
+
+Native links work without JavaScript, including sample navigation and browser
+Back/Forward. Routed390/1280px and no-JavaScript checks cover repeated navigation,
+Close/return, interrupted load/retry, separate-site accents, current-role/tenant
+denial, and unchanged discussion rows. Unit checks seed hidden moderation evidence
+and confirm it cannot enter this view. Builder handoff URLs are checked; actual
+Builder theme-edit/save roundtrips and human novice/AT/device/cross-browser/host
+acceptance remain unrun for this increment. Existing migration043 pause,source044/045,
+032/042 backup/recovery and release gates remain unchanged.

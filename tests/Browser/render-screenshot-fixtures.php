@@ -87,6 +87,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/articles/{articleId}/preview', 'customer/article-preview', 'customer'],
         ['/services/{id}/articles/{articleId}', 'customer/article-editor', 'customer'],
         ['/services/{id}/forum', 'customer/forum-index', 'customer'],
+        ['/services/{id}/forum/appearance-preview', 'customer/forum-appearance-preview', 'customer'],
         ['/services/{id}/forum/categories/new', 'customer/forum-category', 'customer'],
         ['/services/{id}/forum/categories/{categoryId}', 'customer/forum-category', 'customer'],
         ['/services/{id}/forum/threads', 'customer/forum-threads', 'customer'],

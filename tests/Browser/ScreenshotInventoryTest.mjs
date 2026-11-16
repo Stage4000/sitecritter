@@ -15,8 +15,8 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 68);
-    assert.equal(actual.routes.filter(isHtmlRoute).length, 66);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 69);
+    assert.equal(actual.routes.filter(isHtmlRoute).length, 67);
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/statistics'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/articles/time-preview'));
     assert.ok(actual.views.includes('customer/article-time-preview'));
@@ -26,6 +26,8 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.routes.some(r => r.route === '/services/{id}/paid-access/private-pages'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/threads/{threadId}/replies'));
     assert.ok(actual.views.includes('customer/forum-replies'));
+    assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/appearance-preview'));
+    assert.ok(actual.views.includes('customer/forum-appearance-preview'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/threads/{threadId}/replies/{replyId}/moderation'));
     assert.ok(actual.views.includes('customer/forum-reply-decision'));
     assert.equal(actual.templateNames.length, 10);

@@ -149,7 +149,8 @@ body {
 }
 
 .forum-category h3,
-.forum-thread h2 {
+.forum-thread h2,
+.forum-thread h3 {
     font-size: 1.25rem;
     margin: 0;
 }
@@ -221,4 +222,10 @@ body {
 }
 .store-product-preview__options {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+
+.forum-appearance-preview section:target,
+.forum-appearance-preview section:focus {
+    outline: 3px solid #124a83;
+    outline-offset: 4px;
 }
