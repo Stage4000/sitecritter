@@ -124,6 +124,7 @@ jobs:
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
           CHROMIUM_BIN: /usr/bin/google-chrome
           CONTEXT_GUIDE_SCREENSHOTS: ${{ runner.temp }}/sitecritter-context-guide
+          STATISTICS_SCREENSHOT_DIR: ${{ runner.temp }}/sitecritter-statistics
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
@@ -136,12 +137,23 @@ jobs:
           node --test tests/Browser/ForumModerationTest.mjs
           node --test tests/Browser/WorkspaceNavigationTest.mjs
           node --test tests/Browser/SiteHealthTest.mjs
+          mkdir -p "$STATISTICS_SCREENSHOT_DIR"
+          node --test tests/Browser/StatisticsTest.mjs
           node --test tests/Browser/FormsReceiptWorkflowTest.mjs
           node --test tests/Browser/ArticlePreviewTest.mjs
           node --test tests/Browser/ArticleHistoryTest.mjs
           node --test tests/Browser/StoreWorkflowTest.mjs
           node --test tests/Browser/PaidAccessOfferTest.mjs
           node --test tests/Browser/ContextGuideTest.mjs
+
+      - name: Retain synthetic statistics rendering evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-statistics-${{ github.sha }}
+          path: ${{ runner.temp }}/sitecritter-statistics
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Retain exploratory guide rendering evidence
         if: always()

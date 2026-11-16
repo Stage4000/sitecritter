@@ -84,5 +84,11 @@ function screenshot_workspace_context(string $view, string $route, array $base):
       $data['page']=['title'=>'Workshop guide','website'=>'Synthetic workshop','body'=>'Synthetic private guide content.'];
     }
     if($view==='customer/profile')$data['values']=$base['values'];
+    if($view==='customer/statistics'){
+      $data['site']=['id'=>10,'name'=>'Synthetic hosting service','website_name'=>'Synthetic workshop'];
+      $data['period']=new App\Services\StatisticsPeriod([],new DateTimeImmutable('2026-11-08T12:00:00Z'));
+      $data['report']=App\Services\StatisticsAggregate::unavailable($data['period']);
+    }
+    if($view==='customer/statistics-error')$data['status']=503;
     return $data;
 }

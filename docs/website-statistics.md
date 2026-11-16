@@ -1,0 +1,89 @@
+# Website statistics: source-only first slice
+
+The website overview links to `/services/{id}/statistics`, outside the builder.
+The controller refreshes the actor on every GET, requires the customer role and
+joins the website to an owned hosting service. Administrators go to their own
+workspace; member-only roles, foreign services, non-hosting services and missing
+websites cannot read the dashboard. Custom hosting does not require builder
+enrollment. Shared navigation and existing permissions are unchanged.
+
+## Inventory and live state
+
+At main `ffad897f0df1389cc3f11ebbc8082b41612bcd67`, no traffic aggregate source,
+visitor tracker or analytics table was found. Service events, audit logs,
+provisioning diagnostics, error capture, form receipts and billing/paid-access
+events are operational records, not a visitor data source. Open Builder release
+PR #97 is independent. The existing site ownership query model, workspace colors,
+PHP test harness and Chromium workflow are reused; no provider is introduced.
+
+Production application code always returns **Collection not connected**, unknown
+sampling/update time, null totals and missing daily buckets. Query parameters
+cannot select a fixture or a source. No demo metrics ship as real traffic.
+There is no collector, injection, migration, ingestion endpoint, visitor store,
+cache, export, background work or external request. Browser fixture entry points
+are CLI-only and populated previews are explicitly labelled synthetic.
+
+## Bounded presentation contract (not an approved collection design)
+
+`StatisticsPeriod` accepts 7/30 completed-day presets or 1–31 custom completed
+calendar days from year 2000 onward. It validates an IANA reporting timezone,
+defaults to UTC and uses calendar arithmetic through DST. The same number of
+immediately preceding local dates forms the comparison. The timezone is a
+report filter, not an invented persisted site timezone. Bad filters return 422,
+explain recovery and display the default period; no writes occur.
+
+`StatisticsAggregate::build` is a pure deterministic function exercised only by
+synthetic tests/previews. A future adapter must obtain all of the following from
+trusted server state, never a browser-supplied tenant or host header:
+
+- Exact customer/service/website identity and matching reporting timezone.
+- At most 10,000 bounded events, 500 currently approved public page IDs and 62
+  explicit completed local dates across current/previous periods.
+- Strict UTC update/event times and site-local day-scoped opaque visitor tokens.
+  An event has only identity, event ID, token, timestamp, integer page ID and
+  trusted bot/internal boolean flags. Extra URL/IP/path fields are refused.
+
+A view is one eligible distinct event ID. Exact duplicates count once. A
+conflicting duplicate or foreign identity invalidates the whole report rather
+than choosing an arbitrary record. Exclude flagged bots/internal traffic and
+page IDs absent from the current public allowlist. This slice neither generates
+tokens nor classifies bots, and it does not prove a future classifier's accuracy.
+Public IDs appear as generic page labels: no titles, URLs, queries, fragments,
+referrers, devices or private page paths can be disclosed by the contract.
+
+Estimated visitors are distinct day-scoped tokens counted within each day, then
+summed across the range: **visitor-days, not distinct people or range uniques**.
+Repeat visitors on separate days count again. This deliberately makes daily
+totals additive without a cross-day identifier. Both summary and methodology
+explain the limitation. No claim of exact people or historical collection is made.
+
+A completed date with no eligible events is zero; a date absent from coverage
+is null. Any missing current day withholds range totals/rankings. Missing previous
+coverage withholds comparison. A zero previous total has no invented percentage.
+Rank ties sort by integer page ID. Data older than 24 hours is visibly stale.
+Invalid source/time/size metadata throws rather than returning fabricated totals.
+The retained in-memory results contain counts, dates and public page IDs only.
+
+## UI and acceptance limits
+
+Native GET navigation works without JavaScript, uses the browser's loading and
+retry behavior, and has no asynchronous partial update or local persistence.
+Reload/opening from the dashboard recovers an interrupted request. Site lookup
+failures render a generic 503 recovery page, not an empty report. Unauthorized
+requests show generic 404 without site names. No request is retried in background.
+The bar chart has labels and a default-open exact daily table. Missing days are
+hatched; zero is explicitly numeric. Phone/wide layouts, keyboard focus/filter
+submission, no-JavaScript rendering and invalid-filter recovery are browser-tested.
+
+Live collection remains a separate owner-approved design and acceptance gate:
+verify source/origin binding, current tenant/role/public-page identity, daily token
+generation/rotation, abuse/rate/size limits, nonblocking site delivery, retention
+and deletion, update delay/completeness/sampling, actual bot/internal exclusions,
+custom-hosted and builder-hosted integration, privacy notice and any consent
+requirements. Cookieless does not mean consent-exempt. No full-IP storage,
+fingerprinting, replay, cross-site profiling or sensitive paths are authorized.
+Actual visitors, live history and runtime collection remain unavailable.
+
+Migration 043 pause, 044/045 production gates and all existing backup, restore,
+release and owner/live acceptance safeguards are unaffected. This slice authorizes
+no merge, production schema change, deployment or collection activation.
