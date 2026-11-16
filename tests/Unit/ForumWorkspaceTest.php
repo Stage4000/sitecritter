@@ -9,6 +9,9 @@ use App\Services\AuthService;
 use App\Services\ForumCategoryConflict;
 use App\Services\ForumReportConflict;
 use App\Services\ForumThreadConflict;
+use App\Services\ForumReplyService;
+
+require_once dirname(__DIR__) . '/Support/ForumReplyFixture.php';
 
 function forum_fixture(AuthService $auth): Application
 {
@@ -96,6 +99,97 @@ function forum_fixture_dispatch(Application $app): Closure
 }
 
 return [
+    'Private reply routes retain failed text, reject CSRF and missing setup without a dead end' => static function (): void {
+        $auth=forum_fixture_auth();$app=forum_fixture($auth);$pdo=$app->db()->pdo();
+        $app->forumCategories()->save(1,10,1,null,null,'General','');
+        $app->forumThreads()->create(1,10,1,1,1,'Welcome','Opening',str_repeat('a',32));
+        $send=forum_fixture_dispatch($app);$path='/services/10/forum/threads/1/replies';
+        $prior=$_SESSION??null;$_SESSION=['_csrf_token'=>'reply-unit-token'];
+        try {
+            [$status,,$html]=$send('GET',$path);test_assert_same(503,$status);
+            test_assert_true(str_contains($html,'Your thread is safe.'));
+            test_assert_true(str_contains($html,'href="/services/10/forum/threads/1"'));
+            forum_reply_fixture_schema($pdo);
+            [$status,,$html]=$send('GET',$path);test_assert_same(200,$status);
+            test_assert_true(str_contains($html,'No replies yet.'));
+            $form=['body'=>'<script>retained</script>','create_key'=>str_repeat('b',32),'thread_revision'=>'1','category_revision'=>'1'];
+            test_assert_same(403,$send('POST',$path,$form)[0]);
+            $form['_csrf']='reply-unit-token';
+            $pdo->exec("CREATE TRIGGER reject_reply BEFORE INSERT ON forum_thread_replies BEGIN SELECT RAISE(ABORT,'PRIVATE-SQL-FAILURE'); END");
+            [$status,,$html]=$send('POST',$path,$form);test_assert_same(503,$status);
+            test_assert_true(str_contains($html,'&lt;script&gt;retained&lt;/script&gt;'));
+            test_assert_true(!str_contains($html,'PRIVATE-SQL-FAILURE'));
+            test_assert_true(!str_contains($html,'>Save reply</button>'));
+            test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM forum_thread_replies')->fetchColumn());
+            $pdo->exec('DROP TRIGGER reject_reply');
+            test_assert_same(303,$send('POST',$path,$form)[0]);
+            test_assert_same(409,$send('POST',$path,$form)[0]);
+            test_assert_same(404,$send('GET','/services/11/forum/threads/1/replies')[0]);
+            $auth->identity['roles']=['member'];test_assert_same(404,$send('GET',$path)[0]);
+        } finally {if($prior===null){unset($_SESSION);}else{$_SESSION=$prior;}}
+    },
+    'Private replies append once with current owner authority and stay website scoped' => static function (): void {
+        $app=forum_fixture(forum_fixture_auth());$pdo=$app->db()->pdo();forum_reply_fixture_schema($pdo);
+        $app->forumCategories()->save(1,10,1,null,null,'General','');
+        $app->forumThreads()->create(1,10,1,1,1,'Welcome','Opening',str_repeat('a',32));
+        $replies=new ForumReplyService($app);
+        test_assert_same(1,$replies->add(1,10,1,1,1,1,"First\r\n<script>plain text</script>",str_repeat('b',32)));
+        test_assert_same("First\n<script>plain text</script>",$replies->listing(1,10,1)['replies'][0]['body_text']);
+        test_assert_same(1,(int)$pdo->query('SELECT actor_user_id FROM forum_thread_replies')->fetchColumn());
+        test_assert_throws(fn()=>$replies->add(1,10,1,1,1,1,'Replay',str_repeat('b',32)),ForumThreadConflict::class);
+        test_assert_throws(fn()=>$replies->listing(1,11,1),DomainException::class);
+        test_assert_throws(fn()=>$replies->listing(2,10,1),DomainException::class);
+        test_assert_throws(fn()=>$replies->add(1,11,1,1,1,1,'Foreign website',str_repeat('c',32)),ForumThreadConflict::class);
+        foreach ([
+            ['UPDATE users SET is_active=0 WHERE id=1','UPDATE users SET is_active=1 WHERE id=1'],
+            ['DELETE FROM user_roles WHERE user_id=1','INSERT INTO user_roles VALUES (1,1)'],
+            ['INSERT INTO user_roles VALUES (1,2)','DELETE FROM user_roles WHERE user_id=1 AND role_id=2'],
+            ['UPDATE users SET customer_id=2 WHERE id=1','UPDATE users SET customer_id=1 WHERE id=1'],
+        ] as [$revoke,$restore]) {
+            $pdo->exec($revoke);
+            test_assert_throws(fn()=>$replies->add(1,10,1,1,1,1,'Revoked',str_repeat('c',32)),App\Services\ForumWritePermissionChanged::class);
+            $pdo->exec($restore);
+        }
+        test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM forum_thread_replies')->fetchColumn());
+        test_assert_true(!$pdo->inTransaction());
+    },
+    'Private replies fence lock archive revision enrollment and failed storage without changing messages' => static function (): void {
+        $app=forum_fixture(forum_fixture_auth());$pdo=$app->db()->pdo();forum_reply_fixture_schema($pdo);
+        $app->forumCategories()->save(1,10,1,null,null,'General','');
+        $app->forumThreads()->create(1,10,1,1,1,'Welcome','Opening',str_repeat('a',32));
+        $replies=new ForumReplyService($app);$key=str_repeat('b',32);
+        $app->forumThreads()->setLocked(1,10,1,1,1,1,true);
+        test_assert_throws(fn()=>$replies->add(1,10,1,1,2,1,'Locked',$key),ForumThreadConflict::class);
+        $app->forumThreads()->setLocked(1,10,1,1,2,1,false);
+        test_assert_throws(fn()=>$replies->add(1,10,1,1,1,1,'Stale',$key),ForumThreadConflict::class);
+        $app->forumCategories()->setArchived(1,10,1,1,1,true);
+        test_assert_throws(fn()=>$replies->add(1,10,1,1,3,2,'Archived',$key),ForumThreadConflict::class);
+        $app->forumCategories()->setArchived(1,10,1,1,2,false);
+        $pdo->exec('UPDATE websites SET builder_enrolled=0 WHERE id=20');
+        test_assert_throws(fn()=>$replies->add(1,10,1,1,3,3,'Unenrolled',$key),ForumThreadConflict::class);
+        $pdo->exec('UPDATE websites SET builder_enrolled=1 WHERE id=20');
+        $pdo->exec("CREATE TRIGGER reject_reply BEFORE INSERT ON forum_thread_replies BEGIN SELECT RAISE(ABORT,'fixture storage failure'); END");
+        test_assert_throws(fn()=>$replies->add(1,10,1,1,3,3,'Storage failure',$key),PDOException::class);
+        test_assert_true(!$pdo->inTransaction());
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM forum_thread_replies')->fetchColumn());
+        $pdo->exec('DROP TRIGGER reject_reply');
+        $replies->add(1,10,1,1,3,3,'Recovered',$key);
+        test_assert_same('Recovered',$replies->listing(1,10,1)['replies'][0]['body_text']);
+    },
+    'Private replies page through saved messages and retain reads while locked' => static function (): void {
+        $app=forum_fixture(forum_fixture_auth());$pdo=$app->db()->pdo();forum_reply_fixture_schema($pdo);
+        $app->forumCategories()->save(1,10,1,null,null,'General','');
+        $app->forumThreads()->create(1,10,1,1,1,'Welcome','Opening',str_repeat('a',32));
+        $replies=new ForumReplyService($app);
+        for($i=1;$i<=27;$i++){$replies->add(1,10,1,1,1,1,'Reply '.$i,str_pad(dechex($i),32,'0',STR_PAD_LEFT));}
+        $page=$replies->listing(1,10,1);test_assert_same(25,count($page['replies']));test_assert_same(3,$page['nextBefore']);
+        test_assert_same([2,1],array_map('intval',array_column($replies->listing(1,10,1,3)['replies'],'id')));
+        $app->forumThreads()->setLocked(1,10,1,1,1,1,true);
+        test_assert_same(25,count($replies->listing(1,10,1)['replies']));
+        test_assert_throws(fn()=>$replies->listing(1,10,1,0),DomainException::class);
+        $pdo->exec('DELETE FROM forum_threads WHERE id=1');
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM forum_thread_replies')->fetchColumn());
+    },
     'Forum saved theme accent stays selected-site scoped and projects no other settings' => static function (): void {
         $app = forum_fixture(forum_fixture_auth());
         $pdo = $app->db()->pdo();

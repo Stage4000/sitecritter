@@ -57,6 +57,7 @@ $threadPath = $thread === null
         <section class="card card-body mb-4" aria-labelledby="forum-thread-settings">
             <h2 class="h5" id="forum-thread-settings">Thread actions</h2>
             <div class="d-flex flex-wrap align-items-center gap-2">
+                <a class="site-link" href="<?= e($threadPath) ?>/replies">Private replies</a>
                 <a class="site-link" href="<?= e($threadPath) ?>/move">Move to another category</a>
                 <a class="site-link" href="<?= e($threadPath) ?>/report">Report thread</a>
                 <?php if (!$category['archived']): ?>

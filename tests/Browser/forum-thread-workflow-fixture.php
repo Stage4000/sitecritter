@@ -11,9 +11,14 @@ $app = forum_fixture($auth);
 $app->forumCategories()->save(1, 10, 1, null, null, 'Questions <guide>', 'Private');
 $send = forum_fixture_dispatch($app);
 $pdo = $app->db()->pdo();
+forum_reply_fixture_schema($pdo);
 echo "{\"ready\":true}\n";
 while (($line = fgets(STDIN)) !== false) {
     $input = json_decode($line, true, 16, JSON_THROW_ON_ERROR);
+    if (($input['failReply'] ?? false) === true) { $pdo->exec("CREATE TRIGGER IF NOT EXISTS reject_reply BEFORE INSERT ON forum_thread_replies BEGIN SELECT RAISE(ABORT,'fixture storage failure'); END"); }
+    if (($input['failReply'] ?? null) === false) { $pdo->exec('DROP TRIGGER IF EXISTS reject_reply'); }
+    $auth->identity['customer_id'] = $input['customer'] ?? 1;
+    $auth->identity['roles'] = $input['roles'] ?? ['customer'];
     if (array_key_exists('theme', $input)) {
         $pdo->prepare('UPDATE websites SET theme_json=:theme WHERE service_id=:service')->execute([
             'theme' => $input['theme'], 'service' => ($input['themeService'] ?? 10) === 11 ? 11 : 10]);
@@ -24,5 +29,6 @@ while (($line = fgets(STDIN)) !== false) {
     parse_str($url['query'] ?? '', $query);
     [$status, $headers, $body] = $send($input['method'] ?? 'GET', $url['path'], $input['form'] ?? [], $query);
     echo json_encode(['status' => $status, 'headers' => $headers, 'body' => $body,
+        'replies' => $pdo->query('SELECT * FROM forum_thread_replies ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
         'threads' => $pdo->query('SELECT * FROM forum_threads ORDER BY id')->fetchAll(PDO::FETCH_ASSOC)], JSON_THROW_ON_ERROR) . "\n";
 }

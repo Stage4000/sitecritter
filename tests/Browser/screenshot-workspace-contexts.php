@@ -47,6 +47,11 @@ function screenshot_workspace_context(string $view, string $route, array $base):
       if(str_ends_with($route,'threads/new'))$data['thread']=null;
       if(str_ends_with($route,'/report'))$data['newReport']=true;
     }
+    if($view==='customer/forum-replies'){
+      $data['body']='';$data['posted']=false;$data['paused']=false;$data['available']=true;
+      $data['repliesPath']=$prefix.'/forum/threads/1/replies';
+      $data['replies']=[['id'=>1,'body_text'=>'A saved private follow-up.','created_at'=>'2026-11-14 12:00:00']];
+    }
     if(str_contains($view,'store-')){
       $data['workspaceSection']='products';$data['values']=$product+['price'=>'12.50'];
       if(str_contains($view,'variant-'))$data['values']=$variant;

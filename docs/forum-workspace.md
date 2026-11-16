@@ -173,3 +173,48 @@ mutate discussion rows or contact a provider. Unit tests separately exercise
 customer isolation and ensure unrelated theme details stay out of view context.
 Human novice, screen-reader, physical-device, cross-browser and actual-host
 acceptance remain unrun. No migration or production activation is introduced.
+
+## Private owner replies
+
+Open a saved thread and choose **Private replies**. Read its opening message and
+saved replies, enter a follow-up and choose **Save reply**. The confirmation says
+that the reply was saved and nothing was published. Replies are append-only,
+newest first, with older/newest navigation and the recorded time. Each stored
+reply retains its current owner actor and the thread/category revisions it used.
+There is no reply edit, delete, member invitation or public participation action.
+
+This uses the existing private owner/customer role, selected service, website
+and enrollment contracts. Every insert rechecks the active actor and current
+customer role inside its own transaction. Reply storage must be transactional.
+The insert pins thread and category revisions and refuses locked threads and
+archived categories; saved replies remain readable. A used form key cannot add
+a duplicate. Moving/editing/locking a thread or changing its category can make
+an old reply form stale without deleting its text.
+
+Invalid text stays editable. A stale request, expired session or unconfirmed
+storage failure retains the text and pauses saving. **Open a fresh copy in a new
+tab** lets the owner compare saved messages while keeping the rejected text in
+the original tab. **Back to thread** returns to the saved thread. Unsaved/retained
+reply text gets a browser leave warning when JavaScript and browser support are
+available; there is no local storage, offline save or automatic retry guarantee.
+On loss of current write permission the existing unavailable response is used.
+
+Source migration `044_forum_private_replies.sql` adds only private reply storage.
+It has been exercised in disposable SQLite and real MariaDB fixtures, including
+repeat migration, storage failure/rollback, foreign-key cleanup and refusal of a
+nontransactional reply table. No production migration has been run. Missing
+reply storage returns a recoverable unavailable page with a path back to the
+existing thread, without attempting a reply write or automatic schema repair.
+Migration043 write pause,032/042 recovery, verified backup and deployment gates
+still apply; this source migration does not authorize bypassing any of them.
+
+`ForumReplyTest.mjs` exercises actual private routes/services/views with synthetic
+identity and disposable SQLite at390/1280px. It covers saved/escaped messages,
+duplicate forms, invalid correction, stale/lock/archive states, deliberate
+navigation/Back, keyboard leave cancellation, fresh-tab comparison and recovery
+from a storage failure, tenant/member/revoked-writer denial and readable wrapping.
+PHP tests also cover all current-actor changes, enrollment, pagination and missing
+schema. The migrated MariaDB integration tests cover the new storage and engine
+fence. Member runtime permissions/replies, moderation of replies, broader member
+components, public Forum activation and human novice/assistive/device/cross-browser
+and actual-host acceptance remain unfinished.

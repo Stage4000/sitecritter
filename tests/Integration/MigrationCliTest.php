@@ -262,6 +262,35 @@ $tests = [
                 $_SESSION = $priorSession;
             }
 
+            // New private replies run against the actual migrated InnoDB schema.
+            $replyThread=$threads->create(1,1,1,$destination,1,'Private follow-up','Opening',str_repeat('d',32));
+            $replies=new App\Services\ForumReplyService($app);
+            $replies->add(1,1,1,$replyThread,1,1,'First private reply',str_repeat('e',32));
+            test_assert_same('First private reply',$replies->listing(1,1,$replyThread)['replies'][0]['body_text']);
+            test_assert_throws(fn()=>$replies->listing(2,2,$replyThread),DomainException::class);
+            test_assert_throws(fn()=>$replies->add(1,1,1,$replyThread,1,1,'Replay',str_repeat('e',32)),App\Services\ForumThreadConflict::class);
+            $pdo->exec('DELETE FROM user_roles WHERE user_id=1 AND role_id=1');
+            test_assert_throws(fn()=>$replies->add(1,1,1,$replyThread,1,1,'Revoked',str_repeat('f',32)),App\Services\ForumWritePermissionChanged::class);
+            $pdo->exec('INSERT INTO user_roles (user_id,role_id,created_at) VALUES (1,1,NOW())');
+            $pdo->exec("CREATE TRIGGER fixture_reject_reply BEFORE INSERT ON forum_thread_replies FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture reply failure'");
+            test_assert_throws(fn()=>$replies->add(1,1,1,$replyThread,1,1,'Failure',str_repeat('f',32)),PDOException::class);
+            test_assert_true(!$pdo->inTransaction());
+            test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM forum_thread_replies')->fetchColumn());
+            $pdo->exec('DROP TRIGGER fixture_reject_reply');
+            $pdo->exec('RENAME TABLE forum_thread_replies TO fixture_saved_replies');
+            try {
+                $pdo->exec('CREATE TABLE forum_thread_replies LIKE fixture_saved_replies');
+                $pdo->exec('ALTER TABLE forum_thread_replies ENGINE=MyISAM');
+                test_assert_throws(fn()=>$replies->add(1,1,1,$replyThread,1,1,'Nontransactional',str_repeat('f',32)),RuntimeException::class,'transactional tables');
+                test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM forum_thread_replies')->fetchColumn());
+            } finally {
+                $pdo->exec('DROP TABLE forum_thread_replies');
+                $pdo->exec('RENAME TABLE fixture_saved_replies TO forum_thread_replies');
+            }
+            $threads->setLocked(1,1,1,$replyThread,1,1,true);
+            test_assert_throws(fn()=>$replies->add(1,1,1,$replyThread,2,1,'Locked',str_repeat('f',32)),App\Services\ForumThreadConflict::class);
+            test_assert_same(1,count($replies->listing(1,1,$replyThread)['replies']));
+
             $reports = $app->forumReports();
             $reportKey = str_repeat('b', 32);
             $reportId = $reports->flag(1, 1, 1, $thread, 3, 1, 'Review the moved message', $reportKey);
@@ -279,6 +308,7 @@ $tests = [
             $pdo->exec('DELETE FROM websites WHERE id=1');
             test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM forum_categories')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_threads')->fetchColumn());
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM forum_thread_replies')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_offer_revisions')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_private_assets')->fetchColumn());
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM paid_access_asset_grants')->fetchColumn());
