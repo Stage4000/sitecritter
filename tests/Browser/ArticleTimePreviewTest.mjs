@@ -74,8 +74,10 @@ for (const [width, javaScriptEnabled] of [[390, true], [1440, true], [390, false
         await check('2099-12-01T17:00', 'UTC', /one UTC interpretation/);
         interrupted = true;
         await preview.locator('#publication-local-time').fill('2099-12-02T12:00');
+        const failedRequest = preview.waitForEvent('requestfailed', request => request.url().includes('2099-12-02'));
         await preview.getByRole('button', { name: 'Check time', exact: true }).press('Enter').catch(() => {});
-        await preview.waitForURL(url => url.search.includes('2099-12-02'));
+        assert.match((await failedRequest).failure().errorText, /ERR_FAILED/);
+        await preview.waitForURL('chrome-error://chromewebdata/', { waitUntil: 'domcontentloaded' });
         await preview.goBack();
         await preview.locator('#publication-local-time').waitFor();
         await check('2099-12-03T12:00', 'UTC', /one UTC interpretation/);
