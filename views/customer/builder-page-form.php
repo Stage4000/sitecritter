@@ -14,6 +14,13 @@
     </div>
 
     <?php
+        $canEdit = true;
+        $workspaceSection = 'builder';
+        $workspaceBuilderEditor = true;
+        require __DIR__ . '/partials/site-navigation.php';
+    ?>
+
+    <?php
         $templatePageOptions = array_values((array) ($website['template_page_options'] ?? []));
         $selectedTemplatePageId = (int) ($selected_template_page_id ?? 0);
         $selectedTemplatePage = is_array($selected_template_page ?? null) ? $selected_template_page : null;
