@@ -14,6 +14,10 @@ $pdo = $app->db()->pdo();
 echo "{\"ready\":true}\n";
 while (($line = fgets(STDIN)) !== false) {
     $input = json_decode($line, true, 16, JSON_THROW_ON_ERROR);
+    if (array_key_exists('theme', $input)) {
+        $pdo->prepare('UPDATE websites SET theme_json=:theme WHERE service_id=:service')->execute([
+            'theme' => $input['theme'], 'service' => ($input['themeService'] ?? 10) === 11 ? 11 : 10]);
+    }
     if (($input['actor'] ?? '') === 'revoke') { $pdo->exec('DELETE FROM user_roles WHERE user_id=1'); }
     if (($input['actor'] ?? '') === 'restore') { $pdo->exec('INSERT OR IGNORE INTO user_roles VALUES (1,1)'); }
     $url = parse_url($input['path']);

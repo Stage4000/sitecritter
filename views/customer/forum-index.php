@@ -1,5 +1,5 @@
 <?php $forumPath = '/services/' . (int) $service['id'] . '/forum'; ?>
-<div class="site-workspace forum-workspace">
+<div class="site-workspace forum-workspace"<?= isset($forumAccent) ? ' style="--accent:' . e($forumAccent) . '"' : '' ?>>
     <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
     <h1>Forum</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>

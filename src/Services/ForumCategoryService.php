@@ -33,7 +33,7 @@ final class ForumCategoryService
         }
 
         $rows = $this->query(
-            'SELECT w.name AS website_name, c.id, c.name, c.description, c.is_archived, c.revision'
+            'SELECT w.name AS website_name, w.theme_json, c.id, c.name, c.description, c.is_archived, c.revision'
             . ForumWorkspaceRules::SITE_JOINS . $join . ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE
             . ' ORDER BY c.id DESC LIMIT ' . (self::PAGE_SIZE + 1),
             $params
@@ -59,6 +59,7 @@ final class ForumCategoryService
         return [
             'service' => ['id' => $serviceId],
             'website' => ['name' => (string) $rows[0]['website_name']],
+            'forumAccent' => ForumWorkspaceRules::themeAccent($rows[0]['theme_json']),
             'canEdit' => true,
             'categories' => $categories,
             'category' => $categoryId === null ? null : $categories[0],

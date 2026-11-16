@@ -39,7 +39,7 @@ final class ForumThreadService
 
         $body = $threadId === null ? '' : ', t.body_text';
         $rows = $this->query(
-            'SELECT w.name AS website_name, c.id AS category_id, c.name AS category_name, c.revision AS category_revision,
+            'SELECT w.name AS website_name, w.theme_json, c.id AS category_id, c.name AS category_name, c.revision AS category_revision,
                     c.is_archived, t.id, t.title, t.is_locked, t.revision' . $body
             . ForumWorkspaceRules::SITE_JOINS . $categories . $threads . ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE
             . ' ORDER BY t.id DESC LIMIT ' . (self::PAGE_SIZE + 1),
@@ -66,7 +66,9 @@ final class ForumThreadService
         }
 
         return [
-            'website' => ['name' => (string) $rows[0]['website_name']], 'service' => ['id' => $serviceId], 'canEdit' => true,
+            'website' => ['name' => (string) $rows[0]['website_name']],
+            'forumAccent' => ForumWorkspaceRules::themeAccent($rows[0]['theme_json']),
+            'service' => ['id' => $serviceId], 'canEdit' => true,
             'category' => $categoryId === null && $threadId === null ? null : $this->category($rows[0]),
             'thread' => $threadId === null ? null : $items[0] + ['body' => (string) $rows[0]['body_text']],
             'threads' => $items, 'before' => $before, 'nextBefore' => $hasOlder ? $items[self::PAGE_SIZE - 1]['id'] : null,
