@@ -16,14 +16,14 @@ final class BlogTransaction
      * @param callable(): T $write
      * @return T
      */
-    public static function run(PDO $pdo, callable $write, bool $withLayout = false): mixed
+    public static function run(PDO $pdo, int $actor, int $customer, callable $write, bool $withLayout = false): mixed
     {
         if ($pdo->inTransaction()) { throw new RuntimeException('Article draft cannot join an existing transaction.'); }
         $driver = (string)$pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
         if (!in_array($driver, ['mysql','sqlite'], true) || $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
             throw new RuntimeException('Article draft requires a supported transactional connection with exception reporting.');
         }
-        $tables = ['website_articles', 'website_article_revisions', 'audit_logs', 'websites', 'services', 'plans', 'website_assets'];
+        $tables = ['users', 'roles', 'user_roles', 'website_articles', 'website_article_revisions', 'audit_logs', 'websites', 'services', 'plans', 'website_assets'];
         if ($withLayout) {
             $tables[] = 'website_blog_layouts';
         }
@@ -47,6 +47,8 @@ final class BlogTransaction
                 }
                 if (count($engines) !== count($tables)) { throw new RuntimeException('Blog transaction table set could not be verified.'); }
             }
+            // Match Builder publication and other website writers: lock the actor before the site.
+            PaidAccessActor::requireCurrent($pdo, $actor, $customer, $driver === 'mysql' ? ' FOR UPDATE' : '');
             $result = $write();
             if (!$pdo->commit()) { throw new RuntimeException('Article draft commit could not be confirmed.'); }
             return $result;
