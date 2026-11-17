@@ -62,6 +62,33 @@ it compares the named table and canonical row values. The PHP file is checked
 by content at its mapped target path. Actual route responses, installed
 runtime, recovery, and cutover each require separate verification.
 
+## Rehearse migration and rollback locally
+
+Run the disposable Harbor Notes rehearsal from the repository with Python 3
+and its `sqlite3` module, plus PHP CLI with `pdo_sqlite`.
+
+```sh
+python3 tests/Integration/CustomSiteMigrationRehearsalTest.py -v
+```
+
+The test prepares separate temporary directories for the source, prior target,
+candidate, archive, and restored target. It records the source checksum before
+staging, checks that an incomplete candidate is blocked, and copies only the
+bundled fixture artifacts. PHP on `127.0.0.1` serves the staged HTML, stylesheet
+and mapped `/health.php`. A fixture-only `/notes` route reads actual SQLite rows
+from outside the public directory using a read-only connection.
+
+After previewing the prior target, the test stops its PHP process and captures
+its files and closed SQLite database through `install-recovery.php capture-tree`.
+It retains that manifest checksum separately from the archive. A modified copy
+of the archive is rejected. `restore-tree` reconstructs the verified prior
+target in a fresh directory, and the test compares its file checksums and
+HTTP responses against the earlier target.
+
+This rehearsal exercises the fixed fixture and loopback PHP runtime. Real
+server configuration, live database recovery, and traffic cutover still require
+separate acceptance.
+
 ## Fixture scope and limits
 
 The command reads only declared files and writes the report to standard output.
