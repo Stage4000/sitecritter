@@ -60,7 +60,8 @@ final class BuilderPublicationController
                     $notice = 'Selected release withdrawn. Editor drafts and immutable history are retained.';
                 } else { throw new RuntimeException('Choose an explicit action and confirm publication or rollback.'); }
                 $context = $publication->context($customer, $service); $submitted = null;
-            } catch (RuntimeException|DomainException $exception) { $error = $exception->getMessage(); $status = 409; }
+            } catch (\PDOException) { $error = 'The change could not be confirmed. Check the saved state before trying again.'; $status = 503; }
+            catch (RuntimeException|DomainException $exception) { $error = $exception->getMessage(); $status = 409; }
         }
         try { $review = $publication->review($customer, $service); $context = array_merge($context, $review); }
         catch (RuntimeException $exception) { $context['candidate'] = null; $context['release_error'] = $exception->getMessage(); }

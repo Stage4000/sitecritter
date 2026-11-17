@@ -4,12 +4,20 @@ use Tests\Support\BuilderPublicationFixture;
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 $with = static function(callable $test): void {$f=new BuilderPublicationFixture();try {$test($f);}finally{$f->cleanup();}};
 return [
+    'legacy regeneration imports and incomplete backup restore cannot mutate checked release sites' => static function()use($with):void{$with(static function($f):void{
+        $f->publish();$f->rename();$selected=$f->publication->selected(1,10);$changes=$f->app->db()->pdo()->query('SELECT total_changes()')->fetchColumn();
+        foreach([fn()=>$f->app->builder()->restorePublishedSiteForService(10),fn()=>$f->app->builder()->syncPublishedOutputForService(10),fn()=>$f->app->builder()->suspendPublishedSiteForService(10,'Synthetic hold'),fn()=>$f->app->imports()->queueSiteImport(1,10,[],1)]as$action){test_assert_throws($action,RuntimeException::class,'checked releases');}
+        $restore=new ReflectionMethod(App\Services\BackupService::class,'restoreSnapshot');test_assert_throws(fn()=>$restore->invoke($f->app->backups(),10,[]),RuntimeException::class,'checked releases');
+        test_assert_same($changes,$f->app->db()->pdo()->query('SELECT total_changes()')->fetchColumn());test_assert_same($selected,$f->publication->selected(1,10));test_assert_same([],glob($f->source->root.'/published/*'));
+    });},
     'public form authority follows checked publication draft isolation rollback omission and withdrawal' => static function()use($with):void{$with(static function($f):void{
         $pdo=$f->app->db()->pdo();foreach(['submitted_name','submitted_email','submitted_phone','submitted_message','created_at']as$column){$pdo->exec('ALTER TABLE website_form_submissions ADD COLUMN '.$column.' TEXT');}
         $values=['title'=>'Contact','slug'=>'/contact','hero_heading'=>'Contact','hero_body'=>'Send the sample team a note.','form_enabled'=>'1','form_heading'=>'Contact our team','form_intro'=>'Use this form.','form_submit_label'=>'Send message','form_success_message'=>'Original receipt accepted.'];
         $f->app->builder()->saveDraft(1,10,$f->source->contactPageId,$values,null);$first=$f->publish();
         $request=new App\Http\Request('POST','/forms/submit/20/'.$f->source->contactPageId,[],['name'=>'Sample visitor','email'=>'visitor@example.invalid','message'=>'A synthetic message.'],'',[]);
         test_assert_same('Original receipt accepted.',$f->app->forms()->submit(20,$f->source->contactPageId,$request));
+        $payload=$pdo->query('SELECT payload_json FROM website_builder_releases LIMIT 1')->fetchColumn();$q=$pdo->prepare('UPDATE website_builder_releases SET payload_json=:payload WHERE id=:id');$q->execute(['payload'=>'{"id":"bad","manifestJson":"bad","files":{}}','id'=>$first]);
+        test_assert_throws(fn()=>$f->app->forms()->submit(20,$f->source->contactPageId,$request),RuntimeException::class,'not found');$q->execute(['payload'=>$payload,'id'=>$first]);
         $f->app->builder()->saveDraft(1,10,$f->source->contactPageId,array_replace($values,['form_success_message'=>'New receipt accepted.']),null);
         test_assert_same('Original receipt accepted.',$f->app->forms()->submit(20,$f->source->contactPageId,$request));
         $f->publish();test_assert_same('New receipt accepted.',$f->app->forms()->submit(20,$f->source->contactPageId,$request));
@@ -41,7 +49,9 @@ return [
         $first=$f->publish();$pdo=$f->app->db()->pdo();$pdo->exec('DELETE FROM website_pages WHERE id=' . $f->source->contactPageId);
         test_assert_same($first,$f->publication->selected(1,10)['id']);
         $f->publication->save(1,10,1,$f->revision(),'/contact -> /',[]);test_assert_same($first,$f->publication->selected(1,10)['id']);
-        $f->publish();test_assert_true(!isset($f->publication->selected(1,10)['files']['contact/index.html']));
+        $second=$f->publish();test_assert_true(!isset($f->publication->selected(1,10)['files']['contact/index.html']));
+        test_assert_throws(fn()=>$f->publication->rollback(1,10,1,$f->revision(),$first),RuntimeException::class,'unavailable');
+        test_assert_same($second,$f->publication->selected(1,10)['id']);
     });},
     'referenced owned uploads are snapshotted stale approvals refused and rollback ignores later upload edits' => static function()use($with):void{$with(static function($f):void{
         $dir=$f->source->root.'/uploads/service-10';mkdir($dir,0700,true);$bytes=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1kAAAAASUVORK5CYII=');file_put_contents($dir.'/sample.png',$bytes);

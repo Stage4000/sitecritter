@@ -24,6 +24,7 @@ class FakeApplication extends Application
         private readonly FakeNotificationService $notifications,
         private readonly FakeAuditService $audit,
     ) {
+        parent::__construct([]);
     }
 
     public function services(): ServiceQueryService

@@ -37,6 +37,7 @@ try {
     $router->post('/services/{id}/builder/releases',[App\Controllers\BuilderPublicationController::class,'update']);
     $router->get('/services/{id}/builder/pages/{pageId}',[App\Controllers\BuilderController::class,'editPage']);
     $router->post('/services/{id}/builder/pages/{pageId}',[App\Controllers\BuilderController::class,'updatePage']);
+    $router->get('/services/{id}/builder/pages/{pageId}/preview',[App\Controllers\BuilderController::class,'previewPage']);
     $body=new ReflectionProperty(Response::class,'body');$status=new ReflectionProperty(Response::class,'status');$headers=new ReflectionProperty(Response::class,'headers');
     while(($line=fgets(STDIN))!==false){
         $input=json_decode($line,true,512,JSON_THROW_ON_ERROR);$_SESSION['_csrf_token']='publication-fixture-token';

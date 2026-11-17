@@ -204,9 +204,12 @@ final class BuilderRedirectPublication
         $origin = $binding['origin'];
         $host = parse_url($origin, PHP_URL_HOST);
         if (!is_string($host) || $origin !== 'https://' . (new ApacheSiteConfig())->hostname($host)) { throw new RuntimeException('The public origin binding is invalid.'); }
-        $q = $this->app->db()->prepare('SELECT id FROM domains WHERE service_id = :service AND customer_id = :customer AND domain_name = :host AND status = :status AND is_primary = 1');
-        $q->execute(['service' => $service['id'], 'customer' => $service['customer_id'], 'host' => $host, 'status' => 'dns_ready']);
-        if (count($q->fetchAll(PDO::FETCH_COLUMN)) !== 1) { throw new RuntimeException('The public origin no longer belongs to this website or is not ready.'); }
+        $q = $this->app->db()->prepare('SELECT customer_id, domain_name, status FROM domains WHERE service_id = :service AND is_primary = 1');
+        $q->execute(['service' => $service['id']]);$domains = $q->fetchAll(PDO::FETCH_ASSOC);
+        if (count($domains) !== 1 || (int) $domains[0]['customer_id'] !== (int) $service['customer_id']
+            || $domains[0]['domain_name'] !== $host || $domains[0]['status'] !== 'dns_ready') {
+            throw new RuntimeException('The public origin no longer belongs to this website or is not ready.');
+        }
         return $origin;
     }
 

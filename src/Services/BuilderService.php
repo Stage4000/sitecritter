@@ -889,6 +889,7 @@ class BuilderService
         if (!BuilderEnrollmentPolicy::allows($context['service'])) {
             throw new RuntimeException('Custom-site suspension requires a hosting runtime adapter.');
         }
+        self::assertLegacyOutputAllowed($this->app, $serviceId);
 
         $website = $context['website'];
         $pages = $this->publishedPages((int) $website['id'], false);
@@ -936,6 +937,7 @@ class BuilderService
         if (!BuilderEnrollmentPolicy::allows($context['service'])) {
             throw new RuntimeException('Custom-site reactivation requires a hosting runtime adapter.');
         }
+        self::assertLegacyOutputAllowed($this->app, $serviceId);
 
         $website = $context['website'];
         $publishedPages = $this->publishedPages((int) $website['id']);
@@ -959,6 +961,7 @@ class BuilderService
         if (!$context || !$context['website'] || !BuilderEnrollmentPolicy::allows($context['service'])) {
             return;
         }
+        self::assertLegacyOutputAllowed($this->app, $serviceId);
 
         $status = (string) ($context['service']['status'] ?? '');
 
@@ -1020,6 +1023,14 @@ class BuilderService
         $statement->execute(['website_id' => $websiteId]);
 
         return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** Checked releases cannot be regenerated from mutable legacy rows or incomplete legacy backups. */
+    public static function assertLegacyOutputAllowed(Application $app, int $serviceId): void
+    {
+        if (isset(((array) $app->config('builder.release_bindings', []))[$serviceId])) {
+            throw new RuntimeException('This website uses checked releases. Legacy output or recovery is held until its complete release data and runtime are verified.');
+        }
     }
 
     /**

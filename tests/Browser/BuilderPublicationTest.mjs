@@ -26,7 +26,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
   if(url.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'text/css',body:bootstrap});
   if(url.origin==='https://platform.example.test'&&url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
-  if(url.origin!=='https://platform.example.test'||!/^\/services\/10\/builder\/(?:releases|pages\/\d+)$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
+  if(url.origin!=='https://platform.example.test'||!/^\/services\/10\/builder\/(?:releases|pages\/\d+(?:\/preview)?)$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
   const params=new URLSearchParams(req.postData()||'');const form=Object.fromEntries(params);if(params.has('omitted[]'))form.omitted=params.getAll('omitted[]');
   const result=await call({method:req.method(),path:url.pathname,form});results.push(result);
   if(result.location)return route.fulfill({status:200,contentType:'text/html',headers:{refresh:`0;url=${new URL(result.location,url).href}`},body:''});
