@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {readFileSync,mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+import {createInterface} from 'node:readline';
+import {before,after,test} from 'node:test';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
+const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS,'utf8');
+const styles=readFileSync(new URL('../../public/assets/app.css',import.meta.url),'utf8');
+let browser;
+before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',headless:true});});
+after(async()=>{await browser?.close();});
+function bridge(t){
+ const php=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./builder-publication-fixture.php',import.meta.url))],{stdio:['pipe','pipe','pipe']});
+ const lines=createInterface({input:php.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';php.stderr.setEncoding('utf8').on('data',x=>stderr+=x);const done=once(php,'exit');let pending=Promise.resolve();
+ t.after(async()=>{php.stdin.end();const[code]=await done;assert.equal(code,0,stderr);});
+ return input=>{const response=pending.then(async()=>{php.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});pending=response.catch(()=>{});return response;};
+}
+for(const width of [390,1440]) test(`owner rename remove revert publish rollback keyboard workflow ${width}px`,async t=>{
+ const call=bridge(t),ctx=await browser.newContext({viewport:{width,height:950},reducedMotion:'reduce'});t.after(()=>ctx.close());const results=[],unexpected=[];
+ await ctx.route('**/*',async route=>{
+  const req=route.request(),url=new URL(req.url());
+  if(url.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'text/css',body:bootstrap});
+  if(url.origin==='https://platform.example.test'&&url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
+  if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+  if(url.origin!=='https://platform.example.test'||!/^\/services\/10\/builder\/(?:releases|pages\/\d+(?:\/preview)?)$/.test(url.pathname)){unexpected.push(url.href);return route.abort();}
+  const params=new URLSearchParams(req.postData()||'');const form=Object.fromEntries(params);if(params.has('omitted[]'))form.omitted=params.getAll('omitted[]');
+  const result=await call({method:req.method(),path:url.pathname,form});results.push(result);
+  if(result.location)return route.fulfill({status:200,contentType:'text/html',headers:{refresh:`0;url=${new URL(result.location,url).href}`},body:''});
+  return route.fulfill({status:result.status,contentType:'text/html',body:result.body,headers:{'cache-control':'no-store'}});
+ });
+ const page=await ctx.newPage();page.setDefaultTimeout(8000);const base='https://platform.example.test/services/10/builder';
+ const submit=async(button,keyboard=false)=>{const response=page.waitForResponse(r=>r.url()===base+'/releases'&&r.request().method()==='POST');if(keyboard){await button.focus();await page.keyboard.press('Enter');}else{await button.click();}await response;await page.locator(`[data-redirect-revision="${results.at(-1).revision}"]`).waitFor();};
+ await page.goto(base+'/releases');
+ await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}),true);
+ await page.getByRole('status').waitFor();const first=results.at(-1).selected;assert.ok(first);
+ await page.goto(base+'/pages/2');await page.locator('[name=slug]').fill('/reach');
+ await Promise.all([page.waitForResponse(r=>r.url()===base+'/pages/2'&&r.request().method()==='POST'),page.locator('#builder-save-button').click()]);
+ await page.goto(base+'/releases');await page.getByText('/contact -> /reach',{exact:true}).waitFor();
+ await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /reach');await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}),true);await page.getByRole('status').waitFor();
+ assert.equal(results.at(-1).selected.id,first.id);
+ await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}));await page.getByRole('status').waitFor();const second=results.at(-1).selected;assert.notEqual(second.id,first.id);
+ assert.ok(second.files['reach/index.html']);assert.ok(!second.files['contact/index.html']);
+ await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /');await page.getByLabel('Leave out Contact (/reach)',{exact:true}).check();await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}));await page.getByRole('status').waitFor();assert.equal(results.at(-1).selected.id,second.id);
+ await submit(page.getByRole('button',{name:'Restore selected redirect draft'}));await page.getByRole('status').waitFor();assert.equal(await page.getByLabel('Same-site redirects',{exact:true}).inputValue(),'/contact -> /reach');
+ await page.getByLabel('Same-site redirects',{exact:true}).fill('/contact -> /\n/reach -> /');await page.getByLabel('Leave out Contact (/reach)',{exact:true}).check();await submit(page.getByRole('button',{name:'Save redirect draft',exact:true}));await page.getByRole('status').waitFor();
+ await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}));await page.getByRole('status').waitFor();assert.ok(!results.at(-1).selected.files['reach/index.html']);assert.ok(!results.at(-1).selected.files['sitemap.xml'].includes('/reach'));
+ await page.getByLabel('Release',{exact:true}).selectOption(first.id);await page.getByLabel('I approve selecting this previous release.').check();await submit(page.getByRole('button',{name:'Select previous release'}),true);await page.getByRole('status').waitFor();assert.equal(results.at(-1).selected.id,first.id);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ const dir=process.env.BUILDER_RELEASE_SCREENSHOTS||resolve(tmpdir(),'builder-release-renders');mkdirSync(dir,{recursive:true});await page.screenshot({path:resolve(dir,`publication-${width}.png`),fullPage:true});
+ const before=results.at(-1);const denied=await call({method:'POST',path:'/services/10/builder/releases',form:{_csrf:'wrong',action:'save',revision:before.revision,redirects:'/x -> /'}});assert.equal(denied.status,409);assert.equal(denied.revision,before.revision);assert.equal(denied.selected.id,first.id);
+ const revoked=await call({method:'POST',path:'/services/10/builder/releases',active:false,form:{_csrf:'publication-fixture-token',action:'save',revision:before.revision,redirects:'/x -> /'}});assert.equal(revoked.status,409);assert.equal(revoked.selected.id,first.id);assert.equal(revoked.revision,before.revision);
+ assert.equal((await call({method:'GET',path:'/services/10/builder/releases',customer:2})).status,404);assert.deepEqual(unexpected,[]);
+});

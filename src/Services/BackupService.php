@@ -749,6 +749,7 @@ class BackupService
      */
     private function restoreSnapshot(int $serviceId, array $snapshot): void
     {
+        BuilderService::assertLegacyOutputAllowed($this->app, $serviceId);
         $sitePath = (new BackupRestorePolicy())->sitePath(
             $serviceId,
             $snapshot,

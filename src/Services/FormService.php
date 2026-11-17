@@ -263,7 +263,7 @@ class FormService
     private function publishedPage(PDO $pdo, int $websiteId, int $pageId, string $lock = ''): array|false
     {
         $statement = $pdo->prepare(
-            'SELECT wp.title, wp.published_revision_id, w.service_id, published_rev.content_json
+            'SELECT wp.title, wp.published_revision_id, w.service_id, owner_service.customer_id, published_rev.content_json
              FROM website_pages wp
              INNER JOIN websites w ON w.id = wp.website_id
              INNER JOIN services owner_service ON owner_service.id = w.service_id
@@ -273,7 +273,19 @@ class FormService
              LIMIT 1' . $lock
         );
         $statement->execute(['page_id' => $pageId, 'website_id' => $websiteId]);
-        return $statement->fetch(PDO::FETCH_ASSOC);
+        $page = $statement->fetch(PDO::FETCH_ASSOC);
+        if ($page !== false && isset(((array) $this->app->config('builder.release_bindings', []))[(int) $page['service_id']])) {
+            try {
+                $selected = (new BuilderRedirectPublication($this->app))->selected((int) $page['customer_id'], (int) $page['service_id']);
+                if ($selected === null) { return false; }
+                $pages = json_decode($selected['manifestJson'], true, 512, JSON_THROW_ON_ERROR)['pages'];
+                foreach ($pages as $binding) {
+                    if ($binding['page_id'] === $pageId && $binding['revision_id'] === (int) $page['published_revision_id']) { return $page; }
+                }
+            } catch (RuntimeException) { return false; }
+            return false;
+        }
+        return $page;
     }
 
     private function lockPublishedWebsite(PDO $pdo, int $serviceId, int $websiteId, string $lock): bool

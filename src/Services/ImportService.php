@@ -20,6 +20,7 @@ class ImportService
     public function queueSiteImport(int $customerId, int $serviceId, array $file, ?int $actorUserId): int
     {
         $context = $this->websiteContext($customerId, $serviceId);
+        BuilderService::assertLegacyOutputAllowed($this->app, $serviceId);
 
         if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
             throw new RuntimeException('Import upload failed. Select a file and try again.');
@@ -145,6 +146,7 @@ class ImportService
             if (empty($service['website']) || (int) $service['website']['id'] !== (int) $import['website_id']) {
                 throw new RuntimeException('Import website does not belong to this service.');
             }
+            BuilderService::assertLegacyOutputAllowed($this->app, (int) $import['service_id']);
             if (!is_file((string) $import['storage_path'])) {
                 throw new RuntimeException('Stored import source file is missing.');
             }
