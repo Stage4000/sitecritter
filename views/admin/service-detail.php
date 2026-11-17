@@ -215,6 +215,9 @@
                 <div class="card-body">
                     <h2 class="h5 mb-3">Backups</h2>
                     <p class="small text-muted"><?= e(\App\Services\BackupRecoveryScope::DESCRIPTION) ?></p>
+                    <?php if (!empty($legacyBackupRestoreBlocked)): ?>
+                        <p class="small text-warning-emphasis">Restore is unavailable for this website because these backups omit the checked release and its redirect rules.</p>
+                    <?php endif; ?>
                     <div class="vstack gap-3">
                         <?php if (!$service['backups']): ?>
                             <p class="text-muted mb-0">No backups created.</p>
@@ -245,10 +248,10 @@
                                 <?php if ($backup['last_error']): ?>
                                     <div class="small text-danger"><?= e($backup['last_error']) ?></div>
                                 <?php endif; ?>
-                                <?php if ($backup['status'] === 'completed' && !\App\Services\BackupSnapshotIntegrity::isVerifiable($backup['content_summary']['integrity'] ?? null)): ?>
+                                <?php if (empty($legacyBackupRestoreBlocked) && $backup['status'] === 'completed' && !\App\Services\BackupSnapshotIntegrity::isVerifiable($backup['content_summary']['integrity'] ?? null)): ?>
                                     <p class="small text-warning mt-2 mb-0">Verification metadata unavailable. Create a new backup before restoring.</p>
                                 <?php endif; ?>
-                                <?php if ($backup['status'] === 'completed' && !empty($backup['content_summary']['has_website']) && \App\Services\BackupSnapshotIntegrity::isVerifiable($backup['content_summary']['integrity'] ?? null)): ?>
+                                <?php if (empty($legacyBackupRestoreBlocked) && $backup['status'] === 'completed' && !empty($backup['content_summary']['has_website']) && \App\Services\BackupSnapshotIntegrity::isVerifiable($backup['content_summary']['integrity'] ?? null)): ?>
                                     <form class="mt-3" method="post" action="/admin/services/<?= e((string) $service['id']) ?>/backups/<?= e((string) $backup['id']) ?>/restore">
                                         <?= csrf_input() ?>
                                         <button class="btn btn-outline-primary btn-sm" type="submit">Restore builder content and settings</button>
