@@ -49,6 +49,24 @@ $describeLayout = static function (?array $layout): string {
                     <dt>Blog layout</dt>
                     <dd><?= e($describeLayout($candidate['layout'] ?? null)) ?></dd>
                 </dl>
+                <?php if (($candidate['websiteAppearance'] ?? null) !== null): ?>
+                    <?php $websiteAppearance = $candidate['websiteAppearance']; ?>
+                    <details class="article-form mb-3">
+                        <summary class="d-flex align-items-center">Published website appearance</summary>
+                        <dl class="mb-0">
+                            <dt>Site name</dt>
+                            <dd><?= e($websiteAppearance['name']) ?></dd>
+                            <dt>Accent color</dt>
+                            <dd><code><?= e($websiteAppearance['accent']) ?></code></dd>
+                            <?php if ($websiteAppearance['footer_text'] !== ''): ?>
+                                <dt>Footer</dt>
+                                <dd class="text-break"><?= e($websiteAppearance['footer_text']) ?></dd>
+                            <?php endif; ?>
+                        </dl>
+                    </details>
+                <?php else: ?>
+                    <p>Standard Blog appearance</p>
+                <?php endif; ?>
                 <details class="article-form mb-3">
                     <summary class="d-flex align-items-center">Read this article version</summary>
                     <?php if ($candidate['article']['summary'] !== ''): ?><p><?= e($candidate['article']['summary']) ?></p><?php endif; ?>

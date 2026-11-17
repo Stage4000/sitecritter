@@ -3,9 +3,18 @@
 A checked Blog release keeps the exact article versions, rendered HTML and
 image bytes selected for one website. The Blog index, article pages, topic
 archives, and content-addressed media are under `/blog/`. The pages link to the
-verified Builder home. A new release records the saved **Reading** or **Photo feature** layout
-version and the **Show author and topic** setting. Photo feature uses two
+verified Builder home. A new release records the saved **Reading** or
+**Photo feature** layout version and the **Show author and topic** setting. Photo feature uses two
 columns for the index and for an article with a photo on wider screens.
+
+A checked Builder release records the site name, site-wide accent, and footer
+copy alongside its files. The Blog review shows those settings from the
+selected Builder release. Confirming the Blog release applies them to the
+index, articles, and topic archives. Page-specific Builder colors apply to
+their own pages. Saved website edits enter the Blog only after the owner
+selects the new Builder release and confirms a matching Blog release.
+Earlier Builder releases without appearance data use the standard Blog
+appearance. Earlier Blog releases still serve and restore their original bytes.
 
 When **Show author and topic** is on, visitors can browse topic archives from
 the Blog index and article pages. An archive contains only the approved
@@ -56,12 +65,13 @@ application has no persistent `/blog` enrollment, native consumer or scheduling
 worker. The fixture's managed registry does not grant
 production directory ownership. PHP upload-path checks assume the controlled
 application upload store and are not a native race-free filesystem boundary.
-Host activation, production recovery coverage, the published Builder theme,
-and automatic scheduling remain open.
+Host activation, production recovery coverage, and automatic scheduling
+remain open.
 
 `python tests/Integration/BlogCheckedPublicationAcceptance.py` runs a disposable
 loopback HTTP probe after the owner uses the application to select and restore
-a release. It checks canonical pages, image digests, topic archive membership,
+a release. It checks canonical pages, image digests, the selected Builder
+appearance, topic archive membership,
 layout and article draft isolation, stale layout review rejection, rollback,
 and foreign or held websites.
 The local browser test `tests/Browser/BlogReleaseReviewTest.mjs` uses the same

@@ -78,6 +78,7 @@ final class BuilderReleaseAssets
             || !is_array($manifest['redirects'] ?? null) || !array_is_list($manifest['redirects'])
             || count($manifest['pages']) < 1 || count($manifest['pages']) > 100 || count($manifest['redirects']) > 20
             || array_keys($artifact['files']) !== array_keys($manifest['files'])) { throw new RuntimeException('Release inventory mismatch.'); }
+        self::approvedAppearance($manifest);
         $paths = [];
         $destinations = [];
         foreach ($manifest['pages'] as $page) {
@@ -104,5 +105,24 @@ final class BuilderReleaseAssets
             $total += strlen($bytes);
         }
         if ($total > 6291456) { throw new RuntimeException('Release inventory exceeds its size bound.'); }
+    }
+
+    /**
+     * Read the site-wide appearance from a verified Builder manifest.
+     * @param array<mixed> $manifest
+     * @return array{name:string,accent:string,footer_text:string}|null
+     */
+    public static function approvedAppearance(array $manifest): ?array
+    {
+        if (!array_key_exists('appearance', $manifest)) {
+            return null;
+        }
+        $appearance = $manifest['appearance'];
+        $accent = is_array($appearance) ? BuilderSiteSettings::accentColor($appearance['accent'] ?? null) : null;
+        if (!is_array($appearance) || count($appearance) !== 3 || $accent === null
+            || !is_string($appearance['name'] ?? null) || !is_string($appearance['footer_text'] ?? null)) {
+            throw new RuntimeException('Release website appearance is invalid.');
+        }
+        return ['name' => $appearance['name'], 'accent' => $accent, 'footer_text' => $appearance['footer_text']];
     }
 }

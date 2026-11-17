@@ -103,6 +103,8 @@ def run():
         return review(article)[1]
 
     try:
+        fixture("website-settings", name="Published Harbor", accent="#863", footer="Harbor footer <em>public copy</em>")
+        public_builder = fixture("publish-builder")
         first = fixture("draft", title="First article", body="Exact first published body. <mark>Sample text</mark>",
                         asset=1, author="Alex Rivera", topic="Field notes", revision=0)
         second = fixture("draft", title="Other private draft", body="Keep private until selected.", topic="Field notes", revision=0)
@@ -118,6 +120,8 @@ def run():
         path, checked = review(first)
         assert "First article" in checked and "Article version 1" in checked and "Back to saved draft preview" in checked
         assert "Reading" in checked and "Author and topic shown" in checked
+        assert "Published website appearance" in checked and "Published Harbor" in checked and "#863" in checked
+        assert "Harbor footer &lt;em&gt;public copy&lt;/em&gt;" in checked
         archive_link = re.search(r"(/blog/topics/[a-z0-9-]+/)", checked)
         assert archive_link is not None and "Topic archives" in checked and "Field notes" in checked
         archive_path = archive_link[1]
@@ -130,11 +134,15 @@ def run():
         path, checked = review(first)
         reject(path, approval(checked), csrf="expired-session")
         assert get("/blog/")[0] == 404
+        fixture("website-settings", name="Unselected Harbor", accent="#4e6aa0", footer="Unselected footer")
         selected = select(first, (path, checked))
         assert "Verified against the selected website release" in selected
         index = get("/blog/")
         article = get("/blog/first-article/")
         assert index[0] == article[0] == 200
+        assert all(b"Published Harbor" in body and b"solid #863" in body
+                   and b"Harbor footer &lt;em&gt;public copy&lt;/em&gt;" in body for body in (index[2], article[2]))
+        assert b"Unselected Harbor" not in index[2] + article[2] and b"Unselected footer" not in index[2] + article[2]
         assert b"/blog/first-article/" in index[2] and b"Other private draft" not in index[2]
         assert b"Exact first published body." in article[2]
         assert b'class="blog-index"' in index[2] and b"By Alex Rivera" in index[2]
@@ -143,6 +151,7 @@ def run():
         assert f'href="{archive_path}">Field notes</a>'.encode() in index[2]
         archive = get(archive_path)
         assert archive[0] == 200 and b"<h1>Field notes</h1>" in archive[2]
+        assert b"Published Harbor" in archive[2] and b"solid #863" in archive[2]
         assert f'<link rel="canonical" href="https://{HOST}{archive_path}">'.encode() in archive[2]
         assert b'href="/blog/first-article/"' in archive[2] and b"Other private draft" not in archive[2]
         assert get(archive_path, "foreign.invalid")[0] == 404
@@ -197,6 +206,13 @@ def run():
         assert get("/blog/first-article/")[2] == article[2] and "Photo feature" in review(second)[1]
         assert get("/")[2] == home[2] and get("/contact/")[2] == contact[2]
         assert get("/old/")[1]["Location"] == redirect[1]["Location"]
+        assert fixture("publish-builder") != public_builder
+        assert get("/blog/")[0] == get(archive_path)[0] == 404
+        refresh_path, refreshed = review(first)
+        assert "Unselected Harbor" in refreshed and "#4e6aa0" in refreshed and "Unselected footer" in refreshed
+        select(first, (refresh_path, refreshed))
+        updated_blog = get("/blog/")[2]
+        assert b"Unselected Harbor" in updated_blog and b"solid #4e6aa0" in updated_blog and b"Unselected footer" in updated_blog
         fixture("hold")
         assert all(get(address)[0] == 404 for address in ("/", "/old", "/blog/", path, archive_path))
         assert fixture("route", path=rollback_path)["status"] == 404

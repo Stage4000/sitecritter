@@ -63,9 +63,13 @@ final class BlogCheckedPublication
                 }
                 $manifest = json_decode($release['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
                 $selected = $release['snapshot']['selected'];
+                $theme = $manifest['appearance']['theme'] ?? [];
                 $review['candidate'] = ['id' => $release['id'], 'origin' => $manifest['origin'],
                     'layout' => $manifest['appearance']['layout'] ?? null,
                     'topics' => $manifest['topics'] ?? [],
+                    'websiteAppearance' => ($theme['source'] ?? null) === 'builder' ? [
+                        'name' => $release['snapshot']['website']['name'], 'accent' => $theme['accent'], 'footer_text' => $theme['footer_text'],
+                    ] : null,
                     'article' => ['title' => $selected['content']['title'], 'revision' => $selected['revision'],
                         'summary' => $selected['content']['summary'], 'body' => $selected['content']['body']],
                     'articles' => array_map(static fn (array $entry): array => [
@@ -164,7 +168,7 @@ final class BlogCheckedPublication
     }
 
     /** @template T
-     * @param callable(array{websiteId:int,serviceId:int,customerId:int,name:string,origin:string,builderReleaseId:string},array{release:?string,generation:int}): T $operation
+     * @param callable(array{websiteId:int,serviceId:int,customerId:int,name:string,origin:string,builderReleaseId:string,builderAppearance:array{name:string,accent:string,footer_text:string}|null},array{release:?string,generation:int}): T $operation
      * @return T
      */
     private function write(int $customer, int $service, int $actor, callable $operation): mixed
@@ -175,7 +179,7 @@ final class BlogCheckedPublication
         }, withLayout: true, withRelease: true);
     }
 
-    /** @return array{websiteId:int,serviceId:int,customerId:int,name:string,origin:string,builderReleaseId:string} */
+    /** @return array{websiteId:int,serviceId:int,customerId:int,name:string,origin:string,builderReleaseId:string,builderAppearance:array{name:string,accent:string,footer_text:string}|null} */
     private function binding(int $customer, int $service, bool $write = false): array
     {
         $site = $this->row('SELECT w.id,w.name FROM websites w JOIN services s ON s.id=w.service_id
@@ -210,8 +214,10 @@ final class BlogCheckedPublication
                 throw new RuntimeException('A Builder artifact occupies the reserved Blog path.');
             }
         }
+        $appearance = BuilderReleaseAssets::approvedAppearance($manifest);
         return ['websiteId' => $website, 'serviceId' => $service, 'customerId' => $customer,
-            'name' => (string) $site['name'], 'origin' => $manifest['site']['origin'], 'builderReleaseId' => $builder['id']];
+            'name' => $appearance['name'] ?? (string) $site['name'], 'origin' => $manifest['site']['origin'],
+            'builderReleaseId' => $builder['id'], 'builderAppearance' => $appearance];
     }
 
     /**
@@ -254,10 +260,14 @@ final class BlogCheckedPublication
             }
         }
         ksort($published, SORT_NUMERIC);
+        $appearance = $binding['builderAppearance'];
+        $theme = $appearance === null ? ['accent' => '#124a83', 'footer_text' => ''] : [
+            'source' => 'builder', 'accent' => $appearance['accent'], 'footer_text' => $appearance['footer_text'],
+        ];
         return $this->assemble($binding, ['website' => ['id' => $binding['websiteId'], 'service_id' => $binding['serviceId'], 'name' => $binding['name']],
             'publication' => [
                 'layout' => $this->app->blog()->savedLayoutForRelease($binding['customerId'], $binding['serviceId']),
-                'theme' => ['accent' => '#124a83', 'footer_text' => ''],
+                'theme' => $theme,
                 'navigation' => [['path' => '/', 'label' => 'Home']],
             ],
             'selected' => $selected, 'published' => array_values($published)], $media);

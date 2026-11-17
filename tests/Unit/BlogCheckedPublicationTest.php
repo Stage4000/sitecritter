@@ -136,6 +136,7 @@ return [
             unset($manifest['topics']);
             $snapshot = $original['snapshot'];
             unset($snapshot['publication']['layout']);
+            $snapshot['publication']['theme'] = ['accent' => '#124a83', 'footer_text' => ''];
             $earlier = (new BlogReleaseRenderer())->render($snapshot, ['customerId' => 1, 'origin' => $manifest['origin'],
                 'builderReleaseId' => $manifest['builder_release_id']]);
             $legacy = str_replace('<style>', "\n<style>\n", $earlier['files'][$path]);

@@ -59,6 +59,9 @@ for (const width of [390, 1440]) {
             return response;
         }
 
+        await request({ op: 'website-settings', name: 'Published Harbor', accent: '#863', footer: 'The public footer' });
+        await request({ op: 'publish-builder' });
+        await request({ op: 'website-settings', name: 'Unselected Harbor', accent: '#4e6aa0', footer: 'Private draft footer' });
         const first = await request({ op: 'draft', title: 'Spring notes', body: 'The original saved article text. <mark>Literal text</mark>',
             asset: 1, author: 'Alex Rivera', topic: 'Field notes', revision: 0 });
         const second = await request({ op: 'draft', title: 'Summer notes', body: 'The second article.', revision: 0 });
@@ -125,7 +128,12 @@ for (const width of [390, 1440]) {
         assert.match(await prepared.innerText(), /\/blog\/spring-notes\//);
         assert.match(await prepared.innerText(), /Reading.*Author and topic shown/);
         assert.match(await prepared.innerText(), /Topic archives[\s\S]*Field notes.*1 article/);
-        const read = prepared.locator('summary');
+        const appearance = prepared.getByText('Published website appearance', { exact: true });
+        await tabTo(page, appearance);
+        await page.keyboard.press('Space');
+        await prepared.getByText('The public footer', { exact: true }).waitFor();
+        assert.equal(await prepared.getByText('Unselected Harbor', { exact: true }).count(), 0);
+        const read = prepared.getByText('Read this article version', { exact: true });
         await tabTo(page, read);
         await page.keyboard.press('Space');
         await prepared.getByText('The original saved article text. <mark>Literal text</mark>', { exact: true }).waitFor();
@@ -135,6 +143,8 @@ for (const width of [390, 1440]) {
         const initialDelivery = await request({ op: 'delivery' });
 
         await page.goto(`${origin}/blog/`);
+        assert.equal(await page.locator('header').evaluate(el => getComputedStyle(el).borderBottomColor), 'rgb(136, 102, 51)');
+        assert.equal(await page.getByRole('contentinfo').innerText(), 'The public footer');
         const topic = main.getByRole('navigation', { name: 'Topics' }).getByRole('link', { name: 'Field notes' });
         const archivePath = await topic.getAttribute('href');
         assert.match(archivePath, /^\/blog\/topics\/field-notes-[a-f0-9]{64}\/$/);

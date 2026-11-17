@@ -54,7 +54,9 @@ final class BlogReleaseRenderer
      */
     public function render(array $snapshot, ?array $delivery = null):array
     {
-        $website=$this->map($snapshot['website']??null);$websiteId=$this->id($website['id']??null);$serviceId=$this->id($website['service_id']??null);$name=$this->text($website['name']??null,200,true);
+        $website = $this->map($snapshot['website'] ?? null);
+        $websiteId = $this->id($website['id'] ?? null);
+        $serviceId = $this->id($website['service_id'] ?? null);
         $publication=$this->map($snapshot['publication']??null);
         $layout = $delivery === null ? null : self::approvedLayout($publication);
         if ($delivery === null) {
@@ -63,8 +65,18 @@ final class BlogReleaseRenderer
         } else {
             $appearance = ['appearance' => $publication];
         }
-        $theme=$this->map($publication['theme']??null);$accent=$this->text($theme['accent']??'#124a83',7,true);if(!preg_match('/^#[0-9a-fA-F]{6}$/D',$accent)){throw new DomainException('Invalid theme color.');}$accent=strtolower($accent);
-        $footer=$this->text($theme['footer_text']??'',300);$nav=$publication['navigation']??null;if(!is_array($nav)||!array_is_list($nav)||count($nav)>20){throw new DomainException('Invalid navigation snapshot.');}$navigation=[];
+        $theme = $this->map($publication['theme'] ?? null);
+        $fromBuilder = $delivery !== null && ($theme['source'] ?? null) === 'builder';
+        $name = $this->text($website['name'] ?? null, $fromBuilder ? 1020 : 200, true);
+        $accent = $fromBuilder
+            ? BuilderSiteSettings::accentColor($theme['accent'] ?? null)
+            : $this->text($theme['accent'] ?? '#124a83', 7, true);
+        if ($accent === null || (!$fromBuilder && !preg_match('/^#[0-9a-fA-F]{6}$/D', $accent))) {
+            throw new DomainException('Invalid theme color.');
+        }
+        $accent = strtolower($accent);
+        $footer = $this->text($theme['footer_text'] ?? '', $fromBuilder ? 524288 : 300);
+        $nav=$publication['navigation']??null;if(!is_array($nav)||!array_is_list($nav)||count($nav)>20){throw new DomainException('Invalid navigation snapshot.');}$navigation=[];
         foreach($nav as $entry){$entry=$this->map($entry);$path=$this->text($entry['path']??null,200,true);if(!preg_match('~^/(?:[a-z0-9]+(?:-[a-z0-9]+)*/?)*$~D',$path)){throw new DomainException('Invalid navigation path.');}$navigation[]=['label'=>$this->text($entry['label']??null,80,true),'path'=>$path];}
         $prepared = $delivery !== null;
         $origin = $delivery['origin'] ?? null;
