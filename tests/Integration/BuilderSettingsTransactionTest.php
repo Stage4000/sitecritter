@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Application;
+use App\Services\BuilderSettingsTransaction;
+use App\Services\CheckedBuilderReleaseBackup;
 
 require dirname(__DIR__) . '/bootstrap.php';
 
@@ -70,6 +72,29 @@ try {
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
     test_assert_same(false, $pdo->inTransaction());
     echo "[PASS] Nontransactional settings tables are refused before mutation\n"; $passed++;
+
+    $pdo->exec("INSERT INTO domains (customer_id, service_id, domain_name, status, created_at, updated_at)
+        VALUES (1, 10, 'backup.fixture.invalid', 'dns_ready', NOW(), NOW())");
+    $config = $app->config();
+    $config['builder']['release_bindings'][10] = ['website_id' => 20, 'customer_id' => 1, 'origin' => 'https://backup.fixture.invalid'];
+    $backup = new CheckedBuilderReleaseBackup(new Application($config));
+    test_assert_same(null, $backup->capture(10), 'Capture should not require the unrelated nontransactional audit table.');
+
+    $peer = new PDO($dsn . ';dbname=' . $database, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $peer->exec('SET SESSION lock_wait_timeout = 1');
+    $probe = 'ALTER TABLE website_builder_releases ADD COLUMN fixture_mdl_probe INT NULL';
+    BuilderSettingsTransaction::run($pdo, static function () use ($pdo, $peer, $probe): void {
+        test_assert_true($pdo->inTransaction());
+        test_assert_throws(static fn () => $peer->exec($probe), PDOException::class, 'Lock wait timeout');
+    }, releaseCapture: true);
+    test_assert_same(false, $pdo->inTransaction());
+    $peer->exec($probe);
+    echo "[PASS] Checked release capture pins its schema until commit\n"; $passed++;
+
+    $pdo->exec('ALTER TABLE website_builder_releases DROP FOREIGN KEY fk_builder_release_website');
+    $pdo->exec('ALTER TABLE website_builder_releases ENGINE=MyISAM');
+    test_assert_throws(static fn () => $backup->capture(10), RuntimeException::class, 'capture requires InnoDB');
+    echo "[PASS] Checked release capture refuses nontransactional source tables before reading a selection\n"; $passed++;
 } finally {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');

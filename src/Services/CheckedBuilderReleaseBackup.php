@@ -97,7 +97,7 @@ final class CheckedBuilderReleaseBackup
 
             // The legacy reader ignores version numbers. Leave its website field absent.
             return ['version' => self::VERSION, 'scope' => self::SCOPE, 'checked_release' => $entry];
-        });
+        }, releaseCapture: true);
     }
 
     /**
