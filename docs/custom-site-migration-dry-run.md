@@ -12,6 +12,13 @@ and a different database export. Keep the source and target in separate local
 fixture directories. Each declares the Harbor Notes fixture ID, PHP version
 and database engine in `fixture.json`.
 
+The preflight lists the declared `public` webroot, the `/` and PHP health
+route mappings, the two declared PHP runtimes, and PDO SQLite for a later
+database rehearsal. The fixture declares zero scheduled jobs. The report
+shows which configuration an operator must verify on the rehearsal target,
+including the document root, PHP route handling, and availability of PDO
+SQLite, plus what falls outside the supported fixture scope.
+
 The report gives source and target counts, SHA-256 checksums, and the fixed
 source-to-target IDs. Static and PHP checksums cover the file bytes. The
 database checksum covers the named table and its valid rows ordered by ID.
@@ -23,7 +30,8 @@ To compare runs, save the first report as a `.json` file and pass it as the
 optional third argument on a later run. The report distinguishes an unchanged item, an added
 item, a missing item, and changed content on each side. Stable IDs identify
 the same logical items even when the contents change. Use a prior report from
-the same fixture pair.
+the same fixture pair. Reports saved before the preflight section was added
+can still be used for comparison.
 
 Exit code 0 means the comparison is available for review. Exit code 2 means
 the rehearsal is blocked. An incompatible declared profile or missing source

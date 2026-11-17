@@ -80,6 +80,28 @@ final class CustomSiteMigrationReport
                 ? 'Review the fixture comparison before planning any cutover.'
                 : 'Resolve the listed blockers before planning a cutover.',
             'blockers' => $blockers,
+            'preflight' => [
+                'webroot' => 'public',
+                'source_runtime' => $this->runtimeInventory($sourceProfile),
+                'target_runtime' => $this->runtimeInventory($targetProfile),
+                'routes' => [
+                    ['source' => '/', 'target' => '/', 'kind' => 'static'],
+                    ['source' => '/status.php', 'target' => '/health.php', 'kind' => 'php'],
+                ],
+                'scheduled_jobs' => [],
+                'required_configuration' => [
+                    'Set the document root to public and keep the logical database export outside it.',
+                    'Verify that PHP handles the target health route and that PDO SQLite is available for the database rehearsal.',
+                ],
+                'unsupported' => [
+                    'Application layouts outside the declared Harbor Notes fixture.',
+                    'Other database engines and undeclared PHP extensions, jobs and server configuration.',
+                ],
+                'unresolved' => [
+                    'Confirm the target web server, route handling, PHP version and enabled extensions before rehearsing.',
+                    'The fixture declares no scheduled jobs. Review job schedules, configuration names and ownership separately for a real site.',
+                ],
+            ],
             'source' => $this->inventorySummary($sourceInventory),
             'target' => $this->inventorySummary($targetInventory),
             'mapping' => $mapping,
@@ -105,6 +127,20 @@ final class CustomSiteMigrationReport
             throw new RuntimeException('Invalid synthetic fixture profile.');
         }
         return ['php_version' => $data['php_version'], 'database_engine' => $data['database_engine']];
+    }
+
+    /** @param array{php_version: string, database_engine: string} $profile
+     * @return array{php_version: string, php_supported: bool, database: string|null, required_extensions: list<string>}
+     */
+    private function runtimeInventory(array $profile): array
+    {
+        $sqlite = $profile['database_engine'] === 'sqlite';
+        return [
+            'php_version' => $profile['php_version'],
+            'php_supported' => in_array($profile['php_version'], self::SUPPORTED_PHP, true),
+            'database' => $sqlite ? 'SQLite' : null,
+            'required_extensions' => $sqlite ? ['pdo_sqlite'] : [],
+        ];
     }
 
     /** @return array{bytes:int, sha256:string, tables?:int, rows?:int}|null */

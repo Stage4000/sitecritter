@@ -80,6 +80,19 @@ return [
             $report = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
             test_assert_same('synthetic_inventory_only', $report['scope']);
             test_assert_same('review', $report['decision']);
+            $preflight = $report['preflight'];
+            test_assert_same('public', $preflight['webroot']);
+            test_assert_same([
+                'php_version' => '8.2', 'php_supported' => true, 'database' => 'SQLite', 'required_extensions' => ['pdo_sqlite'],
+            ], $preflight['source_runtime']);
+            test_assert_same('8.5', $preflight['target_runtime']['php_version']);
+            test_assert_same([['/', '/'], ['/status.php', '/health.php']], array_map(
+                static fn (array $route): array => [$route['source'], $route['target']],
+                $preflight['routes'],
+            ));
+            test_assert_same([], $preflight['scheduled_jobs']);
+            test_assert_true($preflight['required_configuration'] !== []);
+            test_assert_true($preflight['unsupported'] !== [] && $preflight['unresolved'] !== []);
             test_assert_same([1, 1, 1, 2], array_values(array_slice($report['source'], 0, 4)));
             test_assert_same([1, 0, 1, 1], array_values(array_slice($report['target'], 0, 4)));
             test_assert_same(['matched', 'target_missing', 'target_changed'], array_column($report['mapping'], 'comparison'));
@@ -95,8 +108,10 @@ return [
         with_migration_fixture_copy(static function (string $root): void {
             [$exit, $before] = run_migration_dry_run($root . '/source', $root . '/target');
             test_assert_same(0, $exit);
-            file_put_contents($root . '/previous.json', $before);
             $first = json_decode($before, true, 32, JSON_THROW_ON_ERROR);
+            unset($first['preflight']);
+            $previous = json_encode($first, JSON_THROW_ON_ERROR);
+            file_put_contents($root . '/previous.json', $previous);
 
             file_put_contents($root . '/source/public/index.html', '<h1>Updated synthetic page</h1>');
             copy($root . '/source/public/status.php', $root . '/target/public/health.php');
@@ -116,7 +131,7 @@ return [
             test_assert_same(['target_changed', 'source_missing', 'matched'], array_column($second['mapping'], 'comparison'));
             test_assert_same($first['mapping'][2]['source']['sha256'], $second['mapping'][2]['source']['sha256']);
             test_assert_same(['required_source_artifact_missing'], array_keys($second['blockers']));
-            test_assert_same($before, file_get_contents($root . '/previous.json'));
+            test_assert_same($previous, file_get_contents($root . '/previous.json'));
         });
     },
     'Migration blocks an incompatible profile with complete inventory and never executes source PHP' => static function (): void {
@@ -131,6 +146,9 @@ return [
             $report = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
             test_assert_same('blocked', $report['decision']);
             test_assert_same(['php_runtime_unsupported', 'database_engine_unsupported'], array_keys($report['blockers']));
+            test_assert_same([
+                'php_version' => '5.6', 'php_supported' => false, 'database' => null, 'required_extensions' => [],
+            ], $report['preflight']['source_runtime']);
             test_assert_same($digest, $report['mapping'][1]['source']['sha256']);
             test_assert_true(!str_contains($json, 'must never execute') && !str_contains($json, 'unsupported-fixture'));
             test_assert_same($digest, hash_file('sha256', $root . '/source/public/status.php'));
