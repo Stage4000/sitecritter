@@ -132,6 +132,8 @@ return [
             };
             // Simulate a release saved before the layout snapshot, with earlier stylesheet formatting.
             $manifest = json_decode($original['manifest'], true, 512, JSON_THROW_ON_ERROR);
+            $manifest['format'] = BlogReleaseRenderer::CHECKED_FORMAT;
+            unset($manifest['topics']);
             $snapshot = $original['snapshot'];
             unset($snapshot['publication']['layout']);
             $earlier = (new BlogReleaseRenderer())->render($snapshot, ['customerId' => 1, 'origin' => $manifest['origin'],
@@ -160,6 +162,16 @@ return [
             $expanded['files'][$unauthorized] = $digest('unrelated');
             [$unrelated] = $archive($extra, $expanded, $snapshot);
             test_assert_throws(fn () => $f->blog->rollback(1, 10, 1, 3, $unrelated), RuntimeException::class);
+            test_assert_same($archived, $f->blog->selectedDelivery(1, 10)['id']);
+
+            $incorrectTopics = json_decode($original['manifest'], true, 512, JSON_THROW_ON_ERROR);
+            $unknownTopic = '/blog/topics/community-' . hash('sha256', 'Community') . '/';
+            $incorrectTopics['topics'][$unknownTopic] = ['label' => 'Community', 'article_ids' => [$article]];
+            $unknownPath = ltrim($unknownTopic, '/') . 'index.html';
+            $incorrectTopics['files'][$unknownPath] = $digest('Unexpected archive');
+            $incorrectFiles = $original['files'] + [$unknownPath => base64_encode('Unexpected archive')];
+            [$unrecognized] = $archive($incorrectFiles, $incorrectTopics, $original['snapshot']);
+            test_assert_throws(fn () => $f->blog->rollback(1, 10, 1, 3, $unrecognized), RuntimeException::class);
             test_assert_same($archived, $f->blog->selectedDelivery(1, 10)['id']);
 
             $changed = array_replace($files, [$path => base64_encode($legacy . 'changed')]);

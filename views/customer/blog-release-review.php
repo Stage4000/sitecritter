@@ -63,6 +63,16 @@ $describeLayout = static function (?array $layout): string {
                         </li>
                     <?php endforeach; ?>
                 </ul>
+                <?php if (($candidate['topics'] ?? []) !== []): ?>
+                    <h3 class="h5">Topic archives</h3>
+                    <ul>
+                        <?php foreach ($candidate['topics'] as $path => $topic): ?>
+                            <?php $count = count($topic['article_ids']); ?>
+                            <li class="mb-2"><strong><?= e($topic['label']) ?></strong> · <?= $count ?> <?= $count === 1 ? 'article' : 'articles' ?><br>
+                                <code class="text-break"><?= e($path) ?></code></li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
                 <?php if ($approval !== null): ?>
                     <form class="blog-release-confirmation" method="post" action="<?= e($reviewPath) ?>">
                         <?= csrf_input() ?>

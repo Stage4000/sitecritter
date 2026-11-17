@@ -14,6 +14,7 @@ final class BlogCheckedPublication
     private const MAX_BYTES = 6291456;
     private const MAX_ENVELOPE = 16777216;
     private const MAX_HTML = 524288;
+    private const MAX_FILES = 1 + 3 * BlogReleaseRenderer::MAX_ARTICLES;
 
     public function __construct(private readonly Application $app) {}
 
@@ -64,6 +65,7 @@ final class BlogCheckedPublication
                 $selected = $release['snapshot']['selected'];
                 $review['candidate'] = ['id' => $release['id'], 'origin' => $manifest['origin'],
                     'layout' => $manifest['appearance']['layout'] ?? null,
+                    'topics' => $manifest['topics'] ?? [],
                     'article' => ['title' => $selected['content']['title'], 'revision' => $selected['revision'],
                         'summary' => $selected['content']['summary'], 'body' => $selected['content']['body']],
                     'articles' => array_map(static fn (array $entry): array => [
@@ -314,11 +316,12 @@ final class BlogCheckedPublication
         }
         $data = json_decode((string) $row['payload_json'], true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($data) || !is_string($data['manifest'] ?? null) || !hash_equals($id, hash('sha256', $data['manifest']))
-            || !is_array($data['snapshot'] ?? null) || !is_array($data['files'] ?? null) || count($data['files']) > 201) {
+            || !is_array($data['snapshot'] ?? null) || !is_array($data['files'] ?? null) || count($data['files']) > self::MAX_FILES) {
             throw new RuntimeException('The checked Blog release envelope is invalid.');
         }
         $manifest = json_decode($data['manifest'], true, 512, JSON_THROW_ON_ERROR);
-        if (!is_array($manifest) || ($manifest['format'] ?? null) !== 2
+        if (!is_array($manifest)
+            || !in_array($manifest['format'] ?? null, [BlogReleaseRenderer::CHECKED_FORMAT, BlogReleaseRenderer::TOPIC_ARCHIVE_FORMAT], true)
             || ($manifest['website_id'] ?? null) !== $binding['websiteId'] || ($manifest['service_id'] ?? null) !== $binding['serviceId']
             || ($manifest['customer_id'] ?? null) !== $binding['customerId'] || ($manifest['origin'] ?? null) !== $binding['origin']
             || !is_string($manifest['builder_release_id'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $manifest['builder_release_id'])
@@ -346,16 +349,18 @@ final class BlogCheckedPublication
         $appearance = $snapshot['publication'] ?? null;
         if (!is_array($website) || ($website['id'] ?? null) !== $manifest['website_id']
             || ($website['service_id'] ?? null) !== $manifest['service_id'] || !is_string($website['name'] ?? null)
-            || !is_array($selected) || !is_array($published) || !array_is_list($published) || count($published) > 99
+            || !is_array($selected) || !is_array($published) || !array_is_list($published)
+            || count($published) >= BlogReleaseRenderer::MAX_ARTICLES
             || !is_array($appearance) || $appearance !== ($manifest['appearance'] ?? null)
             || ($selected['id'] ?? null) !== ($manifest['selected_article_id'] ?? null)
             || ($selected['revision'] ?? null) !== ($manifest['selected_revision'] ?? null)) {
             throw new RuntimeException('The approved Blog snapshot metadata does not match its manifest.');
         }
-        BlogReleaseRenderer::approvedLayout($appearance);
+        $layout = BlogReleaseRenderer::approvedLayout($appearance);
         $paths = ['blog/index.html' => null];
         $articles = [];
-        foreach ([$selected, ...$published] as $article) {
+        $snapshots = [$selected, ...$published];
+        foreach ($snapshots as $article) {
             if (!is_array($article) || !is_int($article['id'] ?? null) || $article['id'] < 1
                 || isset($articles[$article['id']]) || !is_int($article['revision'] ?? null) || $article['revision'] < 1
                 || ($article['website_id'] ?? null) !== $manifest['website_id'] || !is_array($article['content'] ?? null)
@@ -386,6 +391,20 @@ final class BlogCheckedPublication
         ksort($articles, SORT_NUMERIC);
         if (array_values($articles) !== ($manifest['articles'] ?? null)) {
             throw new RuntimeException('The approved Blog article inventory does not match its manifest.');
+        }
+        if ($manifest['format'] === BlogReleaseRenderer::TOPIC_ARCHIVE_FORMAT) {
+            if ($layout === null) {
+                throw new RuntimeException('The approved Blog layout is missing.');
+            }
+            $topics = $layout['showDetails'] ? (new BlogReleaseRenderer())->topicInventory($snapshots) : [];
+            if ($topics !== ($manifest['topics'] ?? null)) {
+                throw new RuntimeException('The approved Blog topic inventory does not match its manifest.');
+            }
+            foreach (array_keys($topics) as $path) {
+                $paths[ltrim($path, '/') . 'index.html'] = null;
+            }
+        } elseif (array_key_exists('topics', $manifest)) {
+            throw new RuntimeException('The earlier Blog release format does not include topic archives.');
         }
         return $paths;
     }

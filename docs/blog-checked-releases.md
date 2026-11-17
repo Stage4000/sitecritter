@@ -1,11 +1,18 @@
 # Checked Blog releases
 
 A checked Blog release keeps the exact article versions, rendered HTML and
-image bytes selected for one website. It covers the Blog index, article pages
-and content-addressed media under `/blog/` and links to the verified Builder
-home. A new release records the saved **Reading** or **Photo feature** layout
+image bytes selected for one website. The Blog index, article pages, topic
+archives, and content-addressed media are under `/blog/`. The pages link to the
+verified Builder home. A new release records the saved **Reading** or **Photo feature** layout
 version and the **Show author and topic** setting. Photo feature uses two
 columns for the index and for an article with a photo on wider screens.
+
+When **Show author and topic** is on, visitors can browse topic archives from
+the Blog index and article pages. An archive contains only the approved
+versions assigned to its exact topic, even when another draft uses that topic.
+The owner review lists the archive addresses and membership counts. Turning
+the setting off removes the archive links and pages in the next confirmed
+release. Rollback restores the earlier archive bytes and membership.
 
 `BlogCheckedPublication::prepare()` compares the current saved article revision
 and builds a content-addressed candidate. `select()` repeats the build and must
@@ -50,12 +57,13 @@ worker. The fixture's managed registry does not grant
 production directory ownership. PHP upload-path checks assume the controlled
 application upload store and are not a native race-free filesystem boundary.
 Host activation, production recovery coverage, the published Builder theme,
-public topic archives, and automatic scheduling remain open.
+and automatic scheduling remain open.
 
 `python tests/Integration/BlogCheckedPublicationAcceptance.py` runs a disposable
 loopback HTTP probe after the owner uses the application to select and restore
-a release. It checks canonical pages, image digests, layout and article draft
-isolation, stale layout review rejection, rollback, and foreign or held websites.
+a release. It checks canonical pages, image digests, topic archive membership,
+layout and article draft isolation, stale layout review rejection, rollback,
+and foreign or held websites.
 The local browser test `tests/Browser/BlogReleaseReviewTest.mjs` uses the same
 application routes and fixtures to exercise layout editing, release selection,
 published layout navigation, and rollback by keyboard at 390px and 1440px with

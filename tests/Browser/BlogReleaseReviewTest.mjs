@@ -124,6 +124,7 @@ for (const width of [390, 1440]) {
         assert.match(await prepared.innerText(), /Spring notes.*Article version 1/);
         assert.match(await prepared.innerText(), /\/blog\/spring-notes\//);
         assert.match(await prepared.innerText(), /Reading.*Author and topic shown/);
+        assert.match(await prepared.innerText(), /Topic archives[\s\S]*Field notes.*1 article/);
         const read = prepared.locator('summary');
         await tabTo(page, read);
         await page.keyboard.press('Space');
@@ -132,6 +133,23 @@ for (const width of [390, 1440]) {
         assert.equal(posts.length, 0);
         await confirm('Select checked release', 'Checked Blog release selected.');
         const initialDelivery = await request({ op: 'delivery' });
+
+        await page.goto(`${origin}/blog/`);
+        const topic = main.getByRole('navigation', { name: 'Topics' }).getByRole('link', { name: 'Field notes' });
+        const archivePath = await topic.getAttribute('href');
+        assert.match(archivePath, /^\/blog\/topics\/field-notes-[a-f0-9]{64}\/$/);
+        await tabTo(page, topic);
+        assert.ok((await topic.boundingBox()).height >= 44);
+        await page.keyboard.press('Enter');
+        await main.getByRole('heading', { name: 'Field notes', exact: true }).waitFor();
+        assert.equal(await main.getByRole('link', { name: 'Spring notes' }).count(), 1);
+        assert.equal(await main.getByRole('link', { name: 'Summer notes' }).count(), 0);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        const allArticles = main.getByRole('link', { name: 'All articles' });
+        await tabTo(page, allArticles);
+        await page.keyboard.press('Enter');
+        await main.getByRole('heading', { name: 'Articles', exact: true }).waitFor();
+        await page.goto(`${origin}/services/10/articles/${first}/release`);
 
         const editLayout = main.getByRole('link', { name: 'Edit saved Blog layout' });
         await tabTo(page, editLayout);
@@ -163,7 +181,8 @@ for (const width of [390, 1440]) {
         const intro = main.locator('.blog-article-intro-feature');
         assert.equal(await intro.evaluate(el => getComputedStyle(el).display), tracks === 2 ? 'grid' : 'block');
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-        assert.equal(await main.getByText('Topic: Field notes').count(), 0);
+        assert.equal(await main.getByRole('link', { name: 'Field notes' }).count(), 0);
+        assert.equal((await page.goto(origin + archivePath)).status(), 404);
         await page.goto(`${origin}/services/10/articles/${second}/release`);
 
         const earlier = main.getByRole('link', { name: /^Review release [a-f0-9]{12}$/ });
@@ -173,6 +192,7 @@ for (const width of [390, 1440]) {
         await rollback.waitFor();
         assert.match(await rollback.innerText(), /Spring notes/);
         assert.match(await rollback.innerText(), /Reading.*Author and topic shown/);
+        assert.match(await rollback.innerText(), /Topic archives[\s\S]*Field notes.*1 article/);
         assert.doesNotMatch(await rollback.innerText(), /Summer notes/);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         await confirm('Restore previous release', 'Previous Blog release selected. Your editor drafts are unchanged.');

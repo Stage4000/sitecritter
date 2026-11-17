@@ -105,7 +105,7 @@ def run():
     try:
         first = fixture("draft", title="First article", body="Exact first published body. <mark>Sample text</mark>",
                         asset=1, author="Alex Rivera", topic="Field notes", revision=0)
-        second = fixture("draft", title="Other private draft", body="Keep private until selected.", revision=0)
+        second = fixture("draft", title="Other private draft", body="Keep private until selected.", topic="Field notes", revision=0)
         home = get("/")
         contact = get("/contact/")
         redirect = get("/old")
@@ -118,6 +118,10 @@ def run():
         path, checked = review(first)
         assert "First article" in checked and "Article version 1" in checked and "Back to saved draft preview" in checked
         assert "Reading" in checked and "Author and topic shown" in checked
+        archive_link = re.search(r"(/blog/topics/[a-z0-9-]+/)", checked)
+        assert archive_link is not None and "Topic archives" in checked and "Field notes" in checked
+        archive_path = archive_link[1]
+        assert get(archive_path)[0] == 404
         assert "Exact first published body. &lt;mark&gt;Sample text&lt;/mark&gt;" in checked
         assert '<mark>Sample text</mark>' not in checked
         assert fixture("route", path=path, actor=2)["status"] == 404
@@ -134,7 +138,14 @@ def run():
         assert b"/blog/first-article/" in index[2] and b"Other private draft" not in index[2]
         assert b"Exact first published body." in article[2]
         assert b'class="blog-index"' in index[2] and b"By Alex Rivera" in index[2]
-        assert b"By Alex Rivera" in article[2] and b"Topic: Field notes" in article[2]
+        assert b"By Alex Rivera" in article[2]
+        assert f'href="{archive_path}">Field notes</a>'.encode() in article[2]
+        assert f'href="{archive_path}">Field notes</a>'.encode() in index[2]
+        archive = get(archive_path)
+        assert archive[0] == 200 and b"<h1>Field notes</h1>" in archive[2]
+        assert f'<link rel="canonical" href="https://{HOST}{archive_path}">'.encode() in archive[2]
+        assert b'href="/blog/first-article/"' in archive[2] and b"Other private draft" not in archive[2]
+        assert get(archive_path, "foreign.invalid")[0] == 404
         assert f'<link rel="canonical" href="https://{HOST}/blog/first-article/">'.encode() in article[2]
         photo = re.search(rb'src="(/blog/media/([a-f0-9]{64})\.png)"', article[2])
         assert photo is not None
@@ -146,9 +157,9 @@ def run():
         assert get("/%62log/")[0] == 404
         assert get("/blog/other-private-draft/")[0] == 404
         stale_path, stale = review(second)
-        fixture("draft", title="Other private draft", body="Keep private until selected.", article=second, revision=1)
+        fixture("draft", title="Other private draft", body="Keep private until selected.", topic="Field notes", article=second, revision=1)
         reject(stale_path, approval(stale))
-        fixture("draft", title="New first article", body="Private updated body.", asset=1, article=first, revision=1)
+        fixture("draft", title="New first article", body="Private updated body.", topic="Private topic", asset=1, article=first, revision=1)
         fixture("image")
         assert get("/blog/first-article/")[2] == article[2] and get(path)[2] == image[2]
         old_layout = review(second)
@@ -157,6 +168,7 @@ def run():
         assert saved["status"] == 303
         reject(old_layout[0], approval(old_layout[1]))
         assert get("/blog/")[2] == index[2] and get("/blog/first-article/")[2] == article[2]
+        assert get(archive_path)[2] == archive[2]
         feature = review(second)
         assert "Photo feature" in feature[1] and "Layout version 1" in feature[1] and "Author and topic hidden" in feature[1]
         reserved = review(first)
@@ -168,22 +180,25 @@ def run():
         assert b'class="blog-index blog-index-feature"' in feature_index
         assert b'class="blog-article-intro-feature"' in feature_article
         assert b"By Alex Rivera" not in feature_index + feature_article and b"Topic: Field notes" not in feature_index + feature_article
+        assert archive_path.encode() not in feature_index + feature_article and get(archive_path)[0] == 404
         assert b"Exact first published body." in feature_article and b"Private updated body." not in feature_article
         assert get(path)[2] == image[2]
         previous = re.search(r'\?previous=([a-f0-9]{64})', selected)[1]
         rollback_path, rollback_review = review(second, previous=previous)
         assert "Release to restore" in rollback_review and "First article" in rollback_review
         assert "Reading" in rollback_review and "Author and topic shown" in rollback_review
+        assert archive_path in rollback_review
         assert "Exact first published body." in rollback_review and "Private updated body." not in rollback_review
         response = confirm(rollback_path, approval(rollback_review))
         assert response["status"] == 303 and response["headers"]["Location"] == rollback_path
         reject(rollback_path, approval(rollback_review))
         assert get("/blog/")[2] == index[2] and get("/blog/other-private-draft/")[0] == 404
+        assert get(archive_path)[2] == archive[2]
         assert get("/blog/first-article/")[2] == article[2] and "Photo feature" in review(second)[1]
         assert get("/")[2] == home[2] and get("/contact/")[2] == contact[2]
         assert get("/old/")[1]["Location"] == redirect[1]["Location"]
         fixture("hold")
-        assert all(get(path)[0] == 404 for path in ("/", "/old", "/blog/", path))
+        assert all(get(address)[0] == 404 for address in ("/", "/old", "/blog/", path, archive_path))
         assert fixture("route", path=rollback_path)["status"] == 404
         print("[PASS] Checked Blog selection, article and image bytes, rollback and admission over disposable loopback HTTP")
     finally:
