@@ -5,11 +5,20 @@ declare(strict_types=1);
 /** @return array{int, string, string} */
 function run_migration_dry_run(string $source, string $target, ?string $previous = null): array
 {
-    $repo = dirname(__DIR__, 2);
-    $command = [PHP_BINARY, $repo . '/bin/plan-site-migration.php', $source, $target];
+    $arguments = [$source, $target];
     if ($previous !== null) {
-        $command[] = $previous;
+        $arguments[] = $previous;
     }
+    return run_custom_site_migration_cli($arguments);
+}
+
+/** @param list<string> $arguments
+ * @return array{int, string, string}
+ */
+function run_custom_site_migration_cli(array $arguments): array
+{
+    $repo = dirname(__DIR__, 2);
+    $command = [PHP_BINARY, $repo . '/bin/plan-site-migration.php', ...$arguments];
     $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $repo);
     if (!is_resource($process)) {
         throw new RuntimeException('Cannot start the migration dry run.');
@@ -56,25 +65,28 @@ function with_migration_fixture_copy(callable $test): void
     }
 }
 
+/** @return array<string, string|false> */
+function migration_fixture_digests(string $root): array
+{
+    $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
+    $digests = [];
+    foreach ($files as $file) {
+        $digests[$file->getPathname()] = hash_file('sha256', $file->getPathname());
+    }
+    ksort($digests);
+    return $digests;
+}
+
 return [
     'Migration CLI generates deterministic source and target counts, checksums and a read-only plan' => static function (): void {
         with_migration_fixture_copy(static function (string $root): void {
             file_put_contents($root . '/source/.env', 'DEMO_PASSWORD=fixture-secret-should-never-appear');
-            $snapshot = static function () use ($root): array {
-                $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS));
-                $digests = [];
-                foreach ($files as $file) {
-                    $digests[$file->getPathname()] = hash_file('sha256', $file->getPathname());
-                }
-                ksort($digests);
-                return $digests;
-            };
-            $before = $snapshot();
+            $before = migration_fixture_digests($root);
             [$exit, $json, $error] = run_migration_dry_run($root . '/source', $root . '/target');
             test_assert_same(0, $exit);
             test_assert_same('', $error);
             test_assert_same([$exit, $json, $error], run_migration_dry_run($root . '/source', $root . '/target'));
-            test_assert_same($before, $snapshot());
+            test_assert_same($before, migration_fixture_digests($root));
             foreach (['fixture-secret', '.env', 'High tide at dawn', 'Harbor Notes is responding', $root] as $privateValue) {
                 test_assert_true(!str_contains($json, $privateValue));
             }
@@ -204,6 +216,73 @@ return [
                     unlink($linked);
                 }
             }
+        });
+    },
+    'Candidate verification rejects incomplete copies and accepts exact mapped artifacts against the recorded source' => static function (): void {
+        with_migration_fixture_copy(static function (string $root): void {
+            $source = $root . '/source';
+            $target = $root . '/target';
+            file_put_contents($source . '/public/status.php', '<?php throw new RuntimeException("fixture PHP must stay inert");');
+            [$inventoryExit, $inventoryJson] = run_migration_dry_run($source, $target);
+            test_assert_same(0, $inventoryExit);
+            $inventory = json_decode($inventoryJson, true, 32, JSON_THROW_ON_ERROR);
+            test_assert_same('review', $inventory['decision']);
+            $expected = $inventory['source']['snapshot_sha256'];
+            $arguments = ['--verify-candidate', $source, $target, $expected];
+            $before = migration_fixture_digests($root);
+            [$exit, $json, $error] = run_custom_site_migration_cli($arguments);
+            test_assert_same(2, $exit);
+            test_assert_same('', $error);
+            $blocked = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
+            test_assert_same('synthetic_candidate_verification', $blocked['scope']);
+            test_assert_same('blocked', $blocked['decision']);
+            test_assert_same(true, $blocked['source_checkpoint_matches']);
+            test_assert_same(['candidate_target_mismatch'], array_keys($blocked['blockers']));
+            test_assert_same(['matched', 'target_missing', 'target_changed', 'target_missing'], array_column($blocked['mapping'], 'comparison'));
+            test_assert_same($before, migration_fixture_digests($root));
+
+            test_assert_true(copy($source . '/public/status.php', $target . '/public/health.php'));
+            test_assert_true(copy($source . '/public/harbor.css', $target . '/public/harbor.css'));
+            file_put_contents($target . '/database/notes.json',
+                '{"rows":[{"message":"The pier reopened.","id":2},{"message":"High tide at dawn.","id":1}],"table":"notes","schema_version":1}');
+            $before = migration_fixture_digests($root);
+            [$exit, $json, $error] = run_custom_site_migration_cli($arguments);
+            test_assert_same(0, $exit);
+            test_assert_same('', $error);
+            $verified = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
+            test_assert_same('verified', $verified['decision']);
+            test_assert_same([], $verified['blockers']);
+            test_assert_same(true, $verified['source_checkpoint_matches']);
+            test_assert_same([$expected, $expected], [$verified['source']['snapshot_sha256'], $verified['target']['snapshot_sha256']]);
+            test_assert_same(['matched', 'matched', 'matched', 'matched'], array_column($verified['mapping'], 'comparison'));
+            test_assert_true(!str_contains($json, $root) && !str_contains($json, 'fixture PHP must stay inert'));
+            test_assert_same($before, migration_fixture_digests($root));
+        });
+    },
+    'Candidate verification blocks matching copies from a changed source and keeps invalid checkpoint input private' => static function (): void {
+        with_migration_fixture_copy(static function (string $root): void {
+            $source = $root . '/source';
+            $target = $root . '/target';
+            [, $json] = run_migration_dry_run($source, $target);
+            $expected = json_decode($json, true, 32, JSON_THROW_ON_ERROR)['source']['snapshot_sha256'];
+            test_assert_true(copy($source . '/public/status.php', $target . '/public/health.php'));
+            test_assert_true(copy($source . '/database/notes.json', $target . '/database/notes.json'));
+            file_put_contents($source . '/public/harbor.css', 'body { color: teal; }');
+            test_assert_true(copy($source . '/public/harbor.css', $target . '/public/harbor.css'));
+            [$exit, $json, $error] = run_custom_site_migration_cli(['--verify-candidate', $source, $target, $expected]);
+            test_assert_same(2, $exit);
+            test_assert_same('', $error);
+            $blocked = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
+            test_assert_same(false, $blocked['source_checkpoint_matches']);
+            test_assert_same(['source_checkpoint_changed'], array_keys($blocked['blockers']));
+            test_assert_same(['matched', 'matched', 'matched', 'matched'], array_column($blocked['mapping'], 'comparison'));
+
+            $privateInput = 'fixture-sensitive-invalid-checkpoint';
+            [$invalid, $output, $message] = run_custom_site_migration_cli(['--verify-candidate', $source, $target, $privateInput]);
+            test_assert_same(2, $invalid);
+            test_assert_same('', $output);
+            test_assert_true(str_contains($message, 'expected source SHA-256') && !str_contains($message, $privateInput)
+                && !str_contains($message, $root));
         });
     },
 ];

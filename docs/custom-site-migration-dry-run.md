@@ -40,6 +40,30 @@ artifact gives reasons in the JSON report. An unsafe or malformed input gives
 a short error without echoing the path or data. The tests exercise a complete
 copy whose declared PHP version and database engine are incompatible.
 
+## Verify a staged candidate against a recorded source
+
+When you review the source inventory, record its `source.snapshot_sha256`
+in an independently trusted record. Use that exact lowercase SHA-256 after
+staging the candidate in a separate fixture directory.
+
+```sh
+php bin/plan-site-migration.php --verify-candidate SOURCE_FIXTURE TARGET_FIXTURE EXPECTED_SOURCE_SHA256
+```
+
+Exit code 0 with `decision: verified` means the current source still matches
+the recorded checkpoint, every declared mapping matches on the target, and
+the declared profiles are compatible. Exit code 2 means verification is
+blocked. Review the report's `blockers` and the per-artifact `comparison`
+values. A changed source blocks verification even if both sides match each
+other. Retain the earlier trusted checksum to detect this drift.
+
+The checkpoint covers only the declared artifacts. For the database export
+it compares the named table and canonical row values. The PHP file is checked
+by content at its mapped target path. Actual route responses, installed
+runtime, recovery, and cutover each require separate verification.
+
+## Fixture scope and limits
+
 The command reads only declared files and writes the report to standard output.
 It skips undeclared paths, including hidden configuration, and leaves file
 contents and database rows out of the report. It does not execute supplied PHP
