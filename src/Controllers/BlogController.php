@@ -4,6 +4,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\BlogCheckedPublication;
 use App\Services\BlogConflict;
 final class BlogController
 {
@@ -262,6 +263,9 @@ final class BlogController
                 includeLayout: $mode === 'preview', topic: $topic, includeTopics: $mode === 'list');
         }catch(\DomainException){return $this->app->render('customer/articles-unavailable',[],404);}
         catch(\Throwable){return $this->app->render('customer/articles-unavailable',[],503);}
+        if ($mode === 'preview') {
+            $context['releaseReviewAvailable'] = (new BlogCheckedPublication($this->app))->available($customer, $service);
+        }
         $values=(array)($context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice='';$status=200;$unsaved=false;$recoveryRequired=false;
         if(in_array($mode,['save','save-new'],true)){
             $raw=$r->only(['title','slug','summary','body','seo_title','seo_description','author_name','category','asset_id','alt_text']);

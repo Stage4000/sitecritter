@@ -29,9 +29,16 @@ forward and confirms the new Builder binding. A rollback to the original Builder
 release can make its matching Blog selection usable again after all current
 checks pass. An origin change requires a separate reconciliation policy.
 
-Migration 050 and the service API are dormant in the default composition. The
-application has no persistent `/blog` enrollment, owner release route, native
-consumer or scheduling worker. The fixture's managed registry does not grant
+Sites with both the trusted `/blog` reservation and a checked Builder selection
+can open **Review Blog release** from a saved draft preview. Owners can read
+the exact article version and see the addresses and photo paths included in
+the release. **Recent checked releases** links to earlier releases for rollback
+review. Confirmation is private, scoped to the current owner and website, and
+valid for 15 minutes. An expired or stale approval needs a fresh review.
+
+The owner release controls are dormant in the default composition. The
+application has no persistent `/blog` enrollment, native consumer or scheduling
+worker. The fixture's managed registry does not grant
 production directory ownership. PHP upload-path checks assume the controlled
 application upload store and are not a native race-free filesystem boundary.
 Host activation, confirmation of its outcome, production recovery coverage, and
@@ -39,6 +46,9 @@ automatic scheduling remain separate work. The Builder release and backups are
 unchanged by this service.
 
 `python tests/Integration/BlogCheckedPublicationAcceptance.py` runs a disposable
-loopback HTTP probe over actual PHP selection records. It checks canonical pages
-and image digests, draft isolation, rollback, and denied held or wrong-host
-requests. This probe does not install or configure Apache or a production host.
+loopback HTTP probe after the owner uses the application to select and restore
+a release. It checks canonical pages, image digests, draft isolation, rollback,
+foreign or held websites, and rejected confirmation attempts. The local browser
+test `tests/Browser/BlogReleaseReviewTest.mjs` uses the same application routes
+and fixtures to exercise the review, confirmation and rollback by keyboard at
+390px and 1440px with JavaScript disabled.

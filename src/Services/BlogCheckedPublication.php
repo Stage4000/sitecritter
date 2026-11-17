@@ -17,6 +17,65 @@ final class BlogCheckedPublication
 
     public function __construct(private readonly Application $app) {}
 
+    public function available(int $customer, int $service): bool
+    {
+        if (!BuilderService::usesCheckedReleases($this->app, $service)) {
+            return false;
+        }
+        try {
+            $this->binding($customer, $service);
+            return true;
+        } catch (RuntimeException|\DomainException|\JsonException) {
+            return false;
+        }
+    }
+
+    /** @return array<mixed> */
+    public function ownerReview(int $customer, int $service, int $actor, int $article, int $revision, ?string $target): array
+    {
+        return $this->write($customer, $service, $actor, function (array $binding, array $head) use ($article, $revision, $target): array {
+            $history = $this->query('SELECT id,created_at FROM website_blog_checked_releases
+                WHERE website_id=:site ORDER BY created_at DESC,id DESC LIMIT 12', ['site' => $binding['websiteId']])->fetchAll(PDO::FETCH_ASSOC);
+            $review = ['generation' => $head['generation'], 'current' => $head['release'], 'currentState' => null,
+                'history' => $history, 'candidate' => null, 'blocked' => null];
+            if ($head['release'] !== null) {
+                try {
+                    $this->requireBuilderGeneration($binding, $this->load($binding, $head['release']));
+                    $review['currentState'] = 'verified';
+                } catch (BlogConflict) {
+                    $review['currentState'] = 'builder-changed';
+                } catch (RuntimeException|\DomainException|\JsonException) {
+                    $review['currentState'] = 'unverified';
+                }
+            }
+            try {
+                if ($target === null) {
+                    $release = $this->candidate($binding, $head['release'], $article, $revision);
+                } else {
+                    if ($target === $head['release']) {
+                        throw new BlogConflict('This release is already selected.');
+                    }
+                    $release = $this->load($binding, $target);
+                    $this->requireBuilderGeneration($binding, $release);
+                }
+                $manifest = json_decode($release['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+                $selected = $release['snapshot']['selected'];
+                $review['candidate'] = ['id' => $release['id'], 'origin' => $manifest['origin'],
+                    'article' => ['title' => $selected['content']['title'], 'revision' => $selected['revision'],
+                        'summary' => $selected['content']['summary'], 'body' => $selected['content']['body']],
+                    'articles' => array_map(static fn (array $entry): array => [
+                        'title' => $entry['content']['title'], 'revision' => $entry['revision'],
+                        'path' => '/blog/' . $entry['content']['slug'] . '/', 'photo' => $entry['media']['path'] ?? null,
+                    ], [$selected, ...$release['snapshot']['published']])];
+            } catch (BlogConflict|\DomainException $error) {
+                $review['blocked'] = $error->getMessage();
+            } catch (RuntimeException|\JsonException) {
+                $review['blocked'] = 'This release could not be verified. Check the saved draft and its photo, or choose a different previous release.';
+            }
+            return $review;
+        });
+    }
+
     /** @return array{id:string,generation:int} */
     public function prepare(int $customer, int $service, int $actor, int $article, int $revision): array
     {

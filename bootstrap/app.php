@@ -110,6 +110,8 @@ $app->router()->get('/services/{id}/articles/{articleId}/versions/{version}', [A
 $app->router()->post('/services/{id}/articles/{articleId}/versions/{version}/restore', [App\Controllers\BlogController::class, 'restore']);
 $app->router()->get('/services/{id}/articles/{articleId}/preview', [App\Controllers\BlogController::class, 'preview']);
 $app->router()->post('/services/{id}/articles/{articleId}/publication-plan', [App\Controllers\BlogController::class, 'savePublicationPlan']);
+$app->router()->get('/services/{id}/articles/{articleId}/release', [App\Controllers\BlogReleaseController::class, 'show']);
+$app->router()->post('/services/{id}/articles/{articleId}/release', [App\Controllers\BlogReleaseController::class, 'confirm']);
 $app->router()->get('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'edit']);
 $app->router()->post('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'save']);
 $app->router()->get('/services/{id}/forum', [App\Controllers\ForumController::class, 'index']);

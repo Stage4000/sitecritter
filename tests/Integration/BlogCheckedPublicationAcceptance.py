@@ -79,13 +79,31 @@ def run():
         finally:
             conn.close()
 
-    def select(article, revision):
-        candidate = fixture("prepare", article=article, revision=revision)
-        assert fixture("select", article=article, revision=revision, **candidate) == candidate["id"]
-        return candidate["id"]
+    def review(article, previous=None):
+        path = f"/services/10/articles/{article}/release"
+        response = fixture("route", path=path, query={} if previous is None else {"previous": previous})
+        assert response["status"] == 200 and response["headers"]["Cache-Control"] == "private, no-store"
+        return path, response["body"]
+
+    def approval(body):
+        return re.search(r'name="approval" value="([a-f0-9]{48})"', body)[1]
+
+    def confirm(path, token, csrf="synthetic-blog-release-review", **options):
+        return fixture("route", path=path, method="POST", form={"_csrf": csrf, "approval": token, "confirm": "1"}, **options)
+
+    def reject(path, token, **options):
+        response = confirm(path, token, **options)
+        assert response["status"] == 409 and 'name="approval"' not in response["body"]
+        assert "Open a fresh release review" in response["body"]
+
+    def select(article, checked=None):
+        path, body = checked if checked is not None else review(article)
+        response = confirm(path, approval(body))
+        assert response["status"] == 303 and response["headers"]["Location"] == path
+        return review(article)[1]
 
     try:
-        first = fixture("draft", title="First article", body="Exact first published body.", asset=1, revision=0)
+        first = fixture("draft", title="First article", body="Exact first published body. <mark>Sample text</mark>", asset=1, revision=0)
         second = fixture("draft", title="Other private draft", body="Keep private until selected.", revision=0)
         home = get("/")
         contact = get("/contact/")
@@ -93,7 +111,21 @@ def run():
         assert home[0] == contact[0] == 200 and redirect[0] == 308
         assert redirect[1]["Location"] == f"https://{HOST}/contact/"
         assert get("/blog/")[0] == 404
-        previous = select(first, 1)
+        preview_path = f"/services/10/articles/{first}/preview"
+        preview = fixture("route", path=preview_path)
+        assert preview["status"] == 200 and "Review Blog release" in preview["body"]
+        path, checked = review(first)
+        assert "First article" in checked and "Article version 1" in checked and "Back to saved draft preview" in checked
+        assert "Exact first published body. &lt;mark&gt;Sample text&lt;/mark&gt;" in checked
+        assert '<mark>Sample text</mark>' not in checked
+        assert fixture("route", path=path, actor=2)["status"] == 404
+        reject(path, "not-a-review-nonce")
+        reject(path, approval(review(first)[1]), expire=True)
+        path, checked = review(first)
+        reject(path, approval(checked), csrf="expired-session")
+        assert get("/blog/")[0] == 404
+        selected = select(first, (path, checked))
+        assert "Verified against the selected website release" in selected
         index = get("/blog/")
         article = get("/blog/first-article/")
         assert index[0] == article[0] == 200
@@ -109,18 +141,30 @@ def run():
         assert get("/blog/", "foreign.invalid")[0] == 404
         assert get("/%62log/")[0] == 404
         assert get("/blog/other-private-draft/")[0] == 404
+        stale_path, stale = review(second)
+        fixture("draft", title="Other private draft", body="Keep private until selected.", article=second, revision=1)
+        reject(stale_path, approval(stale))
         fixture("draft", title="New first article", body="Private updated body.", asset=1, article=first, revision=1)
         fixture("image")
         assert get("/blog/first-article/")[2] == article[2] and get(path)[2] == image[2]
-        select(second, 1)
+        reserved = review(first)
+        selected = select(second)
+        reject(reserved[0], approval(reserved[1]))
         assert get("/blog/other-private-draft/")[0] == 200
         assert get("/blog/first-article/")[2] == article[2] and get(path)[2] == image[2]
-        fixture("rollback", generation=2, id=previous)
+        previous = re.search(r'\?previous=([a-f0-9]{64})', selected)[1]
+        rollback_path, rollback_review = review(second, previous=previous)
+        assert "Release to restore" in rollback_review and "First article" in rollback_review
+        assert "Exact first published body." in rollback_review and "Private updated body." not in rollback_review
+        response = confirm(rollback_path, approval(rollback_review))
+        assert response["status"] == 303 and response["headers"]["Location"] == rollback_path
+        reject(rollback_path, approval(rollback_review))
         assert get("/blog/")[2] == index[2] and get("/blog/other-private-draft/")[0] == 404
         assert get("/")[2] == home[2] and get("/contact/")[2] == contact[2]
         assert get("/old/")[1]["Location"] == redirect[1]["Location"]
         fixture("hold")
         assert all(get(path)[0] == 404 for path in ("/", "/old", "/blog/", path))
+        assert fixture("route", path=rollback_path)["status"] == 404
         print("[PASS] Checked Blog selection, article and image bytes, rollback and admission over disposable loopback HTTP")
     finally:
         server.shutdown()
@@ -129,6 +173,18 @@ def run():
         process.stdin.close()
         process.wait(timeout=12)
         assert process.returncode == 0, process.stderr.read()
+
+    commands = [
+        {"op": "draft", "title": "Unreserved draft", "body": "Private fixture body.", "revision": 0},
+        {"op": "route", "path": "/services/10/articles/1/preview"},
+        {"op": "route", "path": "/services/10/articles/1/release"},
+        {"op": "route", "path": "/services/10/articles/1/release", "method": "POST", "form": {"confirm": "1"}},
+    ]
+    unreserved = subprocess.run([php, str(FIXTURE), "--unreserved"], input="\n".join(map(json.dumps, commands)) + "\n",
+                                capture_output=True, text=True, check=True, timeout=15)
+    _, preview, review_page, submission = (json.loads(line)["value"] for line in unreserved.stdout.splitlines())
+    assert preview["status"] == 200 and "Review Blog release" not in preview["body"]
+    assert review_page["status"] == submission["status"] == 404
 
 
 if __name__ == "__main__":

@@ -8,11 +8,28 @@ if (PHP_SAPI !== 'cli') {
 }
 
 use Tests\Support\BlogCheckedPublicationFixture;
+use App\Http\Request;
+use App\Http\Response;
 
 require dirname(__DIR__, 2) . '/bootstrap.php';
 require dirname(__DIR__, 2) . '/Support/BlogCheckedPublicationFixture.php';
 
-$fixture = new BlogCheckedPublicationFixture();
+$fixture = new BlogCheckedPublicationFixture(($argv[1] ?? null) !== '--unreserved');
+$_SESSION = ['_csrf_token' => 'synthetic-blog-release-review'];
+$router = (require dirname(__DIR__, 3) . '/bootstrap/app.php')->router();
+$route = static function (array $input) use ($fixture, $router): array {
+    $fixture->actor = $input['actor'] ?? 1;
+    if ($input['expire'] ?? false) {
+        foreach ($_SESSION['blog_checked_release_reviews'] ?? [] as $nonce => $review) {
+            $_SESSION['blog_checked_release_reviews'][$nonce]['expires'] = time() - 1;
+        }
+    }
+    $response = $router->dispatch(new Request($input['method'] ?? 'GET', $input['path'], $input['query'] ?? [],
+        $input['form'] ?? [], '', []), $fixture->app);
+    return ['status' => (new ReflectionProperty(Response::class, 'status'))->getValue($response),
+        'headers' => (new ReflectionProperty(Response::class, 'headers'))->getValue($response),
+        'body' => (new ReflectionProperty(Response::class, 'body'))->getValue($response)];
+};
 $delivery = static function (BlogCheckedPublicationFixture $fixture): array {
     try {
         $builder = $fixture->builder->selectedDelivery(1, 10);
@@ -39,9 +56,7 @@ try {
         $result = match ($input['op']) {
             'draft' => $fixture->app->blog()->saveDraft(1, 10, $input['article'] ?? null,
                 ['title' => $input['title'], 'body' => $input['body'], 'asset_id' => $input['asset'] ?? null], $input['revision'], 1),
-            'prepare' => $fixture->blog->prepare(1, 10, 1, $input['article'], $input['revision']),
-            'select' => $fixture->blog->select(1, 10, 1, $input['article'], $input['revision'], $input['generation'], $input['id']),
-            'rollback' => $fixture->blog->rollback(1, 10, 1, $input['generation'], $input['id']),
+            'route' => $route($input),
             'image' => $fixture->setImage(base64_decode(BlogCheckedPublicationFixture::PNG) . 'changed image in the synthetic upload store'),
             'hold' => $fixture->pdo->exec('UPDATE services SET parent_hold_service_id=10 WHERE id=10'),
             'delivery' => $delivery($fixture),
@@ -50,5 +65,6 @@ try {
         echo json_encode(['value' => $result], JSON_THROW_ON_ERROR), "\n";
     }
 } finally {
+    unset($route);
     $fixture->close();
 }

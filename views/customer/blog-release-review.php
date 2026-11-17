@@ -1,0 +1,78 @@
+<?php
+$previewPath = '/services/' . (int) $service['id'] . '/articles/' . (int) $article['id'] . '/preview';
+$candidate = $review['candidate'] ?? null;
+?>
+<div class="site-workspace">
+    <p><?= e($website['name']) ?></p>
+    <h1><?= $rollback ? 'Review a previous Blog release' : 'Review Blog release' ?></h1>
+    <?php require __DIR__ . '/partials/site-navigation.php'; require __DIR__ . '/partials/article-style.php'; ?>
+    <div class="article-actions">
+        <a class="site-link" href="<?= e($previewPath) ?>">Back to saved draft preview</a>
+        <?php if ($rollback || $review === null): ?><a class="site-link" href="<?= e($freshReviewPath ?? $reviewPath) ?>">Open a fresh release review</a><?php endif; ?>
+    </div>
+    <p>Select the Blog release you want your website to use. Live delivery requires a separate hosting check.</p>
+    <?php if ($notice !== null): ?><p class="article-notice" role="alert"><?= e($notice) ?></p><?php endif; ?>
+    <?php if ($review !== null): ?>
+        <section class="mb-4" aria-labelledby="current-blog-release">
+            <h2 class="h4" id="current-blog-release">Selected release</h2>
+            <?php if ($review['current'] === null): ?><p>Choose a checked release to start publishing your Blog.</p>
+            <?php else: ?>
+                <p><code><?= e(substr($review['current'], 0, 12)) ?></code> · <?= e(match ($review['currentState']) {
+                    'verified' => 'Verified against the selected website release',
+                    'builder-changed' => 'Held because the selected website release changed',
+                    default => 'Could not be verified',
+                }) ?></p>
+            <?php endif; ?>
+        </section>
+        <?php if ($review['blocked'] !== null): ?><p class="article-notice" role="status"><?= e($review['blocked']) ?></p><?php endif; ?>
+        <?php if ($candidate !== null): ?>
+            <section class="card card-body mb-4" aria-labelledby="candidate-blog-release">
+                <h2 class="h4" id="candidate-blog-release"><?= $rollback ? 'Release to restore' : 'Prepared release' ?></h2>
+                <p><strong><?= e($candidate['article']['title']) ?></strong> · Article version <?= (int) $candidate['article']['revision'] ?></p>
+                <details class="article-form mb-3">
+                    <summary class="d-flex align-items-center">Read this article version</summary>
+                    <?php if ($candidate['article']['summary'] !== ''): ?><p><?= e($candidate['article']['summary']) ?></p><?php endif; ?>
+                    <p class="article-preview-body"><?= e($candidate['article']['body']) ?></p>
+                </details>
+                <p>Blog index <code class="text-break"><?= e($candidate['origin'] . '/blog/') ?></code></p>
+                <ul>
+                    <?php foreach ($candidate['articles'] as $item): ?>
+                        <li class="mb-2"><strong><?= e($item['title']) ?></strong> · Version <?= (int) $item['revision'] ?><br>
+                            <code class="text-break"><?= e($item['path']) ?></code>
+                            <?php if ($item['photo'] !== null): ?><br>Photo <code class="text-break"><?= e($item['photo']) ?></code><?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+                <?php if ($approval !== null): ?>
+                    <form class="blog-release-confirmation" method="post" action="<?= e($reviewPath) ?>">
+                        <?= csrf_input() ?>
+                        <input type="hidden" name="approval" value="<?= e($approval) ?>">
+                        <label class="d-flex gap-2 align-items-start py-2 mb-2" for="blog-release-confirm">
+                            <input class="form-check-input flex-shrink-0" id="blog-release-confirm" type="checkbox" name="confirm" value="1" required>
+                            <span><?= $rollback ? 'I reviewed this previous release and want to select it again.' : 'I reviewed the article versions and addresses in this release.' ?></span>
+                        </label>
+                        <button type="submit" class="btn btn-primary"><?= $rollback ? 'Restore previous release' : 'Select checked release' ?></button>
+                    </form>
+                <?php else: ?><p>This release is already selected.</p><?php endif; ?>
+            </section>
+        <?php endif; ?>
+        <?php if ($review['history'] !== []): ?>
+            <section class="mt-4" aria-labelledby="blog-release-history">
+                <h2 class="h4" id="blog-release-history">Recent checked releases</h2>
+                <ul>
+                    <?php foreach ($review['history'] as $entry): ?>
+                        <li><code><?= e(substr($entry['id'], 0, 12)) ?></code> · <?= e($entry['created_at']) ?>
+                            <?php if ($entry['id'] === $review['current']): ?> · Selected
+                            <?php else: ?><a class="site-link" href="<?= e($reviewPath . '?previous=' . $entry['id']) ?>">Review release <?= e(substr($entry['id'], 0, 12)) ?></a><?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            </section>
+        <?php endif; ?>
+    <?php endif; ?>
+</div>
+<style>
+.blog-release-confirmation label, .blog-release-confirmation button { min-height: 44px; }
+.blog-release-confirmation :focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
+.site-workspace summary:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
+</style>
