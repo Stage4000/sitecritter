@@ -30,13 +30,14 @@ outside this read-only screen and their live-provider acceptance is not claimed.
 - Publication shows the saved draft, pending or failure outcome. A published flag
   does not establish public delivery or an accepted current release. Its recorded
   publication time is separate from verification; more than 24 hours is stale.
-- A healthy **backup record** requires a completion within 48 hours, a stored path
-  and the existing builder-metadata coverage declaration. Missing evidence is
-  unknown; a newer pending or failed attempt stays visible alongside the last
-  completion time. No file is opened or restore attempted. The existing coverage
-  description explicitly excludes custom files, application databases, uploaded
-  assets and mail. A healthy record does not promise a working restore or full
-  hosting coverage.
+- A healthy **backup record** requires a completion within 48 hours, a stored
+  path, declared website content with Builder metadata coverage, and the checksum
+  and byte count metadata required by restore. Missing or invalid evidence stays
+  unknown even on older records. A newer pending or failed attempt stays visible
+  alongside the last completion time. Site Health only checks the saved record.
+  File integrity and restore outcomes require separate verification. Coverage
+  excludes custom files, application databases, uploaded assets, mail, checked
+  releases and their redirect rules. [Checked release recovery limits](builder-redirect-publication.md#validation-and-limits)
 
 All displayed record times are UTC. The freshness windows are conservative UI
 review prompts, not provider SLAs or proof that an older publication stopped
