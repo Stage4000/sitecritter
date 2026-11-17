@@ -62,10 +62,11 @@ final class BlogReleaseController
         $path = '/services/' . $service . '/articles/' . $article . '/release';
         $binding = [$customer, $service, $actor, $article, $revision];
         $data = ['workspaceSection' => 'articles', 'workspaceArticleIndex' => false, 'reviewPath' => $path,
-            'review' => null, 'approval' => null, 'rollback' => false, 'notice' => null];
+            'review' => null, 'approval' => null, 'scheduleApproval' => null, 'rollback' => false, 'notice' => null];
 
         if ($confirm) {
             $target = null;
+            $action = $request->bodyInput('release_action') ?? 'select';
             try {
                 $csrf = $request->bodyInput('_csrf');
                 if (!is_string($csrf) || !verify_csrf($csrf)) {
@@ -87,7 +88,17 @@ final class BlogReleaseController
                 if ($request->bodyInput('confirm') !== '1') {
                     throw new BlogConflict('Open a fresh review and check the confirmation box.');
                 }
-                if ($approval['rollback']) {
+                if (($approval['action'] ?? 'select') !== $action) {
+                    throw new BlogConflict('Open a fresh review and confirm the action you want to take.');
+                }
+                if ($action === 'schedule') {
+                    if ($approval['rollback'] || ($approval['plan'] ?? null) === null) {
+                        throw new BlogConflict('Save a future publication time and open a fresh release review to schedule it.');
+                    }
+                    $release->schedule($customer, $service, $actor, $article, $revision, $approval['generation'],
+                        $approval['id'], $approval['plan']);
+                    flash('success', 'Blog release scheduled.');
+                } elseif ($approval['rollback']) {
                     $release->rollback($customer, $service, $actor, $approval['generation'], $approval['id']);
                     flash('success', 'Previous Blog release selected. Your editor drafts are unchanged.');
                 } else {
@@ -100,7 +111,9 @@ final class BlogReleaseController
                 $data['freshReviewPath'] = $target === null ? $path : $path . '?previous=' . rawurlencode($target);
                 return $this->screen($context + $data, 409);
             } catch (RuntimeException|JsonException) {
-                $data['notice'] = 'The selection could not be confirmed. Open a fresh review to see which release is selected.';
+                $data['notice'] = $action === 'schedule'
+                    ? 'The schedule could not be confirmed. Open a fresh review to check the schedule before trying again.'
+                    : 'The selection could not be confirmed. Open a fresh review to see which release is selected.';
                 return $this->screen($context + $data, 503);
             }
         }
@@ -120,10 +133,16 @@ final class BlogReleaseController
             $now = time();
             $reviews = array_filter((array) ($_SESSION[self::REVIEWS] ?? []), static fn (array $item): bool => $item['expires'] > $now);
             $nonce = bin2hex(random_bytes(24));
-            $reviews[$nonce] = ['binding' => $binding, 'expires' => $now + self::REVIEW_SECONDS,
+            $approval = ['binding' => $binding, 'expires' => $now + self::REVIEW_SECONDS,
                 'generation' => $review['generation'], 'id' => $review['candidate']['id'], 'rollback' => $data['rollback']];
-            $_SESSION[self::REVIEWS] = array_slice($reviews, -8, preserve_keys: true);
+            $reviews[$nonce] = $approval + ['action' => 'select'];
             $data['approval'] = $nonce;
+            if ($review['schedulePlan'] !== null) {
+                $scheduleNonce = bin2hex(random_bytes(24));
+                $reviews[$scheduleNonce] = $approval + ['action' => 'schedule', 'plan' => $review['schedulePlan']];
+                $data['scheduleApproval'] = $scheduleNonce;
+            }
+            $_SESSION[self::REVIEWS] = array_slice($reviews, -8, preserve_keys: true);
         }
         return $this->screen($context + $data, 200);
     }
