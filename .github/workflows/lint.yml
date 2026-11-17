@@ -66,6 +66,11 @@ jobs:
       - name: Parse and probe complete denied Apache frontend candidates
         run: python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
 
+      - name: Verify Builder redirect release and rollback on rootless Apache
+        run: |
+          python3 tests/Integration/ApacheBuilderRedirectAcceptance.py --require-tools
+          python3 tests/Integration/BuilderOwnerPublishAcceptance.py --require-tools
+
       - name: Run primary MariaDB preparation authority regressions
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
@@ -123,6 +128,7 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
           CHROMIUM_BIN: /usr/bin/google-chrome
+          BUILDER_RELEASE_SCREENSHOTS: ${{ runner.temp }}/builder-release-renders
           CONTEXT_GUIDE_SCREENSHOTS: ${{ runner.temp }}/sitecritter-context-guide
           STATISTICS_SCREENSHOT_DIR: ${{ runner.temp }}/sitecritter-statistics
         run: |
@@ -144,6 +150,16 @@ jobs:
           node --test tests/Browser/ArticleHistoryTest.mjs
           node --test tests/Browser/ArticleTimePreviewTest.mjs
           node --test tests/Browser/StoreWorkflowTest.mjs
+          node --test tests/Browser/BuilderPublicationTest.mjs
+
+      - name: Retain Builder publication rendering evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: builder-publication-renders-${{ github.sha }}
+          path: ${{ runner.temp }}/builder-release-renders
+          if-no-files-found: warn
+          retention-days: 14
           node --test tests/Browser/PaidAccessOfferTest.mjs
           node --test tests/Browser/ContextGuideTest.mjs
 

@@ -10,7 +10,10 @@ use PDO;
 use PDOException;
 use RuntimeException;
 
-/** @phpstan-import-type Report from BuilderLinkReview */
+/**
+ * @phpstan-import-type Report from BuilderLinkReview
+ * @phpstan-import-type Artifact from BuilderReleaseCandidate
+ */
 class BuilderService
 {
     public function __construct(private readonly Application $app)
@@ -50,6 +53,7 @@ class BuilderService
         $website['assets'] = $this->listAssets((int) $website['id']);
         $website['recent_submissions'] = $this->app->forms()->recentForWebsite((int) $website['id'], inboxSummary: true);
         $website['import_jobs'] = $this->app->imports()->recentForWebsite((int) $website['id']);
+        $website['checked_release_binding'] = isset(((array) $this->app->config('builder.release_bindings', []))[$serviceId]);
 
         return [
             'service' => $service,
@@ -221,6 +225,7 @@ class BuilderService
         $pdo->beginTransaction();
 
         try {
+            $this->lockBuilderPages($websiteId, $customerId, $serviceId, $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '');
             $isHomepage = !empty($input['is_homepage']) ? 1 : 0;
 
             if ($isHomepage === 1) {
@@ -430,6 +435,9 @@ class BuilderService
     public function publishWebsite(int $customerId, int $serviceId, ?int $actorUserId): void
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
+        if (isset(((array) $this->app->config('builder.release_bindings', []))[$serviceId])) {
+            throw new RuntimeException('This website uses checked releases. Open Redirects and publish review; legacy publication cannot bypass its checks.');
+        }
         $website = $context['website'];
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
@@ -729,6 +737,9 @@ class BuilderService
     public function unpublishWebsite(int $customerId, int $serviceId, ?int $actorUserId): void
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
+        if (isset(((array) $this->app->config('builder.release_bindings', []))[$serviceId])) {
+            throw new RuntimeException('This website uses checked releases. Withdraw its selected release in Redirects and publish review.');
+        }
         $website = $context['website'];
 
         $pdo = $this->app->db()->pdo();
@@ -839,6 +850,30 @@ class BuilderService
             (int) $service['id'], $pages, $hosts, $redirects,
             function (array $page, array $schema, array $navigation) use ($website, $name): string {
                 return $this->renderPageHtml($name, $website, $page, $schema, $navigation, true);
+            }
+        );
+    }
+
+    /**
+     * Builds an inert artifact for an explicitly supplied release origin.
+     * @param list<int> $omitted
+     * @return Artifact
+     */
+    public function buildWebsiteRelease(int $customerId, int $serviceId, string $canonicalOrigin, mixed $redirects, array $omitted = []): array
+    {
+        $context = $this->websiteForCustomerService($customerId, $serviceId);
+        $website = $context['website'];
+        $name = $this->renderSiteName($website, $context['service']);
+        $website['pages'] = array_values(array_filter($website['pages'], static fn (array $page): bool => !in_array((int) $page['id'], $omitted, true)));
+        $blockingIssues = $this->collectPublishBlockingIssues($website['pages']);
+        if ($blockingIssues !== []) {
+            throw new RuntimeException('Release blocked by responsive quality guardrails. ' . implode(' ', $blockingIssues));
+        }
+
+        return (new BuilderReleaseCandidate($this->app->managedContentPaths()))->build(
+            (int) $website['id'], $serviceId, $customerId, $canonicalOrigin, $website['pages'], $redirects,
+            function (array $page, array $schema, array $navigation, string $canonical) use ($website, $name): string {
+                return $this->renderPageHtml($name, $website, $page, $schema, $navigation, false, canonical: $canonical);
             }
         );
     }
@@ -1374,7 +1409,16 @@ class BuilderService
      * @param array<mixed> $schema
      * @param array<mixed> $website
      */
-    private function renderPageHtml(string $siteName, array $website, array $page, array $schema, array $navPages, bool $preview, string $accessPreview = ''): string
+    private function renderPageHtml(
+        string $siteName,
+        array $website,
+        array $page,
+        array $schema,
+        array $navPages,
+        bool $preview,
+        string $accessPreview = '',
+        string $canonical = ''
+    ): string
     {
         $websiteTheme = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
         $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
@@ -1385,6 +1429,8 @@ class BuilderService
         $accentText = $this->accentTextColor($accent);
         $title = htmlspecialchars((string) ($metadata['title'] ?: $page['title']), ENT_QUOTES, 'UTF-8');
         $description = htmlspecialchars((string) ($metadata['description'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $canonicalTag = $canonical === '' ? '' : "\n    <link rel=\"canonical\" href=\""
+            . htmlspecialchars($canonical, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">';
 
         $navHtml = '';
         foreach ($navPages as $navPage) {
@@ -1490,7 +1536,7 @@ HTML;
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{$title}</title>
-    <meta name="description" content="{$description}">
+    <meta name="description" content="{$description}">{$canonicalTag}
     <style>
         :root { --accent: {$accent}; --accent-text: {$accentText}; --bg: #f8fafc; --ink: #0f172a; --muted: #475569; }
         * { box-sizing: border-box; }

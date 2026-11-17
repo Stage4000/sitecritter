@@ -71,6 +71,8 @@ $app->router()->get('/services/{id}/builder/pages/{pageId}/preview', [App\Contro
 $app->router()->post('/services/{id}/builder/templates/apply', [App\Controllers\BuilderController::class, 'applyTemplate']);
 $app->router()->post('/services/{id}/builder/settings', [App\Controllers\BuilderController::class, 'updateSettings']);
 $app->router()->post('/services/{id}/builder/publish', [App\Controllers\BuilderController::class, 'publish']);
+$app->router()->get('/services/{id}/builder/releases', [App\Controllers\BuilderPublicationController::class, 'show']);
+$app->router()->post('/services/{id}/builder/releases', [App\Controllers\BuilderPublicationController::class, 'update']);
 $app->router()->post('/services/{id}/builder/unpublish', [App\Controllers\BuilderController::class, 'unpublish']);
 $app->router()->post('/forms/submit/{websiteId}/{pageId}', [App\Controllers\PublicFormController::class, 'submit']);
 $app->router()->post('/webhooks/stripe', [App\Controllers\WebhookController::class, 'stripe']);

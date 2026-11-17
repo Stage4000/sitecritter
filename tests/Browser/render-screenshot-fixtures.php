@@ -70,6 +70,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/', 'home', 'public'], ['/login', 'auth/login', 'public'], ['/register', 'auth/register', 'public'],
         ['/dashboard', 'customer/dashboard', 'customer'], ['/account', 'customer/profile', 'customer'], ['/catalog', 'customer/catalog', 'customer'],
         ['/services/{id}', 'customer/service-detail', 'customer'], ['/services/{id}/builder', 'customer/builder-index', 'customer'],
+        ['/services/{id}/builder/releases', 'customer/builder-publication', 'customer'],
         ['/services/{id}/builder/pages/create', 'customer/builder-page-form', 'customer'],
         ['/services/{id}/builder/pages/{pageId}', 'customer/builder-page-form', 'customer'],
         ['/services/{id}/builder/pages/{pageId}/preview', 'builder-preview', 'customer'],
@@ -128,6 +129,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     foreach ($routes as $i => [$route, $view, $role]) {
         $data = screenshot_workspace_context($view, $route, $base);
         if ($view === 'customer/builder-index') { $data = array_merge($data, $context); }
+        if ($view === 'customer/builder-publication') {
+            $data = array_merge($data, $context, ['redirect_state' => ['revision' => 0, 'rules_text' => '', 'omitted_json' => '[]', 'selected_release_id' => null],
+                'releases' => [], 'suggestions' => [], 'candidate' => null, 'release_error' => 'Synthetic review only. No publication destination is bound.',
+                'publication_error' => null, 'publication_notice' => null, 'submitted' => null]);
+        }
         if ($view === 'customer/builder-page-form') {
             $data = array_merge($data, str_ends_with($route, '/create') ? $builder->createPageDraftForCustomerService(1, 10) : $builder->pageForCustomerService(1, 10, $fixture->homePageId));
             $data['mode'] = str_ends_with($route, '/create') ? 'create' : 'edit';

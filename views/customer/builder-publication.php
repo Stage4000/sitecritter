@@ -1,0 +1,43 @@
+<div class="container py-4 publication-workspace" data-redirect-revision="<?= e((string) $redirect_state['revision']) ?>">
+    <style>.publication-workspace{overflow-wrap:anywhere}.publication-workspace :is(button,input,textarea,a,select){min-height:44px}.publication-workspace :focus-visible{outline:3px solid #124a83;outline-offset:3px}.publication-workspace code{white-space:normal}</style>
+    <a href="/services/<?= e((string) $service['id']) ?>/builder">Back to Builder</a>
+    <h1>Redirects and publish review</h1>
+    <p><?= e($website['name']) ?> · Save redirect drafts, review saved pages, then explicitly select a checked release. Saving never changes selected routes. Production activation remains held.</p>
+    <?php if ($publication_error !== null): ?><div role="alert" class="alert alert-danger"><?= e($publication_error) ?> Your submitted edits are below when they could be retained safely. Compare them with the saved draft before retrying.</div><?php endif; ?>
+    <?php if ($publication_notice !== null): ?><p role="status" class="alert alert-info"><?= e($publication_notice) ?></p><?php endif; ?>
+    <p>Selected release: <code><?= e((string) ($redirect_state['selected_release_id'] ?? 'None')) ?></code></p>
+    <?php if (($selected_error ?? null) !== null): ?><p role="alert" class="alert alert-danger">The selected release failed verification: <?= e($selected_error) ?> Its bytes must not be served. Select a prior verified release below.</p><?php endif; ?>
+    <?php if ($suggestions !== []): ?><section><h2>Changed page addresses</h2><p>Review these suggestions before adding them to your redirect draft. Nothing is added automatically.</p><ul><?php foreach ($suggestions as $suggestion): ?><li><code><?= e($suggestion) ?></code></li><?php endforeach; ?></ul></section><?php endif; ?>
+    <?php $omitted = $submitted['omitted'] ?? json_decode($redirect_state['omitted_json'], true); ?>
+    <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
+        <?= csrf_input() ?><input type="hidden" name="revision" value="<?= e((string) $redirect_state['revision']) ?>">
+        <h2>Redirect draft</h2><label for="redirect-rules">Same-site redirects</label>
+        <textarea class="form-control" id="redirect-rules" name="redirects" rows="5" maxlength="8192" aria-describedby="redirect-help"><?= e((string) ($submitted['rules'] ?? $redirect_state['rules_text'])) ?></textarea>
+        <p id="redirect-help">One rule per line, such as /old-page -&gt; /new-page. Up to 20 rules and five hops. Loops, occupied, reserved or foreign addresses are refused. Remove a rule here to stop it in the next release.</p>
+        <fieldset><legend>Pages to leave out of the next release</legend><p>Editor drafts are retained. A removed address needs a redirect to a remaining public page if old links should continue working.</p>
+        <?php foreach ($website['pages'] as $page): ?><label class="d-block"><input type="checkbox" name="omitted[]" value="<?= e((string) $page['id']) ?>" <?= in_array((int) $page['id'], $omitted, true) ? 'checked' : '' ?>> Leave out <?= e($page['title']) ?> (<?= e($page['slug']) ?>)</label><?php endforeach; ?></fieldset>
+        <button class="btn btn-primary" type="submit" name="action" value="save">Save redirect draft</button>
+        <button class="btn btn-outline-secondary" type="submit" name="action" value="revert">Restore selected redirect draft</button>
+    </form>
+    <section><h2>Saved link checks</h2><p>Only saved, selected public Builder pages are checked. External websites are not fetched.</p>
+        <?php foreach (($report['issues'] ?? []) as $issue): ?><div class="alert alert-warning"><strong><?= e($issue['page_title']) ?></strong> (<?= e($issue['path']) ?>): <?= e($issue['destination']) ?> · <?= e($issue['reason']) ?> <?= e($issue['repair']) ?> <a href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $issue['page_id']) ?>">Edit source page</a></div><?php endforeach; ?>
+        <?php if (($release_error ?? null) !== null): ?><p role="alert" class="alert alert-warning"><?= e($release_error) ?></p><?php endif; ?>
+    </section>
+    <?php if (($candidate ?? null) !== null): ?><form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
+        <h2>Publish reviewed saved content</h2><p>Review the pages and redirect draft above. Unsaved editor changes are not included. This selects the exact immutable release for the bound destination.</p>
+        <?= csrf_input() ?><input type="hidden" name="revision" value="<?= e((string) $redirect_state['revision']) ?>"><input type="hidden" name="candidate" value="<?= e($candidate['id']) ?>">
+        <label><input type="checkbox" name="confirm" value="1" required> I approve selecting this reviewed release.</label>
+        <button type="submit" name="action" value="publish" class="btn btn-primary">Publish checked release</button>
+    </form><?php endif; ?>
+    <?php if ($releases !== []): ?><form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
+        <h2>Return to a verified release</h2><p>Rollback selects the preserved files and redirects together. It does not replace editor drafts. Changed ownership, origin or invalid bytes block selection.</p>
+        <?= csrf_input() ?><input type="hidden" name="revision" value="<?= e((string) $redirect_state['revision']) ?>">
+        <label for="release-choice">Release</label><select id="release-choice" class="form-select" name="release"><?php foreach ($releases as $release): ?><option value="<?= e($release['id']) ?>"><?= e($release['created_at'] . ' · ' . $release['id']) ?></option><?php endforeach; ?></select>
+        <label><input type="checkbox" name="confirm" value="1" required> I approve selecting this previous release.</label><button type="submit" name="action" value="rollback" class="btn btn-outline-primary">Select previous release</button>
+    </form><?php endif; ?>
+    <?php if ($redirect_state['selected_release_id'] !== null): ?><form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
+        <h2>Withdraw selected release</h2><p>This removes the release selection. It preserves drafts and release history.</p>
+        <?= csrf_input() ?><input type="hidden" name="revision" value="<?= e((string) $redirect_state['revision']) ?>">
+        <label><input type="checkbox" name="confirm" value="1" required> I approve withdrawing this release.</label><button name="action" value="withdraw" type="submit" class="btn btn-outline-secondary">Withdraw release</button>
+    </form><?php endif; ?>
+</div>

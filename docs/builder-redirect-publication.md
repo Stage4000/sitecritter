@@ -1,0 +1,40 @@
+# Redirect publication integration
+
+This integrates the current-main link review (PR82) and PR97 release builder into an owner workflow. PR97 predecessor head `2d1ff28d650e8ce1ea21ca7569d9af51990c3ca5` was reverified: primary43926323630, compatibility43926323814 and both recovery lanes passed. Those are predecessor results, not integration acceptance.
+
+## Routing inventory
+
+Before this change, Builder saved mutable page addresses and revisions; `/builder` offered read-only redirect proposals and link review. Legacy publish committed published revision metadata then wrote mutable HTML files, without applying redirect proposals. PR97 added a deterministic checksummed release/canonical/sitemap builder and rootless Apache artifact selection rehearsal; it did not save redirect rules or expose owner publication.
+
+The new `/services/{id}/builder/releases` GET/POST workspace saves revisioned redirect rules and optional page omissions, reports changed addresses against the selected release, reviews internal links, and requires explicit confirmation of an exact content hash before selecting an immutable release. Save, restore, publish, rollback and withdrawal are distinct audited actions. Current actor/customer authority, Builder enrollment and stale revision are rechecked inside the transaction. Publisher and form receipt paths serialize on website/page rows. Publication/rollback bind the existing form authority to the exact selected page revisions; withdrawal and omission disable those receipts.
+
+Migration048 is **code only** here. It adds isolated InnoDB draft/release tables; migration043 remains paused. No production migration, publication, URL change, provider/payment or owner-computer action is authorized by this source change.
+
+## Binding and release scope
+
+The destination comes from trusted operator application configuration `builder.release_bindings[serviceId] = ['website_id'=>..., 'customer_id'=>..., 'origin'=>'https://...']`, never Host or form input. The service/customer/website and one owned `dns_ready` primary domain must still match. A missing binding fails closed; the fixture supplies only `.invalid` synthetic identities. This database/configuration binding is not evidence of installed TLS, real domain control or production host activation. Those existing holds remain.
+
+Bound checked-release sites cannot use legacy Builder publish/unpublish. Their Builder controls point to the new workspace. Unbound sites retain existing behavior. The selected release, published revision authority and audit commit together. Hash/read-back errors leave the prior selection and metadata intact. A corrupt current artifact is denied but recovery controls stay available for an intact prior release. Rollback rechecks current ownership, origin and managed paths rather than regenerating old bytes from new drafts.
+
+Referenced owned uploads are copied into checksummed `media/<hash>.<extension>` release files. Foreign/missing/symlinked/invalid/oversize uploads fail closed. No remote image or external-site request is made. The release envelope stores binary bytes as base64 in the database; decoded files are verified against the manifest before use. External links are ignored by the link checker; broken internal links list source and repair guidance and block selection. Valid redirect chains flatten to one canonical destination.
+
+The native hosting production consumer/activation is still held. The synthetic acceptance consumer obtains **only the application's selected release**, then uses PR97's existing admitted rootless Apache fixture. It never serves an arbitrary newly built candidate. This makes the authorised controller-to-selected-snapshot-to-HTTP chain testable without changing any real host or site.
+
+## Original acceptance matrix
+
+| Original criterion | Implementation and acceptance evidence |
+| --- | --- |
+| Inventory current routing before code | Inventory above; main76e7edf and exact PR97 inspected before changes. |
+| Old URLs resolve after explicit publish; drafts do not change selected routes | Revisioned saved draft and reviewed hash confirmation. New owner-controller/Apache journey probes before and after rename, rejected/stale approval, publication, removal and rollback. Hosted execution pending when this document was written. |
+| Reject loops/conflicts/reserved/cross-tenant/open redirects; bounded chains | Existing PR82/97 validator reused; reserved platform paths added. Focused tests cover invalid rules, foreign page omissions, stale content, authority changes and managed-path changes. Chains remain at most five hops and are flattened. |
+| Broken internal links show source/repair; unrelated external outages do not block | Existing report reused; selected-page review blocks unresolved internal issues, permits redirect repair recommendations and never fetches external sites. Focused tests pass. |
+| Canonical/sitemap match selected public content; no draft/private leak | PR97 exact public revision renderer reused. Omitted/deleted page files and sitemap entries disappear only after publish. Protected/unverifiable revisions block release. Uploaded bytes are immutable. Focused tests and fixture exporter pass; rootless HTTP proof is in normal CI. |
+| Reversible edits; renamed/deleted pages on mobile/keyboard | Save/edit/restore draft, explicit page omission, publish, rollback and withdraw controls. 390/1440px Playwright journeys use real routed PHP responses; pending hosted execution at document creation. Physical deletion uses a disposable PHP regression; omission preserves editor drafts. |
+
+## Validation and limits
+
+`BuilderRedirectPublicationTest.php` currently has14 focused cases, all passing locally, including actual FormService receipts across publish/draft/rollback/omit/withdraw. Source lint/type checks and aggregate results are recorded on the draft PR with exact head. The local wrapper required SimpleXML for unrelated NameSilo tests; one pre-existing renewal subprocess/runtime failure remains locally. Hosted aggregate is the decisive check; do not silently call the local aggregate clean.
+
+The ordinary primary/compatibility CI jobs run both the predecessor rootless artifact checks and `BuilderOwnerPublishAcceptance.py`, which drives actual owner controllers and probes five admitted HTTP generations. Withdrawal is checked as application state, not as an HTTP generation. Existing native admission rejects held/wrong-host requests in each probe. The ordinary primary browser job runs two owner journeys and retains phone/wide PNGs for separate inspection. No local Chromium retry or alternate executor is introduced.
+
+Broad completion must distinguish synthetic source acceptance from real TLS/host/runtime/backup/recovery activation and human novice/screen-reader/real-device testing. Existing migration032/042 recovery and migration043 write pause, production/backups and deployment holds remain unchanged. Parent owns independent merge review and final Trello status; this work does not mark the card Done.

@@ -1,0 +1,105 @@
+<?php
+declare(strict_types=1);
+use Tests\Support\BuilderPublicationFixture;
+require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
+$with = static function(callable $test): void {$f=new BuilderPublicationFixture();try {$test($f);}finally{$f->cleanup();}};
+return [
+    'public form authority follows checked publication draft isolation rollback omission and withdrawal' => static function()use($with):void{$with(static function($f):void{
+        $pdo=$f->app->db()->pdo();foreach(['submitted_name','submitted_email','submitted_phone','submitted_message','created_at']as$column){$pdo->exec('ALTER TABLE website_form_submissions ADD COLUMN '.$column.' TEXT');}
+        $values=['title'=>'Contact','slug'=>'/contact','hero_heading'=>'Contact','hero_body'=>'Send the sample team a note.','form_enabled'=>'1','form_heading'=>'Contact our team','form_intro'=>'Use this form.','form_submit_label'=>'Send message','form_success_message'=>'Original receipt accepted.'];
+        $f->app->builder()->saveDraft(1,10,$f->source->contactPageId,$values,null);$first=$f->publish();
+        $request=new App\Http\Request('POST','/forms/submit/20/'.$f->source->contactPageId,[],['name'=>'Sample visitor','email'=>'visitor@example.invalid','message'=>'A synthetic message.'],'',[]);
+        test_assert_same('Original receipt accepted.',$f->app->forms()->submit(20,$f->source->contactPageId,$request));
+        $f->app->builder()->saveDraft(1,10,$f->source->contactPageId,array_replace($values,['form_success_message'=>'New receipt accepted.']),null);
+        test_assert_same('Original receipt accepted.',$f->app->forms()->submit(20,$f->source->contactPageId,$request));
+        $f->publish();test_assert_same('New receipt accepted.',$f->app->forms()->submit(20,$f->source->contactPageId,$request));
+        $f->publication->rollback(1,10,1,$f->revision(),$first);test_assert_same('Original receipt accepted.',$f->app->forms()->submit(20,$f->source->contactPageId,$request));
+        $f->publication->save(1,10,1,$f->revision(),'/contact -> /',[$f->source->contactPageId]);$f->publish();test_assert_throws(fn()=>$f->app->forms()->submit(20,$f->source->contactPageId,$request),RuntimeException::class,'not found');
+        $f->publication->rollback(1,10,1,$f->revision(),$first);$f->publication->withdraw(1,10,1,$f->revision());test_assert_throws(fn()=>$f->app->forms()->submit(20,$f->source->contactPageId,$request),RuntimeException::class,'not found');
+    });},
+    'checked-release sites reject legacy publish bypass and explicit withdrawal retains history' => static function()use($with):void{$with(static function($f):void{
+        test_assert_throws(fn()=>$f->app->builder()->publishWebsite(1,10,1),RuntimeException::class,'checked releases');
+        $id=$f->publish();$f->publication->withdraw(1,10,1,$f->revision());test_assert_same(null,$f->publication->selected(1,10));
+        $f->publication->rollback(1,10,1,$f->revision(),$id);test_assert_same($id,$f->publication->selected(1,10)['id']);
+    });},
+    'managed paths changed after publish deny old serving and rollback without replacing immutable bytes' => static function()use($with):void{$with(static function($f):void{
+        $first=$f->publish();$f->publication->save(1,10,1,$f->revision(),'',[$f->source->contactPageId]);$second=$f->publish();
+        $registry=new class implements App\Services\ManagedPathRegistry{public array $roots=[];public function rootsForService(int $serviceId,int $customerId):array{return $this->roots;}};
+        $app=new class($f->app,$registry)extends App\Application{public function __construct(private App\Application $source,App\Services\ManagedPathRegistry $registry){parent::__construct($source->config(),managedPathRegistry:$registry);}public function db():App\Database\Database{return $this->source->db();}};
+        $p=new App\Services\BuilderRedirectPublication($app);$p->rollback(1,10,1,$f->revision(),$first);$registry->roots=['/contact'];
+        test_assert_throws(fn()=>$p->selected(1,10),RuntimeException::class);
+        test_assert_throws(fn()=>$p->rollback(1,10,1,$f->revision(),$first),RuntimeException::class);
+        $p->rollback(1,10,1,$f->revision(),$second);test_assert_same($second,$p->selected(1,10)['id']);
+    });},
+    'corrupt current release refuses delivery but keeps prior verified rollback reachable' => static function()use($with):void{$with(static function($f):void{
+        $first=$f->publish();$f->rename();$second=$f->publish();$q=$f->app->db()->pdo()->prepare('UPDATE website_builder_releases SET payload_json=:payload WHERE id=:id');$q->execute(['payload'=>'{"id":"bad","manifestJson":"bad","files":{}}','id'=>$second]);
+        test_assert_throws(fn()=>$f->publication->selected(1,10),RuntimeException::class,'checksum');
+        test_assert_true($f->publication->context(1,10)['selected_error']!==null);
+        $f->publication->rollback(1,10,1,$f->revision(),$first);test_assert_same($first,$f->publication->selected(1,10)['id']);
+    });},
+    'deleted draft page cannot change selected routes until explicit publication' => static function()use($with):void{$with(static function($f):void{
+        $first=$f->publish();$pdo=$f->app->db()->pdo();$pdo->exec('DELETE FROM website_pages WHERE id=' . $f->source->contactPageId);
+        test_assert_same($first,$f->publication->selected(1,10)['id']);
+        $f->publication->save(1,10,1,$f->revision(),'/contact -> /',[]);test_assert_same($first,$f->publication->selected(1,10)['id']);
+        $f->publish();test_assert_true(!isset($f->publication->selected(1,10)['files']['contact/index.html']));
+    });},
+    'referenced owned uploads are snapshotted stale approvals refused and rollback ignores later upload edits' => static function()use($with):void{$with(static function($f):void{
+        $dir=$f->source->root.'/uploads/service-10';mkdir($dir,0700,true);$bytes=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1kAAAAASUVORK5CYII=');file_put_contents($dir.'/sample.png',$bytes);
+        $f->app->db()->pdo()->exec("INSERT INTO website_assets (id,website_id,public_path,stored_name,alt_text) VALUES(1,20,'/uploads/service-10/sample.png','sample.png','Sample image')");
+        $f->app->builder()->saveDraft(1,10,$f->source->homePageId,['title'=>'Home','slug'=>'/','is_homepage'=>1,'hero_heading'=>'Home','hero_body'=>'Useful public sample.','hero_image_url'=>'/uploads/service-10/sample.png'],null);
+        $first=$f->publish();$selected=$f->publication->selected(1,10);$path='media/'.hash('sha256',$bytes).'.png';test_assert_same($bytes,$selected['files'][$path]);test_assert_true(str_contains($selected['files']['index.html'],'/'.$path));
+        $review=$f->publication->review(1,10);file_put_contents($dir.'/sample.png',$bytes.'changed');
+        test_assert_throws(fn()=>$f->publication->publish(1,10,1,$f->revision(),$review['candidate']['id']),RuntimeException::class,'changed');
+        test_assert_same($selected,$f->publication->selected(1,10));$f->publication->rollback(1,10,1,$f->revision(),$first);test_assert_same($bytes,$f->publication->selected(1,10)['files'][$path]);
+    });},
+    'foreign uploads protected drafts held websites and changed public origin cannot be published' => static function()use($with):void{
+        $with(static function($f):void{$f->app->builder()->saveDraft(1,10,$f->source->homePageId,['title'=>'Home','slug'=>'/','is_homepage'=>1,'hero_heading'=>'Home','hero_body'=>'Useful public sample.','hero_image_url'=>'/uploads/service-999/foreign.png'],null);test_assert_true($f->publication->review(1,10)['candidate']===null);});
+        foreach(["UPDATE services SET status='suspended'","UPDATE domains SET domain_name='other.customer-2.invalid'"]as$sql){$with(static function($f)use($sql):void{$f->app->db()->pdo()->exec($sql);test_assert_true($f->publication->review(1,10)['candidate']===null);});}
+        $with(static function($f):void{$pdo=$f->app->db()->pdo();$revision=$pdo->query('SELECT current_revision_id FROM website_pages ORDER BY id LIMIT 1')->fetchColumn();$q=$pdo->prepare('UPDATE website_page_revisions SET content_json=:body WHERE id=:id');$q->execute(['id'=>$revision,'body'=>json_encode(['sections'=>[],'page_access'=>['mode'=>'members','offer_id'=>1,'offer_revision'=>1,'visitor_copy'=>'Private sample']])]);test_assert_true($f->publication->review(1,10)['candidate']===null);});
+    },
+    'redirect draft edit revert explicit publish and rollback keep selected files independent' => static function()use($with):void{$with(static function($f):void{
+        $first=$f->publish();$before=$f->publication->selected(1,10);$f->rename();
+        test_assert_same(['/contact -> /reach'],$f->publication->context(1,10)['suggestions']);
+        $f->publication->save(1,10,1,$f->revision(),'/contact -> /reach',[]);
+        test_assert_same($before,$f->publication->selected(1,10));
+        $second=$f->publish();test_assert_true($first!==$second);$selected=$f->publication->selected(1,10);
+        test_assert_true(isset($selected['files']['reach/index.html'])&&!isset($selected['files']['contact/index.html']));
+        test_assert_same([['from'=>'/contact','to'=>'/reach/']],json_decode($selected['manifestJson'],true)['redirects']);
+        $f->publication->save(1,10,1,$f->revision(),'/older -> /reach',[]);$f->publication->revert(1,10,1,$f->revision());
+        test_assert_same('/contact -> /reach',$f->publication->context(1,10)['redirect_state']['rules_text']);
+        $f->publication->rollback(1,10,1,$f->revision(),$first);test_assert_same($before,$f->publication->selected(1,10));
+        test_assert_same([],glob($f->source->root.'/published/*'));
+    });},
+    'redirect publication rejects stale draft page and asset approvals' => static function()use($with):void{$with(static function($f):void{
+        $review=$f->publication->review(1,10);$f->publication->save(1,10,1,0,'',[]);
+        test_assert_throws(fn()=>$f->publication->publish(1,10,1,0,$review['candidate']['id']),RuntimeException::class,'changed');
+        $review=$f->publication->review(1,10);$f->rename();
+        test_assert_throws(fn()=>$f->publication->publish(1,10,1,$f->revision(),$review['candidate']['id']),RuntimeException::class,'changed');
+        test_assert_same(null,$f->publication->selected(1,10));
+    });},
+    'redirect publication refuses loops conflicts foreign destinations reserved routes and long chains' => static function()use($with):void{$with(static function($f):void{
+        foreach(['/a -> /b\n/b -> /a','/contact -> /','/old -> https://other.invalid','/uploads -> /','/a -> /b\n/b -> /c\n/c -> /d\n/d -> /e\n/e -> /f\n/f -> /contact']as$rules){
+            test_assert_throws(fn()=>$f->publication->save(1,10,1,0,str_replace('\\n',"\n",$rules),[]),RuntimeException::class);
+        }test_assert_same(0,$f->revision());
+        test_assert_throws(fn()=>$f->publication->save(1,10,1,0,'',[999]),RuntimeException::class);
+    });},
+    'removed page release omits its bytes navigation canonical and sitemap but preserves editor draft' => static function()use($with):void{$with(static function($f):void{
+        $f->publish();$f->publication->save(1,10,1,$f->revision(),'/contact -> /',[$f->source->contactPageId]);$f->publish();
+        $selected=$f->publication->selected(1,10);test_assert_true(!isset($selected['files']['contact/index.html']));
+        test_assert_true(!str_contains($selected['files']['sitemap.xml'],'/contact'));
+        test_assert_count(2,$f->app->builder()->websiteForCustomerService(1,10)['website']['pages']);
+    });},
+    'broken internal links identify repair source and block publish while external links do not' => static function()use($with):void{$with(static function($f):void{
+        foreach(['/missing','https://outage.other.invalid/no-response']as$link){$f->app->builder()->saveDraft(1,10,$f->source->homePageId,['title'=>'Home','slug'=>'/','is_homepage'=>1,'hero_heading'=>'Home','hero_body'=>'Useful public sample.','button_label'=>'Read more','button_url'=>$link],null);
+            $review=$f->publication->review(1,10);if($link==='/missing'){test_assert_true($review['candidate']===null);test_assert_same($f->source->homePageId,$review['report']['issues'][0]['page_id']);test_assert_true($review['report']['issues'][0]['repair']!=='');}else{test_assert_true($review['candidate']!==null);$f->publish();}}
+    });},
+    'actor revocation tenancy origin hold and failed audit leave release selection untouched' => static function()use($with):void{
+        foreach(["UPDATE users SET is_active=0","UPDATE users SET customer_id=2","DELETE FROM user_roles","INSERT INTO user_roles VALUES(1,2)"]as$sql){$with(static function($f)use($sql):void{$f->app->db()->pdo()->exec($sql);test_assert_throws(fn()=>$f->publication->save(1,10,1,0,'',[]),DomainException::class);test_assert_same(0,$f->revision());});}
+        $with(static function($f):void{$first=$f->publish();$f->app->db()->pdo()->exec("UPDATE domains SET customer_id=2");test_assert_throws(fn()=>$f->publication->selected(1,10),RuntimeException::class,'origin');});
+        $with(static function($f):void{$f->app->db()->pdo()->exec("CREATE TRIGGER fail_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'fixture audit failure');END");test_assert_throws(fn()=>$f->publish(),PDOException::class);test_assert_same(0,$f->revision());test_assert_same(null,$f->publication->selected(1,10));test_assert_same(0,(int)$f->app->db()->pdo()->query('SELECT COUNT(*) FROM website_builder_releases')->fetchColumn());});
+    },
+    'release checksums prevent tampered rollback without changing selected release' => static function()use($with):void{$with(static function($f):void{
+        $first=$f->publish();$f->rename();$second=$f->publish();$pdo=$f->app->db()->pdo();$q=$pdo->prepare('UPDATE website_builder_releases SET payload_json=:payload WHERE id=:id');$q->execute(['payload'=>'{"id":"bad","manifestJson":"bad","files":{}}','id'=>$first]);
+        test_assert_throws(fn()=>$f->publication->rollback(1,10,1,$f->revision(),$first),RuntimeException::class,'checksum');test_assert_same($second,$f->publication->selected(1,10)['id']);
+    });},
+];

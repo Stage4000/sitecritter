@@ -13,6 +13,7 @@
         </div>
         <div class="d-flex flex-wrap gap-2">
             <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="#link-review">Review links</a>
+            <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/releases">Redirects and publish review</a>
             <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/blog-layout">Blog layout</a>
             <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create page</a>
         </div>
@@ -49,6 +50,9 @@
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h2 class="h5 mb-0">Pages</h2>
                 <div class="d-flex gap-2">
+                    <?php if (!empty($website['checked_release_binding'])): ?>
+                    <a class="btn btn-primary btn-sm" href="/services/<?= e((string) $service['id']) ?>/builder/releases">Publish reviewed release</a>
+                    <?php else: ?>
                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/unpublish" class="m-0">
                         <?= csrf_input() ?>
                         <button class="btn btn-outline-secondary btn-sm" type="submit">Unpublish</button>
@@ -57,6 +61,7 @@
                         <?= csrf_input() ?>
                         <button class="btn btn-primary btn-sm" type="submit">Publish website</button>
                     </form>
+                    <?php endif; ?>
                 </div>
             </div>
             <div class="row g-2 align-items-center mb-3">
