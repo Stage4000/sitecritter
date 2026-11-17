@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
@@ -99,3 +101,82 @@ for (const [width, javaScriptEnabled] of [[390, true], [1440, true], [390, false
         assert.equal(writes, 0);
     });
 }
+
+test('a mobile keyboard owner can save and cancel a private publication plan without JavaScript', { timeout: 45000 }, async t => {
+    const child = spawn(process.env.PHP_BINARY || 'php', ['-d', 'display_errors=stderr', fixture, 'plan-journey']);
+    const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
+    const completion = once(child, 'exit');
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', data => { stderr += data; });
+    let browser;
+    t.after(async () => {
+        await browser?.close();
+        child.stdin.end();
+        const [code] = await completion;
+        assert.equal(code, 0, stderr);
+    });
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+    const context = await browser.newContext({ viewport: { width: 390, height: 900 }, javaScriptEnabled: false });
+    const origin = 'https://time.example.test';
+    const base = '/services/10/articles';
+    const checkPath = `${base}/time-preview`;
+    const writePath = `${base}/1/publication-plan`;
+    const previewPath = `${base}/1/preview`;
+    const checkedTime = '2099-12-01T11:15:00Z';
+    const posts = [];
+    await context.route('**/*', async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.origin !== origin) return route.abort();
+        if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
+        const method = request.method();
+        assert.ok(method === 'GET' && [checkPath, previewPath].includes(url.pathname)
+            || method === 'POST' && url.pathname === writePath);
+        const form = Object.fromEntries(new URLSearchParams(request.postData() || ''));
+        child.stdin.write(JSON.stringify({ method, path: url.pathname, query: Object.fromEntries(url.searchParams), form }) + '\n');
+        const line = await lines.next();
+        assert.equal(line.done, false, stderr);
+        const result = JSON.parse(line.value);
+        if (method === 'POST') posts.push({ action: form.action, status: result.status, location: result.location });
+        if (result.location) {
+            assert.equal(result.status, 303);
+            assert.equal(result.location, `${checkPath}?article=1`);
+            // The fixture observes the real redirect. Navigate separately so the GET is intercepted.
+            return route.fulfill({ status: 200, contentType: 'text/html', headers: { refresh: `0; url=${origin}${result.location}` }, body: '' });
+        }
+        return route.fulfill({ status: result.status, contentType: 'text/html', body: result.body.replace('</head>', '<style>' + css + '</style></head>') });
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    const activate = async (role, name) => {
+        const control = page.getByRole(role, { name, exact: true });
+        await control.waitFor();
+        for (let i = 0; i < 24; i++) {
+            await page.keyboard.press('Tab');
+            if (await control.evaluate(element => document.activeElement === element)) {
+                await page.keyboard.press('Enter');
+                return;
+            }
+        }
+        assert.fail(`Could not reach ${name} by Tab`);
+    };
+    await page.goto(origin + previewPath);
+    await activate('link', 'Plan a publication time');
+    await page.locator('#publication-local-time').fill('2099-12-01T17:00');
+    await page.locator('#publication-timezone').selectOption('Asia/Kathmandu');
+    await activate('button', 'Check time');
+    const timeResult = page.getByRole('status').locator('time');
+    await timeResult.waitFor();
+    assert.equal(await timeResult.getAttribute('datetime'), checkedTime);
+    await activate('button', 'Save planned time');
+    const saved = page.getByRole('region', { name: 'Saved publication plan' });
+    await saved.waitFor();
+    assert.equal(await saved.locator('time').innerText(), checkedTime);
+    assert.match(await saved.innerText(), /2099-12-01 17:00.*Asia\/Kathmandu.*article version 1/s);
+    await activate('button', 'Cancel saved plan');
+    const cancelled = page.getByRole('region', { name: 'Cancelled publication plan' });
+    await cancelled.waitFor();
+    assert.equal(await cancelled.locator('time').innerText(), checkedTime);
+    assert.equal(await page.getByRole('button', { name: 'Cancel saved plan', exact: true }).count(), 0);
+    assert.deepEqual(posts, ['save', 'cancel'].map(action => ({ action, status: 303, location: `${checkPath}?article=1` })));
+});
