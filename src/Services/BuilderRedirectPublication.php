@@ -149,11 +149,20 @@ final class BuilderRedirectPublication
     }
 
     /**
-     * Delivery data for an admitted frontend using trusted customer and service IDs.
-     * Match only these exact request paths. The aliases are derived and keep the artifact ID intact.
+     * Delivery data for existing checked release consumers, including an owned transaction.
      * @return array{artifact:array{id:string,manifestJson:string,files:array<string,string>},redirects:array<string,string>}|null
      */
     public function selectedDelivery(int $customer, int $service): ?array
+    {
+        $artifact = $this->selected($customer, $service);
+        return $artifact === null ? null : $this->delivery($artifact);
+    }
+
+    /**
+     * Fresh delivery data for the HTTP responder after trusted site admission.
+     * @return array{artifact:array{id:string,manifestJson:string,files:array<string,string>},redirects:array<string,string>}|null
+     */
+    public function selectedHttpDelivery(int $customer, int $service): ?array
     {
         $pdo = $this->app->db()->pdo();
         if ($pdo->inTransaction()) {
@@ -173,18 +182,28 @@ final class BuilderRedirectPublication
         $origin = $this->origin($context, observedDomains: $domains);
         $artifact = $this->deliveryArtifact((int) $profile['website_id'], $id);
         $this->assertBinding($artifact, $context, $origin);
+        $delivery = $this->delivery($artifact);
 
+        // Include the revision to catch an intervening A → B → A selection.
+        if ($this->deliveryProfile($customer, $service) !== $profile) {
+            throw new RuntimeException('Checked release delivery authority changed.');
+        }
+        return $delivery;
+    }
+
+    /**
+     * @param array{id:string,manifestJson:string,files:array<string,string>} $artifact
+     * @return array{artifact:array{id:string,manifestJson:string,files:array<string,string>},redirects:array<string,string>}
+     */
+    private function delivery(array $artifact): array
+    {
         $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+        $origin = $manifest['site']['origin'];
         $redirects = [];
         foreach ($manifest['redirects'] as ['from' => $source, 'to' => $destination]) {
             $location = $origin . $destination;
             $redirects[$source] = $location;
             $redirects[$source . '/'] = $location;
-        }
-
-        // Include the revision to catch an intervening A → B → A selection.
-        if ($this->deliveryProfile($customer, $service) !== $profile) {
-            throw new RuntimeException('Checked release delivery authority changed.');
         }
         return ['artifact' => $artifact, 'redirects' => $redirects];
     }

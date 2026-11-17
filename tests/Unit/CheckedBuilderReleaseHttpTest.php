@@ -92,18 +92,18 @@ return [
         try {
             $fixture->publication->save(1, 10, 1, $fixture->revision(), '/old -> /contact', []);
             $id = $fixture->publish();
-            $original = $fixture->publication->selectedDelivery(1, 10);
+            $original = $fixture->publication->selectedHttpDelivery(1, 10);
             $pdo = $fixture->app->db()->pdo();
             $pdo->exec("UPDATE website_redirect_drafts SET rules_text = 'unsaved text', omitted_json = 'invalid',
                 revision = revision + 1 WHERE website_id = 20");
             $pdo->exec('DROP TABLE website_pages; DROP TABLE website_page_revisions; DROP TABLE website_assets;
                 DROP TABLE website_form_submissions; DROP TABLE templates; DROP TABLE template_pages; DROP TABLE import_jobs');
-            test_assert_same($original, $fixture->publication->selectedDelivery(1, 10));
+            test_assert_same($original, $fixture->publication->selectedHttpDelivery(1, 10));
 
             $tooLarge = $pdo->prepare('UPDATE website_builder_releases SET payload_json = zeroblob(18874369)
                 WHERE website_id = 20 AND id = :id');
             $tooLarge->execute(['id' => $id]);
-            test_assert_throws(fn () => $fixture->publication->selectedDelivery(1, 10), RuntimeException::class, 'size bound');
+            test_assert_throws(fn () => $fixture->publication->selectedHttpDelivery(1, 10), RuntimeException::class, 'size bound');
         } finally {
             $source = $fixture->source;
             unset($fixture, $pdo, $tooLarge);
@@ -139,7 +139,7 @@ return [
                 public function db(): Database { return $this->source->db(); }
             };
             $publication = new BuilderRedirectPublication($app);
-            $read = static fn () => $publication->selectedDelivery(1, 10);
+            $read = static fn () => $publication->selectedHttpDelivery(1, 10);
             test_assert_same($first, $read()['artifact']['id']);
             $registry->afterRead = static fn () => $rollback($second);
             test_assert_throws($read, RuntimeException::class, 'authority changed');
@@ -168,7 +168,9 @@ return [
                 $pdo->exec($restore);
                 test_assert_same($second, $read()['artifact']['id']);
             }
+            $selected = $read();
             $pdo->beginTransaction();
+            test_assert_same($selected, $publication->selectedDelivery(1, 10));
             test_assert_throws($read, RuntimeException::class, 'fresh primary reads');
             test_assert_true($pdo->inTransaction());
             $pdo->rollBack();

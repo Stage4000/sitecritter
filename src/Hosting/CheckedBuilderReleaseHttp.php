@@ -39,7 +39,7 @@ final class CheckedBuilderReleaseHttp
         }
 
         try {
-            $delivery = $this->publication->selectedDelivery($customer, $service);
+            $delivery = $this->publication->selectedHttpDelivery($customer, $service);
             if ($delivery === null) {
                 return $this->unavailable();
             }
