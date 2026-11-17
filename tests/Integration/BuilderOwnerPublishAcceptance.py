@@ -3,6 +3,8 @@
 Disposable SQLite/app bridge and existing synthetic admission only. No host activation.
 """
 import argparse
+import base64
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -25,13 +27,19 @@ def main(required):
     process = subprocess.Popen([php, str(REPO / "tests/Browser/builder-publication-fixture.php"), "--apache"],
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
-    def call(method="GET", path="/services/1/builder/releases", form=None):
-        process.stdin.write(json.dumps({"method": method, "path": path, "form": form or {}}) + "\n")
+    def call(method="GET", path="/services/1/builder/releases", form=None, **controls):
+        process.stdin.write(json.dumps({"method": method, "path": path, "form": form or {}, **controls}) + "\n")
         process.stdin.flush()
         line = process.stdout.readline()
         if not line or not line.startswith("{"):
             raise AssertionError("Owner controller fixture did not produce a JSON response: " + line[:200])
-        return json.loads(line)
+        result = json.loads(line)
+        if result["selected"] is not None:
+            for path, value in result["selected"]["files"].items():
+                if isinstance(value, dict):
+                    assert set(value) == {"base64"}
+                    result["selected"]["files"][path] = base64.b64decode(value["base64"], validate=True)
+        return result
 
     def action(state, operation, **fields):
         return call("POST", form={"_csrf": "publication-fixture-token", "revision": str(state["revision"]),
@@ -60,10 +68,15 @@ def main(required):
                 assert state["selected"] is not None
                 apache.PAGE_PATHS = paths
                 release = selection.select(state["selected"])
-                apache.exercise(php, root, selection, release, generation, expected, "", documents=documents)
+                media = next(path for path in state["selected"]["files"] if path.startswith("media/"))
+                tampered = deepcopy(state["selected"])
+                tampered["files"][media] += b"altered-upload"
+                apache.exercise(php, root, selection, release, generation, expected, "", (tampered,), documents=documents)
 
             docs = {"/": "Release fixture home", "/contact/": "Previous contact destination", "/about/": "Previous about copy"}
             consume_and_probe(state, {"/", "/contact", "/about"}, {"/old": apache.ORIGIN + "/contact/"}, docs, 11)
+            changed = call(changeUpload=True)
+            assert changed["selected"] == first, "An upload edit changed selected immutable bytes"
             about = next(page for page in state["pages"] if page["slug"] == "/about")
             edited = call("POST", "/services/1/builder/pages/" + str(about["id"]), {
                 "_csrf": "publication-fixture-token", "access_revision": str(about["current_revision_id"]),
@@ -97,7 +110,7 @@ def main(required):
             assert any(page["slug"] == "/team" for page in state["pages"]), "Rollback rewrote an editor draft"
             state = action(state, "withdraw", confirm="1")
             assert state["selected"] is None
-        print("[PASS] Owner save/rename/remove/review/publish/rollback drove five rootless Apache selections; drafts and rejected approvals retained old HTTP routes")
+        print("[PASS] Owner save/rename/remove/review/publish/rollback drove five rootless Apache selections; drafts, changed uploads and rejected approvals retained old HTTP routes/bytes")
         print("[UNVERIFIED] Synthetic authority only; no installed host, real TLS origin or production activation")
         return 0
     finally:

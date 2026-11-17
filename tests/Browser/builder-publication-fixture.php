@@ -16,7 +16,10 @@ try {
     if ($service === 1) {
         $fixture->app->db()->pdo()->exec('UPDATE services SET id=1 WHERE id=10; UPDATE websites SET service_id=1 WHERE id=20; UPDATE domains SET service_id=1 WHERE service_id=10');
         $config['builder']['release_bindings'][1] = $config['builder']['release_bindings'][10]; unset($config['builder']['release_bindings'][10]);
-        $fixture->app->builder()->saveDraft(1,1,$fixture->source->homePageId,['title'=>'Release fixture home','slug'=>'/','is_homepage'=>1,'hero_heading'=>'Release fixture home','hero_body'=>'Welcome to this sample site.'],null);
+        $upload=$fixture->source->root.'/uploads/service-1';mkdir($upload,0700,true);
+        file_put_contents($upload.'/sample.png',base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1kAAAAASUVORK5CYII='));
+        $fixture->app->db()->pdo()->exec("INSERT INTO website_assets(id,website_id,public_path,stored_name,alt_text) VALUES(1,20,'/uploads/service-1/sample.png','sample.png','Synthetic sample image')");
+        $fixture->app->builder()->saveDraft(1,1,$fixture->source->homePageId,['title'=>'Release fixture home','slug'=>'/','is_homepage'=>1,'hero_heading'=>'Release fixture home','hero_body'=>'Welcome to this sample site.','hero_image_url'=>'/uploads/service-1/sample.png'],null);
         $fixture->app->builder()->saveDraft(1,1,$fixture->source->contactPageId,['title'=>'Previous contact destination','slug'=>'/contact','hero_heading'=>'Previous contact destination','hero_body'=>'Find the sample office at this address.'],null);
         $fixture->app->builder()->createPage(1,1,['title'=>'Previous about copy','slug'=>'/about','hero_heading'=>'Previous about copy','hero_body'=>'This is the original revision of the About page.'],null);
     }
@@ -42,10 +45,16 @@ try {
     while(($line=fgets(STDIN))!==false){
         $input=json_decode($line,true,512,JSON_THROW_ON_ERROR);$_SESSION['_csrf_token']='publication-fixture-token';
         $auth->customer=array_key_exists('customer',$input)?$input['customer']:1;
+        if ($service === 1 && !empty($input['changeUpload'])) { file_put_contents($fixture->source->root.'/uploads/service-1/sample.png', 'changed-upload-bytes', FILE_APPEND); }
         if(isset($input['active'])){$app->db()->pdo()->exec('UPDATE users SET is_active=' . ($input['active']?1:0));}
         $response=$router->dispatch(new Request($input['method']??'GET',$input['path']??'/services/10/builder/releases',[], $input['form']??[], '', []),$app);
         $publication=new BuilderRedirectPublication($app);
         $selected=$publication->selected(1,$service);
+        if ($selected !== null) {
+            foreach ($selected['files'] as $file => $bytes) {
+                if (!mb_check_encoding($bytes, 'UTF-8')) { $selected['files'][$file] = ['base64' => base64_encode($bytes)]; }
+            }
+        }
         echo json_encode(['status'=>$status->getValue($response),'body'=>$body->getValue($response),'location'=>$headers->getValue($response)['Location']??null,
             'selected'=>$selected,'revision'=>(int)$publication->context(1,$service)['redirect_state']['revision'],
             'pages'=>$app->builder()->websiteForCustomerService(1,$service)['website']['pages'],

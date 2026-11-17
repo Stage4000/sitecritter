@@ -88,14 +88,21 @@ def verify_candidate(value):
 
     files = {}
     expected_files = {directory_path(path).lstrip("/") + "index.html" for path in paths} | {"sitemap.xml"}
-    require(isinstance(manifest["files"], dict) and set(manifest["files"]) == set(value["files"]) == expected_files,
+    media_files = set(value["files"]) - expected_files
+    require(all(isinstance(path, str) and re.fullmatch(r"media/[a-f0-9]{64}\.(?:png|jpe?g|gif|webp)", path)
+                for path in media_files), "Invalid immutable media path")
+    require(isinstance(manifest["files"], dict) and set(manifest["files"]) == set(value["files"]) == expected_files | media_files,
             "Invalid fixture file inventory")
     for path, text in value["files"].items():
-        require(isinstance(text, str), "Invalid fixture file type")
-        raw = text.encode("utf-8")
-        require(0 < len(raw) <= 524288 and manifest["files"][path] == {"size": len(raw), "sha256": digest(raw)},
+        require(isinstance(text, (str, bytes)), "Invalid fixture file type")
+        raw = text if isinstance(text, bytes) else text.encode("utf-8")
+        limit = 2097152 if path in media_files else 524288
+        require(0 < len(raw) <= limit and manifest["files"][path] == {"size": len(raw), "sha256": digest(raw)},
                 "Invalid fixture file bytes")
+        if path in media_files:
+            require(path.split("/")[1].split(".")[0] == digest(raw), "Media name does not bind its bytes")
         files[path] = raw
+    require(sum(map(len, files.values())) <= 6291456, "Fixture release size exceeded")
 
     rules = {}
     allowed_targets = {directory_path(path) for path in paths}
@@ -286,6 +293,10 @@ def exercise(php, root, selection, release, generation, expected, about_text, in
                 documents = {"/": "Release fixture home", "/contact/": "Previous contact destination", "/about/": about_text}
             for path, text in documents.items():
                 verify_document(port, path, text)
+            media = {"/" + path: (release.sites_root / "service-1/public" / path).read_bytes()
+                     for path in verify_candidate_files(release) if path.startswith("media/")}
+            for path, expected_bytes in media.items():
+                assert request(port, HOST, path) == (200, None, expected_bytes), path
             status, location, body = request(port, HOST, "/sitemap.xml")
             assert (status, location) == (200, None)
             locations = ElementTree.fromstring(body).findall("{*}url/{*}loc")
@@ -296,11 +307,11 @@ def exercise(php, root, selection, release, generation, expected, about_text, in
                 assert status >= 400 and location is None, (route, status, location)
             assert request(port, HOST, "/old", "POST")[:2] == (405, None)
             count = len(backend.calls)
-            for path in ("/old", "/about"):
+            for path in ("/old", "/about", *media):
                 status, location, _ = request(port, "other.customer-2.invalid", path)
                 assert (status, location) == (403, None), (path, status, location)
             fixture.evidence["held"] = True
-            for path in ("/old", "/about", "/sitemap.xml"):
+            for path in ("/old", "/about", "/sitemap.xml", *media):
                 status, location, _ = request(port, HOST, path)
                 # The native authenticator may deny before Apache reaches authorization.
                 assert status in (401, 403) and location is None, (path, status, location)
@@ -317,6 +328,12 @@ def exercise(php, root, selection, release, generation, expected, about_text, in
                     raise AssertionError("Tampered fixture was selected")
                 assert selection.current is release
                 assert request(port, HOST, "/old")[:2] == (308, expected["/old"])
+
+
+def verify_candidate_files(release):
+    """Only files already checked and read back by FixtureSelection are inspected."""
+    public = release.sites_root / "service-1/public"
+    return [path.relative_to(public).as_posix() for path in public.rglob("*") if path.is_file()]
 
 
 def main(require_tools):
