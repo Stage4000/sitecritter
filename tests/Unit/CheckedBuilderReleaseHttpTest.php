@@ -2,8 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Application;
+use App\Database\Database;
 use App\Hosting\CheckedBuilderReleaseHttp;
 use App\Http\Response;
+use App\Services\BuilderRedirectPublication;
+use App\Services\ManagedPathRegistry;
 use Tests\Support\BuilderPublicationFixture;
 
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
@@ -79,6 +83,98 @@ return [
         } finally {
             $source = $fixture->source;
             unset($fixture, $handler, $request, $pdo, $q);
+            gc_collect_cycles();
+            $source->cleanup();
+        }
+    },
+    'checked release delivery is independent of editor data and rejects an oversized record before decoding' => static function (): void {
+        $fixture = new BuilderPublicationFixture();
+        try {
+            $fixture->publication->save(1, 10, 1, $fixture->revision(), '/old -> /contact', []);
+            $id = $fixture->publish();
+            $original = $fixture->publication->selectedDelivery(1, 10);
+            $pdo = $fixture->app->db()->pdo();
+            $pdo->exec("UPDATE website_redirect_drafts SET rules_text = 'unsaved text', omitted_json = 'invalid',
+                revision = revision + 1 WHERE website_id = 20");
+            $pdo->exec('DROP TABLE website_pages; DROP TABLE website_page_revisions; DROP TABLE website_assets;
+                DROP TABLE website_form_submissions; DROP TABLE templates; DROP TABLE template_pages; DROP TABLE import_jobs');
+            test_assert_same($original, $fixture->publication->selectedDelivery(1, 10));
+
+            $tooLarge = $pdo->prepare('UPDATE website_builder_releases SET payload_json = zeroblob(18874369)
+                WHERE website_id = 20 AND id = :id');
+            $tooLarge->execute(['id' => $id]);
+            test_assert_throws(fn () => $fixture->publication->selectedDelivery(1, 10), RuntimeException::class, 'size bound');
+        } finally {
+            $source = $fixture->source;
+            unset($fixture, $pdo, $tooLarge);
+            gc_collect_cycles();
+            $source->cleanup();
+        }
+    },
+    'checked release delivery rechecks its complete site profile and selection revision' => static function (): void {
+        $fixture = new BuilderPublicationFixture();
+        try {
+            $first = $fixture->publish();
+            $fixture->rename();
+            $second = $fixture->publish();
+            $rollback = static fn (string $id) => $fixture->publication->rollback(1, 10, 1, $fixture->revision(), $id);
+            $rollback($first);
+            $registry = new class implements ManagedPathRegistry {
+                public ?Closure $afterRead = null;
+                public function rootsForService(int $serviceId, int $customerId): array
+                {
+                    if ($this->afterRead !== null) {
+                        $change = $this->afterRead;
+                        $this->afterRead = null;
+                        $change();
+                    }
+                    return [];
+                }
+            };
+            $app = new class ($fixture->app, $registry) extends Application {
+                public function __construct(private readonly Application $source, ManagedPathRegistry $registry)
+                {
+                    parent::__construct($source->config(), managedPathRegistry: $registry);
+                }
+                public function db(): Database { return $this->source->db(); }
+            };
+            $publication = new BuilderRedirectPublication($app);
+            $read = static fn () => $publication->selectedDelivery(1, 10);
+            test_assert_same($first, $read()['artifact']['id']);
+            $registry->afterRead = static fn () => $rollback($second);
+            test_assert_throws($read, RuntimeException::class, 'authority changed');
+            test_assert_same($second, $read()['artifact']['id']);
+            $registry->afterRead = static function () use ($rollback, $first, $second): void {
+                $rollback($first);
+                $rollback($second);
+            };
+            test_assert_throws($read, RuntimeException::class, 'authority changed');
+            test_assert_same($second, $read()['artifact']['id']);
+
+            $pdo = $app->db()->pdo();
+            foreach ([
+                ["UPDATE customers SET status = 'suspended' WHERE id = 1", "UPDATE customers SET status = 'active' WHERE id = 1"],
+                ['UPDATE websites SET builder_enrolled = 0 WHERE id = 20', 'UPDATE websites SET builder_enrolled = 1 WHERE id = 20'],
+                ['UPDATE plans SET builder_enabled = 0 WHERE id = 1', 'UPDATE plans SET builder_enabled = 1 WHERE id = 1'],
+                ['UPDATE services SET customer_id = 2 WHERE id = 10', 'UPDATE services SET customer_id = 1 WHERE id = 10'],
+                ['UPDATE services SET parent_hold_service_id = 99 WHERE id = 10', 'UPDATE services SET parent_hold_service_id = NULL WHERE id = 10'],
+                ["UPDATE services SET suspension_reason = 'manual hold' WHERE id = 10", 'UPDATE services SET suspension_reason = NULL WHERE id = 10'],
+                ["UPDATE domains SET domain_name = 'other.customer-2.invalid' WHERE id = 1", "UPDATE domains SET domain_name = 'site.customer-1.invalid' WHERE id = 1"],
+                ["UPDATE websites SET publish_status = 'draft' WHERE id = 20", "UPDATE websites SET publish_status = 'published' WHERE id = 20"],
+            ] as [$revoke, $restore]) {
+                $registry->afterRead = static fn () => $pdo->exec($revoke);
+                test_assert_throws($read, RuntimeException::class, 'delivery');
+                test_assert_throws($read, RuntimeException::class);
+                $pdo->exec($restore);
+                test_assert_same($second, $read()['artifact']['id']);
+            }
+            $pdo->beginTransaction();
+            test_assert_throws($read, RuntimeException::class, 'fresh primary reads');
+            test_assert_true($pdo->inTransaction());
+            $pdo->rollBack();
+        } finally {
+            $source = $fixture->source;
+            unset($fixture, $pdo, $app, $registry, $publication, $read, $rollback);
             gc_collect_cycles();
             $source->cleanup();
         }

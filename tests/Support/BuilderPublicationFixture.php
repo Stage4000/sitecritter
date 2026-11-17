@@ -23,7 +23,8 @@ final class BuilderPublicationFixture
         $pdo = $this->app->db()->pdo();
         if ($pdo instanceof \Pdo\Sqlite) { $pdo->createFunction('NOW', static fn (): string => '2026-11-17 00:00:00'); }
         else { $pdo->sqliteCreateFunction('NOW', static fn (): string => '2026-11-17 00:00:00'); }
-        $pdo->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER; ALTER TABLE users ADD COLUMN is_active INTEGER;
+        $pdo->exec("ALTER TABLE customers ADD COLUMN status TEXT NOT NULL DEFAULT 'active'; ALTER TABLE services ADD COLUMN suspension_reason TEXT;
+            ALTER TABLE users ADD COLUMN customer_id INTEGER; ALTER TABLE users ADD COLUMN is_active INTEGER;
             CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE user_roles(user_id INTEGER,role_id INTEGER);
             INSERT INTO users VALUES (1,'Sample owner',1,1); INSERT INTO roles VALUES (1,'customer'),(2,'admin'); INSERT INTO user_roles VALUES(1,1);
             ALTER TABLE domains ADD COLUMN customer_id INTEGER; ALTER TABLE domains ADD COLUMN status TEXT; ALTER TABLE domains ADD COLUMN is_primary INTEGER;

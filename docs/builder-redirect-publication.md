@@ -24,6 +24,8 @@ One checked rule covers the bare path and the published trailing-slash address. 
 
 The checked release HTTP responder reads the current selection for each admitted GET or HEAD on the bound primary origin. It responds from the release’s exact HTML, sitemap, immutable media and redirect routes. It compares the original request path and marks its responses `Cache-Control: no-store` so a later visit can see a rollback or withdrawal. A bare page link keeps its query when redirected to the canonical path. Saved redirect rules point to their reviewed destination.
 
+Delivery reads a bounded site profile and one size-capped release record. It verifies the artifact and checks the profile and selection revision again before responding. If ownership, enrollment, the primary domain, service availability or the revision changes during that check, the in-flight request is refused. The revision also covers redirect draft saves. A later request reads the current selection.
+
 ## Original acceptance matrix
 
 | Original criterion | Implementation and acceptance evidence |
