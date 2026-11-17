@@ -19,16 +19,16 @@ try {
     $publication->save(1,1,1,0,'/old -> /contact',[]);
     test_assert_same(null,$publication->selected(1,1));
     $first=$publication->publish(1,1,1,1,$publication->review(1,1)['candidate']['id']);
-    $previous=$publication->selected(1,1);
+    $previous=$publication->selectedDelivery(1,1);
     $builder->saveDraft(1,1,$about,['title'=>'Next about destination','slug'=>'/about','hero_heading'=>'Next about destination','hero_body'=>'This revision uses the updated About page.'],null);
     $publication->save(1,1,1,2,"/old -> /about\n/earlier -> /old",[]);
-    test_assert_same($previous,$publication->selected(1,1));
+    test_assert_same($previous,$publication->selectedDelivery(1,1));
     test_assert_throws(fn()=>$publication->publish(1,1,1,3,$first),RuntimeException::class,'changed');
-    test_assert_same($previous,$publication->selected(1,1));
+    test_assert_same($previous,$publication->selectedDelivery(1,1));
     $publication->publish(1,1,1,3,$publication->review(1,1)['candidate']['id']);
-    $next=$publication->selected(1,1);
+    $next=$publication->selectedDelivery(1,1);
     $publication->rollback(1,1,1,4,$first);
-    test_assert_same($previous,$publication->selected(1,1));
+    test_assert_same($previous,$publication->selectedDelivery(1,1));
     test_assert_same([],glob($fixture->source->root.'/published/*'));
     $payload=json_encode(['previous'=>$previous,'next'=>$next],JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
 } finally {$fixture->cleanup();}

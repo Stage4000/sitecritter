@@ -70,10 +70,11 @@ def main(required):
                 # Selection is never an independently built candidate: only the application's selected output.
                 assert state["selected"] is not None
                 apache.PAGE_PATHS = paths
-                release = selection.select(state["selected"])
+                delivery = {"artifact": state["selected"], "redirects": state["redirects"]}
+                release = selection.select(delivery)
                 media = next(path for path in state["selected"]["files"] if path.startswith("media/"))
-                tampered = deepcopy(state["selected"])
-                tampered["files"][media] += b"altered-upload"
+                tampered = deepcopy(delivery)
+                tampered["artifact"]["files"][media] += b"altered-upload"
                 apache.exercise(php, root, selection, release, generation, expected, "", (tampered,), documents=documents)
 
             docs = {"/": "Release fixture home", "/contact/": "Previous contact destination", "/about/": "Previous about copy"}
@@ -119,7 +120,7 @@ def main(required):
             consume_and_probe(state, {"/", "/contact", "/about"}, {"/old": apache.ORIGIN + "/contact/"}, docs, 15)
             assert any(page["slug"] == "/team" for page in state["pages"]), "Rollback rewrote an editor draft"
             state = action(state, "withdraw", confirm="1")
-            assert state["selected"] is None
+            assert state["selected"] is None and state["redirects"] is None
         print("[PASS] Owner save/rename/remove/review/publish/rollback drove five rootless Apache selections; drafts, changed uploads and rejected approvals retained old HTTP routes/bytes")
         print("[UNVERIFIED] Synthetic authority only; no installed host, real TLS origin or production activation")
         return 0

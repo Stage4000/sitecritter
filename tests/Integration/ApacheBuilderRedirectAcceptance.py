@@ -124,6 +124,7 @@ class Release:
     identifier: str
     sites_root: Path
     rules: dict
+    request_rules: dict
 
 
 class FixtureSelection:
@@ -131,8 +132,13 @@ class FixtureSelection:
         self.root = root
         self.current = None
 
-    def select(self, candidate):
+    def select(self, delivery):
+        require(isinstance(delivery, dict) and set(delivery) == {"artifact", "redirects"}, "Invalid delivery framing")
+        candidate = delivery["artifact"]
         manifest, files, rules = verify_candidate(candidate)
+        request_rules = delivery["redirects"]
+        expected = {path: destination for source, destination in rules.items() for path in (source, source + "/")}
+        require(isinstance(request_rules, dict) and request_rules == expected, "Invalid redirect request paths")
         release = self.root / candidate["id"]
         public = release / "sites/service-1/public"
         if not release.exists():
@@ -151,7 +157,7 @@ class FixtureSelection:
         require(all(not path.is_symlink() for path in paths), "Unexpected fixture symbolic link")
         observed = {path.relative_to(public).as_posix(): path.read_bytes() for path in paths if path.is_file()}
         require(observed == files, "Candidate read-back mismatch")
-        self.current = Release(candidate["id"], release / "sites", rules)
+        self.current = Release(candidate["id"], release / "sites", rules, request_rules)
         return self.current
 
 
@@ -183,7 +189,7 @@ def verify_document(port, path, expected_text=None):
         assert expected_text in body.decode("utf-8"), (path, expected_text)
 
 
-def configure(php, release, request_rules, auth_port, generation):
+def configure(php, release, auth_port, generation):
     result = subprocess.run([php, "-r", RENDER_CONFIG, str(REPO), str(release.sites_root)],
                             capture_output=True, text=True, check=True, timeout=10)
     fixture = json.loads(result.stdout)
@@ -194,7 +200,7 @@ def configure(php, release, request_rules, auth_port, generation):
     end = rendered.index("</LocationMatch>", rendered.index(location)) + len("</LocationMatch>")
     gate = rendered[rendered.index(location):end]
     assert "Require SiteCritterAdmission_1_1" in gate
-    pattern = "^(?:" + "|".join(re.escape(path) for path in sorted(request_rules)) + r")\z"
+    pattern = "^(?:" + "|".join(re.escape(path) for path in sorted(release.request_rules)) + r")\z"
     # Add only a fixture responder mapping, copying the exact native admission controls.
     rendered = rendered[:end] + "\n    " + gate.replace(PHP_PATH, pattern, 1) + rendered[end:]
     proxy = f'ProxyPassMatch "{PHP_PATH}"'
@@ -259,19 +265,15 @@ def exercise(php, root, selection, release, generation, expected, about_text, in
     from ApacheAdmissionAcceptance import Authorizer, a, fixture_module, server
 
     assert release.rules == expected
-    # Bind both public spellings to the same rule. The responder compares the exact request
-    # path so Apache's normalization cannot turn an encoded or repeated separator into an alias.
-    request_rules = {path: destination for source, destination in release.rules.items()
-                     for path in (source, directory_path(source))}
     fixture = fixture_module.AdmissionTest()
     fixture.setUp()
     authorizer = Authorizer(fixture)
     backend_path = root / f"redirect-{generation}.sock"
     with contextlib.ExitStack() as cleanup:
         cleanup.callback(authorizer.close)
-        backend = redirect_responder(backend_path, request_rules)
+        backend = redirect_responder(backend_path, release.request_rules)
         cleanup.callback(backend.close)
-        rendered, fingerprint = configure(php, release, request_rules, authorizer.port, generation)
+        rendered, fingerprint = configure(php, release, authorizer.port, generation)
         fixture.target.update(service_id=1, customer_id=1, target_fingerprint=fingerprint,
                               hosts_sha256=digest(a.canonical([HOST])))
         fixture.evidence = a.lease_evidence(fixture.target, fixture_module.BOOT, fixture.clock.now, fixture.clock.now, True)
@@ -354,14 +356,16 @@ def main(require_tools):
                             capture_output=True, text=True, check=True, timeout=20)
     artifacts = json.loads(output.stdout)
     assert set(artifacts) == {"previous", "next"}
-    assert artifacts["previous"]["id"] != artifacts["next"]["id"]
+    assert artifacts["previous"]["artifact"]["id"] != artifacts["next"]["artifact"]["id"]
     tampered = deepcopy(artifacts["previous"])
-    tampered["files"]["index.html"] += "\nAltered fixture output.\n"
+    tampered["artifact"]["files"]["index.html"] += "\nAltered fixture output.\n"
+    wrong_alias = deepcopy(artifacts["previous"])
+    wrong_alias["redirects"]["/old//"] = wrong_alias["redirects"].pop("/old/")
     foreign = deepcopy(artifacts["previous"])
-    manifest = json.loads(foreign["manifestJson"])
+    manifest = json.loads(foreign["artifact"]["manifestJson"])
     manifest["site"]["customer_id"] = 2
-    foreign["manifestJson"] = json.dumps(manifest)
-    foreign["id"] = digest(foreign["manifestJson"].encode("utf-8"))
+    foreign["artifact"]["manifestJson"] = json.dumps(manifest)
+    foreign["artifact"]["id"] = digest(foreign["artifact"]["manifestJson"].encode("utf-8"))
     with tempfile.TemporaryDirectory(prefix="sc-builder-redirect-") as directory:
         root = Path(directory)
         selection = FixtureSelection(root / "releases")
@@ -369,7 +373,7 @@ def main(require_tools):
         exercise(php, root, selection, previous, 7, {"/old": ORIGIN + "/contact/"}, "Previous about copy")
         following = selection.select(artifacts["next"])
         exercise(php, root, selection, following, 8, {"/old": ORIGIN + "/about/", "/earlier": ORIGIN + "/about/"},
-                 "Next about destination", (tampered, foreign))
+                 "Next about destination", (tampered, wrong_alias, foreign))
         rolled_back = selection.select(artifacts["previous"])
         assert rolled_back.identifier == previous.identifier
         exercise(php, root, selection, rolled_back, 9, {"/old": ORIGIN + "/contact/"}, "Previous about copy")
