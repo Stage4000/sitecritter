@@ -70,10 +70,11 @@ def main(required):
                 # Selection is never an independently built candidate: only the application's selected output.
                 assert state["selected"] is not None
                 apache.PAGE_PATHS = paths
-                release = selection.select(state["selected"])
+                delivery = {"artifact": state["selected"], "redirects": state["redirects"]}
+                release = selection.select(delivery)
                 media = next(path for path in state["selected"]["files"] if path.startswith("media/"))
-                tampered = deepcopy(state["selected"])
-                tampered["files"][media] += b"altered-upload"
+                tampered = deepcopy(delivery)
+                tampered["artifact"]["files"][media] += b"altered-upload"
                 apache.exercise(php, root, selection, release, generation, expected, "", (tampered,), documents=documents)
 
             docs = {"/": "Release fixture home", "/contact/": "Previous contact destination", "/about/": "Previous about copy"}
@@ -88,7 +89,9 @@ def main(required):
             assert edited["selected"] == first
             state = call()
             assert "/about -&gt; /team" in state["body"]
-            rules = "/old -> /team\n/about -> /team\n/earlier -> /old"
+            # Save the published canonical address as the source. Both of its request
+            # spellings resolve through the same checked rule.
+            rules = "/old -> /team\n/about/ -> /team\n/archive/earlier/ -> /old"
             state = action(state, "save", redirects=rules)
             assert state["status"] == 200 and state["selected"] == first
             refused = action(state, "publish", candidate=first["id"], confirm="1")
@@ -102,10 +105,10 @@ def main(required):
             assert next_media != first_media
             assert {path: raw for path, raw in second["files"].items() if path.startswith("media/")} == next_media
             next_docs = {"/": "Release fixture home", "/contact/": "Previous contact destination", "/team/": "Next team destination"}
-            next_rules = {source: apache.ORIGIN + "/team/" for source in ("/old", "/about", "/earlier")}
+            next_rules = {source: apache.ORIGIN + "/team/" for source in ("/old", "/about", "/archive/earlier")}
             consume_and_probe(state, {"/", "/contact", "/team"}, next_rules, next_docs, 13)
             contact = next(page for page in state["pages"] if page["slug"] == "/contact")
-            state = action(state, "save", redirects=rules + "\n/contact -> /team", omitted=[str(contact["id"])])
+            state = action(state, "save", redirects=rules + "\n/contact/ -> /team", omitted=[str(contact["id"])])
             assert state["selected"] == second
             state = publish(state)
             removed_rules = {**next_rules, "/contact": apache.ORIGIN + "/team/"}
@@ -117,7 +120,7 @@ def main(required):
             consume_and_probe(state, {"/", "/contact", "/about"}, {"/old": apache.ORIGIN + "/contact/"}, docs, 15)
             assert any(page["slug"] == "/team" for page in state["pages"]), "Rollback rewrote an editor draft"
             state = action(state, "withdraw", confirm="1")
-            assert state["selected"] is None
+            assert state["selected"] is None and state["redirects"] is None
         print("[PASS] Owner save/rename/remove/review/publish/rollback drove five rootless Apache selections; drafts, changed uploads and rejected approvals retained old HTTP routes/bytes")
         print("[UNVERIFIED] Synthetic authority only; no installed host, real TLS origin or production activation")
         return 0

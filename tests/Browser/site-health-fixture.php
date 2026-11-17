@@ -19,7 +19,8 @@ if ($id === 10) {
     $service['website'] = ['id'=>1,'builder_enrolled'=>1,'publish_status'=>'failed','site_path'=>'/synthetic/unpublished','pages'=>[]];
     $service['backups'] = [['id'=>1,'status'=>'completed','backup_type'=>'manual','completed_at'=>gmdate('Y-m-d H:i:s',time()-3600),
         'created_at'=>gmdate('Y-m-d H:i:s',time()-3600),'storage_path'=>'/synthetic/backup','size_bytes'=>123,'last_error'=>null,
-        'content_summary'=>['coverage'=>App\Services\BackupRecoveryScope::coverage(true)]]];
+        'content_summary'=>['has_website'=>true,'coverage'=>App\Services\BackupRecoveryScope::coverage(true),
+            'integrity'=>['sha256'=>str_repeat('a',64),'size_bytes'=>123]]]];
 }
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
 echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Health fixture</title><body>';

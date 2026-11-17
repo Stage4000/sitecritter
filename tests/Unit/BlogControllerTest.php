@@ -20,8 +20,27 @@ $pdo->exec("CREATE TRIGGER reject_fixture_article_audit BEFORE INSERT ON audit_l
 $input['asset_id']='';$c->save($post($input,$id));test_assert_same(503,$app->captured[2]);test_assert_same(true,$app->captured[1]['recoveryRequired']);
 $input['revision']='0';$c->saveNew($post($input));test_assert_same(503,$app->captured[2]);test_assert_same(true,$app->captured[1]['recoveryRequired']);test_assert_same('Preserve my conflicting edits',$app->captured[1]['values']['title']);test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
 $c->preview(new App\Http\Request('GET','/preview',[],[],'',[],[],['id'=>'10','articleId'=>(string)$id]));test_assert_same('customer/article-preview',$app->captured[0]);test_assert_same('Synthetic article',$app->captured[1]['article']['content']['title']);
+$auth->fresh=['id'=>1,'customer_id'=>1,'roles'=>['member']];
+$query=new App\Http\Request('GET','/articles',[],[],'',[],[],['id'=>'10','articleId'=>(string)$id]);
+$input['revision']='1';
+$changes=$pdo->query('SELECT total_changes()')->fetchColumn();
+foreach (['index','create','edit','preview'] as $action) {
+    $c->$action($query);
+    test_assert_same(['customer/articles-unavailable',[],404],$app->captured);
+}
+$c->saveNew($post(array_replace($input,['revision'=>'0'])));
+test_assert_same(['customer/articles-unavailable',[],404],$app->captured);
+$c->save($post($input,$id));
+test_assert_same(['customer/articles-unavailable',[],404],$app->captured);
+test_assert_same($changes,$pdo->query('SELECT total_changes()')->fetchColumn());
+$auth->fresh=['id'=>1,'customer_id'=>1,'roles'=>['customer']];
+$pdo->exec('UPDATE users SET is_active=0 WHERE id=1');
+$changes=$pdo->query('SELECT total_changes()')->fetchColumn();
+$c->save($post($input,$id));
+test_assert_same(422,$app->captured[2]);
+test_assert_same($changes,$pdo->query('SELECT total_changes()')->fetchColumn());
 $auth->fresh=['id'=>2,'customer_id'=>2,'roles'=>['customer']];$c->save($post($input,$id));test_assert_same(404,$app->captured[2]);
-$auth->fresh=null;$changes=$pdo->query('SELECT total_changes()')->fetchColumn();$c->save($post($input,$id));test_assert_same($changes,$pdo->query('SELECT total_changes()')->fetchColumn());test_assert_same(11,$auth->calls);
+$auth->fresh=null;$changes=$pdo->query('SELECT total_changes()')->fetchColumn();$c->save($post($input,$id));test_assert_same($changes,$pdo->query('SELECT total_changes()')->fetchColumn());test_assert_same(18,$auth->calls);
 }finally{$fixture->cleanup();}
 },
 ];

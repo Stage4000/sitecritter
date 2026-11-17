@@ -61,5 +61,13 @@ return [
             test_assert_same($verifiable,str_contains($output,'/backups/1/restore'));
             test_assert_same(!$verifiable,str_contains($output,'Create a new backup before restoring.'));
         }
+
+        $legacyBackupRestoreBlocked = true;
+        ob_start();
+        require dirname(__DIR__, 2) . '/views/admin/service-detail.php';
+        $output = (string) ob_get_clean();
+        test_assert_true(str_contains($output, 'Restore is unavailable for this website'));
+        test_assert_true(str_contains($output, 'Website snapshot'));
+        test_assert_true(!str_contains($output, '/backups/1/restore'));
     },
 ];

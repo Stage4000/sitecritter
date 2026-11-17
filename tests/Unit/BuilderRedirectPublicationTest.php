@@ -31,12 +31,24 @@ return [
         $f->publication->rollback(1,10,1,$f->revision(),$id);test_assert_same($id,$f->publication->selected(1,10)['id']);
     });},
     'managed paths changed after publish deny old serving and rollback without replacing immutable bytes' => static function()use($with):void{$with(static function($f):void{
+        $f->publication->save(1,10,1,$f->revision(),'/former/contact/ -> /contact/',[]);
         $first=$f->publish();$f->publication->save(1,10,1,$f->revision(),'',[$f->source->contactPageId]);$second=$f->publish();
         $registry=new class implements App\Services\ManagedPathRegistry{public array $roots=[];public function rootsForService(int $serviceId,int $customerId):array{return $this->roots;}};
         $app=new class($f->app,$registry)extends App\Application{public function __construct(private App\Application $source,App\Services\ManagedPathRegistry $registry){parent::__construct($source->config(),managedPathRegistry:$registry);}public function db():App\Database\Database{return $this->source->db();}};
-        $p=new App\Services\BuilderRedirectPublication($app);$p->rollback(1,10,1,$f->revision(),$first);$registry->roots=['/contact'];
-        test_assert_throws(fn()=>$p->selected(1,10),RuntimeException::class);
-        test_assert_throws(fn()=>$p->rollback(1,10,1,$f->revision(),$first),RuntimeException::class);
+        $p=new App\Services\BuilderRedirectPublication($app);$registry->roots=['/unrelated'];
+        $p->rollback(1,10,1,$f->revision(),$first);
+        $delivery=$p->selectedDelivery(1,10);
+        test_assert_same($first,$delivery['artifact']['id']);
+        test_assert_same($p->selected(1,10),$delivery['artifact']);
+        test_assert_same([
+            '/former/contact'=>'https://site.customer-1.invalid/contact/',
+            '/former/contact/'=>'https://site.customer-1.invalid/contact/',
+        ],$delivery['redirects']);
+        foreach (['/former','/contact'] as $root) {
+            $registry->roots=[$root];
+            test_assert_throws(fn()=>$p->selectedDelivery(1,10),RuntimeException::class,'conflicts with managed content');
+            test_assert_throws(fn()=>$p->rollback(1,10,1,$f->revision(),$first),RuntimeException::class,'conflicts with managed content');
+        }
         $p->rollback(1,10,1,$f->revision(),$second);test_assert_same($second,$p->selected(1,10)['id']);
     });},
     'corrupt current release refuses delivery but keeps prior verified rollback reachable' => static function()use($with):void{$with(static function($f):void{
@@ -69,6 +81,7 @@ return [
     },
     'redirect draft edit revert explicit publish and rollback keep selected files independent' => static function()use($with):void{$with(static function($f):void{
         $first=$f->publish();$before=$f->publication->selected(1,10);$f->rename();
+        test_assert_same(['artifact'=>$before,'redirects'=>[]],$f->publication->selectedDelivery(1,10));
         test_assert_same(['/contact -> /reach'],$f->publication->context(1,10)['suggestions']);
         $f->publication->save(1,10,1,$f->revision(),'/contact -> /reach',[]);
         test_assert_same($before,$f->publication->selected(1,10));
@@ -78,6 +91,9 @@ return [
         $f->publication->save(1,10,1,$f->revision(),'/older -> /reach',[]);$f->publication->revert(1,10,1,$f->revision());
         test_assert_same('/contact -> /reach',$f->publication->context(1,10)['redirect_state']['rules_text']);
         $f->publication->rollback(1,10,1,$f->revision(),$first);test_assert_same($before,$f->publication->selected(1,10));
+        test_assert_same(['artifact'=>$before,'redirects'=>[]],$f->publication->selectedDelivery(1,10));
+        $f->publication->withdraw(1,10,1,$f->revision());
+        test_assert_same(null,$f->publication->selectedDelivery(1,10));
         test_assert_same([],glob($f->source->root.'/published/*'));
     });},
     'redirect publication rejects stale draft page and asset approvals' => static function()use($with):void{$with(static function($f):void{

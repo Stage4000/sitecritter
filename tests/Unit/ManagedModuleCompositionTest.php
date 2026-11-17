@@ -23,9 +23,9 @@ return [
         [$fixture, $base, $db] = blog_fixture();
         try {
             $app = composed_managed_app($base);
-            $id = $app->blog()->saveDraft(1, 10, null, ['title' => 'Original', 'body' => 'Saved original body'], 0);
-            $app->blog()->saveDraft(1, 10, $id, ['title' => 'Edited', 'body' => 'Unselected newer body'], 1);
-            test_assert_same(3, $app->blog()->restoreDraft(1, 10, $id, 1, 2));
+            $id = $app->blog()->saveDraft(1, 10, null, ['title' => 'Original', 'body' => 'Saved original body'], 0, 1);
+            $app->blog()->saveDraft(1, 10, $id, ['title' => 'Edited', 'body' => 'Unselected newer body'], 1, 1);
+            test_assert_same(3, $app->blog()->restoreDraft(1, 10, $id, 1, 2, 1));
             $view = $app->blog()->workspace(1, 10, $id);
             // Explicit test snapshot only: this is NOT an authoritative publication loader.
             $snapshot = [
@@ -51,9 +51,7 @@ return [
     'Composed restore guard and atomic manual request retain independent safety boundaries' => static function(): void {
         [$fixture, $base, $db] = blog_fixture();
         try {
-            $db->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER; ALTER TABLE users ADD COLUMN is_active INTEGER;
-                INSERT INTO users(id,name,customer_id,is_active) VALUES(1,'Fixture',1,1);
-                ALTER TABLE backups ADD COLUMN backup_type TEXT; ALTER TABLE backups ADD COLUMN status TEXT; ALTER TABLE backups ADD COLUMN created_at TEXT;
+            $db->exec("ALTER TABLE backups ADD COLUMN backup_type TEXT; ALTER TABLE backups ADD COLUMN status TEXT; ALTER TABLE backups ADD COLUMN created_at TEXT;
                 CREATE TABLE notifications (id INTEGER PRIMARY KEY, customer_id INTEGER, channel TEXT, event_type TEXT, subject TEXT, message TEXT, status TEXT, context_json TEXT, created_at TEXT);");
             $app = composed_managed_app($base);
             $job = $app->backups()->queueManualBackupForCustomer(1, 10, 1);

@@ -81,26 +81,30 @@ final class SiteHealthChecklist
         $backups = (array) ($service['backups'] ?? []);
         $latest = $backups[0] ?? [];
         $completed = null;
-        $coverageRecorded = false;
+        $metadataRecorded = false;
         foreach ($backups as $backup) {
             if (($backup['status'] ?? '') === 'completed') {
                 $at = $this->time($backup['completed_at'] ?? null, $now);
                 if ($at !== null && ($completed === null || $at > $completed)) {
                     $completed = $at;
+                    $path = $backup['storage_path'] ?? null;
                     $summary = $backup['content_summary'] ?? [];
-                    $coverageRecorded = !empty($backup['storage_path']) && is_array($summary)
+                    $metadataRecorded = is_string($path) && trim($path) !== '' && is_array($summary)
+                        && ($summary['has_website'] ?? false) === true
                         && ($summary['coverage']['scope'] ?? '') === BackupRecoveryScope::BUILDER_METADATA
-                        && ($summary['coverage']['builder_metadata'] ?? false) === true;
+                        && ($summary['coverage']['builder_metadata'] ?? false) === true
+                        && BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null);
                 }
             }
         }
-        $backupState = $completed === null ? 'unknown' : ($this->stale($completed, $now, 172800) ? 'stale' : 'healthy');
-        if ($backupState === 'healthy' && !$coverageRecorded) {
-            $backupState = 'unknown';
-        }
+        $backupState = match (true) {
+            $completed === null, !$metadataRecorded => 'unknown',
+            $this->stale($completed, $now, 172800) => 'stale',
+            default => 'healthy',
+        };
         $backupText = $completed === null ? 'No completed backup with a usable completion time is recorded.' : 'A completed backup is recorded. Its stored files and restore outcome have not been reverified here.';
-        if ($completed !== null && !$coverageRecorded) {
-            $backupText .= ' Its storage or coverage evidence is incomplete.';
+        if ($completed !== null && !$metadataRecorded) {
+            $backupText = 'The completed backup record has incomplete storage, website coverage or checksum details. Review backups before relying on it.';
         }
         if (($latest['status'] ?? '') === 'failed' || !empty($latest['last_error'])) {
             $backupState = 'failed';
@@ -114,7 +118,8 @@ final class SiteHealthChecklist
         } elseif ($backupState === 'stale') {
             $backupText = 'The most recent recorded completed backup is over 48 hours old. Review backup coverage and age.';
         }
-        $checks[] = $this->check('Backup record and coverage', $backupState, $backupText . ' ' . BackupRecoveryScope::DESCRIPTION, null, 'Review backups', $base . '#backups', $completed, 'Latest completion');
+        $coverage = BackupRecoveryScope::DESCRIPTION . ' Coverage also excludes checked releases and their redirect rules.';
+        $checks[] = $this->check('Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, 'Review backups', $base . '#backups', $completed, 'Latest completion');
         return $checks;
     }
 

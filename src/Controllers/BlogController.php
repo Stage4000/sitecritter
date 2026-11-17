@@ -167,6 +167,9 @@ final class BlogController
         try{
             $user=$this->app->auth()->refreshUser();if(!$user){return $this->app->redirect('/login');}
             if(in_array('admin',(array)($user['roles']??[]),true)){return $this->app->redirect('/admin');}
+            if (!in_array('customer', (array) ($user['roles'] ?? []), true)) {
+                throw new \DomainException('Website articles unavailable.');
+            }
             $service=$this->number($r->route('id'),1);$id=$this->number($r->route('articleId'),1);$source=$this->number($r->route('version'),1);$customer=(int)($user['customer_id']??0);
             $context=$this->app->blog()->version($customer,$service,$id,$source);
         }catch(\DomainException){return $this->app->render('customer/articles-unavailable',[],404);}
@@ -190,6 +193,9 @@ final class BlogController
         try{
             $user=$this->app->auth()->refreshUser();if(!$user){return $this->app->redirect('/login');}
             if(in_array('admin',(array)($user['roles']??[]),true)){return $this->app->redirect('/admin');}
+            if (!in_array('customer', (array) ($user['roles'] ?? []), true)) {
+                throw new \DomainException('Website articles unavailable.');
+            }
             $service=$this->number($r->route('id'),1);$customer=(int)($user['customer_id']??0);
             $id=in_array($mode,['edit','save','preview'],true)?$this->number($r->route('articleId'),1):null;
             $before=$mode==='list'&&$r->input('before')!==null?$this->number($r->input('before'),1):null;
