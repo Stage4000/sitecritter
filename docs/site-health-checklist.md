@@ -35,9 +35,9 @@ outside this read-only screen and their live-provider acceptance is not claimed.
   and byte count metadata required by restore. Missing or invalid evidence stays
   unknown even on older records. A newer pending or failed attempt stays visible
   alongside the last completion time. Site Health only checks the saved record.
-  File integrity and restore outcomes require separate verification. Coverage
-  excludes custom files, application databases, uploaded assets, mail, checked
-  releases and their redirect rules. [Checked release recovery limits](builder-redirect-publication.md#validation-and-limits)
+  File integrity and restore outcomes require separate verification. A checked
+  release backup has its own coverage and requires a release identifier. Legacy
+  metadata backups omit checked releases and their redirect rules. [Checked release recovery](builder-redirect-publication.md#repair-from-a-checked-release-backup)
 
 All displayed record times are UTC. The freshness windows are conservative UI
 review prompts, not provider SLAs or proof that an older publication stopped

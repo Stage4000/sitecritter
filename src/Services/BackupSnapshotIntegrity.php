@@ -43,12 +43,15 @@ class BackupSnapshotIntegrity
             && $metadata['size_bytes'] >= 0;
     }
 
-    public static function read(string $path, mixed $metadata): string
+    public static function read(string $path, mixed $metadata, ?int $maxBytes = null): string
     {
         if (!self::isVerifiable($metadata)) {
             throw new RuntimeException('Backup verification metadata is missing or invalid. Create a new backup before restoring.');
         }
-        $payload = @file_get_contents($path);
+        if ($maxBytes !== null && $metadata['size_bytes'] > $maxBytes) {
+            throw new RuntimeException('Backup snapshot exceeds the supported size.');
+        }
+        $payload = $maxBytes === null ? @file_get_contents($path) : @file_get_contents($path, false, null, 0, $maxBytes + 1);
         if ($payload === false) {
             throw new RuntimeException('Failed to read backup snapshot.');
         }

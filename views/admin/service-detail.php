@@ -216,13 +216,23 @@
                     <h2 class="h5 mb-3">Backups</h2>
                     <p class="small text-muted"><?= e(\App\Services\BackupRecoveryScope::DESCRIPTION) ?></p>
                     <?php if (!empty($legacyBackupRestoreBlocked)): ?>
-                        <p class="small text-warning-emphasis">Restore is unavailable for this website because these backups omit the checked release and its redirect rules.</p>
+                        <?php if (!empty($checkedReleaseBinding)): ?>
+                            <p class="small text-muted">Use a checked release backup to repair saved release data for this website. The owner controls which release is selected.</p>
+                        <?php else: ?>
+                            <p class="small text-warning-emphasis">Repair requires the original configured website binding.</p>
+                        <?php endif; ?>
                     <?php endif; ?>
                     <div class="vstack gap-3">
                         <?php if (!$service['backups']): ?>
                             <p class="text-muted mb-0">No backups created.</p>
                         <?php endif; ?>
                         <?php foreach ($service['backups'] as $backup): ?>
+                            <?php
+                            $summary = $backup['content_summary'] ?? [];
+                            $format = $summary['version'] ?? 1;
+                            $releaseId = \App\Services\BackupRecoveryScope::checkedReleaseId($summary);
+                            $legacyRestore = $format === 1 && empty($legacyBackupRestoreBlocked);
+                            ?>
                             <div class="border rounded p-3 bg-white">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
@@ -233,7 +243,7 @@
                                 </div>
                                 <?php if (!empty($backup['content_summary'])): ?>
                                     <div class="small text-muted mb-2">
-                                        <?= !empty($backup['content_summary']['has_website']) ? 'Website snapshot' : 'Metadata-only snapshot' ?>
+                                        <?= $format === 2 ? 'Checked release backup' : (!empty($summary['has_website']) ? 'Website snapshot' : 'Metadata-only snapshot') ?>
                                         <?php if (isset($backup['content_summary']['page_count'])): ?>
                                             / <?= e((string) $backup['content_summary']['page_count']) ?> pages
                                         <?php endif; ?>
@@ -248,14 +258,26 @@
                                 <?php if ($backup['last_error']): ?>
                                     <div class="small text-danger"><?= e($backup['last_error']) ?></div>
                                 <?php endif; ?>
-                                <?php if (empty($legacyBackupRestoreBlocked) && $backup['status'] === 'completed' && !\App\Services\BackupSnapshotIntegrity::isVerifiable($backup['content_summary']['integrity'] ?? null)): ?>
+                                <?php if ($legacyRestore && $backup['status'] === 'completed' && !\App\Services\BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)): ?>
                                     <p class="small text-warning mt-2 mb-0">Verification metadata unavailable. Create a new backup before restoring.</p>
                                 <?php endif; ?>
-                                <?php if (empty($legacyBackupRestoreBlocked) && $backup['status'] === 'completed' && !empty($backup['content_summary']['has_website']) && \App\Services\BackupSnapshotIntegrity::isVerifiable($backup['content_summary']['integrity'] ?? null)): ?>
+                                <?php if ($legacyRestore && $backup['status'] === 'completed' && !empty($summary['has_website']) && \App\Services\BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)): ?>
                                     <form class="mt-3" method="post" action="/admin/services/<?= e((string) $service['id']) ?>/backups/<?= e((string) $backup['id']) ?>/restore">
                                         <?= csrf_input() ?>
                                         <button class="btn btn-outline-primary btn-sm" type="submit">Restore builder content and settings</button>
                                     </form>
+                                <?php elseif ($format === 2 && $backup['status'] === 'completed'): ?>
+                                    <?php if (empty($checkedReleaseBinding) || $releaseId === null): ?>
+                                        <p class="small text-warning-emphasis mt-2 mb-0">Repair requires the original website binding and complete verification details.</p>
+                                    <?php elseif ($releaseId === ($selectedCheckedRelease ?? null)): ?>
+                                        <p class="small mt-2 mb-0">The owner must withdraw this release or select another one before repair.</p>
+                                    <?php else: ?>
+                                        <form class="mt-3" method="post" action="/admin/services/<?= e((string) $service['id']) ?>/backups/<?= e((string) $backup['id']) ?>/restore">
+                                            <?= csrf_input() ?>
+                                            <input type="hidden" name="recovery_scope" value="<?= e(\App\Services\CheckedBuilderReleaseBackup::SCOPE) ?>">
+                                            <button class="btn btn-outline-primary btn-sm" type="submit">Repair saved release data</button>
+                                        </form>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
