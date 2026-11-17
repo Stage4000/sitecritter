@@ -111,6 +111,16 @@ final class BlogController
 
     public function timePreview(Request $request): Response
     {
+        return $this->publicationTime($request, false);
+    }
+
+    public function savePublicationPlan(Request $request): Response
+    {
+        return $this->publicationTime($request, true);
+    }
+
+    private function publicationTime(Request $request, bool $write): Response
+    {
         try {
             $user = $this->app->auth()->refreshUser();
             if (!$user) {
@@ -123,26 +133,69 @@ final class BlogController
                 throw new \DomainException('Article workspace unavailable.');
             }
             $service = $this->number($request->route('id'), 1);
-            $requestedArticle = $request->input('article');
-            $article = $requestedArticle === null ? null : $this->number($requestedArticle, 1);
-            $context = $this->app->blog()->workspace((int) ($user['customer_id'] ?? 0), $service, $article);
+            $customer = (int) ($user['customer_id'] ?? 0);
+            $requestedArticle = $write ? $request->route('articleId') : $request->input('article');
+            $article = $requestedArticle === null && !$write ? null : $this->number($requestedArticle, 1);
+            $context = $this->app->blog()->workspace($customer, $service, $article, includePlan: true);
         } catch (\DomainException) {
             return $this->app->render('customer/articles-unavailable', [], 404);
         } catch (\Throwable) {
             return $this->app->render('customer/articles-unavailable', [], 503);
         }
 
-        $rawTime = $request->input('local_time', '');
-        $rawZone = $request->input('timezone', '');
+        $rawTime = $write ? $request->bodyInput('local_time') : $request->input('local_time', '');
+        $rawZone = $write ? $request->bodyInput('timezone') : $request->input('timezone', '');
         $localTime = is_string($rawTime) && strlen($rawTime) <= 32 ? $rawTime : '';
         $timezone = is_string($rawZone) && strlen($rawZone) <= 100 ? $rawZone : '';
         $notice = '';
         $result = null;
         $status = 200;
-        if ($request->input('check') !== null) {
+        $now = $this->timePreviewClock ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        if ($write && $article !== null) {
+            try {
+                $csrf = $request->bodyInput('_csrf');
+                if (!is_string($csrf) || !verify_csrf($csrf)) {
+                    throw new \DomainException('Reopen this page to refresh your session, then try again.');
+                }
+                $version = $this->number($request->bodyInput('plan_version'), 0);
+                $action = $request->bodyInput('action');
+                if ($action === 'cancel') {
+                    $this->app->blog()->cancelPublicationPlan($customer, $service, $article, $version, (int) $user['id']);
+                } elseif ($action === 'save') {
+                    $revision = $this->number($request->bodyInput('article_revision'), 1);
+                    $utc = $request->bodyInput('checked_utc');
+                    if (!is_string($utc) || strlen($utc) !== 20) {
+                        throw new \DomainException('Check the time again before saving your plan.');
+                    }
+                    $this->app->blog()->savePublicationPlan($customer, $service, $article, $revision, $version,
+                        ['localTime' => $localTime, 'timezone' => $timezone, 'checkedUtc' => $utc], (int) $user['id'], $this->timePreviewClock);
+                } else {
+                    throw new \DomainException('Choose whether to save or cancel the publication plan.');
+                }
+                return $this->app->redirect('/services/' . $service . '/articles/time-preview?article=' . $article, 303);
+            } catch (BlogConflict $error) {
+                $notice = $error->getMessage();
+                $status = 409;
+            } catch (\DomainException $error) {
+                $notice = $error->getMessage();
+                $status = 422;
+            } catch (\Throwable) {
+                $notice = 'We could not confirm the change. Reopen the plan to check what was saved before trying again.';
+                $status = 503;
+            }
+            if ($status === 409) {
+                try {
+                    $context = $this->app->blog()->workspace($customer, $service, $article, includePlan: true);
+                } catch (\DomainException) {
+                    return $this->app->render('customer/articles-unavailable', [], 404);
+                } catch (\Throwable) {
+                    return $this->app->render('customer/articles-unavailable', [], 503);
+                }
+            }
+        } elseif ($request->input('check') !== null) {
             try {
                 $result = (new \App\Services\BlogPublicationTimePreview())->check(
-                    $localTime, $timezone, $this->timePreviewClock ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'))
+                    $localTime, $timezone, $now
                 );
             } catch (\DomainException $error) {
                 $notice = $error->getMessage() . ' Correct the fields below, then check again.';
@@ -153,9 +206,13 @@ final class BlogController
             \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC),
             static fn (string $zone): bool => $zone === 'UTC' || str_contains($zone, '/')
         ));
+        $planUtc = $context['publicationPlan']['utc'] ?? null;
         return $this->app->render('customer/article-time-preview', $context + [
             'localTime' => $localTime, 'timezone' => $timezone, 'timezones' => $zones,
-            'timeResult' => $result, 'notice' => $notice, 'workspaceSection' => 'articles',
+            'timeResult' => $result, 'notice' => $notice,
+            'planElapsed' => is_string($planUtc) && $planUtc <= $now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
+            'planActionsAllowed' => $status !== 503,
+            'workspaceSection' => 'articles',
             'workspaceArticleIndex' => false, 'message' => null,
         ], $status);
     }

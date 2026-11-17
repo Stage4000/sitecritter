@@ -81,7 +81,7 @@ for (const [width, javaScriptEnabled] of [[390, true], [1440, true], [390, false
         await preview.goBack();
         await preview.locator('#publication-local-time').waitFor();
         await check('2099-12-03T12:00', 'UTC', /one UTC interpretation/);
-        for (const control of ['#publication-local-time', '#publication-timezone', 'button[type="submit"]']) {
+        for (const control of ['#publication-local-time', '#publication-timezone', 'form[method="get"] button[type="submit"]']) {
             await preview.keyboard.press('Tab');
             await preview.locator(control).focus();
             assert.ok((await preview.locator(control).boundingBox()).height >= 44);

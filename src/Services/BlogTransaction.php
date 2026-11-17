@@ -16,7 +16,7 @@ final class BlogTransaction
      * @param callable(): T $write
      * @return T
      */
-    public static function run(PDO $pdo, int $actor, int $customer, callable $write, bool $withLayout = false): mixed
+    public static function run(PDO $pdo, int $actor, int $customer, callable $write, bool $withLayout = false, bool $withPlan = false): mixed
     {
         if ($pdo->inTransaction()) { throw new RuntimeException('Article draft cannot join an existing transaction.'); }
         $driver = (string)$pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
@@ -26,6 +26,9 @@ final class BlogTransaction
         $tables = ['users', 'roles', 'user_roles', 'website_articles', 'website_article_revisions', 'audit_logs', 'websites', 'services', 'plans', 'website_assets'];
         if ($withLayout) {
             $tables[] = 'website_blog_layouts';
+        }
+        if ($withPlan) {
+            $tables[] = 'website_blog_publication_plans';
         }
         try {
             if (!$pdo->beginTransaction()) { throw new RuntimeException('Article draft transaction could not begin.'); }
