@@ -41,6 +41,16 @@ $tests = [
             test_assert_throws(static fn()=>BackupSnapshotIntegrity::read($root.'/backup.json',$metadata),RuntimeException::class,'integrity check failed');
         });
     },
+    'Bounded snapshot verification accepts exact bytes and rejects a matching prefix with extra data' => static function (): void {
+        snapshot_integrity_fixture(static function (string $root): void {
+            $path = $root . '/backup.json';
+            $metadata = BackupSnapshotIntegrity::write($path, '{}');
+            test_assert_same('{}', BackupSnapshotIntegrity::read($path, $metadata, 2));
+            test_assert_throws(static fn () => BackupSnapshotIntegrity::read($path, $metadata, 1), RuntimeException::class, 'exceeds the supported size');
+            file_put_contents($path, '{} ');
+            test_assert_throws(static fn () => BackupSnapshotIntegrity::read($path, $metadata, 2), RuntimeException::class, 'integrity check failed');
+        });
+    },
     'Snapshot verification reports missing files' => static function():void {
         snapshot_integrity_fixture(static function($root):void {
             test_assert_throws(static fn()=>BackupSnapshotIntegrity::read($root.'/missing.json',['sha256'=>str_repeat('a',64),'size_bytes'=>2]),RuntimeException::class,'read backup snapshot');
