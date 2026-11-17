@@ -63,11 +63,27 @@ return [
         }
 
         $legacyBackupRestoreBlocked = true;
+        $checkedReleaseBinding = true;
         ob_start();
         require dirname(__DIR__, 2) . '/views/admin/service-detail.php';
         $output = (string) ob_get_clean();
-        test_assert_true(str_contains($output, 'Restore is unavailable for this website'));
+        test_assert_true(str_contains($output, 'Use a checked release backup to repair saved release data'));
         test_assert_true(str_contains($output, 'Website snapshot'));
         test_assert_true(!str_contains($output, '/backups/1/restore'));
+
+        $releaseId = str_repeat('c', 64);
+        $service['backups'][0]['content_summary'] = [
+            'version' => 2, 'has_website' => true,
+            'coverage' => ['scope' => \App\Services\CheckedBuilderReleaseBackup::SCOPE, 'checked_release' => true],
+            'release_id' => $releaseId, 'integrity' => ['sha256' => str_repeat('a', 64), 'size_bytes' => 2],
+        ];
+        foreach ([null, $releaseId] as $selectedCheckedRelease) {
+            ob_start();
+            require dirname(__DIR__, 2) . '/views/admin/service-detail.php';
+            $output = (string) ob_get_clean();
+            test_assert_true(str_contains($output, 'Checked release backup'));
+            test_assert_same($selectedCheckedRelease === null, str_contains($output, 'Repair saved release data'));
+            test_assert_same($selectedCheckedRelease === $releaseId, str_contains($output, 'withdraw this release or select another one'));
+        }
     },
 ];

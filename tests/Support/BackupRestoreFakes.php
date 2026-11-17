@@ -40,6 +40,7 @@ class RestoreBindingStatement extends PDOStatement
     public function fetchColumn(int $column = 0): mixed
     {
         if ($this->query === 'SELECT customer_id FROM services WHERE id=:id') { return 1; }
+        if (str_contains($this->query, 'FROM website_builder_releases r')) { return false; }
         throw new \RuntimeException('Unexpected fixture scalar query.');
     }
     public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array

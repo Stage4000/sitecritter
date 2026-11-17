@@ -1,13 +1,15 @@
 # Blog publication time preview foundation
 
 The article editor links to a read-only publication-time check in a separate tab.
-The page consumes the pure time helper and does not schedule, save or publish
-an article. The private-draft and saved-version workflows remain authoritative.
+From a saved draft, the same page can save, replace or cancel a private editorial
+plan. A saved plan records a time and the article version reviewed by the owner.
+Saving a plan does not schedule or publish an article.
 
 ## Existing state and boundary
 
 The Blog workspace stores immutable article drafts and layout revisions.
-Migration 025 has no publication/schedule fields. BlogService saves drafts;
+Migration 025 has no publication/schedule fields. Migration 049 stores only
+editorial plans, tied by foreign key to exact article revisions.
 AutomationSchedulePolicy queues platform maintenance only. The pure release
 renderer is not an authoritative publication-intent loader or an activation
 capability. There is no persisted Blog site-timezone setting to infer here.
@@ -50,7 +52,8 @@ timezone database, so future rule updates can affect a fresh preview. A
 future persisted schedule needs an explicit policy for retaining the selected
 instant, timezone and wall time and handling subsequent timezone-rule changes.
 
-Past times are reported, not accepted/rejected for scheduling. Minimum lead
+Past times are reported by the time check. A plan requires a unique future time
+when it is saved. Minimum lead
 time, missed-run behavior, publication transitions, cancellation, rescheduling,
 retry/reconciliation, authorization and timezone ownership remain unresolved
 integration work. The helper makes none of those policy choices.
@@ -85,8 +88,8 @@ browser confirmation support; the native journey only promises retained fields.
 
 Every request refreshes the user and requires the customer role, then uses the
 existing owned Blog workspace/eligibility checks, including the optional saved
-article identifier. Revoked access and foreign articles are denied. It makes
-no article/revision/audit/queue writes. The optional controller clock exists
+article identifier. Revoked access and foreign articles are denied. The check
+GET makes no article, plan, audit or queue writes. The optional controller clock exists
 for deterministic synthetic fixtures; normal requests use an explicit UTC
 reference clock.
 
@@ -99,9 +102,25 @@ repeated checks, Cancel/Back, an interrupted request and retry, keyboard focus,
 must be reported separately from source checks. These fixtures are not human
 novice or assistive-technology acceptance.
 
-Customer scheduling persistence, draft/scheduled/published UI, worker behavior
-and real scheduling save/cancel workflows remain unfinished. Passing these
-checks does not complete Blog scheduling or the broader Blog card.
+## Save an editorial plan
+
+Open **Plan a publication time** from a saved draft preview, check a future time,
+and confirm the exact UTC result with **Save planned time**. The save rechecks
+the current actor and site, the reviewed article and plan versions, and the
+UTC result inside the transaction. The stored local minute, named zone and UTC
+instant are retained even if later timezone rules change. A fresh check is
+required for a replacement.
+
+A new draft revision leaves the plan on the version originally reviewed. The
+page shows when the version changed or the time passed. The owner can replace
+the plan after another check or cancel it. Cancellation retains its time and
+version and increments the plan's version so an older form cannot restore it.
+Plan changes and audit events commit together. The audit keeps the version and
+exact time of each save, including plans that were later replaced.
+
+Publication authority, worker behavior, and live scheduling remain open. Plans
+are part of private Blog data. The existing website backup snapshot does not
+capture Blog drafts or plans.
 
 No production deployment, migration or worker activation is part of this work.
 Migration 043's write pause, source-only 044/045 and migration 032/042 backup

@@ -5,17 +5,30 @@ namespace App\Services;
 
 use RuntimeException;
 
-/** Actual format-v1 coverage. Do not infer full recovery from a valid checksum. */
+/** Backup coverage is explicit for each supported snapshot format. */
 final class BackupRecoveryScope
 {
     public const BUILDER_METADATA = 'builder_metadata';
     public const DESCRIPTION = 'Builder content and settings only. Custom website files, application databases, uploaded assets and mail are not included.';
+    public const CHECKED_DESCRIPTION = 'Selected Builder release, redirect rules, and its public page revisions. Other drafts, form messages, application databases, custom files and mail are outside this backup.';
 
     public static function assertSupported(string $scope): void
     {
-        if ($scope !== self::BUILDER_METADATA) {
-            throw new RuntimeException('Full hosting recovery is not available. This backup covers builder content and settings only.');
+        if (!in_array($scope, [self::BUILDER_METADATA, CheckedBuilderReleaseBackup::SCOPE], true)) {
+            throw new RuntimeException('Full hosting recovery is not available. Choose a recovery option supported by the backup.');
         }
+    }
+
+    public static function checkedReleaseId(mixed $summary): ?string
+    {
+        if (!is_array($summary) || ($summary['version'] ?? null) !== 2 || ($summary['has_website'] ?? false) !== true
+            || ($summary['coverage']['scope'] ?? null) !== CheckedBuilderReleaseBackup::SCOPE
+            || ($summary['coverage']['checked_release'] ?? false) !== true
+            || !BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)) {
+            return null;
+        }
+        $id = $summary['release_id'] ?? null;
+        return is_string($id) && preg_match('/\A[a-f0-9]{64}\z/', $id) === 1 ? $id : null;
     }
 
     /** @return array<string, bool|string> */

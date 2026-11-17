@@ -264,6 +264,14 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/ManualBackupRequestWorkflowTest.php
 
+      - name: Run checked Builder release recovery on MariaDB
+        env:
+          SITECRITTER_CHECKED_RELEASE_TEST_ALLOW_CREATE: '1'
+          SITECRITTER_CHECKED_RELEASE_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          SITECRITTER_CHECKED_RELEASE_TEST_USER: root
+          SITECRITTER_CHECKED_RELEASE_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/CheckedBuilderReleaseWorkflowTest.php
+
       - name: Run paid invoice settlement and contention regressions
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'

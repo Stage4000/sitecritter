@@ -16,6 +16,7 @@ $servicePath = '/services/' . (int) $service['id'];
     <p class="article-notice"><strong>Private preview.</strong> This shows your saved draft and Blog layout. Save your changes before refreshing the preview.</p>
     <div class="article-actions">
         <a class="site-link" href="<?= e($servicePath . '/articles/' . (int) $article['id']) ?>">Back to draft</a>
+        <a class="site-link" href="<?= e($servicePath . '/articles/time-preview?article=' . (int) $article['id']) ?>">Plan a publication time</a>
         <a class="site-link" href="<?= e($servicePath . '/builder/blog-layout') ?>">Change Blog layout</a>
     </div>
 

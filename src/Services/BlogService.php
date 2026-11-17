@@ -2,6 +2,8 @@
 declare(strict_types=1);
 namespace App\Services;
 use App\Application;
+use DateTimeImmutable;
+use DateTimeZone;
 use DomainException;
 use PDO;
 use RuntimeException;
@@ -10,7 +12,7 @@ final class BlogService
 {
     public function __construct(private readonly Application $app) {}
     /** @return array<mixed> */
-    public function workspace(int $customerId,int $serviceId,?int $articleId=null,?int $before=null,bool $includeLayout=false,?string $topic=null,bool $includeTopics=false):array
+    public function workspace(int $customerId,int $serviceId,?int $articleId=null,?int $before=null,bool $includeLayout=false,?string $topic=null,bool $includeTopics=false,bool $includePlan=false):array
     {
         $site=$this->owned($customerId,$serviceId);
         if(($articleId!==null && $articleId<1)||($before!==null && $before<1)){throw new DomainException('Invalid article.');}
@@ -50,6 +52,9 @@ final class BlogService
             foreach($assets as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
         }
         $workspace = ['service'=>['id'=>$serviceId,'name'=>$site['service_name']],'website'=>['id'=>(int)$site['id'],'name'=>$site['name'],'theme_json'=>$site['theme_json']], 'canEdit'=>true,'articles'=>$articles,'article'=>$article,'assets'=>array_map(static fn(array $a):array=>['id'=>$a['id'],'original_name'=>$a['original_name']],$assets),'revisions'=>$revisions,'nextBefore'=>$more?(int)$articles[count($articles)-1]['id']:null,'selectedAsset'=>$selected];
+        if ($includePlan && $articleId !== null) {
+            $workspace['publicationPlan'] = $this->publicationPlan((int) $site['id'], $articleId);
+        }
         if ($includeLayout) {
             $workspace['blogLayout'] = $this->currentLayout((int) $site['id']);
             $theme = (new BuilderSiteSettings())->hydrate($site['theme_json']);
@@ -70,6 +75,89 @@ final class BlogService
             }
         }
         return $workspace;
+    }
+
+    /** @param array{localTime: string, timezone: string, checkedUtc: string} $time */
+    public function savePublicationPlan(int $customer, int $service, int $article, int $articleRevision, int $expectedPlanVersion, array $time, int $actor, ?DateTimeImmutable $clock = null): void
+    {
+        $this->writePublicationPlan($customer, $service, $article, $expectedPlanVersion, $actor,
+            function (int $currentRevision, ?array $previous) use ($article, $articleRevision, $expectedPlanVersion, $time, $actor, $clock): void {
+                if ($currentRevision !== $articleRevision) {
+                    throw new BlogConflict('The saved article changed. Review its current version and check the time again.');
+                }
+                $now = $clock ?? new DateTimeImmutable('now', new DateTimeZone('UTC'));
+                $check = (new BlogPublicationTimePreview())->check($time['localTime'], $time['timezone'], $now);
+                $utc = $check['instants'][0]['utc'] ?? null;
+                if ($check['status'] !== 'unique' || $check['relativeToNow'] !== 'future' || $utc !== $time['checkedUtc']) {
+                    throw new DomainException('Check a future time with one UTC result before saving your plan.');
+                }
+                $version = $expectedPlanVersion + 1;
+                $values = ['article' => $article, 'revision' => $articleRevision, 'version' => $version,
+                    'local' => $time['localTime'], 'zone' => $time['timezone'], 'utc' => str_replace('T', ' ', substr($time['checkedUtc'], 0, -1))];
+                if ($previous === null) {
+                    $this->execute('INSERT INTO website_blog_publication_plans
+                        (article_id, article_revision, plan_version, local_time, timezone, planned_at_utc)
+                        VALUES (:article, :revision, :version, :local, :zone, :utc)', $values);
+                } else {
+                    $this->execute('UPDATE website_blog_publication_plans SET article_revision=:revision, plan_version=:version,
+                        local_time=:local, timezone=:zone, planned_at_utc=:utc, cancelled=0 WHERE article_id=:article', $values);
+                }
+                $this->app->audit()->log($actor, 'blog.publication_plan_saved', 'website_article', $article,
+                    ['article_revision' => $articleRevision, 'plan_version' => $version, 'local_time' => $time['localTime'],
+                        'timezone' => $time['timezone'], 'planned_at_utc' => $time['checkedUtc']]);
+            }
+        );
+    }
+
+    public function cancelPublicationPlan(int $customer, int $service, int $article, int $expectedPlanVersion, int $actor): void
+    {
+        $this->writePublicationPlan($customer, $service, $article, $expectedPlanVersion, $actor,
+            function (int $currentRevision, ?array $previous) use ($article, $expectedPlanVersion, $actor): void {
+                if ($previous === null || $previous['cancelled']) {
+                    throw new BlogConflict('There is no active publication plan to cancel.');
+                }
+                $version = $expectedPlanVersion + 1;
+                $this->execute('UPDATE website_blog_publication_plans SET cancelled=1, plan_version=:version WHERE article_id=:article',
+                    ['version' => $version, 'article' => $article]);
+                $this->app->audit()->log($actor, 'blog.publication_plan_cancelled', 'website_article', $article,
+                    ['article_revision' => $previous['articleRevision'], 'plan_version' => $version]);
+            }
+        );
+    }
+
+    /** @param callable(int, ?array{articleRevision: int, version: int, localTime: string, timezone: string, utc: string, cancelled: bool}): void $write */
+    private function writePublicationPlan(int $customer, int $service, int $article, int $expectedVersion, int $actor, callable $write): void
+    {
+        if ($article < 1 || $expectedVersion < 0 || $expectedVersion >= PHP_INT_MAX - 1) {
+            throw new DomainException('Review the publication plan again.');
+        }
+        BlogTransaction::run($this->app->db()->pdo(), $actor, $customer, function () use ($customer, $service, $article, $expectedVersion, $write): void {
+            $site = (int) $this->owned($customer, $service, true)['id'];
+            $saved = $this->rows('SELECT a.revision FROM website_articles a INNER JOIN website_article_revisions r
+                ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:site AND a.id=:article' . $this->lock(),
+                ['site' => $site, 'article' => $article])[0] ?? null;
+            if ($saved === null) {
+                throw new DomainException('Article unavailable.');
+            }
+            $previous = $this->publicationPlan($site, $article, true);
+            if (($previous['version'] ?? 0) !== $expectedVersion) {
+                throw new BlogConflict('The publication plan changed. Review the current plan before trying again.');
+            }
+            $write((int) $saved['revision'], $previous);
+        }, withPlan: true);
+    }
+
+    /** @return array{articleRevision: int, version: int, localTime: string, timezone: string, utc: string, cancelled: bool}|null */
+    private function publicationPlan(int $site, int $article, bool $lock = false): ?array
+    {
+        $row = $this->rows('SELECT p.article_revision, p.plan_version, p.local_time, p.timezone, p.planned_at_utc, p.cancelled
+            FROM website_blog_publication_plans p INNER JOIN website_articles a ON a.id=p.article_id
+            WHERE a.website_id=:site AND a.id=:article' . ($lock ? $this->lock() : ''), ['site' => $site, 'article' => $article])[0] ?? null;
+        return $row === null ? null : [
+            'articleRevision' => (int) $row['article_revision'], 'version' => (int) $row['plan_version'],
+            'localTime' => (string) $row['local_time'], 'timezone' => (string) $row['timezone'],
+            'utc' => str_replace(' ', 'T', (string) $row['planned_at_utc']) . 'Z', 'cancelled' => (bool) $row['cancelled'],
+        ];
     }
 
     /** @return array{layout: string, showDetails: bool, revision: int} */

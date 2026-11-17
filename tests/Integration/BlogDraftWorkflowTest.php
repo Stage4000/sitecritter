@@ -103,6 +103,33 @@ try {
     echo "[PASS] MariaDB Blog writes require the current active same-customer non-admin actor\n";
     $passed++;
 
+    $reference = new DateTimeImmutable('2026-01-01T00:00:00Z');
+    $plannedTime = ['localTime' => '2099-03-03T10:00', 'timezone' => 'Asia/Kathmandu', 'checkedUtc' => '2099-03-03T04:15:00Z'];
+    $app->blog()->savePublicationPlan(1, 10, $id, 3, 0, $plannedTime, 1, $reference);
+    $plan = $app->blog()->workspace(1, 10, $id, includePlan: true)['publicationPlan'];
+    test_assert_same(3, $plan['articleRevision']);
+    test_assert_same($plannedTime['checkedUtc'], $plan['utc']);
+    $second->blog()->saveDraft(1, 10, $id, ['title' => 'Newer draft'], 3, 1);
+    test_assert_same($plan, $app->blog()->workspace(1, 10, $id, includePlan: true)['publicationPlan']);
+    test_assert_throws(fn () => $app->blog()->savePublicationPlan(1, 10, $id, 3, 1, $plannedTime, 1, $reference), App\Services\BlogConflict::class);
+    $app->blog()->savePublicationPlan(1, 10, $id, 4, 1, $plannedTime, 1, $reference);
+    test_assert_throws(fn () => $second->blog()->cancelPublicationPlan(1, 10, $id, 1, 1), App\Services\BlogConflict::class);
+    $pdo->exec("CREATE TRIGGER reject_plan_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic plan audit failure'");
+    test_assert_throws(fn () => $app->blog()->cancelPublicationPlan(1, 10, $id, 2, 1), RuntimeException::class);
+    $pdo->exec('DROP TRIGGER reject_plan_audit');
+    $activePlan = $app->blog()->workspace(1, 10, $id, includePlan: true)['publicationPlan'];
+    test_assert_same(2, $activePlan['version']);
+    test_assert_same(false, $activePlan['cancelled']);
+    $app->blog()->cancelPublicationPlan(1, 10, $id, 2, 1);
+    $cancelledPlan = $app->blog()->workspace(1, 10, $id, includePlan: true)['publicationPlan'];
+    test_assert_same(3, $cancelledPlan['version']);
+    test_assert_same(true, $cancelledPlan['cancelled']);
+    test_assert_same($activePlan['utc'], $cancelledPlan['utc']);
+    test_assert_same(4, $cancelledPlan['articleRevision']);
+    test_assert_same('draft', $pdo->query('SELECT publish_status FROM websites WHERE id = 20')->fetchColumn());
+    echo "[PASS] MariaDB keeps private publication plans pinned, versioned and auditable\n";
+    $passed++;
+
     $topic = 'Café & coast / "A" \\ trail';
     $matchIds = [];
     for ($i = 1; $i <= 27; ++$i) {
@@ -149,6 +176,7 @@ try {
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_blog_layouts')->fetchColumn());
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_blog_publication_plans')->fetchColumn());
     echo "[PASS] MariaDB website removal cascades articles and revisions\n";$passed++;
     echo "Passed: $passed; Failed: 0\n";
 } finally { $server->exec('DROP DATABASE `' . $database . '`'); }
