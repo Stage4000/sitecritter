@@ -20,26 +20,31 @@ final class SiteHealthChecklist
         $domain = $domains[0] ?? null;
         $checked = $this->time($domain['delegation_checked_at'] ?? null, $now);
         $dnsState = 'unknown';
-        $dnsText = 'No primary domain verification is available. Connect your domain and review its nameserver instructions.';
+        $dnsText = 'No primary domain is on record. Connect your domain and review its nameserver instructions.';
         if ($domain !== null) {
-            $dnsText = 'No usable verification time is recorded. Review the domain and run its delegation check when ready.';
+            $dnsText = 'No usable delegation check time is recorded. Review the domain and run its check when ready.';
             if ($checked !== null) {
-                $dnsState = $this->stale($checked, $now, 86400) ? 'stale' : 'unknown';
-                $dnsText = 'A saved delegation check is available. It does not verify that visitors can reach this website.';
-                if ($dnsState !== 'stale') {
-                    if (!empty($domain['delegation_error'])) {
-                        $dnsState = 'pending';
-                        $dnsText = 'The last delegation check did not confirm the expected nameservers. Review the domain instructions before checking again.';
-                    } elseif (in_array($domain['status'] ?? '', ['dns_ready', 'ssl_active', 'active'], true)) {
-                        // Existing checks have no provider/probe provenance. Do not turn a timestamp into live health.
-                        $dnsText = 'The saved record says nameservers were ready. Live DNS and website reachability have not been verified here.';
-                    }
-                } else {
-                    $dnsText = 'The saved delegation check is over 24 hours old. Review the domain and check again when ready.';
+                $hasError = !empty($domain['delegation_error']);
+                $stale = $this->stale($checked, $now, 86400);
+                $dnsState = match (true) {
+                    $stale => 'stale',
+                    $hasError => 'pending',
+                    default => 'unknown',
+                };
+                $dnsText = match (true) {
+                    $hasError => 'The last delegation check did not confirm the expected nameservers.',
+                    in_array($domain['status'] ?? '', ['dns_ready', 'ssl_active', 'active'], true)
+                        => 'The saved record says the expected nameservers were ready.',
+                    default => 'A saved delegation check is available.',
+                };
+                if ($stale) {
+                    $dnsText .= ' The check is over 24 hours old. Review the domain and check again when ready.';
+                } elseif ($hasError) {
+                    $dnsText .= ' Review the domain instructions before checking again.';
                 }
             }
         }
-        $checks = [$this->check('Domain and DNS', $dnsState, $dnsText, $checked, 'Review domain setup', $base . '#domains')];
+        $checks = [$this->check('Domain and DNS', $dnsState, $dnsText, null, 'Review domain setup', $base . '#domains', $checked, 'Last delegation check')];
 
         $certificates = array_values(array_filter((array) ($service['certificates'] ?? []), static fn (array $c): bool => $domain !== null && (int) ($c['domain_id'] ?? 0) === (int) ($domain['id'] ?? 0)));
         $certificate = $certificates[0] ?? [];
@@ -61,22 +66,26 @@ final class SiteHealthChecklist
 
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         $published = $this->time($website['published_at'] ?? null, $now);
-        $publishState = match ($website['publish_status'] ?? '') {
+        $status = $website['publish_status'] ?? '';
+        $publishState = match ($status) {
             'draft', 'publishing', 'queued' => 'pending',
             'failed' => 'failed',
+            'unpublished' => 'withdrawn',
             default => 'unknown',
         };
-        $publishText = match ($website['publish_status'] ?? '') {
+        $publishText = match ($status) {
             'published' => 'A saved publication is recorded. Public delivery and the current live release have not been verified here.',
             'draft' => 'This website is saved as a draft. Review its content before choosing whether to publish.',
             'publishing', 'queued' => 'Publication is recorded as pending. Review website details for its outcome.',
             'failed' => 'The saved publication reports a failure. Review website details before trying again.',
+            'unpublished' => 'The saved publication was withdrawn. Review website details when you are ready to publish again.',
             default => 'No usable publication record is available. Review website details to understand how this site is hosted.',
         };
-        if (($website['publish_status'] ?? '') === 'published' && $published !== null && $this->stale($published, $now, 86400)) {
+        if ($status === 'published' && $published !== null && $this->stale($published, $now, 86400)) {
             $publishState = 'stale';
         }
-        $checks[] = $this->check('Publish state', $publishState, $publishText, null, 'Review website details', $base . '#website', $published, 'Publication recorded');
+        $publicationTimeLabel = $status === 'unpublished' ? 'Withdrawal recorded' : 'Publication recorded';
+        $checks[] = $this->check('Publish state', $publishState, $publishText, null, 'Review website details', $base . '#website', $published, $publicationTimeLabel);
 
         $backups = (array) ($service['backups'] ?? []);
         $latest = $backups[0] ?? [];
