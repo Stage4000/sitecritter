@@ -14,7 +14,9 @@ final class CustomSiteMigrationReport
         ['kind' => 'static', 'source' => 'public/index.html', 'target' => 'public/index.html'],
         ['kind' => 'php', 'source' => 'public/status.php', 'target' => 'public/health.php'],
         ['kind' => 'database', 'source' => 'database/notes.json', 'target' => 'database/notes.json'],
+        ['kind' => 'asset', 'source' => 'public/harbor.css', 'target' => 'public/harbor.css', 'optional' => true],
     ];
+    private const LEGACY_MAPPING_LENGTH = 3;
     private const SUPPORTED_PHP = ['8.2', '8.3', '8.4', '8.5'];
     private const FILE_LIMIT = 524288;
 
@@ -52,9 +54,13 @@ final class CustomSiteMigrationReport
             $targetId = 'target:' . $artifact['target'];
             $source = $this->observation($sourceRoot, $artifact['source'], $artifact['kind']);
             $target = $this->observation($targetRoot, $artifact['target'], $artifact['kind']);
+            $optional = $artifact['optional'] ?? false;
+            if ($optional && $source === null && $target === null && !isset($prior[$index])) {
+                continue;
+            }
             $sourceInventory[$artifact['kind']] = $source;
             $targetInventory[$artifact['kind']] = $target;
-            if ($source === null) {
+            if ($source === null && !$optional) {
                 $blockers['required_source_artifact_missing'] = 'One or more required source fixture artifacts are missing.';
             }
             $comparison = match (true) {
@@ -66,8 +72,8 @@ final class CustomSiteMigrationReport
             $mapping[] = [
                 'kind' => $artifact['kind'], 'source_id' => $sourceId, 'target_id' => $targetId,
                 'source' => $source, 'target' => $target, 'comparison' => $comparison,
-                'source_since_previous' => $prior === null ? null : $this->change($prior[$index]['source'], $source),
-                'target_since_previous' => $prior === null ? null : $this->change($prior[$index]['target'], $target),
+                'source_since_previous' => isset($prior[$index]) ? $this->change($prior[$index]['source'], $source) : null,
+                'target_since_previous' => isset($prior[$index]) ? $this->change($prior[$index]['target'], $target) : null,
             ];
         }
 
@@ -107,7 +113,7 @@ final class CustomSiteMigrationReport
             'mapping' => $mapping,
             'cutover' => [
                 'Take and verify a restorable backup before changing the source.',
-                'Rehearse the copy on a separate target. Review missing and changed items and verify the static page, PHP response, and database results there.',
+                'Rehearse the copy on a separate target. Review missing and changed items, then verify the page, stylesheet, PHP response and database results.',
                 'Arrange a write freeze and compare a fresh source and target inventory. Switch traffic only after the operator has approved the rehearsal and rollback plan.',
             ],
             'rollback' => [
@@ -172,7 +178,7 @@ final class CustomSiteMigrationReport
     }
 
     /** @param array<string, array{bytes:int, sha256:string, tables?:int, rows?:int}|null> $inventory
-     * @return array{static_files:int, php_files:int, database_tables:int, database_rows:int, snapshot_sha256:string}
+     * @return array{static_files:int, php_files:int, database_tables:int, database_rows:int, asset_files:int, snapshot_sha256:string}
      */
     private function inventorySummary(array $inventory): array
     {
@@ -181,6 +187,7 @@ final class CustomSiteMigrationReport
             'php_files' => (int) isset($inventory['php']),
             'database_tables' => $inventory['database']['tables'] ?? 0,
             'database_rows' => $inventory['database']['rows'] ?? 0,
+            'asset_files' => (int) isset($inventory['asset']),
             'snapshot_sha256' => hash('sha256', json_encode(array_map(static fn (?array $observation): ?string => $observation['sha256'] ?? null,
                 $inventory), JSON_THROW_ON_ERROR)),
         ];
@@ -197,11 +204,12 @@ final class CustomSiteMigrationReport
         $mapping = $data['mapping'] ?? null;
         if (($data['schema_version'] ?? null) !== 1 || ($data['fixture_id'] ?? null) !== self::FIXTURE
             || ($data['scope'] ?? null) !== 'synthetic_inventory_only'
-            || !is_array($mapping) || !array_is_list($mapping) || count($mapping) !== count(self::ARTIFACTS)) {
+            || !is_array($mapping) || !array_is_list($mapping)
+            || !in_array(count($mapping), [self::LEGACY_MAPPING_LENGTH, count(self::ARTIFACTS)], true)) {
             throw new RuntimeException('Invalid previous migration report.');
         }
         $prior = [];
-        foreach (self::ARTIFACTS as $index => $artifact) {
+        foreach (array_slice(self::ARTIFACTS, 0, count($mapping)) as $index => $artifact) {
             $item = $mapping[$index];
             if (!is_array($item) || ($item['kind'] ?? null) !== $artifact['kind']
                 || ($item['source_id'] ?? null) !== 'source:' . $artifact['source']

@@ -27,7 +27,8 @@ function with_migration_fixture_copy(callable $test): void
     $fixtures = dirname(__DIR__) . '/Fixtures/CustomSiteMigration';
     $root = realpath(sys_get_temp_dir()) . '/sitecritter-migration-test-' . bin2hex(random_bytes(8));
     $files = [
-        'source/fixture.json', 'source/public/index.html', 'source/public/status.php', 'source/database/notes.json',
+        'source/fixture.json', 'source/public/index.html', 'source/public/status.php', 'source/public/harbor.css',
+        'source/database/notes.json',
         'target/fixture.json', 'target/public/index.html', 'target/database/notes.json',
     ];
     $directories = ['source', 'source/public', 'source/database', 'target', 'target/public', 'target/database'];
@@ -43,7 +44,7 @@ function with_migration_fixture_copy(callable $test): void
         }
         $test($root);
     } finally {
-        foreach ([...$files, 'target/public/health.php', 'previous.json', 'source/.env'] as $file) {
+        foreach ([...$files, 'target/public/health.php', 'target/public/harbor.css', 'previous.json', 'source/.env'] as $file) {
             if (is_file($root . '/' . $file)) {
                 unlink($root . '/' . $file);
             }
@@ -95,11 +96,15 @@ return [
             test_assert_true($preflight['unsupported'] !== [] && $preflight['unresolved'] !== []);
             test_assert_same([1, 1, 1, 2], array_values(array_slice($report['source'], 0, 4)));
             test_assert_same([1, 0, 1, 1], array_values(array_slice($report['target'], 0, 4)));
-            test_assert_same(['matched', 'target_missing', 'target_changed'], array_column($report['mapping'], 'comparison'));
+            test_assert_same(1, $report['source']['asset_files']);
+            test_assert_same(0, $report['target']['asset_files']);
+            test_assert_same(['matched', 'target_missing', 'target_changed', 'target_missing'], array_column($report['mapping'], 'comparison'));
             test_assert_same('source:public/status.php', $report['mapping'][1]['source_id']);
             test_assert_same('target:public/health.php', $report['mapping'][1]['target_id']);
             test_assert_same(hash_file('sha256', $root . '/source/public/status.php'), $report['mapping'][1]['source']['sha256']);
-            test_assert_same([null, null, null], array_column($report['mapping'], 'source_since_previous'));
+            test_assert_same('source:public/harbor.css', $report['mapping'][3]['source_id']);
+            test_assert_same(hash_file('sha256', $root . '/source/public/harbor.css'), $report['mapping'][3]['source']['sha256']);
+            test_assert_same([null, null, null, null], array_column($report['mapping'], 'source_since_previous'));
             test_assert_same(3, count($report['cutover']));
             test_assert_same(2, count($report['rollback']));
         });
@@ -110,6 +115,7 @@ return [
             test_assert_same(0, $exit);
             $first = json_decode($before, true, 32, JSON_THROW_ON_ERROR);
             unset($first['preflight']);
+            array_pop($first['mapping']);
             $previous = json_encode($first, JSON_THROW_ON_ERROR);
             file_put_contents($root . '/previous.json', $previous);
 
@@ -124,14 +130,24 @@ return [
             test_assert_same(2, $secondExit);
             test_assert_same('', $error);
             $second = json_decode($after, true, 32, JSON_THROW_ON_ERROR);
-            test_assert_same(array_column($first['mapping'], 'source_id'), array_column($second['mapping'], 'source_id'));
-            test_assert_same(array_column($first['mapping'], 'target_id'), array_column($second['mapping'], 'target_id'));
-            test_assert_same(['changed', 'missing', 'unchanged'], array_column($second['mapping'], 'source_since_previous'));
-            test_assert_same(['unchanged', 'added', 'changed'], array_column($second['mapping'], 'target_since_previous'));
-            test_assert_same(['target_changed', 'source_missing', 'matched'], array_column($second['mapping'], 'comparison'));
+            test_assert_same(array_column($first['mapping'], 'source_id'), array_slice(array_column($second['mapping'], 'source_id'), 0, 3));
+            test_assert_same(array_column($first['mapping'], 'target_id'), array_slice(array_column($second['mapping'], 'target_id'), 0, 3));
+            test_assert_same(['changed', 'missing', 'unchanged', null], array_column($second['mapping'], 'source_since_previous'));
+            test_assert_same(['unchanged', 'added', 'changed', null], array_column($second['mapping'], 'target_since_previous'));
+            test_assert_same(['target_changed', 'source_missing', 'matched', 'target_missing'], array_column($second['mapping'], 'comparison'));
             test_assert_same($first['mapping'][2]['source']['sha256'], $second['mapping'][2]['source']['sha256']);
             test_assert_same(['required_source_artifact_missing'], array_keys($second['blockers']));
             test_assert_same($previous, file_get_contents($root . '/previous.json'));
+
+            file_put_contents($root . '/previous.json', $before);
+            copy($root . '/source/public/harbor.css', $root . '/target/public/harbor.css');
+            [$assetExit, $withAsset, $assetError] = run_migration_dry_run($root . '/source', $root . '/target', $root . '/previous.json');
+            test_assert_same(2, $assetExit); // The missing source PHP file still blocks the rehearsal.
+            test_assert_same('', $assetError);
+            $asset = json_decode($withAsset, true, 32, JSON_THROW_ON_ERROR)['mapping'][3];
+            test_assert_same('matched', $asset['comparison']);
+            test_assert_same('unchanged', $asset['source_since_previous']);
+            test_assert_same('added', $asset['target_since_previous']);
         });
     },
     'Migration blocks an incompatible profile with complete inventory and never executes source PHP' => static function (): void {
