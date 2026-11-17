@@ -2,9 +2,10 @@
 
 A checked Blog release keeps the exact article versions, rendered HTML and
 image bytes selected for one website. It covers the Blog index, article pages
-and content-addressed media under `/blog/`. It uses a simple fixed appearance
-and links to the verified Builder home. The private layout and site theme drafts
-are not read as publication authority.
+and content-addressed media under `/blog/` and links to the verified Builder
+home. A new release records the saved **Reading** or **Photo feature** layout
+version and the **Show author and topic** setting. Photo feature uses two
+columns for the index and for an article with a photo on wider screens.
 
 `BlogCheckedPublication::prepare()` compares the current saved article revision
 and builds a content-addressed candidate. `select()` repeats the build and must
@@ -16,6 +17,13 @@ A checked envelope, its selection and the audit event commit together. Rollback
 selects a previously verified envelope, leaving article drafts unchanged.
 Delivery and rollback verify the stored manifest, snapshot and file digests.
 They serve the approved HTML bytes even if the current renderer has changed.
+
+Saving in **Edit website → Blog layout** updates private previews. A new
+release review shows the exact layout version and author and topic settings
+included in that selection. Changing the saved layout after opening a review
+requires a fresh confirmation. Restoring an earlier release restores its exact
+appearance and article files. Older releases without layout metadata remain
+restorable and show **Original saved appearance** in review.
 
 Each envelope pins the website, customer, service, canonical origin and exact
 checked Builder release. Delivery requires a caller with trusted site identity
@@ -41,14 +49,14 @@ application has no persistent `/blog` enrollment, native consumer or scheduling
 worker. The fixture's managed registry does not grant
 production directory ownership. PHP upload-path checks assume the controlled
 application upload store and are not a native race-free filesystem boundary.
-Host activation, confirmation of its outcome, production recovery coverage, and
-automatic scheduling remain separate work. The Builder release and backups are
-unchanged by this service.
+Host activation, production recovery coverage, the published Builder theme,
+public topic archives, and automatic scheduling remain open.
 
 `python tests/Integration/BlogCheckedPublicationAcceptance.py` runs a disposable
 loopback HTTP probe after the owner uses the application to select and restore
-a release. It checks canonical pages, image digests, draft isolation, rollback,
-foreign or held websites, and rejected confirmation attempts. The local browser
-test `tests/Browser/BlogReleaseReviewTest.mjs` uses the same application routes
-and fixtures to exercise the review, confirmation and rollback by keyboard at
-390px and 1440px with JavaScript disabled.
+a release. It checks canonical pages, image digests, layout and article draft
+isolation, stale layout review rejection, rollback, and foreign or held websites.
+The local browser test `tests/Browser/BlogReleaseReviewTest.mjs` uses the same
+application routes and fixtures to exercise layout editing, release selection,
+published layout navigation, and rollback by keyboard at 390px and 1440px with
+JavaScript disabled.

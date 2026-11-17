@@ -1,6 +1,16 @@
 <?php
-$previewPath = '/services/' . (int) $service['id'] . '/articles/' . (int) $article['id'] . '/preview';
+$servicePath = '/services/' . (int) $service['id'];
+$previewPath = $servicePath . '/articles/' . (int) $article['id'] . '/preview';
 $candidate = $review['candidate'] ?? null;
+$describeLayout = static function (?array $layout): string {
+    if ($layout === null) {
+        return 'Original saved appearance';
+    }
+    $name = $layout['layout'] === 'feature' ? 'Photo feature' : 'Reading';
+    $version = $layout['revision'] === 0 ? 'Default layout' : 'Layout version ' . $layout['revision'];
+    $details = $layout['showDetails'] ? 'Author and topic shown' : 'Author and topic hidden';
+    return $name . ' · ' . $version . ' · ' . $details;
+};
 ?>
 <div class="site-workspace">
     <p><?= e($website['name']) ?></p>
@@ -8,6 +18,9 @@ $candidate = $review['candidate'] ?? null;
     <?php require __DIR__ . '/partials/site-navigation.php'; require __DIR__ . '/partials/article-style.php'; ?>
     <div class="article-actions">
         <a class="site-link" href="<?= e($previewPath) ?>">Back to saved draft preview</a>
+        <?php if (!$rollback && $review !== null): ?>
+            <a class="site-link" href="<?= e($servicePath . '/builder/blog-layout') ?>">Edit saved Blog layout</a>
+        <?php endif; ?>
         <?php if ($rollback || $review === null): ?><a class="site-link" href="<?= e($freshReviewPath ?? $reviewPath) ?>">Open a fresh release review</a><?php endif; ?>
     </div>
     <p>Select the Blog release you want your website to use. Live delivery requires a separate hosting check.</p>
@@ -22,6 +35,9 @@ $candidate = $review['candidate'] ?? null;
                     'builder-changed' => 'Held because the selected website release changed',
                     default => 'Could not be verified',
                 }) ?></p>
+                <?php if ($review['currentState'] === 'verified'): ?>
+                    <p><?= e($describeLayout($review['currentLayout'] ?? null)) ?></p>
+                <?php endif; ?>
             <?php endif; ?>
         </section>
         <?php if ($review['blocked'] !== null): ?><p class="article-notice" role="status"><?= e($review['blocked']) ?></p><?php endif; ?>
@@ -29,6 +45,10 @@ $candidate = $review['candidate'] ?? null;
             <section class="card card-body mb-4" aria-labelledby="candidate-blog-release">
                 <h2 class="h4" id="candidate-blog-release"><?= $rollback ? 'Release to restore' : 'Prepared release' ?></h2>
                 <p><strong><?= e($candidate['article']['title']) ?></strong> · Article version <?= (int) $candidate['article']['revision'] ?></p>
+                <dl>
+                    <dt>Blog layout</dt>
+                    <dd><?= e($describeLayout($candidate['layout'] ?? null)) ?></dd>
+                </dl>
                 <details class="article-form mb-3">
                     <summary class="d-flex align-items-center">Read this article version</summary>
                     <?php if ($candidate['article']['summary'] !== ''): ?><p><?= e($candidate['article']['summary']) ?></p><?php endif; ?>
@@ -49,7 +69,7 @@ $candidate = $review['candidate'] ?? null;
                         <input type="hidden" name="approval" value="<?= e($approval) ?>">
                         <label class="d-flex gap-2 align-items-start py-2 mb-2" for="blog-release-confirm">
                             <input class="form-check-input flex-shrink-0" id="blog-release-confirm" type="checkbox" name="confirm" value="1" required>
-                            <span><?= $rollback ? 'I reviewed this previous release and want to select it again.' : 'I reviewed the article versions and addresses in this release.' ?></span>
+                            <span><?= $rollback ? 'I reviewed this previous release and want to select it again.' : 'I reviewed the layout, article versions and addresses in this release.' ?></span>
                         </label>
                         <button type="submit" class="btn btn-primary"><?= $rollback ? 'Restore previous release' : 'Select checked release' ?></button>
                     </form>

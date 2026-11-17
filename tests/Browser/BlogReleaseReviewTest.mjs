@@ -59,7 +59,8 @@ for (const width of [390, 1440]) {
             return response;
         }
 
-        const first = await request({ op: 'draft', title: 'Spring notes', body: 'The original saved article text. <mark>Literal text</mark>', revision: 0 });
+        const first = await request({ op: 'draft', title: 'Spring notes', body: 'The original saved article text. <mark>Literal text</mark>',
+            asset: 1, author: 'Alex Rivera', topic: 'Field notes', revision: 0 });
         const second = await request({ op: 'draft', title: 'Summer notes', body: 'The second article.', revision: 0 });
         browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
         context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: false });
@@ -73,8 +74,16 @@ for (const width of [390, 1440]) {
             assert.equal(url.origin, origin);
             if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appStyles });
             if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
+            if (url.pathname === '/uploads/service-10/photo.png') return route.fulfill({ status: 204 });
+            if (url.pathname.startsWith('/blog/')) {
+                const delivery = await request({ op: 'delivery' });
+                const suffix = url.pathname.endsWith('/') ? 'index.html' : '';
+                const encoded = delivery.files[url.pathname.slice(1) + suffix];
+                if (!encoded) return route.fulfill({ status: 404 });
+                return route.fulfill({ contentType: suffix ? 'text/html' : 'image/png', body: Buffer.from(encoded, 'base64') });
+            }
             const method = nativeRequest.method();
-            assert.match(url.pathname, /^\/services\/10\/articles\/[1-9][0-9]*\/(preview|release)$/);
+            assert.match(url.pathname, /^\/services\/10\/(articles\/[1-9][0-9]*\/(preview|release)|builder\/blog-layout)$/);
             const response = await request({ op: 'route', method, path: url.pathname,
                 query: Object.fromEntries(url.searchParams), form: Object.fromEntries(new URLSearchParams(nativeRequest.postData() || '')) });
             if (method === 'POST') posts.push(response.status);
@@ -114,6 +123,7 @@ for (const width of [390, 1440]) {
         const prepared = main.getByRole('region', { name: 'Prepared release' });
         assert.match(await prepared.innerText(), /Spring notes.*Article version 1/);
         assert.match(await prepared.innerText(), /\/blog\/spring-notes\//);
+        assert.match(await prepared.innerText(), /Reading.*Author and topic shown/);
         const read = prepared.locator('summary');
         await tabTo(page, read);
         await page.keyboard.press('Space');
@@ -121,23 +131,54 @@ for (const width of [390, 1440]) {
         assert.equal(await prepared.locator('mark').count(), 0);
         assert.equal(posts.length, 0);
         await confirm('Select checked release', 'Checked Blog release selected.');
+        const initialDelivery = await request({ op: 'delivery' });
 
+        const editLayout = main.getByRole('link', { name: 'Edit saved Blog layout' });
+        await tabTo(page, editLayout);
+        await page.keyboard.press('Enter');
+        await tabTo(page, main.getByRole('radio', { name: /Reading/ }));
+        await page.keyboard.press('ArrowDown');
+        assert.equal(await main.getByRole('radio', { name: /Photo feature/ }).isChecked(), true);
+        const details = main.getByRole('checkbox', { name: 'Show author and topic' });
+        await tabTo(page, details);
+        await page.keyboard.press('Space');
+        await tabTo(page, main.getByRole('button', { name: 'Save layout' }));
+        await page.keyboard.press('Enter');
+        await main.getByText('Blog layout saved. Open an article preview to see it.').waitFor();
+        assert.deepEqual(await request({ op: 'delivery' }), initialDelivery);
         await openReview(second);
         assert.match(await prepared.innerText(), /Spring notes/);
+        assert.match(await prepared.innerText(), /Photo feature.*Layout version 1.*Author and topic hidden/);
+        assert.match(await main.getByRole('region', { name: 'Selected release' }).innerText(), /Reading.*Author and topic shown/);
         await confirm('Select checked release', 'Checked Blog release selected.');
+        await page.goto(`${origin}/blog/`);
+        const grid = main.locator('.blog-index-feature');
+        const tracks = width >= 768 ? 2 : 1;
+        assert.equal(await grid.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), tracks);
+        assert.equal(await main.getByText('By Alex Rivera').count(), 0);
+        const publicArticle = main.getByRole('link', { name: 'Spring notes', exact: true });
+        await tabTo(page, publicArticle);
+        assert.ok((await publicArticle.boundingBox()).height >= 44);
+        await page.keyboard.press('Enter');
+        const intro = main.locator('.blog-article-intro-feature');
+        assert.equal(await intro.evaluate(el => getComputedStyle(el).display), tracks === 2 ? 'grid' : 'block');
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        assert.equal(await main.getByText('Topic: Field notes').count(), 0);
+        await page.goto(`${origin}/services/10/articles/${second}/release`);
+
         const earlier = main.getByRole('link', { name: /^Review release [a-f0-9]{12}$/ });
         await tabTo(page, earlier);
         await page.keyboard.press('Enter');
         const rollback = main.getByRole('region', { name: 'Release to restore' });
         await rollback.waitFor();
         assert.match(await rollback.innerText(), /Spring notes/);
+        assert.match(await rollback.innerText(), /Reading.*Author and topic shown/);
         assert.doesNotMatch(await rollback.innerText(), /Summer notes/);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         await confirm('Restore previous release', 'Previous Blog release selected. Your editor drafts are unchanged.');
-        assert.deepEqual(posts, [303, 303, 303]);
+        assert.deepEqual(posts, [303, 303, 303, 303]);
         const delivery = await request({ op: 'delivery' });
-        assert.ok(delivery.files['blog/spring-notes/index.html']);
-        assert.equal(delivery.files['blog/summer-notes/index.html'], undefined);
+        assert.deepEqual(delivery, initialDelivery);
         const back = main.getByRole('link', { name: 'Back to saved draft preview' });
         await tabTo(page, back);
         await page.keyboard.press('Enter');

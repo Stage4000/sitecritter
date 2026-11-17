@@ -36,11 +36,13 @@ final class BlogCheckedPublication
         return $this->write($customer, $service, $actor, function (array $binding, array $head) use ($article, $revision, $target): array {
             $history = $this->query('SELECT id,created_at FROM website_blog_checked_releases
                 WHERE website_id=:site ORDER BY created_at DESC,id DESC LIMIT 12', ['site' => $binding['websiteId']])->fetchAll(PDO::FETCH_ASSOC);
-            $review = ['generation' => $head['generation'], 'current' => $head['release'], 'currentState' => null,
+            $review = ['generation' => $head['generation'], 'current' => $head['release'], 'currentState' => null, 'currentLayout' => null,
                 'history' => $history, 'candidate' => null, 'blocked' => null];
             if ($head['release'] !== null) {
                 try {
-                    $this->requireBuilderGeneration($binding, $this->load($binding, $head['release']));
+                    $current = $this->load($binding, $head['release']);
+                    $this->requireBuilderGeneration($binding, $current);
+                    $review['currentLayout'] = $current['snapshot']['publication']['layout'] ?? null;
                     $review['currentState'] = 'verified';
                 } catch (BlogConflict) {
                     $review['currentState'] = 'builder-changed';
@@ -61,6 +63,7 @@ final class BlogCheckedPublication
                 $manifest = json_decode($release['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
                 $selected = $release['snapshot']['selected'];
                 $review['candidate'] = ['id' => $release['id'], 'origin' => $manifest['origin'],
+                    'layout' => $manifest['appearance']['layout'] ?? null,
                     'article' => ['title' => $selected['content']['title'], 'revision' => $selected['revision'],
                         'summary' => $selected['content']['summary'], 'body' => $selected['content']['body']],
                     'articles' => array_map(static fn (array $entry): array => [
@@ -167,7 +170,7 @@ final class BlogCheckedPublication
         return BlogTransaction::run($this->app->db()->pdo(), $actor, $customer, function () use ($customer, $service, $operation): mixed {
             $binding = $this->binding($customer, $service, true);
             return $operation($binding, $this->head($binding['websiteId'], true));
-        }, withRelease: true);
+        }, withLayout: true, withRelease: true);
     }
 
     /** @return array{websiteId:int,serviceId:int,customerId:int,name:string,origin:string,builderReleaseId:string} */
@@ -250,7 +253,11 @@ final class BlogCheckedPublication
         }
         ksort($published, SORT_NUMERIC);
         return $this->assemble($binding, ['website' => ['id' => $binding['websiteId'], 'service_id' => $binding['serviceId'], 'name' => $binding['name']],
-            'publication' => ['theme' => ['accent' => '#124a83', 'footer_text' => ''], 'navigation' => [['path' => '/', 'label' => 'Home']]],
+            'publication' => [
+                'layout' => $this->app->blog()->savedLayoutForRelease($binding['customerId'], $binding['serviceId']),
+                'theme' => ['accent' => '#124a83', 'footer_text' => ''],
+                'navigation' => [['path' => '/', 'label' => 'Home']],
+            ],
             'selected' => $selected, 'published' => array_values($published)], $media);
     }
 
@@ -345,6 +352,7 @@ final class BlogCheckedPublication
             || ($selected['revision'] ?? null) !== ($manifest['selected_revision'] ?? null)) {
             throw new RuntimeException('The approved Blog snapshot metadata does not match its manifest.');
         }
+        BlogReleaseRenderer::approvedLayout($appearance);
         $paths = ['blog/index.html' => null];
         $articles = [];
         foreach ([$selected, ...$published] as $article) {

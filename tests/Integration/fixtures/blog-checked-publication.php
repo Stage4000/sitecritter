@@ -55,7 +55,8 @@ try {
         $input = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
         $result = match ($input['op']) {
             'draft' => $fixture->app->blog()->saveDraft(1, 10, $input['article'] ?? null,
-                ['title' => $input['title'], 'body' => $input['body'], 'asset_id' => $input['asset'] ?? null], $input['revision'], 1),
+                ['title' => $input['title'], 'body' => $input['body'], 'asset_id' => $input['asset'] ?? null,
+                    'author_name' => $input['author'] ?? '', 'category' => $input['topic'] ?? ''], $input['revision'], 1),
             'route' => $route($input),
             'image' => $fixture->setImage(base64_decode(BlogCheckedPublicationFixture::PNG) . 'changed image in the synthetic upload store'),
             'hold' => $fixture->pdo->exec('UPDATE services SET parent_hold_service_id=10 WHERE id=10'),
