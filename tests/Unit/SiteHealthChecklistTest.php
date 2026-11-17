@@ -44,17 +44,53 @@ return [
     'Site health exposes backup age and limited recorded coverage without claiming a verified restore' => static function (): void {
         $policy=new SiteHealthChecklist();$now=new DateTimeImmutable('2026-11-16 12:00:00 UTC');
         $backup=['status'=>'completed','completed_at'=>'2026-11-16 10:00:00','storage_path'=>'/private/synthetic',
-            'content_summary'=>['coverage'=>BackupRecoveryScope::coverage(true)]];
+            'content_summary'=>['has_website'=>true,'coverage'=>BackupRecoveryScope::coverage(true),
+                'integrity'=>['sha256'=>str_repeat('a',64),'size_bytes'=>123]]];
         $service=['id'=>10,'backups'=>[$backup]];
         $check=$policy->checks($service,$now)[3];test_assert_same('healthy',$check['state']);
         test_assert_same('2026-11-16 10:00:00 UTC',$check['recorded_at']);
         test_assert_true(str_contains($check['description'],BackupRecoveryScope::DESCRIPTION));
+        test_assert_true(str_contains($check['description'],'excludes checked releases and their redirect rules'));
         test_assert_true(str_contains($check['description'],'not been reverified'));
-        $service['backups'][0]['storage_path']=null;test_assert_same('unknown',$policy->checks($service,$now)[3]['state']);
+        foreach ([null, '  '] as $invalidPath) {
+            $service['backups'][0]['storage_path'] = $invalidPath;
+            test_assert_same('unknown', $policy->checks($service, $now)[3]['state']);
+        }
         $service['backups'][0]=$backup;$service['backups'][0]['completed_at']='2026-11-14 11:59:59';
         test_assert_same('stale',$policy->checks($service,$now)[3]['state']);
         $service['backups']=[['status'=>'queued'], $backup];test_assert_same('pending',$policy->checks($service,$now)[3]['state']);
         test_assert_same('2026-11-16 10:00:00 UTC',$policy->checks($service,$now)[3]['recorded_at']);
+    },
+    'Site health requires usable restore metadata on the same completed backup record' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $validIntegrity = ['sha256' => str_repeat('a', 64), 'size_bytes' => 123];
+        $summary = ['has_website' => true, 'coverage' => BackupRecoveryScope::coverage(true), 'integrity' => $validIntegrity];
+        $completed = ['status' => 'completed', 'completed_at' => '2026-11-16 10:00:00',
+            'storage_path' => '/private/synthetic', 'content_summary' => $summary];
+        $earlier = array_replace($completed, ['completed_at' => '2026-11-16 09:00:00']);
+        $invalidSummaries = [
+            array_diff_key($summary, ['integrity' => true]),
+            array_replace($summary, ['integrity' => ['sha256' => 'invalid', 'size_bytes' => 123]]),
+            array_replace($summary, ['integrity' => ['sha256' => $validIntegrity['sha256'], 'size_bytes' => '123']]),
+            array_diff_key($summary, ['has_website' => true]),
+            array_replace($summary, ['has_website' => false]),
+            array_replace($summary, ['has_website' => 'true']),
+        ];
+        foreach ($invalidSummaries as $invalidSummary) {
+            $latest = array_replace($completed, ['content_summary' => $invalidSummary]);
+            $check = $policy->checks(['id' => 10, 'backups' => [$latest, $earlier]], $now)[3];
+            test_assert_same('unknown', $check['state']);
+            test_assert_same('2026-11-16 10:00:00 UTC', $check['recorded_at']);
+            test_assert_same('', $check['verified_at']);
+            test_assert_same('/services/10#backups', $check['action_url']);
+            test_assert_true(!str_contains($check['description'], $completed['storage_path']));
+            test_assert_true(!str_contains($check['description'], $validIntegrity['sha256']));
+        }
+
+        $after48Hours = new DateTimeImmutable('2026-11-18 12:00:00 UTC');
+        $incomplete = array_replace($completed, ['content_summary' => $invalidSummaries[0]]);
+        test_assert_same('unknown', $policy->checks(['id' => 10, 'backups' => [$incomplete]], $after48Hours)[3]['state']);
     },
     'Site health rejects expired certificates and never borrows another domain certificate' => static function (): void {
         $policy=new SiteHealthChecklist();$now=new DateTimeImmutable('2026-11-16 12:00:00 UTC');

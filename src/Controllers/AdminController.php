@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\BuilderService;
 use PDO;
 use RuntimeException;
 
@@ -214,6 +215,7 @@ class AdminController
 
         return $this->app->render('admin/service-detail', [
             'service' => $service,
+            'legacyBackupRestoreBlocked' => BuilderService::usesCheckedReleases($this->app, (int) $service['id']),
         ]);
     }
 

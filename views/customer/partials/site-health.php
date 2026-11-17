@@ -6,7 +6,7 @@ $healthSetup = $onboarding['steps'][0] ?? null;
     <div class="card-body">
         <h2 class="h5" id="site-health-heading">Launch checklist</h2>
         <p>Review the saved evidence for this website. Opening this checklist only reads records. It does not run live checks or make changes.</p>
-        <p class="small">Healthy means a recent completed backup record is available. Pending needs another step or a result. Failed needs attention. Unknown means verification is unavailable; stale means the record is old. No overall launch approval is implied.</p>
+        <p class="small">Healthy means a recent completed backup has coverage and checksum details on record. Pending needs another step or a result. Failed needs attention. Unknown means verification is unavailable; stale means the record is old. No overall launch approval is implied.</p>
         <ul class="list-unstyled mb-0">
             <?php foreach ($healthChecks as $check): ?>
                 <li class="border rounded p-3 mb-3">
