@@ -151,6 +151,8 @@ jobs:
           node --test tests/Browser/ArticleTimePreviewTest.mjs
           node --test tests/Browser/StoreWorkflowTest.mjs
           node --test tests/Browser/BuilderPublicationTest.mjs
+          node --test tests/Browser/PaidAccessOfferTest.mjs
+          node --test tests/Browser/ContextGuideTest.mjs
 
       - name: Retain Builder publication rendering evidence
         if: always()
@@ -160,8 +162,6 @@ jobs:
           path: ${{ runner.temp }}/builder-release-renders
           if-no-files-found: warn
           retention-days: 14
-          node --test tests/Browser/PaidAccessOfferTest.mjs
-          node --test tests/Browser/ContextGuideTest.mjs
 
       - name: Retain synthetic statistics rendering evidence
         if: always()
