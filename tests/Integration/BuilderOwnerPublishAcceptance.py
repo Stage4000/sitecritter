@@ -62,6 +62,9 @@ def main(required):
             assert state["status"] == 200 and state["selected"] is None
             state = publish(state)
             first = state["selected"]
+            seed = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1kAAAAASUVORK5CYII=")
+            first_media = {"media/" + apache.digest(seed) + ".png": seed}
+            assert {path: raw for path, raw in first["files"].items() if path.startswith("media/")} == first_media
 
             def consume_and_probe(state, paths, expected, documents, generation):
                 # Selection is never an independently built candidate: only the application's selected output.
@@ -94,6 +97,10 @@ def main(required):
             consume_and_probe(refused, {"/", "/contact", "/about"}, {"/old": apache.ORIGIN + "/contact/"}, docs, 12)
             state = publish(state)
             second = state["selected"]
+            changed_bytes = seed + b"changed-upload-bytes"
+            next_media = {"media/" + apache.digest(changed_bytes) + ".png": changed_bytes}
+            assert next_media != first_media
+            assert {path: raw for path, raw in second["files"].items() if path.startswith("media/")} == next_media
             next_docs = {"/": "Release fixture home", "/contact/": "Previous contact destination", "/team/": "Next team destination"}
             next_rules = {source: apache.ORIGIN + "/team/" for source in ("/old", "/about", "/earlier")}
             consume_and_probe(state, {"/", "/contact", "/team"}, next_rules, next_docs, 13)
@@ -106,6 +113,7 @@ def main(required):
                               {"/": "Release fixture home", "/team/": "Next team destination"}, 14)
             state = action(state, "rollback", release=first["id"], confirm="1")
             assert state["status"] == 200 and state["selected"] == first
+            assert {path: raw for path, raw in state["selected"]["files"].items() if path.startswith("media/")} == first_media
             consume_and_probe(state, {"/", "/contact", "/about"}, {"/old": apache.ORIGIN + "/contact/"}, docs, 15)
             assert any(page["slug"] == "/team" for page in state["pages"]), "Rollback rewrote an editor draft"
             state = action(state, "withdraw", confirm="1")
