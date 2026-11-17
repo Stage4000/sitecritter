@@ -118,6 +118,26 @@ return [
         $incomplete = array_replace($completed, ['content_summary' => $invalidSummaries[0]]);
         test_assert_same('unknown', $policy->checks(['id' => 10, 'backups' => [$incomplete]], $after48Hours)[3]['state']);
     },
+    'Site health reports checked release coverage without inferring rollout or restore' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $summary = [
+            'version' => 2, 'has_website' => true,
+            'coverage' => ['scope' => \App\Services\CheckedBuilderReleaseBackup::SCOPE, 'checked_release' => true],
+            'release_id' => str_repeat('a', 64), 'integrity' => ['sha256' => str_repeat('b', 64), 'size_bytes' => 123],
+        ];
+        $service = ['id' => 10, 'backups' => [[
+            'status' => 'completed', 'completed_at' => '2026-11-16 10:00:00', 'storage_path' => '/fixture/checked.json',
+            'content_summary' => $summary,
+        ]]];
+        $health = $policy->checks($service, $now)[3];
+        test_assert_same('healthy', $health['state']);
+        test_assert_same('', $health['verified_at']);
+        test_assert_true(str_contains($health['description'], BackupRecoveryScope::CHECKED_DESCRIPTION));
+        test_assert_true(!str_contains($health['description'], $summary['release_id']));
+        $service['backups'][0]['content_summary']['release_id'] = 'unknown';
+        test_assert_same('unknown', $policy->checks($service, $now)[3]['state']);
+    },
     'Site health rejects expired certificates and never borrows another domain certificate' => static function (): void {
         $policy=new SiteHealthChecklist();$now=new DateTimeImmutable('2026-11-16 12:00:00 UTC');
         $service=['id'=>10,'domains'=>[['id'=>2,'is_primary'=>1]],'certificates'=>[

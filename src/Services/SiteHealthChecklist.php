@@ -91,6 +91,7 @@ final class SiteHealthChecklist
         $latest = $backups[0] ?? [];
         $completed = null;
         $metadataRecorded = false;
+        $checkedRelease = false;
         foreach ($backups as $backup) {
             if (($backup['status'] ?? '') === 'completed') {
                 $at = $this->time($backup['completed_at'] ?? null, $now);
@@ -98,11 +99,13 @@ final class SiteHealthChecklist
                     $completed = $at;
                     $path = $backup['storage_path'] ?? null;
                     $summary = $backup['content_summary'] ?? [];
+                    $checkedRelease = is_array($summary) && ($summary['version'] ?? null) === 2;
                     $metadataRecorded = is_string($path) && trim($path) !== '' && is_array($summary)
-                        && ($summary['has_website'] ?? false) === true
-                        && ($summary['coverage']['scope'] ?? '') === BackupRecoveryScope::BUILDER_METADATA
-                        && ($summary['coverage']['builder_metadata'] ?? false) === true
-                        && BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null);
+                        && ($checkedRelease ? BackupRecoveryScope::checkedReleaseId($summary) !== null
+                            : (($summary['version'] ?? 1) === 1 && ($summary['has_website'] ?? false) === true
+                                && ($summary['coverage']['scope'] ?? '') === BackupRecoveryScope::BUILDER_METADATA
+                                && ($summary['coverage']['builder_metadata'] ?? false) === true
+                                && BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)));
                 }
             }
         }
@@ -127,7 +130,8 @@ final class SiteHealthChecklist
         } elseif ($backupState === 'stale') {
             $backupText = 'The most recent recorded completed backup is over 48 hours old. Review backup coverage and age.';
         }
-        $coverage = BackupRecoveryScope::DESCRIPTION . ' Coverage also excludes checked releases and their redirect rules.';
+        $coverage = $checkedRelease ? BackupRecoveryScope::CHECKED_DESCRIPTION
+            : BackupRecoveryScope::DESCRIPTION . ' Coverage also excludes checked releases and their redirect rules.';
         $checks[] = $this->check('Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, 'Review backups', $base . '#backups', $completed, 'Latest completion');
         return $checks;
     }

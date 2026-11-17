@@ -66,6 +66,11 @@ final class BuilderSocialLinksFixture
 
             require_once __DIR__ . '/FormDeliveryFixtureSchema.php';
             \form_delivery_fixture_schema($pdo);
+            $releaseMigration = file_get_contents(dirname(__DIR__, 2) . '/migrations/048_builder_redirect_releases.sql');
+            if ($releaseMigration === false) {
+                throw new RuntimeException('Checked release fixture schema is missing.');
+            }
+            $pdo->exec(str_replace(' ENGINE=InnoDB', '', $releaseMigration));
 
             $insert = $pdo->prepare(
                 'INSERT INTO websites (id, service_id, name, theme_json, site_path, publish_status, builder_enrolled)

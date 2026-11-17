@@ -7,7 +7,9 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\BackupRecoveryScope;
 use App\Services\BuilderService;
+use App\Services\CheckedBuilderReleaseBackup;
 use PDO;
 use RuntimeException;
 
@@ -213,9 +215,13 @@ class AdminController
             return $this->app->redirect('/admin/services');
         }
 
+        $id = (int) $service['id'];
+        $checked = BuilderService::usesCheckedReleases($this->app, $id);
         return $this->app->render('admin/service-detail', [
             'service' => $service,
-            'legacyBackupRestoreBlocked' => BuilderService::usesCheckedReleases($this->app, (int) $service['id']),
+            'legacyBackupRestoreBlocked' => $checked || $this->app->backups()->hasCheckedReleaseHistory($id),
+            'checkedReleaseBinding' => $checked,
+            'selectedCheckedRelease' => $checked ? $this->app->backups()->selectedCheckedRelease($id) : null,
         ]);
     }
 
@@ -447,19 +453,24 @@ class AdminController
             return $this->app->redirect('/admin/services/' . $request->route('id'));
         }
 
+        $scope = $request->input('recovery_scope', BackupRecoveryScope::BUILDER_METADATA);
         try {
+            if (!is_string($scope)) {
+                throw new RuntimeException('Choose a valid backup recovery option.');
+            }
             $this->app->backups()->queueRestore(
                 (int) $request->route('id'),
                 (int) $request->route('backupId'),
-                (int) $user['id']
+                (int) $user['id'],
+                $scope
             );
-        } catch (RuntimeException $exception) {
+        } catch (RuntimeException|\DomainException $exception) {
             flash('danger', $exception->getMessage());
 
             return $this->app->redirect('/admin/services/' . $request->route('id'));
         }
 
-        flash('success', 'Backup restore queued.');
+        flash('success', $scope === CheckedBuilderReleaseBackup::SCOPE ? 'Checked release repair queued. The owner can review the repaired release when it is ready.' : 'Backup restore queued.');
 
         return $this->app->redirect('/admin/services/' . $request->route('id'));
     }

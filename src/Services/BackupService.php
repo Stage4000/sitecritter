@@ -10,6 +10,12 @@ use RuntimeException;
 
 class BackupService
 {
+    private const CHECKED_RESTORE_TABLES = [
+        'roles', 'user_roles', 'backup_restores', 'websites', 'plans', 'domains',
+        'website_redirect_drafts', 'website_builder_releases', 'website_pages', 'website_page_revisions', 'website_form_submissions',
+    ];
+    private const MAX_CHECKED_SNAPSHOT_BYTES = 40 * 1024 * 1024;
+
     public function __construct(private readonly Application $app)
     {
     }
@@ -115,6 +121,9 @@ class BackupService
     public function queueRestore(int $serviceId, int $backupId, ?int $actorUserId, string $recoveryScope = BackupRecoveryScope::BUILDER_METADATA): int
     {
         BackupRecoveryScope::assertSupported($recoveryScope);
+        if ($recoveryScope === CheckedBuilderReleaseBackup::SCOPE) {
+            return $this->queueCheckedRestore($serviceId, $backupId, $actorUserId);
+        }
         $service = $this->app->services()->forAdmin($serviceId);
 
         if (!$service) {
@@ -128,6 +137,9 @@ class BackupService
         }
 
         BuilderService::assertLegacyOutputAllowed($this->app, $serviceId);
+        if ($this->hasCheckedReleaseHistory($serviceId)) {
+            throw new RuntimeException('This website has checked release history. Repair requires its original binding and a checked release backup.');
+        }
 
         if ((string) $backup['status'] !== 'completed') {
             throw new RuntimeException('Only completed backups can be restored.');
@@ -145,6 +157,16 @@ class BackupService
             throw new RuntimeException('Backup verification metadata is missing or invalid. Create a new backup before restoring.');
         }
 
+        if (($summary['version'] ?? 1) !== 1) {
+            throw new RuntimeException('This snapshot requires its own recovery option.');
+        }
+
+        return $this->enqueueRestore($serviceId, $backupId, $actorUserId, $recoveryScope);
+    }
+
+    private function enqueueRestore(int $serviceId, int $backupId, ?int $actorUserId, string $recoveryScope): int
+    {
+        $checked = $recoveryScope === CheckedBuilderReleaseBackup::SCOPE;
         $runningStatement = $this->app->db()->pdo()->prepare(
             'SELECT COUNT(*)
              FROM backup_restores
@@ -153,6 +175,9 @@ class BackupService
         $runningStatement->execute(['service_id' => $serviceId]);
 
         if ((int) $runningStatement->fetchColumn() > 0) {
+            if ($checked) {
+                throw new \DomainException('A backup restore is already queued or running for this service.');
+            }
             throw new RuntimeException('A backup restore is already queued or running for this service.');
         }
 
@@ -166,7 +191,7 @@ class BackupService
             'service_id' => $serviceId,
             'backup_id' => $backupId,
             'status' => 'queued',
-            'notes' => 'Builder content and settings restore queued from backup #' . $backupId . '.',
+            'notes' => ($checked ? 'Checked release repair' : 'Builder content and settings restore') . ' queued from backup #' . $backupId . '.',
             'requested_by_user_id' => $actorUserId,
         ]);
 
@@ -179,14 +204,14 @@ class BackupService
         $event->execute([
             'service_id' => $serviceId,
             'event_type' => 'backup_restore_queued',
-            'message' => 'Backup restore queued from backup #' . $backupId . '.',
+            'message' => ($checked ? 'Checked release repair' : 'Backup restore') . ' queued from backup #' . $backupId . '.',
         ]);
 
         $this->app->notifications()->notifyService(
             $serviceId,
             'backup.restore_queued',
-            'Backup restore queued',
-            'A backup restore has been queued for this service.',
+            $checked ? 'Checked release repair queued' : 'Backup restore queued',
+            $checked ? 'Repair is queued. Public selection can change only through the owner’s release controls.' : 'A backup restore has been queued for this service.',
             [
                 'backup_id' => $backupId,
                 'backup_restore_id' => $restoreId,
@@ -195,6 +220,7 @@ class BackupService
         $this->app->audit()->log($actorUserId, 'backup.restore_queued', 'backup_restore', $restoreId, [
             'service_id' => $serviceId,
             'backup_id' => $backupId,
+            'recovery_scope' => $recoveryScope,
         ]);
 
         return $this->app->queue()->dispatch('backup.restore', [
@@ -203,6 +229,174 @@ class BackupService
             'backup_restore_id' => $restoreId,
             'recovery_scope' => $recoveryScope,
         ], $actorUserId);
+    }
+
+    private function queueCheckedRestore(int $serviceId, int $backupId, ?int $actorUserId): int
+    {
+        $pdo = $this->app->db()->pdo();
+        $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        return ManualBackupTransaction::run($pdo, function () use ($pdo, $lock, $serviceId, $backupId, $actorUserId): int {
+            $this->requireCheckedRestoreAdmin($pdo, $lock, $actorUserId);
+            $this->lockRestoreService($pdo, $lock, $serviceId);
+            [, , $releaseId] = $this->checkedRestoreBackup($serviceId, $backupId, $lock);
+            if ($this->selectedCheckedRelease($serviceId, true) === $releaseId) {
+                throw new \DomainException('Choose another release or withdraw this release before requesting repair.');
+            }
+            return $this->enqueueRestore($serviceId, $backupId, $actorUserId, CheckedBuilderReleaseBackup::SCOPE);
+        }, self::CHECKED_RESTORE_TABLES);
+    }
+
+    public function selectedCheckedRelease(int $serviceId, bool $forUpdate = false): ?string
+    {
+        $pdo = $this->app->db()->pdo();
+        $lock = $forUpdate && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $q = $pdo->prepare('SELECT d.selected_release_id FROM websites w
+            JOIN website_redirect_drafts d ON d.website_id = w.id WHERE w.service_id = :service' . $lock);
+        $q->execute(['service' => $serviceId]);
+        $id = $q->fetchColumn();
+        return is_string($id) ? $id : null;
+    }
+
+    public function hasCheckedReleaseHistory(int $serviceId): bool
+    {
+        $q = $this->app->db()->pdo()->prepare('SELECT 1 FROM websites w
+            WHERE w.service_id = :service AND (
+                EXISTS (SELECT 1 FROM website_redirect_drafts d WHERE d.website_id = w.id AND d.selected_release_id IS NOT NULL)
+                OR EXISTS (SELECT 1 FROM website_builder_releases r WHERE r.website_id = w.id))');
+        $q->execute(['service' => $serviceId]);
+        return $q->fetchColumn() !== false;
+    }
+
+    /** @param array<mixed> $payload */
+    private function handleCheckedRestore(array $payload): void
+    {
+        $serviceId = (int) ($payload['service_id'] ?? 0);
+        $restoreId = (int) ($payload['backup_restore_id'] ?? 0);
+        $backupId = (int) ($payload['backup_id'] ?? 0);
+        $restore = $this->findRestore($restoreId);
+        if ($serviceId < 1 || $restoreId < 1 || $backupId < 1 || !$restore
+            || (int) $restore['service_id'] !== $serviceId || (int) $restore['backup_id'] !== $backupId) {
+            throw new RuntimeException('Checked release repair request does not match its service and backup.');
+        }
+        if ($restore['status'] === 'completed') {
+            return;
+        }
+        $actorUserId = isset($restore['requested_by_user_id']) ? (int) $restore['requested_by_user_id'] : null;
+        $pdo = $this->app->db()->pdo();
+        $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        try {
+            ManualBackupTransaction::run($pdo, function () use ($pdo, $lock, $serviceId, $restoreId, $backupId, $actorUserId): void {
+                $this->requireCheckedRestoreAdmin($pdo, $lock, $actorUserId);
+                $this->lockRestoreService($pdo, $lock, $serviceId);
+                $locked = $this->pendingCheckedRestore($pdo, $lock, $serviceId, $restoreId, $backupId);
+                if ($locked === null) {
+                    return;
+                }
+                if ((int) $locked['requested_by_user_id'] !== $actorUserId) {
+                    throw new \DomainException('The administrator linked to this repair request changed.');
+                }
+                [$backup, $summary, $releaseId] = $this->checkedRestoreBackup($serviceId, $backupId, $lock);
+                if (!is_file($backup['storage_path'])) {
+                    throw new \DomainException('The checked release backup file is unavailable.');
+                }
+                $bytes = BackupSnapshotIntegrity::read($backup['storage_path'], $summary['integrity'], self::MAX_CHECKED_SNAPSHOT_BYTES);
+                $snapshot = json_decode($bytes, true, 512, JSON_THROW_ON_ERROR);
+                if (!is_array($snapshot) || ($snapshot['checked_release']['id'] ?? null) !== $releaseId) {
+                    throw new \DomainException('The checked release backup does not match its saved record.');
+                }
+                (new CheckedBuilderReleaseRepair($this->app))->repair($serviceId, $snapshot);
+                $message = 'Release data is ready for review in the owner’s release controls. Public selection did not change.';
+                $update = $pdo->prepare("UPDATE backup_restores SET status = 'completed', notes = :message,
+                    started_at = COALESCE(started_at, NOW()), completed_at = NOW(), last_error = NULL WHERE id = :id");
+                $update->execute(['message' => $message, 'id' => $restoreId]);
+                $this->checkedRestoreEvent($serviceId, $backupId, $restoreId, 'completed', $message);
+                $this->app->audit()->log($actorUserId, 'backup.restore_completed', 'backup_restore', $restoreId, [
+                    'service_id' => $serviceId, 'backup_id' => $backupId, 'release_id' => $releaseId, 'recovery_scope' => CheckedBuilderReleaseBackup::SCOPE,
+                ]);
+            }, self::CHECKED_RESTORE_TABLES);
+        } catch (\Throwable $error) {
+            $message = $error instanceof \DomainException ? $error->getMessage() : 'The checked release backup could not be verified or repaired. Review the backup and current release before retrying.';
+            ManualBackupTransaction::run($pdo, function () use ($pdo, $lock, $serviceId, $restoreId, $backupId, $message): void {
+                $this->lockRestoreService($pdo, $lock, $serviceId);
+                $locked = $this->pendingCheckedRestore($pdo, $lock, $serviceId, $restoreId, $backupId);
+                if ($locked === null || ($locked['status'] === 'failed' && $locked['last_error'] === $message)) {
+                    return;
+                }
+                $update = $pdo->prepare("UPDATE backup_restores SET status = 'failed',
+                    started_at = COALESCE(started_at, NOW()), last_error = :message WHERE id = :id");
+                $update->execute(['message' => $message, 'id' => $restoreId]);
+                $this->checkedRestoreEvent($serviceId, $backupId, $restoreId, 'failed', $message);
+            }, ['backup_restores']);
+            throw $error;
+        }
+    }
+
+    private function requireCheckedRestoreAdmin(PDO $pdo, string $lock, ?int $actorUserId): void
+    {
+        $actor = $pdo->prepare('SELECT id FROM users WHERE id = :id AND is_active = 1' . $lock);
+        $actor->execute(['id' => $actorUserId]);
+        if ($actor->fetchColumn() !== false) {
+            $role = $pdo->prepare("SELECT r.id FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+                WHERE ur.user_id = :actor AND r.name = 'admin'" . ($lock === '' ? '' : ' LOCK IN SHARE MODE'));
+            $role->execute(['actor' => $actorUserId]);
+            if ($role->fetchColumn() !== false) {
+                return;
+            }
+        }
+        throw new \DomainException('An active administrator must request checked release repair.');
+    }
+
+    private function lockRestoreService(PDO $pdo, string $lock, int $serviceId): void
+    {
+        $service = $pdo->prepare('SELECT id FROM services WHERE id = :id' . $lock);
+        $service->execute(['id' => $serviceId]);
+        if ($service->fetchColumn() === false) {
+            throw new \DomainException('Service not found.');
+        }
+    }
+
+    /** @return array{array<mixed>, array<mixed>, string} */
+    private function checkedRestoreBackup(int $serviceId, int $backupId, string $lock): array
+    {
+        if (!BuilderService::usesCheckedReleases($this->app, $serviceId)) {
+            throw new \DomainException('Checked release repair requires this website’s original configured release binding.');
+        }
+        $backup = $this->findBackup($backupId, $lock);
+        if (!$backup || (int) $backup['service_id'] !== $serviceId) {
+            throw new \DomainException('Backup not found for this service.');
+        }
+        $summary = json_decode((string) $backup['content_summary_json'], true);
+        $releaseId = BackupRecoveryScope::checkedReleaseId($summary);
+        if (!is_array($summary) || $releaseId === null || $backup['status'] !== 'completed'
+            || !is_string($backup['storage_path']) || trim($backup['storage_path']) === '') {
+            throw new \DomainException('A completed checked release backup with verification details is required.');
+        }
+        return [$backup, $summary, $releaseId];
+    }
+
+    /** @return array<mixed>|null */
+    private function pendingCheckedRestore(PDO $pdo, string $lock, int $serviceId, int $restoreId, int $backupId): ?array
+    {
+        $restore = $this->findRestore($restoreId, $lock);
+        if (!$restore || (int) $restore['service_id'] !== $serviceId || (int) $restore['backup_id'] !== $backupId) {
+            throw new \DomainException('Checked release repair request no longer matches its service and backup.');
+        }
+        if (!in_array($restore['status'], ['queued', 'running', 'failed'], true)) {
+            return null;
+        }
+        $newer = $pdo->prepare('SELECT id FROM backup_restores WHERE service_id = :service AND id > :id LIMIT 1' . $lock);
+        $newer->execute(['service' => $serviceId, 'id' => $restoreId]);
+        return $newer->fetchColumn() === false ? $restore : null;
+    }
+
+    private function checkedRestoreEvent(int $serviceId, int $backupId, int $restoreId, string $status, string $message): void
+    {
+        $event = $this->app->db()->pdo()->prepare('INSERT INTO service_events (service_id, event_type, message, created_at)
+            VALUES (:service, :type, :message, NOW())');
+        $event->execute(['service' => $serviceId, 'type' => 'backup_restore_' . $status, 'message' => $message]);
+        $this->app->notifications()->notifyService($serviceId, 'backup.restore_' . $status,
+            $status === 'completed' ? 'Checked release repair completed' : 'Checked release repair failed', $message,
+            ['backup_id' => $backupId, 'backup_restore_id' => $restoreId]);
     }
 
     /**
@@ -268,6 +462,9 @@ class BackupService
         if (!$backup) {
             throw new RuntimeException('Backup record not found.');
         }
+        if (isset($payload['service_id']) && (int) $payload['service_id'] !== (int) $backup['service_id']) {
+            throw new RuntimeException('Backup record does not match its service.');
+        }
 
         $dir = $this->app->config('paths.backups') . '/service-' . $backup['service_id'];
 
@@ -275,16 +472,39 @@ class BackupService
             throw new RuntimeException('Failed to create backup directory.');
         }
 
-        $snapshot = $this->buildSnapshot($backup);
-        $summary = $this->buildSummary($snapshot);
+        $serviceId = (int) $backup['service_id'];
+        $checkedService = BuilderService::usesCheckedReleases($this->app, $serviceId);
+        if ($checkedService && $backup['status'] === 'completed') {
+            return;
+        }
         $file = $dir . '/backup-' . $backupId . '.json';
-        $summary['integrity'] = BackupSnapshotIntegrity::write($file, json_encode($snapshot, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
-        $bytes = $summary['integrity']['size_bytes'];
-
         $pdo = $this->app->db()->pdo();
-        $pdo->beginTransaction();
 
         try {
+            $snapshot = $this->buildSnapshot($backup);
+            $summary = $this->buildSummary($snapshot);
+            $format = JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR;
+            if (($snapshot['version'] ?? 1) === 2) {
+                $format = JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
+            }
+            $encoded = json_encode($snapshot, $format);
+            if (($snapshot['version'] ?? 1) === 2 && strlen($encoded) > self::MAX_CHECKED_SNAPSHOT_BYTES) {
+                throw new RuntimeException('Checked release backup exceeds the supported size.');
+            }
+            $pdo->beginTransaction();
+            if ($checkedService) {
+                $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+                $current = $this->findBackup($backupId, $lock);
+                if ($current === null || (int) $current['service_id'] !== $serviceId) {
+                    throw new RuntimeException('Backup record changed during capture.');
+                }
+                if ($current['status'] === 'completed') {
+                    $pdo->commit();
+                    return;
+                }
+            }
+            $summary['integrity'] = BackupSnapshotIntegrity::write($file, $encoded);
+            $bytes = $summary['integrity']['size_bytes'];
             $update = $pdo->prepare(
                 'UPDATE backups
                  SET status = :status,
@@ -331,24 +551,29 @@ class BackupService
 
             $pdo->commit();
         } catch (\Throwable $throwable) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
 
+            $message = $checkedService ? 'The selected release backup could not be captured. Review the current release and try again.' : $throwable->getMessage();
             $error = $pdo->prepare(
-                'UPDATE backups SET status = :status, last_error = :last_error WHERE id = :id'
+                "UPDATE backups SET status = :status, last_error = :last_error WHERE id = :id AND status <> 'completed'"
             );
             $error->execute([
                 'status' => 'failed',
-                'last_error' => $throwable->getMessage(),
+                'last_error' => $message,
                 'id' => $backupId,
             ]);
 
-            $this->app->notifications()->notifyService(
-                (int) $backup['service_id'],
-                'backup.failed',
-                'Backup failed',
-                'A service backup failed: ' . $throwable->getMessage(),
-                ['backup_id' => $backupId]
-            );
+            if ($error->rowCount() > 0) {
+                $this->app->notifications()->notifyService(
+                    $serviceId,
+                    'backup.failed',
+                    'Backup failed',
+                    $message,
+                    ['backup_id' => $backupId]
+                );
+            }
 
             throw $throwable;
         }
@@ -362,7 +587,12 @@ class BackupService
     public function handleRestore(array $job): void
     {
         $payload = $job['payload'] ?? [];
-        BackupRecoveryScope::assertSupported((string) ($payload['recovery_scope'] ?? BackupRecoveryScope::BUILDER_METADATA));
+        $scope = (string) ($payload['recovery_scope'] ?? BackupRecoveryScope::BUILDER_METADATA);
+        BackupRecoveryScope::assertSupported($scope);
+        if ($scope === CheckedBuilderReleaseBackup::SCOPE) {
+            $this->handleCheckedRestore($payload);
+            return;
+        }
         $restoreId = (int) ($payload['backup_restore_id'] ?? 0);
         $backupId = (int) ($payload['backup_id'] ?? 0);
 
@@ -434,6 +664,9 @@ class BackupService
 
             if (!is_array($snapshot)) {
                 throw new RuntimeException('Backup snapshot payload is invalid.');
+            }
+            if (($snapshot['version'] ?? 1) !== 1 || array_key_exists('checked_release', $snapshot)) {
+                throw new RuntimeException('This snapshot requires its own recovery option.');
             }
 
             $this->restoreSnapshot((int) $backup['service_id'], $snapshot);
@@ -644,6 +877,12 @@ class BackupService
     private function buildSnapshot(array $backup): array
     {
         $serviceId = (int) $backup['service_id'];
+        if (BuilderService::usesCheckedReleases($this->app, $serviceId)) {
+            $checked = (new CheckedBuilderReleaseBackup($this->app))->capture($serviceId);
+            if ($checked !== null) {
+                return $checked;
+            }
+        }
         $service = $this->app->services()->forAdmin($serviceId);
 
         if (!$service) {
@@ -733,6 +972,15 @@ class BackupService
      */
     private function buildSummary(array $snapshot): array
     {
+        if (($snapshot['version'] ?? 1) === 2) {
+            return [
+                'version' => 2,
+                'has_website' => true,
+                'coverage' => ['scope' => CheckedBuilderReleaseBackup::SCOPE, 'checked_release' => true],
+                'release_id' => $snapshot['checked_release']['id'],
+                'page_count' => count($snapshot['checked_release']['source']),
+            ];
+        }
         $website = $snapshot['website'] ?? null;
         $pages = is_array($website['pages'] ?? null) ? $website['pages'] : [];
 
@@ -816,6 +1064,9 @@ class BackupService
 
             if ($existingWebsite) {
                 $websiteId = (int) $existingWebsite['id'];
+                if ($this->hasCheckedReleaseHistory($serviceId)) {
+                    throw new RuntimeException('This website has checked release history. Repair requires its original binding and a checked release backup.');
+                }
                 $currentPages = $pdo->prepare('SELECT draft.content_json, live.content_json AS live_json FROM website_pages p
                     LEFT JOIN website_page_revisions draft ON draft.id = p.current_revision_id AND draft.page_id = p.id
                     LEFT JOIN website_page_revisions live ON live.id = p.published_revision_id AND live.page_id = p.id
@@ -978,10 +1229,10 @@ class BackupService
     /**
      * @return array<mixed>
      */
-    private function findBackup(int $backupId): ?array
+    private function findBackup(int $backupId, string $lock = ''): ?array
     {
         $statement = $this->app->db()->pdo()->prepare(
-            'SELECT * FROM backups WHERE id = :id LIMIT 1'
+            'SELECT * FROM backups WHERE id = :id LIMIT 1' . $lock
         );
         $statement->execute(['id' => $backupId]);
         $backup = $statement->fetch(PDO::FETCH_ASSOC);
@@ -992,10 +1243,10 @@ class BackupService
     /**
      * @return array<mixed>
      */
-    private function findRestore(int $restoreId): ?array
+    private function findRestore(int $restoreId, string $lock = ''): ?array
     {
         $statement = $this->app->db()->pdo()->prepare(
-            'SELECT * FROM backup_restores WHERE id = :id LIMIT 1'
+            'SELECT * FROM backup_restores WHERE id = :id LIMIT 1' . $lock
         );
         $statement->execute(['id' => $restoreId]);
         $restore = $statement->fetch(PDO::FETCH_ASSOC);
