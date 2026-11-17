@@ -209,7 +209,7 @@ final class BuilderRedirectPublication
     /** No origin from Host, form input or arbitrary URL. Installed runtime activation remains a separate held operation.
      * @param array<mixed> $context
      */
-    private function origin(array $context): string
+    private function origin(array $context, bool $pinDomain = false): string
     {
         $service = $context['service'];
         if ($service['status'] !== 'active' || $service['billing_status'] !== 'paid' || !empty($service['parent_hold_service_id'])) {
@@ -224,7 +224,9 @@ final class BuilderRedirectPublication
         $origin = $binding['origin'];
         $host = parse_url($origin, PHP_URL_HOST);
         if (!is_string($host) || $origin !== 'https://' . (new ApacheSiteConfig())->hostname($host)) { throw new RuntimeException('The public origin binding is invalid.'); }
-        $q = $this->app->db()->prepare('SELECT customer_id, domain_name, status FROM domains WHERE service_id = :service AND is_primary = 1');
+        $pdo = $this->app->db()->pdo();
+        $lock = $pinDomain && $pdo->inTransaction() && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $q = $pdo->prepare('SELECT customer_id, domain_name, status FROM domains WHERE service_id = :service AND is_primary = 1' . $lock);
         $q->execute(['service' => $service['id']]);$domains = $q->fetchAll(PDO::FETCH_ASSOC);
         if (count($domains) !== 1 || (int) $domains[0]['customer_id'] !== (int) $service['customer_id']
             || $domains[0]['domain_name'] !== $host || $domains[0]['status'] !== 'dns_ready') {
@@ -313,6 +315,12 @@ final class BuilderRedirectPublication
         $q = $this->app->db()->prepare('SELECT payload_json FROM website_builder_releases WHERE website_id = :site AND id = :id');
         $q->execute(['site' => $site, 'id' => $id]); $raw = $q->fetchColumn();
         if (!is_string($raw)) { throw new RuntimeException('Release unavailable.'); }
+        return self::decodeReleasePayload($id, $raw);
+    }
+
+    /** @return array{id:string,manifestJson:string,files:array<string,string>} */
+    public static function decodeReleasePayload(string $id, string $raw): array
+    {
         try { $artifact = json_decode($raw, true, 512, JSON_THROW_ON_ERROR); }
         catch (\JsonException $error) { throw new RuntimeException('Release record is invalid.', 0, $error); }
         if (!is_array($artifact) || !is_array($artifact['files'] ?? null) || !is_string($artifact['id'] ?? null)
@@ -330,15 +338,29 @@ final class BuilderRedirectPublication
     }
 
     /**
+     * Reuse publication's destination policy without loading the editor, current drafts or inbox.
+     * @param array<mixed> $context Database-owned service and website identity
+     * @param array{id:string,manifestJson:string,files:array<string,string>}|null $artifact Verified release payload
+     */
+    public function verifyBackupDestination(array $context, ?array $artifact = null): string
+    {
+        $origin = $this->origin($context, pinDomain: true);
+        if ($artifact !== null) {
+            $this->assertBinding($artifact, $context, $origin);
+        }
+        return $origin;
+    }
+
+    /**
      * @param array<mixed> $artifact
      * @param array<mixed> $context
      */
-    private function assertBinding(array $artifact, array $context): void
+    private function assertBinding(array $artifact, array $context, ?string $origin = null): void
     {
         $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
         $site = $manifest['site'];
         if ($site !== ['website_id' => (int) $context['website']['id'], 'service_id' => (int) $context['service']['id'],
-            'customer_id' => (int) $context['service']['customer_id'], 'origin' => $this->origin($context)]) {
+            'customer_id' => (int) $context['service']['customer_id'], 'origin' => $origin ?? $this->origin($context)]) {
             throw new RuntimeException('Release belongs to a different website or origin.');
         }
         $paths = array_map(static fn (array $page): array => ['slug' => $page['path']], $manifest['pages']);
