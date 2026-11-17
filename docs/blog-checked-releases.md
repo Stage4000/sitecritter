@@ -14,6 +14,8 @@ revision. Other articles come from the previous verified selection, including
 their original image bytes. Missing, changed or foreign inputs refuse selection.
 A checked envelope, its selection and the audit event commit together. Rollback
 selects a previously verified envelope, leaving article drafts unchanged.
+Delivery and rollback verify the stored manifest, snapshot and file digests.
+They serve the approved HTML bytes even if the current renderer has changed.
 
 Each envelope pins the website, customer, service, canonical origin and exact
 checked Builder release. Delivery requires a caller with trusted site identity

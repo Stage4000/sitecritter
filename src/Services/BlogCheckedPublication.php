@@ -13,6 +13,7 @@ final class BlogCheckedPublication
 {
     private const MAX_BYTES = 6291456;
     private const MAX_ENVELOPE = 16777216;
+    private const MAX_HTML = 524288;
 
     public function __construct(private readonly Application $app) {}
 
@@ -251,31 +252,111 @@ final class BlogCheckedPublication
             throw new RuntimeException('The checked Blog release envelope is invalid.');
         }
         $manifest = json_decode($data['manifest'], true, 512, JSON_THROW_ON_ERROR);
-        if (($manifest['website_id'] ?? null) !== $binding['websiteId'] || ($manifest['service_id'] ?? null) !== $binding['serviceId']
+        if (!is_array($manifest) || ($manifest['format'] ?? null) !== 2
+            || ($manifest['website_id'] ?? null) !== $binding['websiteId'] || ($manifest['service_id'] ?? null) !== $binding['serviceId']
             || ($manifest['customer_id'] ?? null) !== $binding['customerId'] || ($manifest['origin'] ?? null) !== $binding['origin']
-            || !is_string($manifest['builder_release_id'] ?? null) || !is_string($manifest['snapshot_sha256'] ?? null)
+            || !is_string($manifest['builder_release_id'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $manifest['builder_release_id'])
+            || !is_string($manifest['snapshot_sha256'] ?? null)
             || !hash_equals($manifest['snapshot_sha256'], self::snapshotHash($data['snapshot']))) {
             throw new RuntimeException('The checked Blog release no longer belongs to this site and origin.');
         }
-        $stored = [];
-        $media = [];
-        foreach ($data['files'] as $path => $encoded) {
-            $bytes = is_string($encoded) ? base64_decode($encoded, true) : false;
-            if ($bytes === false || !is_string($path)) {
-                throw new RuntimeException('Invalid checked Blog file bytes.');
-            }
-            $stored[$path] = $bytes;
-            if (str_starts_with($path, 'blog/media/')) {
-                $media[$path] = $bytes;
-            }
+        $paths = $this->approvedPaths($manifest, $data['snapshot']);
+        $files = $this->approvedFiles($paths, $manifest['files'] ?? null, $data['files']);
+        // The approved manifest authorizes these exact bytes. Current templates are used only to build a new candidate.
+        return ['id' => $id, 'manifestJson' => $data['manifest'], 'files' => $files, 'snapshot' => $data['snapshot'],
+            'builderReleaseId' => $manifest['builder_release_id']];
+    }
+
+    /**
+     * @param array<mixed> $manifest
+     * @param array<mixed> $snapshot
+     * @return array<string,?string> File path to the bound media digest, or null for HTML.
+     */
+    private function approvedPaths(array $manifest, array $snapshot): array
+    {
+        $selected = $snapshot['selected'] ?? null;
+        $published = $snapshot['published'] ?? null;
+        $website = $snapshot['website'] ?? null;
+        $appearance = $snapshot['publication'] ?? null;
+        if (!is_array($website) || ($website['id'] ?? null) !== $manifest['website_id']
+            || ($website['service_id'] ?? null) !== $manifest['service_id'] || !is_string($website['name'] ?? null)
+            || !is_array($selected) || !is_array($published) || !array_is_list($published) || count($published) > 99
+            || !is_array($appearance) || $appearance !== ($manifest['appearance'] ?? null)
+            || ($selected['id'] ?? null) !== ($manifest['selected_article_id'] ?? null)
+            || ($selected['revision'] ?? null) !== ($manifest['selected_revision'] ?? null)) {
+            throw new RuntimeException('The approved Blog snapshot metadata does not match its manifest.');
         }
-        // Carry forward prior approved snapshots across same-origin Builder changes only on explicit new selection.
-        $binding['builderReleaseId'] = $manifest['builder_release_id'];
-        $release = $this->assemble($binding, $data['snapshot'], $media);
-        if ($release['manifestJson'] !== $data['manifest'] || $release['files'] !== $stored) {
-            throw new RuntimeException('The checked Blog release files do not match their immutable snapshot.');
+        $paths = ['blog/index.html' => null];
+        $articles = [];
+        foreach ([$selected, ...$published] as $article) {
+            if (!is_array($article) || !is_int($article['id'] ?? null) || $article['id'] < 1
+                || isset($articles[$article['id']]) || !is_int($article['revision'] ?? null) || $article['revision'] < 1
+                || ($article['website_id'] ?? null) !== $manifest['website_id'] || !is_array($article['content'] ?? null)
+                || !array_key_exists('media', $article)) {
+                throw new RuntimeException('An approved Blog article binding is invalid.');
+            }
+            $slug = $article['content']['slug'] ?? null;
+            if (!is_string($slug) || strlen($slug) > 150 || !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $slug)
+                || in_array($slug, ['index', 'manifest', 'media'], true) || array_key_exists('blog/' . $slug . '/index.html', $paths)) {
+                throw new RuntimeException('An approved Blog article path is invalid.');
+            }
+            $paths['blog/' . $slug . '/index.html'] = null;
+            $asset = $article['content']['asset_id'] ?? null;
+            $media = $article['media'];
+            $digest = null;
+            if ($asset !== null || $media !== null) {
+                if (!is_int($asset) || $asset < 1 || !is_array($media) || ($media['asset_id'] ?? null) !== $asset
+                    || ($media['website_id'] ?? null) !== $manifest['website_id'] || ($media['service_id'] ?? null) !== $manifest['service_id']
+                    || !is_string($media['path'] ?? null) || !preg_match('~^/blog/media/([a-f0-9]{64})\.(?:png|jpg|gif|webp)$~D', $media['path'], $match)
+                    || ($media['sha256'] ?? null) !== $match[1]) {
+                    throw new RuntimeException('An approved Blog media binding is invalid.');
+                }
+                $digest = $match[1];
+                $paths[substr($media['path'], 1)] = $digest;
+            }
+            $articles[$article['id']] = ['article_id' => $article['id'], 'revision' => $article['revision'], 'media_sha256' => $digest];
         }
-        return $release;
+        ksort($articles, SORT_NUMERIC);
+        if (array_values($articles) !== ($manifest['articles'] ?? null)) {
+            throw new RuntimeException('The approved Blog article inventory does not match its manifest.');
+        }
+        return $paths;
+    }
+
+    /**
+     * @param array<string,?string> $paths
+     * @param array<mixed> $encoded
+     * @return array<string,string>
+     */
+    private function approvedFiles(array $paths, mixed $inventory, array $encoded): array
+    {
+        if (!is_array($inventory) || count($paths) !== count($inventory) || count($paths) !== count($encoded)) {
+            throw new RuntimeException('The approved Blog file inventory is invalid.');
+        }
+        $files = [];
+        $total = 0;
+        foreach ($inventory as $path => $metadata) {
+            if (!is_string($path) || !array_key_exists($path, $paths) || !is_array($metadata)
+                || count($metadata) !== 2 || !is_int($metadata['size'] ?? null) || !is_string($metadata['sha256'] ?? null)
+                || !is_string($encoded[$path] ?? null)) {
+                throw new RuntimeException('An approved Blog file path or metadata entry is invalid.');
+            }
+            $bytes = base64_decode($encoded[$path], true);
+            if ($bytes === false || $bytes === '' || strlen($bytes) !== $metadata['size'] || !hash_equals(hash('sha256', $bytes), $metadata['sha256'])) {
+                throw new RuntimeException('An approved Blog file does not match its pinned digest.');
+            }
+            $digest = $paths[$path];
+            if ($digest === null ? (strlen($bytes) > self::MAX_HTML || preg_match('//u', $bytes) !== 1)
+                : (!hash_equals($digest, $metadata['sha256']) || !BlogReleaseMedia::validImage($bytes, pathinfo($path, PATHINFO_EXTENSION)))) {
+                throw new RuntimeException('An approved Blog file is outside its format or size limits.');
+            }
+            $total += strlen($bytes);
+            if ($total > self::MAX_BYTES) {
+                throw new RuntimeException('The approved Blog release exceeds the six-megabyte limit.');
+            }
+            $files[$path] = $bytes;
+        }
+        return $files;
     }
 
     /** @param array<mixed> $snapshot */

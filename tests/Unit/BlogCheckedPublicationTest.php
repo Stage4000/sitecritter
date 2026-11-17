@@ -105,4 +105,60 @@ return [
             $f->close();
         }
     },
+    'Blog delivery and rollback preserve approved earlier markup and verify its bound inventory without rerendering' => static function (): void {
+        $f = new BlogCheckedPublicationFixture();
+        try {
+            $article = $f->app->blog()->saveDraft(1, 10, null, ['title' => 'Archived story', 'body' => 'Original body.', 'asset_id' => 1], 0, 1);
+            $review = $f->blog->prepare(1, 10, 1, $article, 1);
+            $f->blog->select(1, 10, 1, $article, 1, 0, $review['id']);
+            $path = 'blog/archived-story/index.html';
+            $internals = $f->pdo->prepare('SELECT payload_json FROM website_blog_checked_releases WHERE id=:id');
+            $internals->execute(['id' => $review['id']]);
+            $original = json_decode($internals->fetchColumn(), true, 512, JSON_THROW_ON_ERROR);
+            $internals->closeCursor();
+            $digest = static fn (string $bytes): array => ['sha256' => hash('sha256', $bytes), 'size' => strlen($bytes)];
+            $archive = static function (array $files, array $manifest, array $snapshot, bool $select = false) use ($f): array {
+                $json = json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+                $id = hash('sha256', $json);
+                $payload = json_encode(['manifest' => $json, 'files' => $files, 'snapshot' => $snapshot], JSON_THROW_ON_ERROR);
+                $insert = $f->pdo->prepare('INSERT INTO website_blog_checked_releases VALUES (20,:id,:payload,1,NOW())');
+                $insert->execute(['id' => $id, 'payload' => $payload]);
+                if ($select) {
+                    $update = $f->pdo->prepare('UPDATE website_blog_release_heads SET release_id=:id WHERE website_id=20');
+                    $update->execute(['id' => $id]);
+                }
+                return [$id, $json];
+            };
+            // Simulate a previous renderer with different whitespace and stylesheet formatting.
+            $legacy = str_replace('<style>', "\n<style>\n", base64_decode($original['files'][$path]));
+            $manifest = json_decode($original['manifest'], true, 512, JSON_THROW_ON_ERROR);
+            $manifest['files'][$path] = $digest($legacy);
+            $files = array_replace($original['files'], [$path => base64_encode($legacy)]);
+            [$archived, $pinnedManifest] = $archive($files, $manifest, $original['snapshot'], true);
+            test_assert_same($pinnedManifest, $f->blog->selectedDelivery(1, 10)['manifestJson']);
+            test_assert_same($legacy, $f->blog->selectedDelivery(1, 10)['files'][$path]);
+
+            $next = $f->app->blog()->saveDraft(1, 10, null, ['title' => 'Another story', 'body' => 'Another body.'], 0, 1);
+            $candidate = $f->blog->prepare(1, 10, 1, $next, 1);
+            $f->blog->select(1, 10, 1, $next, 1, 1, $candidate['id']);
+            $f->blog->rollback(1, 10, 1, 2, $archived);
+            test_assert_same($legacy, $f->blog->selectedDelivery(1, 10)['files'][$path]);
+
+            $unauthorized = 'unrelated/index.html';
+            $extra = array_replace($files, [$unauthorized => base64_encode('unrelated')]);
+            $expanded = $manifest;
+            $expanded['files'][$unauthorized] = $digest('unrelated');
+            [$unrelated] = $archive($extra, $expanded, $original['snapshot']);
+            test_assert_throws(fn () => $f->blog->rollback(1, 10, 1, 3, $unrelated), RuntimeException::class);
+            test_assert_same($archived, $f->blog->selectedDelivery(1, 10)['id']);
+
+            $changed = array_replace($files, [$path => base64_encode($legacy . 'changed')]);
+            $tamper = $f->pdo->prepare('UPDATE website_blog_checked_releases SET payload_json=:payload WHERE id=:id');
+            $tamper->execute(['id' => $archived, 'payload' => json_encode(['manifest' => $pinnedManifest,
+                'snapshot' => $original['snapshot'], 'files' => $changed], JSON_THROW_ON_ERROR)]);
+            test_assert_throws(fn () => $f->blog->selectedDelivery(1, 10), RuntimeException::class, 'pinned digest');
+        } finally {
+            $f->close();
+        }
+    },
 ];
