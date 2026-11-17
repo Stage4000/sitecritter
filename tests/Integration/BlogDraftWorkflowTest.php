@@ -28,56 +28,88 @@ try {
         $pdo->exec($sql);
     }
     $pdo->exec("INSERT INTO customers (id,name,billing_email,created_at,updated_at) VALUES (1,'Synthetic customer','fixture@example.invalid',NOW(),NOW());
+        INSERT INTO customers (id,name,billing_email,created_at,updated_at) VALUES (2,'Other customer','other@example.invalid',NOW(),NOW());
+        INSERT INTO users (id,customer_id,name,email,password_hash,created_at,updated_at) VALUES (1,1,'Synthetic owner','owner@example.invalid','unused',NOW(),NOW());
+        INSERT INTO roles (id,name) VALUES (1,'customer'),(2,'admin');
+        INSERT INTO user_roles (user_id,role_id,created_at) VALUES (1,1,NOW());
         INSERT INTO products (id,name,service_type,created_at,updated_at) VALUES (1,'Synthetic hosting','website_hosting',NOW(),NOW());
         INSERT INTO plans (id,product_id,name,price_monthly,builder_enabled,created_at,updated_at) VALUES (1,1,'Synthetic plan',0,1,NOW(),NOW());
         INSERT INTO services (id,customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at) VALUES (10,1,1,'Synthetic site','website_hosting','active','paid',NOW(),NOW());
         INSERT INTO websites (id,service_id,name,site_path,publish_status,theme_json,builder_enrolled,created_at,updated_at) VALUES (20,10,'Initial','/synthetic-no-files-written','draft','{}',1,NOW(),NOW())");
-    $id=$app->blog()->saveDraft(1,10,null,['title'=>'First saved article','body'=>'Synthetic draft'],0);
+    $id=$app->blog()->saveDraft(1,10,null,['title'=>'First saved article','body'=>'Synthetic draft'],0,1);
     $first=$pdo->query('SELECT content_json FROM website_article_revisions WHERE article_id='.$id.' ORDER BY revision LIMIT 1')->fetchColumn();
     $second=new Application($app->config());
-    $app->blog()->saveDraft(1,10,$id,['title'=>'Updated draft'],1);
-    test_assert_throws(fn()=>$second->blog()->saveDraft(1,10,$id,['title'=>'Stale other connection'],1),App\Services\BlogConflict::class);
+    $app->blog()->saveDraft(1,10,$id,['title'=>'Updated draft'],1,1);
+    test_assert_throws(fn()=>$second->blog()->saveDraft(1,10,$id,['title'=>'Stale other connection'],1,1),App\Services\BlogConflict::class);
     test_assert_same($first,$pdo->query('SELECT content_json FROM website_article_revisions WHERE article_id='.$id.' ORDER BY revision LIMIT 1')->fetchColumn());
     test_assert_same(2,$app->blog()->workspace(1,10,$id)['article']['revision']);
     echo "[PASS] MariaDB immutable revisions and stale second-connection edit rejected\n";$passed++;
     $count=(int)$pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn();
     $pdo->exec("CREATE TRIGGER reject_blog_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic audit failure'");
-    test_assert_throws(fn()=>$app->blog()->saveDraft(1,10,null,['title'=>'Rejected draft'],0),RuntimeException::class);
+    test_assert_throws(fn()=>$app->blog()->saveDraft(1,10,null,['title'=>'Rejected draft'],0,1),RuntimeException::class);
     test_assert_same($count,(int)$pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn());
     test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
     $pdo->exec('DROP TRIGGER reject_blog_audit');echo "[PASS] MariaDB audit failure rolls back new article and revision\n";$passed++;
     $pdo->exec('UPDATE websites SET builder_enrolled=0 WHERE id=20');
-    test_assert_throws(fn()=>$app->blog()->saveDraft(1,10,$id,['title'=>'Revoked edit'],2),DomainException::class);
+    test_assert_throws(fn()=>$app->blog()->saveDraft(1,10,$id,['title'=>'Revoked edit'],2,1),DomainException::class);
     test_assert_throws(fn()=>$app->blog()->workspace(2,10,$id),DomainException::class);
     test_assert_same(2,(int)$pdo->query('SELECT revision FROM website_articles')->fetchColumn());
     $pdo->exec('UPDATE websites SET builder_enrolled=1 WHERE id=20');echo "[PASS] MariaDB revoked enrollment and foreign owner refused\n";$passed++;
     $pdo->exec("CREATE TRIGGER reject_restore_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic restoration audit failure'");
-    test_assert_throws(fn()=>$app->blog()->restoreDraft(1,10,$id,1,2),RuntimeException::class);
+    test_assert_throws(fn()=>$app->blog()->restoreDraft(1,10,$id,1,2,1),RuntimeException::class);
     test_assert_same(2,(int)$pdo->query('SELECT revision FROM website_articles')->fetchColumn());
     test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
     $pdo->exec('DROP TRIGGER reject_restore_audit');echo "[PASS] MariaDB failed restoration audit preserves current and historical drafts\n";$passed++;
-    test_assert_same(3,$app->blog()->restoreDraft(1,10,$id,1,2));
+    test_assert_same(3,$app->blog()->restoreDraft(1,10,$id,1,2,1));
     test_assert_same($first,$pdo->query('SELECT content_json FROM website_article_revisions WHERE article_id='.$id.' AND revision=3')->fetchColumn());
     test_assert_same('Updated draft',$app->blog()->version(1,10,$id,2)['article']['content']['title']);
-    test_assert_throws(fn()=>$second->blog()->restoreDraft(1,10,$id,2,2),App\Services\BlogConflict::class);
+    test_assert_throws(fn()=>$second->blog()->restoreDraft(1,10,$id,2,2,1),App\Services\BlogConflict::class);
     echo "[PASS] MariaDB restoration appends exact source and stale connection cannot overwrite it\n";$passed++;
-    $app->blog()->saveLayout(1, 10, 0, 'feature', false);
-    test_assert_throws(fn () => $second->blog()->saveLayout(1, 10, 0, 'reading', true), App\Services\BlogConflict::class);
+    $app->blog()->saveLayout(1, 10, 0, 'feature', false, 1);
+    test_assert_throws(fn () => $second->blog()->saveLayout(1, 10, 0, 'reading', true, 1), App\Services\BlogConflict::class);
     $pdo->exec("CREATE TRIGGER reject_layout_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic layout audit failure'");
-    test_assert_throws(fn () => $app->blog()->saveLayout(1, 10, 1, 'reading', true), RuntimeException::class);
+    test_assert_throws(fn () => $app->blog()->saveLayout(1, 10, 1, 'reading', true, 1), RuntimeException::class);
     $pdo->exec('DROP TRIGGER reject_layout_audit');
     $layout = $app->blog()->workspace(1, 10, $id, includeLayout: true)['blogLayout'];
     test_assert_same(['layout' => 'feature', 'showDetails' => false, 'revision' => 1], $layout);
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM website_blog_layouts')->fetchColumn());
     echo "[PASS] MariaDB Blog layout rejects stale saves and rolls back an audit failure\n";$passed++;
 
+    $blogTables = ['website_articles', 'website_article_revisions', 'website_blog_layouts', 'audit_logs'];
+    $counts = static fn (): array => array_map(
+        static fn (string $table): int => (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn(),
+        $blogTables
+    );
+    $before = $counts();
+    $secondPdo = $second->db()->pdo();
+    $authorityChanges = [
+        ['UPDATE users SET is_active=0 WHERE id=1', 'UPDATE users SET is_active=1 WHERE id=1'],
+        ['UPDATE users SET customer_id=2 WHERE id=1', 'UPDATE users SET customer_id=1 WHERE id=1'],
+        ['DELETE FROM user_roles WHERE user_id=1 AND role_id=1', 'INSERT INTO user_roles VALUES (1,1,NOW())'],
+        ['INSERT INTO user_roles VALUES (1,2,NOW())', 'DELETE FROM user_roles WHERE user_id=1 AND role_id=2'],
+    ];
+    foreach ($authorityChanges as [$revoke, $restore]) {
+        $secondPdo->exec($revoke);
+        test_assert_throws(fn () => $app->blog()->saveDraft(1, 10, null, ['title' => 'Denied new article'], 0, 1), DomainException::class);
+        test_assert_throws(fn () => $app->blog()->saveDraft(1, 10, $id, ['title' => 'Denied edit'], 3, 1), DomainException::class);
+        test_assert_throws(fn () => $app->blog()->restoreDraft(1, 10, $id, 2, 3, 1), DomainException::class);
+        test_assert_throws(fn () => $app->blog()->saveLayout(1, 10, 1, 'reading', true, 1), DomainException::class);
+        test_assert_same($before, $counts());
+        test_assert_same(3, $app->blog()->workspace(1, 10, $id)['article']['revision']);
+        $secondPdo->exec($restore);
+    }
+    $actors = $pdo->query("SELECT DISTINCT actor_user_id FROM audit_logs WHERE action LIKE 'blog.%'")->fetchAll(PDO::FETCH_COLUMN);
+    test_assert_same([1], array_map('intval', $actors));
+    echo "[PASS] MariaDB Blog writes require the current active same-customer non-admin actor\n";
+    $passed++;
+
     $topic = 'Café & coast / "A" \\ trail';
     $matchIds = [];
     for ($i = 1; $i <= 27; ++$i) {
-        $matchIds[] = $app->blog()->saveDraft(1, 10, null, ['title' => 'Match ' . $i, 'category' => $topic], 0);
-        $app->blog()->saveDraft(1, 10, null, ['title' => 'Different ' . $i, 'category' => 'Cafe & coast / "A" \\ trail'], 0);
+        $matchIds[] = $app->blog()->saveDraft(1, 10, null, ['title' => 'Match ' . $i, 'category' => $topic], 0, 1);
+        $app->blog()->saveDraft(1, 10, null, ['title' => 'Different ' . $i, 'category' => 'Cafe & coast / "A" \\ trail'], 0, 1);
     }
-    $app->blog()->saveDraft(1, 10, null, ['title' => 'Different capitalization', 'category' => 'café & coast / "A" \\ trail'], 0);
+    $app->blog()->saveDraft(1, 10, null, ['title' => 'Different capitalization', 'category' => 'café & coast / "A" \\ trail'], 0, 1);
     $archive = $app->blog()->workspace(1, 10, includeLayout: true, topic: $topic);
     test_assert_same(array_slice(array_reverse($matchIds), 0, 25), array_column($archive['articles'], 'id'));
     test_assert_same($matchIds[2], $archive['nextBefore']);
@@ -89,7 +121,7 @@ try {
     test_assert_true(!isset($drafts['blogLayout']));
     $olderDrafts = $app->blog()->workspace(1, 10, before: $drafts['nextBefore'], topic: $topic, includeTopics: true);
     test_assert_same(array_column($older['articles'], 'id'), array_column($olderDrafts['articles'], 'id'));
-    $app->blog()->saveDraft(1, 10, $matchIds[0], ['title' => 'Refiled', 'category' => 'Another topic'], 1);
+    $app->blog()->saveDraft(1, 10, $matchIds[0], ['title' => 'Refiled', 'category' => 'Another topic'], 1, 1);
     $older = $app->blog()->workspace(1, 10, before: $archive['nextBefore'], includeLayout: true, topic: $topic);
     test_assert_same([$matchIds[1]], array_column($older['articles'], 'id'));
     echo "[PASS] MariaDB topic archive matches exact latest saved labels before pagination\n";
@@ -101,7 +133,7 @@ try {
                (102, 20, 'Conflicting page', '/blog/news', NOW(), NOW()),
                (103, 20, 'Legacy page', '/%62log', NOW(), NOW())
         SQL);
-    $checkDraft = $app->blog()->saveDraft(1, 10, null, ['title' => 'Review this draft', 'slug' => 'manifest'], 0);
+    $checkDraft = $app->blog()->saveDraft(1, 10, null, ['title' => 'Review this draft', 'slug' => 'manifest'], 0, 1);
     $checked = $app->blog()->workspace(1, 10, $checkDraft, includeLayout: true);
     test_assert_same(1, $checked['article']['revision']);
     test_assert_same([

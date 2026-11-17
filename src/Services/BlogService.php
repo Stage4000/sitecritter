@@ -92,14 +92,14 @@ final class BlogService
         return ['layout' => $row['layout'], 'showDetails' => (int) $row['show_details'] === 1, 'revision' => (int) $row['revision']];
     }
 
-    public function saveLayout(int $customerId, int $serviceId, int $expectedRevision, string $layout, bool $showDetails, ?int $actor = null): void
+    public function saveLayout(int $customerId, int $serviceId, int $expectedRevision, string $layout, bool $showDetails, int $actor): void
     {
         if (!in_array($layout, ['reading', 'feature'], true) || $expectedRevision < 0 || $expectedRevision >= PHP_INT_MAX - 1) {
             throw new DomainException('Invalid Blog layout.');
         }
         $this->owned($customerId, $serviceId);
 
-        BlogTransaction::run($this->app->db()->pdo(), function () use ($customerId, $serviceId, $expectedRevision, $layout, $showDetails, $actor): void {
+        BlogTransaction::run($this->app->db()->pdo(), $actor, $customerId, function () use ($customerId, $serviceId, $expectedRevision, $layout, $showDetails, $actor): void {
             $site = $this->owned($customerId, $serviceId, true);
             $websiteId = (int) $site['id'];
             $current = $this->currentLayout($websiteId, true);
@@ -133,11 +133,11 @@ final class BlogService
         $context['selectedAsset']=$selected;$context['sourcePhotoUnavailable']=$content['asset_id']!==null && $selected===null;
         return $context;
     }
-    public function restoreDraft(int $customerId,int $serviceId,int $articleId,int $sourceRevision,int $expectedCurrentRevision,?int $actor=null):int
+    public function restoreDraft(int $customerId,int $serviceId,int $articleId,int $sourceRevision,int $expectedCurrentRevision,int $actor):int
     {
         if($articleId<1 || $sourceRevision<1 || $expectedCurrentRevision<1 || $expectedCurrentRevision>=PHP_INT_MAX-1){throw new DomainException('Invalid saved version.');}
         $this->owned($customerId,$serviceId);
-        return BlogTransaction::run($this->app->db()->pdo(),function()use($customerId,$serviceId,$articleId,$sourceRevision,$expectedCurrentRevision,$actor):int {
+        return BlogTransaction::run($this->app->db()->pdo(),$actor,$customerId,function()use($customerId,$serviceId,$articleId,$sourceRevision,$expectedCurrentRevision,$actor):int {
             $site=$this->owned($customerId,$serviceId,true);
             $article=$this->rows('SELECT revision FROM website_articles WHERE id=:id AND website_id=:website'.$this->lock(),['id'=>$articleId,'website'=>(int)$site['id']])[0]??null;
             if(!$article){throw new DomainException('Article unavailable.');}
@@ -154,11 +154,11 @@ final class BlogService
         });
     }
     /** @param array<mixed> $input */
-    public function saveDraft(int $customerId,int $serviceId,?int $articleId,array $input,int $expectedRevision,?int $actor=null):int
+    public function saveDraft(int $customerId,int $serviceId,?int $articleId,array $input,int $expectedRevision,int $actor):int
     {
         if($expectedRevision<0 || $expectedRevision>=PHP_INT_MAX-1 || ($articleId!==null && $articleId<1)){throw new DomainException('Invalid article revision.');}
         $content=$this->normalize($input);$this->owned($customerId,$serviceId);
-        return BlogTransaction::run($this->app->db()->pdo(),function()use($customerId,$serviceId,$articleId,$expectedRevision,$actor,$content):int {
+        return BlogTransaction::run($this->app->db()->pdo(),$actor,$customerId,function()use($customerId,$serviceId,$articleId,$expectedRevision,$actor,$content):int {
             $site=$this->owned($customerId,$serviceId,true);
             if($content['asset_id']!==null){$valid=false;foreach($this->assets((int)$site['id'],$serviceId,true) as $asset){if($asset['id']===$content['asset_id']){$valid=true;}}if(!$valid){throw new DomainException('Choose a photo from this website.');}}
             $id=$articleId;
