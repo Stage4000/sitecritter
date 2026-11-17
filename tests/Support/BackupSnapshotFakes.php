@@ -15,9 +15,14 @@ class BackupSnapshotApplication extends Application
     public FakeQueue $jobs;
     public BackupSnapshotBuilder $output;
     private FakeServiceQueryService $query;
-    public function __construct(string $root)
+    /** @param array<int, array{website_id: int, customer_id: int, origin: string}> $releaseBindings */
+    public function __construct(string $root, array $releaseBindings = [])
     {
-        parent::__construct(['paths'=>['sites'=>$root,'backups'=>$root.'/backups'],'backup'=>['offsite_enabled'=>false]]);
+        parent::__construct([
+            'paths' => ['sites' => $root, 'backups' => $root . '/backups'],
+            'backup' => ['offsite_enabled' => false],
+            'builder' => ['release_bindings' => $releaseBindings],
+        ]);
         $this->database=new Database(['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[\PDO::ATTR_ERRMODE=>\PDO::ERRMODE_EXCEPTION,\PDO::ATTR_DEFAULT_FETCH_MODE=>\PDO::FETCH_ASSOC]]);
         $this->database->pdo()->sqliteCreateFunction('NOW',static fn()=>date('Y-m-d H:i:s'));
         $this->database->pdo()->exec('CREATE TABLE backups (id INTEGER PRIMARY KEY,service_id INTEGER,status TEXT,storage_path TEXT,content_summary_json TEXT,size_bytes INTEGER,completed_at TEXT,last_error TEXT);

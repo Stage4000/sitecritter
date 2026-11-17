@@ -146,6 +146,26 @@ final class BuilderRedirectPublication
     }
 
     /**
+     * Delivery data for an admitted frontend using trusted customer and service IDs.
+     * Match only these exact request paths. The aliases are derived and keep the artifact ID intact.
+     * @return array{artifact:array{id:string,manifestJson:string,files:array<string,string>},redirects:array<string,string>}|null
+     */
+    public function selectedDelivery(int $customer, int $service): ?array
+    {
+        $artifact = $this->selected($customer, $service);
+        if ($artifact === null) { return null; }
+        $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+        $origin = $manifest['site']['origin'];
+        $redirects = [];
+        foreach ($manifest['redirects'] as ['from' => $source, 'to' => $destination]) {
+            $location = $origin . $destination;
+            $redirects[$source] = $location;
+            $redirects[$source . '/'] = $location;
+        }
+        return ['artifact' => $artifact, 'redirects' => $redirects];
+    }
+
+    /**
      * @param array<mixed> $context
      * @param list<int> $omitted
      * @return array<mixed>
@@ -322,7 +342,10 @@ final class BuilderRedirectPublication
             throw new RuntimeException('Release belongs to a different website or origin.');
         }
         $paths = array_map(static fn (array $page): array => ['slug' => $page['path']], $manifest['pages']);
-        foreach ($manifest['redirects'] as $rule) { $paths[] = ['slug' => $rule['from']]; $paths[] = ['slug' => $rule['to']]; }
+        foreach ($manifest['redirects'] as $rule) {
+            $paths[] = ['slug' => $rule['from']];
+            $paths[] = ['slug' => BuilderLinkReview::pagePath($rule['to'])];
+        }
         foreach (array_keys($artifact['files']) as $file) { if (is_string($file) && str_starts_with($file, 'media/')) { $paths[] = ['slug' => '/media']; break; } }
         $this->app->managedContentPaths()->assertServicePages((int) $context['service']['id'], $paths);
     }

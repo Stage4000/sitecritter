@@ -1028,9 +1028,14 @@ class BuilderService
     /** Checked releases cannot be regenerated from mutable legacy rows or incomplete legacy backups. */
     public static function assertLegacyOutputAllowed(Application $app, int $serviceId): void
     {
-        if (isset(((array) $app->config('builder.release_bindings', []))[$serviceId])) {
+        if (self::usesCheckedReleases($app, $serviceId)) {
             throw new RuntimeException('This website uses checked releases. Legacy output or recovery is held until its complete release data and runtime are verified.');
         }
+    }
+
+    public static function usesCheckedReleases(Application $app, int $serviceId): bool
+    {
+        return isset(((array) $app->config('builder.release_bindings', []))[$serviceId]);
     }
 
     /**

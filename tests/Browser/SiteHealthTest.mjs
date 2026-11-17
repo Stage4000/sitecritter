@@ -33,6 +33,7 @@ for (const width of [390, 1280]) {
         const panel = page.locator('#site-health');
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Stale', 'Pending', 'Failed', 'Healthy']);
         assert.match(await panel.innerText(), /Custom website files, application databases, uploaded assets and mail are not included/);
+        assert.match(await panel.innerText(), /Coverage also excludes checked releases and their redirect rules/);
         assert.match(await panel.innerText(), /Last verification: Not verified here/);
         assert.match(await panel.innerText(), /Latest completion:/);
         assert.equal(await panel.locator('form,button,input').count(), 0);

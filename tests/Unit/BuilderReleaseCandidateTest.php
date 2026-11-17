@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Services\BuilderReleaseAssets;
 use App\Services\BuilderReleaseCandidate;
 use App\Services\BuilderService;
 use Tests\Support\BuilderSocialLinksFixture;
@@ -44,6 +45,19 @@ return [
             $manifest = json_decode($one['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
             test_assert_same(['website_id' => 20, 'service_id' => 10, 'customer_id' => 1, 'origin' => $origin], $manifest['site']);
             test_assert_same([['from' => '/middle', 'to' => '/contact/'], ['from' => '/old', 'to' => '/contact/']], $manifest['redirects']);
+            BuilderReleaseAssets::verify($one);
+            foreach ([
+                ['from' => '/old/', 'to' => '/contact/'],
+                ['from' => '/old', 'to' => '/contact'],
+                ['from' => '/old', 'to' => '/contact//'],
+            ] as $badRule) {
+                $invalidManifest = $manifest;
+                $invalidManifest['redirects'][1] = $badRule;
+                $invalid = $one;
+                $invalid['manifestJson'] = json_encode($invalidManifest, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+                $invalid['id'] = hash('sha256', $invalid['manifestJson']);
+                test_assert_throws(fn () => BuilderReleaseAssets::verify($invalid), RuntimeException::class, 'Release redirect binding');
+            }
             test_assert_same([$origin . '/', $origin . '/contact/'], array_column($manifest['pages'], 'canonical'));
             test_assert_same(['contact/index.html', 'index.html', 'sitemap.xml'], array_keys($one['files']));
             foreach ($one['files'] as $file => $body) {
@@ -71,7 +85,10 @@ return [
             foreach (['http://sample-site.invalid', $origin . ':443', $origin . '/', 'https://user@sample-site.invalid', 'https://127.0.0.1'] as $bad) {
                 test_assert_throws(fn () => $release->build(20, 10, 1, $bad, $pages, '', $mustNotRender), RuntimeException::class);
             }
-            foreach (['/docs -> /contact', '/contact -> /', "/a -> /b\n/b -> /a", '/old -> https://other.invalid'] as $bad) {
+            foreach ([
+                '/docs/ -> /contact', '/contact -> /', "/a -> /b\n/b -> /a", '/old -> https://other.invalid',
+                "/old -> /contact\n/old/ -> /", '/old// -> /contact', '/%6Fld/ -> /contact', '/old%2F -> /contact',
+            ] as $bad) {
                 test_assert_throws(fn () => $release->build(20, 10, 1, $origin, $pages, $bad, $mustNotRender), RuntimeException::class, 'Check the proposed redirects');
             }
             $protected = $pages;

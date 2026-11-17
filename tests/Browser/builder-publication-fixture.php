@@ -49,14 +49,16 @@ try {
         if(isset($input['active'])){$app->db()->pdo()->exec('UPDATE users SET is_active=' . ($input['active']?1:0));}
         $response=$router->dispatch(new Request($input['method']??'GET',$input['path']??'/services/10/builder/releases',[], $input['form']??[], '', []),$app);
         $publication=new BuilderRedirectPublication($app);
-        $selected=$publication->selected(1,$service);
+        $delivery = $publication->selectedDelivery(1, $service);
+        $selected = $delivery['artifact'] ?? null;
         if ($selected !== null) {
             foreach ($selected['files'] as $file => $bytes) {
                 if (!mb_check_encoding($bytes, 'UTF-8')) { $selected['files'][$file] = ['base64' => base64_encode($bytes)]; }
             }
         }
         echo json_encode(['status'=>$status->getValue($response),'body'=>$body->getValue($response),'location'=>$headers->getValue($response)['Location']??null,
-            'selected'=>$selected,'revision'=>(int)$publication->context(1,$service)['redirect_state']['revision'],
+            'selected'=>$selected,'redirects'=>$delivery === null ? null : (object) $delivery['redirects'],
+            'revision'=>(int)$publication->context(1,$service)['redirect_state']['revision'],
             'pages'=>$app->builder()->websiteForCustomerService(1,$service)['website']['pages'],
             'audits'=>(int)$app->db()->pdo()->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn()],JSON_THROW_ON_ERROR) . "\n";flush();
     }

@@ -127,6 +127,8 @@ class BackupService
             throw new RuntimeException('Backup not found for this service.');
         }
 
+        BuilderService::assertLegacyOutputAllowed($this->app, $serviceId);
+
         if ((string) $backup['status'] !== 'completed') {
             throw new RuntimeException('Only completed backups can be restored.');
         }
