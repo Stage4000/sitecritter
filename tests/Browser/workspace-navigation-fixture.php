@@ -15,6 +15,8 @@ try {
         CREATE TABLE user_roles (user_id INTEGER,role_id INTEGER,PRIMARY KEY(user_id,role_id));
         INSERT INTO users (id,name,customer_id) VALUES (7,'Synthetic customer',1);
         INSERT INTO roles VALUES (1,'customer'); INSERT INTO user_roles VALUES (7,1);");
+    require_once dirname(__DIR__) . '/Support/WorkspaceNavigationSchema.php';
+    workspace_navigation_schema($pdo, $fixture);
     if ($app->formDelivery()->platformEnabled()) { throw new RuntimeException('Delivery must remain disabled.'); }
     $_SESSION = ['_csrf_token' => 'synthetic-browser-token'];
     $router = (static fn () => (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router())();

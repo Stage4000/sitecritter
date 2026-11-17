@@ -1,3 +1,4 @@
+import './WorkspaceGuardTest.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -51,6 +52,7 @@ async function environment(t, width) {
         const req = route.request(); const url = new URL(req.url());
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
         assert.equal(url.origin, origin, 'No external requests');
+        if (/^\/assets\/(article-draft|store-draft|paid-offer-draft|forum-editor|forum-thread|forum-reply|forum-reply-decision|forms-settings)\.js$/.test(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
 
@@ -164,4 +166,152 @@ test('fixture teardown drains a late iframe preview request before PHP exits', {
     await started;
     // End with an actual routed preview request still pending. Teardown must
     // drain the browser handler/RPC before closing the PHP process.
+});
+
+const modules = [
+    ['', 'Overview'], ['/builder', 'Edit website'], ['/forms', 'Messages'],
+    ['/forms/email-settings', 'Email alerts'], ['/statistics', 'Statistics'],
+    ['/articles', 'Articles'], ['/forum', 'Forum'], ['/store/products', 'Products'],
+    ['/paid-access', 'Paid access'], ['/builder/releases', 'Redirects'],
+];
+for (const width of [390, 1440]) {
+    test(`all implemented modules keep selected site and keyboard return paths at ${width}px`, { timeout: 120000 }, async t => {
+        const { page, responses, fixture } = await environment(t, width);
+        for (const site of [10, 11]) {
+            const base = '/services/' + site;
+            await page.goto(origin + base);
+            const initial = responses.at(-1).state;
+            for (const [path, label] of modules.slice(1)) {
+                const nav = await menu(page);
+                const link = nav.getByRole('link', { name: label, exact: true }).filter({ visible: true });
+                assert.equal(await link.getAttribute('href'), base + path);
+                await keyboard(page, link); await page.waitForURL(origin + base + path);
+                assert.equal(responses.at(-1).status, 200, base + path);
+                const current = await menu(page);
+                assert.equal(await current.locator('a[aria-current="page"]').filter({ visible: true }).innerText(), label);
+                for (const href of await current.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href')))) {
+                    assert.ok(href === base || href.startsWith(base + '/'), href);
+                }
+                await fits(page);
+                await keyboard(page, current.getByRole('link', { name: 'Overview', exact: true }).filter({ visible: true }));
+                await page.waitForURL(origin + base);
+                assert.deepEqual(responses.at(-1).state, initial);
+            }
+        }
+        const before = responses.at(-1).state;
+        for (const [path] of modules) {
+            for (const identity of [{ customer: 2 }, { roles: ['admin'] }, { signedOut: true }]) {
+                const denied = await fixture({ path: root + path, ...identity });
+                assert.ok(denied.status >= 300, `${path}: ${JSON.stringify(identity)}`);
+                assert.ok(!denied.body.includes('aria-label="Website navigation"'));
+                assert.deepEqual(denied.state, before);
+            }
+        }
+    });
+    test(`module editors and secondary forms preserve canceled navigation and Back at ${width}px`, { timeout: 120000 }, async t => {
+        const { page, responses } = await environment(t, width);
+        const editors = [
+            ['/articles/new', 'title', 'Keep my article'],
+            ['/forum/categories/new', 'name', 'Keep my category'],
+            ['/store/products/new', 'name', 'Keep my product'],
+            ['/paid-access/new', 'name', 'Keep my offer'],
+            ['/forms/email-settings', 'recipient', 'keep@example.test'],
+            ['/store/products/1/quote', 'quantity', '3'],
+            ['/paid-access/member-downloads', 'name', 'Keep my member'],
+            ['/paid-access/private-pages', 'title', 'Keep my private page'],
+            ['/builder/releases', 'redirects', '/old -> /contact'],
+        ];
+        for (const [path, name, value] of editors) {
+            await page.goto(origin + root + path);
+            const control = page.locator(`[name="${name}"]`).first(); await control.fill(value);
+            const snapshot = await page.locator('form').evaluateAll(forms => forms.map(form => [...form.elements].map(field => [field.name, field.value, field.checked])));
+            const initial = responses.at(-1).state;
+            for (let repeat = 0; repeat < 2; repeat++) {
+                const nav = await menu(page);
+                const warned = page.waitForEvent('dialog').then(dialog => { assert.equal(dialog.type(), 'beforeunload'); return dialog.dismiss(); });
+                await keyboard(page, nav.getByRole('link', { name: 'Overview', exact: true }).filter({ visible: true })); await warned;
+                assert.equal(new URL(page.url()).pathname, root + path);
+                assert.deepEqual(await page.locator('form').evaluateAll(forms => forms.map(form => [...form.elements].map(field => [field.name, field.value, field.checked]))), snapshot);
+            }
+            if (path === '/paid-access/new') {
+                const canceled = page.waitForEvent('dialog').then(dialog => dialog.dismiss());
+                await keyboard(page, page.getByRole('link', { name: 'Cancel', exact: true })); await canceled;
+                assert.equal(await control.inputValue(), value);
+            }
+            const leave = page.waitForEvent('dialog').then(dialog => dialog.accept());
+            await Promise.all([page.waitForURL(origin + root), keyboard(page, (await menu(page)).getByRole('link', { name: 'Overview', exact: true }).filter({ visible: true })), leave]);
+            assert.deepEqual(responses.at(-1).state, initial);
+            await page.goBack(); await control.waitFor();
+            // Reloaded history entries need not persist an accepted discard. Restored entries must still warn if dirty.
+            if (await control.inputValue() === value) {
+                const warned = page.waitForEvent('dialog').then(dialog => dialog.dismiss());
+                await keyboard(page, (await menu(page)).getByRole('link', { name: 'Messages', exact: true }).filter({ visible: true })); await warned;
+                assert.equal(await control.inputValue(), value);
+                const accepted = page.waitForEvent('dialog').then(dialog => dialog.accept());
+                await Promise.all([page.waitForURL(origin + root), page.goto(origin + root), accepted]);
+            }
+            await fits(page);
+        }
+    });
+}
+
+for (const width of [390, 1440]) {
+    test(`secondary validation recovery and repeated saved navigation at ${width}px`, { timeout: 60000 }, async t => {
+        const { page, responses } = await environment(t, width);
+        await page.goto(origin + root + '/builder/blog-layout');
+        await page.locator('[name="layout"][value="feature"]').check();
+        await page.locator('[name="show_details"]').uncheck();
+        const canceled = page.waitForEvent('dialog').then(dialog => dialog.dismiss());
+        await keyboard(page, (await menu(page)).getByRole('link', { name: 'Articles', exact: true }).filter({ visible: true })); await canceled;
+        assert.ok(await page.locator('[name="layout"][value="feature"]').isChecked());
+        assert.equal(await page.locator('[name="show_details"]').isChecked(), false);
+        await page.getByRole('button', { name: 'Save layout', exact: true }).click();
+        await page.waitForURL(origin + root + '/builder/blog-layout');
+        await page.getByText(/Blog layout saved/).first().waitFor();
+        await keyboard(page, (await menu(page)).getByRole('link', { name: 'Products', exact: true }).filter({ visible: true }));
+        await page.waitForURL(origin + root + '/store/products');
+        await page.goto(origin + root + '/store/products/1/quote');
+        await page.locator('[name="quantity"]').fill('invalid');
+        await page.getByRole('button', { name: 'Save quote', exact: true }).click();
+        await page.locator('[role="alert"]').waitFor();
+        assert.equal(responses.at(-1).status, 422);
+        assert.equal(await page.locator('[name="quantity"]').inputValue(), 'invalid');
+        const retained = page.waitForEvent('dialog').then(dialog => dialog.dismiss());
+        await keyboard(page, (await menu(page)).getByRole('link', { name: 'Messages', exact: true }).filter({ visible: true })); await retained;
+        assert.equal(await page.locator('[name="quantity"]').inputValue(), 'invalid');
+        await page.locator('[name="quantity"]').fill('2');
+        await page.getByRole('button', { name: 'Save quote', exact: true }).click();
+        await page.waitForURL(/\/store\/quotes\/\d+$/);
+        for (let cycle = 0; cycle < 2; cycle++) {
+            await keyboard(page, (await menu(page)).getByRole('link', { name: 'Overview', exact: true }).filter({ visible: true }));
+            await page.waitForURL(origin + root);
+            await page.goBack(); await page.waitForURL(/\/store\/quotes\/\d+$/);
+        }
+        await keyboard(page, (await menu(page)).getByRole('link', { name: 'Statistics', exact: true }).filter({ visible: true }));
+        await page.waitForURL(origin + root + '/statistics');
+        await page.getByLabel('Reporting timezone').fill('Invalid/Timezone');
+        await page.getByRole('button', { name: 'Apply dates', exact: true }).click();
+        await page.getByRole('alert').waitFor(); assert.equal(responses.at(-1).status, 422);
+        await keyboard(page, (await menu(page)).getByRole('link', { name: 'Overview', exact: true }).filter({ visible: true }));
+        await page.waitForURL(origin + root);
+        assert.equal(responses.at(-1).state.jobs, 0);
+        assert.deepEqual(responses.at(-1).state.published, ['.', '..']);
+        await fits(page);
+    });
+}
+
+test('a newer module navigation supersedes an interrupted routed request without stale site context', { timeout: 30000 }, async t => {
+    const { page, lifecycle, responses } = await environment(t, 390);
+    await page.goto(origin + root + '/articles');
+    let entered;
+    const started = new Promise(resolve => { entered = resolve; }); lifecycle.entered = entered;
+    const previous = page.goto(origin + root + '/statistics?fixture_teardown=1').catch(error => {
+        assert.match(error.message, /ERR_ABORTED|interrupted/);
+    });
+    await started;
+    await page.goto(origin + root + '/forum'); await previous;
+    assert.equal(new URL(page.url()).pathname, root + '/forum');
+    assert.equal(await (await menu(page)).locator('a[aria-current="page"]').filter({ visible: true }).innerText(), 'Forum');
+    assert.equal(responses.at(-1).state.jobs, 0);
+    assert.deepEqual(responses.at(-1).state.published, ['.', '..']);
 });
