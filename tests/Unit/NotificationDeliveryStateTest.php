@@ -88,6 +88,63 @@ return [
         test_assert_same(2, $calls);
         test_assert_same(2, (int) $pdo->query("SELECT COUNT(*) FROM notification_deliveries WHERE status = 'failed'")->fetchColumn());
         test_assert_same(null, $pdo->query('SELECT delivered_at FROM notifications WHERE id = 1')->fetchColumn());
+        $notifications->handleDelivery(['payload' => ['notification_id' => 1]]);
+        test_assert_same(2, $calls);
+    },
+    'an overlapping notification invocation cannot claim an in-flight transport' => static function (): void {
+        [$app, $pdo] = notification_delivery_state_fixture(sys_get_temp_dir());
+        $job = ['payload' => ['notification_id' => 1], 'attempts' => 1, 'max_attempts' => 5];
+        $calls = 0;
+        $service = null;
+        $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls, &$service, $pdo, $job): bool {
+            ++$calls;
+            test_assert_same('submitting', $pdo->query('SELECT status FROM notifications WHERE id = 1')->fetchColumn());
+            if ($calls === 1) { $service->handleDelivery($job); }
+            return true;
+        });
+        $service = new NotificationService($app, $email);
+        $service->handleDelivery($job);
+        test_assert_same(1, $calls);
+        test_assert_same('submitted', $pdo->query('SELECT status FROM notifications WHERE id = 1')->fetchColumn());
+        test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM notification_deliveries')->fetchColumn());
+    },
+    'a result write failure rolls back history and leaves a notification send fenced during replay' => static function (): void {
+        [$app, $pdo] = notification_delivery_state_fixture(sys_get_temp_dir());
+        $job = ['payload' => ['notification_id' => 1], 'attempts' => 1, 'max_attempts' => 5];
+        $calls = 0;
+        $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
+            ++$calls;
+            return true;
+        });
+        $pdo->exec("CREATE TRIGGER reject_delivery_history BEFORE INSERT ON notification_deliveries
+            BEGIN SELECT RAISE(ABORT, 'fixture result persistence failed'); END");
+        $service = new NotificationService($app, $email);
+        test_assert_throws(static fn () => $service->handleDelivery($job), RuntimeException::class, 'storage could not be confirmed');
+        test_assert_same('submitting', $pdo->query('SELECT status FROM notifications WHERE id = 1')->fetchColumn());
+        test_assert_same(null, $pdo->query('SELECT delivered_at FROM notifications WHERE id = 1')->fetchColumn());
+        test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM notification_deliveries')->fetchColumn());
+        $pdo->exec('DROP TRIGGER reject_delivery_history');
+        $service->handleDelivery(array_replace($job, ['attempts' => 2]));
+        test_assert_same(1, $calls);
+        test_assert_same('submitting', $pdo->query('SELECT status FROM notifications WHERE id = 1')->fetchColumn());
+    },
+    'an ambiguous transport result is recorded generically and kept out of retries' => static function (): void {
+        [$app, $pdo] = notification_delivery_state_fixture(sys_get_temp_dir());
+        $job = ['payload' => ['notification_id' => 1], 'attempts' => 1, 'max_attempts' => 5];
+        $calls = 0;
+        $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): never {
+            ++$calls;
+            throw new RuntimeException('Synthetic private callback detail');
+        });
+        $service = new NotificationService($app, $email);
+        $service->handleDelivery($job);
+        $service->handleDelivery(array_replace($job, ['attempts' => 2]));
+        test_assert_same(1, $calls);
+        test_assert_same('unknown', $pdo->query('SELECT status FROM notifications WHERE id = 1')->fetchColumn());
+        test_assert_same(null, $pdo->query('SELECT delivered_at FROM notifications WHERE id = 1')->fetchColumn());
+        $attempt = $pdo->query('SELECT * FROM notification_deliveries')->fetch(PDO::FETCH_ASSOC);
+        test_assert_same('unknown', $attempt['status']);
+        test_assert_same('The notification transport outcome could not be confirmed.', $attempt['error_message']);
     },
     'notification replay preserves historical delivered records and in-app logged records' => static function (): void {
         foreach (['delivered', 'logged', 'submitted'] as $status) {

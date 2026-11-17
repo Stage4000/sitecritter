@@ -46,17 +46,17 @@ class TransactionalEmailService
         $message = trim($message);
 
         if ($toEmail === '' || !filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
-            throw new RuntimeException('Transactional email requires a valid recipient address.');
+            throw new NotificationTransportRefused('Transactional email requires a valid recipient address.');
         }
 
         if ($subject === '' || $message === '') {
-            throw new RuntimeException('Transactional email requires a subject and message.');
+            throw new NotificationTransportRefused('Transactional email requires a subject and message.');
         }
 
         return match ($this->transport) {
             'mail' => $this->sendViaMail($toEmail, $subject, $message),
             'log', '' => $this->sendViaLog($toEmail, $subject, $message),
-            default => throw new RuntimeException('Unsupported notification email transport: ' . $this->transport),
+            default => throw new NotificationTransportRefused('Unsupported notification email transport.'),
         };
     }
 
@@ -79,7 +79,7 @@ class TransactionalEmailService
         }
 
         if (!$sent) {
-            throw new RuntimeException('PHP mail transport failed to send transactional email.');
+            throw new NotificationTransportRefused('PHP mail transport failed to send transactional email.');
         }
 
         return [
@@ -96,7 +96,7 @@ class TransactionalEmailService
         $directory = dirname($this->logPath);
 
         if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
-            throw new RuntimeException('Unable to create transactional email log directory.');
+            throw new NotificationTransportRefused('Unable to create transactional email log directory.');
         }
 
         $entry = json_encode([
@@ -107,8 +107,9 @@ class TransactionalEmailService
             'message' => $message,
         ], JSON_THROW_ON_ERROR);
 
-        if (file_put_contents($this->logPath, $entry . PHP_EOL, FILE_APPEND | LOCK_EX) === false) {
-            throw new RuntimeException('Unable to write transactional email log entry.');
+        $line = $entry . PHP_EOL;
+        if (file_put_contents($this->logPath, $line, FILE_APPEND | LOCK_EX) !== strlen($line)) {
+            throw new RuntimeException('The complete transactional email log write could not be confirmed.');
         }
 
         return [

@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Application;
 use PDO;
+use RuntimeException;
 
 class NotificationService
 {
@@ -94,78 +95,70 @@ class NotificationService
             throw new \RuntimeException('Notification delivery job is missing a notification_id.');
         }
 
-        $notification = $this->findNotification($notificationId);
-
-        if (!$notification) {
-            throw new \RuntimeException('Notification not found.');
-        }
-
         $policy = new NotificationDeliveryPolicy();
-        if ($policy->isCompleted((string) $notification['status'])) {
-            return;
-        }
-
-        $customer = $this->findCustomer((int) $notification['customer_id']);
-        if (!$customer || trim((string) ($customer['billing_email'] ?? '')) === '') {
-            throw new \RuntimeException('Notification delivery requires a customer billing email.');
-        }
-
+        $notification = $this->claimDelivery($notificationId);
+        if ($notification === null) { return; }
         $attempts = (int) ($job['attempts'] ?? 1);
         $maxAttempts = (int) ($job['max_attempts'] ?? 5);
-        $email = $this->emailTransport ?? TransactionalEmailService::fromConfig(
-            (array) $this->app->config('notifications', []),
-            (array) $this->app->config('paths', [])
-        );
 
         try {
+            $customer = $this->findCustomer((int) $notification['customer_id']);
+            if (!$customer || trim((string) ($customer['billing_email'] ?? '')) === '') {
+                throw new NotificationTransportRefused('Notification delivery requires a customer billing email.');
+            }
+            $email = $this->emailTransport ?? TransactionalEmailService::fromConfig(
+                (array) $this->app->config('notifications', []),
+                (array) $this->app->config('paths', [])
+            );
             $result = $email->send(
                 (string) $customer['billing_email'],
                 (string) $notification['subject'],
                 (string) $notification['message']
             );
             $status = $policy->statusOnTransportSuccess((string) ($result['provider'] ?? ''));
-
-            $update = $this->app->db()->pdo()->prepare(
-                'UPDATE notifications
-                 SET status = :status, delivered_at = NULL
-                 WHERE id = :id'
-            );
-            $update->execute([
-                'status' => $status,
-                'id' => $notificationId,
-            ]);
-
-            $this->insertDeliveryAttempt(
-                $notificationId,
-                (string) $notification['channel'],
-                $status,
-                (string) ($result['provider'] ?? ''),
-                (string) ($result['reference'] ?? ''),
-                null
-            );
-        } catch (\Throwable $throwable) {
+        } catch (NotificationTransportRefused $refusal) {
             $status = $policy->statusOnDeliveryFailure($attempts, $maxAttempts);
-            $update = $this->app->db()->pdo()->prepare(
-                'UPDATE notifications
-                 SET status = :status
-                 WHERE id = :id'
-            );
-            $update->execute([
-                'status' => $status,
-                'id' => $notificationId,
-            ]);
-
-            $this->insertDeliveryAttempt(
-                $notificationId,
-                (string) $notification['channel'],
-                'failed',
-                null,
-                null,
-                $throwable->getMessage()
-            );
-
-            throw $throwable;
+            $this->finishDelivery($notificationId, $notification['channel'], $status, 'failed', null, null, $refusal->getMessage());
+            throw $refusal;
+        } catch (\Throwable) {
+            $this->finishDelivery($notificationId, $notification['channel'], 'unknown', 'unknown', null, null,
+                'The notification transport outcome could not be confirmed.');
+            return;
         }
+
+        // Persistence failures must leave the pre-transport claim intact so worker retries cannot send again.
+        $this->finishDelivery($notificationId, $notification['channel'], $status, $status,
+            (string) $result['provider'], (string) ($result['reference'] ?? ''), null);
+    }
+
+    /** @return array{customer_id:int,channel:string,subject:string,message:string}|null */
+    private function claimDelivery(int $id): ?array
+    {
+        return NotificationDeliveryTransaction::run($this->app->db()->pdo(), function () use ($id): ?array {
+            $claim = $this->app->db()->prepare("UPDATE notifications SET status = 'submitting'
+                WHERE id = :id AND status = 'queued' AND LOWER(TRIM(channel)) = 'email'");
+            $claim->execute(['id' => $id]);
+            $row = $this->findNotification($id);
+            if ($row === null) {
+                throw new RuntimeException('Notification not found.');
+            }
+            if ($claim->rowCount() !== 1) {
+                return null;
+            }
+            return ['customer_id' => (int) $row['customer_id'], 'channel' => (string) $row['channel'],
+                'subject' => (string) $row['subject'], 'message' => (string) $row['message']];
+        });
+    }
+
+    private function finishDelivery(int $id, string $channel, string $status, string $outcome, ?string $provider, ?string $reference, ?string $error): void
+    {
+        NotificationDeliveryTransaction::run($this->app->db()->pdo(), function () use ($id, $channel, $status, $outcome, $provider, $reference, $error): void {
+            $update = $this->app->db()->prepare("UPDATE notifications SET status = :status, delivered_at = NULL
+                WHERE id = :id AND status = 'submitting'");
+            $update->execute(['status' => $status, 'id' => $id]);
+            if ($update->rowCount() !== 1) { throw new RuntimeException('Notification delivery claim changed.'); }
+            $this->insertDeliveryAttempt($id, $channel, $outcome, $provider, $reference, $error);
+        });
     }
 
     /**
