@@ -29,8 +29,6 @@ final class BuilderPublicationFixture
             ALTER TABLE domains ADD COLUMN customer_id INTEGER; ALTER TABLE domains ADD COLUMN status TEXT; ALTER TABLE domains ADD COLUMN is_primary INTEGER;
             INSERT INTO domains VALUES(1,10,'site.customer-1.invalid',1,'dns_ready',1);
             ALTER TABLE website_assets ADD COLUMN public_path TEXT; ALTER TABLE website_assets ADD COLUMN stored_name TEXT; ALTER TABLE website_assets ADD COLUMN alt_text TEXT;");
-        $sql = file_get_contents(dirname(__DIR__, 2) . '/migrations/048_builder_redirect_releases.sql');
-        $pdo->exec(str_replace(' ENGINE=InnoDB', '', $sql));
         $this->app->builder()->saveDraft(1,10,$this->source->homePageId,['title'=>'Home','slug'=>'/','is_homepage'=>1,'hero_heading'=>'Home','hero_body'=>'Public sample home.'],null);
         $this->app->builder()->saveDraft(1,10,$this->source->contactPageId,['title'=>'Contact','slug'=>'/contact','hero_heading'=>'Contact','hero_body'=>'Contact our sample team.'],null);
         $this->publication = new BuilderRedirectPublication($this->app);
