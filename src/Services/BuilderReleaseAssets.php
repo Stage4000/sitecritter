@@ -79,17 +79,20 @@ final class BuilderReleaseAssets
             || count($manifest['pages']) < 1 || count($manifest['pages']) > 100 || count($manifest['redirects']) > 20
             || array_keys($artifact['files']) !== array_keys($manifest['files'])) { throw new RuntimeException('Release inventory mismatch.'); }
         $paths = [];
+        $destinations = [];
         foreach ($manifest['pages'] as $page) {
             if (!is_array($page) || !is_int($page['page_id'] ?? null) || !is_int($page['revision_id'] ?? null)
                 || $page['page_id'] < 1 || $page['revision_id'] < 1 || !is_string($page['path'] ?? null)
                 || BuilderLinkReview::pagePath($page['path']) !== $page['path'] || isset($paths[$page['path']])) { throw new RuntimeException('Release page binding is invalid.'); }
             $paths[$page['path']] = true;
+            $destinations[$page['path'] === '/' ? '/' : $page['path'] . '/'] = true;
         }
         $sources = [];
         foreach ($manifest['redirects'] as $rule) {
             if (!is_array($rule) || !is_string($rule['from'] ?? null) || !is_string($rule['to'] ?? null)
-                || BuilderLinkReview::pagePath($rule['from']) !== $rule['from'] || isset($paths[$rule['from']]) || isset($sources[$rule['from']])
-                || !isset($paths[$rule['to'] === '/' ? '/' : rtrim($rule['to'], '/')])) { throw new RuntimeException('Release redirect binding is invalid.'); }
+                || $rule['from'] === '/' || BuilderLinkReview::pagePath($rule['from']) !== $rule['from']
+                || isset($paths[$rule['from']]) || isset($sources[$rule['from']])
+                || !isset($destinations[$rule['to']])) { throw new RuntimeException('Release redirect binding is invalid.'); }
             $sources[$rule['from']] = true;
         }
         $total = 0;

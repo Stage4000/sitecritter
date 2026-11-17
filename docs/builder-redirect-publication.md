@@ -20,6 +20,8 @@ Referenced owned uploads are copied into checksummed `media/<hash>.<extension>` 
 
 The native hosting production consumer/activation is still held. The synthetic acceptance consumer obtains **only the application's selected release**, then uses PR97's existing admitted rootless Apache fixture. It never serves an arbitrary newly built candidate. This makes the authorised controller-to-selected-snapshot-to-HTTP chain testable without changing any real host or site.
 
+One checked rule covers the bare path and the published trailing-slash address. The application derives these two exact request paths when it reads its selected release, keeping the checksummed manifest and release ID intact. The fixture independently checks both paths against the manifest and probes them for renamed and omitted pages, then confirms that rollback restores the original canonical pages.
+
 ## Original acceptance matrix
 
 | Original criterion | Implementation and acceptance evidence |

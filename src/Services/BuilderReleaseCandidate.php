@@ -86,6 +86,7 @@ final class BuilderReleaseCandidate
         ksort($redirects, SORT_STRING);
         $redirectMap = [];
         foreach ($redirects as $rule) {
+            // A single logical source represents both its bare and directory request paths.
             $redirectMap[] = ['from' => $rule['from'], 'to' => self::directoryPath($rule['final'])];
         }
 
