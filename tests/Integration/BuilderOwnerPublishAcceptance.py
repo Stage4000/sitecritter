@@ -88,7 +88,9 @@ def main(required):
             assert edited["selected"] == first
             state = call()
             assert "/about -&gt; /team" in state["body"]
-            rules = "/old -> /team\n/about -> /team\n/earlier -> /old"
+            # Save the published canonical address as the source. Both of its request
+            # spellings resolve through the same checked rule.
+            rules = "/old -> /team\n/about/ -> /team\n/archive/earlier/ -> /old"
             state = action(state, "save", redirects=rules)
             assert state["status"] == 200 and state["selected"] == first
             refused = action(state, "publish", candidate=first["id"], confirm="1")
@@ -102,10 +104,10 @@ def main(required):
             assert next_media != first_media
             assert {path: raw for path, raw in second["files"].items() if path.startswith("media/")} == next_media
             next_docs = {"/": "Release fixture home", "/contact/": "Previous contact destination", "/team/": "Next team destination"}
-            next_rules = {source: apache.ORIGIN + "/team/" for source in ("/old", "/about", "/earlier")}
+            next_rules = {source: apache.ORIGIN + "/team/" for source in ("/old", "/about", "/archive/earlier")}
             consume_and_probe(state, {"/", "/contact", "/team"}, next_rules, next_docs, 13)
             contact = next(page for page in state["pages"] if page["slug"] == "/contact")
-            state = action(state, "save", redirects=rules + "\n/contact -> /team", omitted=[str(contact["id"])])
+            state = action(state, "save", redirects=rules + "\n/contact/ -> /team", omitted=[str(contact["id"])])
             assert state["selected"] == second
             state = publish(state)
             removed_rules = {**next_rules, "/contact": apache.ORIGIN + "/team/"}

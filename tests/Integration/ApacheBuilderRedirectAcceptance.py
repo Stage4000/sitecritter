@@ -183,7 +183,7 @@ def verify_document(port, path, expected_text=None):
         assert expected_text in body.decode("utf-8"), (path, expected_text)
 
 
-def configure(php, release, auth_port, generation):
+def configure(php, release, request_rules, auth_port, generation):
     result = subprocess.run([php, "-r", RENDER_CONFIG, str(REPO), str(release.sites_root)],
                             capture_output=True, text=True, check=True, timeout=10)
     fixture = json.loads(result.stdout)
@@ -194,7 +194,7 @@ def configure(php, release, auth_port, generation):
     end = rendered.index("</LocationMatch>", rendered.index(location)) + len("</LocationMatch>")
     gate = rendered[rendered.index(location):end]
     assert "Require SiteCritterAdmission_1_1" in gate
-    pattern = "^(?:" + "|".join(re.escape(path) for path in sorted(release.rules)) + r")\z"
+    pattern = "^(?:" + "|".join(re.escape(path) for path in sorted(request_rules)) + r")\z"
     # Add only a fixture responder mapping, copying the exact native admission controls.
     rendered = rendered[:end] + "\n    " + gate.replace(PHP_PATH, pattern, 1) + rendered[end:]
     proxy = f'ProxyPassMatch "{PHP_PATH}"'
@@ -259,15 +259,19 @@ def exercise(php, root, selection, release, generation, expected, about_text, in
     from ApacheAdmissionAcceptance import Authorizer, a, fixture_module, server
 
     assert release.rules == expected
+    # Bind both public spellings to the same rule. The responder compares the exact request
+    # path so Apache's normalization cannot turn an encoded or repeated separator into an alias.
+    request_rules = {path: destination for source, destination in release.rules.items()
+                     for path in (source, directory_path(source))}
     fixture = fixture_module.AdmissionTest()
     fixture.setUp()
     authorizer = Authorizer(fixture)
     backend_path = root / f"redirect-{generation}.sock"
     with contextlib.ExitStack() as cleanup:
         cleanup.callback(authorizer.close)
-        backend = redirect_responder(backend_path, release.rules)
+        backend = redirect_responder(backend_path, request_rules)
         cleanup.callback(backend.close)
-        rendered, fingerprint = configure(php, release, authorizer.port, generation)
+        rendered, fingerprint = configure(php, release, request_rules, authorizer.port, generation)
         fixture.target.update(service_id=1, customer_id=1, target_fingerprint=fingerprint,
                               hosts_sha256=digest(a.canonical([HOST])))
         fixture.evidence = a.lease_evidence(fixture.target, fixture_module.BOOT, fixture.clock.now, fixture.clock.now, True)
@@ -283,10 +287,11 @@ def exercise(php, root, selection, release, generation, expected, about_text, in
         with server(root, rendered, backend_path, MODULES) as port:
             authorizer.ports = (str(port), "80")
             for source, destination in expected.items():
-                before = authorizer.calls
-                assert request(port, HOST, source)[:2] == (308, destination), source
-                assert authorizer.calls >= before + 2, "Redirect bypassed admission"
-                assert request(port, HOST, source, "HEAD") == (308, destination, b""), source
+                for path in (source, source + "/"):
+                    before = authorizer.calls
+                    assert request(port, HOST, path)[:2] == (308, destination), path
+                    assert authorizer.calls >= before + 2, "Redirect bypassed admission"
+                    assert request(port, HOST, path, "HEAD") == (308, destination, b""), path
                 verify_document(port, urlsplit(destination).path)
 
             if documents is None:
@@ -302,22 +307,23 @@ def exercise(php, root, selection, release, generation, expected, about_text, in
             locations = ElementTree.fromstring(body).findall("{*}url/{*}loc")
             assert sorted(node.text for node in locations) == sorted(ORIGIN + directory_path(p) for p in PAGE_PATHS)
 
-            for route in ("/old/", "/old/extra", "/%6Fld", "/old%2F"):
+            for route in ("//old", "/old//", "/old/extra", "/%6Fld", "/%6Fld/", "/old%2F", "/old%2F/"):
                 status, location, _ = request(port, HOST, route)
                 assert status >= 400 and location is None, (route, status, location)
-            assert request(port, HOST, "/old", "POST")[:2] == (405, None)
+            for path in ("/old", "/old/"):
+                assert request(port, HOST, path, "POST")[:2] == (405, None), path
             count = len(backend.calls)
-            for path in ("/old", "/about", *media):
+            for path in ("/old", "/old/", "/about", *media):
                 status, location, _ = request(port, "other.customer-2.invalid", path)
                 assert (status, location) == (403, None), (path, status, location)
             fixture.evidence["held"] = True
-            for path in ("/old", "/about", "/sitemap.xml", *media):
+            for path in ("/old", "/old/", "/about", "/sitemap.xml", *media):
                 status, location, _ = request(port, HOST, path)
                 # The native authenticator may deny before Apache reaches authorization.
                 assert status in (401, 403) and location is None, (path, status, location)
             assert len(backend.calls) == count, "Denied request reached redirect responder"
             fixture.evidence["held"] = False
-            assert request(port, HOST, "/old")[:2] == (308, expected["/old"])
+            assert request(port, HOST, "/old/")[:2] == (308, expected["/old"])
 
             for tampered in invalid_candidates:
                 try:
@@ -327,7 +333,7 @@ def exercise(php, root, selection, release, generation, expected, about_text, in
                 else:
                     raise AssertionError("Tampered fixture was selected")
                 assert selection.current is release
-                assert request(port, HOST, "/old")[:2] == (308, expected["/old"])
+                assert request(port, HOST, "/old/")[:2] == (308, expected["/old"])
 
 
 def verify_candidate_files(release):
