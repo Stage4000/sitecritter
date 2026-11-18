@@ -152,6 +152,7 @@ jobs:
           node --test tests/Browser/ArticlePreviewTest.mjs
           node --test tests/Browser/ArticleHistoryTest.mjs
           node --test tests/Browser/ArticleTimePreviewTest.mjs
+          node --test tests/Browser/BlogReleaseReviewTest.mjs
           node --test tests/Browser/StoreWorkflowTest.mjs
           node --test tests/Browser/BuilderPublicationTest.mjs
           node --test tests/Browser/PaidAccessOfferTest.mjs

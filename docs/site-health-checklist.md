@@ -19,17 +19,18 @@ outside this read-only screen and their live-provider acceptance is not claimed.
 
 ## Evidence rules
 
-- DNS uses the primary domain's `delegation_checked_at`, not a registrar sync time
-  or a general update time. More than 24 hours is stale. A saved ready flag has
-  no live probe provenance and remains unknown for live health. A recorded
-  delegation mismatch is pending. Missing, invalid or future times are unknown.
+- DNS reports the primary domain's `delegation_checked_at` as the last delegation
+  check. Live verification is unavailable. A check over 24 hours old is stale,
+  with its saved outcome still visible. A recent mismatch is pending, and a
+  recent ready flag leaves live health unknown. Missing, invalid or future times
+  are unknown.
 - HTTPS binds the certificate to the primary domain. Failed, errored or expired
   records need attention; issuance requests are pending. Issuance time is shown
   as a record time, never as a successful HTTPS connection. Simulated issuance
   cannot establish live health. Issuance older than 24 hours is stale.
-- Publication shows the saved draft, pending or failure outcome. A published flag
-  does not establish public delivery or an accepted current release. Its recorded
-  publication time is separate from verification; more than 24 hours is stale.
+- Publication shows saved drafts, pending work, failures and explicit withdrawal.
+  The withdrawal record carries its own label and timestamp. A saved published
+  flag leaves live delivery unknown. A saved publication over 24 hours old is stale.
 - A healthy **backup record** requires a completion within 48 hours, a stored
   path, declared website content with Builder metadata coverage, and the checksum
   and byte count metadata required by restore. Missing or invalid evidence stays

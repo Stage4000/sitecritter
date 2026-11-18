@@ -82,7 +82,7 @@ for (const width of [390, 1440]) {
                 const delivery = await request({ op: 'delivery' });
                 const suffix = url.pathname.endsWith('/') ? 'index.html' : '';
                 const encoded = delivery.files[url.pathname.slice(1) + suffix];
-                if (!encoded) return route.fulfill({ status: 404 });
+                if (!encoded) return route.fulfill({ status: 404, contentType: 'text/html', body: '<!doctype html><title>Not found</title><p>Not found.</p>' });
                 return route.fulfill({ contentType: suffix ? 'text/html' : 'image/png', body: Buffer.from(encoded, 'base64') });
             }
             const method = nativeRequest.method();

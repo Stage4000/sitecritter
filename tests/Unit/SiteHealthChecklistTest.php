@@ -31,7 +31,9 @@ return [
             'website'=>['publish_status'=>'failed'], 'backups'=>[['status'=>'running']]];
         $checks=$policy->checks($service,$now);
         test_assert_same(['stale','pending','failed','pending'],array_column($checks,'state'));
-        test_assert_same('2026-11-14 11:00:00 UTC',$checks[0]['verified_at']);
+        test_assert_same('2026-11-14 11:00:00 UTC',$checks[0]['recorded_at']);
+        test_assert_same('Last delegation check',$checks[0]['record_label']);
+        test_assert_same('',$checks[0]['verified_at']);
         $service['domains'][1]['delegation_checked_at']='2026-11-16 11:00:00';
         $service['domains'][1]['delegation_error']='Provider error: secret diagnostic';
         $service['certificates'][1]=['domain_id'=>2,'status'=>'active','last_error'=>'secret'];
@@ -40,6 +42,30 @@ return [
         test_assert_same(['pending','failed','failed','failed'],array_column($checks,'state'));
         test_assert_true(!str_contains(json_encode($checks),'secret'));
         foreach($checks as $check){test_assert_true(str_starts_with($check['action_url'],'/services/21#'));}
+    },
+    'Site health records DNS checks and withdrawal without implying verified delivery' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $service = ['id' => 10, 'domains' => [[
+            'id' => 2, 'is_primary' => 1, 'status' => 'active', 'delegation_error' => 'private diagnostic',
+            'delegation_checked_at' => '2026-11-15 11:59:59',
+        ]], 'website' => ['publish_status' => 'unpublished', 'published_at' => '2026-11-16 10:00:00']];
+        $checks = $policy->checks($service, $now);
+        test_assert_same('stale', $checks[0]['state']);
+        test_assert_same('', $checks[0]['verified_at']);
+        test_assert_true(str_contains($checks[0]['description'], 'did not confirm the expected nameservers'));
+        test_assert_true(!str_contains($checks[0]['description'], 'private diagnostic'));
+        test_assert_same('withdrawn', $checks[2]['state']);
+        test_assert_same('', $checks[2]['verified_at']);
+        test_assert_same('2026-11-16 10:00:00 UTC', $checks[2]['recorded_at']);
+        test_assert_same('Withdrawal recorded', $checks[2]['record_label']);
+
+        $service['domains'][0]['delegation_checked_at'] = '2026-11-16 10:00:00';
+        $service['domains'][0]['delegation_error'] = null;
+        $checked = $policy->checks($service, $now)[0];
+        test_assert_same('unknown', $checked['state']);
+        test_assert_same('2026-11-16 10:00:00 UTC', $checked['recorded_at']);
+        test_assert_same('', $checked['verified_at']);
     },
     'Site health exposes backup age and limited recorded coverage without claiming a verified restore' => static function (): void {
         $policy=new SiteHealthChecklist();$now=new DateTimeImmutable('2026-11-16 12:00:00 UTC');
@@ -125,7 +151,8 @@ return [
         try {
             $service=['id'=>10,'domains'=>[['id'=>2,'is_primary'=>1,'delegation_checked_at'=>'2026-11-16 11:00:00']]];
             $checks=(new SiteHealthChecklist())->checks($service,new DateTimeImmutable('2026-11-16 12:00:00 UTC'));
-            test_assert_same('2026-11-16 11:00:00 UTC',$checks[0]['verified_at']);
+            test_assert_same('2026-11-16 11:00:00 UTC',$checks[0]['recorded_at']);
+            test_assert_same('',$checks[0]['verified_at']);
             $onboarding=['steps'=>[['description'=>'<script>synthetic</script>']]];
             ob_start();require dirname(__DIR__,2).'/views/customer/partials/site-health.php';$html=(string)ob_get_clean();
             test_assert_true(!str_contains($html,'<script>'));test_assert_true(str_contains($html,'&lt;script&gt;'));

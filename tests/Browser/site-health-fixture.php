@@ -3,7 +3,11 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { exit(1); }
 require dirname(__DIR__) . '/bootstrap.php';
 $_SESSION = ['_csrf_token'=>'synthetic-health-token'];
-$id = ($argv[1] ?? '') === '21' ? 21 : 10;
+$id = match ($argv[1] ?? '') {
+    '21' => 21,
+    '22' => 22,
+    default => 10,
+};
 $service = ['id'=>$id,'product_name'=>'Hosting','name'=>'Synthetic website '.$id,'service_type'=>'website_hosting',
     'status'=>'runtime_ready','billing_status'=>'paid','storage_gb'=>5,'email_accounts'=>0,'builder_enabled'=>1,
     'suspension_reason'=>null,'suspended_at'=>null,'parent_service'=>null,'website'=>null,'backups'=>[],
@@ -21,6 +25,10 @@ if ($id === 10) {
         'created_at'=>gmdate('Y-m-d H:i:s',time()-3600),'storage_path'=>'/synthetic/backup','size_bytes'=>123,'last_error'=>null,
         'content_summary'=>['has_website'=>true,'coverage'=>App\Services\BackupRecoveryScope::coverage(true),
             'integrity'=>['sha256'=>str_repeat('a',64),'size_bytes'=>123]]]];
+}
+if ($id === 22) {
+    $service['website'] = ['id'=>2,'builder_enrolled'=>1,'publish_status'=>'unpublished',
+        'published_at'=>gmdate('Y-m-d H:i:s',time()-1800),'site_path'=>'/synthetic/unpublished','pages'=>[]];
 }
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
 echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Health fixture</title><body>';
