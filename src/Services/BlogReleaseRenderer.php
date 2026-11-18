@@ -8,6 +8,17 @@ use DomainException;
 /** Pure artifact rendering. Snapshot provenance and host activation are separate capabilities. */
 final class BlogReleaseRenderer
 {
+    public const CHECKED_FORMAT = 2;
+    public const TOPIC_ARCHIVE_FORMAT = 3;
+    public const MAX_ARTICLES = 100;
+
+    private const LAYOUT_STYLES = '.blog-index{display:grid;gap:16px;margin:24px 0}'
+        . '.blog-index article{min-width:0;margin:0;padding:16px;border:1px solid #d0d5dd;border-radius:12px}'
+        . '.blog-index h2 a,.blog-topic-link,.blog-all-articles{display:inline-flex;min-height:44px;align-items:center;max-width:100%}'
+        . '.blog-article-intro-feature img{width:100%;border-radius:12px}'
+        . '@media(min-width:48rem){.blog-index-feature,.blog-article-intro-feature{display:grid;'
+        . 'grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}}';
+
     public static function hasArticleBody(string $body): bool
     {
         return trim($body) !== '';
@@ -18,22 +29,54 @@ final class BlogReleaseRenderer
         return in_array($slug, ['index', 'manifest'], true);
     }
 
+    /**
+     * @param array<mixed> $publication
+     * @return array{layout:string,showDetails:bool,revision:int}|null
+     */
+    public static function approvedLayout(array $publication): ?array
+    {
+        if (!array_key_exists('layout', $publication)) {
+            return null;
+        }
+        $layout = $publication['layout'];
+        if (!is_array($layout) || count($layout) !== 3
+            || !in_array($layout['layout'] ?? null, ['reading', 'feature'], true)
+            || !is_bool($layout['showDetails'] ?? null)
+            || !is_int($layout['revision'] ?? null) || $layout['revision'] < 0) {
+            throw new DomainException('Invalid Blog layout snapshot.');
+        }
+        return ['layout' => $layout['layout'], 'showDetails' => $layout['showDetails'], 'revision' => $layout['revision']];
+    }
+
     /** @param array<mixed> $snapshot
      * @param array{customerId:int, origin:string, builderReleaseId:string}|null $delivery
      * @return array<mixed>
      */
     public function render(array $snapshot, ?array $delivery = null):array
     {
-        $website=$this->map($snapshot['website']??null);$websiteId=$this->id($website['id']??null);$serviceId=$this->id($website['service_id']??null);$name=$this->text($website['name']??null,200,true);
+        $website = $this->map($snapshot['website'] ?? null);
+        $websiteId = $this->id($website['id'] ?? null);
+        $serviceId = $this->id($website['service_id'] ?? null);
         $publication=$this->map($snapshot['publication']??null);
+        $layout = $delivery === null ? null : self::approvedLayout($publication);
         if ($delivery === null) {
             $appearance = ['theme_revision' => $this->id($publication['theme_revision'] ?? null),
                 'navigation_revision' => $this->id($publication['navigation_revision'] ?? null)];
         } else {
             $appearance = ['appearance' => $publication];
         }
-        $theme=$this->map($publication['theme']??null);$accent=$this->text($theme['accent']??'#124a83',7,true);if(!preg_match('/^#[0-9a-fA-F]{6}$/D',$accent)){throw new DomainException('Invalid theme color.');}$accent=strtolower($accent);
-        $footer=$this->text($theme['footer_text']??'',300);$nav=$publication['navigation']??null;if(!is_array($nav)||!array_is_list($nav)||count($nav)>20){throw new DomainException('Invalid navigation snapshot.');}$navigation=[];
+        $theme = $this->map($publication['theme'] ?? null);
+        $fromBuilder = $delivery !== null && ($theme['source'] ?? null) === 'builder';
+        $name = $this->text($website['name'] ?? null, $fromBuilder ? 1020 : 200, true);
+        $accent = $fromBuilder
+            ? BuilderSiteSettings::accentColor($theme['accent'] ?? null)
+            : $this->text($theme['accent'] ?? '#124a83', 7, true);
+        if ($accent === null || (!$fromBuilder && !preg_match('/^#[0-9a-fA-F]{6}$/D', $accent))) {
+            throw new DomainException('Invalid theme color.');
+        }
+        $accent = strtolower($accent);
+        $footer = $this->text($theme['footer_text'] ?? '', $fromBuilder ? 524288 : 300);
+        $nav=$publication['navigation']??null;if(!is_array($nav)||!array_is_list($nav)||count($nav)>20){throw new DomainException('Invalid navigation snapshot.');}$navigation=[];
         foreach($nav as $entry){$entry=$this->map($entry);$path=$this->text($entry['path']??null,200,true);if(!preg_match('~^/(?:[a-z0-9]+(?:-[a-z0-9]+)*/?)*$~D',$path)){throw new DomainException('Invalid navigation path.');}$navigation[]=['label'=>$this->text($entry['label']??null,80,true),'path'=>$path];}
         $prepared = $delivery !== null;
         $origin = $delivery['origin'] ?? null;
@@ -45,26 +88,129 @@ final class BlogReleaseRenderer
             }
         }
         $prefix = $prepared ? 'blog/' : '';
-        $selected=$this->article($snapshot['selected']??null,$websiteId,$serviceId,$prepared);$previous=$snapshot['published']??null;if(!is_array($previous)||!array_is_list($previous)||count($previous)>100){throw new DomainException('Invalid published article snapshot.');}
+        $selected=$this->article($snapshot['selected']??null,$websiteId,$serviceId,$prepared);$previous=$snapshot['published']??null;if(!is_array($previous)||!array_is_list($previous)||count($previous)>self::MAX_ARTICLES){throw new DomainException('Invalid published article snapshot.');}
         $articles=[];foreach($previous as $input){$article=$this->article($input,$websiteId,$serviceId,$prepared);if(isset($articles[$article['id']])){throw new DomainException('Duplicate article identity.');}$articles[$article['id']]=$article;}
-        $articles[$selected['id']]=$selected;if(count($articles)>100){throw new DomainException('Release exceeds article limit.');}ksort($articles,SORT_NUMERIC);
+        $articles[$selected['id']]=$selected;if(count($articles)>self::MAX_ARTICLES){throw new DomainException('Release exceeds article limit.');}ksort($articles,SORT_NUMERIC);
+        $format = $prepared ? ($layout === null ? self::CHECKED_FORMAT : self::TOPIC_ARCHIVE_FORMAT) : 1;
+        $topics = ($layout['showDetails'] ?? false) ? $this->topicInventory($articles) : [];
+        $archiveCards = [];
         $slugs=[];$files=[];$bindings=[];$index='';
-        foreach($articles as $article){$content=$article['content'];$slug=$content['slug'];if(isset($slugs[$slug])||self::isReservedArticleSlug($slug)||($prepared&&$slug==='media')){throw new DomainException('Article paths collide.');}$slugs[$slug]=true;
-            $image=$article['media']===null?'':'<img loading="lazy" src="'.$this->e($article['media']['path']).'" alt="'.$this->e($content['alt_text']).'">';
-            $body='<article><h1>'.$this->e($content['title']).'</h1>'.($content['author_name']===''?'':'<p>By '.$this->e($content['author_name']).'</p>').($content['category']===''?'':'<p>Topic: '.$this->e($content['category']).'</p>').$image.'<p>'.$this->e($content['summary']).'</p><div class="article-body">'.$this->e($content['body']).'</div></article><p><a href="/blog/">All articles</a></p>';
-            $files[$prefix.$slug.'/index.html']=$this->page($name,$content['seo_title']?:$content['title'],$content['seo_description']?:$content['summary'],$body,$accent,$footer,$navigation,$origin === null ? null : $origin.'/blog/'.$slug.'/');
-            $index.='<article><h2><a href="/blog/'.$slug.'/">'.$this->e($content['title']).'</a></h2>'.$image.'<p>'.$this->e($content['summary']).'</p></article>';
-            $bindings[]=['article_id'=>$article['id'],'revision'=>$article['revision'],'media_sha256'=>$article['media']['sha256']??null];
+        foreach ($articles as $article) {
+            $content = $article['content'];
+            $slug = $content['slug'];
+            if (isset($slugs[$slug]) || self::isReservedArticleSlug($slug) || ($prepared && $slug === 'media')) {
+                throw new DomainException('Article paths collide.');
+            }
+            $slugs[$slug] = true;
+            $title = $this->e($content['title']);
+            $image = $article['media'] === null ? '' : '<img loading="lazy" src="' . $this->e($article['media']['path'])
+                . '" alt="' . $this->e($content['alt_text']) . '">';
+            $author = ($layout['showDetails'] ?? true) && $content['author_name'] !== ''
+                ? '<p>By ' . $this->e($content['author_name']) . '</p>' : '';
+            $topicPath = null;
+            $topicDetails = '';
+            if ($content['category'] !== '') {
+                $label = $this->e($content['category']);
+                if ($topics !== []) {
+                    $topicPath = $this->topicPath($content['category']);
+                    $topicDetails = '<p>Topic <a class="blog-topic-link" href="' . $this->e($topicPath) . '">' . $label . '</a></p>';
+                } elseif ($layout === null) {
+                    $topicDetails = '<p>Topic: ' . $label . '</p>';
+                }
+            }
+            $heading = '<h1>' . $title . '</h1>' . $author . $topicDetails;
+            $intro = ($layout['layout'] ?? null) === 'feature' && $image !== ''
+                ? '<div class="blog-article-intro-feature"><div>' . $heading . '</div>' . $image . '</div>'
+                : $heading . $image;
+            $summary = '<p>' . $this->e($content['summary']) . '</p>';
+            $body = '<article>' . $intro . $summary . '<div class="article-body">' . $this->e($content['body'])
+                . '</div></article><p><a href="/blog/">All articles</a></p>';
+            $files[$prefix . $slug . '/index.html'] = $this->page(
+                $name, $content['seo_title'] ?: $content['title'], $content['seo_description'] ?: $content['summary'],
+                $body, $accent, $footer, $navigation, $origin === null ? null : $origin . '/blog/' . $slug . '/', $layout !== null
+            );
+            $card = '<article><h2><a href="/blog/' . $slug . '/">' . $title . '</a></h2>'
+                . $image . ($layout === null ? '' : $author);
+            $index .= $card . ($layout === null ? '' : $topicDetails) . $summary . '</article>';
+            if ($topicPath !== null) {
+                $archiveCards[$topicPath] = ($archiveCards[$topicPath] ?? '') . $card . $summary . '</article>';
+            }
+            $bindings[] = ['article_id' => $article['id'], 'revision' => $article['revision'], 'media_sha256' => $article['media']['sha256'] ?? null];
         }
-        $files[$prefix.'index.html']=$this->page($name,'Articles — '.$name,'Articles from '.$name,'<h1>Articles</h1>'.$index,$accent,$footer,$navigation,$origin === null ? null : $origin.'/blog/');ksort($files,SORT_STRING);
+        $topicLinks = '';
+        foreach ($topics as $path => $topic) {
+            $label = $this->e($topic['label']);
+            $topicLinks .= '<a href="' . $this->e($path) . '">' . $label . '</a>';
+            $body = '<h1>' . $label . '</h1><p><a class="blog-all-articles" href="/blog/">All articles</a></p>'
+                . $this->articleList($archiveCards[$path], $layout['layout'] ?? null);
+            $files[ltrim($path, '/') . 'index.html'] = $this->page(
+                $name, $topic['label'] . ' — ' . $name, 'Articles about ' . $topic['label'] . ' from ' . $name,
+                $body, $accent, $footer, $navigation, $origin . $path, true
+            );
+        }
+        $topicNav = $topicLinks === '' ? '' : '<nav aria-label="Topics">' . $topicLinks . '</nav>';
+        $index = '<h1>Articles</h1>' . $topicNav . $this->articleList($index, $layout['layout'] ?? null);
+        $files[$prefix . 'index.html'] = $this->page(
+            $name, 'Articles — ' . $name, 'Articles from ' . $name, $index,
+            $accent, $footer, $navigation, $origin === null ? null : $origin . '/blog/', $layout !== null
+        );
+        ksort($files, SORT_STRING);
         $manifest=[];$bytes=0;foreach($files as $path=>$content){$bytes+=strlen($content);if(strlen($content)>524288||$bytes>6291456){throw new DomainException('Rendered release exceeds size limit.');}$manifest[$path]=['sha256'=>hash('sha256',$content),'size'=>strlen($content)];}
-        $metadata = ['format' => $prepared ? 2 : 1, 'website_id' => $websiteId, 'service_id' => $serviceId,
+        $metadata = ['format' => $format, 'website_id' => $websiteId, 'service_id' => $serviceId,
             'selected_article_id' => $selected['id'], 'selected_revision' => $selected['revision']];
         if ($delivery !== null) {
             $metadata += ['customer_id' => $delivery['customerId'], 'origin' => $delivery['origin'], 'builder_release_id' => $delivery['builderReleaseId']];
         }
+        if ($format === self::TOPIC_ARCHIVE_FORMAT) {
+            $metadata['topics'] = $topics;
+        }
         $manifestJson=json_encode($metadata + $appearance + ['articles'=>$bindings,'files'=>$manifest],JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR);
         return ['releaseId'=>hash('sha256',$manifestJson),'files'=>$files,'manifest'=>$manifest,'manifestJson'=>$manifestJson];
+    }
+
+    /**
+     * @param array<mixed> $articles
+     * @return array<string,array{label:string,article_ids:list<int>}>
+     */
+    public function topicInventory(array $articles): array
+    {
+        $topics = [];
+        foreach ($articles as $article) {
+            $label = $this->text($article['content']['category'] ?? '', 80);
+            if ($label === '') {
+                continue;
+            }
+            $path = $this->topicPath($label);
+            if (!isset($topics[$path])) {
+                $topics[$path] = ['label' => $label, 'article_ids' => []];
+            }
+            if ($topics[$path]['label'] !== $label) {
+                throw new DomainException('Blog topic paths collide.');
+            }
+            $topics[$path]['article_ids'][] = $this->id($article['id'] ?? null);
+        }
+        ksort($topics, SORT_STRING);
+        foreach ($topics as &$topic) {
+            sort($topic['article_ids'], SORT_NUMERIC);
+        }
+        unset($topic);
+        return $topics;
+    }
+
+    private function topicPath(string $label): string
+    {
+        $stem = trim((string) preg_replace('/[^a-z0-9]+/', '-', strtolower($label)), '-');
+        $stem = rtrim(substr($stem, 0, 40), '-');
+        return '/blog/topics/' . ($stem === '' ? 'topic' : $stem) . '-' . hash('sha256', $label) . '/';
+    }
+
+    private function articleList(string $cards, ?string $layout): string
+    {
+        if ($layout === null) {
+            return $cards;
+        }
+        $class = $layout === 'feature' ? 'blog-index blog-index-feature' : 'blog-index';
+        return '<div class="' . $class . '">' . $cards . '</div>';
     }
     /** @return array<mixed> */
     private function article(mixed $input,int $website,int $service,bool $prepared):array
@@ -83,11 +229,13 @@ final class BlogReleaseRenderer
         return ['id'=>$id,'revision'=>$revision,'content'=>$content,'media'=>$media];
     }
     /** @param list<array<mixed>> $navigation */
-    private function page(string $name,string $title,string $description,string $body,string $accent,string $footer,array $navigation,?string $canonical):string
+    private function page(string $name,string $title,string $description,string $body,string $accent,string $footer,array $navigation,?string $canonical,bool $withLayout):string
     {
         $nav='';foreach($navigation as $link){$nav.='<a href="'.$this->e($link['path']).'">'.$this->e($link['label']).'</a>';}
         $canonicalTag = $canonical === null ? '' : '<link rel="canonical" href="'.$this->e($canonical).'">';
-        return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.$this->e($title).'</title><meta name="description" content="'.$this->e($description).'">'.$canonicalTag.'<style>body{font:18px/1.6 system-ui,sans-serif;color:#182230;background:#fff;overflow-wrap:anywhere;max-width:960px;margin:auto;padding:24px}a{color:#124a83}a:focus-visible{outline:3px solid #182230;outline-offset:3px}nav{display:flex;flex-wrap:wrap;gap:16px}nav a{display:inline-flex;min-height:44px;align-items:center}header{border-bottom:4px solid '.$accent.'}img{max-width:100%;height:auto;max-height:480px;object-fit:contain}.article-body{white-space:pre-wrap;overflow-wrap:anywhere}article{margin:32px 0}footer{margin-top:40px}</style></head><body><header><p>'.$this->e($name).'</p><nav aria-label="Website navigation">'.$nav.'</nav></header><main>'.$body.'</main><footer>'.$this->e($footer).'</footer></body></html>';
+        $layoutStyles = $withLayout ? self::LAYOUT_STYLES : '';
+        return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'.$this->e($title).'</title><meta name="description" content="'.$this->e($description).'">'.$canonicalTag.'<style>body{font:18px/1.6 system-ui,sans-serif;color:#182230;background:#fff;overflow-wrap:anywhere;max-width:960px;margin:auto;padding:24px}a{color:#124a83}a:focus-visible{outline:3px solid #182230;outline-offset:3px}nav{display:flex;flex-wrap:wrap;gap:16px}nav a{display:inline-flex;min-height:44px;align-items:center}header{border-bottom:4px solid '.$accent.'}img{max-width:100%;height:auto;max-height:480px;object-fit:contain}.article-body{white-space:pre-wrap;overflow-wrap:anywhere}article{margin:32px 0}footer{margin-top:40px}'
+            . $layoutStyles . '</style></head><body><header><p>'.$this->e($name).'</p><nav aria-label="Website navigation">'.$nav.'</nav></header><main>'.$body.'</main><footer>'.$this->e($footer).'</footer></body></html>';
     }
     private function id(mixed $value):int{if(!is_int($value)||$value<1){throw new DomainException('Invalid snapshot identifier.');}return $value;}
     /** @return array<mixed> */

@@ -180,6 +180,13 @@ final class BlogService
         return ['layout' => $row['layout'], 'showDetails' => (int) $row['show_details'] === 1, 'revision' => (int) $row['revision']];
     }
 
+    /** @return array{layout: string, showDetails: bool, revision: int} */
+    public function savedLayoutForRelease(int $customerId, int $serviceId): array
+    {
+        $site = $this->owned($customerId, $serviceId, true);
+        return $this->currentLayout((int) $site['id'], true);
+    }
+
     public function saveLayout(int $customerId, int $serviceId, int $expectedRevision, string $layout, bool $showDetails, int $actor): void
     {
         if (!in_array($layout, ['reading', 'feature'], true) || $expectedRevision < 0 || $expectedRevision >= PHP_INT_MAX - 1) {

@@ -6,6 +6,11 @@ namespace App\Services;
 
 class BuilderSiteSettings
 {
+    public static function accentColor(mixed $value): ?string
+    {
+        return is_string($value) && preg_match('/\A#(?:[0-9a-f]{3}|[0-9a-f]{6})\z/i', $value) === 1 ? $value : null;
+    }
+
     /**
      * @return array<mixed>
      */

@@ -40,6 +40,17 @@ function screenshot_workspace_context(string $view, string $route, array $base):
     ]);
     if(str_contains($view,'article')||str_contains($view,'blog-'))$data['workspaceSection']='articles';
     if($view==='customer/article-time-preview'){$data['localTime']='';$data['timezone']='';$data['timezones']=['UTC','Europe/London'];$data['timeResult']=null;}
+    if ($view === 'customer/blog-release-review') {
+        $data['reviewPath'] = $prefix . '/articles/1/release';
+        $data['approval'] = str_repeat('a', 48);
+        $data['rollback'] = false;
+        $data['notice'] = null;
+        $data['review'] = ['current' => null, 'blocked' => null, 'history' => [], 'candidate' => [
+            'origin' => 'https://workshop.example.invalid',
+            'article' => ['title' => $articleContent['title'], 'revision' => 1, 'summary' => $articleContent['summary'], 'body' => $articleContent['body']],
+            'articles' => [['title' => $articleContent['title'], 'revision' => 1, 'path' => '/blog/new-season/', 'photo' => null]],
+        ]];
+    }
     if($view==='customer/article-editor'&&str_ends_with($route,'/new')){$data['article']=null;$data['revision']=0;}
     if(str_contains($view,'forum-')){
       $data['forumAccent']='#124a83';

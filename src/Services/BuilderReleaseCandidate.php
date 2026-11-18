@@ -20,6 +20,7 @@ final class BuilderReleaseCandidate
      * The origin is supplied by the trusted caller, independently of request headers.
      * @param array<mixed> $pages Owned pages with their exact joined current revisions.
      * @param callable(array<mixed>,array<mixed>,list<array<mixed>>,string):string $render
+     * @param array{name:string,accent:string,footer_text:string}|null $appearance
      * @return Artifact
      */
     public function build(
@@ -30,6 +31,7 @@ final class BuilderReleaseCandidate
         array $pages,
         mixed $redirectInput,
         callable $render,
+        ?array $appearance = null,
     ): array {
         if ($websiteId < 1 || $serviceId < 1 || $customerId < 1) {
             throw new RuntimeException('The release must belong to a single website and customer.');
@@ -108,15 +110,19 @@ final class BuilderReleaseCandidate
         $files['sitemap.xml'] = $sitemap . "</urlset>\n";
         ksort($files, SORT_STRING);
 
-        $manifest = json_encode([
+        $manifest = [
             'format' => 1,
             'site' => ['website_id' => $websiteId, 'service_id' => $serviceId, 'customer_id' => $customerId, 'origin' => $origin],
             'pages' => $bindings,
             'redirects' => $redirectMap,
             'files' => $this->fileManifest($files),
-        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        ];
+        if ($appearance !== null) {
+            $manifest['appearance'] = $appearance;
+        }
+        $manifestJson = json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
-        return ['id' => hash('sha256', $manifest), 'manifestJson' => $manifest, 'files' => $files];
+        return ['id' => hash('sha256', $manifestJson), 'manifestJson' => $manifestJson, 'files' => $files];
     }
 
     private function canonicalOrigin(string $origin): string

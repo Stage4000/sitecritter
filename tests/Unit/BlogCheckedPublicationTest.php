@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\BlogConflict;
+use App\Services\BlogReleaseRenderer;
 use Tests\Support\BlogCheckedPublicationFixture;
 
 require_once dirname(__DIR__) . '/Support/BlogCheckedPublicationFixture.php';
@@ -129,18 +130,30 @@ return [
                 }
                 return [$id, $json];
             };
-            // Simulate a previous renderer with different whitespace and stylesheet formatting.
-            $legacy = str_replace('<style>', "\n<style>\n", base64_decode($original['files'][$path]));
+            // Simulate a release saved before the layout snapshot, with earlier stylesheet formatting.
             $manifest = json_decode($original['manifest'], true, 512, JSON_THROW_ON_ERROR);
+            $manifest['format'] = BlogReleaseRenderer::CHECKED_FORMAT;
+            unset($manifest['topics']);
+            $snapshot = $original['snapshot'];
+            unset($snapshot['publication']['layout']);
+            $snapshot['publication']['theme'] = ['accent' => '#124a83', 'footer_text' => ''];
+            $earlier = (new BlogReleaseRenderer())->render($snapshot, ['customerId' => 1, 'origin' => $manifest['origin'],
+                'builderReleaseId' => $manifest['builder_release_id']]);
+            $legacy = str_replace('<style>', "\n<style>\n", $earlier['files'][$path]);
+            $manifest['appearance'] = $snapshot['publication'];
+            $manifest['snapshot_sha256'] = hash('sha256', json_encode($snapshot,
+                JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+            $manifest['files'] = array_replace($manifest['files'], $earlier['manifest']);
             $manifest['files'][$path] = $digest($legacy);
-            $files = array_replace($original['files'], [$path => base64_encode($legacy)]);
-            [$archived, $pinnedManifest] = $archive($files, $manifest, $original['snapshot'], true);
+            $files = array_replace($original['files'], array_map('base64_encode', $earlier['files']), [$path => base64_encode($legacy)]);
+            [$archived, $pinnedManifest] = $archive($files, $manifest, $snapshot, true);
             test_assert_same($pinnedManifest, $f->blog->selectedDelivery(1, 10)['manifestJson']);
             test_assert_same($legacy, $f->blog->selectedDelivery(1, 10)['files'][$path]);
 
             $next = $f->app->blog()->saveDraft(1, 10, null, ['title' => 'Another story', 'body' => 'Another body.'], 0, 1);
             $candidate = $f->blog->prepare(1, 10, 1, $next, 1);
             $f->blog->select(1, 10, 1, $next, 1, 1, $candidate['id']);
+            test_assert_same(null, $f->blog->ownerReview(1, 10, 1, $next, 1, $archived)['candidate']['layout']);
             $f->blog->rollback(1, 10, 1, 2, $archived);
             test_assert_same($legacy, $f->blog->selectedDelivery(1, 10)['files'][$path]);
 
@@ -148,14 +161,24 @@ return [
             $extra = array_replace($files, [$unauthorized => base64_encode('unrelated')]);
             $expanded = $manifest;
             $expanded['files'][$unauthorized] = $digest('unrelated');
-            [$unrelated] = $archive($extra, $expanded, $original['snapshot']);
+            [$unrelated] = $archive($extra, $expanded, $snapshot);
             test_assert_throws(fn () => $f->blog->rollback(1, 10, 1, 3, $unrelated), RuntimeException::class);
+            test_assert_same($archived, $f->blog->selectedDelivery(1, 10)['id']);
+
+            $incorrectTopics = json_decode($original['manifest'], true, 512, JSON_THROW_ON_ERROR);
+            $unknownTopic = '/blog/topics/community-' . hash('sha256', 'Community') . '/';
+            $incorrectTopics['topics'][$unknownTopic] = ['label' => 'Community', 'article_ids' => [$article]];
+            $unknownPath = ltrim($unknownTopic, '/') . 'index.html';
+            $incorrectTopics['files'][$unknownPath] = $digest('Unexpected archive');
+            $incorrectFiles = $original['files'] + [$unknownPath => base64_encode('Unexpected archive')];
+            [$unrecognized] = $archive($incorrectFiles, $incorrectTopics, $original['snapshot']);
+            test_assert_throws(fn () => $f->blog->rollback(1, 10, 1, 3, $unrecognized), RuntimeException::class);
             test_assert_same($archived, $f->blog->selectedDelivery(1, 10)['id']);
 
             $changed = array_replace($files, [$path => base64_encode($legacy . 'changed')]);
             $tamper = $f->pdo->prepare('UPDATE website_blog_checked_releases SET payload_json=:payload WHERE id=:id');
             $tamper->execute(['id' => $archived, 'payload' => json_encode(['manifest' => $pinnedManifest,
-                'snapshot' => $original['snapshot'], 'files' => $changed], JSON_THROW_ON_ERROR)]);
+                'snapshot' => $snapshot, 'files' => $changed], JSON_THROW_ON_ERROR)]);
             test_assert_throws(fn () => $f->blog->selectedDelivery(1, 10), RuntimeException::class, 'pinned digest');
         } finally {
             $f->close();

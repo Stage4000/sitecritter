@@ -14,8 +14,76 @@ final class BlogCheckedPublication
     private const MAX_BYTES = 6291456;
     private const MAX_ENVELOPE = 16777216;
     private const MAX_HTML = 524288;
+    private const MAX_FILES = 1 + 3 * BlogReleaseRenderer::MAX_ARTICLES;
 
     public function __construct(private readonly Application $app) {}
+
+    public function available(int $customer, int $service): bool
+    {
+        if (!BuilderService::usesCheckedReleases($this->app, $service)) {
+            return false;
+        }
+        try {
+            $this->binding($customer, $service);
+            return true;
+        } catch (RuntimeException|\DomainException|\JsonException) {
+            return false;
+        }
+    }
+
+    /** @return array<mixed> */
+    public function ownerReview(int $customer, int $service, int $actor, int $article, int $revision, ?string $target): array
+    {
+        return $this->write($customer, $service, $actor, function (array $binding, array $head) use ($article, $revision, $target): array {
+            $history = $this->query('SELECT id,created_at FROM website_blog_checked_releases
+                WHERE website_id=:site ORDER BY created_at DESC,id DESC LIMIT 12', ['site' => $binding['websiteId']])->fetchAll(PDO::FETCH_ASSOC);
+            $review = ['generation' => $head['generation'], 'current' => $head['release'], 'currentState' => null, 'currentLayout' => null,
+                'history' => $history, 'candidate' => null, 'blocked' => null];
+            if ($head['release'] !== null) {
+                try {
+                    $current = $this->load($binding, $head['release']);
+                    $this->requireBuilderGeneration($binding, $current);
+                    $review['currentLayout'] = $current['snapshot']['publication']['layout'] ?? null;
+                    $review['currentState'] = 'verified';
+                } catch (BlogConflict) {
+                    $review['currentState'] = 'builder-changed';
+                } catch (RuntimeException|\DomainException|\JsonException) {
+                    $review['currentState'] = 'unverified';
+                }
+            }
+            try {
+                if ($target === null) {
+                    $release = $this->candidate($binding, $head['release'], $article, $revision);
+                } else {
+                    if ($target === $head['release']) {
+                        throw new BlogConflict('This release is already selected.');
+                    }
+                    $release = $this->load($binding, $target);
+                    $this->requireBuilderGeneration($binding, $release);
+                }
+                $manifest = json_decode($release['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+                $selected = $release['snapshot']['selected'];
+                $theme = $manifest['appearance']['theme'] ?? [];
+                $review['candidate'] = ['id' => $release['id'], 'origin' => $manifest['origin'],
+                    'layout' => $manifest['appearance']['layout'] ?? null,
+                    'topics' => $manifest['topics'] ?? [],
+                    'websiteAppearance' => ($theme['source'] ?? null) === 'builder' ? [
+                        'name' => $release['snapshot']['website']['name'], 'accent' => $theme['accent'], 'footer_text' => $theme['footer_text'],
+                    ] : null,
+                    'article' => ['title' => $selected['content']['title'], 'revision' => $selected['revision'],
+                        'summary' => $selected['content']['summary'], 'body' => $selected['content']['body']],
+                    'articles' => array_map(static fn (array $entry): array => [
+                        'title' => $entry['content']['title'], 'revision' => $entry['revision'],
+                        'path' => '/blog/' . $entry['content']['slug'] . '/', 'photo' => $entry['media']['path'] ?? null,
+                    ], [$selected, ...$release['snapshot']['published']])];
+            } catch (BlogConflict|\DomainException $error) {
+                $review['blocked'] = $error->getMessage();
+            } catch (RuntimeException|\JsonException) {
+                $review['blocked'] = 'This release could not be verified. Check the saved draft and its photo, or choose a different previous release.';
+            }
+            return $review;
+        });
+    }
 
     /** @return array{id:string,generation:int} */
     public function prepare(int $customer, int $service, int $actor, int $article, int $revision): array
@@ -100,7 +168,7 @@ final class BlogCheckedPublication
     }
 
     /** @template T
-     * @param callable(array{websiteId:int,serviceId:int,customerId:int,name:string,origin:string,builderReleaseId:string},array{release:?string,generation:int}): T $operation
+     * @param callable(array{websiteId:int,serviceId:int,customerId:int,name:string,origin:string,builderReleaseId:string,builderAppearance:array{name:string,accent:string,footer_text:string}|null},array{release:?string,generation:int}): T $operation
      * @return T
      */
     private function write(int $customer, int $service, int $actor, callable $operation): mixed
@@ -108,10 +176,10 @@ final class BlogCheckedPublication
         return BlogTransaction::run($this->app->db()->pdo(), $actor, $customer, function () use ($customer, $service, $operation): mixed {
             $binding = $this->binding($customer, $service, true);
             return $operation($binding, $this->head($binding['websiteId'], true));
-        }, withRelease: true);
+        }, withLayout: true, withRelease: true);
     }
 
-    /** @return array{websiteId:int,serviceId:int,customerId:int,name:string,origin:string,builderReleaseId:string} */
+    /** @return array{websiteId:int,serviceId:int,customerId:int,name:string,origin:string,builderReleaseId:string,builderAppearance:array{name:string,accent:string,footer_text:string}|null} */
     private function binding(int $customer, int $service, bool $write = false): array
     {
         $site = $this->row('SELECT w.id,w.name FROM websites w JOIN services s ON s.id=w.service_id
@@ -146,8 +214,10 @@ final class BlogCheckedPublication
                 throw new RuntimeException('A Builder artifact occupies the reserved Blog path.');
             }
         }
+        $appearance = BuilderReleaseAssets::approvedAppearance($manifest);
         return ['websiteId' => $website, 'serviceId' => $service, 'customerId' => $customer,
-            'name' => (string) $site['name'], 'origin' => $manifest['site']['origin'], 'builderReleaseId' => $builder['id']];
+            'name' => $appearance['name'] ?? (string) $site['name'], 'origin' => $manifest['site']['origin'],
+            'builderReleaseId' => $builder['id'], 'builderAppearance' => $appearance];
     }
 
     /**
@@ -190,8 +260,16 @@ final class BlogCheckedPublication
             }
         }
         ksort($published, SORT_NUMERIC);
+        $appearance = $binding['builderAppearance'];
+        $theme = $appearance === null ? ['accent' => '#124a83', 'footer_text' => ''] : [
+            'source' => 'builder', 'accent' => $appearance['accent'], 'footer_text' => $appearance['footer_text'],
+        ];
         return $this->assemble($binding, ['website' => ['id' => $binding['websiteId'], 'service_id' => $binding['serviceId'], 'name' => $binding['name']],
-            'publication' => ['theme' => ['accent' => '#124a83', 'footer_text' => ''], 'navigation' => [['path' => '/', 'label' => 'Home']]],
+            'publication' => [
+                'layout' => $this->app->blog()->savedLayoutForRelease($binding['customerId'], $binding['serviceId']),
+                'theme' => $theme,
+                'navigation' => [['path' => '/', 'label' => 'Home']],
+            ],
             'selected' => $selected, 'published' => array_values($published)], $media);
     }
 
@@ -248,11 +326,12 @@ final class BlogCheckedPublication
         }
         $data = json_decode((string) $row['payload_json'], true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($data) || !is_string($data['manifest'] ?? null) || !hash_equals($id, hash('sha256', $data['manifest']))
-            || !is_array($data['snapshot'] ?? null) || !is_array($data['files'] ?? null) || count($data['files']) > 201) {
+            || !is_array($data['snapshot'] ?? null) || !is_array($data['files'] ?? null) || count($data['files']) > self::MAX_FILES) {
             throw new RuntimeException('The checked Blog release envelope is invalid.');
         }
         $manifest = json_decode($data['manifest'], true, 512, JSON_THROW_ON_ERROR);
-        if (!is_array($manifest) || ($manifest['format'] ?? null) !== 2
+        if (!is_array($manifest)
+            || !in_array($manifest['format'] ?? null, [BlogReleaseRenderer::CHECKED_FORMAT, BlogReleaseRenderer::TOPIC_ARCHIVE_FORMAT], true)
             || ($manifest['website_id'] ?? null) !== $binding['websiteId'] || ($manifest['service_id'] ?? null) !== $binding['serviceId']
             || ($manifest['customer_id'] ?? null) !== $binding['customerId'] || ($manifest['origin'] ?? null) !== $binding['origin']
             || !is_string($manifest['builder_release_id'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $manifest['builder_release_id'])
@@ -280,15 +359,18 @@ final class BlogCheckedPublication
         $appearance = $snapshot['publication'] ?? null;
         if (!is_array($website) || ($website['id'] ?? null) !== $manifest['website_id']
             || ($website['service_id'] ?? null) !== $manifest['service_id'] || !is_string($website['name'] ?? null)
-            || !is_array($selected) || !is_array($published) || !array_is_list($published) || count($published) > 99
+            || !is_array($selected) || !is_array($published) || !array_is_list($published)
+            || count($published) >= BlogReleaseRenderer::MAX_ARTICLES
             || !is_array($appearance) || $appearance !== ($manifest['appearance'] ?? null)
             || ($selected['id'] ?? null) !== ($manifest['selected_article_id'] ?? null)
             || ($selected['revision'] ?? null) !== ($manifest['selected_revision'] ?? null)) {
             throw new RuntimeException('The approved Blog snapshot metadata does not match its manifest.');
         }
+        $layout = BlogReleaseRenderer::approvedLayout($appearance);
         $paths = ['blog/index.html' => null];
         $articles = [];
-        foreach ([$selected, ...$published] as $article) {
+        $snapshots = [$selected, ...$published];
+        foreach ($snapshots as $article) {
             if (!is_array($article) || !is_int($article['id'] ?? null) || $article['id'] < 1
                 || isset($articles[$article['id']]) || !is_int($article['revision'] ?? null) || $article['revision'] < 1
                 || ($article['website_id'] ?? null) !== $manifest['website_id'] || !is_array($article['content'] ?? null)
@@ -319,6 +401,20 @@ final class BlogCheckedPublication
         ksort($articles, SORT_NUMERIC);
         if (array_values($articles) !== ($manifest['articles'] ?? null)) {
             throw new RuntimeException('The approved Blog article inventory does not match its manifest.');
+        }
+        if ($manifest['format'] === BlogReleaseRenderer::TOPIC_ARCHIVE_FORMAT) {
+            if ($layout === null) {
+                throw new RuntimeException('The approved Blog layout is missing.');
+            }
+            $topics = $layout['showDetails'] ? (new BlogReleaseRenderer())->topicInventory($snapshots) : [];
+            if ($topics !== ($manifest['topics'] ?? null)) {
+                throw new RuntimeException('The approved Blog topic inventory does not match its manifest.');
+            }
+            foreach (array_keys($topics) as $path) {
+                $paths[ltrim($path, '/') . 'index.html'] = null;
+            }
+        } elseif (array_key_exists('topics', $manifest)) {
+            throw new RuntimeException('The earlier Blog release format does not include topic archives.');
         }
         return $paths;
     }

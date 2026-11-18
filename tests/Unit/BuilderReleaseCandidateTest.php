@@ -37,6 +37,9 @@ return [
             $origin = 'https://sample-site.invalid';
             $published = $fixture->root . '/published/index.html';
             file_put_contents($published, 'previously served bytes');
+            $builder->updateWebsiteSettings(1, 10, [
+                'website_name' => 'Harbor Notes', 'accent_color' => '#863', 'footer_text' => 'The public footer',
+            ], 1);
             $writes = $pdo->query('SELECT total_changes()')->fetchColumn();
             $one = $builder->buildWebsiteRelease(1, 10, $origin, "/old -> /middle\n/middle -> /contact");
             $two = $builder->buildWebsiteRelease(1, 10, $origin, "/middle -> /contact/\n/old/ -> /middle");
@@ -44,8 +47,22 @@ return [
             test_assert_same(hash('sha256', $one['manifestJson']), $one['id']);
             $manifest = json_decode($one['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
             test_assert_same(['website_id' => 20, 'service_id' => 10, 'customer_id' => 1, 'origin' => $origin], $manifest['site']);
+            test_assert_same(['name' => 'Harbor Notes', 'accent' => '#863', 'footer_text' => 'The public footer'], $manifest['appearance']);
             test_assert_same([['from' => '/middle', 'to' => '/contact/'], ['from' => '/old', 'to' => '/contact/']], $manifest['redirects']);
             BuilderReleaseAssets::verify($one);
+            $previousManifest = $manifest;
+            unset($previousManifest['appearance']);
+            $previous = $one;
+            $previous['manifestJson'] = json_encode($previousManifest, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            $previous['id'] = hash('sha256', $previous['manifestJson']);
+            BuilderReleaseAssets::verify($previous);
+            test_assert_same(null, BuilderReleaseAssets::approvedAppearance($previousManifest));
+            $incorrectManifest = $manifest;
+            $incorrectManifest['appearance']['accent'] = 'invalid color';
+            $incorrect = $one;
+            $incorrect['manifestJson'] = json_encode($incorrectManifest, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            $incorrect['id'] = hash('sha256', $incorrect['manifestJson']);
+            test_assert_throws(fn () => BuilderReleaseAssets::verify($incorrect), RuntimeException::class, 'Release website appearance');
             foreach ([
                 ['from' => '/old/', 'to' => '/contact/'],
                 ['from' => '/old', 'to' => '/contact'],

@@ -6,6 +6,7 @@ namespace Tests\Support;
 
 use App\Application;
 use App\Services\BlogCheckedPublication;
+use App\Services\AuthService;
 use App\Services\BuilderRedirectPublication;
 use App\Services\ManagedPathRegistry;
 use PDO;
@@ -23,12 +24,15 @@ final class BlogCheckedPublicationFixture
     public BuilderRedirectPublication $builder;
     public BlogCheckedPublication $blog;
     public readonly string $image;
+    public int $actor = 1;
 
     public function __construct(bool $enrolled = true)
     {
         [$this->source, $base, $oldPdo] = \blog_fixture();
         try {
             $config = $base->config();
+            $config['name'] = 'SiteCritter';
+            $config['paths']['views'] = dirname(__DIR__, 2) . '/views';
             $config['builder']['release_bindings'][10] = ['website_id' => 20, 'customer_id' => 1, 'origin' => 'https://' . self::HOST];
             $registry = $enrolled ? new class implements ManagedPathRegistry {
                 public function rootsForService(int $serviceId, int $customerId): array
@@ -36,7 +40,33 @@ final class BlogCheckedPublicationFixture
                     return $serviceId === 10 && $customerId === 1 ? ['/blog'] : [];
                 }
             } : null;
-            $this->app = new Application($config, managedPathRegistry: $registry);
+            $this->app = new class($config, $registry, $this) extends Application {
+                public function __construct(array $config, ?ManagedPathRegistry $registry, private readonly BlogCheckedPublicationFixture $fixture)
+                {
+                    parent::__construct($config, managedPathRegistry: $registry);
+                }
+
+                public function auth(): AuthService
+                {
+                    return new class($this, $this->fixture->actor) extends AuthService {
+                        public function __construct(private readonly Application $app, private readonly int $actor) {}
+
+                        public function user(): ?array
+                        {
+                            $pdo = $this->app->db()->pdo();
+                            $query = $pdo->prepare('SELECT id,customer_id,name FROM users WHERE id=? AND is_active=1');
+                            $query->execute([$this->actor]);
+                            $user = $query->fetch(PDO::FETCH_ASSOC);
+                            if ($user === false) { return null; }
+                            $roles = $pdo->prepare('SELECT r.name FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=?');
+                            $roles->execute([$this->actor]);
+                            return $user + ['roles' => $roles->fetchAll(PDO::FETCH_COLUMN)];
+                        }
+
+                        public function refreshUser(): ?array { return $this->user(); }
+                    };
+                }
+            };
             $this->pdo = $this->app->db()->pdo();
             if ($this->pdo instanceof \Pdo\Sqlite) {
                 $this->pdo->createFunction('NOW', static fn (): string => '2026-11-17 00:00:00');
