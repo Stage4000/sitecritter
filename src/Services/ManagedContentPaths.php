@@ -47,6 +47,13 @@ final class ManagedContentPaths
         $this->assertPages($this->rootsForService($serviceId),$pages);
     }
 
+    public function requireReservedRoot(int $serviceId, string $root): void
+    {
+        if (!$this->isCanonicalRoot($root) || !in_array($root, $this->rootsForService($serviceId), true)) {
+            throw new RuntimeException('The managed content path is not reserved for this website.');
+        }
+    }
+
     /**
      * Inspect stored Builder page addresses for a proposed root.
      * @return array{collision: ?array{id:int, path:string}, uncheckablePageId:?int}|null Null if the site is unavailable.
