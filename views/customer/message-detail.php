@@ -22,7 +22,7 @@ $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
     <?php endif; ?>
     <h2>Email alert status</h2>
     <p><strong><?= e(\App\Services\FormsDeliveryService::statusLabel((string)($message['email_state'] ?? 'not_recorded'))) ?></strong></p>
-    <?php if (!empty($message['email_updated_at'])): ?><p>Last updated (website time): <?= e($message['email_updated_at']) ?></p><?php endif; ?>
+    <?php if (!empty($message['email_updated_at'])): ?><p>Last updated: <?= e($message['email_updated_at']) ?></p><?php endif; ?>
     <?php if (in_array($message['email_state'] ?? '', ['unknown', 'sending'], true)): ?><p>We cannot confirm what happened to this email. Check the receiving inbox before sending another message. Automatic retry is off to avoid duplicates.</p><?php endif; ?>
     <?php if (!empty($message['email_can_retry'])): ?>
         <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/retry-email' . $messageListSuffix) ?>">
@@ -31,10 +31,10 @@ $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
             <button class="email-retry-button" type="submit">Try this email alert</button>
         </form>
     <?php endif; ?>
-    <p>Times are shown as recorded by this website.</p>
+    <p>Times are shown as recorded. This screen does not show a timezone.</p>
     <?php if (!empty($message['page_removed'])): ?><p>The original page has been removed or replaced. This message is still available.</p><?php endif; ?>
     <dl>
-        <dt>Received (website time)</dt><dd><?= e($message['created_at']) ?></dd>
+        <dt>Received</dt><dd><?= e($message['created_at']) ?></dd>
         <dt>From website page</dt><dd><?= e($message['page_title']) ?></dd>
         <dt>Email address</dt><dd><?= e($message['submitted_email']) ?></dd>
         <dt>Phone number</dt><dd><?= e((string)($message['submitted_phone'] ?: 'Not provided')) ?></dd>

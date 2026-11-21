@@ -8,7 +8,9 @@
     const paused = workspace.dataset.savePaused === 'true';
     const status = workspace.querySelector('#forms-settings-status');
     let changed = retained;
+    let pendingSubmission = null;
     const check = () => {
+        pendingSubmission = null;
         changed = retained || fields.some(field => field.type === 'checkbox'
             ? field.checked !== field.defaultChecked : field.value !== field.defaultValue);
         if (status) status.textContent = changed
@@ -19,9 +21,12 @@
     form.addEventListener('input', check);
     form.addEventListener('change', check);
     window.addEventListener('pageshow', check);
-    form.addEventListener('submit', () => { if (!paused) changed = false; });
+    form.addEventListener('submit', event => {
+        if (!paused) pendingSubmission = event;
+    });
     window.addEventListener('beforeunload', event => {
-        if (!changed) return;
+        // A later handler can cancel submit after our listener has run.
+        if (!changed || (pendingSubmission && !pendingSubmission.defaultPrevented)) return;
         event.preventDefault(); event.returnValue = '';
     });
 })();
