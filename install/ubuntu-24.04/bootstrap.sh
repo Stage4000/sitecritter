@@ -754,9 +754,10 @@ main() {
     validate_local_artifact
     reject_legacy_admin_config
     ensure_state_dirs
+    # Reject an unsafe rerun before taking ownership of the last status receipt.
+    check_recovery_state
     INSTALLER_STATUS_STARTED=1
     trap on_error ERR INT TERM
-    check_recovery_state
     stage configuration
     collect_configuration
     stage packages; install_packages
