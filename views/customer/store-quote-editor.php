@@ -1,6 +1,6 @@
 <div class="site-workspace">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
-    <h1>Prepare checkout quote</h1>
+    <h1 id="store-quote-heading">Prepare checkout quote</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <div class="d-flex flex-wrap gap-2 mb-3">
         <a class="site-link" href="<?= e($sourcePath) ?>">Back to source draft</a>
@@ -9,15 +9,16 @@
         <?php endif; ?>
         <a class="site-link" href="<?= e($quotesPath) ?>">Checkout drafts</a>
     </div>
-    <?php if ($notice !== ''): ?><p class="alert alert-warning" role="alert"><?= e($notice) ?></p><?php endif; ?>
+    <?php if ($notice !== ''): ?><p class="alert alert-warning" role="alert" id="store-quote-notice"><?= e($notice) ?></p><?php endif; ?>
     <?php if ($source !== null): ?>
         <h2 class="h4"><?= e($source['product_name']) ?><?php if ($source['variant_name'] !== null): ?> · <?= e($source['variant_name']) ?><?php endif; ?></h2>
         <p><?= e($source['price']) ?> USD per unit · SKU <?= e($source['sku']) ?></p>
     <?php endif; ?>
     <?php if ($recovery): ?>
-        <?php if ($key !== '' && $quantity !== '1'): ?><p>Entered quantity <?= e($quantity) ?></p><?php endif; ?>
+        <?php if (($submittedQuantity ?? null) !== null): ?><p>Entered quantity <?= e($submittedQuantity) ?></p><?php endif; ?>
     <?php elseif ($source !== null): ?>
-        <form class="card card-body p-4" method="post" action="<?= e($quotePath) ?>">
+        <form class="card card-body p-4" method="post" action="<?= e($quotePath) ?>"
+              aria-labelledby="store-quote-heading"<?= $notice !== '' ? ' aria-describedby="store-quote-notice"' : '' ?>>
             <?= csrf_input() ?>
             <input type="hidden" name="operation_key" value="<?= e($key) ?>">
             <input type="hidden" name="product_revision" value="<?= e((string) $productRevision) ?>">
