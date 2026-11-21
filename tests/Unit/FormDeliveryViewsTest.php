@@ -28,6 +28,17 @@ return [
         test_assert_true(str_contains($html, 'Save email settings') && str_contains($html, 'Back to messages'));
         test_assert_true(str_contains($html, 'min-height: 48px') && str_contains($html, ':focus-visible'));
         test_assert_true(str_contains($html, 'cannot be recalled') && !str_contains($html, 'Edit website'));
+        test_assert_true(!str_contains($html, 'aria-invalid') && !str_contains($html, 'recipient-error'));
+    },
+    'Recipient validation links the error summary and input to each other' => static function (): void {
+        $html = form_delivery_view('email-alert-settings', [
+            'website'=>['name'=>'Example'], 'service'=>['id'=>10], 'canEdit'=>false,
+            'platform_enabled'=>false, 'notice'=>'Enter an email address.', 'recipientInvalid'=>true,
+            'unsaved'=>true, 'recipient'=>'', 'enabled'=>false, 'values'=>['recipient'=>'', 'enabled'=>true], 'revision'=>0,
+        ]);
+        test_assert_true(str_contains($html, '<p id="recipient-error">Enter an email address.</p>'));
+        test_assert_true(str_contains($html, '<a href="#alert-recipient">'));
+        test_assert_true(preg_match('/<input id="alert-recipient"[^>]+aria-invalid="true"[^>]+aria-describedby="recipient-error recipient-help forms-settings-status"/', $html) === 1);
     },
     'Message status renders safe uncertainty guidance without offering unsafe retry' => static function (): void {
         $message=['id'=>3,'submitted_name'=>'Synthetic','created_at'=>'2026-10-31','page_title'=>'Contact','submitted_email'=>'visitor@example.test','submitted_phone'=>null,'submitted_message'=>'<script>payload</script>', 'email_state'=>'unknown','email_updated_at'=>'2026-10-31','email_can_retry'=>false];

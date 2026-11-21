@@ -37,7 +37,15 @@ final class FormsDeliveryService
     public function saveSettings(int $customerId,int $serviceId,string $recipient,bool $enabled,int $expectedRevision,?int $actor=null): void
     {
         $recipient=trim($recipient);
-        if ($expectedRevision<0 || ($recipient!=='' && !FormsDeliveryTransport::validAddress($recipient)) || ($enabled && $recipient==='')) { throw new DomainException('Enter one valid email address before enabling notifications.'); }
+        if ($expectedRevision < 0) {
+            throw new DomainException('Invalid settings revision.');
+        }
+        if ($enabled && $recipient === '') {
+            throw new InvalidFormAlertRecipient('Enter an email address to receive alerts, or turn email alerts off.');
+        }
+        if ($recipient !== '' && !FormsDeliveryTransport::validAddress($recipient)) {
+            throw new InvalidFormAlertRecipient('Enter one valid email address, such as name@example.com.');
+        }
         $this->owned($customerId,$serviceId);
         $this->transaction(function()use($customerId,$serviceId,$recipient,$enabled,$expectedRevision,$actor):void {
             $site=$this->boundSite($customerId,$serviceId);

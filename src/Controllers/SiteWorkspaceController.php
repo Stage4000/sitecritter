@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\InvalidFormAlertRecipient;
 use RuntimeException;
 
 final class SiteWorkspaceController
@@ -32,6 +33,7 @@ final class SiteWorkspaceController
         catch (\Throwable) { return $this->app->render('customer/messages-unavailable', [], 503); }
         $values = ['recipient'=>(string)$saved['recipient'], 'enabled'=>(bool)$saved['enabled']];
         $revision = (int)$saved['revision']; $notice = ''; $status = 200; $unsaved = false; $savePaused = false;
+        $recipientInvalid = false;
         if ($saving) {
             $raw = $request->input('recipient');
             $values = ['recipient'=>is_string($raw) ? $raw : '', 'enabled'=>$request->input('enabled') === '1'];
@@ -49,6 +51,10 @@ final class SiteWorkspaceController
                     try { $saved = $this->app->formDelivery()->settingsForCustomer($customerId, $serviceId); $revision = (int)$saved['revision']; }
                     catch (\Throwable) { return $this->app->render('customer/messages-unavailable', [], 503); }
                     $notice = 'These settings changed in another tab. Compare the saved address below with your edits before saving again.'; $status = 409; $savePaused = true;
+                } catch (InvalidFormAlertRecipient $exception) {
+                    $recipientInvalid = true;
+                    $notice = $exception->getMessage();
+                    $status = 422;
                 } catch (\DomainException) {
                     $notice = 'Check the email address and reopen these settings if the page is out of date. Your edits have not been confirmed saved.'; $status = 422;
                 } catch (\Throwable) {
@@ -56,7 +62,7 @@ final class SiteWorkspaceController
                 }
             }
         }
-        $context = array_merge($saved, ['values'=>$values, 'revision'=>$revision, 'notice'=>$notice, 'unsaved'=>$unsaved, 'savePaused'=>$savePaused, 'workspaceSection'=>'email', 'message'=>null]);
+        $context = array_merge($saved, ['values'=>$values, 'revision'=>$revision, 'notice'=>$notice, 'recipientInvalid'=>$recipientInvalid, 'unsaved'=>$unsaved, 'savePaused'=>$savePaused, 'workspaceSection'=>'email', 'message'=>null]);
         return $this->app->render('customer/email-alert-settings', $context, $status);
     }
 
