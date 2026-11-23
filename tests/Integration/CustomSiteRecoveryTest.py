@@ -31,6 +31,21 @@ def interrupted(package, attempts, receipt, expected, phase, channel):
                      receipt, expected, stop)
 
 
+def held_restore(package, attempts, receipt, expected, ready, release):
+    held = False
+
+    def hold_after_first_write(phase, run):
+        nonlocal held
+        if phase == "file" and not held:
+            held = True
+            ready.send(True)
+            if not release.poll(10) or release.recv() is not True:
+                raise RuntimeError("Concurrent-claim fixture release missing")
+
+    recovery.restore(package, attempts, "contended", recovery.TENANT,
+                     receipt, expected, hold_after_first_write)
+
+
 class CustomSiteRecoveryTest(unittest.TestCase):
     def setUp(self):
         self.workspace = tempfile.TemporaryDirectory(prefix="sitecritter-synthetic-recovery-")
@@ -249,6 +264,56 @@ class CustomSiteRecoveryTest(unittest.TestCase):
                                      recovery.TENANT, self.receipt, self.expected)
                 self.assertEqual(before, json.loads((run / "state.json").read_bytes()))
                 self.assert_originals()
+
+    def test_second_worker_cannot_claim_live_attempt(self):
+        ready_read, ready_write = multiprocessing.Pipe(duplex=False)
+        release_read, release_write = multiprocessing.Pipe(duplex=False)
+        owner = multiprocessing.Process(target=held_restore, args=(
+            self.package, self.attempts, self.receipt, self.expected,
+            ready_write, release_read))
+        owner.start()
+        ready_write.close()
+        release_read.close()
+        try:
+            self.assertTrue(ready_read.poll(10), "Owner did not reach first write")
+            self.assertIs(ready_read.recv(), True)
+            run = self.attempts / "contended"
+            state = (run / "state.json").read_bytes()
+            self.assertEqual({"state": "staging", "automatic_retry": False}, json.loads(state))
+            stage = run / "stage"
+            before = {str(f.relative_to(stage)): f.read_bytes()
+                      for f in stage.rglob("*") if f.is_file()}
+            self.assertEqual(len(before), 1)
+            self.assertFalse((run / "published").exists())
+
+            # This concurrent caller has valid inputs but cannot own an already
+            # reserved identity or modify the active worker's partial state.
+            with self.assertRaises(FileExistsError):
+                recovery.restore(self.package, self.attempts, "contended",
+                                 recovery.TENANT, self.receipt, self.expected,
+                                 lambda *_: self.fail("Contender reached a restore checkpoint"))
+            self.assertEqual((run / "state.json").read_bytes(), state)
+            self.assertEqual({str(f.relative_to(stage)): f.read_bytes()
+                              for f in stage.rglob("*") if f.is_file()}, before)
+            self.assertFalse((run / "published").exists())
+            self.assert_originals()
+
+            release_write.send(True)
+            owner.join(10)
+            self.assertEqual(owner.exitcode, 0)
+            self.assertFalse(stage.exists())
+            self.assertEqual([run], list(self.attempts.iterdir()))
+            published = run / "published"
+            self.assertEqual(self.expected, recovery.observe(published))
+            self.assertEqual((404, b""), recovery.route(published, "synthetic-tenant-b", "/private"))
+            self.assertEqual("verified_synthetic_fixture", json.loads((run / "state.json").read_bytes())["state"])
+            self.assert_originals()
+        finally:
+            if owner.is_alive():
+                owner.kill()
+                owner.join(5)
+            ready_read.close()
+            release_write.close()
 
     def test_completed_attempt_cannot_be_reapplied(self):
         recovery.restore(self.package, self.attempts, "complete", recovery.TENANT,
