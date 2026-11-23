@@ -17,8 +17,14 @@ $recipientInvalid = $recipientInvalid ?? false;
     <?php endif; ?>
     <?php if ($unsaved): ?><p>Last loaded address: <strong><?= e($recipient !== '' ? $recipient : 'No address saved') ?></strong>. Email alerts are <?= $enabled ? 'requested' : 'off' ?> in the last loaded settings.</p><?php endif; ?>
     <?php if ($savePaused): ?>
-        <p>Saving is paused. Keep this tab open while you review the current settings in a new tab.</p>
-        <a class="site-link mb-3" href="/services/<?= (int)$service['id'] ?>/forms/email-settings" target="_blank" rel="noopener">Open a fresh copy in a new tab</a>
+        <section aria-labelledby="email-settings-recovery">
+            <h2 id="email-settings-recovery">How to finish saving</h2>
+            <ol>
+                <li>Keep this tab open. <a class="site-link" href="/services/<?= (int)$service['id'] ?>/forms/email-settings" target="_blank" rel="noopener">Open a fresh copy in a new tab</a>.</li>
+                <li>Compare the current settings in the new tab with your edits below. If the new tab already shows what you wanted, you do not need to save again.</li>
+                <li>If you still want to make a change, enter only that change in the new tab and choose Save email settings there. Keep this tab open until the new tab confirms the save.</li>
+            </ol>
+        </section>
     <?php endif; ?>
     <form method="post" action="/services/<?= e((string)$service['id']) ?>/forms/email-settings" class="email-settings-form">
         <?= csrf_input() ?>
