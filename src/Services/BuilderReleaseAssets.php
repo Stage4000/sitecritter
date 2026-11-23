@@ -39,10 +39,13 @@ final class BuilderReleaseAssets
                     || !str_starts_with($path, $prefix) || !preg_match('/\A[a-zA-Z0-9_-]+\.(?:png|jpe?g|gif|webp)\z/D', substr($path, strlen($prefix)))) {
                     throw new RuntimeException('A referenced upload does not belong to this website.');
                 }
-                $base = rtrim((string) $this->app->config('paths.uploads'), '/') . '/service-' . $service;
+                $uploads = str_replace('/', DIRECTORY_SEPARATOR, (string) $this->app->config('paths.uploads'));
+                $base = rtrim($uploads, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'service-' . $service;
                 $name = substr($path, strlen($prefix));
-                $disk = $base . '/' . $name;
-                if (realpath($base) !== $base || is_link($disk) || !is_file($disk) || filesize($disk) > 2097152) { throw new RuntimeException('A referenced upload cannot be safely snapshotted.'); }
+                $disk = $base . DIRECTORY_SEPARATOR . $name;
+                if (is_link($base) || realpath($base) !== $base || is_link($disk) || !is_file($disk) || filesize($disk) > 2097152) {
+                    throw new RuntimeException('A referenced upload cannot be safely snapshotted.');
+                }
                 $bytes = file_get_contents($disk, false, null, 0, 2097153);
                 if (!is_string($bytes) || $bytes === '' || strlen($bytes) > 2097152 || getimagesizefromstring($bytes) === false) { throw new RuntimeException('A referenced upload is not a readable image.'); }
                 $relative = 'media/' . hash('sha256', $bytes) . '.' . strtolower(pathinfo($name, PATHINFO_EXTENSION));

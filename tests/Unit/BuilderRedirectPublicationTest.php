@@ -73,6 +73,20 @@ return [
         $review=$f->publication->review(1,10);file_put_contents($dir.'/sample.png',$bytes.'changed');
         test_assert_throws(fn()=>$f->publication->publish(1,10,1,$f->revision(),$review['candidate']['id']),RuntimeException::class,'changed');
         test_assert_same($selected,$f->publication->selected(1,10));$f->publication->rollback(1,10,1,$f->revision(),$first);test_assert_same($bytes,$f->publication->selected(1,10)['files'][$path]);
+
+        $relocated = $dir . '-relocated';
+        test_assert_true(rename($dir, $relocated));
+        try {
+            test_assert_true(symlink($relocated, $dir));
+            $redirected = $f->publication->review(1, 10);
+            test_assert_same(null, $redirected['candidate']);
+            test_assert_same('A referenced upload cannot be safely snapshotted.', $redirected['release_error']);
+            test_assert_same($bytes, $f->publication->selected(1, 10)['files'][$path]);
+        } finally {
+            if (is_link($dir)) {
+                test_assert_true(DIRECTORY_SEPARATOR === '\\' ? rmdir($dir) : unlink($dir));
+            }
+        }
     });},
     'foreign uploads protected drafts held websites and changed public origin cannot be published' => static function()use($with):void{
         $with(static function($f):void{$f->app->builder()->saveDraft(1,10,$f->source->homePageId,['title'=>'Home','slug'=>'/','is_homepage'=>1,'hero_heading'=>'Home','hero_body'=>'Useful public sample.','hero_image_url'=>'/uploads/service-999/foreign.png'],null);test_assert_true($f->publication->review(1,10)['candidate']===null);});
