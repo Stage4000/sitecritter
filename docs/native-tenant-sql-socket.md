@@ -16,7 +16,11 @@ The listener is root-owned, with mode 0660 and the tenant's exclusive GID.
 Root ownership prevents tenant processes from broadening its permissions.
 The relay runs under the tenant UID/GID, uses a fixed backend, and opens only
 Unix sockets. The systemd socket unit retains the tenant path while the backend
-process restarts.
+process restarts. The GID is reserved for this tenant. Staging checks reject
+other primary or supplementary members and group aliases. A privileged account
+change can grant another process access later, and existing processes retain
+their group credentials until they exit. Keep membership exclusive and stop the
+listener before reconciling host account or group changes.
 
 The backend uses a separate instance of MariaDB that listens only on
 `/run/sitecritter-tenant-mariadb/mariadb.sock` under
@@ -54,6 +58,7 @@ removes its fixture state when finished. On the installed units it checks
 account and schema identity, local write access, inability to broaden listener
 permissions, denial for the other tenant listener and SQL account, denial of foreign schema access and DDL, and
 reconnection through the existing tenant listeners after a MariaDB restart.
+It verifies removal of the fixture accounts, groups, services and data paths.
 It never connects to the control-plane socket.
 
 The proof exercises real systemd and MariaDB with separate Unix identities.

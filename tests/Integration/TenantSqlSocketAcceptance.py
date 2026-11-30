@@ -62,9 +62,19 @@ def wait_for_backend():
     raise RuntimeError(f"Disposable MariaDB did not become ready: {status.stdout[-1500:]}")
 
 
+def remove_group(name, gid):
+    try:
+        group = grp.getgrnam(name)
+    except KeyError:
+        # userdel may already remove a matching private group.
+        return
+    require(group.gr_gid == gid, "Reserved fixture group changed during cleanup")
+    run("/usr/sbin/groupdel", "--", name)
+
+
 def create_identity(cleanup, name, uid, home):
     run("/usr/sbin/groupadd", "--gid", str(uid), "--", name)
-    cleanup.callback(run, "/usr/sbin/groupdel", "--", name)
+    cleanup.callback(remove_group, name, uid)
     run("/usr/sbin/useradd", "--no-create-home", "--no-user-group", "--no-log-init", "--uid", str(uid),
         "--gid", str(uid), "--home-dir", str(home), "--shell", "/usr/sbin/nologin", "--password", "!", "--", name)
     cleanup.callback(run, "/usr/sbin/userdel", "--", name)
@@ -104,10 +114,15 @@ def preflight(targets, unit_names):
     for command in ("/usr/bin/systemctl", "/usr/bin/systemd-run", "/usr/bin/mariadb-install-db",
                     "/usr/bin/mariadb", "/usr/sbin/mariadbd", "/usr/bin/setpriv", relay.PROXY):
         require(Path(command).is_file(), f"Required stock guest tool missing: {command}")
-    require(not os.path.lexists(relay.BACKEND_DIRECTORY), "Data backend path already exists")
+    verify_fixture_absent(targets, unit_names)
+
+
+def verify_fixture_absent(targets, unit_names):
+    require(not os.path.lexists(relay.BACKEND_DIRECTORY), "Dedicated fixture backend path is present")
     for target in targets:
         require(not os.path.lexists(target.runtime.base), "Reserved tenant jail already exists")
     for name in (*unit_names, BACKEND_UNIT):
+        require(not os.path.lexists(Path("/etc/systemd/system") / name), "Reserved fixture unit file is present")
         state = run("/usr/bin/systemctl", "show", "-p", "LoadState", "--value", name, allowed_failure=True)
         require(state.stdout.strip() == "not-found", "Reserved systemd unit already exists or state is unknown")
     identities = [(account_and_schema(target)[0], target.uid) for target in targets]
@@ -214,6 +229,10 @@ def main():
             require(backend("SELECT value FROM sccontrolproof.marker").stdout.strip() == "control sentinel",
                     "Excluded schema changed")
             print("[PASS] Existing tenant listeners reconnect after dedicated MariaDB restarts.")
+
+    require(not os.path.lexists(workspace), "Fixture data directory remains")
+    verify_fixture_absent(targets, rendered)
+    print("[PASS] Removed the fixture accounts, groups, service units and data paths.")
 
 
 if __name__ == "__main__":
