@@ -829,5 +829,29 @@ This API does not install or reload Apache, perform retirement, mint a serving
 record, or provide a positive admission path. It observes the denied worker
 marker and complete cohort. The adapter does not infer every effective Apache
 directive or positive route from that observation. The next integration needs
-approved root bundle loading, independently staged global profile and sidecar
-installation, and a separately authorized held config-test and reload path.
+independently staged global profile and sidecar installation, and a separately
+authorized held config-test and reload path.
+
+The fixed native inventory now also pins `apache_denied_observation.py` and
+`frontend_denied_observer.py`. The explicit root-only
+`control_plane.denied_frontend_observer(policy)` factory loads their complete
+native dependency closure from the exact owned bytes that passed the accepted
+hashes. It does not reopen module paths through an import loader. All source
+bodies are read, hashed and compiled before any new module executes. Ambient
+native modules, including objects with a forged source path, are refused.
+
+Base services, the renewal client and this observer reuse the same pinned module
+objects, preserving target/selector/class identity across their interfaces.
+Replacing an imported module or repinning source in a running process refuses.
+An execution failure or post-import source drift holds further native policy
+checks and module loads for process restart and reconciliation. Pre-execution
+validation failures do not publish a partial module closure.
+
+This factory is not selected by any service command or installer. It creates the
+existing read-only denied observer, which still independently verifies its fixed
+profile, sidecar, selector, effective Apache unit/modules and observed cohort.
+No config test/reload, installation, serving writer or positive admission path is
+added. The v2 serving reader and full process/TLS/request/drain proof producer
+remain separate required work. Isolated interpreter tests use explicit synthetic
+source/acceptance/uid adapters and prove import behavior, not root ownership or
+protected-host acceptance.

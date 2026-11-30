@@ -61,6 +61,15 @@ def role(name,io):
 
 
 class PolicyTest(unittest.TestCase):
+    def test_denied_observer_sources_are_mandatory_pinned_native_inventory(self):
+        for name in ('apache_denied_observation.py','frontend_denied_observer.py'):
+            for change in ('missing','drift'):
+                io=IO()
+                if change=='missing':del io.accepted['files'][name];io.seal()
+                else:io.data[c.BUNDLE+'/'+name]=b'changed'
+                with self.subTest(name=name,change=change),role('root',io),self.assertRaises(c.Unavailable):
+                    c.Policy('root',io)
+
     def test_activated_admission_policy_is_explicit_and_pins_the_ledger_source(self):
         io=IO();io.config['admission_policy']='activation-v2';io.seal()
         with role('admission',io):policy=c.Policy('admission',io)

@@ -22,6 +22,7 @@ import struct
 import subprocess
 import threading
 import time
+import types
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 
 BUNDLE='/usr/lib/sitecritter/native'
@@ -30,7 +31,7 @@ ACCEPTED='/etc/sitecritter/native.accepted.json'
 CONTROL='/run/sitecritter-native/control.sock'
 READY='/var/lib/sitecritter/admission'
 FPM_STATE='/var/lib/sitecritter/fpm-state'
-FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','tenant_sql_socket.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php','frontend_inputs.py','frontend_transport.py','frontend_generation.py','frontend_renewal.py','frontend-activation.php')
+FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','tenant_sql_socket.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php','frontend_inputs.py','frontend_transport.py','frontend_generation.py','frontend_renewal.py','frontend-activation.php','apache_denied_observation.py','frontend_denied_observer.py')
 EXTENSIONS=(
     '/usr/lib/php/20230831/mysqlnd.so',
     '/usr/lib/php/20230831/pdo.so',
@@ -45,6 +46,14 @@ ATTESTATIONS=['capacity','fpm_isolation','primary_grants','protected_endpoint','
 
 
 class Unavailable(RuntimeError):pass
+
+
+_BASE_MODULES=('preparation_broker','request_admission','fpm_lifecycle','fpm_artifacts','tenant_sql_socket')
+_FRONTEND_MODULES=('frontend_inputs','frontend_transport','frontend_generation','frontend_renewal')
+_DENIED_MODULES=_BASE_MODULES+_FRONTEND_MODULES[:3]+('apache_denied_observation','frontend_denied_observer')
+_MODULES={}
+_MODULE_LOCK=threading.RLock()
+_MODULE_UNCERTAIN=False
 
 
 def decode(raw,limit=65536):
@@ -133,6 +142,7 @@ class Policy:
     def __init__(self,role,io=None):
         self.role=role;self.io=io or RootIO();self.anchor=None;self.assert_enabled()
     def assert_enabled(self):
+        if _MODULE_UNCERTAIN:raise Unavailable('native_modules_uncertain')
         config_raw=self.io.file(CONFIG);config=decode(config_raw)
         keys={'version','enabled','mode','worker_uid','db_uid','admission_uid','control_gid','readiness_gid','frontend_gid','uid_min','uid_max','control_plane_host','max_services'}
         if type(config) is dict and 'admission_policy' in config:
@@ -195,17 +205,55 @@ class Policy:
         self.config=config;self.identities=identities;self.accepted=accepted;self.anchor=anchor
 
 
+def _pinned_modules(policy,names):
+    """Execute the exact owned bytes that were hashed, with one module identity.
+
+    No pathname loader may reopen a different body after verification. Ambient
+    modules, including objects with a forged __file__, cannot join this closure.
+    Imports use only the fixed dependency order below and the isolated Python
+    runtime. A partially executed closure poisons the process until restart.
+    """
+    global _MODULE_UNCERTAIN
+    with _MODULE_LOCK:
+        if _MODULE_UNCERTAIN:raise Unavailable('native_modules_uncertain')
+        policy.assert_enabled()
+        current=sys.modules[__name__]
+        if sys.modules.setdefault('control_plane',current) is not current:raise Unavailable('native_control_loaded')
+        if names not in (_BASE_MODULES,_BASE_MODULES+_FRONTEND_MODULES,_DENIED_MODULES):raise Unavailable('native_module_closure')
+        for name,(module,digest) in _MODULES.items():
+            if sys.modules.get(name) is not module or module.__file__!=BUNDLE+'/'+name+'.py':raise Unavailable('native_module_replaced')
+            if policy.accepted['files'].get(name+'.py')!=digest:raise Unavailable('native_loaded_source_changed')
+        bodies={};compiled={}
+        for name in names:
+            if name in sys.modules and name not in _MODULES:raise Unavailable('native_ambient_module')
+            path=BUNDLE+'/'+name+'.py';raw=policy.io.file(path,limit=262144)
+            if type(raw) is not bytes or policy.accepted['files'].get(name+'.py')!=hashlib.sha256(raw).hexdigest():raise Unavailable('native_module_source')
+            bodies[name]=raw
+            if name not in _MODULES:compiled[name]=compile(raw,path,'exec',dont_inherit=True)
+        # Finish the complete read/hash/compile preflight before executing any
+        # new module. Dependencies already loaded remain the same objects.
+        policy.assert_enabled();created={}
+        try:
+            for name in names:
+                if name in _MODULES:continue
+                policy.assert_enabled();module=types.ModuleType(name)
+                module.__file__=BUNDLE+'/'+name+'.py';module.__package__=''
+                sys.modules[name]=module;created[name]=module
+                exec(compiled[name],module.__dict__)
+                policy.assert_enabled()
+                if sys.modules.get(name) is not module:raise Unavailable('native_module_replaced')
+                _MODULES[name]=(module,hashlib.sha256(bodies[name]).hexdigest())
+            return {name:_MODULES[name][0] for name in names}
+        except BaseException:
+            _MODULE_UNCERTAIN=True
+            for name,module in created.items():
+                if sys.modules.get(name) is module:del sys.modules[name]
+                _MODULES.pop(name,None)
+            raise
+
+
 def modules(policy):
-    policy.assert_enabled()
-    current = sys.modules[__name__]
-    if sys.modules.setdefault('control_plane', current) is not current:
-        raise Unavailable('native_control_loaded')
-    loaded={}
-    for name in ('preparation_broker','request_admission','fpm_lifecycle','fpm_artifacts','tenant_sql_socket'):
-        path=BUNDLE+'/'+name+'.py'
-        spec=importlib.util.spec_from_file_location(name,path);module=importlib.util.module_from_spec(spec)
-        sys.modules[name]=module;spec.loader.exec_module(module);loaded[name]=module
-    return loaded
+    return _pinned_modules(policy,_BASE_MODULES)
 
 
 
@@ -215,19 +263,19 @@ def frontend_client_module(policy):
     Called only by the explicit worker client command. Root service factory and
     observation defaults stay unavailable. No registration/installation occurs.
     """
-    policy.assert_enabled()
-    current=sys.modules[__name__]
-    if sys.modules.get('control_plane',current) is not current:raise Unavailable('frontend_control_loaded')
-    sys.modules['control_plane']=current
-    loaded=None
-    for name in ('frontend_inputs','frontend_transport','frontend_generation','frontend_renewal'):
-        path=BUNDLE+'/'+name+'.py';existing=sys.modules.get(name)
-        if existing is not None and getattr(existing,'__file__',None)!=path:raise Unavailable('frontend_source_loaded')
-        if policy.accepted['files'].get(name+'.py')!=hashlib.sha256(policy.io.file(path,limit=262144)).hexdigest():raise Unavailable('frontend_client_source')
-        spec=importlib.util.spec_from_file_location(name,path);loaded=importlib.util.module_from_spec(spec)
-        sys.modules[name]=loaded;spec.loader.exec_module(loaded)
-        policy.assert_enabled()
-    return loaded
+    return _pinned_modules(policy,_BASE_MODULES+_FRONTEND_MODULES)['frontend_renewal']
+
+
+def denied_frontend_observer(policy):
+    """Explicit root-only factory for held-generation observation, never proof.
+
+    The adapter still requires its independently approved fixed profile/sidecar,
+    selector, modules, effective unit and live cohort. No service command selects
+    this factory, and no reload, selector write or serving record is supplied.
+    """
+    if policy.role!='root' or os.geteuid()!=0:raise Unavailable('native_observer_role')
+    loaded=_pinned_modules(policy,_DENIED_MODULES)
+    return loaded['frontend_denied_observer'].ApprovedDeniedObserver(policy)
 
 
 def php_argv():
