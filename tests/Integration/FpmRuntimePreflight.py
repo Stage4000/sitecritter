@@ -126,8 +126,6 @@ def collect():
     finally:
         sys.path.pop(0)
     native_extensions = {Path(path).stem: path for path in EXTENSIONS}
-    # The tenant package also needs mysqlnd. The control-plane SQL bridge uses its own profile.
-    native_extensions["mysqlnd"] = str(Path(native_extensions["pdo_mysql"]).with_name("mysqlnd.so"))
     files = {"fpm": (FPM_BINARY, 0o755)}
     files.update((module, (native_extensions[module], 0o644)) for module in MODULES)
     return inventory(files, RootIO().file, module_inventory)

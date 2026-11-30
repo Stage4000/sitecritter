@@ -31,7 +31,12 @@ CONTROL='/run/sitecritter-native/control.sock'
 READY='/var/lib/sitecritter/admission'
 FPM_STATE='/var/lib/sitecritter/fpm-state'
 FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php','frontend_inputs.py','frontend_transport.py','frontend_generation.py','frontend_renewal.py')
-EXTENSIONS=('/usr/lib/php/20230831/pdo.so','/usr/lib/php/20230831/pdo_mysql.so','/usr/lib/php/20230831/posix.so')
+EXTENSIONS=(
+    '/usr/lib/php/20230831/mysqlnd.so',
+    '/usr/lib/php/20230831/pdo.so',
+    '/usr/lib/php/20230831/pdo_mysql.so',
+    '/usr/lib/php/20230831/posix.so',
+)
 DEPENDENCIES=('/usr/bin/python3.12','/usr/bin/php8.3','/usr/bin/setpriv','/usr/bin/systemctl','/usr/sbin/php-fpm8.3','/usr/sbin/groupadd','/usr/sbin/useradd')+EXTENSIONS
 ROLES={'admission':'sitecritter-admission','db':'sitecritter-native-db','worker':'sitecritter-worker'}
 INSTALLATION=tuple('/etc/systemd/system/sitecritter-native-'+name for name in ('control.socket','control.service','admission.socket','admission.service','monitor.service'))+('/usr/lib/tmpfiles.d/sitecritter-native.conf',)
