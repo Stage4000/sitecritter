@@ -27,6 +27,32 @@ function with_workspace_navigation(callable $test): void
 }
 
 return [
+    'Statistics success validation and error pages retain one main landmark and skip target' => static function (): void {
+        with_workspace_navigation(static function ($app, $pdo, $send): void {
+            $assertLandmark = static function (array $response, int $status, string $region): void {
+                test_assert_same($status, $response['status']);
+                $document = new DOMDocument();
+                @$document->loadHTML($response['body']);
+                $xpath = new DOMXPath($document);
+                test_assert_same(1, $xpath->query('//main | //*[@role="main"]')->length, 'Only the application layout owns the main landmark');
+                test_assert_same(1, $xpath->query('//main[@id="sitecritter-app-main"]')->length);
+                test_assert_same(1, $xpath->query('//a[@href="#sitecritter-app-main"]')->length, 'Skip link retains its actual main target');
+                test_assert_same(1, $xpath->query('//main//*[@id="' . $region . '"]')->length, 'Statistics content remains inside the layout main');
+            };
+            $assertLandmark($send('/services/10/statistics'), 200, 'statistics');
+            $invalid = (new App\Controllers\StatisticsController($app))->index(new App\Http\Request(
+                'GET', '/services/10/statistics', ['timezone' => ['invalid']], [], '', [], [], ['id' => 10]
+            ));
+            $assertLandmark(builder_draft_response($invalid), 422, 'statistics');
+            $missing = $send('/services/999/statistics');
+            $assertLandmark($missing, 404, 'statistics-error');
+            test_assert_true(!str_contains($missing['body'], 'aria-label="Website navigation"'), 'Denied pages do not project a site menu');
+            $pdo->exec('DROP TABLE websites');
+            $unavailable = $send('/services/10/statistics');
+            $assertLandmark($unavailable, 503, 'statistics-error');
+            test_assert_true(!str_contains($unavailable['body'], 'aria-label="Website navigation"'));
+        });
+    },
     'All module routes offer same-site entry and return links without writes' => static function (): void {
         with_workspace_navigation(static function ($app, $pdo, $send, $fixture): void {
             $paths = ['', '/builder', '/forms', '/forms/email-settings', '/statistics', '/articles', '/forum', '/store/products', '/paid-access', '/builder/releases'];

@@ -62,3 +62,31 @@ email, payment, native host activation or production deployment is exercised.
 Human beginner and assistive-technology testing, production/runtime acceptance and
 the cards' other original criteria remain separate and open. Hosted test evidence
 must be linked to the exact reviewed PR head before accepting the navigation item.
+
+## Development acceptance, November 30, 2026
+
+The integrated main baseline `4152d9902423067765b6da28643f2da7f8e93e89`
+rendered two nested `main` landmarks on Statistics and its error pages. A new
+production-router/layout regression reproduced the duplicate before the repair.
+Statistics now uses a named section inside the existing application main, keeping
+the skip link attached to the one actual main landmark. The test covers normal
+200, invalid-filter 422, missing-site 404 and database-unavailable 503 responses,
+including denial of private site navigation on error pages.
+
+Fresh local Chromium 143 / Playwright 1.57 browser validation passed all 17
+workspace tests at 390px and 1440px. This includes all ten module entry/return
+paths on two synthetic sites, keyboard focus, canceled navigation, retained fields,
+Back, validation recovery, interrupted requests, tenant/actor denial, and the new
+Statistics skip-link checks. Nine focused PHP cases passed. The separate
+JavaScript-disabled Statistics journeys passed at 390px and 1280px. That suite
+allows only the existing shared navigation guard script while continuing to reject
+write forms and every other script; scripts remain disabled in its browser context.
+
+Eight workspace screenshots and ten Statistics-state screenshots were retained
+on the dev server. Phone and wide integrated Statistics renders were visually
+inspected for wrapping, readable status and unobscured controls. This is actual
+browser rendering of disposable SQLite/synthetic-authentication journeys. It does
+not represent live visitor collection, a real customer login journey, human novice
+testing, screen-reader testing, an independent source review or completion of the
+other foundation requirements. Deployment identity and review status are recorded
+separately on the linked Trello foundation card.
