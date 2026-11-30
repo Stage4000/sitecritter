@@ -1,23 +1,20 @@
-<div class="container py-4">
-    <div class="row justify-content-center">
-        <div class="col-lg-5">
-            <div class="card table-card">
-                <div class="card-body p-4">
-                    <h1 class="h3 mb-3">Sign in</h1>
-                    <form method="post" action="/login">
-                        <?= csrf_input() ?>
-                        <div class="mb-3">
-                            <label class="form-label">Email</label>
-                            <input class="form-control" type="email" name="email" value="<?= e(old('email')) ?>" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Password</label>
-                            <input class="form-control" type="password" name="password" required>
-                        </div>
-                        <button class="btn btn-primary w-100" type="submit">Sign in</button>
-                    </form>
-                </div>
+<div class="site-auth">
+    <section class="site-auth-card" aria-labelledby="login-heading">
+        <p class="site-auth-eyebrow">SiteCritter account</p>
+        <h1 id="login-heading">Sign in</h1>
+        <p class="site-auth-intro">Open your SiteCritter control panel.</p>
+        <form class="site-auth-form" method="post" action="/login">
+            <?= csrf_input() ?>
+            <div class="mb-3">
+                <label class="form-label" for="login-email">Email</label>
+                <input class="form-control" type="email" id="login-email" name="email" autocomplete="username" value="<?= e(old('email')) ?>" required>
             </div>
-        </div>
-    </div>
+            <div class="mb-3">
+                <label class="form-label" for="login-password">Password</label>
+                <input class="form-control" type="password" id="login-password" name="password" autocomplete="current-password" required>
+            </div>
+            <button class="btn site-auth-submit w-100" type="submit">Sign in</button>
+        </form>
+        <p class="site-auth-alternate">New to SiteCritter? <a href="/register">Create an account</a></p>
+    </section>
 </div>

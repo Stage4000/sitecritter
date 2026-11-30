@@ -1,32 +1,29 @@
-<div class="container py-4">
-    <div class="row justify-content-center">
-        <div class="col-lg-6">
-            <div class="card table-card">
-                <div class="card-body p-4">
-                    <h1 class="h3 mb-3">Create your customer account</h1>
-                    <form method="post" action="/register">
-                        <?= csrf_input() ?>
-                        <div class="mb-3">
-                            <label class="form-label">Business name</label>
-                            <input class="form-control" type="text" name="company_name" value="<?= e(old('company_name')) ?>" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Full name</label>
-                            <input class="form-control" type="text" name="full_name" value="<?= e(old('full_name')) ?>" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Email</label>
-                            <input class="form-control" type="email" name="email" value="<?= e(old('email')) ?>" required>
-                        </div>
-                        <div class="mb-4">
-                            <label class="form-label">Password</label>
-                            <input class="form-control" type="password" name="password" required>
-                            <div class="form-text">Use at least 10 characters.</div>
-                        </div>
-                        <button class="btn btn-primary w-100" type="submit">Create account</button>
-                    </form>
-                </div>
+<div class="site-auth">
+    <section class="site-auth-card" aria-labelledby="register-heading">
+        <p class="site-auth-eyebrow">SiteCritter account</p>
+        <h1 id="register-heading">Create your customer account</h1>
+        <p class="site-auth-intro">Set up your SiteCritter customer account.</p>
+        <form class="site-auth-form" method="post" action="/register">
+            <?= csrf_input() ?>
+            <div class="mb-3">
+                <label class="form-label" for="register-company-name">Business name</label>
+                <input class="form-control" type="text" id="register-company-name" name="company_name" autocomplete="organization" value="<?= e(old('company_name')) ?>" required>
             </div>
-        </div>
-    </div>
+            <div class="mb-3">
+                <label class="form-label" for="register-full-name">Full name</label>
+                <input class="form-control" type="text" id="register-full-name" name="full_name" autocomplete="name" value="<?= e(old('full_name')) ?>" required>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="register-email">Email</label>
+                <input class="form-control" type="email" id="register-email" name="email" autocomplete="email" value="<?= e(old('email')) ?>" required>
+            </div>
+            <div class="mb-4">
+                <label class="form-label" for="register-password">Password</label>
+                <input class="form-control" type="password" id="register-password" name="password" autocomplete="new-password" aria-describedby="register-password-hint" required>
+                <div class="form-text" id="register-password-hint">Use at least 10 characters.</div>
+            </div>
+            <button class="btn site-auth-submit w-100" type="submit">Create account</button>
+        </form>
+        <p class="site-auth-alternate">Already have an account? <a href="/login">Sign in</a></p>
+    </section>
 </div>
