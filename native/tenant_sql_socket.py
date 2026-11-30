@@ -13,7 +13,7 @@ import stat
 import struct
 
 from control_plane import RootIO
-from fpm_lifecycle import Target
+from fpm_lifecycle import DATABASE_SOCKET, Target
 import preparation_broker as prep
 
 
@@ -21,13 +21,12 @@ BACKEND_DIRECTORY = Path("/run/sitecritter-tenant-mariadb")
 BACKEND_SOCKET = BACKEND_DIRECTORY / "mariadb.sock"
 BACKEND_ACCOUNT = "sitecritter-tenant-db"
 PROXY = "/usr/lib/systemd/systemd-socket-proxyd"
-SOCKET_DIRECTORY = "run/sitecritter-sql"
 
 
 def endpoint(target):
     if type(target) is not Target:
         raise prep.Refused("tenant_sql_target")
-    return Path(target.runtime.base) / SOCKET_DIRECTORY / "mariadb.sock"
+    return Path(target.runtime.base) / DATABASE_SOCKET.lstrip("/")
 
 
 def units(target):

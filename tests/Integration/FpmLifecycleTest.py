@@ -210,6 +210,22 @@ class DatabaseProfileTest(unittest.TestCase):
         with self.assertRaisesRegex(f.prep.Refused, "listener_changed"):
             self.backend.database(self.target)
 
+    def test_running_listener_requires_exact_live_relay_process(self):
+        socket_name = next(name for name in self.relay_units if name.endswith(".socket"))
+        service_name = next(name for name in self.relay_units if name.endswith(".service"))
+        self.relay_units[socket_name]["SubState"] = "running"
+        with self.assertRaisesRegex(f.prep.Refused, "relay_unavailable"):
+            self.backend.database(self.target)
+        cgroup = "/system.slice/" + service_name
+        self.relay_units[service_name].update(
+            ActiveState="active", SubState="running", MainPID="101", ControlGroup=cgroup)
+        with mock.patch.object(f, "process", return_value=(101, 1010)) as process:
+            self.backend.database(self.target)
+        process.assert_called_once_with(self.io, 101, self.target, executable=relay.PROXY, cgroup=cgroup)
+        with mock.patch.object(f, "process", side_effect=f.prep.Refused("process_scope")):
+            with self.assertRaisesRegex(f.prep.Refused, "process_scope"):
+                self.backend.database(self.target)
+
     def test_module_or_relay_drift_blocks_start_health_and_keeps_stop_available(self):
         paths = [path for _, path in f.DATABASE_MODULES]
         paths += ["/etc/systemd/system/" + name for name in self.relay_units]
@@ -369,6 +385,22 @@ class LifecycleTest(unittest.TestCase):
         saved=(self.root/'public/service-1.json').read_bytes()
         with self.assertRaises(f.prep.Refused):self.lifecycle.run(f.prep.Request(10,20),'start')
         self.assertEqual(saved,(self.root/'public/service-1.json').read_bytes())
+    def test_database_precondition_denial_remains_held_and_stop_available(self):
+        profile = f.DatabaseProfile("a" * 64, "b" * 64, "c" * 64, "d" * 64)
+        bound = dataclasses.replace(target(), database=profile)
+        self.lifecycle.targets = mock.Mock(resolve=mock.Mock(return_value=bound),
+                                           lease=mock.Mock(side_effect=lambda *_: contextlib.nullcontext()))
+        self.backend.database = mock.Mock(side_effect=f.prep.Refused("relay unavailable"))
+        with self.assertRaisesRegex(f.prep.Refused, "relay unavailable"):
+            self.lifecycle.run(f.prep.Request(10, 20), "start")
+        self.assertEqual([], self.backend.effects)
+        self.assertEqual("held", self.journal.row(bound.service_id)[5])
+        self.assertTrue(self.document()["held"])
+        self.lifecycle.run(f.prep.Request(11, 21), "stop")
+        self.assertEqual(["stop"], self.backend.effects)
+        self.backend.database.assert_called_once_with(bound)
+        self.assertEqual("stopped", self.journal.row(bound.service_id)[5])
+
     def test_tenant_directory_drift_cannot_block_trusted_stop_target_or_hold(self):
         t=target();manifest=dict(version=1,service_id=1,customer_id=2,binary_sha256=t.binary_sha256)
         registry=mock.Mock();registry.resource.return_value=None;registry.db.execute.return_value.fetchone.return_value=(t.runtime.fingerprint,t.uid,t.gid)
