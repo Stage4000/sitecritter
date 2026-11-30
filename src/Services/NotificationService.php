@@ -6,9 +6,12 @@ namespace App\Services;
 
 use App\Application;
 use PDO;
+use RuntimeException;
 
 class NotificationService
 {
+    private const MISSING_RECIPIENT = 'Notification delivery requires a customer billing email.';
+
     public function __construct(
         private readonly Application $app,
         private readonly ?TransactionalEmailService $emailTransport = null
@@ -94,79 +97,95 @@ class NotificationService
             throw new \RuntimeException('Notification delivery job is missing a notification_id.');
         }
 
-        $notification = $this->findNotification($notificationId);
-
-        if (!$notification) {
-            throw new \RuntimeException('Notification not found.');
-        }
-
         $policy = new NotificationDeliveryPolicy();
-        if ($policy->isCompleted((string) $notification['status'])) {
-            return;
-        }
-
+        $notification = $this->claimDelivery($notificationId, isset($job['attempts']) && (int) $job['attempts'] === 1);
+        if ($notification === null) { return; }
         $attempts = (int) ($job['attempts'] ?? 1);
         $maxAttempts = (int) ($job['max_attempts'] ?? 5);
 
         try {
             $customer = $this->findCustomer((int) $notification['customer_id']);
             if (!$customer || trim((string) ($customer['billing_email'] ?? '')) === '') {
-                throw new \RuntimeException('Notification delivery requires a customer billing email.');
+                throw new NotificationTransportRefused(self::MISSING_RECIPIENT);
             }
-
             $email = $this->emailTransport ?? TransactionalEmailService::fromConfig(
                 (array) $this->app->config('notifications', []),
                 (array) $this->app->config('paths', [])
             );
-
             $result = $email->send(
                 (string) $customer['billing_email'],
                 (string) $notification['subject'],
                 (string) $notification['message']
             );
             $status = $policy->statusOnTransportSuccess((string) ($result['provider'] ?? ''));
-
-            $update = $this->app->db()->pdo()->prepare(
-                'UPDATE notifications
-                 SET status = :status, delivered_at = NULL
-                 WHERE id = :id'
-            );
-            $update->execute([
-                'status' => $status,
-                'id' => $notificationId,
-            ]);
-
-            $this->insertDeliveryAttempt(
-                $notificationId,
-                (string) $notification['channel'],
-                $status,
-                (string) ($result['provider'] ?? ''),
-                (string) ($result['reference'] ?? ''),
-                null
-            );
-        } catch (\Throwable $throwable) {
+        } catch (NotificationTransportRefused $refusal) {
             $status = $policy->statusOnDeliveryFailure($attempts, $maxAttempts);
-            $update = $this->app->db()->pdo()->prepare(
-                'UPDATE notifications
-                 SET status = :status
-                 WHERE id = :id'
-            );
-            $update->execute([
-                'status' => $status,
-                'id' => $notificationId,
-            ]);
-
-            $this->insertDeliveryAttempt(
-                $notificationId,
-                (string) $notification['channel'],
-                'failed',
-                null,
-                null,
-                $throwable->getMessage()
-            );
-
-            throw $throwable;
+            $this->finishDelivery($notificationId, $notification['channel'], $status, 'failed', null, null, $refusal->getMessage());
+            throw $refusal;
+        } catch (\Throwable) {
+            $this->finishDelivery($notificationId, $notification['channel'], 'unknown', 'unknown', null, null,
+                'The notification transport outcome could not be confirmed.');
+            return;
         }
+
+        // Persistence failures must leave the pre-transport claim intact so worker retries cannot send again.
+        $this->finishDelivery($notificationId, $notification['channel'], $status, $status,
+            (string) $result['provider'], (string) ($result['reference'] ?? ''), null);
+    }
+
+    /** @return array{customer_id:int,channel:string,subject:string,message:string}|null */
+    private function claimDelivery(int $id, bool $recipientRetry): ?array
+    {
+        return NotificationDeliveryTransaction::run($this->app->db()->pdo(), function () use ($id, $recipientRetry): ?array {
+            $row = $this->findNotification($id, true);
+            if ($row === null) {
+                throw new RuntimeException('Notification not found.');
+            }
+            $previous = (string) $row['status'];
+            if ($previous !== 'queued' && !($previous === 'failed' && $recipientRetry && $this->hasUnsentRecipientHistory($row))) {
+                return null;
+            }
+            $claim = $this->app->db()->prepare("UPDATE notifications SET status = 'submitting'
+                WHERE id = :id AND status = :previous AND LOWER(TRIM(channel)) = 'email'");
+            $claim->execute(['id' => $id, 'previous' => $previous]);
+            if ($claim->rowCount() !== 1) {
+                return null;
+            }
+            return ['customer_id' => (int) $row['customer_id'], 'channel' => (string) $row['channel'],
+                'subject' => (string) $row['subject'], 'message' => (string) $row['message']];
+        });
+    }
+
+    /** Only a fresh explicit retry may reopen a proven recipient-preflight failure.
+     * Historical failed rows can include uncertain sends, so status alone is insufficient.
+     * @param array<mixed> $notification
+     */
+    private function hasUnsentRecipientHistory(array $notification): bool
+    {
+        $customer = $this->findCustomer((int) $notification['customer_id']);
+        if (!$customer || !filter_var(trim((string) ($customer['billing_email'] ?? '')), FILTER_VALIDATE_EMAIL)) {
+            return false;
+        }
+        $diagnostic = $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+            ? 'BINARY error_message = BINARY :missing' : 'error_message = :missing';
+        $history = $this->app->db()->prepare('SELECT COUNT(*) AS total,
+            SUM(CASE WHEN status = :failed AND LOWER(TRIM(channel)) = :email
+                AND provider IS NULL AND provider_reference IS NULL AND ' . $diagnostic . ' THEN 0 ELSE 1 END) AS uncertain
+            FROM notification_deliveries WHERE notification_id = :id');
+        $history->execute(['failed' => 'failed', 'email' => 'email', 'missing' => self::MISSING_RECIPIENT, 'id' => $notification['id']]);
+        $counts = $history->fetch(PDO::FETCH_ASSOC);
+        return $counts !== false && (int) $counts['total'] > 0 && (int) $counts['uncertain'] === 0;
+    }
+
+    private function finishDelivery(int $id, string $channel, string $status, string $outcome, ?string $provider, ?string $reference, ?string $error): void
+    {
+        NotificationDeliveryTransaction::run($this->app->db()->pdo(), function () use ($id, $channel, $status, $outcome, $provider, $reference, $error): void {
+            $update = $this->app->db()->prepare("UPDATE notifications SET status = :status, delivered_at = NULL
+                WHERE id = :id AND status = 'submitting'");
+            $update->execute(['status' => $status, 'id' => $id]);
+            if ($update->rowCount() !== 1) { throw new RuntimeException('Notification delivery claim changed.'); }
+            $this->insertDeliveryAttempt($id, $channel, $outcome, $provider, $reference, $error);
+        });
     }
 
     /**
@@ -191,10 +210,11 @@ class NotificationService
     /**
      * @return array<mixed>
      */
-    private function findNotification(int $notificationId): ?array
+    private function findNotification(int $notificationId, bool $locked = false): ?array
     {
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT * FROM notifications WHERE id = :id LIMIT 1'
+            . ($locked && $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '')
         );
         $statement->execute(['id' => $notificationId]);
         $notification = $statement->fetch(PDO::FETCH_ASSOC);

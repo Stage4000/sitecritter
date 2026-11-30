@@ -44,6 +44,9 @@
             <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Failed notifications</div><div class="display-6 fw-bold"><?= e((string) $metrics['failed_notifications']) ?></div></div></div>
         </div>
         <div class="col-md-6 col-xl">
+            <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Unconfirmed notifications</div><div class="display-6 fw-bold"><?= e((string) $metrics['unconfirmed_notifications']) ?></div></div></div>
+        </div>
+        <div class="col-md-6 col-xl">
             <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Expiring certificates</div><div class="display-6 fw-bold"><?= e((string) $metrics['expiring_certificates']) ?></div></div></div>
         </div>
         <div class="col-md-6 col-xl">

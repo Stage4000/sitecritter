@@ -149,3 +149,14 @@ or authenticate a dormant cookie while the feature flag is off.
 New tickets appear while an existing ticket button keeps keyboard focus. Unsent
 or uncertain replies cannot follow a switch to another ticket/workspace; send or
 clear the draft, and update or reload dirty settings, before switching context.
+Foreground notification permission/constructor failures do not abort polling or
+message history. The browser suite injects a refusing notification implementation
+to verify that durable messages and agent replies continue without any real
+system notification. The later merge baseline is main `38c5cc9`, which includes
+the notification, recovery and current panel/customer UI changes.
+The separate customer-consented read-only support session is not an agent-inbox
+credential. Its trusted session marker denies direct agent reads and writes,
+without borrowing a customer identity or relying on the main router to intercept
+this separate PHP entrypoint. A browser fixture checks denial and unchanged
+message/event counts; the running development consent feature is preserved
+separately when it is newer than the main baseline.

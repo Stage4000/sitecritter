@@ -255,3 +255,44 @@ test('an unsent reply cannot follow a switch to another conversation', { timeout
     await agent.getByRole('heading', { name: 'Different conversation' }).waitFor();
     assert.equal(await agent.getByLabel('Reply', { exact: true }).inputValue(), '');
 });
+
+test('a browser notification failure leaves durable messages and the active inbox working', { timeout: 60000 }, async t => {
+    const { visitor, agent, origin } = await environment(t, 1280);
+    await create(visitor);
+    await agent.addInitScript(() => {
+        class RefusedNotification {
+            static permission = 'granted';
+            static async requestPermission() { return 'granted'; }
+            constructor() { throw new DOMException('Synthetic notification refusal', 'NotSupportedError'); }
+        }
+        Object.defineProperty(window, 'Notification', { value: RefusedNotification, configurable: true });
+    });
+    await open(agent, origin);
+    await agent.getByRole('button', { name: /Synthetic browser ticket.*0 unread/ }).waitFor();
+    await agent.getByRole('button', { name: 'Enable notifications' }).click();
+    await visitor.getByLabel('Message', { exact: true }).fill('Message survives notification failure');
+    await visitor.getByRole('button', { name: 'Send message' }).click();
+    await agent.getByText('Message survives notification failure', { exact: true }).waitFor();
+    await agent.locator('#status').filter({ hasText: 'Browser notifications are unavailable' }).waitFor();
+    await agent.getByLabel('Reply', { exact: true }).fill('Inbox reply still works');
+    await agent.getByRole('button', { name: 'Send', exact: true }).click();
+    await visitor.getByText('Support: Inbox reply still works', { exact: true }).waitFor();
+});
+
+test('a read-only customer support session cannot use the separate direct agent API', { timeout: 60000 }, async t => {
+    const { context, visitor, agent, origin, fixture } = await environment(t, 1280);
+    await create(visitor); await open(agent, origin);
+    const bootstrap = await context.request.get(origin + '/support-api.php?workspace=1');
+    const before = await bootstrap.json();
+    const count = JSON.parse(fixture('counts'));
+    fixture('delegated');
+    const denied = await context.request.get(origin + '/support-api.php?workspace=1');
+    assert.equal(denied.status(), 403);
+    const deniedWrite = await context.request.post(origin + '/support-api.php', { headers: {
+        Origin: origin, 'X-CSRF-Token': before.csrf,
+    }, data: { action: 'send', workspace: 1, conversation: before.tickets[0].id, client_id: 'read-only-denied-001', body: 'Must not be stored' } });
+    assert.equal(deniedWrite.status(), 403);
+    assert.deepEqual(JSON.parse(fixture('counts')), count);
+    await agent.reload(); await agent.getByRole('heading', { name: 'Support access unavailable' }).waitFor();
+    assert.equal(await agent.locator('#messages').innerText(), '');
+});

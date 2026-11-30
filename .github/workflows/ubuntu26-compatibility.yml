@@ -68,6 +68,8 @@ jobs:
           python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
           python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools
           python3 tests/Integration/ApacheDeniedAdapterTest.py
+          python3 tests/Integration/PinnedNativeModulesTest.py
+          python3 tests/Integration/FrontendServingV2Test.py
 
       - name: Verify Builder redirect release and rollback on rootless Apache
         run: |
@@ -159,6 +161,14 @@ jobs:
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/InterruptedLifecycleJobTest.php
+
+      - name: Run notification claims and corrected-recipient retries with fake transport
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/NotificationDeliveryWorkflowTest.php
 
       - name: Run support persistence, concurrent writers and revocation regressions
         env:

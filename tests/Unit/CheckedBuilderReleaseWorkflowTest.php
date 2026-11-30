@@ -39,6 +39,7 @@ return [
                 ALTER TABLE backup_restores ADD COLUMN created_at TEXT;
                 ALTER TABLE backup_restores ADD COLUMN started_at TEXT;
                 ALTER TABLE backup_restores ADD COLUMN completed_at TEXT;
+                ALTER TABLE backup_restores ADD COLUMN execution_claim TEXT;
                 CREATE TABLE notifications (id INTEGER PRIMARY KEY, customer_id INTEGER, channel TEXT, event_type TEXT,
                     subject TEXT, message TEXT, status TEXT, context_json TEXT, created_at TEXT);
                 INSERT INTO users (id, name, is_active) VALUES (2, 'Sample administrator', 1);
@@ -115,6 +116,12 @@ return [
             $restoreJob = $claim($restoreJobId, 'backup.restore');
             $restoreId = (int) $restoreJob['payload']['backup_restore_id'];
             test_assert_same($scope, $restoreJob['payload']['recovery_scope']);
+
+            $legacyReplay = $restoreJob;
+            unset($legacyReplay['payload']['recovery_scope']);
+            $beforeScopeMismatch = $pdo->query('SELECT * FROM backup_restores WHERE id = ' . $restoreId)->fetch(PDO::FETCH_ASSOC);
+            test_assert_throws(fn () => $backups->handleRestore($legacyReplay), RuntimeException::class, 'own recovery option');
+            test_assert_same($beforeScopeMismatch, $pdo->query('SELECT * FROM backup_restores WHERE id = ' . $restoreId)->fetch(PDO::FETCH_ASSOC));
 
             $pdo->exec('UPDATE users SET is_active = 0 WHERE id = 2');
             test_assert_throws(fn () => $backups->handleRestore($restoreJob), DomainException::class, 'active administrator');

@@ -61,6 +61,53 @@ def role(name,io):
 
 
 class PolicyTest(unittest.TestCase):
+    def test_denied_observer_sources_are_mandatory_pinned_native_inventory(self):
+        for name in ('apache_denied_observation.py','frontend_denied_observer.py'):
+            for change in ('missing','drift'):
+                io=IO()
+                if change=='missing':del io.accepted['files'][name];io.seal()
+                else:io.data[c.BUNDLE+'/'+name]=b'changed'
+                with self.subTest(name=name,change=change),role('root',io),self.assertRaises(c.Unavailable):
+                    c.Policy('root',io)
+
+    def test_activated_admission_policy_is_explicit_and_pins_the_ledger_source(self):
+        io=IO();io.config['admission_policy']='activation-v2';io.seal()
+        with role('admission',io):policy=c.Policy('admission',io)
+        self.assertEqual('activation-v2',policy.config['admission_policy'])
+        self.assertIn('frontend-activation.php',policy.accepted['files'])
+        for value in (True,1,None,'legacy-v1','activation-v1'):
+            io=IO();io.config['admission_policy']=value;io.seal()
+            with self.subTest(value=value),role('admission',io),self.assertRaises(c.Unavailable):c.Policy('admission',io)
+        io=IO();io.config['admission_policy']='activation-v2';io.seal()
+        io.data[c.BUNDLE+'/frontend-activation.php']=b'changed'
+        with role('admission',io),self.assertRaisesRegex(c.Unavailable,'code'):c.Policy('admission',io)
+
+    def test_activated_admission_sql_operation_cannot_downgrade_or_borrow_another_role(self):
+        request=dict(version=1,operation='admit',service_id=1,customer_id=2,host='site.customer.invalid')
+        for grant_policy in (None,'activation-read-v1'):
+            io=IO();io.config['admission_policy']='activation-v2'
+            if grant_policy is not None:io.config['grant_policy']=grant_policy
+            io.seal()
+            with role('admission',io):
+                policy=c.Policy('admission',io)
+                with mock.patch.object(c,'bounded_process',return_value=b'{}') as process:
+                    c.Sql(policy).call('admit-activated',request)
+                    self.assertEqual('admit-activated',json.loads(process.call_args.args[1])['operation'])
+                    self.assertEqual(c.php_argv(),process.call_args.args[0])
+                    with self.assertRaisesRegex(c.Unavailable,'sql_operation'):c.Sql(policy).call('admit',request)
+                    self.assertEqual(1,process.call_count)
+        for name in ('root','db'):
+            io=IO();io.config['admission_policy']='activation-v2';io.seal()
+            with role(name,io),mock.patch.object(c,'bounded_process') as process:
+                policy=c.Policy(name,io)
+                with self.assertRaisesRegex(c.Unavailable,'sql_operation'):c.Sql(policy).call('admit-activated',request)
+                process.assert_not_called()
+        io=IO()
+        with role('admission',io),mock.patch.object(c,'bounded_process') as process:
+            policy=c.Policy('admission',io)
+            with self.assertRaisesRegex(c.Unavailable,'sql_operation'):c.Sql(policy).call('admit-activated',request)
+            process.assert_not_called()
+
     def test_each_role_validates_complete_immutable_inventory_before_module_loading(self):
         for name in ('root','db','admission'):
             io=IO()

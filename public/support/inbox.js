@@ -1,6 +1,7 @@
 const $=id=>document.getElementById(id);
 let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch=0,notify=false,quiet=false,known=new Map(),booted=false,pending=null,activeUser=0,rendered=new Set();
 let ticketDirty=false,ticketConflict=false,editVersion=0;
+let notificationProblem=false;
 const state=(text,error=false)=>{$('status').textContent=text;$('status').dataset.error=String(error)};
 async function api(action,data={},get=false){
  if(navigator.onLine===false)throw Error('You are offline. Reconnect before sending or loading support updates.');
@@ -13,7 +14,7 @@ async function api(action,data={},get=false){
  if(!response.ok){
  if(response.status===401||response.status===403){
   epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;
-  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
+  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
   $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('subject').textContent=response.status===401?'Sign in to continue':'Support access unavailable';
   $('workspace').replaceChildren(option('','Choose a support workspace'));$('assigned').replaceChildren(option('','Unassigned'));
  }
@@ -34,7 +35,7 @@ async function loadInbox(){
  const changedUser=activeUser&&activeUser!==Number(result.user_id);
  if(changedUser){
  epoch++;conversation=0;cursor=0;pending=null;known.clear();rendered.clear();booted=false;notify=false;
-  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
+  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('messages').replaceChildren();$('body').value='';$('subject').textContent='Select a ticket';
  }
  activeUser=Number(result.user_id);
@@ -50,8 +51,10 @@ async function loadInbox(){
   const previous=known.get(ticket.id);
   if(booted&&!quiet&&notify&&Number(ticket.unread)>Number(previous??0)&&Notification.permission==='granted'){
    // No message body, requester name or subject on the lock screen.
-   const n=new Notification('SiteCritter support',{body:'Your support inbox has new activity.',tag:'sc-support-'+workspace+'-'+ticket.id});
-   n.onclick=()=>{window.focus();openTicket(ticket.id);n.close()};
+   try{
+    const n=new Notification('SiteCritter support',{body:'Your support inbox has new activity.',tag:'sc-support-'+workspace+'-'+ticket.id});
+    n.onclick=()=>{window.focus();openTicket(ticket.id);n.close()};
+   }catch{notify=false;notificationProblem=true}
   }
   known.set(ticket.id,ticket.unread);
  }
@@ -66,6 +69,7 @@ async function loadInbox(){
  }
  if(ticketConflict)state('Ticket changed. Reload ticket settings before trying again. Your reply draft is kept.',true);
  else if(ticketDirty)state('Ticket settings have unsaved changes. Update or reload them.');
+ else if(notificationProblem)state('Browser notifications are unavailable. The inbox is still connected.');
  else state('Connected. Messages are saved on the server.');
 }
 async function openTicket(id){
@@ -145,7 +149,9 @@ $('remember').onclick=async()=>{
 $('forget').onclick=async()=>{try{await api('logout-device');state('Persistent device revoked. Sign out of SiteCritter separately to end its platform session.')}catch(e){state(e.message,true)}};
 $('notify').onclick=async()=>{
  if(!('Notification'in window)){state('Notifications are unavailable. Use the inbox.');return}
- const permission=await Notification.requestPermission();notify=permission==='granted';
+ let permission;
+ try{permission=await Notification.requestPermission()}catch{notificationProblem=true;notify=false;state('Browser notifications are unavailable. Use the inbox.');return}
+ notify=permission==='granted';notificationProblem=false;
  state(notify?'Foreground notifications enabled for this window.':'Notifications disabled. The inbox remains available.');
 };
 $('quiet').onclick=()=>{quiet=!quiet;$('quiet').setAttribute('aria-pressed',String(quiet))};

@@ -4,10 +4,27 @@ use Tests\Support\BuilderPublicationFixture;
 require_once dirname(__DIR__) . '/Support/BuilderPublicationFixture.php';
 $with = static function(callable $test): void {$f=new BuilderPublicationFixture();try {$test($f);}finally{$f->cleanup();}};
 return [
+    'a lost redirect draft rolls back its mutation and audit instead of reporting success' => static function() use($with): void {
+        $with(static function($f): void {
+            $pdo=$f->app->db()->pdo();
+            $f->publication->save(1,10,1,0,'',[]);
+            $before=$pdo->query('SELECT * FROM website_redirect_drafts')->fetchAll(PDO::FETCH_ASSOC);
+            $audits=(int)$pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn();
+            $pdo->exec('CREATE TEMP TRIGGER remove_redirect_draft AFTER UPDATE ON website_redirect_drafts
+                BEGIN DELETE FROM website_redirect_drafts WHERE website_id=NEW.website_id; END');
+            test_assert_throws(
+                fn()=>$f->publication->save(1,10,1,$f->revision(),'',[]),
+                RuntimeException::class,
+                'Redirect settings are unavailable'
+            );
+            test_assert_same($before,$pdo->query('SELECT * FROM website_redirect_drafts')->fetchAll(PDO::FETCH_ASSOC));
+            test_assert_same($audits,(int)$pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+        });
+    },
     'legacy regeneration imports and incomplete backup restore cannot mutate checked release sites' => static function()use($with):void{$with(static function($f):void{
         $f->publish();$f->rename();$selected=$f->publication->selected(1,10);$changes=$f->app->db()->pdo()->query('SELECT total_changes()')->fetchColumn();
         foreach([fn()=>$f->app->builder()->restorePublishedSiteForService(10),fn()=>$f->app->builder()->syncPublishedOutputForService(10),fn()=>$f->app->builder()->suspendPublishedSiteForService(10,'Synthetic hold'),fn()=>$f->app->imports()->queueSiteImport(1,10,[],1)]as$action){test_assert_throws($action,RuntimeException::class,'checked releases');}
-        $restore=new ReflectionMethod(App\Services\BackupService::class,'restoreSnapshot');test_assert_throws(fn()=>$restore->invoke($f->app->backups(),10,[]),RuntimeException::class,'checked releases');
+        $restore=new ReflectionMethod(App\Services\BackupService::class,'websiteFromRestoreSnapshot');test_assert_throws(fn()=>$restore->invoke($f->app->backups(),10,[]),RuntimeException::class,'checked releases');
         test_assert_same($changes,$f->app->db()->pdo()->query('SELECT total_changes()')->fetchColumn());test_assert_same($selected,$f->publication->selected(1,10));test_assert_same([],glob($f->source->root.'/published/*'));
     });},
     'public form authority follows checked publication draft isolation rollback omission and withdrawal' => static function()use($with):void{$with(static function($f):void{

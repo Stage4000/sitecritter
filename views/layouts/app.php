@@ -9,9 +9,16 @@
 </head>
 <body>
     <a class="site-skip-link" href="#sitecritter-app-main">Skip to main content</a>
-    <nav class="navbar navbar-expand-lg bg-white border-bottom site-header" aria-label="Main navigation">
+    <nav class="navbar navbar-expand-lg site-header" aria-label="Main navigation">
         <div class="container">
-            <a class="navbar-brand" href="/">Unified Hosting</a>
+            <a class="navbar-brand site-brand" href="/" aria-label="SiteCritter home">
+                <span class="site-brand-mark" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" focusable="false">
+                        <path d="m8.5 7-5 5 5 5m7-10 5 5-5 5M13 6l-2 12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </span>
+                <span>SiteCritter</span>
+            </a>
             <div class="collapse navbar-collapse show">
                 <ul class="navbar-nav me-auto mb-2 mb-lg-0">
                     <?php if ($authUser): ?>
@@ -32,7 +39,7 @@
                 </ul>
                 <div class="d-flex align-items-center site-header-actions">
                     <?php if ($authUser): ?>
-                        <span class="text-muted small site-account-name"><?= e($authUser['name']) ?></span>
+                        <span class="small site-account-name"><?= e($authUser['name']) ?></span>
                         <form method="post" action="/logout" class="m-0">
                             <?= csrf_input() ?>
                             <button type="submit" class="btn btn-outline-secondary btn-sm">Sign out</button>

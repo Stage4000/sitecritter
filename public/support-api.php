@@ -74,6 +74,11 @@ try {
     }
 
     // Existing platform session takes precedence. Switching accounts must not inherit a prior device.
+    // The separate customer-consented read-only session does not authorize this
+    // direct PHP entrypoint or expand access beyond its router allowlist.
+    if (isset($_SESSION['customer_support_session'])) {
+        throw new SupportError('End the customer support session before opening the agent inbox.',403);
+    }
     if ($platformId===0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')!=='1') {
         throw new SupportError('Sign in required.',401);
     }

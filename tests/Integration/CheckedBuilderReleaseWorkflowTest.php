@@ -143,10 +143,29 @@ try {
     };
     $assertMissing();
 
+    $pdo->exec("INSERT INTO backups (service_id, backup_type, status, storage_path, created_at)
+        VALUES (10, 'manual', 'completed', '/fixture/admission-does-not-read-files', NOW())");
+    $legacyBackupId = (int) $pdo->lastInsertId();
+    $pdo->exec("INSERT INTO backup_restores (service_id, backup_id, status, created_at)
+        VALUES (10, $legacyBackupId, 'completed', NOW())");
+    $legacyRestoreId = (int) $pdo->lastInsertId();
+
     $restoreJob = $claim($backups->queueRestore(10, $backupId, 2, $scope), 'backup.restore');
     $restoreId = (int) $restoreJob['payload']['backup_restore_id'];
     $restoreStatus = static fn (): string => (string) $pdo->query('SELECT status FROM backup_restores WHERE id = ' . $restoreId)->fetchColumn();
-    $other = (new Application($config))->db()->pdo();
+    $otherApp = new Application($config);
+    $other = $otherApp->db()->pdo();
+    // Model overlapping old queue submissions, then admit the older legacy request through the normal SQL gate.
+    $other->exec("UPDATE backup_restores SET status = 'queued' WHERE id = $legacyRestoreId");
+    $legacyClaims = new App\Services\RestoreExecutionClaims($otherApp);
+    $legacyExecution = $legacyClaims->claim($legacyRestoreId, $legacyBackupId);
+    test_assert_true(is_array($legacyExecution));
+    test_assert_throws(fn () => $backups->handleRestore($restoreJob), App\Services\RestoreExecutionDeferred::class, 'running or unresolved');
+    test_assert_same('queued', $restoreStatus());
+    $assertMissing();
+    $legacyClaims->finish($legacyExecution, new RuntimeException('synthetic preflight stopped'));
+    echo "[PASS] MariaDB checked repair waits while a committed legacy claim remains running.\n";
+
     $other->beginTransaction();
     $other->query('SELECT id FROM domains WHERE id = 1 FOR UPDATE')->fetchColumn();
     $pdo->exec('SET SESSION innodb_lock_wait_timeout = 1');

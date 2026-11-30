@@ -193,7 +193,7 @@ return [
             $gate = ['mode' => 'members', 'offer_id' => 1, 'offer_revision' => 1, 'visitor_copy' => 'Join the studio'];
             $schema = ['page_access' => $gate, 'sections' => [['type' => 'form', 'enabled' => true, 'success_message' => 'Private receipt']]];
             $snapshot = ['service' => ['id' => 10], 'website' => ['site_path' => $publicPath, 'pages' => [['slug' => '/', 'current_content' => $schema]]]];
-            $restore = new ReflectionMethod(App\Services\BackupService::class, 'restoreSnapshot');
+            $restore = new ReflectionMethod(App\Services\BackupService::class, 'websiteFromRestoreSnapshot');
             test_assert_throws(fn () => $restore->invoke($app->backups(), 10, $snapshot), RuntimeException::class, 'Protected publishing');
 
             $update = $db->prepare('UPDATE website_page_revisions SET content_json = :json WHERE id = (SELECT current_revision_id FROM website_pages WHERE id = :page)');
@@ -204,7 +204,9 @@ return [
             test_assert_throws(fn () => $app->builder()->syncPublishedOutputForService(10), RuntimeException::class, 'Protected publishing');
             test_assert_same('Previously public fixture', file_get_contents($publicPath . '/index.html'));
             $snapshot['website']['pages'][0]['current_content'] = ['sections' => []];
-            test_assert_throws(fn () => $restore->invoke($app->backups(), 10, $snapshot), RuntimeException::class, 'Protected publishing');
+            $website = $restore->invoke($app->backups(), 10, $snapshot);
+            $replaceWebsite = new ReflectionMethod(App\Services\BackupService::class, 'restoreWebsiteSnapshot');
+            test_assert_throws(fn () => $replaceWebsite->invoke($app->backups(), 10, $website), RuntimeException::class, 'Protected publishing');
             $response = $send('POST', '/forms/submit/20/' . $fixture->homePageId, ['name'=>'Visitor','email'=>'visitor@example.test','message'=>'Hello'], null);
             test_assert_same(503, $response['status']);
             test_assert_true(!str_contains($response['body'], 'Private receipt'));

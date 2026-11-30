@@ -6,6 +6,10 @@ switches or installation changes. The companion JSON and pure oracle test select
 protocol invariants; they are not full schema validators, SQL tests or host proof.
 Existing denied fragments and unavailable defaults remain unchanged.
 
+The subsequent dormant [v2 serving evidence contract](frontend-serving-v2-contract.md)
+documents the separate reader/producer, durable hold and receipt binding. Its
+source tests do not supply the remaining real host observer or activation wiring.
+
 ## The problem and chosen ordering
 
 Migration022's `sc_adm_services_update` rotates `intent_epoch` on status changes.
@@ -327,6 +331,31 @@ fresh serving verification and requires the trusted server-set frontend generati
 No HTTP header can supply that argument. Future protected FastCGI/transport
 composition must use this new path plus a real v2 reader; it is not wired here.
 The default native factories remain unavailable and all existing fragments denied.
+
+The protected native SQL helper now supports the explicit
+`admission_policy: "activation-v2"` configuration. In that mode the admission
+role accepts only `admit-activated` and calls `currentActivated`. Its exact
+`activation-admission-v2` grant policy requires SELECT on the existing eight
+authority tables plus `hosting_frontend_activations`. Extra table access,
+writes, roles and grant options are rejected. The pinned native code inventory
+includes `frontend-activation.php`, and the PHP helper rechecks primary
+configuration, code and grants after the authority query before returning.
+
+The operation returns the FPM binding and current activation ID, lease sequence,
+context digest and maintenance claim status from the same primary statement.
+The caller supplies the tenant and exact Host through the existing bounded
+request. Activation identity and server generation cannot be supplied as SQL
+authority fields. Legacy admission continues to use its existing explicit
+operation. A native v2 serving reader and proof producer are still required for
+public request admission. The default admission engine has no frontend reader.
+
+The MariaDB activation integration test also accepts
+`MIGRATION_TEST_NATIVE_ADMISSION=1` with the existing explicit disposable
+database configuration and a `unix_socket` DSN. That profile creates a new
+local admission SQL account, grants exactly the nine read-only tables, exercises
+the actual native primary factory and authority query, then checks pending
+renewal and grant revocation. The account is removed after the scenario.
+Its file/Unix identity metadata and host observer remain explicit test fixtures.
 
 The injected observer is a trusted composition boundary, not a host-proof parser
 implemented by this PHP class. It must independently validate the complete two

@@ -14,8 +14,8 @@ if ($command === 'seed') {
     if (!preg_match('#\Ahttps://localhost:[0-9]+\z#D', $origin)) { exit(2); }
     $db->exec("CREATE TABLE users (id INTEGER PRIMARY KEY,is_active INTEGER,password_hash TEXT,name TEXT);
         INSERT INTO users VALUES (1,1,'fixture','Synthetic agent'),(2,1,'fixture','Other tenant agent');
-        CREATE TABLE fixture_actor (user_id INTEGER);
-        INSERT INTO fixture_actor VALUES (1)");
+        CREATE TABLE fixture_actor (user_id INTEGER,support_mode INTEGER NOT NULL DEFAULT 0);
+        INSERT INTO fixture_actor VALUES (1,0)");
     App\SupportDesk\Schema::install($db);
     $db->exec("INSERT INTO support_workspaces VALUES (1,1,'Synthetic client',1,0),(2,2,'Other tenant',1,0);
         INSERT INTO support_members VALUES (1,1,'manager',1),(2,2,'agent',1)");
@@ -37,6 +37,9 @@ final class SupportBrowserDb {
 final class SupportBrowserAuth {
     public function __construct(private PDO $db) {}
     public function refreshUser(): ?array {
+        if ((int)$this->db->query('SELECT support_mode FROM fixture_actor')->fetchColumn()===1) {
+            $_SESSION['customer_support_session']=['fixture'=>true];
+        } else { unset($_SESSION['customer_support_session']); }
         return $this->db->query('SELECT u.id FROM users u JOIN fixture_actor f ON f.user_id=u.id WHERE u.is_active=1')->fetch(PDO::FETCH_ASSOC)?:null;
     }
 }
@@ -57,6 +60,8 @@ PHP;
     $db->exec('UPDATE fixture_actor SET user_id=2');
 } elseif ($command === 'signout') {
     $db->exec('UPDATE fixture_actor SET user_id=0');
+} elseif ($command === 'delegated') {
+    $db->exec('UPDATE fixture_actor SET support_mode=1');
 } elseif ($command === 'device') {
     require dirname(__DIR__, 2) . '/src/SupportDesk/DeviceSessions.php';
     $devices = new App\SupportDesk\DeviceSessions($db);

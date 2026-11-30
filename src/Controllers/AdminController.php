@@ -51,6 +51,7 @@ class AdminController
                 'failed_mailboxes' => $this->countQuery("SELECT COUNT(*) FROM mailboxes WHERE status = 'failed'"),
                 'queued_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'queued'"),
                 'failed_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status = 'failed'"),
+                'unconfirmed_notifications' => $this->countQuery("SELECT COUNT(*) FROM notifications WHERE status IN ('submitting', 'unknown')"),
                 'expiring_certificates' => $this->countQuery(
                     "SELECT COUNT(*) FROM certificates
                      WHERE status = 'active'
