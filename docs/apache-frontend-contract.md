@@ -724,3 +724,14 @@ publication peer/final SQL transition semantics. Those interfaces cannot be fill
 with successful reload exits, source hashes or synthetic accepted flags. No such
 proof or transition is produced here. Production defaults remain unavailable;
 owner-supplied fresh-server evidence and later explicit acceptance remain gates.
+
+### Portable disabled-candidate rendering
+
+The pure candidate composer treats its paths as POSIX configuration values rather
+than paths on the developer's operating system. Ancestor traversal uses the input
+slash grammar, so Windows `dirname()` root behavior cannot create an infinite loop.
+Candidate heredoc output is normalized to LF before line-anchored denial rewriting
+and fragment hashing. This preserves mandatory denial on CRLF checkouts and stable
+candidate bytes across source checkout newline conventions. The root-ancestry and
+existing denial/inventory/overlap tests exercise these source-only rules; they do
+not enable native hosting or establish Apache/server acceptance.

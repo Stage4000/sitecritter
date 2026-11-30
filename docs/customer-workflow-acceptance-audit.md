@@ -22,6 +22,18 @@ the purchase-to-live-site or real-mail journeys work.
 | Installation/updates | Ubuntu bootstrap, renderers, migration/health/status CLIs, immutable target selection, verified private local artifact option, ownership/recovery guards. | Privileged bootstrap has not run in this environment. Hosted Ubuntu CI is preloaded; component tests are not a minimal fresh install or reboot. Updates/interrupted migration recovery remain blocked. The original requirement is one GitHub-distributed bootstrap automatically fetching all payloads: credential-free local acquisition is an alternative, not proof that the private-repo one-file download requirement works. | `install/ubuntu-24.04/bootstrap.sh`, `release-artifact.py`, installation guide; 22 unprivileged installer checks, 20 artifact checks, actual migration CLI acceptance. Private exact-source packaging was verified without upload. | Authorized privileged disposable rehearsal; clean restartable host for minimal-machine/reboot proof. If retaining the original automatic private GitHub route, separately approve/test a legitimate release access/distribution design; local artifacts need only trusted handoff. |
 | Administrator operations | Admin guards/CSRF, customer/service/job/audit dashboards, product+plan creation, templates, lifecycle actions, sweeps, alert acknowledgement and restore queueing; automatic worker retries and restricted lifecycle recovery CLI. | Operational foundation, not full staff/RBAC/customer-management tooling. No failed-job retry route, plan-edit/delete journey or general account-recovery UI. Several provider failures/native states cannot be repaired through current portal actions. | `AdminController`, `CatalogService`, `JobQueue`, `OperatorAlertService`, `bin/recover-lifecycle-job.php`; admin-view, interrupted-job, queue/lifecycle tests. | Supported-DB browser authorization/action acceptance; then synthetic real-host failure diagnosis/retry/restore and delivery of operator alerts. |
 
+## Shared customer-controller role boundary
+
+The shared customer guard now requires the `customer` role and a customer binding
+before dashboard/catalog reads or billing, domain, SSL and mailbox actions. Signed-in
+staff, member and roleless identities no longer pass this guard merely because they
+are not administrators. Administrators retain their existing `/admin` redirect.
+`CustomerControllerAccessTest.php` exercises each guarded action with these denied
+identities and verifies that an ordinary customer still reaches the existing CSRF
+guard. This is controller-level regression evidence; it does not establish full
+application RBAC or supported-database/browser authorization acceptance. The
+separate site-detail and manual-backup authorization checks remain in place.
+
 ## Highest-impact safe change selected
 
 Payment authority is an executable service defect, independent of native-host

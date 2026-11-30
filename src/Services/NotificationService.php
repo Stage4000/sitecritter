@@ -105,19 +105,20 @@ class NotificationService
             return;
         }
 
-        $customer = $this->findCustomer((int) $notification['customer_id']);
-        if (!$customer || trim((string) ($customer['billing_email'] ?? '')) === '') {
-            throw new \RuntimeException('Notification delivery requires a customer billing email.');
-        }
-
         $attempts = (int) ($job['attempts'] ?? 1);
         $maxAttempts = (int) ($job['max_attempts'] ?? 5);
-        $email = $this->emailTransport ?? TransactionalEmailService::fromConfig(
-            (array) $this->app->config('notifications', []),
-            (array) $this->app->config('paths', [])
-        );
 
         try {
+            $customer = $this->findCustomer((int) $notification['customer_id']);
+            if (!$customer || trim((string) ($customer['billing_email'] ?? '')) === '') {
+                throw new \RuntimeException('Notification delivery requires a customer billing email.');
+            }
+
+            $email = $this->emailTransport ?? TransactionalEmailService::fromConfig(
+                (array) $this->app->config('notifications', []),
+                (array) $this->app->config('paths', [])
+            );
+
             $result = $email->send(
                 (string) $customer['billing_email'],
                 (string) $notification['subject'],
