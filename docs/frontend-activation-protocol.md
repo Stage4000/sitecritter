@@ -345,6 +345,14 @@ authority fields. Legacy admission continues to use its existing explicit
 operation. A native v2 serving reader and proof producer are still required for
 public request admission. The default admission engine has no frontend reader.
 
+The MariaDB activation integration test also accepts
+`MIGRATION_TEST_NATIVE_ADMISSION=1` with the existing explicit disposable
+database configuration and a `unix_socket` DSN. That profile creates a new
+local admission SQL account, grants exactly the nine read-only tables, exercises
+the actual native primary factory and authority query, then checks pending
+renewal and grant revocation. The account is removed after the scenario.
+Its file/Unix identity metadata and host observer remain explicit test fixtures.
+
 The injected observer is a trusted composition boundary, not a host-proof parser
 implemented by this PHP class. It must independently validate the complete two
 manifests and all current root/profile/worker/TLS/probe/drain observations under

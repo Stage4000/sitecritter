@@ -322,4 +322,49 @@ activation_scenario($server,$serverDsn,static function(string $database,$app,PDO
     test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activation_notices')->fetchColumn());
     echo "[PASS] Competing/replacement reproof attempts cannot adopt old or prepared successor work\n";
 });
-echo "Passed: 12; Failed: 0 (MariaDB activation/renewal/reproof SQL contention with synthetic OS observations only)\n";
+$nativeAdmission=getenv('MIGRATION_TEST_NATIVE_ADMISSION')==='1';
+if ($nativeAdmission) {
+    test_assert_true(str_contains($serverDsn,'unix_socket='),'Native admission acceptance requires the disposable local MariaDB socket.');
+    activation_scenario($server,$serverDsn,static function(string $database,$app,PDO $pdo,$observer,array $job,$activation) use($serverDsn): void {
+        $activation->run($job);
+        $password=bin2hex(random_bytes(24));
+        $pdo->exec("CREATE USER 'sitecritter_admission'@'localhost' IDENTIFIED BY ".$pdo->quote($password));
+        try {
+            foreach (['services','customers','domains','websites','jobs','job_attempts','hosting_admission_fences','hosting_admission_acceptance','hosting_frontend_activations'] as $table) {
+                $pdo->exec('GRANT SELECT ON `'.$database.'`.`'.$table."` TO 'sitecritter_admission'@'localhost'");
+            }
+            $reader=new PDO($serverDsn.';dbname='.$database,'sitecritter_admission',$password,
+                [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
+            $io=new NativeFactoryFixtureIO('mariadb-activated-admission','admission');
+            $config=json_decode($io->data['/etc/sitecritter/native.json'],true,16,JSON_THROW_ON_ERROR);
+            $config['admission_policy']='activation-v2';
+            $io->data['/etc/sitecritter/native.json']=SiteCritter\Native\FrontendSourceBridge::canonical($config);
+            $dbPath='/etc/sitecritter/native-admission-db.json';
+            $io->data[$dbPath]=SiteCritter\Native\FrontendSourceBridge::canonical(['database'=>$database,'user'=>'sitecritter_admission','password'=>$password]);
+            $accepted=json_decode($io->data['/etc/sitecritter/native.accepted.json'],true,16,JSON_THROW_ON_ERROR);
+            $accepted['config_sha256']=hash('sha256',$io->data['/etc/sitecritter/native.json']);
+            $accepted['db_configs']['admission']=hash('sha256',$io->data[$dbPath]);
+            $io->data['/etc/sitecritter/native.accepted.json']=SiteCritter\Native\FrontendSourceBridge::canonical($accepted);
+            $context=(new SiteCritter\Native\NativePrimaryFactory($io,new NativeFactoryFixtureConnector($reader)))->open();
+            $bridge=new SiteCritter\Native\NativeSqlBridge($reader,$context->role,'panel.control.invalid',4,
+                SiteCritter\Native\native_root_readiness($reader),$context->grantPolicy());
+            $request=frontend_activation_request();$request['operation']='admit-activated';
+            $result=$bridge->dispatch($request);$context->assertCurrent();
+            test_assert_same(1,$result['activation_id']);test_assert_same('completed',$result['activation_claim_status']);
+            test_assert_throws(static fn()=>$bridge->dispatch(frontend_activation_request()),RuntimeException::class);
+            test_assert_throws(static fn()=>$reader->exec("UPDATE services SET status='suspended' WHERE id=1"),PDOException::class);
+            test_assert_throws(static fn()=>$reader->query('SELECT * FROM hosting_frontend_activation_notices'),PDOException::class);
+            $pdo->exec("UPDATE hosting_frontend_activations SET renewal_state='pending' WHERE id=1");
+            test_assert_throws(static fn()=>$bridge->dispatch($request),RuntimeException::class);
+            $pdo->exec("UPDATE hosting_frontend_activations SET renewal_state='clear' WHERE id=1");
+            $pdo->exec('REVOKE SELECT ON `'.$database."`.`hosting_frontend_activations` FROM 'sitecritter_admission'@'localhost'");
+            test_assert_throws(static fn()=>$context->assertCurrent(),RuntimeException::class);
+            test_assert_throws(static fn()=>$bridge->dispatch($request),PDOException::class);
+            echo "[PASS] Actual local MariaDB admission account validates the activated ledger, rejects legacy fallback, denies writes and notices, and observes renewal/grant revocation\n";
+        } finally {
+            $pdo->exec("DROP USER 'sitecritter_admission'@'localhost'");
+        }
+    });
+}
+
+echo 'Passed: '.(12+(int)$nativeAdmission)."; Failed: 0 (MariaDB activation/renewal/reproof SQL contention with synthetic OS observations only)\n";
