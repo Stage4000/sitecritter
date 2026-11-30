@@ -23,6 +23,17 @@ import preparation_broker as prep
 import request_admission as admission
 
 PROPERTIES=("LoadState","ActiveState","SubState","MainPID","InvocationID","ControlGroup","FragmentPath","DropInPaths","NeedDaemonReload","KillMode","MemoryMax","TasksMax")
+
+RELAY_PROPERTIES = ("LoadState", "ActiveState", "SubState", "FragmentPath", "DropInPaths",
+                    "NeedDaemonReload", "Names", "Id", "Transient")
+RELAY_SOCKET_PROPERTIES = RELAY_PROPERTIES + ("Listen",)
+RELAY_SERVICE_PROPERTIES = RELAY_PROPERTIES + ("MainPID", "ControlGroup")
+DATABASE_SOCKET = "/run/sitecritter-sql/mariadb.sock"
+DATABASE_MODULES = (
+    ("mysqlnd_sha256", "/usr/lib/php/20230831/mysqlnd.so"),
+    ("pdo_sha256", "/usr/lib/php/20230831/pdo.so"),
+    ("pdo_mysql_sha256", "/usr/lib/php/20230831/pdo_mysql.so"),
+)
 PING_CACHE_HEADERS={
     "expires":"Thu, 01 Jan 1970 00:00:00 GMT",
     "cache-control":"no-cache, no-store, must-revalidate, max-age=0",
@@ -34,6 +45,25 @@ class UnavailablePolicy:
 
 
 @dataclasses.dataclass(frozen=True)
+class DatabaseProfile:
+    mysqlnd_sha256: str
+    pdo_sha256: str
+    pdo_mysql_sha256: str
+    relay_binary_sha256: str
+
+    def __post_init__(self):
+        if any(type(value) is not str or re.fullmatch(r"[a-f0-9]{64}", value) is None
+               for value in dataclasses.astuple(self)):
+            raise prep.Refused("invalid_tenant_database_profile")
+
+    @classmethod
+    def from_record(cls, value):
+        if type(value) is not dict or set(value) != {field.name for field in dataclasses.fields(cls)}:
+            raise prep.Refused("invalid_tenant_database_profile")
+        return cls(**value)
+
+
+@dataclasses.dataclass(frozen=True)
 class Target:
     service_id: int
     customer_id: int
@@ -42,12 +72,25 @@ class Target:
     frontend_uid: int
     frontend_gid: int
     binary_sha256: str
+    database: DatabaseProfile | None = None
 
     def __post_init__(self):
         if (not all(prep.positive(v) for v in (self.service_id,self.customer_id,self.uid,self.gid,self.frontend_uid,self.frontend_gid))
                 or self.uid<10000 or max(self.uid,self.gid,self.frontend_uid,self.frontend_gid)>2**31-2
                 or self.uid!=self.gid or self.uid==self.frontend_uid or self.gid==self.frontend_gid
-                or re.fullmatch(r"[a-f0-9]{64}",self.binary_sha256) is None): raise prep.Refused("invalid_target")
+                or type(self.binary_sha256) is not str or re.fullmatch(r"[a-f0-9]{64}",self.binary_sha256) is None
+                or (self.database is not None and type(self.database) is not DatabaseProfile)): raise prep.Refused("invalid_target")
+
+    @classmethod
+    def from_approval(cls, value, version):
+        bare = {field.name for field in dataclasses.fields(cls)} - {"database"}
+        if type(version) is not int or version not in (1, 2) or type(value) is not dict:
+            raise prep.Refused("artifact_approval_required")
+        if version == 1 and set(value) == bare:
+            return cls(**value)
+        if version == 2 and set(value) == bare | {"database"}:
+            return cls(**dict(value, database=DatabaseProfile.from_record(value["database"])))
+        raise prep.Refused("artifact_approval_required")
 
     @property
     def runtime(self): return prep.Target(self.service_id,self.customer_id,prep.SITES)
@@ -65,12 +108,13 @@ class Target:
 
 def unit_text(target):
     base=target.runtime.base
+    extensions = "" if target.database is None else "".join(" -d extension=" + path for _, path in DATABASE_MODULES)
     return f"""# Native source only; no installation or activation.
 [Unit]
 Description=SiteCritter isolated PHP service {target.service_id}
 [Service]
 Type=exec
-ExecStart=/usr/bin/env -i PATH=/usr/sbin:/usr/bin LANG=C /usr/sbin/php-fpm8.3 -n -F -y {target.config}
+ExecStart=/usr/bin/env -i PATH=/usr/sbin:/usr/bin LANG=C /usr/sbin/php-fpm8.3 -n{extensions} -F -y {target.config}
 Restart=no
 KillMode=control-group
 SendSIGKILL=yes
@@ -92,7 +136,7 @@ ReadWritePaths={base}/public {base}/data /run/sitecritter-fpm /var/log/sitecritt
 
 def fpm_text(target):
     base=target.runtime.base;identity=f"scsite_{target.service_id}"
-    return f"""; Standalone native source. No include, global php.ini or extension loading.
+    config = f"""; Standalone native source. No include, global php.ini or extension loading.
 [global]
 pid = /run/sitecritter-fpm/service-{target.service_id}.pid
 error_log = /var/log/sitecritter/fpm/service-{target.service_id}.log
@@ -132,7 +176,12 @@ php_admin_flag[display_errors] = off
 php_admin_flag[log_errors] = on
 php_admin_flag[expose_php] = off
 php_admin_flag[allow_url_include] = off
-""".encode()
+"""
+    if target.database is not None:
+        config = config.replace("No include, global php.ini or extension loading.", "Only pinned database extensions.")
+        config = config.replace("open_basedir] = /public:/data", "open_basedir] = /public:/data:/run/sitecritter-sql")
+        config += f"php_admin_value[pdo_mysql.default_socket] = {DATABASE_SOCKET}\n"
+    return config.encode()
 
 
 class FpmCommandRunner(prep.CommandRunner):
@@ -140,6 +189,11 @@ class FpmCommandRunner(prep.CommandRunner):
         if payload:return False
         if len(argv)==4 and argv[:2] in (["/usr/bin/systemctl","start"],["/usr/bin/systemctl","stop"]) and argv[2]=="--":
             return re.fullmatch(r"sitecritter-fpm-[1-9][0-9]{0,18}\.service",argv[3]) is not None
+        if len(argv) == 4 and argv[:2] == ["/usr/bin/systemctl", "show"]:
+            relay = re.fullmatch(r"sitecritter-tenant-sql-[1-9][0-9]{0,18}\.(socket|service)", argv[2])
+            if relay is not None:
+                expected = RELAY_SOCKET_PROPERTIES if relay[1] == "socket" else RELAY_SERVICE_PROPERTIES
+                return argv[3] == "--property=" + ",".join(expected)
         return (len(argv)==4 and argv[:2]==["/usr/bin/systemctl","show"]
                 and re.fullmatch(r"sitecritter-fpm-[1-9][0-9]{0,18}\.service",argv[2]) is not None
                 and argv[3]=="--property="+",".join(PROPERTIES))
@@ -215,9 +269,14 @@ class PreparedTargets:
         if operation not in ('start','stop','refresh'):raise prep.Refused("invalid_operation")
         sid,cid=snapshot['service_id'],snapshot['customer_id']
         if not prep.positive(sid) or not prep.positive(cid):raise prep.Refused("invalid_target")
-        if (type(manifest) is not dict or set(manifest)!={'version','service_id','customer_id','binary_sha256'}
-                or type(manifest['version']) is not int or manifest['version']!=1 or not prep.positive(manifest['service_id'])
-                or not prep.positive(manifest['customer_id']) or manifest['service_id']!=sid or manifest['customer_id']!=cid):raise prep.Refused("target_acceptance_required")
+        keys = {"version", "service_id", "customer_id", "binary_sha256"}
+        version = manifest.get("version") if type(manifest) is dict else None
+        if (type(version) is not int or version not in (1, 2)
+                or set(manifest) != (keys if version == 1 else keys | {"database"})
+                or not prep.positive(manifest["service_id"]) or not prep.positive(manifest["customer_id"])
+                or manifest["service_id"] != sid or manifest["customer_id"] != cid):
+            raise prep.Refused("target_acceptance_required")
+        database = DatabaseProfile.from_record(manifest["database"]) if version == 2 else None
         import pwd
         import grp
         prep.trusted_directory(prep.REGISTRY,0o700)
@@ -232,7 +291,8 @@ class PreparedTargets:
         try:
             row=registry.db.execute('SELECT target,uid,gid FROM tenants WHERE service=?',(sid,)).fetchone()
             if row is None:raise prep.Refused("preparation_missing")
-            target=Target(sid,cid,row[1],row[2],pwd.getpwnam('www-data').pw_uid,grp.getgrnam('www-data').gr_gid,manifest['binary_sha256'])
+            target=Target(sid,cid,row[1],row[2],pwd.getpwnam('www-data').pw_uid,grp.getgrnam('www-data').gr_gid,
+                          manifest['binary_sha256'],database)
             if row[0]!=target.runtime.fingerprint:raise prep.Refused("prepared_target_rebound")
             # Suspension must not depend on tenant-writable directory health or
             # application website paths. Root ledger + manifest bind the unit.
@@ -256,7 +316,7 @@ def verify_prepared_resources(target,registry,filesystem,accounts):
                 or actual is None or record[2]!=prep.canonical(actual)):raise prep.Refused('preparation_not_verified')
 
 
-def process(io,pid,target,master=False):
+def process(io,pid,target,master=False,*,executable="/usr/sbin/php-fpm8.3",cgroup=None):
     raw=io.proc(pid,"stat").decode("ascii")
     # comm can contain spaces and parentheses; starttime is field22.
     end=raw.rfind(") ");fields=raw[end+2:].split()
@@ -270,7 +330,7 @@ def process(io,pid,target,master=False):
     uid,gid=(0,0) if master else (target.uid,target.gid)
     if (uids!=[[str(uid)]*4] or gids!=[[str(gid)]*4] or len(groups)!=1 or any(value!=str(gid) for value in groups[0])
             or privilege!=[['1']] or (not master and capabilities!=[['0000000000000000']])):raise prep.Refused("process_credentials")
-    if io.proc(pid,"cgroup")!=f"0::{target.cgroup}\n".encode() or io.executable(pid)!="/usr/sbin/php-fpm8.3":raise prep.Refused("process_scope")
+    if io.proc(pid,"cgroup")!=f"0::{cgroup or target.cgroup}\n".encode() or io.executable(pid)!=executable:raise prep.Refused("process_scope")
     return (pid,int(fields[19]))
 
 
@@ -344,11 +404,54 @@ class SystemBackend:
         if (values['LoadState']!='loaded' or values['FragmentPath']!=target.fragment or values['DropInPaths'] or values['NeedDaemonReload']!='no'
                 or values['KillMode']!='control-group' or values['MemoryMax']!='268435456' or values['TasksMax']!='16'):raise prep.Refused("effective_unit_drift")
         return values
+    def database(self, target):
+        if target.database is None:
+            return
+        import tenant_sql_socket as relay
+
+        for name, path in DATABASE_MODULES:
+            if hashlib.sha256(self.io.file(path, 64 * 1024 * 1024)).hexdigest() != getattr(target.database, name):
+                raise prep.Refused("tenant_database_module_drift")
+
+        relay.verify_prepared_transport(target, target.database.relay_binary_sha256)
+        listener = relay.listener_identity(target)
+        for name, expected in relay.units(target).items():
+            fragment = "/etc/systemd/system/" + name
+            if self.io.file(fragment) != expected.encode():
+                raise prep.Refused("tenant_database_relay_drift")
+            is_socket = name.endswith(".socket")
+            keys = RELAY_SOCKET_PROPERTIES if is_socket else RELAY_SERVICE_PROPERTIES
+            state = properties(self.runner.run(["/usr/bin/systemctl", "show", name, "--property=" + ",".join(keys)]), keys)
+            if (state["LoadState"] != "loaded" or state["FragmentPath"] != fragment or state["DropInPaths"]
+                    or state["NeedDaemonReload"] != "no" or state["Names"] != name or state["Id"] != name
+                    or state["Transient"] != "no"):
+                raise prep.Refused("tenant_database_effective_relay_drift")
+            if is_socket and ((state["ActiveState"], state["SubState"]) != ("active", "listening")
+                              or state["Listen"] != f"{relay.endpoint(target)} (Stream)"):
+                raise prep.Refused("tenant_database_listener_unavailable")
+            if not is_socket:
+                self.relay_process(target, relay.PROXY, name, state)
+        if listener != relay.listener_identity(target):
+            raise prep.Refused("tenant_database_listener_changed")
+
+    def relay_process(self, target, executable, name, state):
+        pair = (state["ActiveState"], state["SubState"])
+        if pair == ("inactive", "dead") and state["MainPID"] == "0" and not state["ControlGroup"]:
+            return  # Socket activation may leave the approved relay idle.
+        cgroup = "/system.slice/" + name
+        if (pair != ("active", "running") or state["ControlGroup"] != cgroup
+                or re.fullmatch(r"[1-9][0-9]*", state["MainPID"]) is None or int(state["MainPID"]) <= 1):
+            raise prep.Refused("tenant_database_relay_unavailable")
+        process(self.io, int(state["MainPID"]), target, executable=executable, cgroup=cgroup)
+
     def change(self,target,operation):
         if operation not in ("start","stop"):raise prep.Refused("operation")
         self.unit(target)  # Revalidate accepted configuration before the effect.
+        if operation == "start":
+            self.database(target)
         self.runner.run(["/usr/bin/systemctl",operation,"--",target.unit])
     def healthy(self,target):
+        self.database(target)
         before=self.unit(target)
         if (before['ActiveState']!='active' or before['SubState']!='running' or before['ControlGroup']!=target.cgroup
                 or re.fullmatch(r"[0-9a-f]{32}",before['InvocationID']) is None or re.fullmatch(r"[1-9][0-9]*",before['MainPID']) is None):raise prep.Refused("unit_not_running")
@@ -365,6 +468,7 @@ class SystemBackend:
         if not 2<=len(pids)<=16 or len(set(pids))!=len(pids) or any(re.fullmatch(r"[1-9][0-9]*",v) is None for v in pids) or str(pid) not in pids:raise prep.Refused("process_inventory")
         workers=[process(self.io,int(value),target) for value in pids if int(value)!=pid]
         if self.io.cgroup(target,"cgroup.events")!=b"populated 1\nfrozen 0\n":raise prep.Refused("cgroup_not_live")
+        self.database(target)
         return dict(master=identity,workers=workers,invocation=before['InvocationID'],socket=node)
     def stopped(self,target):
         before=self.unit(target)
@@ -411,12 +515,17 @@ ARTIFACT_STATE='/var/lib/sitecritter/fpm-artifacts'
 
 def artifact_files(target):
     manifest=dict(version=1,service_id=target.service_id,customer_id=target.customer_id,binary_sha256=target.binary_sha256)
+    if target.database is not None:
+        manifest.update(version=2, database=dataclasses.asdict(target.database))
     return {target.config:(fpm_text(target),0o644),target.fragment:(unit_text(target),0o644),
             f"/etc/sitecritter/fpm-targets/service-{target.service_id}.json":((prep.canonical(manifest)+'\n').encode(),0o600)}
 
 
 def artifact_plan(target):
-    return dict(target=dataclasses.asdict(target),files={path:hashlib.sha256(raw).hexdigest() for path,(raw,mode) in artifact_files(target).items()})
+    record = dataclasses.asdict(target)
+    if target.database is None:
+        del record["database"]
+    return dict(target=record,files={path:hashlib.sha256(raw).hexdigest() for path,(raw,mode) in artifact_files(target).items()})
 
 
 class ArtifactJournal(prep.Registry):

@@ -1,5 +1,6 @@
 """No systemctl/FPM/chown execution. System effects are fakes; files owned nonroot."""
 import contextlib
+import dataclasses
 import hashlib
 import os
 import multiprocessing
@@ -13,6 +14,8 @@ from unittest import mock
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'native'))
 import fpm_lifecycle as f
+import fpm_artifacts as artifacts
+import tenant_sql_socket as relay
 
 BOOT='11111111-1111-1111-1111-111111111111'
 BIN=b'trusted synthetic binary'
@@ -107,6 +110,136 @@ class ObservationTest(unittest.TestCase):
         raw=self.runner.run(['/usr/bin/systemctl','show',target().unit,'--property='+','.join(f.PROPERTIES)])
         with self.assertRaises(f.prep.Refused):f.properties(raw+b'MainPID=100\n')
         with self.assertRaises(f.prep.Refused):f.properties(raw+b'garbage\n')
+
+
+class DatabaseProfileTest(unittest.TestCase):
+    def setUp(self):
+        self.io = IO()
+        hashes = {}
+        for name, path in f.DATABASE_MODULES:
+            self.io.files[path] = path.encode()
+            hashes[name] = hashlib.sha256(self.io.files[path]).hexdigest()
+        self.target = dataclasses.replace(target(), database=f.DatabaseProfile(**hashes, relay_binary_sha256="b" * 64))
+        self.io.files[self.target.fragment] = f.unit_text(self.target)
+        self.io.files[self.target.config] = f.fpm_text(self.target)
+        self.relay_units = {}
+        for name, content in relay.units(self.target).items():
+            path = "/etc/systemd/system/" + name
+            self.io.files[path] = content.encode()
+            values = dict(LoadState="loaded", ActiveState="inactive", SubState="dead", FragmentPath=path,
+                          DropInPaths="", NeedDaemonReload="no", Names=name, Id=name, Transient="no")
+            if name.endswith(".socket"):
+                values.update(ActiveState="active", SubState="listening", Listen=f"{relay.endpoint(self.target)} (Stream)")
+            else:
+                values.update(MainPID="0", ControlGroup="")
+            self.relay_units[name] = values
+        self.runner = mock.Mock()
+        self.runner.run.side_effect = self.run_fixture
+        self.backend = f.SystemBackend(self.runner, self.io, mock.Mock())
+        transport = mock.patch.object(relay, "verify_prepared_transport")
+        listener = mock.patch.object(relay, "listener_identity", return_value=(2, 123))
+        self.transport = transport.start()
+        self.listener = listener.start()
+        self.addCleanup(transport.stop)
+        self.addCleanup(listener.stop)
+
+    def run_fixture(self, argv, payload=b""):
+        self.assertEqual(b"", payload)
+        if argv[1] in ("start", "stop"):
+            return b""
+        values = self.relay_units.get(argv[2], self.io.values)
+        self.assertEqual(argv[3], "--property=" + ",".join(values))
+        return "".join(f"{key}={value}\n" for key, value in values.items()).encode()
+
+    def test_versioned_approvals_and_bare_fpm_artifacts(self):
+        request = f.prep.Request(10, 20)
+        snapshot = {"service_id": 1, "customer_id": 2}
+        for version, selected in ((1, target()), (2, self.target)):
+            plan = f.artifact_plan(selected)
+            approval = dict(version=version, purpose="install-disabled-tenant-fpm", job_id=10, attempt_id=20, **plan)
+            self.assertEqual(selected, artifacts.approved_target(approval, snapshot, request))
+            path = f"/etc/sitecritter/fpm-targets/service-{selected.service_id}.json"
+            manifest = f.prep.decode(f.artifact_files(selected)[path][0])
+            self.assertEqual(version, manifest["version"])
+            self.assertEqual(version == 2, "database" in manifest)
+            self.assertEqual(version == 2, "database" in plan["target"])
+            for key in ("mysqlnd_sha256", "pdo_sha256", "pdo_mysql_sha256", "relay_binary_sha256"):
+                if version == 2:
+                    self.assertEqual(getattr(selected.database, key), manifest["database"][key])
+            approval["version"] = 3 - version
+            with self.assertRaises(f.prep.Refused):
+                artifacts.approved_target(approval, snapshot, request)
+
+        profile = dataclasses.asdict(self.target.database)
+        for bad in (True, "A" * 64, "a" * 63, [], None):
+            with self.subTest(value=bad), self.assertRaises(f.prep.Refused):
+                f.DatabaseProfile.from_record(dict(profile, pdo_sha256=bad))
+        with self.assertRaises(f.prep.Refused):
+            f.DatabaseProfile.from_record(dict(profile, socket="/run/mysqld/mysqld.sock"))
+        self.assertIn(b" -n -F -y ", f.unit_text(target()))
+        self.assertNotIn(b"pdo_mysql", f.fpm_text(target()))
+        args = f.unit_text(self.target).split(b"ExecStart=", 1)[1].splitlines()[0].split()
+        flags = args[args.index(b"-n") + 1:args.index(b"-F")]
+        expected = [value.encode() for _, path in f.DATABASE_MODULES for value in ("-d", f"extension={path}")]
+        self.assertEqual(expected, flags)
+        self.assertIn(b"RestrictAddressFamilies=AF_UNIX", f.unit_text(self.target))
+        self.assertIn(("pdo_mysql.default_socket] = " + f.DATABASE_SOCKET).encode(), f.fpm_text(self.target))
+
+    def test_prepared_relay_is_pinned_before_start_and_rechecked(self):
+        self.backend.change(self.target, "start")
+        self.transport.assert_called_once_with(self.target, self.target.database.relay_binary_sha256)
+        self.assertEqual(2, self.listener.call_count)
+        self.runner.run.assert_called_with(["/usr/bin/systemctl", "start", "--", self.target.unit])
+
+        socket_name = next(name for name in self.relay_units if name.endswith(".socket"))
+        service_name = next(name for name in self.relay_units if name.endswith(".service"))
+        cases = [
+            (socket_name, "Listen", "/run/mysqld/mysqld.sock (Stream)"),
+            (socket_name, "DropInPaths", "/run/unapproved.conf"),
+            (socket_name, "NeedDaemonReload", "yes"),
+            (socket_name, "Transient", "yes"),
+            (service_name, "Id", "/another.service"),
+            (service_name, "ActiveState", "failed"),
+        ]
+        for name, key, value in cases:
+            with self.subTest(name=name, key=key), mock.patch.dict(self.relay_units[name], {key: value}):
+                with self.assertRaises(f.prep.Refused):
+                    self.backend.database(self.target)
+
+        self.listener.side_effect = [(2, 123), (2, 124)]
+        with self.assertRaisesRegex(f.prep.Refused, "listener_changed"):
+            self.backend.database(self.target)
+
+    def test_module_or_relay_drift_blocks_start_health_and_keeps_stop_available(self):
+        paths = [path for _, path in f.DATABASE_MODULES]
+        paths += ["/etc/systemd/system/" + name for name in self.relay_units]
+        for path in paths:
+            with self.subTest(path=path), mock.patch.dict(self.io.files, {path: b"changed"}):
+                self.runner.reset_mock()
+                with self.assertRaises(f.prep.Refused):
+                    self.backend.change(self.target, "start")
+                with self.assertRaises(f.prep.Refused):
+                    self.backend.healthy(self.target)
+                self.assertNotIn(mock.call(["/usr/bin/systemctl", "start", "--", self.target.unit]), self.runner.run.call_args_list)
+                self.backend.change(self.target, "stop")
+                self.runner.run.assert_called_with(["/usr/bin/systemctl", "stop", "--", self.target.unit])
+
+        self.transport.side_effect = FileNotFoundError()
+        self.backend.change(self.target, "stop")
+        self.io.values.update(ActiveState="inactive", SubState="dead", MainPID="0", ControlGroup="")
+        self.io.procs = b""
+        self.io.events = b"populated 0\nfrozen 0\n"
+        self.io.node = None
+        self.assertTrue(self.backend.stopped(self.target))
+
+    def test_runner_allows_only_fixed_read_only_relay_observations(self):
+        runner = f.FpmCommandRunner(f.UnavailablePolicy())
+        for name, values in self.relay_units.items():
+            argv = ["/usr/bin/systemctl", "show", name, "--property=" + ",".join(values)]
+            self.assertTrue(runner.allowed(argv, b""))
+            self.assertFalse(runner.allowed(argv, b"payload"))
+            self.assertFalse(runner.allowed(argv[:3] + ["--property=ExecStart"], b""))
+            self.assertFalse(runner.allowed(["/usr/bin/systemctl", "start", "--", name], b""))
 
 
 class Socket:

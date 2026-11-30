@@ -61,8 +61,39 @@ reconnection through the existing tenant listeners after a MariaDB restart.
 It verifies removal of the fixture accounts, groups, services and data paths.
 It never connects to the control-plane socket.
 
-The proof exercises real systemd and MariaDB with separate Unix identities.
-Tenant FPM configuration, runtime activation and admission, durable
-production grant provisioning and actual PHP web recovery are separate
-integration steps. These units do not authorize producing an accepted runtime
-manifest from fixture results.
+## Database-enabled FPM profile
+
+The original FPM artifact and installation approval retain version 1 and render
+the bare launcher byte for byte. The optional database profile uses version 2
+for both the installed FPM target manifest and the exact per-attempt artifact
+approval. Its `database` object has four lowercase SHA-256 fields for the
+independently approved Noble modules and executable:
+
+| Field | Fixed path |
+| --- | --- |
+| `mysqlnd_sha256` | `/usr/lib/php/20230831/mysqlnd.so` |
+| `pdo_sha256` | `/usr/lib/php/20230831/pdo.so` |
+| `pdo_mysql_sha256` | `/usr/lib/php/20230831/pdo_mysql.so` |
+| `relay_binary_sha256` | `/usr/lib/systemd/systemd-socket-proxyd` |
+
+The native FPM target remains bound to the prepared service, customer and
+tenant Unix UID/GID. Root verifies the exact rendered relay unit files and
+effective systemd registrations. The tenant socket must be the fixed
+root-owned, mode-0660 listener for that tenant. If the relay process is active,
+root also checks its executable, Unix identity and cgroup. The dedicated
+backend peer and pinned module bytes must be available for install, start and
+health. FPM stop still works if the SQL relay or backend is down. No FPM or
+relay path, module path or credentials can be chosen through the approval.
+
+The FPM pool uses `-n` and explicitly loads only `mysqlnd`, `pdo` and
+`pdo_mysql` in dependency order. The PHP socket default points at the
+in-jail tenant socket. The process still uses only AF_UNIX, and application
+connections remain subject to the independent MariaDB account and schema
+grants. The exact native runtime bundle manifest must include the relay source;
+an older bundle manifest must be reviewed against the updated source.
+
+The guest proof above exercises the systemd/MariaDB transport with separate
+Unix identities. A database-enabled FPM profile does not grant tenant SQL
+privileges. Production grant provisioning, protected ingress, and actual
+web recovery remain separate integration gates. Fixture results cannot
+authorize producing an accepted native runtime manifest.
