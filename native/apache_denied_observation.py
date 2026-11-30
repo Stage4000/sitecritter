@@ -17,9 +17,13 @@ import time
 
 HOST = 'sitecritter-frontend-observation.invalid'
 PATH = '/.well-known/sitecritter-frontend-probe/'
+COHORT_PATH = '/.well-known/sitecritter-frontend-cohort/'
+COHORT_HEADER = 'X-SiteCritter-Cohort-Key'
 LOG = 'apache-probe.log'
 APACHE = '/usr/sbin/apache2'
 MAX_LOG_BYTES = 16384
+MAX_STATUS_BYTES = 65536
+MAX_WORKERS = 128
 
 
 class ObservationRefused(RuntimeError):
@@ -42,20 +46,37 @@ def absolute_path(path):
             and all(part not in ('', '.', '..') for part in path[1:].split('/')))
 
 
-def render_probe_vhost(port, log_path, generation, manifest_sha256):
+def validate_cohort_key(key):
+    if type(key) is not str or re.fullmatch('[0-9a-f]{64}', key) is None:
+        raise ObservationRefused('apache_cohort_key')
+
+
+def render_probe_vhost(port, log_path, generation, manifest_sha256, *, cohort_key=None):
     """Build an independently held loopback vhost with a fixed log format."""
     validate_port(port)
     validate_marker(generation, manifest_sha256)
     if not absolute_path(log_path) or Path(log_path).name != LOG:
         raise ObservationRefused('apache_probe_log_path')
+    cohort = ''
+    if cohort_key is not None:
+        validate_cohort_key(cohort_key)
+        cohort = (
+            f'    <LocationMatch "^/\\.well-known/sitecritter-frontend-cohort/[0-9a-f]{{32}}$">\n'
+            '        AuthMerging Off\n'
+            f'        Require expr "%{{REQUEST_METHOD}} == \'GET\' && req(\'{COHORT_HEADER}\') == \'{cohort_key}\'"\n'
+            '        SetHandler server-status\n'
+            '    </LocationMatch>\n'
+        )
     return (
         f'Listen 127.0.0.1:{port}\n'
         f'<VirtualHost 127.0.0.1:{port}>\n'
         f'    ServerName {HOST}\n'
+        '    TraceEnable Off\n'
         '    <Location "/">\n'
         '        AuthMerging Off\n'
         '        Require all denied\n'
         '    </Location>\n'
+        f'{cohort}'
         '    ErrorDocument 403 "Service unavailable."\n'
         f'    CustomLog "{log_path}" "%P %>s %U {generation} {manifest_sha256}"\n'
         '</VirtualHost>\n'
@@ -68,6 +89,68 @@ class DeniedWorker:
     manifest_sha256: str
     pid: int
     started: int
+
+
+@dataclasses.dataclass(frozen=True)
+class Worker:
+    pid: int
+    started: int
+    old: bool
+    stopping: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class Cohort:
+    parent: tuple[str, int, int]
+    observed_by: DeniedWorker
+    mpm_generation: int
+    workers: tuple[Worker, ...]
+
+
+def retained_workers(before, after):
+    """Return every still-present older worker for one observed reload."""
+    if (after.parent != before.parent
+            or after.observed_by.generation != before.observed_by.generation + 1
+            or after.mpm_generation != before.mpm_generation + 1
+            or any(worker.old for worker in before.workers)):
+        raise ObservationRefused('apache_cohort_transition')
+    prior_ids = {(worker.pid, worker.started) for worker in before.workers}
+    if any((worker.pid, worker.started) in prior_ids and not worker.old for worker in after.workers):
+        raise ObservationRefused('apache_cohort_reclassified')
+    return tuple(worker for worker in after.workers if worker.old)
+
+
+def parse_event_status(body):
+    # Apache event MPM lists a process in the connection summary even when it
+    # has no detailed worker/thread row. ExtendedStatus must remain off.
+    generation = re.findall(rb'<dt>Parent Server MPM Generation: ([0-9]{1,10})</dt>', body)
+    table = re.findall(rb'<table rules="all" cellpadding="1%">\n(.*?)</table>', body, re.DOTALL)
+    if (len(generation) != 1 or len(table) != 1 or b'<dt>Server MPM: event</dt>' not in body
+            or b'<th>Srv</th>' in body
+            or not table[0].startswith(b'<tr><th rowspan="2">Slot</th>')):
+        raise ObservationRefused('apache_cohort_status')
+    rows = table[0].split(b'</tr>\n')
+    if len(rows) < 5 or rows[-1] != b'' or len(rows) > MAX_WORKERS + 4:
+        raise ObservationRefused('apache_cohort_rows')
+    counts = re.match(rb'<tr><td>Sum</td><td>([0-9]{1,3})</td><td>([0-9]{1,3})</td>', rows[-2])
+    workers = {}
+    slots = set()
+    for row in rows[2:-2]:
+        match = re.fullmatch(
+            rb'<tr><td>([0-9]{1,3})</td><td>([1-9][0-9]{0,9})</td><td>(yes|no)( \(old gen\))?</td>'
+            rb'<td>[0-9]+</td><td>(?:yes|no)</td>(?:<td>[0-9]+</td>){6}', row,
+        )
+        if match is None:
+            raise ObservationRefused('apache_cohort_row')
+        slot, pid = int(match[1]), int(match[2])
+        if slot in slots or pid in workers:
+            raise ObservationRefused('apache_cohort_duplicate')
+        slots.add(slot)
+        workers[pid] = (match[4] is not None, match[3] == b'yes')
+    if (not workers or counts is None or int(counts[1]) != len(workers)
+            or int(counts[2]) != sum(stopping for _, stopping in workers.values())):
+        raise ObservationRefused('apache_cohort_total')
+    return int(generation[0]), workers
 
 
 def file_identity(info):
@@ -117,6 +200,9 @@ class Observer:
         self.parent_cmdline = f'{APACHE}\0-f\0{profile_path}\0-DFOREGROUND\0'.encode('ascii')
         self.executable = file_identity(apache)
         self.parent_identity = process_identity(parent_pid, owner, self.executable)
+        self.boot_id = Path('/proc/sys/kernel/random/boot_id').read_text('ascii').strip()
+        if re.fullmatch('[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', self.boot_id) is None:
+            raise ObservationRefused('apache_boot_identity')
         self.check_parent()
 
     def check_parent(self):
@@ -144,24 +230,45 @@ class Observer:
             raise ObservationRefused('apache_probe_timeout')
         return value
 
-    def request_denial(self, path, deadline):
-        request = f'HEAD {path} HTTP/1.1\r\nHost: {HOST}:{self.port}\r\nConnection: close\r\n\r\n'.encode('ascii')
+    def request(self, path, deadline, cohort_key):
+        method = 'HEAD' if cohort_key is None else 'GET'
+        version = '1.1' if cohort_key is None else '1.0'
+        capability = '' if cohort_key is None else f'{COHORT_HEADER}: {cohort_key}\r\n'
+        request = f'{method} {path} HTTP/{version}\r\nHost: {HOST}:{self.port}\r\n{capability}Connection: close\r\n\r\n'.encode('ascii')
+        limit = 512 if cohort_key is None else MAX_STATUS_BYTES
         with socket.create_connection(('127.0.0.1', self.port), timeout=self.remaining(deadline)) as connection:
             connection.settimeout(self.remaining(deadline))
             connection.sendall(request)
             response = bytearray()
-            while b'\r\n' not in response and len(response) < 512:
+            while len(response) <= limit:
                 connection.settimeout(self.remaining(deadline))
-                chunk = connection.recv(512 - len(response))
+                chunk = connection.recv(min(8192, limit + 1 - len(response)))
                 if not chunk:
                     break
                 response.extend(chunk)
+                if cohort_key is None and b'\r\n' in response:
+                    break
+        if len(response) > limit:
+            raise ObservationRefused('apache_probe_response_limit')
+        status = b'403' if cohort_key is None else b'200'
         line, delimiter, _ = response.partition(b'\r\n')
-        if not delimiter or re.fullmatch(rb'HTTP/1\.[01] 403 [\x20-\x7e]+', line) is None:
-            raise ObservationRefused('apache_probe_not_denied')
+        if not delimiter or re.fullmatch(rb'HTTP/1\.[01] ' + status + rb' [\x20-\x7e]+', line) is None:
+            raise ObservationRefused('apache_probe_unexpected_status')
+        if cohort_key is None:
+            return status, b''
+        _, delimiter, body = response.partition(b'\r\n\r\n')
+        if not delimiter or not body.rstrip().endswith(b'</html>'):
+            raise ObservationRefused('apache_cohort_response')
+        return status, bytes(body)
 
     def observe(self, generation, manifest_sha256):
+        worker, _ = self.exchange(generation, manifest_sha256, None)
+        return worker
+
+    def exchange(self, generation, manifest_sha256, cohort_key):
         validate_marker(generation, manifest_sha256)
+        if cohort_key is not None:
+            validate_cohort_key(cohort_key)
         self.check_parent()
         # Nonblocking open also prevents a substituted FIFO from stalling before fstat.
         try:
@@ -171,20 +278,20 @@ class Observer:
         try:
             self.check_log(fd)
             start = os.lseek(fd, 0, os.SEEK_END)
-            path = PATH + secrets.token_hex(16)
+            path = (PATH if cohort_key is None else COHORT_PATH) + secrets.token_hex(16)
             deadline = time.monotonic() + 2
-            self.request_denial(path, deadline)
-            result = self.read_record(fd, start, path, generation, manifest_sha256, deadline)
+            status, body = self.request(path, deadline, cohort_key)
+            result = self.read_record(fd, start, path, status, generation, manifest_sha256, deadline)
             self.check_parent()
             self.check_log(fd)
             self.remaining(deadline)
-            return result
+            return result, body
         except OSError as error:
             raise ObservationRefused('apache_probe_io') from error
         finally:
             os.close(fd)
 
-    def read_record(self, fd, start, path, generation, manifest_sha256, deadline):
+    def read_record(self, fd, start, path, status, generation, manifest_sha256, deadline):
         marker = path.encode('ascii')
         available = bytearray()
         while True:
@@ -199,7 +306,7 @@ class Observer:
             if matches:
                 break
             time.sleep(min(0.01, self.remaining(deadline)))
-        expected = [b'403', marker, str(generation).encode('ascii'), manifest_sha256.encode('ascii')]
+        expected = [status, marker, str(generation).encode('ascii'), manifest_sha256.encode('ascii')]
         if len(matches) != 1 or matches[0][1:] != expected or re.fullmatch(rb'[1-9][0-9]{0,9}', matches[0][0]) is None:
             raise ObservationRefused('apache_probe_generation_mismatch')
         pid = int(matches[0][0])
@@ -207,3 +314,42 @@ class Observer:
         if parent != self.parent:
             raise ObservationRefused('apache_probe_worker_parent')
         return DeniedWorker(generation, manifest_sha256, pid, started)
+
+    def child_identities(self):
+        self.check_parent()
+        tasks = Path('/proc') / str(self.parent) / 'task'
+        children = {}
+        try:
+            with os.scandir(tasks) as entries:
+                for index, entry in enumerate(entries):
+                    if index >= MAX_WORKERS or not entry.name.isascii() or not entry.name.isdecimal():
+                        raise ObservationRefused('apache_cohort_tasks')
+                    with open(Path(entry.path) / 'children', 'rb') as stream:
+                        raw = stream.read(MAX_WORKERS * 11 + 1)
+                    if len(raw) > MAX_WORKERS * 11 or re.fullmatch(rb'(?:[1-9][0-9]{0,9} )*', raw) is None:
+                        raise ObservationRefused('apache_cohort_children')
+                    for field in raw.split():
+                        pid = int(field)
+                        if len(children) >= MAX_WORKERS or pid in children:
+                            raise ObservationRefused('apache_cohort_children')
+                        parent, start = process_identity(pid, self.worker_uid, self.executable)
+                        if parent != self.parent:
+                            raise ObservationRefused('apache_cohort_child_parent')
+                        children[pid] = start
+        except OSError as error:
+            raise ObservationRefused('apache_cohort_proc') from error
+        self.check_parent()
+        return children
+
+    def observe_cohort(self, generation, manifest_sha256, cohort_key):
+        validate_cohort_key(cohort_key)
+        before = self.child_identities()
+        serving, body = self.exchange(generation, manifest_sha256, cohort_key)
+        mpm_generation, reported = parse_event_status(body)
+        after = self.child_identities()
+        if before != after or set(reported) != set(after):
+            raise ObservationRefused('apache_cohort_inventory_changed')
+        if after.get(serving.pid) != serving.started or reported[serving.pid][0]:
+            raise ObservationRefused('apache_cohort_serving_worker')
+        workers = tuple(Worker(pid, after[pid], *reported[pid]) for pid in sorted(reported))
+        return Cohort((self.boot_id, self.parent, self.parent_identity[1]), serving, mpm_generation, workers)

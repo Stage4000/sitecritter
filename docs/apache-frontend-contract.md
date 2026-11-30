@@ -737,13 +737,25 @@ profile arguments, then corroborates the worker's effective UID, executable and
 parent PID. The directory descriptor and log inode are checked throughout the
 bounded observation.
 
+The optional cohort observer uses the stock event MPM connection summary with
+`ExtendedStatus Off`. Its loopback-only location requires a private 256-bit
+capability from the owned profile. A fresh status request must match an owned
+Apache log record for the expected generation and manifest. The Apache PID
+inventory must match Linux child PID and start-time observations before and
+after that request. Incomplete, unstable, or unrecognized reports refuse the
+observation. The serving worker must belong to the current Apache generation.
+The drain check compares one exact reload on the same boot and parent process.
+It reports every worker Apache still identifies as old and rejects a retained
+PID and start time relabelled as current. [Apache event MPM process handling](https://httpd.apache.org/docs/2.4/mod/event.html).
+
 Run the package test on Ubuntu with an unprivileged account using
 `python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools`.
-It syntax-checks both generations, confirms that replacing the Include file
-leaves the old worker generation visible, and observes the expected new denied
-generation after a real graceful reload. It also checks refusal for a foreign
-profile, wrong manifest and substituted log. Both Ubuntu CI lanes run this test.
+It confirms that replacing the Include file leaves the old generation visible.
+It holds a request open through a real graceful reload, observes both worker
+generations, and checks for drain after releasing the old request. It also checks
+refusal for a foreign profile, incorrect capability, wrong manifest, and
+substituted log. Both Ubuntu CI lanes run this test.
 
-This component records an observation for one worker. Complete worker inventory
-and old-cohort drain, the managed profile installer, TLS/SNI, serving-proof
-publication and positive admission remain separate requirements.
+The managed profile installer, protected cohort capability provisioning,
+TLS/SNI, serving-proof publication, artifact retirement and positive admission
+remain separate requirements.
