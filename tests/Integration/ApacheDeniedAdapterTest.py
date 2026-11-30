@@ -170,27 +170,41 @@ class ApprovedDeniedObserverTest(unittest.TestCase):
     def test_owned_approval_reader_refuses_public_and_linked_leaves(self):
         with tempfile.TemporaryDirectory(prefix="sitecritter-observer-approval-") as temporary:
             tree = Path(temporary)
-            approval = tree / a.APPROVAL.lstrip("/")
-            approval.parent.mkdir(parents=True)
+            # Anchor the leaf test at the owned temporary root. The adapter
+            # contract tests separately check its production approval pathname.
+            owner, group = os.geteuid(), os.getegid()
+            os.chown(tree, -1, group)
+            tree.chmod(0o700)
+            leaf = "/approval.json"
+            approval = tree / leaf[1:]
             approval.write_bytes(b"approval")
             approval.chmod(0o600)
-            files = a.generation.Files(str(tree), os.geteuid(), os.getegid())
+            files = a.generation.Files(str(tree), owner, group)
             try:
                 host = a.RootHost(files)
-                self.assertEqual(b"approval", host.snapshot(a.APPROVAL, 0o600).raw)
+                self.assertEqual(b"approval", host.snapshot(leaf, 0o600).raw)
                 approval.chmod(0o644)
-                with self.assertRaises(a.generation.p.Refused):
-                    host.snapshot(a.APPROVAL, 0o600)
+                with self.assertRaisesRegex(a.generation.p.Refused, "artifact_file_untrusted"):
+                    host.snapshot(leaf, 0o600)
                 approval.chmod(0o600)
                 alias = approval.with_suffix(".alias")
                 approval.rename(alias)
                 approval.symlink_to(alias)
                 with self.assertRaises(OSError):
-                    host.snapshot(a.APPROVAL, 0o600)
+                    host.snapshot(leaf, 0o600)
                 approval.unlink()
                 os.link(alias, approval)
-                with self.assertRaises(a.generation.p.Refused):
-                    host.snapshot(a.APPROVAL, 0o600)
+                with self.assertRaisesRegex(a.generation.p.Refused, "artifact_file_untrusted"):
+                    host.snapshot(leaf, 0o600)
+
+                writable = tree / "writable"
+                writable.mkdir(mode=0o700)
+                nested = writable / approval.name
+                nested.write_bytes(b"approval")
+                nested.chmod(0o600)
+                writable.chmod(0o770)
+                with self.assertRaisesRegex(a.generation.p.Refused, "artifact_parent_untrusted"):
+                    host.snapshot("/writable" + leaf, 0o600)
             finally:
                 files.close()
 
