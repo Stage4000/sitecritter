@@ -56,6 +56,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $flashes = [];
         ob_start();
         try { require $root . '/views/' . $view . '.php';$content = (string) ob_get_contents(); } finally { ob_end_clean(); }
+        if ($view === 'admin/customer-preview') { return str_replace('<main>', '<main><p>Synthetic preview fixture. No customer access was used.</p>', $content); }
         if (str_starts_with($view, 'member/')) { return str_replace('<main ', '<aside class="container alert alert-warning mt-3">Synthetic member view. No live login or access-grant acceptance.</aside><main ', $content); }
         $content = '<div class="container"><p class="alert alert-warning">Synthetic ' . e($role) . ' view fixture. No live accounts, registrar, billing, mail or hosting acceptance.</p></div>' . $content;
         ob_start();
@@ -75,7 +76,8 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/builder/pages/{pageId}', 'customer/builder-page-form', 'customer'],
         ['/services/{id}/builder/pages/{pageId}/preview', 'builder-preview', 'customer'],
         ['/admin', 'admin/dashboard', 'admin'], ['/admin/customers', 'admin/customers', 'admin'],
-        ['/admin/customers/{id}', 'admin/customer-detail', 'admin'], ['/admin/products', 'admin/products', 'admin'],
+        ['/admin/customers/new', 'admin/customer-new', 'admin'], ['/admin/customers/{id}', 'admin/customer-detail', 'admin'],
+        ['/admin/customer-preview', 'admin/customer-preview', 'admin'], ['/admin/products', 'admin/products', 'admin'],
         ['/admin/templates', 'admin/templates', 'admin'], ['/admin/services', 'admin/services', 'admin'],
         ['/admin/services/{id}', 'admin/service-detail', 'admin'], ['/admin/jobs', 'admin/jobs', 'admin'],
         ['/admin/jobs/{id}', 'admin/job-detail', 'admin'], ['/admin/audit', 'admin/audit', 'admin'],
@@ -129,6 +131,12 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ];
     foreach ($routes as $i => [$route, $view, $role]) {
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($view === 'admin/customer-new') {
+            $data = array_merge($data, ['name' => '', 'billingEmail' => '', 'errors' => [], 'customerFormNonce' => 'synthetic-form-marker']);
+        }
+        if ($view === 'admin/customer-preview') {
+            $data = array_merge($data, ['name' => 'Synthetic Customer', 'expires' => '12:10:00 UTC', 'services' => [], 'invoices' => []]);
+        }
         if ($view === 'customer/builder-index') { $data = array_merge($data, $context); }
         if ($view === 'customer/builder-publication') {
             $data = array_merge($data, $context, ['redirect_state' => ['revision' => 0, 'rules_text' => '', 'omitted_json' => '[]', 'selected_release_id' => null],
