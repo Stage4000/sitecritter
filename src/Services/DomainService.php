@@ -366,7 +366,7 @@ class DomainService
 
         if ($provider === 'namesilo') {
             (new RegistrarOperationLedger($this->app->db()->pdo()))->hold($job);
-            throw new RuntimeException('NameSilo operation recorded as held. No request was sent; administrative review is required.');
+            throw new RegistrarOperationHeld();
         }
 
         $existing = $this->findDomainByName($domainName);
@@ -492,7 +492,7 @@ class DomainService
         }
         if ($provider === 'namesilo') {
             (new RegistrarOperationLedger($this->app->db()->pdo()))->hold($job);
-            throw new RuntimeException('NameSilo operation recorded as held. No request was sent; administrative review is required.');
+            throw new RegistrarOperationHeld();
         }
 
         try {
