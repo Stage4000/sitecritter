@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Application;
 use App\Services\BuilderSettingsTransaction;
+use App\Services\BuilderDraftTransaction;
 use App\Services\CheckedBuilderReleaseBackup;
 
 require dirname(__DIR__) . '/bootstrap.php';
@@ -65,7 +66,25 @@ try {
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
     echo "[PASS] MariaDB ambient transaction remains owned by its caller\n"; $passed++;
 
+    $draftPeer = new PDO($dsn . ';dbname=' . $database, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $draftPeer->exec('SET SESSION lock_wait_timeout = 1');
+    $draftProbe = 'ALTER TABLE website_page_revisions ADD COLUMN draft_mdl_probe INT NULL';
+    BuilderDraftTransaction::run($pdo, static function () use ($draftPeer, $draftProbe): void {
+        test_assert_throws(static fn () => $draftPeer->exec($draftProbe), PDOException::class, 'Lock wait timeout');
+    });
+    $draftPeer->exec($draftProbe);
+    echo "[PASS] Builder draft schema remains pinned until the transaction completes\n"; $passed++;
+
     $pdo->exec('ALTER TABLE audit_logs DROP FOREIGN KEY fk_audit_logs_actor; ALTER TABLE audit_logs ENGINE=MyISAM');
+    $draftCalled = false;
+    test_assert_throws(static function () use ($pdo, &$draftCalled): void {
+        BuilderDraftTransaction::run($pdo, static function () use (&$draftCalled): void {
+            $draftCalled = true;
+        });
+    }, RuntimeException::class, 'require InnoDB');
+    test_assert_same(false, $draftCalled);
+    test_assert_same(false, $pdo->inTransaction());
+    echo "[PASS] Nontransactional builder draft tables refuse the write callback\n"; $passed++;
     test_assert_throws(static fn () => $app->builder()->updateWebsiteSettings(1, 10, $input, null), RuntimeException::class);
     test_assert_same('Initial', $pdo->query('SELECT name FROM websites WHERE id=20')->fetchColumn());
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());

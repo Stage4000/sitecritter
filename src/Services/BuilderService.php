@@ -339,9 +339,7 @@ class BuilderService
             ];
         }
         $schema = $this->editorFieldsToSchema($input);
-        $pdo->beginTransaction();
-
-        try {
+        BuilderDraftTransaction::run($pdo, function () use ($pdo, $page, $input, $actorUserId, $customerId, $websiteId, $serviceId, $pageId, $schema, $title, $slug): void {
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $startingPolicy = BuilderPageAccess::policy(json_decode((string) $page['current_content_json'], true));
             $verifyAccessActor = static function () use ($pdo, $actorUserId, $customerId, $lock): void {
@@ -425,11 +423,7 @@ class BuilderService
                 'revision_id' => $revisionId,
             ]);
 
-            $pdo->commit();
-        } catch (\Throwable $throwable) {
-            $pdo->rollBack();
-            throw $throwable;
-        }
+        });
     }
 
     public function publishWebsite(int $customerId, int $serviceId, ?int $actorUserId): void

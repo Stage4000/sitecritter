@@ -25,6 +25,16 @@ synthetic checks, not supported-database concurrency or hosted-site acceptance.
 Direct internal service callers retain their existing API; the mandatory version
 requirement applies to the customer web edit handler.
 
-Validation: 15 focused PHP checks and 29 Chromium editor checks pass locally;
+Draft saves also refuse ambient transactions and require exception-reporting
+SQLite or MySQL/MariaDB connections. On MariaDB, the transaction pins service,
+plan, website, page, revision, event and audit table definitions before verifying
+that each uses InnoDB. Engine checks precede all draft writes and schema locks
+remain held until commit/rollback. Fault checks on SQLite exercise revision,
+page/homepage, event and audit failures and preserve unrelated caller work.
+The disposable MariaDB settings integration entry also contains engine-refusal
+and schema-lock-lifetime checks for drafts; these have not run locally because
+an opted-in disposable MariaDB environment is unavailable and hosted CI is blocked.
+
+Validation: 137 expanded builder/access PHP checks and 29 Chromium editor checks pass locally;
 PHPStan is clean with the PR #133 base. Windows fixture SQLite cleanup warnings
 remain. Linux CI and live platform acceptance remain unverified.

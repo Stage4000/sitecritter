@@ -5,6 +5,48 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/Support/BuilderDraftControllerFixture.php';
 
 return [
+    'builder draft late failures roll back metadata homepage revisions events and audits together' => static function (): void {
+        foreach (['website_page_revisions' => 'INSERT', 'website_pages' => 'UPDATE', 'service_events' => 'INSERT', 'audit_logs' => 'INSERT'] as $table => $operation) {
+            with_builder_draft_controller(static function ($app, $fixture) use ($table, $operation): void {
+                $pdo = $app->db()->pdo();
+                $snapshot = static function () use ($pdo): array {
+                    $rows = [];
+                    foreach (['website_pages', 'website_page_revisions', 'service_events', 'audit_logs'] as $name) {
+                        $rows[$name] = $pdo->query('SELECT * FROM ' . $name . ' ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+                    }
+                    return $rows;
+                };
+                $before = $snapshot();
+                $pdo->exec('CREATE TRIGGER reject_draft BEFORE ' . $operation . ' ON ' . $table . " BEGIN SELECT RAISE(ABORT, 'PRIVATE-DRAFT-FAULT'); END");
+                $response = builder_draft_request($app, '/services/10/builder/pages/' . $fixture->contactPageId, [
+                    '_csrf' => 'synthetic-browser-token', 'title' => 'Retain after fault', 'slug' => '/contact',
+                    'is_homepage' => '1', 'hero_body' => 'My retained text',
+                ]);
+                test_assert_same(503, $response['status']);
+                test_assert_true(str_contains($response['body'], 'My retained text'));
+                test_assert_true(!str_contains($response['body'], 'PRIVATE-DRAFT-FAULT'));
+                test_assert_same($before, $snapshot());
+                test_assert_same(false, $pdo->inTransaction());
+            });
+        }
+    },
+    'builder draft refusal preserves the callers transaction and unrelated work' => static function (): void {
+        with_builder_draft_controller(static function ($app, $fixture): void {
+            $pdo = $app->db()->pdo();
+            $pdo->beginTransaction();
+            try {
+                $pdo->exec("INSERT INTO service_events(service_id,event_type,message,created_at) VALUES(10,'caller','Unrelated work',NOW())");
+                test_assert_throws(static fn () => $app->builder()->saveDraft(1, 10, $fixture->contactPageId,
+                    ['title' => 'Must not save', 'slug' => '/contact'], 7), RuntimeException::class, 'existing transaction');
+                test_assert_true($pdo->inTransaction());
+                test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='caller'")->fetchColumn());
+                test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM website_pages WHERE title='Must not save'")->fetchColumn());
+            } finally {
+                if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            }
+            test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='caller'")->fetchColumn());
+        });
+    },
     'published and unpublished builder editors retain stale edits without replacing newer drafts or public output' => static function (): void {
         foreach ([false, true] as $published) {
             with_builder_draft_controller(static function ($app, $fixture) use ($published): void {
