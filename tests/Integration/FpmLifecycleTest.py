@@ -120,10 +120,21 @@ class Socket:
     def recv(self,size):part=self.raw[:size];self.raw=self.raw[size:];return part
 
 
-def response(body=None):
-    def record(kind,data):return struct.pack('!BBHHBB',1,kind,1,len(data),0,0)+data
-    output=b'Content-type: text/plain;charset=UTF-8\r\n\r\n'+(target().runtime.fingerprint.encode() if body is None else body)
-    return record(6,output)+record(6,b'')+record(3,bytes(8))
+def ping_record(kind,data):
+    padding=(-len(data)) % 8
+    return struct.pack('!BBHHBB',1,kind,1,len(data),padding,0)+data+bytes(padding)
+
+
+def response(body=None, headers=b'', stdout_end=True, end=bytes(8)):
+    output=b'Content-type: text/plain;charset=UTF-8\r\n'+headers+b'\r\n'+(
+        target().runtime.fingerprint.encode() if body is None else body)
+    return ping_record(6,output)+(ping_record(6,b'') if stdout_end else b'')+ping_record(3,end)
+
+
+STOCK_CACHE_HEADERS=(
+    b'Expires: Thu, 01 Jan 1970 00:00:00 GMT\r\n'
+    b'Cache-Control: no-cache, no-store, must-revalidate, max-age=0\r\n'
+)
 
 
 class PingTest(unittest.TestCase):
@@ -132,6 +143,24 @@ class PingTest(unittest.TestCase):
         with mock.patch.object(f.socket,'socket',return_value=stream):self.assertTrue(f.FpmPing().probe(target(),100))
         self.assertIn(b'/__sitecritter_health',stream.sent);self.assertNotIn(b'.php',stream.sent)
         self.assertEqual(b'\x00\x01'+bytes(6),stream.sent[8:16])
+    def test_stock_fpm_completes_without_empty_stdout_record(self):
+        raw=response(headers=STOCK_CACHE_HEADERS,stdout_end=False)
+        with mock.patch.object(f.socket,'socket',return_value=Socket(raw)):
+            self.assertTrue(f.FpmPing().probe(target(),100))
+
+    def test_stock_ping_refuses_invalid_cache_headers_or_fastcgi_end(self):
+        invalid=(
+            response(headers=STOCK_CACHE_HEADERS.replace(b'no-store',b'public'),stdout_end=False),
+            response(headers=STOCK_CACHE_HEADERS.splitlines(keepends=True)[0],stdout_end=False),
+            response(headers=STOCK_CACHE_HEADERS+b'X-Extra: value\r\n',stdout_end=False),
+            response(headers=STOCK_CACHE_HEADERS,stdout_end=False,end=b'\x00\x00\x00\x01'+bytes(4)),
+            ping_record(3,bytes(8)),
+        )
+        for raw in invalid:
+            with self.subTest(raw=raw), mock.patch.object(f.socket,'socket',return_value=Socket(raw)):
+                with self.assertRaises(f.prep.Refused):
+                    f.FpmPing().probe(target(),100)
+
     def test_foreign_root_pid_nonroot_peer_wrong_response_and_truncation_deny(self):
         for raw,peer in ((response(),(101,0,0)),(response(),(100,20001,20001)),(response(b'tenant echo'),(100,0,0)),(response()[:-1],(100,0,0))):
             with mock.patch.object(f.socket,'socket',return_value=Socket(raw,peer)),self.assertRaises(f.prep.Refused):f.FpmPing().probe(target(),100)

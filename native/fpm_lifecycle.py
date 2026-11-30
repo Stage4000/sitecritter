@@ -23,6 +23,10 @@ import preparation_broker as prep
 import request_admission as admission
 
 PROPERTIES=("LoadState","ActiveState","SubState","MainPID","InvocationID","ControlGroup","FragmentPath","DropInPaths","NeedDaemonReload","KillMode","MemoryMax","TasksMax")
+PING_CACHE_HEADERS={
+    "expires":"Thu, 01 Jan 1970 00:00:00 GMT",
+    "cache-control":"no-cache, no-store, must-revalidate, max-age=0",
+}
 
 
 class UnavailablePolicy:
@@ -304,7 +308,8 @@ class FpmPing:
                 elif kind==7:
                     if body:raise prep.Refused("ping_stderr")
                 elif kind==3:
-                    if body!=bytes(8) or not stdout_ended:raise prep.Refused("ping_end")
+                    # PHP-FPM can finish its final STDOUT record directly with END_REQUEST.
+                    if body!=bytes(8) or not output:raise prep.Refused("ping_end")
                     ended=True;break
                 else:raise prep.Refused("ping_frame")
             if not ended:raise prep.Refused("ping_record_limit")
@@ -319,7 +324,9 @@ def parse_ping(raw,target):
         if ":" not in line:raise prep.Refused("ping_header")
         key,value=line.split(":",1);pairs.append((key.lower(),value.strip()))
     values=prep.no_duplicates(pairs)
-    if (set(values)-{"content-type","status"} or values.get("status","200").split(" ",1)[0]!="200"
+    cache_headers={name:values[name] for name in PING_CACHE_HEADERS if name in values}
+    if (set(values)-{"content-type","status",*PING_CACHE_HEADERS} or (cache_headers and cache_headers!=PING_CACHE_HEADERS)
+            or values.get("status","200").split(" ",1)[0]!="200"
             or values.get("content-type","").lower() not in ("text/plain","text/plain; charset=utf-8","text/plain;charset=utf-8")
             or body!=target.runtime.fingerprint.encode()):raise prep.Refused("ping_response")
     return True
