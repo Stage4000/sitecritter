@@ -503,8 +503,8 @@ body:has(> #sitecritter-app-main > .site-auth) {
     text-underline-offset: .2em;
 }
 
-/* Customer dashboard: scope the palette and scroll affordances to this route. */
-body:has(> #sitecritter-app-main > .site-dashboard) {
+/* Customer dashboard and catalog: keep the palette local to these routes. */
+body:has(> #sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
     --dash-canvas: #eef4f8;
     --dash-surface: #fff;
     --dash-ink: #172c3a;
@@ -520,7 +520,7 @@ body:has(> #sitecritter-app-main > .site-dashboard) {
 }
 
 @media (prefers-color-scheme: dark) {
-    body:has(> #sitecritter-app-main > .site-dashboard) {
+    body:has(> #sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
         --dash-canvas: #11232e;
         --dash-surface: #192f3a;
         --dash-ink: #f0f7fb;
@@ -535,7 +535,7 @@ body:has(> #sitecritter-app-main > .site-dashboard) {
     }
 }
 
-.site-dashboard {
+:is(.site-dashboard, .site-catalog) {
     --bs-border-color: var(--dash-edge);
     --bs-secondary-color: var(--dash-muted);
     color: var(--dash-ink);
@@ -564,14 +564,14 @@ body:has(> #sitecritter-app-main > .site-dashboard) {
     letter-spacing: .035em;
 }
 
-.site-dashboard .card,
+:is(.site-dashboard, .site-catalog) .card,
 .site-dashboard-record {
     color: var(--dash-ink);
     background: var(--dash-surface);
     border: 1px solid var(--dash-edge);
 }
 
-.site-dashboard .card {
+:is(.site-dashboard, .site-catalog) .card {
     border-radius: 1rem;
 }
 
@@ -579,41 +579,41 @@ body:has(> #sitecritter-app-main > .site-dashboard) {
     background: var(--dash-next);
 }
 
-.site-dashboard a:not(.btn) {
+:is(.site-dashboard, .site-catalog) a:not(.btn) {
     color: var(--dash-action);
     text-underline-offset: .2em;
 }
 
-.site-dashboard .btn {
+:is(.site-dashboard, .site-catalog) .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-block-size: 44px;
 }
 
-.site-dashboard .btn-primary {
+:is(.site-dashboard, .site-catalog) .btn-primary {
     color: var(--dash-on-action);
     background: var(--dash-action);
     border-color: var(--dash-action);
 }
 
-.site-dashboard .btn-primary:hover {
+:is(.site-dashboard, .site-catalog) .btn-primary:hover {
     color: var(--dash-on-action);
     background: var(--dash-action-hover);
     border-color: var(--dash-action-hover);
 }
 
-.site-dashboard .btn-outline-primary {
+:is(.site-dashboard, .site-catalog) .btn-outline-primary {
     color: var(--dash-action);
     border-color: var(--dash-action);
 }
 
-.site-dashboard .btn-outline-primary:hover {
+:is(.site-dashboard, .site-catalog) .btn-outline-primary:hover {
     color: var(--dash-on-action);
     background: var(--dash-action);
 }
 
-.site-dashboard :is(a, button, .site-dashboard-services):focus-visible {
+:is(.site-dashboard, .site-catalog) :is(a, button, select, .site-dashboard-services):focus-visible {
     outline: 3px solid var(--dash-action);
     outline-offset: 3px;
 }
@@ -626,4 +626,65 @@ body:has(> #sitecritter-app-main > .site-dashboard) {
     --bs-table-color: var(--dash-ink);
     --bs-table-bg: transparent;
     --bs-table-border-color: var(--dash-edge);
+}
+
+.site-catalog-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-block-end: 1.75rem;
+}
+
+.site-catalog-heading h1 {
+    margin-block: .25rem .5rem;
+    font-size: clamp(2rem, 5vw, 3.375rem);
+    font-weight: 750;
+    letter-spacing: -.045em;
+}
+
+.site-catalog-kicker {
+    margin: 0;
+    color: var(--dash-action);
+    font-size: .875rem;
+    font-weight: 700;
+    letter-spacing: .035em;
+}
+
+.site-catalog-heading .btn {
+    color: var(--dash-ink);
+    border-color: var(--dash-muted);
+}
+
+.site-catalog-heading .btn:hover {
+    color: var(--dash-on-action);
+    background: var(--dash-action);
+    border-color: var(--dash-action);
+}
+
+.site-catalog .form-select {
+    min-block-size: 44px;
+    border-color: var(--dash-muted);
+    color: var(--dash-ink);
+    background-color: var(--dash-surface);
+}
+
+.site-catalog .form-select:disabled {
+    background-color: var(--dash-canvas);
+}
+
+@media (prefers-color-scheme: dark) {
+    .site-catalog .form-select {
+        --bs-form-select-bg-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23bdd0dc' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3E%3C/svg%3E");
+    }
+}
+
+.site-catalog-help {
+    color: var(--dash-muted);
+}
+
+.site-catalog [id^="plan-"]:target .card {
+    outline: 2px solid var(--dash-action);
+    outline-offset: 2px;
 }
