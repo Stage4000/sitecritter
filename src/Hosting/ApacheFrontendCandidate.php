@@ -47,9 +47,9 @@ final class ApacheFrontendCandidate
                 if (!is_string($route['public_path']) || !is_string($route['data_path'])) { $this->refuse(); }
                 $target=new ApacheRenderTarget($service,$customer,$route['public_path'],$route['data_path']);
                 foreach ([$target->publicPath,$target->dataPath] as $path) {
-                    if ($this->overlap(dirname($public),dirname($path))) { $this->refuse(); }
+                    if ($this->overlap($this->parentPath($public),$this->parentPath($path))) { $this->refuse(); }
                 }
-                $bases[]=dirname($target->publicPath);
+                $bases[]=$this->parentPath($target->publicPath);
                 $text=(new ApacheAdmissionConfig())->renderCandidate($target,$inventory,$panel,$profile['generation']);
                 foreach ($inventory as $row) {
                     if ($row['service_id']===$service) { $names[$row['domain_name']]=$service; }
@@ -78,10 +78,10 @@ final class ApacheFrontendCandidate
         $seen=[];
         foreach ($bases as $base) {
             if (isset($seen[$base])) { $this->refuse(); }
-            $ancestor=dirname($base);
+            $ancestor=$this->parentPath($base);
             while ($ancestor!=='/') {
                 if (isset($seen[$ancestor])) { $this->refuse(); }
-                $ancestor=dirname($ancestor);
+                $ancestor=$this->parentPath($ancestor);
             }
             $seen[$base]=true;
         }
@@ -125,6 +125,13 @@ final class ApacheFrontendCandidate
         $key=$suffix($host);
         if ($key===$suffix($panel) || (isset($owners[$key]) && $owners[$key]!==$service)) { $this->refuse(); }
         $owners[$key]=$service;
+    }
+
+    /** Inputs are canonical POSIX paths, independent of the renderer's host OS. */
+    private function parentPath(string $path): string
+    {
+        $separator = strrpos($path, '/');
+        return $separator === false || $separator === 0 ? '/' : substr($path, 0, $separator);
     }
 
     private function overlap(string $a,string $b): bool { return $a==='/' || $b==='/' || $a===$b || str_starts_with($a,$b.'/') || str_starts_with($b,$a.'/'); }
@@ -202,6 +209,6 @@ final class ApacheFrontendCandidate
 </VirtualHost>
 
 APACHE;
-        return $text;
+        return str_replace("\r\n", "\n", $text);
     }
 }

@@ -60,21 +60,44 @@ the release. **Recent checked releases** links to earlier releases for rollback
 review. Confirmation is private, scoped to the current owner and website, and
 valid for 15 minutes. An expired or stale approval needs a fresh review.
 
+### Schedule a checked release
+
+Save a future publication plan for the current article version. On **Review
+Blog release**, open **Schedule for the planned time** to see the local time,
+timezone, and exact UTC instant. Confirm **Schedule release** to save approval
+for those article files and that release. To stop the pending schedule, cancel
+or replace its publication plan.
+
+Migration 051 stores the approved release digest, article and plan versions,
+owner, and the selected Blog generation. The existing five-minute scheduler
+checks due approvals and can select a release on or after its reviewed time.
+It uses the stored UTC instant through daylight-saving transitions and after
+a delayed scheduler run. It rechecks the owner, site, plan, article, layout,
+media, and selected Builder and Blog releases. Changes that would alter the
+approved result require a fresh review, including selection of another Blog
+release. Failed verification leaves the previous selection in place.
+
+The selection, audit entry, and schedule result commit together. A later
+scheduler pass skips an already completed approval. The release review
+shows whether the schedule is waiting, cancelled, selected, or needs
+another review. The scheduler uses the same trusted site reservations
+as manual selection.
+
 The owner release controls are dormant in the default composition. The
-application has no persistent `/blog` enrollment, native consumer or scheduling
-worker. The fixture's managed registry does not grant
+application has no persistent `/blog` enrollment or native consumer. The
+fixture's managed registry does not grant
 production directory ownership. PHP upload-path checks assume the controlled
 application upload store and are not a native race-free filesystem boundary.
-Host activation, production recovery coverage, and automatic scheduling
-remain open.
+Host activation, installed scheduler operation, and production recovery
+coverage remain open.
 
 `python tests/Integration/BlogCheckedPublicationAcceptance.py` runs a disposable
 loopback HTTP probe after the owner uses the application to select and restore
 a release. It checks canonical pages, image digests, the selected Builder
-appearance, topic archive membership,
-layout and article draft isolation, stale layout review rejection, rollback,
-and foreign or held websites.
+appearance, topic archive membership, layout and article draft isolation,
+stale review rejection, rollback, scheduled selection, and foreign or held
+websites.
 The local browser test `tests/Browser/BlogReleaseReviewTest.mjs` uses the same
 application routes and fixtures to exercise layout editing, release selection,
-published layout navigation, and rollback by keyboard at 390px and 1440px with
-JavaScript disabled.
+published layout navigation, rollback, and scheduling by keyboard at 390px and
+1440px with JavaScript disabled.

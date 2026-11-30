@@ -76,9 +76,9 @@ final class BlogCheckedPublicationFixture
             $this->pdo->exec("ALTER TABLE domains ADD COLUMN customer_id INTEGER;
                 ALTER TABLE domains ADD COLUMN status TEXT; ALTER TABLE domains ADD COLUMN is_primary INTEGER;
                 INSERT INTO domains VALUES(1,10,'" . self::HOST . "',1,'dns_ready',1);");
-            foreach (['048_builder_redirect_releases.sql', '050_blog_checked_releases.sql'] as $name) {
+            foreach (['048_builder_redirect_releases.sql', '050_blog_checked_releases.sql', '051_blog_scheduled_releases.sql'] as $name) {
                 $sql = file_get_contents(dirname(__DIR__, 2) . '/migrations/' . $name);
-                $this->pdo->exec(str_replace(' ENGINE=InnoDB', '', $sql));
+                $this->pdo->exec(str_replace([' ENGINE=InnoDB', 'KEY idx_blog_schedules_due (status, planned_at_utc, article_id),'], '', $sql));
             }
             $this->builder = new BuilderRedirectPublication($this->app);
             $this->blog = new BlogCheckedPublication($this->app);

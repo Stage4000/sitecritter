@@ -5,6 +5,8 @@ $siteNavigationItems = [
     'overview' => ['', 'Overview', false, false],
     'builder' => ['/builder', 'Edit website', true, !empty($workspaceBuilderEditor)],
     'messages' => ['/forms', 'Messages', false, ($message ?? null) !== null],
+    'statistics' => ['/statistics', 'Statistics', false, false],
+    'redirects' => ['/builder/releases', 'Redirects', true, false],
     'email' => ['/forms/email-settings', 'Email alerts', false, false],
     'articles' => ['/articles', 'Articles', true, empty($workspaceArticleIndex)],
     'forum' => ['/forum', 'Forum', true, !empty($workspaceForumEditor)],
@@ -14,6 +16,10 @@ $siteNavigationItems = [
 $siteNavigationLinks = '';
 $siteNavigationCurrent = '';
 foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $descendant]) {
+    $ownerModule = in_array($section, ['statistics', 'redirects', 'articles', 'forum', 'paid-access'], true);
+    if ($ownerModule && isset($authUser) && (!in_array('customer', (array) ($authUser['roles'] ?? []), true) || in_array('admin', (array) ($authUser['roles'] ?? []), true))) {
+        continue;
+    }
     if ($requiresBuilder && !$canEdit) {
         continue;
     }
@@ -66,3 +72,48 @@ foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $
         <div class="site-navigation-links"><?= $siteNavigationLinks ?></div>
     </details>
 </nav>
+<script data-workspace-navigation>
+(() => {
+    // Module-specific guards keep their richer validation/recovery behaviour.
+    // This fallback covers secondary editing forms without changing their fields.
+    if (window.siteWorkspaceNavigation) return;
+    window.siteWorkspaceNavigation = true;
+    const start = () => {
+        const guarded = '[data-article-draft], [data-store-draft], [data-paid-offer-draft], [data-forms-settings], [data-forum-editor], [data-forum-thread], [data-forum-reply], [data-forum-decision]';
+        const forms = [...document.forms].filter(form => form.method.toLowerCase() === 'post'
+            && form.closest('.site-workspace, .publication-workspace')
+            && !form.closest(guarded)
+            && !['builder-editor-form', 'builder-site-settings'].includes(form.id));
+        // Recovery views can retain edits outside a form when saving is paused.
+        const retainedRegions = [...document.querySelectorAll('[data-workspace-unsaved="true"]')];
+        const retainedForms = new Set(retainedRegions.map(region => forms.find(form => region.contains(form))).filter(Boolean));
+        const orphanedEdits = retainedRegions.some(region => !forms.some(form => region.contains(form)));
+        const submitting = new Map();
+        const changed = form => retainedForms.has(form) || [...form.elements].some(field => {
+            if (!field.name || field.disabled || field.readOnly || ['hidden', 'submit', 'button', 'reset'].includes(field.type)) return false;
+            if (['checkbox', 'radio'].includes(field.type)) return field.checked !== field.defaultChecked;
+            if (field.tagName === 'SELECT') {
+                const defaults = [...field.options].some(option => option.defaultSelected);
+                return [...field.options].some((option, index) => option.selected !== (option.defaultSelected || (!defaults && !field.multiple && index === 0)));
+            }
+            return field.value !== field.defaultValue;
+        });
+        for (const form of forms) {
+            form.addEventListener('input', () => submitting.delete(form));
+            form.addEventListener('change', () => submitting.delete(form));
+            // A canceled/invalid submit must never release the leave warning.
+            form.addEventListener('submit', event => {
+                submitting.set(form, event);
+            });
+        }
+        window.addEventListener('pageshow', () => submitting.clear());
+        window.addEventListener('beforeunload', event => {
+            const dirty = orphanedEdits || forms.some(form => (!submitting.has(form) || submitting.get(form).defaultPrevented) && changed(form));
+            submitting.clear();
+            if (dirty) { event.preventDefault(); event.returnValue = ''; }
+        });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+    else start();
+})();
+</script>

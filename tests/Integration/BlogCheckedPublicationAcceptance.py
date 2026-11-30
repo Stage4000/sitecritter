@@ -88,8 +88,12 @@ def run():
     def approval(body):
         return re.search(r'name="approval" value="([a-f0-9]{48})"', body)[1]
 
-    def confirm(path, token, csrf="synthetic-blog-release-review", **options):
-        return fixture("route", path=path, method="POST", form={"_csrf": csrf, "approval": token, "confirm": "1"}, **options)
+    def schedule_approval(body):
+        return re.search(r'name="approval" value="([a-f0-9]{48})">\s*<input[^>]*name="release_action" value="schedule"', body)[1]
+
+    def confirm(path, token, csrf="synthetic-blog-release-review", release_action="select", **options):
+        return fixture("route", path=path, method="POST",
+                       form={"_csrf": csrf, "approval": token, "confirm": "1", "release_action": release_action}, **options)
 
     def reject(path, token, **options):
         response = confirm(path, token, **options)
@@ -213,6 +217,35 @@ def run():
         select(first, (refresh_path, refreshed))
         updated_blog = get("/blog/")[2]
         assert b"Unselected Harbor" in updated_blog and b"solid #4e6aa0" in updated_blog and b"Unselected footer" in updated_blog
+
+        scheduled = fixture("draft", title="Scheduled story", body="Only visible after the planned time.", revision=0)
+        plan_path = f"/services/10/articles/{scheduled}/publication-plan"
+
+        def plan(version, minute):
+            return fixture("route", path=plan_path, method="POST", form={
+                "_csrf": "synthetic-blog-release-review", "action": "save", "article_revision": "1", "plan_version": str(version),
+                "local_time": f"2099-05-05T10:{minute}", "timezone": "UTC", "checked_utc": f"2099-05-05T10:{minute}:00Z",
+            })
+
+        assert plan(0, "05")["status"] == 303
+        time_page = fixture("route", path="/services/10/articles/time-preview", query={"article": scheduled})
+        assert time_page["status"] == 200 and f'href="/services/10/articles/{scheduled}/release">Review Blog release</a>' in time_page["body"]
+        schedule_path, planned = review(scheduled)
+        assert "Schedule for the planned time" in planned and "2099-05-05T10:05:00Z" in planned
+        assert fixture("publish-due", clock="2099-05-05T10:05:00Z") == {"selected": 0, "review": 0}
+        reject(schedule_path, schedule_approval(planned))
+        _, planned = review(scheduled)
+        assert plan(1, "10")["status"] == 303
+        reject(schedule_path, schedule_approval(planned), release_action="schedule")
+        _, planned = review(scheduled)
+        assert confirm(schedule_path, schedule_approval(planned), release_action="schedule")["status"] == 303
+        assert "This release is scheduled for" in review(scheduled)[1]
+        assert get("/blog/scheduled-story/")[0] == 404
+        assert fixture("publish-due", clock="2099-05-05T10:09:59Z") == {"selected": 0, "review": 0}
+        assert fixture("publish-due", clock="2099-05-05T10:10:00Z") == {"selected": 1, "review": 0}
+        assert b"Only visible after the planned time." in get("/blog/scheduled-story/")[2]
+        assert "The scheduler selected this release" in review(scheduled)[1]
+        assert fixture("publish-due", clock="2099-05-05T10:11:00Z") == {"selected": 0, "review": 0}
         fixture("hold")
         assert all(get(address)[0] == 404 for address in ("/", "/old", "/blog/", path, archive_path))
         assert fixture("route", path=rollback_path)["status"] == 404

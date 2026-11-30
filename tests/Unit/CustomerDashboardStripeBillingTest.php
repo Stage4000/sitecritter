@@ -3,6 +3,33 @@
 declare(strict_types=1);
 
 return [
+    'customer dashboard summarizes hosting service state without counting email or claiming public delivery' => static function (): void {
+        $_SESSION = [];
+        $subscriptions = $notifications = $invoices = $dashboard_onboarding = [];
+        $mailbox_metrics = ['active_mailboxes' => 0, 'total_mailboxes' => 0];
+        $stripe_checkout_enabled = false;
+        $services = [];
+        foreach (['active', 'runtime_ready', 'queued', 'suspended', 'failed'] as $index => $status) {
+            $services[] = ['id' => $index + 1, 'service_type' => 'website_hosting', 'product_name' => 'Hosting',
+                'plan_name' => 'Fixture', 'status' => $status, 'billing_status' => 'paid'];
+        }
+        $services[] = ['id' => 9, 'service_type' => 'email_service', 'product_name' => 'Email',
+            'plan_name' => 'Fixture', 'status' => 'active', 'billing_status' => 'paid'];
+        ob_start();
+        try {
+            require dirname(__DIR__, 2) . '/views/customer/dashboard.php';
+            $output = (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        test_assert_true(str_contains($output, '5 hosting services'));
+        test_assert_true(str_contains($output, '1 active &middot; 2 in setup &middot; 2 need attention'));
+        test_assert_true(str_contains($output, 'href="#services"'));
+        test_assert_true(str_contains($output, 'id="services"'));
+        test_assert_true(!str_contains($output, 'live services'));
+        test_assert_true(!str_contains($output, 'Launch checklist complete.'));
+        test_assert_true(str_contains($output, 'Review setup details'));
+    },
     'customer dashboard shows builder links only for eligible explicitly enrolled websites' => static function (): void {
         $_SESSION = [];
         $subscriptions = $notifications = $invoices = [];

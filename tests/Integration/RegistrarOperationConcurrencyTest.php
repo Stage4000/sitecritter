@@ -23,14 +23,17 @@ if (($argv[1] ?? '') === '--worker') {
     $pdo = registrar_test_connect($serverDsn, $input['database']);$ledger = new RegistrarOperationLedger($pdo);
     try {
         if ($input['action'] === 'hold') { $value = $ledger->hold($input['job']); }
-        elseif ($input['action'] === 'review') { $value = $ledger->review((int) $input['operation'], (int) $input['revision'], 10, 'cancel-unexecuted', str_repeat('a', 64)); }
+        elseif ($input['action'] === 'review') {
+            $value = $ledger->review((int) $input['operation'], (int) $input['revision'], 10, 'cancel-unexecuted', str_repeat('a', 64),
+                expectedJobId: isset($input['job_id']) ? (int) $input['job_id'] : null);
+        }
         else { throw new LogicException('Unexpected synthetic worker action.'); }
         echo json_encode(['status' => 'COMMITTED', 'value' => $value], JSON_THROW_ON_ERROR);
     } catch (PDOException $error) {
         if (!in_array($error->errorInfo[1] ?? null, [1205, 1213], true)) { throw $error; }
         test_assert_same(false, $pdo->inTransaction());echo '{"status":"LOCKED"}';
     } catch (RuntimeException $error) {
-        if (!in_array($error->getMessage(), ['Registrar operation claim changed.', 'Registrar operation ledger unavailable or domain already held.', 'Registrar operation binding is invalid or revoked.', 'Registrar operation review changed.'], true)) { throw $error; }
+        if (!in_array($error->getMessage(), ['Registrar operation claim changed.', 'Registrar operation ledger unavailable or domain already held.', 'Registrar operation binding is invalid or revoked.', 'Registrar operation review changed.', 'Registrar operation is no longer bound to this job.'], true)) { throw $error; }
         test_assert_same(false, $pdo->inTransaction());echo '{"status":"REFUSED"}';
     }
     exit(0);
@@ -110,6 +113,28 @@ $run('Review audit interruption rolls back global name release on real MariaDB',
     $pdo->exec("CREATE TRIGGER refuse_registrar_review BEFORE INSERT ON domain_registrar_operation_reviews FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic-interruption'");
     test_assert_throws(static fn () => $ledger->review($hold['operation_id'], 1, 10, 'cancel-unexecuted', str_repeat('a', 64)), PDOException::class);
     test_assert_same('held', $pdo->query('SELECT state FROM domain_registrar_operations')->fetchColumn());test_assert_same('synthetic-example.invalid', $pdo->query('SELECT active_domain FROM domain_registrar_operations')->fetchColumn());
+});
+$run('Job detail reviews wait for the current job row and reject changed payloads', static function ($app, PDO $pdo, string $database): void {
+    $ledger = new RegistrarOperationLedger($pdo);
+    $job = registrar_ledger_claim($app);
+    $hold = $ledger->hold($job);
+    $jobId = (int) $job['id'];
+    $input = ['action' => 'review', 'database' => $database, 'operation' => $hold['operation_id'], 'revision' => 1, 'job_id' => $jobId];
+
+    $pdo->beginTransaction();
+    $pdo->query('SELECT id FROM jobs WHERE id=' . $jobId . ' FOR UPDATE')->closeCursor();
+    test_assert_same('LOCKED', registrar_test_finish(registrar_test_start($input))['status']);
+    $update = $pdo->prepare('UPDATE jobs SET payload_json = ? WHERE id = ?');
+    $update->execute(['{}', $jobId]);
+    $pdo->commit();
+
+    test_assert_same('REFUSED', registrar_test_finish(registrar_test_start($input))['status']);
+    test_assert_same('held', $pdo->query('SELECT state FROM domain_registrar_operations')->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM domain_registrar_operation_reviews')->fetchColumn());
+
+    $update->execute([$job['payload_json'], $jobId]);
+    test_assert_same('COMMITTED', registrar_test_finish(registrar_test_start($input))['status']);
+    test_assert_same('cancelled', $pdo->query('SELECT state FROM domain_registrar_operations')->fetchColumn());
 });
 $run('Preexisting nontransactional ledger table is refused before any intent writes', static function ($app, PDO $pdo): void {
     $pdo->exec('ALTER TABLE domain_registrar_operation_reviews ENGINE=MyISAM');$job = registrar_ledger_claim($app);

@@ -724,3 +724,110 @@ publication peer/final SQL transition semantics. Those interfaces cannot be fill
 with successful reload exits, source hashes or synthetic accepted flags. No such
 proof or transition is produced here. Production defaults remain unavailable;
 owner-supplied fresh-server evidence and later explicit acceptance remain gates.
+
+### Portable disabled-candidate rendering
+
+The pure candidate composer treats its paths as POSIX configuration values rather
+than paths on the developer's operating system. Ancestor traversal uses the input
+slash grammar, so Windows `dirname()` root behavior cannot create an infinite loop.
+Candidate heredoc output is normalized to LF before line-anchored denial rewriting
+and fragment hashing. This preserves mandatory denial on CRLF checkouts and stable
+candidate bytes across source checkout newline conventions. The root-ancestry and
+existing denial/inventory/overlap tests exercise these source-only rules; they do
+not enable native hosting or establish Apache/server acceptance.
+
+## Observing a denied Apache generation
+
+`native/apache_denied_observation.py` defines a deny-only loopback vhost for a
+complete, separately pinned Apache profile. Its Apache access log records the
+serving worker PID, HTTP status, and the generation and manifest digest fixed
+in that vhost's configuration. The observer sends a fresh nonce in a denied
+request and checks the corresponding record in the owned log. It brackets the
+observation with the parent executable, process start time and exact foreground
+profile arguments, then corroborates the worker's effective UID, executable and
+parent PID. The directory descriptor and log inode are checked throughout the
+bounded observation.
+
+The optional cohort observer uses the stock event MPM connection summary with
+`ExtendedStatus Off`. Its loopback-only location requires a private 256-bit
+capability from the owned profile. Before connecting and again before sending
+the key, the root-owned observer checks the pinned Apache parent's network
+namespace against the sending thread and reads the current Linux unprivileged
+port floor. The approved loopback port must be below that floor. A missing
+measurement, namespace mismatch, or unprotected port blocks the request. Only
+the same-user unprivileged fixture can use an ephemeral port. The managed
+profile must establish its protected binding before startup.
+
+A fresh status request must match an owned
+Apache log record for the expected generation and manifest. The Apache PID
+inventory must match Linux child PID and start-time observations before and
+after that request. Incomplete, unstable, or unrecognized reports refuse the
+observation. The serving worker must belong to the current Apache generation.
+The drain check compares one exact reload on the same boot and parent process.
+It reports every worker Apache still identifies as old and rejects a retained
+PID and start time relabelled as current. It also reads the kernel's process
+record directly for each known old PID that disappears from the inventories.
+[Apache event MPM process handling](https://httpd.apache.org/docs/2.4/mod/event.html).
+
+Run the package test on Ubuntu with an unprivileged account using
+`python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools`.
+It confirms that replacing the Include file leaves the old generation visible.
+It holds a request open through a real graceful reload, observes both worker
+generations, and checks for drain after releasing the old request. It also checks
+refusal for a foreign profile, incorrect capability, wrong manifest, and
+substituted log. Both Ubuntu CI lanes run this test.
+
+On a disposable Ubuntu host with an unused loopback port 990 below the
+configured Linux unprivileged port floor, the same test can verify a root
+Apache parent and distribution `www-data` workers using
+`sudo env SITECRITTER_APACHE_COHORT_DISPOSABLE=1 python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools`.
+
+The managed profile installer, protected cohort capability provisioning,
+TLS/SNI, serving-proof publication, artifact retirement and positive admission
+remain separate requirements.
+
+### Approved read-only cohort adapter
+
+`native/frontend_denied_observer.ApprovedDeniedObserver.observe_disabled` binds
+the stock observation to the existing selector and v1 artifact manifest. It
+requires enabled root policy and independently approved, root-owned inputs.
+Without a root policy it refuses before reading files or contacting Apache.
+
+The separate canonical JSON approval is
+`/etc/sitecritter/frontend/denied-observer.approved.json`, mode 0600. Its
+version-1 purpose is `observe-denied-apache-cohort`. It contains the exact
+generation, selected manifest and selector SHA-256 digests, Apache executable
+digest, a fixed-path-to-digest map named `files`, and stock module-name-to-digest
+map named `modules`. The independent reviewer must approve the full held
+configuration and emitted deny fragments. The adapter validates these paths.
+
+| File | Mode |
+| --- | --- |
+| `/etc/sitecritter/frontend/apache-denied.conf` | 0600 |
+| `/etc/sitecritter/frontend/denied-probe.conf` | 0600 |
+| `/etc/sitecritter/frontend/denied-probe.key` | 0600 |
+| `/etc/systemd/system/sitecritter-frontend.service` | 0644 |
+
+The approved parent config uses exactly the literal selector Include and the
+literal private sidecar Include. The existing `frontend.conf` remains the
+selector containing only the ordered generation fragment Includes. The parent
+runs `/usr/sbin/apache2 -f /etc/sitecritter/frontend/apache-denied.conf -DFOREGROUND`.
+The adapter checks the effective systemd MainPID and invocation, absence of
+aliases and drop-ins, parent argv and process identity, module digests and
+parent mappings, fixed `www-data` worker identity, and root-owned mode-0700
+observation log directory at `/var/log/sitecritter/frontend-observation`.
+
+The sidecar must match the existing fixed loopback renderer on port 990, with the
+current generation and artifact hash and the root-only key. The key is exactly
+64 lowercase hex characters followed by a newline. Keeping the sidecar outside
+the hashed fragment list allows it to name the manifest without hashing its own
+embedded hash. A protected port and matching namespace are required before the
+stock observer transmits the key. The adapter rechecks the policy, owned artifacts,
+unit and module bindings before returning the exact disabled receipt.
+
+This API does not install or reload Apache, perform retirement, mint a serving
+record, or provide a positive admission path. It observes the denied worker
+marker and complete cohort. The adapter does not infer every effective Apache
+directive or positive route from that observation. The next integration needs
+approved root bundle loading, independently staged global profile and sidecar
+installation, and a separately authorized held config-test and reload path.

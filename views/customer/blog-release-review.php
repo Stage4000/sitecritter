@@ -1,7 +1,10 @@
 <?php
 $servicePath = '/services/' . (int) $service['id'];
 $previewPath = $servicePath . '/articles/' . (int) $article['id'] . '/preview';
+$planPath = $servicePath . '/articles/time-preview?article=' . (int) $article['id'];
 $candidate = $review['candidate'] ?? null;
+$schedule = $review['schedule'] ?? null;
+$plan = $review['schedulePlan'] ?? null;
 $describeLayout = static function (?array $layout): string {
     if ($layout === null) {
         return 'Original saved appearance';
@@ -40,6 +43,28 @@ $describeLayout = static function (?array $layout): string {
                 <?php endif; ?>
             <?php endif; ?>
         </section>
+        <?php if ($schedule !== null && !$rollback): ?>
+            <section class="article-notice" aria-labelledby="blog-schedule-status">
+                <h2 class="h4" id="blog-schedule-status">Scheduled release</h2>
+                <?php if ($schedule['status'] === 'scheduled'): ?>
+                    <p>This release is scheduled for
+                        <time datetime="<?= e($schedule['utc']) ?>"><?= e($schedule['localTime'] !== null
+                            ? str_replace('T', ' ', $schedule['localTime']) : str_replace(['T', 'Z'], [' ', ' UTC'], $schedule['utc'])) ?></time>
+                        <?php if ($schedule['timezone'] !== null): ?> in <?= e(str_replace('_', ' ', $schedule['timezone'])) ?><?php endif; ?>.
+                    </p>
+                    <a class="site-link" href="<?= e($planPath) ?>">Change or cancel the planned time</a>
+                <?php elseif ($schedule['status'] === 'selected'): ?>
+                    <p>The scheduler selected this release<?php if ($schedule['resolved'] !== null): ?> at
+                        <time datetime="<?= e($schedule['resolved']) ?>"><?= e(str_replace(['T', 'Z'], [' ', ' UTC'], $schedule['resolved'])) ?></time><?php endif; ?>.</p>
+                <?php elseif ($schedule['status'] === 'cancelled'): ?>
+                    <p>The planned time was cancelled. Save a new time to schedule another release.</p>
+                    <a class="site-link" href="<?= e($planPath) ?>">Plan a publication time</a>
+                <?php else: ?>
+                    <p>This schedule needs a fresh release review. Check the current release and planned time before scheduling again.</p>
+                    <a class="site-link" href="<?= e($planPath) ?>">Review the planned time</a>
+                <?php endif; ?>
+            </section>
+        <?php endif; ?>
         <?php if ($review['blocked'] !== null): ?><p class="article-notice" role="status"><?= e($review['blocked']) ?></p><?php endif; ?>
         <?php if ($candidate !== null): ?>
             <section class="card card-body mb-4" aria-labelledby="candidate-blog-release">
@@ -102,6 +127,24 @@ $describeLayout = static function (?array $layout): string {
                         <button type="submit" class="btn btn-primary"><?= $rollback ? 'Restore previous release' : 'Select checked release' ?></button>
                     </form>
                 <?php else: ?><p>This release is already selected.</p><?php endif; ?>
+                <?php if (($scheduleApproval ?? null) !== null && $plan !== null): ?>
+                    <details class="article-form mt-3">
+                        <summary class="d-flex align-items-center">Schedule for the planned time</summary>
+                        <p><strong><?= e(str_replace('T', ' ', $plan['localTime'])) ?></strong> in <strong><?= e(str_replace('_', ' ', $plan['timezone'])) ?></strong>
+                            (<time datetime="<?= e($plan['utc']) ?>"><?= e($plan['utc']) ?></time>).</p>
+                        <p>The scheduler can select this exact release on or after that time. Changes to the draft, layout, or selected release require a fresh review.</p>
+                        <form class="blog-release-confirmation" method="post" action="<?= e($reviewPath) ?>">
+                            <?= csrf_input() ?>
+                            <input type="hidden" name="approval" value="<?= e($scheduleApproval) ?>">
+                            <input type="hidden" name="release_action" value="schedule">
+                            <label class="d-flex gap-2 align-items-start py-2 mb-2" for="blog-schedule-confirm">
+                                <input class="form-check-input flex-shrink-0" id="blog-schedule-confirm" type="checkbox" name="confirm" value="1" required>
+                                <span>I approve this release for the planned time.</span>
+                            </label>
+                            <button type="submit" class="btn btn-primary">Schedule release</button>
+                        </form>
+                    </details>
+                <?php endif; ?>
             </section>
         <?php endif; ?>
         <?php if ($review['history'] !== []): ?>

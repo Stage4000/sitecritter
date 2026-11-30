@@ -19,6 +19,12 @@ attempt retains its provider and reference. Replaying an already `logged`,
 The existing queue attempt limit and failed-attempt history remain unchanged.
 No old rows or schema are rewritten by this change.
 
+Missing customers and blank billing addresses use the same bounded failure path
+as transport errors: each attempt is recorded, retryable notifications stay
+`queued`, and the final attempt marks them `failed`. No transport is called for
+these attempts. Correcting the recipient allows an explicitly retried job to
+submit later while preserving its earlier failure history.
+
 This corrects the existing transactional email worker. It does not implement
 browser push, preferences, device enrollment, read/unread state, receipt tracking,
 or event-level deduplication. A send followed by a process or database failure

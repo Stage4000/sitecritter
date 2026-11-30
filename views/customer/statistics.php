@@ -25,6 +25,7 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
 @media(prefers-reduced-motion:reduce){.stats *{scroll-behavior:auto;animation:none;transition:none}}
 </style>
 <main class="stats" id="statistics">
+    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <header class="stats-head"><div><div class="stats-kicker">Website insights</div><h1>Statistics</h1><p class="stats-sub"><?= e($site['website_name']) ?> · <?= e($site['name']) ?></p></div><a href="/services/<?= e($site['id']) ?>">← Website overview</a></header>
     <?php if (!empty($syntheticPreview)): ?><p class="stats-warning"><strong>Synthetic preview — not real traffic.</strong> Test fixtures only. Live collection is unavailable.</p><?php endif; ?>
     <?php if ($notice !== ''): ?><p class="stats-warning" role="alert"><?= e($notice) ?></p><?php endif; ?>

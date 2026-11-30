@@ -7,7 +7,7 @@ $hasNewDraft = $existing && (!$published || (int) $page['published_revision'] !=
 $selectedAttachment = $selectedAttachment ?? (string) ($page['attachment_id'] ?? '');
 $publishedAttachment = $page['published_attachment_label'] ?? null;
 ?>
-<div class="site-workspace">
+<div class="site-workspace" data-workspace-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>">
     <p class="text-body-secondary mb-1"><?= e((string) $website['name']) ?></p>
     <h1><?= $existing ? 'Edit private page' : 'Private pages' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
