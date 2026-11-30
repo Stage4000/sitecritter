@@ -85,9 +85,16 @@ of the archive is rejected. `restore-tree` reconstructs the verified prior
 target in a fresh directory, and the test compares its file checksums and
 HTTP responses against the earlier target.
 
-This rehearsal exercises the fixed fixture and loopback PHP runtime. Real
-server configuration, live database recovery, and traffic cutover still require
-separate acceptance.
+The `Synthetic custom-site recovery` GitHub Actions workflow runs the same
+rehearsal. For a handoff, record the source commit and test result together. An
+operator-led rehearsal also needs the source checkpoint, the separately retained
+prior-target archive checksum, and the route, row, and file checks before and after
+restore. If the candidate or the rollback target fails those checks, stop before
+switching traffic.
+
+This rehearsal exercises the fixed fixture and loopback PHP runtime. Protected
+Apache/PHP-FPM serving and isolation, live database recovery, and an authorized
+traffic cutover still require separate acceptance.
 
 ## Fixture scope and limits
 
