@@ -54,12 +54,17 @@ install_quickstart_packages() {
 }
 
 check_quickstart_login() {
-    local code
-    code="$(curl --noproxy '*' --connect-timeout 2 --max-time 10 \
-        --silent --show-error --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/login)" ||
+    local response code body
+    local csrf_field='<input type="hidden" name="_csrf" value="[0-9a-f]{64}">'
+    response="$(curl --disable --noproxy '*' --connect-timeout 2 --max-time 10 \
+        --max-filesize 262144 --silent --show-error --write-out $'\n%{http_code}' http://127.0.0.1:8080/login)" ||
         fail 'The local sign-in page did not respond. Check that Apache is running and review the installer status before retrying.'
+    code="${response##*$'\n'}"
     [[ "$code" == 200 ]] ||
         fail "The local sign-in page returned HTTP $code. Review the Apache and SiteCritter logs before retrying."
+    body="${response%$'\n'*}"
+    [[ "$body" == *'<form method="post" action="/login">'* && "$body" =~ $csrf_field ]] ||
+        fail 'The local endpoint did not return the SiteCritter sign-in form. Check the active Apache configuration and PHP handler before retrying.'
 }
 
 require_root() {

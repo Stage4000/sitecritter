@@ -31,11 +31,16 @@ curl() {
     if [[ "$QUICKSTART_TEST_CURL_EXIT" != 0 ]]; then
         return "$QUICKSTART_TEST_CURL_EXIT"
     fi
-    printf '%s' "$QUICKSTART_TEST_HTTP_STATUS"
+    printf '%s\n%s' "$QUICKSTART_TEST_HTTP_BODY" "$QUICKSTART_TEST_HTTP_STATUS"
 }
 check_quickstart_login
 printf 'LOGIN: reachable\n'
 """
+LOGIN_FORM = (
+    '<form method="post" action="/login">\n'
+    '<input type="hidden" name="_csrf" value="' + 'ab' * 32 + '">\n'
+    '</form>'
+)
 
 
 class Packages(unittest.TestCase):
@@ -111,12 +116,14 @@ class Packages(unittest.TestCase):
         for release in ("24.04", "26.04"):
             with self.subTest(release=release):
                 run = self.run_quickstart(
-                    release, MOCK_LOGIN, QUICKSTART_TEST_CURL_EXIT="0", QUICKSTART_TEST_HTTP_STATUS="200"
+                    release, MOCK_LOGIN, QUICKSTART_TEST_CURL_EXIT="0", QUICKSTART_TEST_HTTP_STATUS="200",
+                    QUICKSTART_TEST_HTTP_BODY=LOGIN_FORM,
                 )
                 self.assertEqual(run.returncode, 0, run.stderr)
-                self.assertIn("PROBE: --noproxy * --connect-timeout 2 --max-time 10", run.stderr)
-                self.assertTrue(run.stderr.splitlines()[0].endswith("http://127.0.0.1:8080/login"))
+                self.assertIn("PROBE: --disable --noproxy * --connect-timeout 2 --max-time 10 --max-filesize 262144", run.stderr)
+                self.assertIn("%{http_code} http://127.0.0.1:8080/login", run.stderr)
                 self.assertEqual(run.stdout, "LOGIN: reachable\n")
+                self.assertNotIn('ab' * 32, run.stdout + run.stderr)
 
     def test_failed_login_probe_records_stage_and_explains_recovery(self):
         failures = (
@@ -131,11 +138,31 @@ class Packages(unittest.TestCase):
                         MOCK_LOGIN,
                         QUICKSTART_TEST_CURL_EXIT=curl_exit,
                         QUICKSTART_TEST_HTTP_STATUS=http_status,
+                        QUICKSTART_TEST_HTTP_BODY=LOGIN_FORM,
                     )
                     self.assertEqual(run.returncode, 1, run.stderr)
                     self.assertIn(guidance, run.stderr)
                     self.assertIn("failed at stage acceptance", run.stderr)
                     self.assertEqual(run.stdout, "STATE: failed\n")
+
+    def test_http_200_without_rendered_login_form_fails_acceptance(self):
+        invalid_bodies = {
+            'unrelated page': '<h1>Apache default page</h1>',
+            'unrendered form': LOGIN_FORM.replace('ab' * 32, 'static-placeholder'),
+            'form on another route': LOGIN_FORM.replace('action="/login"', 'action="/register"'),
+        }
+        for release in ("24.04", "26.04"):
+            for case, body in invalid_bodies.items():
+                with self.subTest(release=release, response=case):
+                    run = self.run_quickstart(
+                        release, MOCK_LOGIN, QUICKSTART_TEST_CURL_EXIT="0", QUICKSTART_TEST_HTTP_STATUS="200",
+                        QUICKSTART_TEST_HTTP_BODY=body,
+                    )
+                    self.assertEqual(run.returncode, 1, run.stderr)
+                    self.assertIn("did not return the SiteCritter sign-in form", run.stderr)
+                    self.assertIn("failed at stage acceptance", run.stderr)
+                    self.assertEqual(run.stdout, "STATE: failed\n")
+                    self.assertNotIn(body, run.stdout + run.stderr)
 
 
 if __name__ == "__main__":
