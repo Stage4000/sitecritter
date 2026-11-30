@@ -171,6 +171,53 @@ return [
         test_assert_same([1], $app->output->synced);
     });
  },
+ 'A real Builder output write failure cannot report successful restore'=>static function():void {
+    require_once __DIR__ . '/BackupRestoreReplayTest.php';
+    backup_restore_replay_fixture(static function ($app, $root): void {
+        $pdo = $app->db()->pdo();
+        $pdo->exec("INSERT INTO backups (id, service_id, status) VALUES (1, 1, 'queued')");
+        seed_restore_replay_backup($app, $root);
+        $pdo->exec("UPDATE websites SET name = 'Before restore'");
+        $context = $app->services()->forAdmin(1);
+        $context['builder_enabled'] = 1;
+        $context['website']['builder_enrolled'] = 1;
+        $app->services()->servicesById[1] = $context;
+        $app->output = new class ($app) extends Tests\Support\BackupSnapshotBuilder {
+            public function __construct(private readonly App\Application $app) {}
+            public function syncPublishedOutputForService(int $serviceId): void
+            {
+                parent::syncPublishedOutputForService($serviceId);
+                (new App\Services\BuilderService($this->app))->syncPublishedOutputForService($serviceId);
+            }
+        };
+
+        $index = $root . '/service-1/public/index.html';
+        $pdo->sqliteCreateFunction('obstruct_restore_index', static function () use ($index): int {
+            test_assert_true(unlink($index));
+            test_assert_true(mkdir($index));
+            return 1;
+        });
+        $pdo->exec("CREATE TRIGGER obstruct_output AFTER UPDATE OF name ON websites
+            WHEN NEW.name = 'Fixture' BEGIN SELECT obstruct_restore_index(); END");
+        $app->backups()->queueRestore(1, 1, null);
+        $job = ['payload' => ['backup_restore_id' => 1, 'backup_id' => 1]];
+
+        // Keep PHP warnings as warnings so the application must detect a false write result.
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        try {
+            test_assert_throws(fn () => $app->backups()->handleRestore($job), RuntimeException::class, 'outcome is unconfirmed');
+        } finally {
+            restore_error_handler();
+        }
+
+        test_assert_same('Fixture', $pdo->query('SELECT name FROM websites')->fetchColumn());
+        test_assert_true(is_dir($index));
+        test_assert_same('running', $pdo->query('SELECT status FROM backup_restores WHERE id = 1')->fetchColumn());
+        test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type = 'backup_restore_completed'")->fetchColumn());
+        test_assert_throws(fn () => $app->backups()->handleRestore($job), App\Services\RestoreExecutionRejected::class, 'running or unresolved');
+        test_assert_same([1], $app->output->synced);
+    });
+ },
  'Worker finalization failure cannot enter effect-failure path or rerun completed output'=>static function():void{
   $root=sys_get_temp_dir().'/sitecritter-finalize-fault-'.bin2hex(random_bytes(8));mkdir($root.'/service-1/public',0700,true);
   try{$app=new Tests\Support\BackupSnapshotApplication($root);$db=$app->db()->pdo();$snapshot=['service'=>['id'=>1],'website'=>['name'=>'Applied','site_path'=>$root.'/service-1/public','publish_status'=>'draft','published_at'=>null,'theme'=>[],'pages'=>[]]];$bytes=json_encode($snapshot,JSON_THROW_ON_ERROR);$path=$root.'/snapshot.json';file_put_contents($path,$bytes);

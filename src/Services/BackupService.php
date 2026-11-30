@@ -288,12 +288,15 @@ class BackupService
         $pdo = $this->app->db()->pdo();
         $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
         try {
-            ManualBackupTransaction::run($pdo, function () use ($pdo, $lock, $serviceId, $restoreId, $backupId, $actorUserId): void {
+            $blockedByRunningRestore = ManualBackupTransaction::run($pdo, function () use ($pdo, $lock, $serviceId, $restoreId, $backupId, $actorUserId): bool {
                 $this->requireCheckedRestoreAdmin($pdo, $lock, $actorUserId);
                 $this->lockRestoreService($pdo, $lock, $serviceId);
+                if ($this->hasOtherRunningRestore($pdo, $lock, $serviceId, $restoreId)) {
+                    return true;
+                }
                 $locked = $this->pendingCheckedRestore($pdo, $lock, $serviceId, $restoreId, $backupId);
                 if ($locked === null) {
-                    return;
+                    return false;
                 }
                 if ((int) $locked['requested_by_user_id'] !== $actorUserId) {
                     throw new \DomainException('The administrator linked to this repair request changed.');
@@ -316,11 +319,15 @@ class BackupService
                 $this->app->audit()->log($actorUserId, 'backup.restore_completed', 'backup_restore', $restoreId, [
                     'service_id' => $serviceId, 'backup_id' => $backupId, 'release_id' => $releaseId, 'recovery_scope' => CheckedBuilderReleaseBackup::SCOPE,
                 ]);
+                return false;
             }, self::CHECKED_RESTORE_TABLES);
         } catch (\Throwable $error) {
             $message = $error instanceof \DomainException ? $error->getMessage() : 'The checked release backup could not be verified or repaired. Review the backup and current release before retrying.';
             ManualBackupTransaction::run($pdo, function () use ($pdo, $lock, $serviceId, $restoreId, $backupId, $message): void {
                 $this->lockRestoreService($pdo, $lock, $serviceId);
+                if ($this->hasOtherRunningRestore($pdo, $lock, $serviceId, $restoreId)) {
+                    return;
+                }
                 $locked = $this->pendingCheckedRestore($pdo, $lock, $serviceId, $restoreId, $backupId);
                 if ($locked === null || ($locked['status'] === 'failed' && $locked['last_error'] === $message)) {
                     return;
@@ -332,6 +339,18 @@ class BackupService
             }, ['backup_restores']);
             throw $error;
         }
+        if ($blockedByRunningRestore) {
+            throw new \DomainException('Another restore execution is running or unresolved for this service.');
+        }
+    }
+
+    // Call while holding the service lock shared with legacy restore admission.
+    private function hasOtherRunningRestore(PDO $pdo, string $lock, int $serviceId, int $restoreId): bool
+    {
+        $running = $pdo->prepare("SELECT id FROM backup_restores
+            WHERE service_id = :service AND id <> :id AND status = 'running' LIMIT 1" . $lock);
+        $running->execute(['service' => $serviceId, 'id' => $restoreId]);
+        return $running->fetchColumn() !== false;
     }
 
     private function requireCheckedRestoreAdmin(PDO $pdo, string $lock, ?int $actorUserId): void
