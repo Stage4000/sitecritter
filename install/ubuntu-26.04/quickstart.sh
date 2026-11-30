@@ -4,8 +4,9 @@ set -Eeuo pipefail
 set +x
 set +a
 umask 077
-HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-source "$HERE/../ubuntu-24.04/bootstrap.sh"
+# The shared verifier derives its script paths from the sourced core path.
+CORE="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/../ubuntu-24.04" && pwd -P)"
+source "$CORE/bootstrap.sh"
 
 # Bind inherited core render/identity PHP calls to the chosen distro CLI.
 php() { /usr/bin/php8.5 "$@"; }
