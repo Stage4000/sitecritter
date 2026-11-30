@@ -111,7 +111,8 @@ final class CurrentAdmissionAuthority
             foreach (['service_id','customer_id','job_id','attempt_id','generation','target_fingerprint','hosts_sha256','intent_epoch'] as $key) {
                 if (!is_array($context['fpm_binding'])||!array_key_exists($key,$context['fpm_binding'])||(string)$context['fpm_binding'][$key]!== (string)$row[$key]) { throw new RuntimeException('activation_fpm_revoked'); }
             }
-            $activation=['activation_id'=>$this->id($row['activation_id']),'activation_lease_sequence'=>FrontendActivationLedger::counter($row['activation_lease_sequence']),'activation_context_sha256'=>$receipt['context_sha256'],'activation_claim_status'=>(string)$row['activation_status']];
+            $activation=['activation_id'=>$this->id($row['activation_id']),'activation_lease_sequence'=>FrontendActivationLedger::counter($row['activation_lease_sequence']),'activation_context_sha256'=>$receipt['context_sha256'],
+                'activation_receipt_sha256'=>hash('sha256',FrontendActivationLedger::json($receipt)),'activation_claim_status'=>(string)$row['activation_status']];
         }
         return $activation+['intent_epoch'=>$this->id($row['intent_epoch']),'host'=>$request['host'],'service_id'=>$service,'customer_id'=>$customer,'job_id'=>$this->id($row['job_id']),
             'attempt_id'=>$this->id($row['attempt_id']),'generation'=>$this->id($row['generation']),'target_fingerprint'=>$fingerprint,'hosts_sha256'=>$hash];

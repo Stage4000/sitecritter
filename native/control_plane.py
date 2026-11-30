@@ -31,7 +31,7 @@ ACCEPTED='/etc/sitecritter/native.accepted.json'
 CONTROL='/run/sitecritter-native/control.sock'
 READY='/var/lib/sitecritter/admission'
 FPM_STATE='/var/lib/sitecritter/fpm-state'
-FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','tenant_sql_socket.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php','frontend_inputs.py','frontend_transport.py','frontend_generation.py','frontend_renewal.py','frontend-activation.php','apache_denied_observation.py','frontend_denied_observer.py')
+FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','tenant_sql_socket.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php','frontend_inputs.py','frontend_transport.py','frontend_generation.py','frontend_renewal.py','frontend-activation.php','apache_denied_observation.py','frontend_denied_observer.py','frontend_serving_v2.py','frontend_serving_store.py')
 EXTENSIONS=(
     '/usr/lib/php/20230831/mysqlnd.so',
     '/usr/lib/php/20230831/pdo.so',
@@ -51,6 +51,7 @@ class Unavailable(RuntimeError):pass
 _BASE_MODULES=('preparation_broker','request_admission','fpm_lifecycle','fpm_artifacts','tenant_sql_socket')
 _FRONTEND_MODULES=('frontend_inputs','frontend_transport','frontend_generation','frontend_renewal')
 _DENIED_MODULES=_BASE_MODULES+_FRONTEND_MODULES[:3]+('apache_denied_observation','frontend_denied_observer')
+_SERVING_MODULES=_BASE_MODULES+('frontend_serving_v2','frontend_serving_store')
 _MODULES={}
 _MODULE_LOCK=threading.RLock()
 _MODULE_UNCERTAIN=False
@@ -219,7 +220,7 @@ def _pinned_modules(policy,names):
         policy.assert_enabled()
         current=sys.modules[__name__]
         if sys.modules.setdefault('control_plane',current) is not current:raise Unavailable('native_control_loaded')
-        if names not in (_BASE_MODULES,_BASE_MODULES+_FRONTEND_MODULES,_DENIED_MODULES):raise Unavailable('native_module_closure')
+        if names not in (_BASE_MODULES,_BASE_MODULES+_FRONTEND_MODULES,_DENIED_MODULES,_SERVING_MODULES):raise Unavailable('native_module_closure')
         for name,(module,digest) in _MODULES.items():
             if sys.modules.get(name) is not module or module.__file__!=BUNDLE+'/'+name+'.py':raise Unavailable('native_module_replaced')
             if policy.accepted['files'].get(name+'.py')!=digest:raise Unavailable('native_loaded_source_changed')
@@ -279,6 +280,20 @@ def denied_frontend_observer(policy):
     if policy.role!='root' or os.geteuid()!=0:raise Unavailable('native_observer_role')
     loaded=_pinned_modules(policy,_DENIED_MODULES)
     return loaded['frontend_denied_observer'].ApprovedDeniedObserver(policy)
+
+
+def frontend_serving_modules(policy):
+    """Import-only v2 capability. No service entry selects this composition.
+
+    Root callers must supply the separately accepted source and real observer.
+    Admission callers must explicitly select the mandatory activated SQL policy.
+    Loading modules creates no directories, acceptance, evidence or listeners.
+    """
+    if (policy.role not in ('root','admission') or policy.role=='root' and os.geteuid()!=0
+            or policy.role=='admission' and policy.config.get('admission_policy')!='activation-v2'):
+        raise Unavailable('native_serving_role')
+    loaded=_pinned_modules(policy,_SERVING_MODULES)
+    return loaded['frontend_serving_v2'],loaded['frontend_serving_store']
 
 
 def php_argv():

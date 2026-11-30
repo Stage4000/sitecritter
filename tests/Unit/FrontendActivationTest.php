@@ -3,6 +3,20 @@ declare(strict_types=1);
 require_once dirname(__DIR__).'/Support/FrontendActivationFixture.php';
 
 return [
+    'Activated SQL projection binds exact serving receipt bytes without changing legacy admission' => static function(): void {
+        [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$activation->run($job);
+        $reader=new SiteCritter\Native\CurrentAdmissionAuthority($pdo,'panel.sitecritter.invalid');
+        $receipt=(string)$pdo->query('SELECT receipt_json FROM hosting_frontend_activations WHERE id=1')->fetchColumn();
+        $current=$reader->currentActivated(frontend_activation_request());
+        test_assert_same(hash('sha256',$receipt),$current['activation_receipt_sha256']);
+        test_assert_same(false,array_key_exists('activation_receipt_sha256',$reader->current(frontend_activation_request())));
+        $changed=SiteCritter\Native\FrontendActivationLedger::decode($receipt);$changed['manifest_sha256']=str_repeat('1',64);
+        $json=SiteCritter\Native\FrontendActivationLedger::json($changed);
+        $q=$pdo->prepare('UPDATE hosting_frontend_activations SET receipt_json=:receipt WHERE id=1');$q->execute(['receipt'=>$json]);
+        $after=$reader->currentActivated(frontend_activation_request());
+        test_assert_same(hash('sha256',$json),$after['activation_receipt_sha256']);
+        test_assert_true($current['activation_receipt_sha256']!==$after['activation_receipt_sha256']);
+    },
     'Activation SQLite adapter preserves digit-bearing hashes across conditional acceptance insert and update' => static function(): void {
         [$app,$pdo,$observer,$job,$activation]=frontend_activation_fixture();$activation->run($job);
         $before=$pdo->query('SELECT * FROM hosting_admission_acceptance')->fetch(PDO::FETCH_ASSOC);
