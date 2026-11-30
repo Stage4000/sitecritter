@@ -64,7 +64,9 @@ jobs:
           python3 tests/Integration/NativeCompositionTest.py
 
       - name: Parse and probe complete denied Apache frontend candidates
-        run: python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
+        run: |
+          python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
+          python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools
 
       - name: Verify Builder redirect release and rollback on rootless Apache
         run: |

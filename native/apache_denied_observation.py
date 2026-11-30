@@ -177,6 +177,7 @@ class Observer:
             result = self.read_record(fd, start, path, generation, manifest_sha256, deadline)
             self.check_parent()
             self.check_log(fd)
+            self.remaining(deadline)
             return result
         except OSError as error:
             raise ObservationRefused('apache_probe_io') from error
@@ -187,6 +188,7 @@ class Observer:
         marker = path.encode('ascii')
         available = bytearray()
         while True:
+            self.remaining(deadline)
             if self.check_log(fd).st_size < start + len(available):
                 raise ObservationRefused('apache_probe_log_truncated')
             available.extend(os.read(fd, MAX_LOG_BYTES + 1 - len(available)))

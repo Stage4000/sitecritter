@@ -1,5 +1,6 @@
 """Use only an unprivileged disposable Apache and private temporary files."""
 
+import argparse
 import contextlib
 import hashlib
 import os
@@ -22,6 +23,7 @@ SECOND = hashlib.sha256(b'second immutable manifest').hexdigest()
 MODULE_ROOT = Path('/usr/lib/apache2/modules')
 MODULES = ('mpm_event', 'authz_core')
 ENV = {'PATH': '/usr/sbin:/usr/bin', 'LC_ALL': 'C'}
+REQUIRE_TOOLS = False
 
 
 class DeniedProbeConfigurationTest(unittest.TestCase):
@@ -57,6 +59,8 @@ class RealApacheObservationTest(unittest.TestCase):
     def test_live_worker_marker_changes_only_on_reload(self):
         if (sys.platform != 'linux' or not Path(observation.APACHE).is_file()
                 or not all((MODULE_ROOT / f'mod_{name}.so').is_file() for name in MODULES)):
+            if REQUIRE_TOOLS:
+                self.fail('requires the Linux distribution Apache package')
             self.skipTest('requires the Linux distribution Apache package')
         self.assertNotEqual(0, os.geteuid(), 'run the disposable Apache test without root')
         import grp
@@ -136,4 +140,8 @@ class RealApacheObservationTest(unittest.TestCase):
 
 
 if __name__ == '__main__':
-    unittest.main(verbosity=2)
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument('--require-tools', action='store_true')
+    parsed, remaining = parser.parse_known_args()
+    REQUIRE_TOOLS = parsed.require_tools
+    unittest.main(argv=[sys.argv[0], *remaining], verbosity=2)

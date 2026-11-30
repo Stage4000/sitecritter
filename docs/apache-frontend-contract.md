@@ -724,3 +724,26 @@ publication peer/final SQL transition semantics. Those interfaces cannot be fill
 with successful reload exits, source hashes or synthetic accepted flags. No such
 proof or transition is produced here. Production defaults remain unavailable;
 owner-supplied fresh-server evidence and later explicit acceptance remain gates.
+
+## Observing a denied Apache generation
+
+`native/apache_denied_observation.py` defines a deny-only loopback vhost for a
+complete, separately pinned Apache profile. Its Apache access log records the
+serving worker PID, HTTP status, and the generation and manifest digest fixed
+in that vhost's configuration. The observer sends a fresh nonce in a denied
+request and checks the corresponding record in the owned log. It brackets the
+observation with the parent executable, process start time and exact foreground
+profile arguments, then corroborates the worker's effective UID, executable and
+parent PID. The directory descriptor and log inode are checked throughout the
+bounded observation.
+
+Run the package test on Ubuntu with an unprivileged account using
+`python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools`.
+It syntax-checks both generations, confirms that replacing the Include file
+leaves the old worker generation visible, and observes the expected new denied
+generation after a real graceful reload. It also checks refusal for a foreign
+profile, wrong manifest and substituted log. Both Ubuntu CI lanes run this test.
+
+This component records an observation for one worker. Complete worker inventory
+and old-cohort drain, the managed profile installer, TLS/SNI, serving-proof
+publication and positive admission remain separate requirements.
