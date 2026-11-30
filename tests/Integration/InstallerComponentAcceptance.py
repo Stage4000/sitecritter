@@ -309,6 +309,7 @@ run_application_bootstrap
         for unit in ('apache2.service', 'unified-hosting-worker.service',
                      'unified-hosting-scheduler.service', 'unified-hosting-scheduler.timer'):
             drop_in = self.root / 'systemd' / f'{unit}.d' / '50-sitecritter-installer-startup-gate.conf'
+            self.assertEqual(stat.S_IMODE(drop_in.parent.stat().st_mode), 0o755)
             self.assertEqual(drop_in.read_text().splitlines(), [
                 '[Unit]', 'BindsTo=sitecritter-installer-startup-gate.service',
                 'After=sitecritter-installer-startup-gate.service',

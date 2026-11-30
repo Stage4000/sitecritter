@@ -239,7 +239,8 @@ for (const width of [390, 1440]) {
             const card = page.locator('article.store-product-preview__card');
             assert.deepEqual(await card.evaluate(el => { const s = getComputedStyle(el); return [s.color, s.backgroundColor, s.borderInlineStartColor]; }), ['rgb(15, 23, 42)', 'rgb(255, 255, 255)', border]);
             assert.equal(await card.locator('.store-product-preview__description').innerText(), fields.description);
-            assert.equal(await page.locator('.store-product-preview script, .store-product-preview img, .store-product-preview form').count(), 0);
+            assert.equal(await page.locator('.store-product-preview script:not([data-workspace-navigation]), .store-product-preview script[src], .store-product-preview img, .store-product-preview form').count(), 0);
+            assert.equal(await page.locator('.store-product-preview script[data-workspace-navigation]').count(), 1);
             assert.ok(!(await page.content()).includes('PRIVATE-PREVIEW-SETTING'));
             assert.equal(await page.evaluate(() => window.previewInjected), undefined);
             await fits(page); assert.deepEqual(responses.at(-1).state, snapshot);
