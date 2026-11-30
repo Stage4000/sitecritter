@@ -127,6 +127,11 @@ reopen the window. A successful install atomically promotes the marker to the
 root-private `runtime-accepted` receipt. MariaDB and PHP-FPM remain available
 as system dependencies for diagnosis.
 
+The scheduler runs on five-minute calendar boundaries and also starts two
+minutes after boot. Its persistent calendar timer catches up on a missed run
+after downtime. Acceptance includes a future scheduled invocation after reboot,
+because an active timer can otherwise remain elapsed without running again.
+
 The advanced `bootstrap.sh` path also uses hash-only initial identity and no demo
 account seed. Legacy password-bearing saved configuration is refused, preserved
 and requires reviewed offline migration; see [secret retirement](installer-secret-retirement.md).
