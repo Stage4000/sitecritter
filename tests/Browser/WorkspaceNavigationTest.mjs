@@ -56,7 +56,7 @@ async function environment(t, width) {
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
 
-        assert.ok(/^\/services\/(10|11)(?:\/[a-z0-9/-]+)?$/.test(url.pathname));
+        assert.ok(/^\/services\/(10|11|999)(?:\/[a-z0-9/-]+)?$/.test(url.pathname));
         const probe = url.searchParams.get('fixture_teardown') === '1';
         if (probe) { lifecycle.probeStarted = true; lifecycle.entered(); await new Promise(resolve => setTimeout(resolve, 100)); }
         const result = await fixture({ method: req.method(), path: url.pathname + url.search,
@@ -175,6 +175,26 @@ const modules = [
     ['/paid-access', 'Paid access'], ['/builder/releases', 'Redirects'],
 ];
 for (const width of [390, 1440]) {
+    test(`Statistics keeps one main landmark and working skip navigation at ${width}px`, { timeout: 60000 }, async t => {
+        const { page } = await environment(t, width);
+        for (const [path, status, region] of [
+            [root + '/statistics', 200, 'statistics'],
+            [root + '/statistics?timezone[]=invalid', 422, 'statistics'],
+            ['/services/999/statistics', 404, 'statistics-error'],
+        ]) {
+            assert.equal((await page.goto(origin + path)).status(), status);
+            assert.equal(await page.getByRole('main').count(), 1);
+            assert.equal(await page.locator('#sitecritter-app-main #' + region).count(), 1);
+            await page.keyboard.press('Tab');
+            assert.equal(await page.getByRole('link', { name: 'Skip to main content', exact: true }).evaluate(el => el === document.activeElement), true);
+            await page.keyboard.press('Enter');
+            assert.equal(await page.locator('#sitecritter-app-main').evaluate(el => el === document.activeElement), true);
+            await fits(page);
+            if (process.env.WORKSPACE_SCREENSHOT_DIR) {
+                await page.screenshot({ path: resolve(process.env.WORKSPACE_SCREENSHOT_DIR, `statistics-${status}-${width}.png`), fullPage: true });
+            }
+        }
+    });
     test(`all implemented modules keep selected site and keyboard return paths at ${width}px`, { timeout: 120000 }, async t => {
         const { page, responses, fixture } = await environment(t, width);
         for (const site of [10, 11]) {

@@ -66,7 +66,11 @@ for (const width of [390,1280]) {
             if(state==='partial') {assert.equal(await page.locator('.stats-missing').count(),1);assert.match(await page.locator('#statistics-status').innerText(),/History incomplete/);}
             if(state==='stale') assert.match(await page.locator('#statistics-status').innerText(),/Update overdue/);
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-            assert.equal(await page.locator('form[method="post"],script').count(),0);
+            // Shared workspace navigation supplies its existing edit guard. The
+            // context still has JavaScript disabled; Statistics remains read-only
+            // and introduces no tracker or other executable script.
+            assert.equal(await page.locator('form[method="post"],script:not([data-workspace-navigation])').count(),0);
+            assert.equal(await page.locator('script[data-workspace-navigation]').count(),1);
             if(process.env.STATISTICS_SCREENSHOT_DIR) await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-${state}-${width}.png`),fullPage:true});
         }
         mode='error';
