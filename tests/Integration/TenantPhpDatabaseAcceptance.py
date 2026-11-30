@@ -142,6 +142,8 @@ def render_sites(targets, port):
 
 
 class FixtureAdmission:
+    enabled = True
+
     def __init__(self, targets):
         self.by_service = {}
         for target, host in zip(targets, HOSTS):
@@ -273,7 +275,7 @@ def assert_site(target, response, rows):
                 "PHP returned the wrong tenant identity, database state or isolation result")
 
 
-def rehearse(identities):
+def rehearse(identities, datadir):
     targets = database_targets(identities)
     with ExitStack() as resources:
         backend = stage_fpm(resources, targets)
@@ -301,7 +303,7 @@ def rehearse(identities):
                 sql.require(backend.healthy(target)["invocation"] == invocation, "MariaDB restart replaced an FPM pool")
             print("[PASS] Both live PHP pools reopened database sessions after the MariaDB restart.")
 
-            sql.run(SYSTEMCTL, "stop", sql.BACKEND_UNIT)
+            sql.stop_backend()
             try:
                 try:
                     backend.healthy(targets[0])
@@ -312,8 +314,7 @@ def rehearse(identities):
                 backend.change(targets[0], "stop")
                 sql.require(backend.stopped(targets[0]), "FPM could not stop during a database outage")
             finally:
-                sql.run(SYSTEMCTL, "start", sql.BACKEND_UNIT)
-                sql.wait_for_backend()
+                sql.start_backend(datadir)
             assert_site(targets[1], request(port, HOSTS[1]), ["own write", f"tenant {targets[1].service_id}", "written by PHP"])
             print("[PASS] Database outage held health while tenant stop and neighbor recovery still worked.")
 

@@ -62,6 +62,21 @@ def wait_for_backend():
     raise RuntimeError(f"Disposable MariaDB did not become ready: {status.stdout[-1500:]}")
 
 
+def start_backend(datadir):
+    run("/usr/bin/systemd-run", f"--unit={BACKEND_UNIT}", "--collect", "--property=Type=exec",
+        f"--property=User={BACKEND_ID}", f"--property=Group={BACKEND_ID}",
+        "--property=PrivateNetwork=yes", "/usr/sbin/mariadbd", "--no-defaults", "--skip-networking",
+        f"--datadir={datadir}", f"--socket={relay.BACKEND_SOCKET}",
+        f"--pid-file={relay.BACKEND_DIRECTORY / 'mariadb.pid'}")
+    wait_for_backend()
+
+
+def stop_backend():
+    state = run("/usr/bin/systemctl", "show", "-p", "LoadState", "--value", BACKEND_UNIT, allowed_failure=True)
+    if state.stdout.strip() != "not-found":
+        run("/usr/bin/systemctl", "stop", BACKEND_UNIT)
+
+
 def remove_group(name, gid):
     try:
         group = grp.getgrnam(name)
@@ -155,13 +170,8 @@ def main(*, rehearse_php=None):
             run("/usr/bin/mariadb-install-db", "--no-defaults", "--skip-test-db",
                 "--auth-root-authentication-method=socket", "--auth-root-socket-user=root",
                 f"--datadir={datadir}", f"--user={relay.BACKEND_ACCOUNT}")
-            run("/usr/bin/systemd-run", f"--unit={BACKEND_UNIT}", "--collect", "--property=Type=exec",
-                f"--property=User={BACKEND_ID}", f"--property=Group={BACKEND_ID}",
-                "--property=PrivateNetwork=yes", "/usr/sbin/mariadbd", "--no-defaults", "--skip-networking",
-                f"--datadir={datadir}", f"--socket={relay.BACKEND_SOCKET}",
-                f"--pid-file={relay.BACKEND_DIRECTORY / 'mariadb.pid'}")
-            resources.callback(run, "/usr/bin/systemctl", "stop", BACKEND_UNIT)
-            wait_for_backend()
+            resources.callback(stop_backend)
+            start_backend(datadir)
 
             jail_ancestors = (Path(prep.SITES).parent, Path(prep.SITES))
             for path, mode in zip(jail_ancestors, (0o755, 0o711)):
@@ -230,7 +240,7 @@ def main(*, rehearse_php=None):
                     "Excluded schema changed")
             print("[PASS] Existing tenant listeners reconnect after dedicated MariaDB restarts.")
             if rehearse_php is not None:
-                rehearse_php(targets)
+                rehearse_php(targets, datadir)
 
     require(not os.path.lexists(workspace), "Fixture data directory remains")
     verify_fixture_absent(targets, rendered)
