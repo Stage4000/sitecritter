@@ -13,7 +13,14 @@ final class NativeGrantPolicy
      */
     public static function validate(array $grants,array $public,string $database,string $user,string $role,string $policy='legacy-v1'): void
     {
-        if (!in_array($role,['db','admission','frontend'],true)||!in_array($policy,['legacy-v1','activation-read-v1','activation-admission-v2'],true)||($policy==='activation-read-v1'&&!in_array($role,['db','frontend'],true))||($policy==='activation-admission-v2'&&$role!=='admission')||($role==='frontend'&&$policy!=='activation-read-v1')) { throw new RuntimeException('native_grants'); }
+        $policyRoles=[
+            'legacy-v1'=>['db','admission'],
+            'activation-read-v1'=>['db','frontend'],
+            'activation-admission-v2'=>['admission'],
+        ];
+        if (!isset($policyRoles[$policy])||!in_array($role,$policyRoles[$policy],true)) {
+            throw new RuntimeException('native_grants');
+        }
         $tables=['services','customers','domains','websites','jobs','job_attempts','hosting_admission_fences','hosting_admission_acceptance'];
         if ($policy==='activation-read-v1') { $tables=[...$tables,'hosting_frontend_activations','hosting_frontend_activation_notices']; }
         if ($policy==='activation-admission-v2') { $tables[]='hosting_frontend_activations'; }

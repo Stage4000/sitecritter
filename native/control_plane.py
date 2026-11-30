@@ -264,7 +264,9 @@ class Sql:
     def call(self,operation,request,seconds=1.0):
         started=time.monotonic();self.policy.assert_enabled()
         activated=self.policy.config.get('admission_policy')=='activation-v2'
-        if self.policy.config.get('grant_policy','legacy-v1')!='legacy-v1' and not (self.policy.role=='admission' and activated):raise Unavailable('readonly_primary')
+        if (self.policy.config.get('grant_policy','legacy-v1')!='legacy-v1'
+                and not (self.policy.role=='admission' and activated)):
+            raise Unavailable('readonly_primary')
         admission_operation='admit-activated' if activated else 'admit'
         allowed={'root':{'prepare','start','stop','refresh'},'admission':{admission_operation},'db':{'candidates','publish'}}
         if operation not in allowed.get(self.policy.role,set()):raise Unavailable('sql_operation')
