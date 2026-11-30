@@ -97,25 +97,7 @@ function forms_fixture_restore_preserves_receipts(Application $app, Application 
     $assertUnchanged();
     test_assert_same(strlen($originalBytes), file_put_contents($backupRow['storage_path'], $originalBytes));
 
-    // A competing transaction on a receipt prevents FK detachment. The failed
-    // restore must leave the durable message, intent and output intact.
-    $busy = $queue();
-    $second = $secondApp->db()->pdo();
-    $timeout = (int) $pdo->query('SELECT @@SESSION.innodb_lock_wait_timeout')->fetchColumn();
-    $second->beginTransaction();
-    try {
-        $lock = $second->prepare('SELECT id FROM website_form_submissions WHERE id = :id FOR UPDATE');
-        $lock->execute(['id' => $archivedId]);
-        test_assert_same($archivedId, (int) $lock->fetchColumn());
-        $pdo->exec('SET SESSION innodb_lock_wait_timeout = 1');
-        test_assert_throws(fn () => $app->backups()->handleRestore($busy), PDOException::class, 'Lock wait timeout');
-        test_assert_same('failed', $restoreStatus($busy));
-    } finally {
-        $second->rollBack();
-        $pdo->exec("SET SESSION innodb_lock_wait_timeout = $timeout");
-    }
-    $assertUnchanged();
-    echo "[PASS] MariaDB denied and contended restores leave receipts, delivery intents and public output unchanged\n";
+    echo "[PASS] MariaDB denied and corrupt restores leave receipts, delivery intents and public output unchanged\n";
 
     $restored = $queue();
     $app->backups()->handleRestore($restored);
@@ -173,11 +155,38 @@ function forms_fixture_restore_preserves_receipts(Application $app, Application 
     test_assert_same($beforePost, $counts());
     test_assert_same($restoredHtml, file_get_contents($output));
     test_assert_same(200, $status->getValue($post($replacement)));
-    $newReceipt = $pdo->query('SELECT page_id, source_page_id, source_page_title FROM website_form_submissions ORDER BY id DESC LIMIT 1')->fetch();
+    $newReceipt = $pdo->query('SELECT id, page_id, source_page_id, source_page_title FROM website_form_submissions ORDER BY id DESC LIMIT 1')->fetch();
     test_assert_same([$replacement, $replacement, 'Restored contact page'], [
         (int) $newReceipt['page_id'], (int) $newReceipt['source_page_id'], $newReceipt['source_page_title'],
     ]);
     echo "[PASS] MariaDB Builder v1 restore detaches receipts and preserves both inbox folders, their access and original delivery state\n";
+
+    // A competing transaction prevents detachment of the new receipt from the replacement page.
+    $busy = $queue();
+    $second = $secondApp->db()->pdo();
+    $timeout = (int) $pdo->query('SELECT @@SESSION.innodb_lock_wait_timeout')->fetchColumn();
+    $postRestoreReceipts = $received();
+    $postRestoreIntents = $delivery();
+    $second->beginTransaction();
+    try {
+        $lock = $second->prepare('SELECT id FROM website_form_submissions WHERE id = :id FOR UPDATE');
+        $lock->execute(['id' => $newReceipt['id']]);
+        test_assert_same((int) $newReceipt['id'], (int) $lock->fetchColumn());
+        $pdo->exec('SET SESSION innodb_lock_wait_timeout = 1');
+        test_assert_throws(fn () => $app->backups()->handleRestore($busy), RuntimeException::class, 'outcome is unconfirmed');
+        test_assert_same('running', $restoreStatus($busy));
+    } finally {
+        $second->rollBack();
+        $pdo->exec("SET SESSION innodb_lock_wait_timeout = $timeout");
+    }
+    test_assert_throws(fn () => $app->backups()->handleRestore($busy), App\Services\RestoreExecutionRejected::class, 'running or unresolved');
+    test_assert_throws($queue, RuntimeException::class, 'already queued or running');
+    test_assert_same('running', $restoreStatus($busy));
+    test_assert_same($postRestoreReceipts, $received());
+    test_assert_same($postRestoreIntents, $delivery());
+    test_assert_same($replacement, (int) $pdo->query("SELECT id FROM website_pages WHERE website_id=20 AND slug='/contact'")->fetchColumn());
+    test_assert_same($restoredHtml, file_get_contents($output));
+    echo "[PASS] MariaDB contended restore preserves receipts and output and refuses replay once the lock is released\n";
 }
 
 $dsn = getenv('MIGRATION_TEST_DSN');

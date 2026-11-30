@@ -306,6 +306,7 @@
                                     </div>
                                     <span class="<?= e(status_class($restore['status'])) ?>"><?= e($restore['status']) ?></span>
                                 </div>
+                                <?php require __DIR__ . '/partials/restore-execution-status.php'; ?>
                                 <?php if ($restore['started_at']): ?>
                                     <div class="small text-muted">Started <?= e((string) $restore['started_at']) ?></div>
                                 <?php endif; ?>

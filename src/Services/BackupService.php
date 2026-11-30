@@ -278,6 +278,9 @@ class BackupService
             || (int) $restore['service_id'] !== $serviceId || (int) $restore['backup_id'] !== $backupId) {
             throw new RuntimeException('Checked release repair request does not match its service and backup.');
         }
+        if (isset($restore['execution_claim'])) {
+            throw new RuntimeException('This restore request uses the Builder content recovery option.');
+        }
         if ($restore['status'] === 'completed') {
             return;
         }
@@ -285,12 +288,15 @@ class BackupService
         $pdo = $this->app->db()->pdo();
         $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
         try {
-            ManualBackupTransaction::run($pdo, function () use ($pdo, $lock, $serviceId, $restoreId, $backupId, $actorUserId): void {
+            $blockedByRunningRestore = ManualBackupTransaction::run($pdo, function () use ($pdo, $lock, $serviceId, $restoreId, $backupId, $actorUserId): bool {
                 $this->requireCheckedRestoreAdmin($pdo, $lock, $actorUserId);
                 $this->lockRestoreService($pdo, $lock, $serviceId);
+                if ($this->hasOtherRunningRestore($pdo, $lock, $serviceId, $restoreId)) {
+                    return true;
+                }
                 $locked = $this->pendingCheckedRestore($pdo, $lock, $serviceId, $restoreId, $backupId);
                 if ($locked === null) {
-                    return;
+                    return false;
                 }
                 if ((int) $locked['requested_by_user_id'] !== $actorUserId) {
                     throw new \DomainException('The administrator linked to this repair request changed.');
@@ -313,11 +319,15 @@ class BackupService
                 $this->app->audit()->log($actorUserId, 'backup.restore_completed', 'backup_restore', $restoreId, [
                     'service_id' => $serviceId, 'backup_id' => $backupId, 'release_id' => $releaseId, 'recovery_scope' => CheckedBuilderReleaseBackup::SCOPE,
                 ]);
+                return false;
             }, self::CHECKED_RESTORE_TABLES);
         } catch (\Throwable $error) {
             $message = $error instanceof \DomainException ? $error->getMessage() : 'The checked release backup could not be verified or repaired. Review the backup and current release before retrying.';
             ManualBackupTransaction::run($pdo, function () use ($pdo, $lock, $serviceId, $restoreId, $backupId, $message): void {
                 $this->lockRestoreService($pdo, $lock, $serviceId);
+                if ($this->hasOtherRunningRestore($pdo, $lock, $serviceId, $restoreId)) {
+                    return;
+                }
                 $locked = $this->pendingCheckedRestore($pdo, $lock, $serviceId, $restoreId, $backupId);
                 if ($locked === null || ($locked['status'] === 'failed' && $locked['last_error'] === $message)) {
                     return;
@@ -329,6 +339,18 @@ class BackupService
             }, ['backup_restores']);
             throw $error;
         }
+        if ($blockedByRunningRestore) {
+            throw new RestoreExecutionDeferred('Another restore execution is running or unresolved for this service.');
+        }
+    }
+
+    // Call while holding the service lock shared with legacy restore admission.
+    private function hasOtherRunningRestore(PDO $pdo, string $lock, int $serviceId, int $restoreId): bool
+    {
+        $running = $pdo->prepare("SELECT id FROM backup_restores
+            WHERE service_id = :service AND id <> :id AND status = 'running' LIMIT 1" . $lock);
+        $running->execute(['service' => $serviceId, 'id' => $restoreId]);
+        return $running->fetchColumn() !== false;
     }
 
     private function requireCheckedRestoreAdmin(PDO $pdo, string $lock, ?int $actorUserId): void
@@ -381,7 +403,7 @@ class BackupService
         if (!$restore || (int) $restore['service_id'] !== $serviceId || (int) $restore['backup_id'] !== $backupId) {
             throw new \DomainException('Checked release repair request no longer matches its service and backup.');
         }
-        if (!in_array($restore['status'], ['queued', 'running', 'failed'], true)) {
+        if (isset($restore['execution_claim']) || !in_array($restore['status'], ['queued', 'running', 'failed'], true)) {
             return null;
         }
         $newer = $pdo->prepare('SELECT id FROM backup_restores WHERE service_id = :service AND id > :id LIMIT 1' . $lock);
@@ -593,64 +615,18 @@ class BackupService
             $this->handleCheckedRestore($payload);
             return;
         }
-        $restoreId = (int) ($payload['backup_restore_id'] ?? 0);
-        $backupId = (int) ($payload['backup_id'] ?? 0);
-
-        if ($restoreId < 1 || $backupId < 1) {
-            throw new RuntimeException('Backup restore job is missing required identifiers.');
-        }
-
-        $restore = $this->findRestore($restoreId);
-
-        if (!$restore || (int) $restore['backup_id'] !== $backupId) {
-            throw new RuntimeException('Backup restore record not found.');
-        }
-
-        $backup = $this->findBackup($backupId);
-
-        if (!$backup || (string) $backup['status'] !== 'completed' || !$backup['storage_path']) {
-            throw new RuntimeException('Backup file is not available for restore.');
-        }
-
-        if ((int) $restore['service_id'] !== (int) $backup['service_id']) {
-            throw new RuntimeException('Backup restore and backup belong to different services.');
-        }
-
-        // A delivered job may be replayed after completion, or a failed
-        // attempt may have been superseded by a newer user request. Neither replay
-        // may reapply old website state or change the restore history.
-        if ((string) $restore['status'] === 'completed') {
+        $claims = new RestoreExecutionClaims($this->app);
+        $execution = $claims->claim(
+            (int) ($payload['backup_restore_id'] ?? 0),
+            (int) ($payload['backup_id'] ?? 0)
+        );
+        if ($execution === null) {
             return;
         }
-
-        $newer = $this->app->db()->pdo()->prepare(
-            'SELECT id FROM backup_restores
-             WHERE service_id = :service_id AND id > :id
-             LIMIT 1'
-        );
-        $newer->execute([
-            'service_id' => (int) $restore['service_id'],
-            'id' => $restoreId,
-        ]);
-        if ((string) $restore['status'] === 'failed' && $newer->fetchColumn() !== false) {
-            return;
-        }
-
-        $start = $this->app->db()->pdo()->prepare(
-            'UPDATE backup_restores
-             SET status = :status,
-                 started_at = NOW(),
-                 last_error = NULL
-             WHERE id = :id'
-        );
-        $start->execute([
-            'status' => 'running',
-            'id' => $restoreId,
-        ]);
+        $backup = $execution['backup'];
+        $serviceId = (int) $backup['service_id'];
 
         try {
-            // Availability can change after queueing. Once ownership is verified,
-            // record this failure so the request cannot strand future restores.
             if (!is_file((string) $backup['storage_path'])) {
                 throw new RuntimeException('Backup snapshot file could not be found.');
             }
@@ -669,88 +645,22 @@ class BackupService
                 throw new RuntimeException('This snapshot requires its own recovery option.');
             }
 
-            $this->restoreSnapshot((int) $backup['service_id'], $snapshot);
-
-            $complete = $this->app->db()->pdo()->prepare(
-                'UPDATE backup_restores
-                 SET status = :status,
-                     notes = :notes,
-                     completed_at = NOW(),
-                     last_error = NULL
-                 WHERE id = :id'
-            );
-            $complete->execute([
-                'status' => 'completed',
-                'notes' => 'Backup restored from snapshot file.',
-                'id' => $restoreId,
-            ]);
-
-            $event = $this->app->db()->pdo()->prepare(
-                'INSERT INTO service_events (service_id, event_type, message, created_at)
-                 VALUES (:service_id, :event_type, :message, NOW())'
-            );
-            $event->execute([
-                'service_id' => $backup['service_id'],
-                'event_type' => 'backup_restore_completed',
-                'message' => 'Backup #' . $backupId . ' restored successfully.',
-            ]);
-
-            $this->app->notifications()->notifyService(
-                (int) $backup['service_id'],
-                'backup.restore_completed',
-                'Backup restored',
-                'A backup restore completed successfully for this service.',
-                [
-                    'backup_id' => $backupId,
-                    'backup_restore_id' => $restoreId,
-                ]
-            );
-            $this->app->audit()->log(
-                $restore['requested_by_user_id'] ? (int) $restore['requested_by_user_id'] : null,
-                'backup.restore_completed',
-                'backup_restore',
-                $restoreId,
-                [
-                    'service_id' => $backup['service_id'],
-                    'backup_id' => $backupId,
-                ]
-            );
-        } catch (\Throwable $throwable) {
-            $fail = $this->app->db()->pdo()->prepare(
-                'UPDATE backup_restores
-                 SET status = :status,
-                     last_error = :last_error
-                 WHERE id = :id'
-            );
-            $fail->execute([
-                'status' => 'failed',
-                'last_error' => $throwable->getMessage(),
-                'id' => $restoreId,
-            ]);
-
-            $event = $this->app->db()->pdo()->prepare(
-                'INSERT INTO service_events (service_id, event_type, message, created_at)
-                 VALUES (:service_id, :event_type, :message, NOW())'
-            );
-            $event->execute([
-                'service_id' => $backup['service_id'],
-                'event_type' => 'backup_restore_failed',
-                'message' => 'Backup restore failed: ' . $throwable->getMessage(),
-            ]);
-
-            $this->app->notifications()->notifyService(
-                (int) $backup['service_id'],
-                'backup.restore_failed',
-                'Backup restore failed',
-                'A backup restore failed: ' . $throwable->getMessage(),
-                [
-                    'backup_id' => $backupId,
-                    'backup_restore_id' => $restoreId,
-                ]
-            );
-
-            throw $throwable;
+            $website = $this->websiteFromRestoreSnapshot($serviceId, $snapshot);
+        } catch (\Throwable $error) {
+            $message = $claims->finish($execution, $error);
+            throw new RuntimeException($message ?? RestoreExecutionClaims::EFFECT_FAILED, 0, $error);
         }
+
+        try {
+            $this->restoreWebsiteSnapshot($serviceId, $website);
+            $this->app->builder()->syncPublishedOutputForService($serviceId);
+        } catch (\Throwable $error) {
+            // Metadata can commit before the output write fails. Leave the claim for review.
+            throw new RuntimeException('The Builder restore outcome is unconfirmed. Review the restore history.', 0, $error);
+        }
+
+        // Inconclusive publication must leave the claim unresolved or already completed.
+        $claims->finish($execution, null);
     }
 
     public function queueOffsiteReplication(int $backupId, ?int $actorUserId): int
@@ -996,8 +906,9 @@ class BackupService
 
     /**
      * @param array<mixed> $snapshot
+     * @return array<mixed>
      */
-    private function restoreSnapshot(int $serviceId, array $snapshot): void
+    private function websiteFromRestoreSnapshot(int $serviceId, array $snapshot): array
     {
         BuilderService::assertLegacyOutputAllowed($this->app, $serviceId);
         $sitePath = (new BackupRestorePolicy())->sitePath(
@@ -1016,9 +927,11 @@ class BackupService
             BuilderPageAccess::assertPublic($page['published_content'] ?? null);
         }
 
+        if ($this->hasCheckedReleaseHistory($serviceId)) {
+            throw new RuntimeException('This website has checked release history. Repair requires its original binding and a checked release backup.');
+        }
         $website['site_path'] = $sitePath;
-        $this->restoreWebsiteSnapshot($serviceId, $website);
-        $this->app->builder()->syncPublishedOutputForService($serviceId);
+        return $website;
     }
 
     /**
@@ -1052,7 +965,9 @@ class BackupService
         }
 
         $pdo = $this->app->db()->pdo();
-        $pdo->beginTransaction();
+        if (!$pdo->beginTransaction()) {
+            throw new RuntimeException('Website restore transaction could not begin.');
+        }
 
         try {
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
@@ -1194,9 +1109,13 @@ class BackupService
                 'message' => 'Website state restored from backup snapshot.',
             ]);
 
-            $pdo->commit();
+            if (!$pdo->commit()) {
+                throw new RuntimeException('Website restore transaction commit could not be confirmed.');
+            }
         } catch (\Throwable $throwable) {
-            $pdo->rollBack();
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             throw $throwable;
         }
     }

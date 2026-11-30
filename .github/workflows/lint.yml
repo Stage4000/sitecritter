@@ -216,6 +216,14 @@ jobs:
           php tests/Integration/FrontendRenewalGrantPolicyTest.php
           php tests/Integration/RegistrarOperationConcurrencyTest.php
 
+      - name: Run durable MariaDB Builder restore admission regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/RestoreExecutionClaimsTest.php
+
       - name: Run interrupted lifecycle job recovery regressions
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'

@@ -137,7 +137,7 @@ class JobQueue
             $errorMessage instanceof Error => 'An application error stopped this job.',
             default => 'An unexpected error stopped this job.',
         };
-        return $this->finishAttempt($jobId, $attemptId, $description, $retryable);
+        return $this->finishAttempt($jobId, $attemptId, $description, $retryable, $errorMessage instanceof RestoreExecutionDeferred);
     }
 
     /** Recover only after an operator has stopped all workers; no lease or timeout replay.
@@ -193,12 +193,14 @@ class JobQueue
         });
     }
 
-    private function finishAttempt(int $jobId, ?int $attemptId, ?string $error, bool $retryable): bool
+    private function finishAttempt(int $jobId, ?int $attemptId, ?string $error, bool $retryable, bool $restoreDeferred = false): bool
     {
         if ($jobId < 1 || $attemptId === null || $attemptId < 1) { return false; }
         $pdo = $this->app->db()->pdo();
         $this->beginOwnedTransaction($pdo);
         try {
+            $restoreClaims = $error === null ? null : new RestoreExecutionClaims($this->app);
+            $restoreContext = $restoreClaims?->lockJobFailure($jobId, $restoreDeferred);
             $job = $this->lockJob($pdo, $jobId);
             if (!$job || !$this->lockRunningAttempt($pdo, $job, $attemptId)) { $pdo->commit(); return false; }
             $retryable = $retryable && (int) $job['attempts'] < (int) $job['max_attempts'];
@@ -210,7 +212,10 @@ class JobQueue
             $attempt = $pdo->prepare('UPDATE job_attempts SET status = :status, finished_at = NOW(), error_message = :error WHERE id = :id AND job_id = :job_id AND status = :running AND attempt_number = :number');
             $attempt->execute(['status' => $error === null ? 'completed' : ($retryable ? 'requeued' : 'failed'), 'error' => $error, 'id' => $attemptId, 'job_id' => $jobId, 'running' => 'running', 'number' => $job['attempts']]);
             if ($attempt->rowCount() !== 1) { throw new RuntimeException('Attempt result lost its compare-and-swap.'); }
-            $pdo->commit();
+            if ($status === 'failed' && $restoreClaims !== null && $restoreContext !== null) {
+                $restoreClaims->finishUnstartedJob($job, $restoreContext);
+            }
+            if (!$pdo->commit()) { throw new RuntimeException('Job result commit could not be confirmed.'); }
         } catch (\Throwable $throwable) {
             if ($pdo->inTransaction()) { $pdo->rollBack(); }
             throw $throwable;
