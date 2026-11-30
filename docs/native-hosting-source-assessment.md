@@ -549,6 +549,14 @@ conditional primary SQL acceptance, service recovery and privileged fresh-machin
 reboot, suspension and isolation acceptance remain open. No readiness is
 manufactured to close those gates.
 
+The health probe accepts the stock PHP 8.3-FPM response. PHP can send its last
+STDOUT record followed directly by END_REQUEST. The probe checks the application
+and protocol status bytes, and permits PHP's exact no-cache header pair. It
+still requires the expected tenant fingerprint and the current, pinned root FPM
+master as the Unix peer. The probe never executes a tenant PHP file. [PHP 8.3
+FastCGI response framing](https://github.com/php/php-src/blob/PHP-8.3/main/fastcgi.c#L1441-L1457)
+and [FPM ping headers](https://github.com/php/php-src/blob/PHP-8.3/sapi/fpm/fpm/fpm_status.c#L154-L167).
+
 Primary interfaces: [FPM ping and pool configuration](https://www.php.net/manual/en/install.fpm.configuration.php),
 [systemd service identity](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html),
 [systemd cgroup termination](https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html).
