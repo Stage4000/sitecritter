@@ -183,7 +183,7 @@ Description=Run Unified Hosting Platform Scheduler Every 5 Minutes
 
 [Timer]
 OnBootSec=2min
-OnUnitActiveSec=5min
+OnCalendar=*-*-* *:0/5:00
 Unit=unified-hosting-scheduler.service
 Persistent=true
 
