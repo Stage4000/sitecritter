@@ -223,6 +223,7 @@ def pair(artifact_raw, manifest_raw):
             context, core = route_context(route['context_json'], route['hosts'])
             if (context['service_id'] != sid or context['customer_id'] != cid or route['route_core_sha256'] != core
                     or context['pins']['generation'] > manifest['generation']
+                    or context['pins']['generation'] == manifest['generation'] and context['pins']['inventory_sha256'] != manifest['inventory_sha256']
                     or any(context['pins'][key] != manifest[key] for key in ('profile_sha256', 'bundle_sha256', 'source_sha256'))
                     or any(host not in current or current[host]['status'] != 'dns_ready' for host in route['hosts'])
                     or sum(row['is_primary'] for host, row in current.items() if host in route['hosts']) != 1):

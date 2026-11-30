@@ -361,6 +361,14 @@ class ServingTests(unittest.TestCase):
         for key, value in [('epoch_after', 4), ('service_id', True), ('notice_activation_id', 2)]:
             context = copy.deepcopy(self.data['context']); context[key] = value
             with self.assertRaises(v.a.Denied): v.route_context(v.php_json(context).decode(), [HOST])
+        manifest = v.decode(self.data['manifest']); context = copy.deepcopy(self.data['context'])
+        context['pins']['inventory_sha256'] = '0' * 64
+        manifest['routes'][0]['context_json'] = v.php_json(context).decode()
+        manifest['publication']['context_sha256'] = v.digest(v.php_json(context))
+        # The stable core intentionally excludes provenance, but a new activation
+        # must still pin its own current inventory rather than arbitrary history.
+        self.assertEqual(manifest['routes'][0]['route_core_sha256'], v.route_context(v.php_json(context).decode(), [HOST])[1])
+        with self.assertRaises(v.a.Denied): v.pair(self.data['artifact'], v.canonical(manifest))
 
     def test_held_floor_survives_restart_without_adoption(self):
         reservation = self.store.hold(self.source, self.policy, self.clock)
