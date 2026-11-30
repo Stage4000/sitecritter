@@ -9,10 +9,16 @@ success-publication path is introduced. Simulated registrar behavior is retained
 
 ## Connected queue behavior
 
-New NameSilo registration and renewal queue payloads bind the expected customer
-and provider. Renewal also binds the current domain name and expiry. The actual
-claimed handler writes a held operation before its registrar mutation branch and
-then throws a fixed, nonsecret held message. It does not set domain registrar
+New registration and renewal jobs bind their selected provider. NameSilo jobs
+also bind the expected customer, and renewal binds the current domain name and
+expiry. Before processing a job, the handler compares its queued provider with
+the current adapter. A mismatch stops before domain, DNS, ledger or notification
+writes. A simulated registration also refuses to replace a domain already managed
+by NameSilo. Historical payloads without any binding fields can still run on the
+simulated adapter. Payloads with a malformed or incomplete binding are refused.
+
+The claimed NameSilo handler writes a held operation before its registrar
+mutation branch and then reports that the job is held. It does not set domain registrar
 state to failed, attach a domain, invent an expiry, emit a success event/notice or
 call NameSilo. `DomainService` has an optional server-side registrar dependency
 for explicit fixture reads; default application composition is unchanged.
