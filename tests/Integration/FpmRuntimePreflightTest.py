@@ -1,0 +1,100 @@
+import subprocess
+import unittest
+from unittest.mock import patch
+
+import FpmRuntimePreflight as preflight
+
+
+class FpmRuntimePreflightTest(unittest.TestCase):
+    files = {
+        "fpm": (preflight.FPM_BINARY, 0o755),
+        "pdo": ("/fixture/pdo.so", 0o644),
+        "pdo_mysql": ("/fixture/pdo_mysql.so", 0o644),
+    }
+
+    def read(self, path, mode, limit):
+        self.assertIn((path, mode), self.files.values())
+        self.assertEqual(preflight.MAX_ARTIFACT_BYTES, limit)
+        return path.encode()
+
+    def test_fixed_nonserving_arguments_and_php_module_section(self):
+        output = b"[PHP Modules]\nPDO\npdo_mysql\n\n[Zend Modules]\nopcache\n"
+        result = subprocess.CompletedProcess([], 0, output, b"")
+        with patch.object(preflight.subprocess, "run", return_value=result) as run:
+            self.assertEqual({b"pdo", b"pdo_mysql"}, preflight.module_inventory(("/fixture/pdo.so",)))
+        run.assert_called_once_with(
+            [preflight.FPM_BINARY, "-n", "-d", "extension=/fixture/pdo.so", "-m"],
+            env={"PATH": "/usr/sbin:/usr/bin", "LANG": "C", "LC_ALL": "C"},
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=5,
+        )
+        noisy = subprocess.CompletedProcess([], 0, output, b"PHP Startup: module load warning")
+        with patch.object(preflight.subprocess, "run", return_value=noisy):
+            with self.assertRaises(ValueError):
+                preflight.module_inventory()
+
+    def test_bare_missing_driver_and_explicit_load_are_distinct(self):
+        calls = []
+
+        def probe(paths):
+            calls.append(paths)
+            return {b"pdo", b"pdo_mysql"} if paths else {b"pdo"}
+
+        report = preflight.inventory(self.files, self.read, probe)
+        self.assertEqual([(), ("/fixture/pdo_mysql.so",)], calls)
+        self.assertEqual({"status": "observed", "pdo": True, "pdo_mysql": False}, report["bare_profile"])
+        self.assertEqual({"status": "observed", "pdo": True, "pdo_mysql": True}, report["explicit_module_probe"])
+        for unmet in ("tenant_sql_socket", "tenant_sql_grants", "managed_http"):
+            self.assertEqual("unverified", report[unmet])
+        self.assertEqual(64, len(report["artifacts"]["fpm"]["sha256"]))
+
+    def test_untrusted_artifacts_are_not_executed(self):
+        calls = []
+
+        def read(path, mode, limit):
+            if path == "/fixture/pdo.so":
+                raise FileNotFoundError("must not publish OS diagnostics")
+            if path == "/fixture/pdo_mysql.so":
+                raise PermissionError("must not publish OS diagnostics")
+            return self.read(path, mode, limit)
+
+        def probe(paths):
+            calls.append(paths)
+            return set()
+
+        report = preflight.inventory(self.files, read, probe)
+        self.assertEqual([()], calls)
+        self.assertEqual("missing", report["artifacts"]["pdo"]["status"])
+        self.assertEqual("untrusted_or_unreadable", report["artifacts"]["pdo_mysql"]["status"])
+        self.assertEqual("required_module_file_unavailable", report["explicit_module_probe"]["reason"])
+
+        def read_without_fpm(path, mode, limit):
+            raise FileNotFoundError
+
+        report = preflight.inventory(self.files, read_without_fpm, probe)
+        self.assertEqual([()], calls)
+        self.assertEqual("fpm_binary_unavailable", report["bare_profile"]["reason"])
+
+    def test_artifact_changes_discard_positive_observations(self):
+        changed = False
+
+        def read(path, mode, limit):
+            return self.read(path, mode, limit) + (b"changed" if changed else b"")
+
+        def probe(paths):
+            nonlocal changed
+            changed = True
+            return {b"pdo", b"pdo_mysql"}
+
+        report = preflight.inventory(self.files, read, probe)
+        self.assertEqual({}, report["artifacts"])
+        self.assertEqual(
+            {"status": "unverified", "reason": "artifact_changed_during_diagnostic"},
+            report["bare_profile"],
+        )
+        self.assertEqual(report["bare_profile"], report["explicit_module_probe"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -152,6 +152,9 @@ def server(root, rendered, socket_path, modules):
 
 
 def main():
+    from FpmRuntimePreflight import print_inventory
+
+    print_inventory()
     root, active_file, hold_file = map(Path, sys.argv[1:])
     modules = ["mpm_event", "authz_core", "dir", "proxy", "proxy_fcgi"]
     if not Path("/usr/sbin/apache2").is_file() or any(not Path(f"/usr/lib/apache2/modules/mod_{m}.so").is_file() for m in modules):
@@ -206,8 +209,7 @@ def main():
                     assert b"PRIVATE-FIXTURE" not in body, (path, body)
                     checks += 1
         print(f"[PASS] {checks} rootless Apache HTTP checks: exact Host static/PHP mapping traversal symlink denial hold/reactivation and missing proxy; synthetic FastCGI only")
-        fpm = list(Path("/usr/sbin").glob("php-fpm*"))
-        print(f"[UNVERIFIED] Actual FPM/chroot/account isolation not executed; installed FPM candidates: {[p.name for p in fpm]}")
+        print("[UNVERIFIED] Actual FPM/chroot/account isolation not executed")
     finally:
         backend.close()
 

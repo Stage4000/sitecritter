@@ -553,6 +553,36 @@ Primary interfaces: [FPM ping and pool configuration](https://www.php.net/manual
 [systemd service identity](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html),
 [systemd cgroup termination](https://www.freedesktop.org/software/systemd/man/latest/systemd.kill.html).
 
+### Tenant PDO capability diagnostic
+
+From an exact checkout on the disposable Ubuntu 24.04 guest, use an unprivileged
+user with Python 3 and the distribution PHP 8.3 FPM and MySQL packages
+(`python3`, `php8.3-fpm`, and `php8.3-mysql`). The standalone diagnostic
+does not need Apache, a database server or Quickstart to be installed.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 tests/Integration/FpmRuntimePreflight.py
+```
+
+The rootless Apache request fixture also prints this diagnostic. It records the
+fixed FPM executable and PDO module hashes after root-owned path and mode checks.
+The first FPM `-n -m` invocation measures the module inventory with the same
+no-INI policy as the native unit. A second invocation uses only the fixed
+distribution modules missing from the first observation. Run it to distinguish
+absent or untrusted artifacts, a bare profile missing PDO drivers, and failure
+to initialize the explicitly loaded modules. The FPM module inventory operation
+exits before loading a pool or opening a listener.
+[PHP 8.3 FPM module inventory source](https://github.com/php/php-src/blob/PHP-8.3/sapi/fpm/fpm/fpm_main.c)
+
+An observed module is package capability evidence. The diagnostic makes no
+database connection, starts no daemon, and records no tenant credentials. The
+current tenant unit does not load these modules explicitly, and its target
+manifest pins only the FPM binary. Tenant SQL acceptance still needs an approved
+module identity for the tenant runtime and a protected Unix socket and schema
+grant binding for that tenant, followed by a real in-jail connection and
+cross-tenant denial checks. Keep the control-plane SQL socket and its credentials
+outside the tenant jail. Both socket and grants remain unverified in this report.
+
 ## Conditional SQL acceptance and lifecycle revocation
 
 The source handoff is now `ConditionalAdmissionAcceptance::publish`: disabled by
