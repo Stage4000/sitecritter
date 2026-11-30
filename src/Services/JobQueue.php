@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Application;
-use PDO;
-use RuntimeException;
 use App\Hosting\HostingIntentChanged;
+use DomainException;
+use Error;
+use PDO;
+use PDOException;
+use RuntimeException;
+use Throwable;
 
 class JobQueue
 {
@@ -121,9 +125,19 @@ class JobQueue
         return $this->finishAttempt($jobId, $attemptId, null, false);
     }
 
-    public function fail(int $jobId, string $errorMessage, bool $retryable, ?int $attemptId = null): bool
+    public function fail(int $jobId, string|Throwable $errorMessage, bool $retryable, ?int $attemptId = null): bool
     {
-        return $this->finishAttempt($jobId, $attemptId, $errorMessage, $retryable);
+        // Exception prose can carry database values, user input, or provider secrets.
+        $description = match (true) {
+            $errorMessage instanceof RegistrarOperationHeld => RegistrarOperationHeld::DESCRIPTION,
+            $errorMessage instanceof HostingIntentChanged => 'The job no longer matches the current hosting request.',
+            $errorMessage instanceof FormDeliveryConflict => 'Form delivery state changed and needs review.',
+            $errorMessage instanceof PDOException => 'A database operation failed while processing this job.',
+            $errorMessage instanceof DomainException => 'The job could not proceed because an operation requirement was not met.',
+            $errorMessage instanceof Error => 'An application error stopped this job.',
+            default => 'An unexpected error stopped this job.',
+        };
+        return $this->finishAttempt($jobId, $attemptId, $description, $retryable);
     }
 
     /** Recover only after an operator has stopped all workers; no lease or timeout replay.
@@ -184,7 +198,6 @@ class JobQueue
         if ($jobId < 1 || $attemptId === null || $attemptId < 1) { return false; }
         $pdo = $this->app->db()->pdo();
         $this->beginOwnedTransaction($pdo);
-        $alert = false;
         try {
             $job = $this->lockJob($pdo, $jobId);
             if (!$job || !$this->lockRunningAttempt($pdo, $job, $attemptId)) { $pdo->commit(); return false; }
@@ -197,13 +210,14 @@ class JobQueue
             $attempt = $pdo->prepare('UPDATE job_attempts SET status = :status, finished_at = NOW(), error_message = :error WHERE id = :id AND job_id = :job_id AND status = :running AND attempt_number = :number');
             $attempt->execute(['status' => $error === null ? 'completed' : ($retryable ? 'requeued' : 'failed'), 'error' => $error, 'id' => $attemptId, 'job_id' => $jobId, 'running' => 'running', 'number' => $job['attempts']]);
             if ($attempt->rowCount() !== 1) { throw new RuntimeException('Attempt result lost its compare-and-swap.'); }
-            $alert = $status === 'failed';
             $pdo->commit();
         } catch (\Throwable $throwable) {
             if ($pdo->inTransaction()) { $pdo->rollBack(); }
             throw $throwable;
         }
-        if ($alert) { $this->dispatchFinalFailureAlert($jobId, (string) $error); }
+        if ($status === 'failed') {
+            $this->dispatchFinalFailureAlert($jobId, $attemptId, $error, (int) $job['attempts'], (int) $job['max_attempts']);
+        }
         return true;
     }
 
@@ -287,35 +301,20 @@ class JobQueue
         ));
     }
 
-    private function dispatchFinalFailureAlert(int $jobId, string $errorMessage): void
+    private function dispatchFinalFailureAlert(int $jobId, int $attemptId, string $description, int $attempts, int $maxAttempts): void
     {
         try {
-            $statement = $this->app->db()->pdo()->prepare(
-                'SELECT type, attempts, max_attempts, payload_json FROM jobs WHERE id = :id LIMIT 1'
-            );
-            $statement->execute(['id' => $jobId]);
-            $job = $statement->fetch(PDO::FETCH_ASSOC);
-
-            if (!$job) {
-                return;
-            }
-
-            $payload = json_decode((string) ($job['payload_json'] ?? '{}'), true);
-            if (!is_array($payload)) {
-                $payload = [];
-            }
-
             $this->app->alerts()->create(
                 'job_queue',
-                'Job failed permanently: ' . (string) $job['type'],
-                $errorMessage,
+                'Job #' . $jobId . ' failed permanently',
+                $description,
                 'error',
                 $jobId,
                 [
-                    'job_type' => (string) $job['type'],
-                    'attempts' => (int) ($job['attempts'] ?? 0),
-                    'max_attempts' => (int) ($job['max_attempts'] ?? 0),
-                    'payload' => $payload,
+                    'job_id' => $jobId,
+                    'attempt_id' => $attemptId,
+                    'attempts' => $attempts,
+                    'max_attempts' => $maxAttempts,
                 ]
             );
         } catch (\Throwable) {
