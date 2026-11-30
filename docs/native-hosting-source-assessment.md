@@ -565,13 +565,15 @@ PYTHONDONTWRITEBYTECODE=1 python3 tests/Integration/FpmRuntimePreflight.py
 ```
 
 The rootless Apache request fixture also prints this diagnostic. It records the
-fixed FPM executable and PDO module hashes after root-owned path and mode checks.
-The first FPM `-n -m` invocation measures the module inventory with the same
-no-INI policy as the native unit. A second invocation uses only the fixed
-distribution modules missing from the first observation. Run it to distinguish
-absent or untrusted artifacts, a bare profile missing PDO drivers, and failure
-to initialize the explicitly loaded modules. The FPM module inventory operation
-exits before loading a pool or opening a listener.
+fixed FPM executable and the `mysqlnd`, `pdo`, and `pdo_mysql` module hashes
+after root-owned path and mode checks. The first FPM `-n -m` invocation measures
+the module inventory with the same no-INI policy as the native unit. A second
+invocation uses only the verified distribution modules missing from that first
+observation, with `mysqlnd` and `pdo` loaded before `pdo_mysql`. Startup warnings
+invalidate the observation even when FPM exits successfully. The diagnostic
+distinguishes absent or untrusted artifacts, missing drivers in the bare profile,
+and failures to initialize the explicit modules. FPM's module inventory exits
+before loading a pool or opening a listener.
 [PHP 8.3 FPM module inventory source](https://github.com/php/php-src/blob/PHP-8.3/sapi/fpm/fpm/fpm_main.c)
 
 An observed module is package capability evidence. The diagnostic makes no

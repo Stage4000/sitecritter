@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -12,8 +13,17 @@ sys.dont_write_bytecode = True
 
 
 FPM_BINARY = "/usr/sbin/php-fpm8.3"
-MODULES = ("pdo", "pdo_mysql")
+MODULES = ("mysqlnd", "pdo", "pdo_mysql")
 MAX_ARTIFACT_BYTES = 64 * 1024 * 1024
+STARTUP_DIAGNOSTIC = re.compile(
+    rb"^(?:php\s+)?(?:startup|warning|notice|deprecated|fatal error|parse error)\b",
+    re.IGNORECASE,
+)
+MODULE_LABEL = re.compile(rb"[a-zA-Z0-9][a-zA-Z0-9._ -]*")
+
+
+class ModuleStartupDiagnostic(ValueError):
+    pass
 
 
 def module_inventory(module_files=()):
@@ -28,14 +38,15 @@ def module_inventory(module_files=()):
         capture_output=True,
         timeout=5,
     )
-    if result.returncode != 0 or result.stderr:
-        raise ValueError("FPM module diagnostic failed")
-    output = result.stdout.strip()
-    php, separator, _ = output.partition(b"\n[Zend Modules]")
-    lines = php.splitlines()
-    if not separator or not lines or lines[0] != b"[PHP Modules]":
+    lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    if result.stderr or any(STARTUP_DIAGNOSTIC.match(line) for line in lines):
+        raise ModuleStartupDiagnostic("FPM emitted a module startup diagnostic")
+    if result.returncode != 0 or not lines or lines[0] != b"[PHP Modules]" or b"[Zend Modules]" not in lines:
         raise ValueError("FPM module diagnostic output was invalid")
-    return {line.strip().lower() for line in lines[1:]}
+    zend = lines.index(b"[Zend Modules]")
+    if any(MODULE_LABEL.fullmatch(line) is None for line in lines[1:zend] + lines[zend + 1:]):
+        raise ValueError("FPM module diagnostic output was invalid")
+    return {line.lower() for line in lines[1:zend]}
 
 
 def artifact(path, mode, read):
@@ -67,11 +78,7 @@ def inventory(files, read, probe):
         return {name: artifact(path, mode, read) for name, (path, mode) in files.items()}
 
     def observed(modules):
-        return {
-            "status": "observed",
-            "pdo": b"pdo" in modules,
-            "pdo_mysql": b"pdo_mysql" in modules,
-        }
+        return {"status": "observed", **{module: module.encode() in modules for module in MODULES}}
 
     before = artifacts()
     report["artifacts"] = before
@@ -81,6 +88,9 @@ def inventory(files, read, probe):
 
     try:
         bare = probe(())
+    except ModuleStartupDiagnostic:
+        report["bare_profile"]["reason"] = "fpm_startup_diagnostic"
+        return report
     except (OSError, ValueError, subprocess.TimeoutExpired):
         report["bare_profile"]["reason"] = "fpm_module_diagnostic_failed"
         return report
@@ -94,6 +104,8 @@ def inventory(files, read, probe):
     else:
         try:
             report["explicit_module_probe"] = observed(probe(tuple(files[name][0] for name in missing)))
+        except ModuleStartupDiagnostic:
+            report["explicit_module_probe"]["reason"] = "fpm_startup_diagnostic"
         except (OSError, ValueError, subprocess.TimeoutExpired):
             report["explicit_module_probe"]["reason"] = "fpm_module_diagnostic_failed"
 
@@ -114,6 +126,8 @@ def collect():
     finally:
         sys.path.pop(0)
     native_extensions = {Path(path).stem: path for path in EXTENSIONS}
+    # The tenant package also needs mysqlnd. The control-plane SQL bridge uses its own profile.
+    native_extensions["mysqlnd"] = str(Path(native_extensions["pdo_mysql"]).with_name("mysqlnd.so"))
     files = {"fpm": (FPM_BINARY, 0o755)}
     files.update((module, (native_extensions[module], 0o644)) for module in MODULES)
     return inventory(files, RootIO().file, module_inventory)

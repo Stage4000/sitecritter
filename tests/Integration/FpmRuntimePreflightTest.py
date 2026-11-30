@@ -10,6 +10,7 @@ import FpmRuntimePreflight as preflight
 class FpmRuntimePreflightTest(unittest.TestCase):
     files = {
         "fpm": (preflight.FPM_BINARY, 0o755),
+        "mysqlnd": ("/fixture/mysqlnd.so", 0o644),
         "pdo": ("/fixture/pdo.so", 0o644),
         "pdo_mysql": ("/fixture/pdo_mysql.so", 0o644),
     }
@@ -19,37 +20,74 @@ class FpmRuntimePreflightTest(unittest.TestCase):
         self.assertEqual(preflight.MAX_ARTIFACT_BYTES, limit)
         return path.encode()
 
-    def test_fixed_nonserving_arguments_and_php_module_section(self):
-        output = b"[PHP Modules]\nPDO\npdo_mysql\n\n[Zend Modules]\nopcache\n"
+    def test_fixed_nonserving_arguments_and_module_aliases(self):
+        output = b"[PHP Modules]\nMySQLnd\nPDO\nPDO_MYSQL\nZend OPcache\n\n[Zend Modules]\nZend OPcache\n"
         result = subprocess.CompletedProcess([], 0, output, b"")
         with patch.object(preflight.subprocess, "run", return_value=result) as run:
-            self.assertEqual({b"pdo", b"pdo_mysql"}, preflight.module_inventory(("/fixture/pdo.so",)))
+            self.assertEqual(
+                {b"mysqlnd", b"pdo", b"pdo_mysql", b"zend opcache"},
+                preflight.module_inventory(("/fixture/mysqlnd.so", "/fixture/pdo.so")),
+            )
         run.assert_called_once_with(
-            [preflight.FPM_BINARY, "-n", "-d", "extension=/fixture/pdo.so", "-m"],
+            [preflight.FPM_BINARY, "-n", "-d", "extension=/fixture/mysqlnd.so", "-d", "extension=/fixture/pdo.so", "-m"],
             env={"PATH": "/usr/sbin:/usr/bin", "LANG": "C", "LC_ALL": "C"},
             stdin=subprocess.DEVNULL,
             capture_output=True,
             timeout=5,
         )
-        noisy = subprocess.CompletedProcess([], 0, output, b"PHP Startup: module load warning")
-        with patch.object(preflight.subprocess, "run", return_value=noisy):
-            with self.assertRaises(ValueError):
-                preflight.module_inventory()
 
-    def test_bare_missing_driver_and_explicit_load_are_distinct(self):
+    def test_startup_warnings_in_either_output_stream_are_refused(self):
+        clean = b"[PHP Modules]\nPDO\n\n[Zend Modules]\n"
+        warning = b"Warning: PHP Startup: Unable to load dynamic library in Unknown on line 0\n"
+        for stdout, stderr in (
+            (warning + clean, b""),
+            (clean + warning, b""),
+            (clean.replace(b"PDO\n", b"PDO\n" + warning), b""),
+            (clean, warning),
+        ):
+            with self.subTest(stdout=stdout, stderr=stderr):
+                noisy = subprocess.CompletedProcess([], 0, stdout, stderr)
+                with patch.object(preflight.subprocess, "run", return_value=noisy):
+                    with self.assertRaises(preflight.ModuleStartupDiagnostic):
+                        preflight.module_inventory()
+
+    def test_bare_missing_driver_and_ordered_explicit_load_are_distinct(self):
         calls = []
 
         def probe(paths):
             calls.append(paths)
-            return {b"pdo", b"pdo_mysql"} if paths else {b"pdo"}
+            return {b"mysqlnd", b"pdo", b"pdo_mysql"} if paths else set()
 
         report = preflight.inventory(self.files, self.read, probe)
-        self.assertEqual([(), ("/fixture/pdo_mysql.so",)], calls)
-        self.assertEqual({"status": "observed", "pdo": True, "pdo_mysql": False}, report["bare_profile"])
-        self.assertEqual({"status": "observed", "pdo": True, "pdo_mysql": True}, report["explicit_module_probe"])
+        self.assertEqual([(), ("/fixture/mysqlnd.so", "/fixture/pdo.so", "/fixture/pdo_mysql.so")], calls)
+        self.assertEqual(
+            {"status": "observed", "mysqlnd": False, "pdo": False, "pdo_mysql": False},
+            report["bare_profile"],
+        )
+        self.assertEqual(
+            {"status": "observed", "mysqlnd": True, "pdo": True, "pdo_mysql": True},
+            report["explicit_module_probe"],
+        )
         for unmet in ("tenant_sql_socket", "tenant_sql_grants", "managed_http"):
             self.assertEqual("unverified", report[unmet])
         self.assertEqual(64, len(report["artifacts"]["fpm"]["sha256"]))
+        self.assertEqual(64, len(report["artifacts"]["mysqlnd"]["sha256"]))
+
+    def test_existing_modules_are_not_reloaded_and_startup_diagnostics_are_classified(self):
+        calls = []
+
+        def probe(paths):
+            calls.append(paths)
+            if paths:
+                raise preflight.ModuleStartupDiagnostic()
+            return {b"pdo", b"mysqlnd"}
+
+        report = preflight.inventory(self.files, self.read, probe)
+        self.assertEqual([(), ("/fixture/pdo_mysql.so",)], calls)
+        self.assertEqual(
+            {"status": "unverified", "reason": "fpm_startup_diagnostic"},
+            report["explicit_module_probe"],
+        )
 
     def test_untrusted_artifacts_are_not_executed(self):
         calls = []
