@@ -33,7 +33,10 @@ class OwnedIO:
 
     @staticmethod
     def identity(info):
-        return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+        # Permission/ownership drift must not rely on a filesystem advancing
+        # ctime between two observations. Keep inode identity first for rename.
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns,
+                info.st_uid, info.st_gid, info.st_nlink, info.st_mode)
 
     def owned(self, path, limit=v.LIMIT, mode=0o644):
         self.allowed(path); parent = self.files.parent(path); leaf = None

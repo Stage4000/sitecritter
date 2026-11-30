@@ -587,6 +587,20 @@ class OwnedStorageTests(unittest.TestCase):
         with self.assertRaises(v.a.Denied):
             with self.io.writer_lease(): lock.chmod(0o644)
 
+    def test_lock_permission_drift_refuses_even_when_stat_timestamps_do_not_change(self):
+        from unittest.mock import patch
+        real_fstat, real_stat = os.fstat, os.stat
+        def frozen_times(info):
+            fields = {name: getattr(info, name) for name in ('st_dev', 'st_ino', 'st_size', 'st_mode', 'st_uid', 'st_gid', 'st_nlink')}
+            return types.SimpleNamespace(**fields, st_mtime_ns=1, st_ctime_ns=1)
+        lock = self.root / (v.ROOT + '/private/producer.lock').lstrip('/')
+        # Keep the actual descriptor, pathname and chmod. Only timestamp
+        # granularity is synthetic; authority metadata must still be checked.
+        with patch.object(os, 'fstat', side_effect=lambda fd: frozen_times(real_fstat(fd))), \
+             patch.object(os, 'stat', side_effect=lambda *args, **kwargs: frozen_times(real_stat(*args, **kwargs))):
+            with self.assertRaises(v.a.Denied):
+                with self.io.writer_lease(): lock.chmod(0o644)
+
 
 if __name__ == '__main__':
     unittest.main()
