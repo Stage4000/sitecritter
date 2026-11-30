@@ -365,8 +365,8 @@ body {
     outline-offset: 4px;
 }
 
-/* Account entry: system color modes without changing customer sites or other panel screens. */
-.site-auth {
+/* Account entry owns the full viewport; the shared layout is unchanged on other routes. */
+body:has(> #sitecritter-app-main > .site-auth) {
     --auth-page: #eef4f8;
     --auth-wash: #d4eee7;
     --auth-surface: #fff;
@@ -378,18 +378,16 @@ body {
     --auth-accent-hover: #064e49;
     --auth-on-accent: #fff;
     --auth-shadow: rgb(20 58 74 / .13);
+    display: flex;
+    flex-direction: column;
+    min-block-size: 100vh;
+    min-block-size: 100dvh;
     color-scheme: light;
-    display: grid;
-    place-items: start center;
-    min-block-size: min(28rem, 65vh);
-    margin: 0;
-    padding: clamp(1.375rem, 5vw, 4rem) 1rem;
-    color: var(--auth-ink);
-    background: radial-gradient(ellipse at top, var(--auth-wash), transparent 65%), var(--auth-page);
+    background: var(--auth-page);
 }
 
 @media (prefers-color-scheme: dark) {
-    .site-auth {
+    body:has(> #sitecritter-app-main > .site-auth) {
         --auth-page: #11232e;
         --auth-wash: #25464c;
         --auth-surface: #192f3a;
@@ -403,6 +401,23 @@ body {
         --auth-shadow: rgb(7 18 25 / .4);
         color-scheme: dark;
     }
+}
+
+#sitecritter-app-main:has(> .site-auth) {
+    flex: 1;
+    padding-block: 0 !important; /* Override the shared Bootstrap py-4 utility on these pages only. */
+    background: radial-gradient(ellipse at top, var(--auth-wash), transparent 65%), var(--auth-page);
+}
+
+#sitecritter-app-main:has(> .site-auth) > .container:has(> .alert) {
+    padding-block-start: 1rem;
+}
+
+.site-auth {
+    display: grid;
+    place-items: start center;
+    padding: clamp(1.375rem, 3.5vw, 2.75rem) 1rem;
+    color: var(--auth-ink);
 }
 
 .site-auth-card {
