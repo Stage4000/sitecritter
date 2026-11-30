@@ -69,7 +69,7 @@ check_quickstart_login() {
 }
 
 check_quickstart_services() {
-    local unit boot_state
+    local unit boot_state timer_state
     for unit in apache2.service mariadb.service unified-hosting-worker.service unified-hosting-scheduler.timer "$@"; do
         systemctl is-active --quiet "$unit" || fail "required systemd unit is not active: $unit"
         # is-enabled can also succeed for static or runtime-only units.
@@ -77,6 +77,10 @@ check_quickstart_services() {
             fail "required systemd unit is not enabled for boot: $unit"
         fi
     done
+    timer_state="$(systemctl show unified-hosting-scheduler.timer --property=SubState --value)" ||
+        fail 'unable to check scheduler timer scheduling state'
+    [[ "$timer_state" == waiting || "$timer_state" == running ]] ||
+        fail 'scheduler timer has no pending or running invocation'
 }
 
 require_root() {

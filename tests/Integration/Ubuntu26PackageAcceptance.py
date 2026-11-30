@@ -67,6 +67,10 @@ systemctl() {
             fi
             printf 'enabled\n'
             ;;
+        show)
+            printf '%s\n' "$QUICKSTART_TEST_TIMER_STATE"
+            return "$QUICKSTART_TEST_TIMER_EXIT"
+            ;;
         *) return 21 ;;
     esac
 }
@@ -108,6 +112,7 @@ class Packages(unittest.TestCase):
             "QUICKSTART_TEST_INACTIVE_UNIT": "", "QUICKSTART_TEST_DISABLED_UNIT": "",
             "QUICKSTART_TEST_UNIT_STATE": "disabled", "QUICKSTART_TEST_BOOT_EXIT": "1",
             "QUICKSTART_TEST_ONLY_UNITS": "0",
+            "QUICKSTART_TEST_TIMER_STATE": "waiting", "QUICKSTART_TEST_TIMER_EXIT": "0",
         }
         return self.run_quickstart(release, MOCK_BOOT_HEALTH, **{**defaults, **variables})
 
@@ -246,7 +251,7 @@ class Packages(unittest.TestCase):
                     command for unit in units for command in (
                         f"SERVICE: is-active --quiet {unit}", f"SERVICE: is-enabled {unit}",
                     )
-                ])
+                ] + ["SERVICE: show unified-hosting-scheduler.timer --property=SubState --value"])
             for unit in units:
                 with self.subTest(release=release, inactive_unit=unit):
                     run = self.run_boot_health(release, QUICKSTART_TEST_INACTIVE_UNIT=unit)
@@ -270,6 +275,21 @@ class Packages(unittest.TestCase):
                     self.assertEqual(run.returncode, 1)
                     self.assertIn("required systemd unit is not enabled for boot: apache2.service", run.stderr)
                     self.assertEqual(run.stdout, "STATE: failed\n")
+
+    def test_boot_health_requires_a_pending_or_running_scheduler_invocation(self):
+        for release in ("24.04", "26.04"):
+            for state in ("waiting", "running", "elapsed", "dead", ""):
+                with self.subTest(release=release, timer_state=state):
+                    run = self.run_boot_health(release, QUICKSTART_TEST_ONLY_UNITS="1",
+                                               QUICKSTART_TEST_TIMER_STATE=state)
+                    self.assertEqual(run.returncode, 0 if state in ("waiting", "running") else 1, run.stderr)
+                    if state not in ("waiting", "running"):
+                        self.assertIn("scheduler timer has no pending or running invocation", run.stderr)
+                        self.assertEqual(run.stdout, "STATE: failed\n")
+            run = self.run_boot_health(release, QUICKSTART_TEST_ONLY_UNITS="1",
+                                       QUICKSTART_TEST_TIMER_EXIT="1")
+            self.assertEqual(run.returncode, 1)
+            self.assertIn("unable to check scheduler timer scheduling state", run.stderr)
 
 
 if __name__ == "__main__":
