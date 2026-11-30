@@ -4,7 +4,7 @@ Source baseline: private draft PR18
 `4150a876e8ae7db189b236592b5c8c78e1266919`. This implements a bounded durable
 intent/review foundation, **not** paid registrar dispatch or live acceptance.
 NameSilo purchase/renewal still refuse before transport in `RegistrarService`.
-No new dispatch API, enable flag, live credentials, UI endpoint, scheduler or
+No dispatch API, enable flag, live credentials, scheduler or paid
 success-publication path is introduced. Simulated registrar behavior is retained.
 
 ## Connected queue behavior
@@ -64,6 +64,15 @@ That digest is an **audit reference**, not proof of execution or permission to
 charge. There is no source API to set a dispatch fence or publish paid success.
 A future dispatcher must commit its fence before any effect and cannot infer
 paid authority from a held intent or an administrator review.
+
+The admin job detail offers these local review actions on verified records. The
+POST request requires a fresh admin session, CSRF token, operation ID, exact
+revision, and evidence digest. Within the ledger transaction it locks the job
+before the operation, compares the current payload with the original digest,
+and rechecks the actor. A stale or failed submission directs the admin back to
+the job to inspect saved state. A cancelled intent cannot be reopened by the
+original job. The job-detail screen omits cancellation when the outcome is
+uncertain.
 
 The operation's current service ID must also equal the exact lifecycle service
 row locked for the review. The initial service lookup is only a routing hint;
