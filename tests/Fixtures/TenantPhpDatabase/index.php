@@ -26,5 +26,9 @@ echo json_encode([
     'rows' => $db->query('SELECT value FROM marker ORDER BY value')->fetchAll(PDO::FETCH_COLUMN),
     'foreign_denied' => $foreignDenied,
     'control_denied' => $controlDenied,
+    'auth_meta_clear' => array_intersect_key($_SERVER, array_flip([
+        'REMOTE_USER', 'AUTH_TYPE', 'FCGI_ROLE', 'FCGI_APACHE_ROLE',
+        'SITECRITTER_SERVICE_ID', 'SITECRITTER_CUSTOMER_ID', 'SITECRITTER_FRONTEND_GENERATION',
+    ])) === [],
     'sapi' => PHP_SAPI,
 ], JSON_THROW_ON_ERROR);

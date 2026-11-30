@@ -40,6 +40,25 @@ and grants SELECT, INSERT, UPDATE and DELETE only. It compares both tenants and
 a separate sentinel schema. [systemd relay documentation](https://www.freedesktop.org/software/systemd/man/latest/systemd-socket-proxyd.html)
 · [MariaDB Unix-socket authentication](https://mariadb.com/docs/server/reference/plugins/authentication-plugins/authentication-plugin-unix-socket)
 
+## Apache and PHP database rehearsal
+
+On a disposable Ubuntu 24.04 VM, also install stock Apache, PHP 8.3 CLI and
+FPM, and the PHP 8.3 MySQL module package. The kernel must protect the fixed
+loopback authorizer port from unprivileged binds.
+
+```sh
+sudo env SITECRITTER_TENANT_SQL_DISPOSABLE=1 python3 tests/Integration/TenantPhpDatabaseAcceptance.py
+```
+
+The test opens real Apache requests through port 991's FastCGI authorizer to
+two generated systemd PHP-FPM pools. The fixture supplies synthetic readiness
+and authority, real tenant Unix identities, and schema grants in a separate
+stock MariaDB instance. It covers per-tenant database writes, removal of
+authorization metadata from PHP, an admission hold that blocks writes for one
+tenant, database reconnect without replacing either pool, and FPM stop during
+backend outage. Production primary authority, Apache profile installation,
+and public activation remain prerequisites.
+
 ## Disposable Ubuntu 24.04 proof
 
 Use a disposable Ubuntu 24.04 VM with systemd as PID 1, stock

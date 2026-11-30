@@ -7,15 +7,18 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 sys.dont_write_bytecode = True
 
 import TenantSqlSocketAcceptance as sql
+from NativeAdmissionTest import AdmissionTest, BOOT, a, gate
 
 fpm = sql.fpm
 SYSTEMCTL = "/usr/bin/systemctl"
@@ -23,7 +26,8 @@ PHP_FPM = "/usr/sbin/php-fpm8.3"
 APACHE = "/usr/sbin/apache2"
 ROOT = Path(__file__).resolve().parents[2]
 HOSTS = ("www.fixture-alpha.invalid", "www.fixture-beta.invalid")
-MODULES = ("mpm_event", "authz_core", "dir", "proxy", "proxy_fcgi")
+MODULES = ("mpm_event", "authz_core", "authn_core", "dir", "proxy", "proxy_fcgi", "authnz_fcgi", "setenvif")
+AUTHORIZER_PORT = 991
 
 
 def digest(path):
@@ -116,7 +120,9 @@ foreach ($input['sites'] as $site) {
         ['id' => $site['id'], 'customer_id' => $site['customer_id'], 'service_type' => 'website_hosting'],
         $input['root']
     );
-    echo (new App\Hosting\ApacheSiteConfig())->render($target, $domains, 'panel.hosting.invalid', 'active');
+    echo (new App\Hosting\ApacheAdmissionConfig())->render(
+        $target, $domains, 'panel.hosting.invalid', 'active', true
+    );
 }
 """
 
@@ -128,8 +134,64 @@ def render_sites(targets, port):
     ]}
     output = sql.run("/usr/bin/php", "-r", RENDER, str(ROOT / "tests/bootstrap.php"), json.dumps(inputs)).stdout
     sql.require(output.count("<VirtualHost *:80>") == len(targets), "Unexpected Apache fixture mapping")
-    # Relocate only the listener. Keep the production-generated chroot and socket mapping.
+    output, added = re.subn(r"(SITECRITTER_CUSTOMER_ID=\d+)\n",
+                            r"\1 SITECRITTER_FRONTEND_GENERATION=7\n", output)
+    sql.require(added == len(targets), "Missing Apache fixture generation binding")
+    # Relocate the HTTP listener. Keep the fixed authorizer and chroot socket mapping.
     return output.replace("<VirtualHost *:80>", f"<VirtualHost 127.0.0.1:{port}>")
+
+
+class FixtureAdmission:
+    def __init__(self, targets):
+        self.by_service = {}
+        for target, host in zip(targets, HOSTS):
+            fixture = AdmissionTest()
+            fixture.setUp()
+            fixture.target.update(service_id=target.service_id, customer_id=target.customer_id,
+                                  target_fingerprint=target.runtime.fingerprint,
+                                  hosts_sha256=hashlib.sha256(a.canonical([host])).hexdigest())
+            fixture.evidence = a.lease_evidence(fixture.target, BOOT, fixture.clock.now, fixture.clock.now, True)
+            fixture.engine.frontend = gate(fixture.target, host, fixture.clock)
+            fixture.authority.current.return_value = dict(fixture.target, host=host)
+            fixture.authority.current.side_effect = None
+            self.by_service[target.service_id] = fixture
+
+    def allow(self, raw):
+        identity = a.request(raw)
+        fixture = self.by_service.get(identity["service_id"])
+        return fixture is not None and fixture.engine.allow(raw)
+
+    def hold(self, target, value):
+        self.by_service[target.service_id].evidence["held"] = value
+
+
+@contextmanager
+def protected_authorizer(targets, apache_port):
+    floor = int(Path("/proc/sys/net/ipv4/ip_unprivileged_port_start").read_text())
+    sql.require(floor > AUTHORIZER_PORT, "Fixture authorizer port must be privilege-protected")
+    engine = FixtureAdmission(targets)
+    stop = threading.Event()
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", AUTHORIZER_PORT))
+        listener.listen(8)
+        listener.settimeout(0.1)
+
+        def execute():
+            while not stop.is_set():
+                try:
+                    connection, _ = listener.accept()
+                except socket.timeout:
+                    continue
+                a.serve_fastcgi(connection, engine, ("80", str(apache_port)))
+
+        thread = threading.Thread(target=execute)
+        thread.start()
+        try:
+            yield engine
+        finally:
+            stop.set()
+            thread.join(5)
+            sql.require(not thread.is_alive(), "Protected fixture authorizer did not close")
 
 
 @contextmanager
@@ -161,7 +223,7 @@ Group www-data
 """ + render_sites(targets, port), encoding="ascii")
         argv = [APACHE, "-f", str(config)]
         sql.run(*argv, "-t")
-        with (root / "startup.log").open("wb") as log:
+        with protected_authorizer(targets, port) as admission, (root / "startup.log").open("wb") as log:
             process = subprocess.Popen(argv + ["-DFOREGROUND"], env=sql.ENV, stdout=log, stderr=log)
             try:
                 for _ in range(50):
@@ -174,7 +236,7 @@ Group www-data
                         time.sleep(0.1)
                 else:
                     raise RuntimeError("Temporary Apache did not become ready")
-                yield port
+                yield port, admission
             finally:
                 if process.poll() is None:
                     process.terminate()
@@ -206,7 +268,8 @@ def assert_site(target, response, rows):
     account, _ = sql.account_and_schema(target)
     sql.require(status == 200, f"Unexpected status from tenant PHP: {status}")
     sql.require(json.loads(body) == {"principal": f"{account}@localhost", "rows": sorted(rows),
-                                     "foreign_denied": True, "control_denied": True, "sapi": "fpm-fcgi"},
+                                     "foreign_denied": True, "control_denied": True,
+                                     "auth_meta_clear": True, "sapi": "fpm-fcgi"},
                 "PHP returned the wrong tenant identity, database state or isolation result")
 
 
@@ -215,13 +278,21 @@ def rehearse(identities):
     with ExitStack() as resources:
         backend = stage_fpm(resources, targets)
         originals = [backend.healthy(target)["invocation"] for target in targets]
-        with apache_fixture(targets) as port:
+        with apache_fixture(targets) as (port, admission):
             for target, host in zip(targets, HOSTS):
                 starting_rows = ["own write", f"tenant {target.service_id}"]
                 assert_site(target, request(port, host), starting_rows)
                 assert_site(target, request(port, host, "POST"), [*starting_rows, "written by PHP"])
             sql.require(request(port, "foreign.invalid")[0] == 403, "Unrecognized Host reached tenant PHP")
-            print("[PASS] Stock Apache and chrooted PHP-FPM reached only each tenant's MariaDB schema.")
+            admission.hold(targets[0], True)
+            sql.require(request(port, HOSTS[0], "POST")[0] == 403, "Held tenant PHP accepted a database write")
+            assert_site(targets[1], request(port, HOSTS[1]),
+                        ["own write", f"tenant {targets[1].service_id}", "written by PHP"])
+            admission.hold(targets[0], False)
+            assert_site(targets[0], request(port, HOSTS[0]),
+                        ["own write", f"tenant {targets[0].service_id}", "written by PHP"])
+            print("[PASS] Protected FastCGI admission, stock Apache and chrooted PHP-FPM served scoped MariaDB.")
+            print("[PASS] A held tenant's PHP write was denied while its neighbor continued serving.")
 
             sql.run(SYSTEMCTL, "restart", sql.BACKEND_UNIT)
             sql.wait_for_backend()
