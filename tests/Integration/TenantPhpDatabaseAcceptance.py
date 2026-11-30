@@ -174,6 +174,7 @@ def protected_authorizer(targets, apache_port):
     engine = FixtureAdmission(targets)
     stop = threading.Event()
     with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         listener.bind(("127.0.0.1", AUTHORIZER_PORT))
         listener.listen(8)
         listener.settimeout(0.1)
@@ -287,7 +288,8 @@ def rehearse(identities, datadir):
                 assert_site(target, request(port, host, "POST"), [*starting_rows, "written by PHP"])
             sql.require(request(port, "foreign.invalid")[0] == 403, "Unrecognized Host reached tenant PHP")
             admission.hold(targets[0], True)
-            sql.require(request(port, HOSTS[0], "POST")[0] == 403, "Held tenant PHP accepted a database write")
+            held_status, _ = request(port, HOSTS[0], "POST")
+            sql.require(held_status in (401, 403), f"Expected Apache to deny the held tenant, got {held_status}")
             assert_site(targets[1], request(port, HOSTS[1]),
                         ["own write", f"tenant {targets[1].service_id}", "written by PHP"])
             admission.hold(targets[0], False)

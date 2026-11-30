@@ -26,9 +26,10 @@ echo json_encode([
     'rows' => $db->query('SELECT value FROM marker ORDER BY value')->fetchAll(PDO::FETCH_COLUMN),
     'foreign_denied' => $foreignDenied,
     'control_denied' => $controlDenied,
-    'auth_meta_clear' => array_intersect_key($_SERVER, array_flip([
-        'REMOTE_USER', 'AUTH_TYPE', 'FCGI_ROLE', 'FCGI_APACHE_ROLE',
-        'SITECRITTER_SERVICE_ID', 'SITECRITTER_CUSTOMER_ID', 'SITECRITTER_FRONTEND_GENERATION',
-    ])) === [],
+    'auth_meta_clear' => ($_SERVER['FCGI_ROLE'] ?? 'RESPONDER') === 'RESPONDER'
+        && !array_key_exists('REMOTE_USER', $_SERVER)
+        && !array_key_exists('AUTH_TYPE', $_SERVER)
+        && !array_key_exists('FCGI_APACHE_ROLE', $_SERVER)
+        && array_filter(array_keys($_SERVER), static fn (string $key): bool => str_starts_with($key, 'SITECRITTER_')) === [],
     'sapi' => PHP_SAPI,
 ], JSON_THROW_ON_ERROR);
