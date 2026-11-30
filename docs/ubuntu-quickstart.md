@@ -116,6 +116,15 @@ refused before asking for another email or password. Preserve that evidence for
 reviewed recovery; a new password prompt does not repair an interrupted run. MySQL DDL
 can partially commit, so **no automatic database rollback is claimed**.
 
+Once Quickstart takes ownership of the panel configuration, systemd gates Apache,
+the worker and the scheduler on installer acceptance. Those units stay stopped
+through migrations. After candidate health checks, the live installer can start
+them for the real HTTP acceptance probe. An interruption during that window
+closes the gate and keeps `migration-pending` for offline recovery. Reboot cannot
+reopen the window. A successful install atomically promotes the marker to the
+root-private `runtime-accepted` receipt. MariaDB and PHP-FPM remain available
+as system dependencies for diagnosis.
+
 The advanced `bootstrap.sh` path also uses hash-only initial identity and no demo
 account seed. Legacy password-bearing saved configuration is refused, preserved
 and requires reviewed offline migration; see [secret retirement](installer-secret-retirement.md).

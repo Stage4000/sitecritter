@@ -51,6 +51,7 @@ INSTALLER_STATE_FILE="$INSTALLER_STATE_DIR/bootstrap.state"
 INSTALLER_CONFIG_FILE="$INSTALLER_STATE_DIR/installer.env"
 INSTALLER_STATUS_FILE="$INSTALLER_STATE_DIR/status.json"
 INSTALLER_MIGRATION_MARKER="$INSTALLER_STATE_DIR/migration-pending"
+INSTALLER_SYSTEMD_DIR="$CASE_ROOT/systemd"
 INSTALLER_INSTALL_PATH="$CASE_ROOT/app"
 INSTALLER_RELEASE_PATH="$CASE_ROOT/release"
 INSTALLER_TARGET=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
@@ -249,6 +250,91 @@ run_application_bootstrap
         self.assertEqual(self.status()['rollback'], 'manual_recovery_required')
         self.assertTrue((self.root / 'state/migration-pending').exists())
 
+    def install_startup_gate(self):
+        (self.root / 'systemd').mkdir()
+        self.run_case('systemctl() { record "$*"; }\ninstall_runtime_startup_gate')
+        self.assertEqual((self.root / 'actions').read_text(), 'daemon-reload\n')
+        for unit in ('apache2.service', 'unified-hosting-worker.service',
+                     'unified-hosting-scheduler.service', 'unified-hosting-scheduler.timer'):
+            drop_in = self.root / 'systemd' / f'{unit}.d' / '50-sitecritter-installer-startup-gate.conf'
+            self.assertEqual(drop_in.read_text().splitlines(), [
+                '[Unit]', 'BindsTo=sitecritter-installer-startup-gate.service',
+                'After=sitecritter-installer-startup-gate.service',
+            ])
+        gate = self.root / 'systemd/sitecritter-installer-startup-gate.service'
+        self.assertIn('Type=notify\nNotifyAccess=all\nRemainAfterExit=yes', gate.read_text())
+
+    def start_startup_gate(self):
+        return self.start_case(r'''
+systemd-notify() { [[ "$*" == --ready ]]; printf yes > "$CASE_ROOT/gate-ready"; }
+export -f systemd-notify
+exec bash "$INSTALLER_STATE_DIR/runtime-startup-gate" "$INSTALLER_STATE_DIR"
+''')
+
+    def test_runtime_startup_rejects_unaccepted_or_interrupted_installation(self):
+        self.install_startup_gate()
+        for phase in ('not-started', 'invalid-receipt', 'interrupted-migration', 'lost-acceptance-lock'):
+            with self.subTest(phase=phase):
+                (self.root / 'state/runtime-accepted').unlink(missing_ok=True)
+                if phase == 'invalid-receipt':
+                    (self.root / 'state/runtime-accepted').write_text('incomplete\n')
+                elif phase in ('interrupted-migration', 'lost-acceptance-lock'):
+                    (self.root / 'state/migration-pending').write_text(TARGET + '\n')
+                if phase == 'lost-acceptance-lock':
+                    (self.root / 'state/runtime-acceptance.lock').unlink()
+                gate = self.start_startup_gate()
+                _, error = gate.communicate(timeout=5)
+                self.assertEqual(gate.returncode, 1, error)
+                self.assertIn('startup requires completed or live installer acceptance', error)
+                self.assertFalse((self.root / 'gate-ready').exists())
+
+    def test_live_startup_gate_expires_on_installer_death_or_commits_on_acceptance(self):
+        self.install_startup_gate()
+        mocks = self.arm(r'''
+activate_release() { record activated; }
+enable_runtime_services() { record services; }
+panel_probe() {
+    bash -c '[[ ! -e /proc/self/fd/8 ]]' # A child must not keep the live lock after exit.
+    printf yes > "$CASE_ROOT/ready"
+    read -r result
+    [[ "$result" == accepted ]] || fail 'fixture login rejected'
+}
+begin_migrations
+run_runtime_acceptance panel_probe
+''')
+        for outcome in ('interrupted', 'failed', 'accepted'):
+            with self.subTest(outcome=outcome):
+                for flag in ('ready', 'gate-ready'):
+                    (self.root / flag).unlink(missing_ok=True)
+                installer = self.start_case(mocks)
+                self.wait_ready(installer)
+                self.assertFalse((self.root / 'state/runtime-accepted').exists())
+                gate = self.start_startup_gate()
+                deadline = time.monotonic() + 5
+                while not (self.root / 'gate-ready').exists() and gate.poll() is None and time.monotonic() < deadline:
+                    time.sleep(.01)
+                self.assertTrue((self.root / 'gate-ready').exists(), 'Live installer did not unlock the gate.')
+                self.assertIsNone(gate.poll(), 'The gate must watch the lock during acceptance.')
+                if outcome == 'interrupted':
+                    installer.kill()
+                    installer.communicate(timeout=5)
+                else:
+                    _, error = installer.communicate(outcome + '\n', timeout=5)
+                    self.assertEqual(installer.returncode == 0, outcome == 'accepted', error)
+                _, error = gate.communicate(timeout=5)
+                self.assertEqual(gate.returncode == 0, outcome == 'accepted', error)
+                if outcome != 'accepted':
+                    self.assertTrue((self.root / 'state/migration-pending').exists())
+                    self.assertFalse((self.root / 'state/runtime-accepted').exists())
+                else:
+                    self.assertEqual((self.root / 'state/runtime-accepted').read_text().strip(), TARGET)
+                    self.assertFalse((self.root / 'state/migration-pending').exists())
+        (self.root / 'gate-ready').unlink()
+        gate = self.start_startup_gate()
+        _, error = gate.communicate(timeout=5)
+        self.assertEqual(gate.returncode, 0, error)
+        self.assertTrue((self.root / 'gate-ready').exists(), 'Accepted runtime can start on a later boot.')
+
     def test_failed_health_does_not_reach_activation(self):
         self.run_case(self.arm(r'''
 INSTALLER_ROLLBACK=manual_recovery_required
@@ -330,6 +416,7 @@ complete_installation
         self.assertEqual(self.status()['rollback'], 'not_available')
         self.assertEqual(self.status()['update_automation'], 'blocked_pending_recovery')
         self.assertFalse((self.root / 'state/migration-pending').exists())
+        self.assertEqual((self.root / 'state/runtime-accepted').read_text().strip(), TARGET)
         self.assertIn('runtime is unavailable by default', result.stdout)
         self.assertNotIn(SECRET, result.stdout + result.stderr)
 

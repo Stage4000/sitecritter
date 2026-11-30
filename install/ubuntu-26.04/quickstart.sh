@@ -142,9 +142,7 @@ run_health_check() {
 }
 
 run_application_bootstrap() {
-    INSTALLER_ROLLBACK=manual_recovery_required
-    write_status running
-    printf '%s\n' "$INSTALLER_TARGET" > "$INSTALLER_MIGRATION_MARKER"
+    begin_migrations
     log 'applying schema; interrupted DDL requires inspection before retry'
     application_php "$INSTALLER_RELEASE_PATH/bin/migrate.php"
     application_php "$INSTALLER_RELEASE_PATH/bin/install-initial-admin.php" create < "$INSTALLER_STATE_DIR/initial-admin.json"
@@ -183,14 +181,11 @@ quick_main() {
     stage release; download_release
     stage identity; collect_identity
     stage maintenance; quiesce_application
-    stage configuration_files; render_application_files
+    stage configuration_files; render_application_files; install_runtime_startup_gate
     stage database; configure_database
     stage migrations; run_application_bootstrap
     stage health_check; run_health_check
-    stage activation; activate_release
-    stage services; enable_runtime_services
-    stage acceptance; quick_health_check
-    complete_installation
+    run_runtime_acceptance quick_health_check
     log 'Secure initial access: ssh -L8080:127.0.0.1:8080 your-user@your-server'
     log 'Then open http://127.0.0.1:8080/login on your computer.'
     log 'Domain, HTTPS, DNS, outbound mail, NameSilo and hosting runtime are NOT configured or production-accepted.'
