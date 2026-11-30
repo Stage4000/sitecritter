@@ -53,6 +53,14 @@ function builder_draft_response(Response $response): array
 
 function builder_draft_request(BuilderDraftControllerApplication $app, string $path, array $body = [], string $method = 'POST'): array
 {
+    // Existing form-flow fixtures submit the version from a freshly opened editor.
+    // Explicit versions are preserved for stale/malformed request regressions.
+    if ($method === 'POST' && !array_key_exists('access_revision', $body)
+        && preg_match('~\A/services/[0-9]+/builder/pages/([0-9]+)\z~D', $path, $match) === 1) {
+        $statement = $app->db()->pdo()->prepare('SELECT current_revision_id FROM website_pages WHERE id = ?');
+        $statement->execute([(int) $match[1]]);
+        $body['access_revision'] = (string) ($statement->fetchColumn() ?: 0);
+    }
     return builder_draft_response($app->router()->dispatch(new Request($method, $path, [], $body, '', []), $app));
 }
 
