@@ -7,6 +7,35 @@ Both paths take the same service row lock in MariaDB. A running restore defers
 checked release repair and preserves its recorded status. A checked repair that
 has started holds the service lock until its transaction ends.
 
+## A deferred request that exhausts its job budget
+
+A retryable refusal leaves the waiting restore queued. If its exact job attempt
+finally fails, the queue changes that restore to failed in the same transaction
+as the job and attempt. It does this only for the bound service/backup/request,
+while the request is still queued and both its execution claim and start timestamp
+are null. The fixed history message says that this request did not start and asks
+the operator to review other pending restores before requesting another.
+
+The queue takes the service lock before its job/attempt locks, then rechecks the
+locked job payload and restore ownership. Every participating table must be
+transactional. A failure to record the service event rolls back the restore,
+job and attempt together. A commit that cannot be confirmed raises an error.
+Stale attempts, changed payloads, malformed identifiers and foreign bindings
+cannot close a restore. Terminal recording is idempotent and cannot publish a
+second history event.
+
+Legacy Builder restores have a durable claim before effects, so an unclaimed,
+unstarted queued record proves that they never entered restoration. Checked
+repairs have a separate transactional path. Those requests additionally require
+the explicit `RestoreExecutionDeferred` refusal produced before any repair
+effect. An arbitrary checked-repair failure is not evidence that
+effects never started and does not automatically clear a queued request.
+
+The original running/unresolved restore is never cleared by this transition.
+Once that original finishes through its own claim, the exhausted sibling no
+longer leaves a permanently queued row preventing a fresh user request. This
+does not add claim expiry, takeover, automatic reconciliation or extra retries.
+
 Apply the migration before switching restore workers to this implementation.
 Older worker code can bypass the claim, so the guarantee starts when every
 restore worker uses this protocol.
@@ -34,3 +63,10 @@ reconciliation. Check whether the original worker has stopped and inspect the
 actual metadata and published files. This claim protects cooperating restore
 workers. Native file operations and ordinary Builder edits use separate controls,
 and the restore remains limited to Builder content and settings.
+
+The focused queue regressions exercise bounded attempts, fresh enqueue after
+resolution, stale/foreign deliveries, prior execution evidence, checked-repair
+deferral, transactional recording faults and ambiguous commits. The disposable
+MariaDB integration also checks real concurrent admission, terminal rollback and
+nontransactional job-attempt refusal. These are isolated recovery workflow tests,
+not full custom-site files/database/mail recovery or native hosting acceptance.

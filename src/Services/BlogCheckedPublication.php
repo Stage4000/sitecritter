@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Application;
+use DateTimeImmutable;
+use DateTimeZone;
+use DomainException;
+use JsonException;
 use PDO;
 use RuntimeException;
 
@@ -32,9 +36,11 @@ final class BlogCheckedPublication
     }
 
     /** @return array<mixed> */
-    public function ownerReview(int $customer, int $service, int $actor, int $article, int $revision, ?string $target): array
+    public function ownerReview(int $customer, int $service, int $actor, int $article, int $revision, ?string $target,
+        ?DateTimeImmutable $clock = null): array
     {
-        return $this->write($customer, $service, $actor, function (array $binding, array $head) use ($article, $revision, $target): array {
+        $now = self::utcTime($clock);
+        return $this->write($customer, $service, $actor, function (array $binding, array $head) use ($article, $revision, $target, $now): array {
             $history = $this->query('SELECT id,created_at FROM website_blog_checked_releases
                 WHERE website_id=:site ORDER BY created_at DESC,id DESC LIMIT 12', ['site' => $binding['websiteId']])->fetchAll(PDO::FETCH_ASSOC);
             $review = ['generation' => $head['generation'], 'current' => $head['release'], 'currentState' => null, 'currentLayout' => null,
@@ -81,8 +87,16 @@ final class BlogCheckedPublication
             } catch (RuntimeException|\JsonException) {
                 $review['blocked'] = 'This release could not be verified. Check the saved draft and its photo, or choose a different previous release.';
             }
+            $site = $binding['websiteId'];
+            $plan = $this->app->blog()->publicationPlan($site, $article, true);
+            $schedule = $this->scheduleRecord($site, $article);
+            $review['schedule'] = $schedule === null ? null : $this->describeSchedule($schedule, $plan, $revision, $head,
+                $target === null ? $review['candidate']['id'] ?? '' : null);
+            $review['schedulePlan'] = $target === null && $plan !== null && !$plan['cancelled']
+                && $plan['articleRevision'] === $revision && $plan['utc'] > $now
+                && ($review['schedule']['status'] ?? null) !== 'scheduled' ? $plan : null;
             return $review;
-        });
+        }, withSchedule: true);
     }
 
     /** @return array{id:string,generation:int} */
@@ -97,29 +111,200 @@ final class BlogCheckedPublication
     public function select(int $customer, int $service, int $actor, int $article, int $revision, int $generation, string $expected): string
     {
         return $this->write($customer, $service, $actor, function (array $binding, array $head) use ($actor, $article, $revision, $generation, $expected): string {
-            $this->requireGeneration($head['generation'], $generation);
-            $release = $this->candidate($binding, $head['release'], $article, $revision);
-            if (!hash_equals($release['id'], $expected)) {
-                throw new BlogConflict('The prepared Blog release changed. Check its current contents before selecting it.');
-            }
-            $known = $this->row('SELECT id FROM website_blog_checked_releases WHERE website_id=:site AND id=:id',
-                ['site' => $binding['websiteId'], 'id' => $release['id']]);
-            if ($known === null) {
-                $payload = json_encode(['manifest' => $release['manifestJson'], 'snapshot' => $release['snapshot'],
-                    'files' => array_map('base64_encode', $release['files'])], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-                if (strlen($payload) > self::MAX_ENVELOPE) {
-                    throw new RuntimeException('The checked Blog release exceeds its storage limit.');
-                }
-                $this->execute('INSERT INTO website_blog_checked_releases (website_id,id,payload_json,actor_user_id,created_at)
-                    VALUES (:site,:id,:payload,:actor,NOW())', ['site' => $binding['websiteId'], 'id' => $release['id'], 'payload' => $payload, 'actor' => $actor]);
-            } else {
-                $this->load($binding, $release['id']);
-            }
-            $this->setHead($binding['websiteId'], $release['id'], $generation);
-            $this->app->audit()->log($actor, 'blog.checked_release_selected', 'website', $binding['websiteId'],
-                ['release_id' => $release['id'], 'article_id' => $article, 'article_revision' => $revision]);
-            return $release['id'];
+            $release = $this->approvedCandidate($binding, $head, $article, $revision, $generation, $expected);
+            return $this->selectCandidate($binding, $release, $generation, $actor);
         });
+    }
+
+    /** @param array{version:int,utc:string} $reviewedPlan */
+    public function schedule(int $customer, int $service, int $actor, int $article, int $revision, int $generation, string $expected,
+        array $reviewedPlan, ?DateTimeImmutable $clock = null): void
+    {
+        $this->write($customer, $service, $actor, function (array $binding, array $head) use ($actor, $article, $revision, $generation, $expected, $reviewedPlan, $clock): void {
+            $site = $binding['websiteId'];
+            $plan = $this->app->blog()->publicationPlan($site, $article, true);
+            if ($plan === null || $plan['cancelled'] || $plan['articleRevision'] !== $revision || $plan['utc'] <= self::utcTime($clock)
+                || $plan['version'] !== $reviewedPlan['version'] || $plan['utc'] !== $reviewedPlan['utc']) {
+                throw new BlogConflict('The planned time changed or passed. Save a future time and review the release again.');
+            }
+            $release = $this->approvedCandidate($binding, $head, $article, $revision, $generation, $expected);
+            $this->encodeRelease($release);
+            if ($head['release'] === $expected) {
+                throw new BlogConflict('This release is already selected.');
+            }
+            $values = ['article' => $article, 'approval' => bin2hex(random_bytes(16)), 'site' => $site,
+                'service' => $binding['serviceId'], 'customer' => $binding['customerId'], 'actor' => $actor,
+                'revision' => $revision, 'plan' => $plan['version'], 'generation' => $generation, 'release' => $expected,
+                'due' => self::sqlTime($plan['utc'])];
+            if ($this->scheduleRecord($site, $article, true) === null) {
+                $this->execute("INSERT INTO website_blog_scheduled_releases
+                    (article_id, approval_id, website_id, service_id, customer_id, actor_user_id, article_revision,
+                     plan_version, expected_generation, release_id, planned_at_utc, status)
+                    VALUES (:article, :approval, :site, :service, :customer, :actor, :revision, :plan, :generation, :release, :due, 'scheduled')", $values);
+            } else {
+                $this->execute("UPDATE website_blog_scheduled_releases SET approval_id=:approval, service_id=:service,
+                    customer_id=:customer, actor_user_id=:actor, article_revision=:revision, plan_version=:plan,
+                    expected_generation=:generation, release_id=:release, planned_at_utc=:due, status='scheduled', resolved_at_utc=NULL
+                    WHERE website_id=:site AND article_id=:article", $values);
+            }
+            $this->app->audit()->log($actor, 'blog.checked_release_scheduled', 'website_article', $article,
+                ['release_id' => $expected, 'article_revision' => $revision, 'plan_version' => $plan['version'], 'planned_at_utc' => $plan['utc']]);
+        }, withSchedule: true);
+    }
+
+    /** @return array{selected:int,review:int} */
+    public function publishDueSchedules(?DateTimeImmutable $clock = null): array
+    {
+        $counts = ['selected' => 0, 'review' => 0];
+        $bindings = $this->app->config('builder.release_bindings', []);
+        if (!is_array($bindings) || $bindings === []) {
+            return $counts;
+        }
+        $now = self::sqlTime(self::utcTime($clock));
+        $due = $this->query("SELECT article_id,approval_id,website_id,service_id,customer_id,actor_user_id
+            FROM website_blog_scheduled_releases WHERE status='scheduled' AND planned_at_utc<=:now
+            ORDER BY planned_at_utc,article_id LIMIT 25", ['now' => $now])->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($due as $record) {
+            try {
+                if ($this->publishScheduled($record, $now)) {
+                    $counts['selected']++;
+                }
+            } catch (RuntimeException | DomainException | JsonException) {
+                // A successful selection and its schedule status commit together. Only a still-pending original approval can be held here.
+                $held = $this->query("UPDATE website_blog_scheduled_releases SET status='needs_review', resolved_at_utc=:now
+                    WHERE article_id=:article AND approval_id=:approval AND status='scheduled'",
+                    ['now' => $now, 'article' => (int) $record['article_id'], 'approval' => (string) $record['approval_id']]);
+                $counts['review'] += $held->rowCount();
+            }
+        }
+        return $counts;
+    }
+
+    /** @param array<mixed> $record */
+    private function publishScheduled(array $record, string $now): bool
+    {
+        $actor = (int) $record['actor_user_id'];
+        $article = (int) $record['article_id'];
+        return $this->write((int) $record['customer_id'], (int) $record['service_id'], $actor,
+            function (array $binding, array $head) use ($record, $actor, $article, $now): bool {
+                $site = $binding['websiteId'];
+                if ($site !== (int) $record['website_id']) {
+                    throw new BlogConflict('The website for this schedule changed.');
+                }
+                $schedule = $this->scheduleRecord($site, $article, true);
+                if ($schedule === null || $schedule['approval_id'] !== $record['approval_id']
+                    || $schedule['status'] !== 'scheduled' || $schedule['planned_at_utc'] > $now) {
+                    return false;
+                }
+                $plan = $this->app->blog()->publicationPlan($site, $article, true);
+                $revision = (int) $schedule['article_revision'];
+                if ($plan === null || $plan['cancelled'] || $plan['articleRevision'] !== $revision
+                    || $plan['version'] !== (int) $schedule['plan_version'] || self::sqlTime($plan['utc']) !== $schedule['planned_at_utc']) {
+                    throw new BlogConflict('The saved publication plan changed.');
+                }
+                $generation = (int) $schedule['expected_generation'];
+                $release = $this->approvedCandidate($binding, $head, $article, $revision, $generation, (string) $schedule['release_id']);
+                $this->selectCandidate($binding, $release, $generation, $actor, $plan['utc']);
+                $updated = $this->query("UPDATE website_blog_scheduled_releases SET status='selected', resolved_at_utc=:now
+                    WHERE article_id=:article AND approval_id=:approval AND status='scheduled'",
+                    ['now' => $now, 'article' => $article, 'approval' => (string) $record['approval_id']]);
+                if ($updated->rowCount() !== 1) {
+                    throw new BlogConflict('The publication approval changed.');
+                }
+                return true;
+            }, withSchedule: true);
+    }
+
+    /** @return array<mixed>|null */
+    private function scheduleRecord(int $site, int $article, bool $lock = false): ?array
+    {
+        return $this->row('SELECT * FROM website_blog_scheduled_releases WHERE website_id=:site AND article_id=:article'
+            . ($lock ? $this->lock() : ''), ['site' => $site, 'article' => $article]);
+    }
+
+    /**
+     * @param array<mixed> $schedule
+     * @param array<mixed>|null $plan
+     * @param array{release:?string,generation:int} $head
+     * @return array{status:string,utc:string,localTime:?string,timezone:?string,resolved:?string}
+     */
+    private function describeSchedule(array $schedule, ?array $plan, int $revision, array $head, ?string $candidateId): array
+    {
+        $status = (string) $schedule['status'];
+        $utc = str_replace(' ', 'T', (string) $schedule['planned_at_utc']) . 'Z';
+        $samePlan = $plan !== null && $plan['version'] === (int) $schedule['plan_version'] && $plan['utc'] === $utc;
+        if ($status !== 'selected' && ($plan === null || $plan['cancelled'])) {
+            $status = 'cancelled';
+        } elseif ($status === 'scheduled' && (!$samePlan || $revision !== (int) $schedule['article_revision']
+            || $head['generation'] !== (int) $schedule['expected_generation']
+            || ($candidateId !== null && $candidateId !== $schedule['release_id']))) {
+            $status = 'needs_review';
+        }
+        return ['status' => $status, 'utc' => $utc, 'localTime' => $samePlan ? $plan['localTime'] : null,
+            'timezone' => $samePlan ? $plan['timezone'] : null,
+            'resolved' => $schedule['resolved_at_utc'] === null ? null : str_replace(' ', 'T', (string) $schedule['resolved_at_utc']) . 'Z'];
+    }
+
+    private static function utcTime(?DateTimeImmutable $clock): string
+    {
+        $zone = new DateTimeZone('UTC');
+        return ($clock ?? new DateTimeImmutable('now', $zone))->setTimezone($zone)->format('Y-m-d\TH:i:s\Z');
+    }
+
+    private static function sqlTime(string $utc): string
+    {
+        return str_replace('T', ' ', substr($utc, 0, -1));
+    }
+
+    /**
+     * @param array<mixed> $binding
+     * @param array{release:?string,generation:int} $head
+     * @return array<mixed>
+     */
+    private function approvedCandidate(array $binding, array $head, int $article, int $revision, int $generation, string $expected): array
+    {
+        $this->requireGeneration($head['generation'], $generation);
+        $release = $this->candidate($binding, $head['release'], $article, $revision);
+        if (!hash_equals($release['id'], $expected)) {
+            throw new BlogConflict('The prepared Blog release changed. Check its current contents before selecting it.');
+        }
+        return $release;
+    }
+
+    /** @param array<mixed> $binding
+     * @param array<mixed> $release
+     */
+    private function selectCandidate(array $binding, array $release, int $generation, int $actor, ?string $plannedAt = null): string
+    {
+        $site = $binding['websiteId'];
+        $known = $this->row('SELECT id FROM website_blog_checked_releases WHERE website_id=:site AND id=:id',
+            ['site' => $site, 'id' => $release['id']]);
+        if ($known === null) {
+            $this->execute('INSERT INTO website_blog_checked_releases (website_id,id,payload_json,actor_user_id,created_at)
+                VALUES (:site,:id,:payload,:actor,NOW())', ['site' => $site, 'id' => $release['id'],
+                    'payload' => $this->encodeRelease($release), 'actor' => $actor]);
+        } else {
+            $this->load($binding, $release['id']);
+        }
+        $this->setHead($site, $release['id'], $generation);
+        $article = $release['snapshot']['selected'];
+        $audit = ['release_id' => $release['id'], 'article_id' => $article['id'], 'article_revision' => $article['revision']];
+        if ($plannedAt !== null) {
+            $audit['scheduled_for_utc'] = $plannedAt;
+        }
+        $this->app->audit()->log($actor, 'blog.checked_release_selected', 'website', $site, $audit);
+        return $release['id'];
+    }
+
+    /** @param array<mixed> $release */
+    private function encodeRelease(array $release): string
+    {
+        $payload = json_encode(['manifest' => $release['manifestJson'], 'snapshot' => $release['snapshot'],
+            'files' => array_map('base64_encode', $release['files'])], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if (strlen($payload) > self::MAX_ENVELOPE) {
+            throw new BlogConflict('This Blog release is too large. Reduce its content and review it again.');
+        }
+        return $payload;
     }
 
     public function rollback(int $customer, int $service, int $actor, int $generation, string $target): void
@@ -171,12 +356,12 @@ final class BlogCheckedPublication
      * @param callable(array{websiteId:int,serviceId:int,customerId:int,name:string,origin:string,builderReleaseId:string,builderAppearance:array{name:string,accent:string,footer_text:string}|null},array{release:?string,generation:int}): T $operation
      * @return T
      */
-    private function write(int $customer, int $service, int $actor, callable $operation): mixed
+    private function write(int $customer, int $service, int $actor, callable $operation, bool $withSchedule = false): mixed
     {
         return BlogTransaction::run($this->app->db()->pdo(), $actor, $customer, function () use ($customer, $service, $operation): mixed {
             $binding = $this->binding($customer, $service, true);
             return $operation($binding, $this->head($binding['websiteId'], true));
-        }, withLayout: true, withRelease: true);
+        }, withLayout: true, withRelease: true, withSchedule: $withSchedule);
     }
 
     /** @return array{websiteId:int,serviceId:int,customerId:int,name:string,origin:string,builderReleaseId:string,builderAppearance:array{name:string,accent:string,footer_text:string}|null} */

@@ -160,7 +160,7 @@ try {
     $legacyClaims = new App\Services\RestoreExecutionClaims($otherApp);
     $legacyExecution = $legacyClaims->claim($legacyRestoreId, $legacyBackupId);
     test_assert_true(is_array($legacyExecution));
-    test_assert_throws(fn () => $backups->handleRestore($restoreJob), DomainException::class, 'running or unresolved');
+    test_assert_throws(fn () => $backups->handleRestore($restoreJob), App\Services\RestoreExecutionDeferred::class, 'running or unresolved');
     test_assert_same('queued', $restoreStatus());
     $assertMissing();
     $legacyClaims->finish($legacyExecution, new RuntimeException('synthetic preflight stopped'));

@@ -48,6 +48,7 @@ jobs:
           python3 tests/Integration/NativeAdmissionTest.py
           python3 tests/Integration/FastCgiAdmissionTest.py
           python3 tests/Integration/FpmLifecycleTest.py
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/Integration/FpmRuntimePreflightTest.py
           python3 tests/Integration/FpmArtifactInstallTest.py
           python3 tests/Integration/FrontendInputsTest.py
           python3 tests/Integration/FrontendTransportTest.py
@@ -64,7 +65,10 @@ jobs:
           python3 tests/Integration/NativeCompositionTest.py
 
       - name: Parse and probe complete denied Apache frontend candidates
-        run: python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
+        run: |
+          python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
+          python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools
+          python3 tests/Integration/ApacheDeniedAdapterTest.py
 
       - name: Verify Builder redirect release and rollback on rootless Apache
         run: |

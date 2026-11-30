@@ -340,7 +340,7 @@ class BackupService
             throw $error;
         }
         if ($blockedByRunningRestore) {
-            throw new \DomainException('Another restore execution is running or unresolved for this service.');
+            throw new RestoreExecutionDeferred('Another restore execution is running or unresolved for this service.');
         }
     }
 

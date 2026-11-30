@@ -12,9 +12,107 @@ use Throwable;
 final class RestoreExecutionClaims
 {
     public const EFFECT_FAILED = 'Builder content and settings restore failed. Review the restore history before retrying.';
+    public const NOT_STARTED = 'This restore did not start before its job failed. Review other pending restores before requesting another.';
 
     public function __construct(private readonly Application $app)
     {
+    }
+
+    /**
+     * Acquire the service lock before JobQueue locks its job/attempt rows.
+     * Hints never authorize a restore, and malformed/foreign jobs cannot alter one.
+     * @return array{job_id:int,payload_json:string,restore_id:int,backup_id:int,service_id:int,deferred:bool}|null
+     */
+    public function lockJobFailure(int $jobId, bool $deferred = false): ?array
+    {
+        $pdo = $this->app->db()->pdo();
+        if (!$pdo->inTransaction()) { throw new RuntimeException('Restore job failure requires an owned queue transaction.'); }
+        $query = $pdo->prepare('SELECT type, payload_json FROM jobs WHERE id = :id');
+        $query->execute(['id' => $jobId]);
+        $job = $query->fetch(PDO::FETCH_ASSOC);
+        if (!$job || $job['type'] !== 'backup.restore') { return null; }
+        $payload = json_decode((string) $job['payload_json'], true);
+        if (!is_array($payload)) { return null; }
+        $restoreId = self::positiveId($payload['backup_restore_id'] ?? null);
+        $backupId = self::positiveId($payload['backup_id'] ?? null);
+        if ($restoreId === null || $backupId === null) { return null; }
+        $restore = $this->findRecord($pdo, 'backup_restores', $restoreId);
+        $backup = $this->findRecord($pdo, 'backups', $backupId);
+        if (!$deferred && !self::legacyJob($payload, $backup)) { return null; }
+        $serviceId = self::positiveId($restore['service_id'] ?? null);
+        if ($serviceId === null || (int) ($restore['backup_id'] ?? 0) !== $backupId
+            || (int) ($backup['service_id'] ?? 0) !== $serviceId
+            || (array_key_exists('service_id', $payload) && self::positiveId($payload['service_id']) !== $serviceId)) {
+            return null;
+        }
+        $this->lockService($pdo, $serviceId);
+        RestoreExecutionTransaction::assertQueueTransition($pdo);
+        return ['job_id' => $jobId, 'payload_json' => (string) $job['payload_json'],
+            'restore_id' => $restoreId, 'backup_id' => $backupId, 'service_id' => $serviceId, 'deferred' => $deferred];
+    }
+
+    /**
+     * Called only after exact job/attempt ownership has produced a terminal failure,
+     * in the same SQL transaction. An admitted or possibly-started restore is never cleared.
+     * @param array<mixed> $job
+     * @param array{job_id:int,payload_json:string,restore_id:int,backup_id:int,service_id:int,deferred:bool} $context
+     */
+    public function finishUnstartedJob(array $job, array $context): void
+    {
+        $pdo = $this->app->db()->pdo();
+        if (!$pdo->inTransaction()) { throw new RuntimeException('Restore job failure requires an owned queue transaction.'); }
+        if ((int) $job['id'] !== $context['job_id'] || $job['type'] !== 'backup.restore'
+            || $job['payload_json'] !== $context['payload_json']) {
+            throw new RestoreExecutionRejected('Restore job binding changed before failure recording.');
+        }
+        $lock = $this->lockService($pdo, $context['service_id']);
+        $terminal = $pdo->prepare('SELECT type, status, payload_json FROM jobs WHERE id = :id' . $lock);
+        $terminal->execute(['id' => $context['job_id']]);
+        $currentJob = $terminal->fetch(PDO::FETCH_ASSOC);
+        if (!$currentJob || $currentJob['type'] !== 'backup.restore' || $currentJob['status'] !== 'failed'
+            || $currentJob['payload_json'] !== $context['payload_json']) {
+            throw new RestoreExecutionRejected('Restore job is not the confirmed terminal failure.');
+        }
+        $backup = $this->findRecord($pdo, 'backups', $context['backup_id'], $lock);
+        $restore = $this->findRecord($pdo, 'backup_restores', $context['restore_id'], $lock);
+        $payload = json_decode($context['payload_json'], true);
+        if (!$context['deferred'] && (!is_array($payload) || !self::legacyJob($payload, $backup))) { return; }
+        if ((int) ($backup['service_id'] ?? 0) !== $context['service_id']
+            || (int) ($restore['service_id'] ?? 0) !== $context['service_id']
+            || (int) ($restore['backup_id'] ?? 0) !== $context['backup_id']) {
+            throw new RestoreExecutionRejected('Restore ownership changed before job failure recording.');
+        }
+        if (($restore['status'] ?? null) !== 'queued' || !array_key_exists('execution_claim', $restore)
+            || $restore['execution_claim'] !== null || ($restore['started_at'] ?? null) !== null) {
+            return;
+        }
+        $update = $pdo->prepare("UPDATE backup_restores SET status = 'failed', last_error = :message
+            WHERE id = :id AND service_id = :service AND backup_id = :backup AND status = 'queued'
+                AND execution_claim IS NULL AND started_at IS NULL");
+        $update->execute(['message' => self::NOT_STARTED, 'id' => $context['restore_id'],
+            'service' => $context['service_id'], 'backup' => $context['backup_id']]);
+        if ($update->rowCount() !== 1) { throw new RestoreExecutionRejected('Unstarted restore changed during job failure recording.'); }
+        $event = $pdo->prepare('INSERT INTO service_events(service_id, event_type, message, created_at)
+            VALUES(:service, :event, :message, NOW())');
+        $event->execute(['service' => $context['service_id'], 'event' => 'backup_restore_not_started', 'message' => self::NOT_STARTED]);
+    }
+
+    private static function positiveId(mixed $value): ?int
+    {
+        if (!is_int($value) && !(is_string($value) && ctype_digit($value))) { return null; }
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        return $id === false ? null : $id;
+    }
+
+    /**
+     * @param array<mixed> $payload
+     * @param array<mixed> $backup
+     */
+    private static function legacyJob(array $payload, array $backup): bool
+    {
+        $summary = json_decode((string) ($backup['content_summary_json'] ?? ''), true);
+        return ($payload['recovery_scope'] ?? BackupRecoveryScope::BUILDER_METADATA) === BackupRecoveryScope::BUILDER_METADATA
+            && (!is_array($summary) || ($summary['version'] ?? 1) === 1);
     }
 
     /** @return array{restore: array<mixed>, backup: array<mixed>, claim: string}|null */

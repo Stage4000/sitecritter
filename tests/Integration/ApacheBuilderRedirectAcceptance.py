@@ -169,10 +169,15 @@ class FixtureSelection:
 
 
 def request(port, host, path, method="GET"):
+    status, headers, body = request_with_headers(port, host, path, method)
+    return status, headers.get("location"), body
+
+
+def request_with_headers(port, host, path, method="GET", request_headers=None):
     with contextlib.closing(http.client.HTTPConnection("127.0.0.1", port, timeout=3)) as connection:
-        connection.request(method, path, headers={"Host": host})
+        connection.request(method, path, headers={**(request_headers or {}), "Host": host})
         result = connection.getresponse()
-        return result.status, result.getheader("Location"), result.read()
+        return result.status, {key.lower(): value for key, value in result.getheaders()}, result.read()
 
 
 class CanonicalParser(HTMLParser):
@@ -197,7 +202,12 @@ def verify_document(port, path, expected_text=None):
 
 
 def configure(php, release, auth_port, generation):
-    result = subprocess.run([php, "-r", RENDER_CONFIG, str(REPO), str(release.sites_root)],
+    pattern = "^(?:" + "|".join(re.escape(path) for path in sorted(release.request_rules)) + r")\z"
+    return configure_responder(php, release.sites_root, auth_port, generation, pattern)
+
+
+def configure_responder(php, sites_root, auth_port, generation, pattern, checked_site=False):
+    result = subprocess.run([php, "-r", RENDER_CONFIG, str(REPO), str(sites_root)],
                             capture_output=True, text=True, check=True, timeout=10)
     fixture = json.loads(result.stdout)
     # Only the generated static index belongs to this release.
@@ -207,14 +217,15 @@ def configure(php, release, auth_port, generation):
     end = rendered.index("</LocationMatch>", rendered.index(location)) + len("</LocationMatch>")
     gate = rendered[rendered.index(location):end]
     assert "Require SiteCritterAdmission_1_1" in gate
-    pattern = "^(?:" + "|".join(re.escape(path) for path in sorted(release.request_rules)) + r")\z"
     # Add only a fixture responder mapping, copying the exact native admission controls.
     rendered = rendered[:end] + "\n    " + gate.replace(PHP_PATH, pattern, 1) + rendered[end:]
     proxy = f'ProxyPassMatch "{PHP_PATH}"'
     assert rendered.count(proxy) == 1
     end = rendered.index("\n", rendered.index(proxy))
-    route = f'\n            ProxyPassMatch "{pattern}" "unix:/run/sitecritter-fpm/scsite_1.sock|fcgi://localhost/redirect"'
-    rendered = rendered[:end] + route + rendered[end:]
+    start = rendered.rfind("\n", 0, rendered.index(proxy)) if checked_site else end
+    endpoint = "checked-response" if checked_site else "redirect"
+    route = f'\n            ProxyPassMatch "{pattern}" "unix:/run/sitecritter-fpm/scsite_1.sock|fcgi://localhost/{endpoint}"'
+    rendered = rendered[:start] + route + rendered[end:]
     assert rendered.count("fcgi://127.0.0.1:991/") == 2
     rendered = rendered.replace("fcgi://127.0.0.1:991/", f"fcgi://127.0.0.1:{auth_port}/")
     assert rendered.count("SITECRITTER_CUSTOMER_ID=1\n") == 1
@@ -223,10 +234,10 @@ def configure(php, release, auth_port, generation):
     return rendered, fixture["fingerprint"]
 
 
-def redirect_responder(path, rules):
+def fastcgi_responder(path, respond):
     from ApacheRequestAcceptance import Backend, exact, parameters
 
-    class RedirectBackend(Backend):
+    class ResponseBackend(Backend):
         def run(self):
             while not self.stopped.is_set():
                 try:
@@ -251,21 +262,31 @@ def redirect_responder(path, rules):
 
                         values = parameters(raw)
                         self.calls.append(values)
-                        method = values.get("REQUEST_METHOD")
-                        uri = values.get("REQUEST_URI", "").partition("?")[0]
-                        if method not in ("GET", "HEAD"):
-                            headers = "Status: 405 Method Not Allowed\r\nAllow: GET, HEAD"
-                        elif values.get("HTTP_HOST", "").lower() != HOST or uri not in rules:
-                            headers = "Status: 404 Not Found"
-                        else:
-                            headers = f"Status: 308 Permanent Redirect\r\nLocation: {rules[uri]}"
-                        response = (headers + "\r\nContent-Type: text/plain\r\n\r\n").encode("ascii")
-                        for kind, payload in ((6, response), (6, b""), (3, bytes(8))):
-                            client.sendall(struct.pack("!BBHHBB", 1, kind, 1, len(payload), 0, 0) + payload)
+                        response = respond(values)
+                        for offset in range(0, len(response), 65535):
+                            payload = response[offset:offset + 65535]
+                            client.sendall(struct.pack("!BBHHBB", 1, 6, 1, len(payload), 0, 0) + payload)
+                        client.sendall(struct.pack("!BBHHBB", 1, 6, 1, 0, 0, 0))
+                        client.sendall(struct.pack("!BBHHBB", 1, 3, 1, 8, 0, 0) + bytes(8))
                 except Exception as error:
                     self.errors.append(repr(error))
 
-    return RedirectBackend(path)
+    return ResponseBackend(path)
+
+
+def redirect_responder(path, rules):
+    def respond(values):
+        method = values.get("REQUEST_METHOD")
+        uri = values.get("REQUEST_URI", "").partition("?")[0]
+        if method not in ("GET", "HEAD"):
+            headers = "Status: 405 Method Not Allowed\r\nAllow: GET, HEAD"
+        elif values.get("HTTP_HOST", "").lower() != HOST or uri not in rules:
+            headers = "Status: 404 Not Found"
+        else:
+            headers = f"Status: 308 Permanent Redirect\r\nLocation: {rules[uri]}"
+        return (headers + "\r\nContent-Type: text/plain\r\n\r\n").encode("ascii")
+
+    return fastcgi_responder(path, respond)
 
 
 def exercise(php, root, selection, release, generation, expected, about_text, invalid_candidates=(), documents=None):

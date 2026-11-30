@@ -1,4 +1,4 @@
-<div class="container py-4 publication-workspace" data-redirect-revision="<?= e((string) $redirect_state['revision']) ?>">
+<div class="container py-4 publication-workspace" data-workspace-unsaved="<?= ($submitted ?? null) !== null ? 'true' : 'false' ?>" data-redirect-revision="<?= e((string) $redirect_state['revision']) ?>">
     <style>
         .publication-workspace{overflow-wrap:anywhere}
         .publication-workspace :is(button,input,textarea,a,select){min-height:44px}
@@ -11,6 +11,7 @@
         .publication-workspace input[type=checkbox]{min-height:20px;height:20px;width:20px;flex-shrink:0}
         .publication-workspace button{margin-block:.25rem}
     </style>
+    <?php $workspaceSection = 'redirects'; $canEdit = true; require __DIR__ . '/partials/site-navigation.php'; ?>
     <a href="/services/<?= e((string) $service['id']) ?>/builder">Back to Builder</a>
     <h1>Redirects and publish review</h1>
     <p><?= e($website['name']) ?> · Save redirect drafts, review saved pages, then explicitly select a checked release. Saving never changes selected routes. Production activation remains held.</p>

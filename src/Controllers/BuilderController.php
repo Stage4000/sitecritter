@@ -223,6 +223,10 @@ class BuilderController
         }
         $context['mode'] = $mode;
         $submission = (new BuilderPageSubmission())->read($request->all());
+        if ($mode === 'edit' && !$submission['too_large'] && (!isset($submission['values']['access_revision'])
+            || preg_match('/\A(?:0|[1-9][0-9]{0,18})\z/D', $submission['values']['access_revision']) !== 1)) {
+            $submission['errors']['_form'] = 'This editor is missing its saved draft version. Keep your edits here and open the saved page in a new tab to compare before saving.';
+        }
         if ($submission['errors'] !== []) {
             return $this->pageSubmissionFailure($context, $submission['values'], $submission['errors'], $submission['too_large'] ? 413 : 422);
         }

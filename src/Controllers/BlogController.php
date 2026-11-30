@@ -207,12 +207,20 @@ final class BlogController
             \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC),
             static fn (string $zone): bool => $zone === 'UTC' || str_contains($zone, '/')
         ));
-        $planUtc = $context['publicationPlan']['utc'] ?? null;
+        $plan = $context['publicationPlan'] ?? null;
+        $planUtc = $plan['utc'] ?? null;
+        $releaseReviewPath = null;
+        if ($article !== null && $plan !== null && !$plan['cancelled']
+            && $plan['articleRevision'] === (int) $context['article']['revision']
+            && (new BlogCheckedPublication($this->app))->available($customer, $service)) {
+            $releaseReviewPath = '/services/' . $service . '/articles/' . $article . '/release';
+        }
         return $this->app->render('customer/article-time-preview', $context + [
             'localTime' => $localTime, 'timezone' => $timezone, 'timezones' => $zones,
             'timeResult' => $result, 'notice' => $notice,
             'planElapsed' => is_string($planUtc) && $planUtc <= $now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
             'planActionsAllowed' => $status !== 503,
+            'releaseReviewPath' => $releaseReviewPath,
             'workspaceSection' => 'articles',
             'workspaceArticleIndex' => false, 'message' => null,
         ], $status);

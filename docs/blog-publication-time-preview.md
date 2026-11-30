@@ -5,12 +5,15 @@ From a saved draft, the same page can save, replace or cancel a private editoria
 plan. A saved plan records a time and the article version reviewed by the owner.
 Saving a plan does not schedule or publish an article.
 
+Eligible checked Blog releases can use the saved time after the owner
+[reviews and schedules the exact release](blog-checked-releases.md#schedule-a-checked-release).
+
 ## Existing state and boundary
 
 The Blog workspace stores immutable article drafts and layout revisions.
 Migration 025 has no publication/schedule fields. Migration 049 stores only
 editorial plans, tied by foreign key to exact article revisions.
-AutomationSchedulePolicy queues platform maintenance only. The pure release
+The time-preview helper interprets time. The pure release
 renderer is not an authoritative publication-intent loader or an activation
 capability. There is no persisted Blog site-timezone setting to infer here.
 
@@ -53,10 +56,8 @@ future persisted schedule needs an explicit policy for retaining the selected
 instant, timezone and wall time and handling subsequent timezone-rule changes.
 
 Past times are reported by the time check. A plan requires a unique future time
-when it is saved. Minimum lead
-time, missed-run behavior, publication transitions, cancellation, rescheduling,
-retry/reconciliation, authorization and timezone ownership remain unresolved
-integration work. The helper makes none of those policy choices.
+when it is saved. The release review supplies publishing authority through a
+separate confirmation. Scheduled selection uses the stored UTC instant.
 
 ## Verification and remaining work
 
@@ -118,9 +119,9 @@ version and increments the plan's version so an older form cannot restore it.
 Plan changes and audit events commit together. The audit keeps the version and
 exact time of each save, including plans that were later replaced.
 
-Publication authority, worker behavior, and live scheduling remain open. Plans
-are part of private Blog data. The existing website backup snapshot does not
-capture Blog drafts or plans.
+Cancelling or replacing the plan withdraws any matching pending release
+approval. Save a time and review the release again to schedule a replacement.
+Plans are private Blog data and are outside the existing website backup.
 
 No production deployment, migration or worker activation is part of this work.
 Migration 043's write pause, source-only 044/045 and migration 032/042 backup

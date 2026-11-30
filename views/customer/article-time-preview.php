@@ -27,6 +27,10 @@ $planPath = '/services/' . (int) $service['id'] . '/articles/' . $articleId . '/
 <?php if (!$plan['cancelled']): ?>
 <?php if ($planElapsed ?? false): ?><p>The planned time has passed. Check another time to replace it.</p><?php endif; ?>
 <?php if ($plan['articleRevision'] !== $revision): ?><p>A newer article version is saved. Review it and check a time to replace this plan.</p><?php endif; ?>
+<?php if (($releaseReviewPath ?? null) !== null): ?>
+<p><a class="site-link" href="<?= e($releaseReviewPath) ?>">Review Blog release</a></p>
+<p>Cancelling the plan stops its pending schedule.</p>
+<?php endif; ?>
 <?php if ($planActionsAllowed ?? false): ?>
 <form class="article-form" method="post" action="<?= e($planPath) ?>">
 <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">

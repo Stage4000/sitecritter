@@ -100,7 +100,9 @@ return [
         ));
         test_assert_true(str_contains($workerUnit, 'User=unifiedhosting'));
         test_assert_true(str_contains($workerUnit, 'Restart=always'));
-        test_assert_true(str_contains($timerUnit, 'OnUnitActiveSec=5min'));
+        test_assert_true(str_contains($timerUnit, 'OnBootSec=2min'));
+        test_assert_true(str_contains($timerUnit, 'OnCalendar=*-*-* *:0/5:00'));
+        test_assert_true(!str_contains($timerUnit, 'OnUnitActiveSec='));
         test_assert_true(str_contains($timerUnit, 'Persistent=true'));
     },
 ];

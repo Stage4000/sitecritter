@@ -87,6 +87,58 @@ class PolicyTest(unittest.TestCase):
         with role('root',io),self.assertRaises(c.Unavailable):c.Policy('root',io)
         io=IO();io.bad_directory=c.READY
         with role('root',io),self.assertRaises(c.Unavailable):c.Policy('root',io)
+    def test_noble_php_modules_are_loaded_in_pinned_dependency_order(self):
+        extensions = [
+            '/usr/lib/php/20230831/mysqlnd.so',
+            '/usr/lib/php/20230831/pdo.so',
+            '/usr/lib/php/20230831/pdo_mysql.so',
+            '/usr/lib/php/20230831/posix.so',
+        ]
+        self.assertEqual(extensions, list(c.EXTENSIONS))
+        self.assertTrue(set(extensions).issubset(c.DEPENDENCIES))
+        args = c.php_argv()
+        self.assertEqual(['/usr/bin/php8.3', '-n'], args[:2])
+        self.assertEqual(['extension=' + path for path in extensions], args[3:10:2])
+        self.assertEqual(['-d'] * 4, args[2:10:2])
+        self.assertEqual(c.BUNDLE + '/sql-bridge.php', args[-1])
+
+        io = IO()
+        with role('root', io):
+            c.Policy('root', io)
+        for path in extensions:
+            self.assertIn((path, 0o644, None), io.calls)
+
+    def test_mysqlnd_missing_manifest_entry_file_or_matching_digest_blocks_sql(self):
+        path = '/usr/lib/php/20230831/mysqlnd.so'
+        with self.subTest(state='missing from accepted manifest'):
+            io = IO()
+            del io.accepted['dependencies'][path]
+            io.seal()
+            with role('root', io), mock.patch.object(c.subprocess, 'Popen') as popen:
+                with self.assertRaisesRegex(c.Unavailable, 'acceptance'):
+                    c.Policy('root', io)
+                popen.assert_not_called()
+
+        for state in ('file missing', 'digest changed'):
+            with self.subTest(state=state):
+                io = IO()
+                with role('root', io):
+                    sql = c.Sql(c.Policy('root', io))
+                    read = io.file
+
+                    def read_dependency(filename, *args, **kwargs):
+                        if filename == path and state == 'file missing':
+                            raise FileNotFoundError(filename)
+                        return read(filename, *args, **kwargs)
+
+                    if state == 'digest changed':
+                        io.data[path] += b'changed'
+                    error = FileNotFoundError if state == 'file missing' else c.Unavailable
+                    with mock.patch.object(io, 'file', side_effect=read_dependency):
+                        with mock.patch.object(c, 'bounded_process') as child, self.assertRaises(error):
+                            sql.call('refresh', dict(version=1, job_id=1, attempt_id=2))
+                        child.assert_not_called()
+
     def test_wrong_identity_or_extra_supplementary_membership_deny(self):
         io=IO()
         with role('db',io),mock.patch.object(c.os,'getgroups',return_value=[2001,2002,33]),self.assertRaises(c.Unavailable):c.Policy('db',io)

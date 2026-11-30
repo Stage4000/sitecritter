@@ -18,6 +18,8 @@ return [
             $content = ['title' => 'Private notes', 'slug' => '/', 'hero_heading' => 'Private notes', 'hero_body' => 'Saved member text'] + $csrf;
             test_assert_same(302, $send('POST', $path, $content + ['access_visibility' => 'members', 'access_offer' => '1',
                 'access_visitor_copy' => 'Join to read', 'access_revision' => $revision[1]])['status']);
+            preg_match('/name="access_revision" value="([0-9]+)"/', $send('GET', $path)['body'], $revision);
+            $content['access_revision'] = $revision[1];
             $snapshot = static fn (): array => [
                 $db->query('SELECT id, current_revision_id, title, slug FROM website_pages ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
                 $db->query('SELECT * FROM website_page_revisions ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
@@ -82,9 +84,11 @@ return [
                 (SELECT current_revision_id FROM website_pages WHERE id = :other) WHERE id = :page');
             $updatePointer->execute(['other' => $fixture->contactPageId, 'page' => (int) basename($wrongPage)]);
             $home = $builder . '/pages/' . $fixture->homePageId;
+            preg_match('/name="access_revision" value="([0-9]+)"/', $send('GET', $home)['body'], $homeRevision);
             test_assert_same(302, $send('POST', $home, [
                 'title' => 'Home', 'slug' => '/', 'is_homepage' => '1', 'hero_heading' => 'Home',
                 'button_label' => 'Read the workshop', 'button_url' => '/members-only#notes',
+                'access_revision' => $homeRevision[1],
             ] + $form)['status']);
 
             $beforeWrites = $db->query('SELECT total_changes()')->fetchColumn();
@@ -160,6 +164,8 @@ return [
             foreach (['access_visibility', 'access_offer', 'access_visitor_copy', 'access_revision'] as $field) {
                 unset($compatSave[$field]);
             }
+            preg_match('/name="access_revision" value="([0-9]+)"/', $send('GET', $pagePath)['body'], $currentRevision);
+            $compatSave['access_revision'] = $currentRevision[1];
             test_assert_same(302, $send('POST', $pagePath, $compatSave)['status']);
             test_assert_true(!str_contains($send('GET', $preview)['body'], 'Private member-only copy'));
             $before = $db->query('SELECT published_revision_id FROM website_pages ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);

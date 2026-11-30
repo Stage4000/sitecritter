@@ -84,6 +84,69 @@ try{
     $before=(int)$pdo->query('SELECT COUNT(*) FROM fixture_restore_effects')->fetchColumn();
     test_assert_throws(fn()=>$claims->claim(3,1),App\Services\RestoreExecutionRejected::class);test_assert_same($before,(int)$pdo->query('SELECT COUNT(*) FROM fixture_restore_effects')->fetchColumn());
     echo "[PASS] MariaDB legacy running cannot be adopted and foreign backup binding is refused\n";$passed++;
+    // Exercise the actual queue, bounded retries and admission together. Existing
+    // notification jobs belong to this disposable fixture and are postponed.
+    $pdo->exec("UPDATE jobs SET available_at=DATE_ADD(NOW(), INTERVAL 1 DAY) WHERE status='queued';
+        UPDATE backup_restores SET status='queued',execution_claim=NULL,started_at=NULL WHERE id=3");
+    $running=$claims->claim(3,3);test_assert_true(is_array($running));
+    $pdo->exec("INSERT INTO backup_restores(id,service_id,backup_id,status,created_at) VALUES(4,20,3,'queued',NOW())");
+    $original=$pdo->query('SELECT * FROM backup_restores WHERE id=3')->fetch(PDO::FETCH_ASSOC);
+    $jobId=$app->queue()->dispatch('backup.restore',['backup_restore_id'=>4,'backup_id'=>3]);
+    $pdo->exec('UPDATE jobs SET max_attempts=2 WHERE id='.$jobId);
+    $first=null;
+    for($number=1;$number<=2;$number++){
+        $job=$app->queue()->claimNext('restore-exhaustion-real-mariadb');test_assert_true(is_array($job));
+        test_assert_same($jobId,(int)$job['id']);
+        test_assert_throws(fn()=>$app->backups()->handleRestore($job),App\Services\RestoreExecutionRejected::class,'running');
+        if($first!==null){test_assert_same(false,$app->queue()->fail($jobId,'stale failure',false,(int)$first['attempt_id']));}
+        test_assert_same(true,$app->queue()->fail($jobId,new RuntimeException('private raw diagnostic'),true,(int)$job['attempt_id']));
+        test_assert_same($number===1?'queued':'failed',$pdo->query('SELECT status FROM backup_restores WHERE id=4')->fetchColumn());
+        test_assert_same($original,$pdo->query('SELECT * FROM backup_restores WHERE id=3')->fetch(PDO::FETCH_ASSOC));
+        $first=$job;$pdo->exec('UPDATE jobs SET available_at=NOW() WHERE id='.$jobId);
+    }
+    test_assert_same('failed',$pdo->query('SELECT status FROM jobs WHERE id='.$jobId)->fetchColumn());
+    test_assert_same(2,(int)$pdo->query('SELECT attempts FROM jobs WHERE id='.$jobId)->fetchColumn());
+    test_assert_same(null,$pdo->query('SELECT execution_claim FROM backup_restores WHERE id=4')->fetchColumn());
+    test_assert_same(null,$pdo->query('SELECT started_at FROM backup_restores WHERE id=4')->fetchColumn());
+    test_assert_same(App\Services\RestoreExecutionClaims::NOT_STARTED,$pdo->query('SELECT last_error FROM backup_restores WHERE id=4')->fetchColumn());
+    $claims->finish($running,null);
+    $replacementJob=$app->backups()->queueRestore(20,3,1);
+    $replacementPayload=json_decode((string)$pdo->query('SELECT payload_json FROM jobs WHERE id='.$replacementJob)->fetchColumn(),true,512,JSON_THROW_ON_ERROR);
+    $replacement=(int)$replacementPayload['backup_restore_id'];
+    test_assert_true($replacement>4);
+    test_assert_same('queued',$pdo->query('SELECT status FROM backup_restores WHERE id='.$replacement)->fetchColumn());
+    echo "[PASS] MariaDB exhausted deferred sibling fails without clearing original; a fresh restore can enqueue after resolution\n";$passed++;
+
+    $pdo->exec("UPDATE jobs SET available_at=DATE_ADD(NOW(), INTERVAL 1 DAY) WHERE status='queued'");
+    $replacementJob=(int)$pdo->query("SELECT id FROM jobs WHERE type='backup.restore' ORDER BY id DESC LIMIT 1")->fetchColumn();
+    $pdo->exec('UPDATE jobs SET max_attempts=1,available_at=NOW() WHERE id='.$replacementJob);
+    $attempt=$app->queue()->claimNext('terminal-recording-rollback');test_assert_true(is_array($attempt));
+    test_assert_same($replacementJob,(int)$attempt['id']);
+    $pdo->exec("CREATE TRIGGER refuse_unstarted_failure BEFORE INSERT ON service_events FOR EACH ROW
+        BEGIN IF NEW.event_type='backup_restore_not_started' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='terminal record fault'; END IF; END");
+    test_assert_throws(fn()=>$app->queue()->fail($replacementJob,'failure',false,(int)$attempt['attempt_id']),RuntimeException::class);
+    test_assert_same('running',$pdo->query('SELECT status FROM jobs WHERE id='.$replacementJob)->fetchColumn());
+    test_assert_same('running',$pdo->query('SELECT status FROM job_attempts WHERE id='.(int)$attempt['attempt_id'])->fetchColumn());
+    test_assert_same('queued',$pdo->query('SELECT status FROM backup_restores WHERE id='.$replacement)->fetchColumn());
+    $pdo->exec('DROP TRIGGER refuse_unstarted_failure');
+    test_assert_same(true,$app->queue()->fail($replacementJob,'failure',false,(int)$attempt['attempt_id']));
+    test_assert_same('failed',$pdo->query('SELECT status FROM backup_restores WHERE id='.$replacement)->fetchColumn());
+    echo "[PASS] MariaDB terminal recording fault rolls back job attempt and restore together, then retries only recording\n";$passed++;
+
+    $pdo->exec("INSERT INTO backup_restores(id,service_id,backup_id,status,created_at) VALUES(100,20,3,'queued',NOW());
+        UPDATE jobs SET available_at=DATE_ADD(NOW(), INTERVAL 1 DAY) WHERE status='queued'");
+    $engineJob=$app->queue()->dispatch('backup.restore',['backup_restore_id'=>100,'backup_id'=>3]);
+    $engineAttempt=$app->queue()->claimNext('engine-refusal');test_assert_true(is_array($engineAttempt));
+    test_assert_same($engineJob,(int)$engineAttempt['id']);
+    $pdo->exec('ALTER TABLE hosting_admission_acceptance DROP FOREIGN KEY fk_admission_attempt;
+        ALTER TABLE job_attempts DROP FOREIGN KEY fk_job_attempts_job; ALTER TABLE job_attempts ENGINE=MyISAM');
+    test_assert_throws(fn()=>$app->queue()->fail($engineJob,'failure',false,(int)$engineAttempt['attempt_id']),RuntimeException::class,'InnoDB');
+    test_assert_same('running',$pdo->query('SELECT status FROM jobs WHERE id='.$engineJob)->fetchColumn());
+    test_assert_same('queued',$pdo->query('SELECT status FROM backup_restores WHERE id=100')->fetchColumn());
+    $pdo->exec('ALTER TABLE job_attempts ENGINE=InnoDB;
+        ALTER TABLE job_attempts ADD CONSTRAINT fk_job_attempts_job FOREIGN KEY(job_id) REFERENCES jobs(id) ON DELETE CASCADE;
+        ALTER TABLE hosting_admission_acceptance ADD CONSTRAINT fk_admission_attempt FOREIGN KEY(attempt_id) REFERENCES job_attempts(id) ON DELETE CASCADE');
+    echo "[PASS] MariaDB refuses nontransactional job-attempt participation before terminal writes\n";$passed++;
     $pdo->exec("UPDATE backup_restores SET status='queued',execution_claim=NULL WHERE id=3; ALTER TABLE audit_logs DROP FOREIGN KEY fk_audit_logs_actor; ALTER TABLE audit_logs ENGINE=MyISAM");
     $rejected=false;try{$claims->claim(3,3);}catch(RuntimeException $error){$rejected=$error->getPrevious()?->getMessage()==='Restore execution transitions require InnoDB tables.';}
     test_assert_true($rejected);test_assert_same('queued',$pdo->query('SELECT status FROM backup_restores WHERE id=3')->fetchColumn());
