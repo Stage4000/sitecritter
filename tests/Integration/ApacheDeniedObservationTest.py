@@ -15,7 +15,9 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'native'))
@@ -89,7 +91,14 @@ class DeniedProbeConfigurationTest(unittest.TestCase):
             observation.retained_workers(before, dataclasses.replace(after, mpm_generation=2))
         with self.assertRaisesRegex(observation.ObservationRefused, 'cohort_reclassified'):
             observation.retained_workers(before, dataclasses.replace(after, workers=(prior, serving)))
-        self.assertEqual((), observation.retained_workers(before, dataclasses.replace(after, workers=(serving,))))
+        drained = dataclasses.replace(after, workers=(serving,))
+        self.assertEqual((), observation.retained_workers(before, drained))
+        observer = SimpleNamespace(boot_id=parent[0], parent=parent[1], parent_identity=(0, parent[2]), check_parent=lambda: None)
+        with mock.patch.object(observation, 'process_stat', return_value=('S', parent[1], prior.started)):
+            with self.assertRaisesRegex(observation.ObservationRefused, 'worker_still_present'):
+                observation.Observer.corroborate_drain(observer, before, drained, after)
+        with mock.patch.object(observation, 'process_stat', side_effect=FileNotFoundError):
+            self.assertEqual((), observation.Observer.corroborate_drain(observer, before, drained, after))
 
 
 class RealApacheObservationTest(unittest.TestCase):
@@ -204,9 +213,9 @@ class RealApacheObservationTest(unittest.TestCase):
                     observer.observe(1, FIRST)
                 overlapping = self.wait_observed(
                     lambda: observer.observe_cohort(2, SECOND, cohort_key), process,
-                    lambda result: any(worker.stopping for worker in observation.retained_workers(previous, result)),
+                    lambda result: any(worker.stopping for worker in observer.corroborate_drain(previous, result)),
                 )
-                draining = observation.retained_workers(previous, overlapping)
+                draining = observer.corroborate_drain(previous, overlapping)
                 self.assertIn((first.pid, first.started), {(worker.pid, worker.started) for worker in draining})
 
                 release.set()
@@ -214,7 +223,7 @@ class RealApacheObservationTest(unittest.TestCase):
                     self.assertRegex(response.readline(512), rb'^HTTP/1\.[01] 204 ')
                 drained = self.wait_observed(
                     lambda: observer.observe_cohort(2, SECOND, cohort_key), process,
-                    lambda result: not observation.retained_workers(previous, result),
+                    lambda result: not observer.corroborate_drain(previous, result, overlapping),
                 )
                 self.assertTrue(drained.workers)
                 self.assertFalse({worker.pid for worker in draining} & {worker.pid for worker in drained.workers})

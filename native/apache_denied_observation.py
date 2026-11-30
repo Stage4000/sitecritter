@@ -157,15 +157,22 @@ def file_identity(info):
     return info.st_dev, info.st_ino
 
 
+def process_stat(pid):
+    contents = (Path('/proc') / str(pid) / 'stat').read_text('ascii')
+    fields = contents[contents.rindex(')') + 2:].split()
+    if not contents.startswith(f'{pid} ('):
+        raise ObservationRefused('apache_process_identity')
+    return fields[0], int(fields[1]), int(fields[19])
+
+
 def process_identity(pid, uid, executable):
     path = Path('/proc') / str(pid)
 
     def read_identity():
-        contents = (path / 'stat').read_text('ascii')
-        fields = contents[contents.rindex(')') + 2:].split()
-        if not contents.startswith(f'{pid} (') or fields[0] in ('Z', 'X'):
+        state, parent, started = process_stat(pid)
+        if state in ('Z', 'X'):
             raise ObservationRefused('apache_process_identity')
-        return int(fields[1]), int(fields[19])
+        return parent, started
 
     try:
         before = read_identity()
@@ -353,3 +360,27 @@ class Observer:
             raise ObservationRefused('apache_cohort_serving_worker')
         workers = tuple(Worker(pid, after[pid], *reported[pid]) for pid in sorted(reported))
         return Cohort((self.boot_id, self.parent, self.parent_identity[1]), serving, mpm_generation, workers)
+
+    def corroborate_drain(self, before, after, overlap=None):
+        self.check_parent()
+        if after.parent != (self.boot_id, self.parent, self.parent_identity[1]):
+            raise ObservationRefused('apache_cohort_parent')
+        draining = retained_workers(before, after)
+        known = {(worker.pid, worker.started) for worker in before.workers}
+        if overlap is not None:
+            if (overlap.observed_by.generation != after.observed_by.generation
+                    or overlap.observed_by.manifest_sha256 != after.observed_by.manifest_sha256):
+                raise ObservationRefused('apache_cohort_transition')
+            known.update((worker.pid, worker.started) for worker in retained_workers(before, overlap))
+        present = {(worker.pid, worker.started) for worker in after.workers}
+        for pid, started in sorted(known - present):
+            try:
+                state, _, current_start = process_stat(pid)
+            except FileNotFoundError:
+                continue
+            except (OSError, UnicodeError, ValueError, IndexError) as error:
+                raise ObservationRefused('apache_cohort_worker_exit') from error
+            if current_start == started and state not in ('Z', 'X'):
+                raise ObservationRefused('apache_cohort_worker_still_present')
+        self.check_parent()
+        return draining

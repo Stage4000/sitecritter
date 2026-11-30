@@ -746,7 +746,9 @@ after that request. Incomplete, unstable, or unrecognized reports refuse the
 observation. The serving worker must belong to the current Apache generation.
 The drain check compares one exact reload on the same boot and parent process.
 It reports every worker Apache still identifies as old and rejects a retained
-PID and start time relabelled as current. [Apache event MPM process handling](https://httpd.apache.org/docs/2.4/mod/event.html).
+PID and start time relabelled as current. It also reads the kernel's process
+record directly for each known old PID that disappears from the inventories.
+[Apache event MPM process handling](https://httpd.apache.org/docs/2.4/mod/event.html).
 
 Run the package test on Ubuntu with an unprivileged account using
 `python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools`.
