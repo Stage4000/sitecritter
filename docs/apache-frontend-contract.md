@@ -766,6 +766,11 @@ generations, and checks for drain after releasing the old request. It also check
 refusal for a foreign profile, incorrect capability, wrong manifest, and
 substituted log. Both Ubuntu CI lanes run this test.
 
+On a disposable Ubuntu host with an unused loopback port 990 below the
+configured Linux unprivileged port floor, the same test can verify a root
+Apache parent and distribution `www-data` workers using
+`sudo env SITECRITTER_APACHE_COHORT_DISPOSABLE=1 python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools`.
+
 The managed profile installer, protected cohort capability provisioning,
 TLS/SNI, serving-proof publication, artifact retirement and positive admission
 remain separate requirements.

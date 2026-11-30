@@ -38,7 +38,7 @@ def validate_marker(generation, manifest_sha256):
 
 
 def validate_port(port):
-    if type(port) is not int or not 1023 < port < 65536:
+    if type(port) is not int or not 0 < port < 65536:
         raise ObservationRefused('apache_probe_port')
 
 

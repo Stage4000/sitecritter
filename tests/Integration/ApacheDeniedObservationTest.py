@@ -68,7 +68,8 @@ class DeniedProbeConfigurationTest(unittest.TestCase):
         self.assertNotIn(b'SetHandler server-status\n', raw)
         self.assertIn(f'%P %>s %U 3 {FIRST}'.encode(), raw)
         for values in [
-            (80, '/run/frontend/apache-probe.log', 3, FIRST),
+            (0, '/run/frontend/apache-probe.log', 3, FIRST),
+            (65536, '/run/frontend/apache-probe.log', 3, FIRST),
             (8041, '/run/../frontend/apache-probe.log', 3, FIRST),
             (8041, '/run/frontend/injected"/apache-probe.log', 3, FIRST),
             (8041, '/run/frontend/apache-probe.log', True, FIRST),
@@ -183,14 +184,20 @@ class RealApacheObservationTest(unittest.TestCase):
             if REQUIRE_TOOLS:
                 self.fail('requires the Linux distribution Apache package')
             self.skipTest('requires the Linux distribution Apache package')
-        self.assertNotEqual(0, os.geteuid(), 'run the disposable Apache test without root')
+        privileged = os.geteuid() == 0
+        if privileged:
+            self.assertEqual(os.getenv('SITECRITTER_APACHE_COHORT_DISPOSABLE'), '1',
+                             'protected test requires an explicit disposable root guest')
+            self.assertGreater(observation.unprivileged_port_floor(), 990)
         import grp
         import pwd
 
-        with tempfile.TemporaryDirectory(prefix='sitecritter-apache-observation-') as directory, paused_response() as paused:
+        with tempfile.TemporaryDirectory(prefix='sitecritter-apache-observation-') as directory, \
+                tempfile.TemporaryDirectory(prefix='sitecritter-apache-document-root-') as document, \
+                paused_response() as paused:
             backend_port, backend_serving, release = paused
             with socket.socket() as reserved, socket.socket() as paused_listener:
-                reserved.bind(('127.0.0.1', 0))
+                reserved.bind(('127.0.0.1', 990 if privileged else 0))
                 port = reserved.getsockname()[1]
                 paused_listener.bind(('127.0.0.1', 0))
                 paused_port = paused_listener.getsockname()[1]
@@ -200,15 +207,17 @@ class RealApacheObservationTest(unittest.TestCase):
             probe = root / 'probe.conf'
             config = root / 'apache.conf'
             cohort_key = secrets.token_hex(32)
-            user = pwd.getpwuid(os.getuid()).pw_name
-            group = grp.getgrgid(os.getgid()).gr_name
+            Path(document).chmod(0o755)
+            account = pwd.getpwnam('www-data') if privileged else pwd.getpwuid(os.getuid())
+            user = account.pw_name
+            group = grp.getgrgid(account.pw_gid).gr_name
             config.write_text(
                 f'ServerRoot "{root}"\n'
                 f'DefaultRuntimeDir "{root}"\n'
                 'ServerName localhost\n'
                 f'PidFile "{root}/apache.pid"\n'
                 f'ErrorLog "{root}/apache-error.log"\n'
-                f'DocumentRoot "{root}"\n'
+                f'DocumentRoot "{document}"\n'
                 f'User {user}\nGroup {group}\n'
                 + ''.join(f'LoadModule {name}_module "{MODULE_ROOT}/mod_{name}.so"\n' for name in MODULES)
                 + 'ExtendedStatus Off\nStartServers 1\nServerLimit 4\nThreadsPerChild 4\n'
@@ -243,8 +252,8 @@ class RealApacheObservationTest(unittest.TestCase):
                     self.assertLess(time.monotonic(), deadline)
                     time.sleep(0.05)
                 with self.assertRaisesRegex(observation.ObservationRefused, 'parent_changed'):
-                    observation.Observer(port, log_dir, process.pid, os.getuid(), str(probe), owner=os.getuid())
-                observer = observation.Observer(port, log_dir, process.pid, os.getuid(), str(config), owner=os.getuid())
+                    observation.Observer(port, log_dir, process.pid, account.pw_uid, str(probe), owner=os.getuid())
+                observer = observation.Observer(port, log_dir, process.pid, account.pw_uid, str(config), owner=os.getuid())
                 first = self.wait_observed(lambda: observer.observe(1, FIRST), process)
                 self.assertNotEqual(first.pid, process.pid)
                 with self.assertRaisesRegex(observation.ObservationRefused, 'generation_mismatch'):
