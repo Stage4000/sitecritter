@@ -52,8 +52,8 @@ class DatabaseProfile:
     relay_binary_sha256: str
 
     def __post_init__(self):
-        if any(type(value) is not str or re.fullmatch(r"[a-f0-9]{64}", value) is None
-               for value in dataclasses.astuple(self)):
+        values = (self.mysqlnd_sha256, self.pdo_sha256, self.pdo_mysql_sha256, self.relay_binary_sha256)
+        if any(type(value) is not str or re.fullmatch(r"[a-f0-9]{64}", value) is None for value in values):
             raise prep.Refused("invalid_tenant_database_profile")
 
     @classmethod
@@ -179,7 +179,8 @@ php_admin_flag[allow_url_include] = off
 """
     if target.database is not None:
         config = config.replace("No include, global php.ini or extension loading.", "Only pinned database extensions.")
-        config = config.replace("open_basedir] = /public:/data", "open_basedir] = /public:/data:/run/sitecritter-sql")
+        socket_directory = DATABASE_SOCKET.rsplit("/", 1)[0]
+        config = config.replace("open_basedir] = /public:/data", f"open_basedir] = /public:/data:{socket_directory}")
         config += f"php_admin_value[pdo_mysql.default_socket] = {DATABASE_SOCKET}\n"
     return config.encode()
 
@@ -415,6 +416,7 @@ class SystemBackend:
 
         relay.verify_prepared_transport(target, target.database.relay_binary_sha256)
         listener = relay.listener_identity(target)
+        socket_running = relay_running = False
         for name, expected in relay.units(target).items():
             fragment = "/etc/systemd/system/" + name
             if self.io.file(fragment) != expected.encode():
@@ -426,23 +428,28 @@ class SystemBackend:
                     or state["NeedDaemonReload"] != "no" or state["Names"] != name or state["Id"] != name
                     or state["Transient"] != "no"):
                 raise prep.Refused("tenant_database_effective_relay_drift")
-            if is_socket and ((state["ActiveState"], state["SubState"]) != ("active", "listening")
-                              or state["Listen"] != f"{relay.endpoint(target)} (Stream)"):
-                raise prep.Refused("tenant_database_listener_unavailable")
-            if not is_socket:
-                self.relay_process(target, relay.PROXY, name, state)
+            if is_socket:
+                if (state["ActiveState"] != "active" or state["SubState"] not in ("listening", "running")
+                        or state["Listen"] != f"{relay.endpoint(target)} (Stream)"):
+                    raise prep.Refused("tenant_database_listener_unavailable")
+                socket_running = state["SubState"] == "running"
+            else:
+                relay_running = self.relay_process(target, relay.PROXY, name, state)
+        if socket_running and not relay_running:
+            raise prep.Refused("tenant_database_relay_unavailable")
         if listener != relay.listener_identity(target):
             raise prep.Refused("tenant_database_listener_changed")
 
     def relay_process(self, target, executable, name, state):
         pair = (state["ActiveState"], state["SubState"])
         if pair == ("inactive", "dead") and state["MainPID"] == "0" and not state["ControlGroup"]:
-            return  # Socket activation may leave the approved relay idle.
+            return False  # Socket activation may leave the approved relay idle.
         cgroup = "/system.slice/" + name
         if (pair != ("active", "running") or state["ControlGroup"] != cgroup
                 or re.fullmatch(r"[1-9][0-9]*", state["MainPID"]) is None or int(state["MainPID"]) <= 1):
             raise prep.Refused("tenant_database_relay_unavailable")
         process(self.io, int(state["MainPID"]), target, executable=executable, cgroup=cgroup)
+        return True
 
     def change(self,target,operation):
         if operation not in ("start","stop"):raise prep.Refused("operation")
@@ -690,6 +697,9 @@ class Lifecycle:
                     if self.backend.stopped(target) is not True:raise prep.Refused("stop_unconfirmed")
                     current();self.journal.phase(bind,'stopped');return bind
                 if operation!='refresh' and not (same and row[5]=='ready'):
+                    # An unavailable SQL prerequisite precedes any possible FPM start.
+                    if target.database is not None:
+                        self.backend.database(target)
                     self.journal.phase(bind,'pending_start');current();self.backend.change(target,'start');current()
                 boot,started=self.clock.sample();proof=self.backend.healthy(target);current()
                 if type(proof) is not dict or set(proof)!={'master','workers','invocation','socket'} or not proof['workers']:raise prep.Refused("health_unconfirmed")
