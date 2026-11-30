@@ -31,38 +31,144 @@ body {
     color: #fff;
 }
 
-.navbar-brand {
-    font-weight: 700;
-    letter-spacing: 0.02em;
+/* Panel header only: keep customer themes and the existing content palette independent. */
+.site-header {
+    --site-nav-bg: #ffffff;
+    --site-nav-edge: #dbe4ef;
+    --site-nav-text: #172c3a;
+    --site-nav-muted: #496173;
+    --site-nav-hover: #eaf5f3;
+    --site-nav-focus: #087168;
+    --site-nav-action: #086760;
+    --site-nav-action-hover: #064e49;
+    --site-nav-on-action: #fff;
+    --site-nav-mark: #d8f1ea;
+    --site-nav-shadow: rgb(24 56 72 / .08);
+    background: var(--site-nav-bg);
+    border-bottom: 1px solid var(--site-nav-edge);
+    box-shadow: 0 8px 24px var(--site-nav-shadow);
+    padding-block: .75rem;
+}
+
+@media (prefers-color-scheme: dark) {
+    .site-header {
+        --site-nav-bg: #11232e;
+        --site-nav-edge: #344b59;
+        --site-nav-text: #f0f7fb;
+        --site-nav-muted: #bdd0dc;
+        --site-nav-hover: #243d46;
+        --site-nav-focus: #83ead8;
+        --site-nav-action: #8ce5d3;
+        --site-nav-action-hover: #b0f1e3;
+        --site-nav-on-action: #102d2b;
+        --site-nav-mark: #213f42;
+        --site-nav-shadow: rgb(15 23 42 / .14);
+    }
+}
+
+.site-header .site-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: .625rem;
+    min-height: 44px;
+    color: var(--site-nav-text);
+    font-weight: 750;
+    letter-spacing: -.03em;
+    border-radius: .5rem;
+}
+
+.site-brand-mark {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 2.25rem;
+    block-size: 2.25rem;
+    border-radius: .75rem;
+    color: var(--site-nav-action);
+    background: var(--site-nav-mark);
+}
+
+.site-header .nav-link,
+.site-header-actions .btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: .625rem;
+    border-radius: .625rem;
+    font-weight: 600;
+}
+
+.site-header .nav-link,
+.site-account-name {
+    color: var(--site-nav-muted);
+}
+
+.site-header .nav-link:hover,
+.site-header .nav-link:focus-visible,
+.site-header-actions :is(.btn-outline-primary, .btn-outline-secondary):hover {
+    color: var(--site-nav-text);
+    background: var(--site-nav-hover);
+}
+
+.site-header .navbar-collapse {
+    min-width: 0;
 }
 
 .site-header-actions {
     flex-wrap: wrap;
     min-width: 0;
-    gap: .75rem;
+    gap: .5rem;
 }
 
 .site-account-name {
     overflow-wrap: anywhere;
 }
 
+.site-header-actions :is(.btn-outline-primary, .btn-outline-secondary) {
+    color: var(--site-nav-text);
+    border-color: var(--site-nav-muted);
+}
+
+.site-header-actions .btn-primary {
+    color: var(--site-nav-on-action);
+    background: var(--site-nav-action);
+    border-color: var(--site-nav-action);
+}
+
+.site-header-actions .btn-primary:hover {
+    color: var(--site-nav-on-action);
+    background: var(--site-nav-action-hover);
+    border-color: var(--site-nav-action-hover);
+}
+
 .site-header :is(a, button):focus-visible {
-    outline: 3px solid #124a83;
+    outline: 3px solid var(--site-nav-focus);
     outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .site-header :is(.nav-link, .btn) {
+        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .site-header :is(.nav-link, .btn) {
+        transition: none;
+    }
+}
+
+@media (max-width: 1199.98px) {
+    .site-header .navbar-collapse {
+        flex-wrap: wrap;
+        row-gap: .5rem;
+    }
 }
 
 @media (max-width: 991.98px) {
     .site-header .navbar-nav {
         flex-flow: row wrap;
-        gap: .125rem .375rem;
-    }
-
-    .site-header .nav-link,
-    .site-header-actions .btn {
-        display: inline-flex;
-        align-items: center;
-        min-height: 44px;
-        padding-inline: .5rem;
+        gap: .125rem .25rem;
     }
 }
 
