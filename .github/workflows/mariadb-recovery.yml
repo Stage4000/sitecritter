@@ -1,0 +1,50 @@
+name: Synthetic MariaDB recovery
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  mariadb-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: recovery-fixture-only
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_mysql
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install native MariaDB clients
+        run: sudo apt-get update && sudo apt-get install -y mariadb-client
+      - name: Verify native PHP and MariaDB recovery with synthetic data only
+        env:
+          RECOVERY_TEST_ALLOW_CREATE: '1'
+          RECOVERY_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          RECOVERY_TEST_USER: root
+          RECOVERY_TEST_PASSWORD: recovery-fixture-only
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          php -l tests/Support/SyntheticRecoveryPdo.php
+          php -l tests/Fixtures/RecoverySite/router.php
+          python3 tests/Integration/MariaDbRecoveryTest.py

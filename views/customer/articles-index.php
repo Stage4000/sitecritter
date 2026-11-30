@@ -1,0 +1,60 @@
+<?php
+$articlesPath = '/services/' . (int) $service['id'] . '/articles';
+$topic = $topic ?? null;
+$filteredPath = $topic === null ? $articlesPath : $articlesPath . '?topic=' . rawurlencode($topic);
+?>
+<div class="site-workspace">
+    <p><?= e($website['name']) ?></p>
+    <h1>Articles</h1>
+    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <p>Write and save articles here without changing your website’s design.</p>
+    <p>Articles in this workspace are private drafts. Publishing is not available in this version.</p>
+    <a class="site-link" href="<?= e($articlesPath . '/new') ?>">Write an article</a>
+
+    <?php if ($articles !== [] || $topic !== null || $before !== null): ?>
+        <form class="my-4" method="get" action="<?= e($articlesPath) ?>" role="search" aria-label="Filter article drafts">
+            <label class="form-label fw-semibold" for="article-topic-filter">Topic</label>
+            <div class="d-flex flex-wrap gap-2">
+                <input class="form-control" style="max-width:22rem; min-height:44px" type="text" id="article-topic-filter"
+                    name="topic" maxlength="80" value="<?= e($topic ?? '') ?>" aria-describedby="article-topic-filter-help">
+                <button class="btn btn-outline-primary" type="submit" style="min-height:44px">Filter drafts</button>
+                <?php if ($topic !== null): ?><a class="site-link" href="<?= e($articlesPath) ?>">Clear topic</a><?php endif; ?>
+            </div>
+            <p class="form-text mb-0" id="article-topic-filter-help">Use the exact saved topic, including capitalization.</p>
+        </form>
+    <?php endif; ?>
+
+    <?php if ($articles === []): ?>
+        <?php if ($before !== null): ?>
+            <h2>No older articles</h2>
+        <?php elseif ($topic !== null): ?>
+            <h2 class="text-break">No saved drafts use <?= e($topic) ?></h2>
+        <?php else: ?>
+            <h2>Your first article starts here</h2>
+            <p>Choose Write an article, add a title and your story, then save your draft. You can preview it before anything goes live.</p>
+        <?php endif; ?>
+    <?php else: ?>
+        <h2 class="text-break"><?= $topic === null ? 'Saved drafts' : 'Saved drafts for ' . e($topic) ?></h2>
+        <?php foreach ($articles as $item): ?>
+            <?php $savedTopic = $item['category'] ?? ''; ?>
+            <article class="message-card">
+                <h3 class="h5">
+                    <a class="d-inline-flex align-items-center" style="min-height:44px" href="<?= e($articlesPath . '/' . (int) $item['id']) ?>"><?= e((string) $item['title']) ?></a>
+                </h3>
+                <span>Draft · Not published</span>
+                <span>Saved <?= e((string) $item['updated_at']) ?> (server time)</span>
+                <?php if ($topic === null && $savedTopic !== ''): ?>
+                    <a class="site-link mt-2 text-break" href="<?= e($articlesPath . '?topic=' . rawurlencode($savedTopic)) ?>"
+                        aria-label="Filter by topic <?= e($savedTopic) ?>"><?= e($savedTopic) ?></a>
+                <?php endif; ?>
+            </article>
+        <?php endforeach; ?>
+    <?php endif; ?>
+
+    <?php if ($before !== null || $nextBefore !== null): ?>
+        <nav class="d-flex flex-wrap gap-2" aria-label="Article pages">
+            <?php if ($before !== null): ?><a class="site-link" href="<?= e($filteredPath) ?>">Newest articles</a><?php endif; ?>
+            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($filteredPath . ($topic === null ? '?' : '&') . 'before=' . (int) $nextBefore) ?>">Older articles</a><?php endif; ?>
+        </nav>
+    <?php endif; ?>
+</div>

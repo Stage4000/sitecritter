@@ -35,7 +35,7 @@ class ServiceQueryService
 
         $service = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $service ? $this->hydrateDetail($service) : null;
+        return $service ? $this->hydrateDetail($service, inboxSummary: true) : null;
     }
 
     /**
@@ -57,7 +57,7 @@ class ServiceQueryService
 
         $service = $statement->fetch(PDO::FETCH_ASSOC);
 
-        return $service ? $this->hydrateDetail($service) : null;
+        return $service ? $this->hydrateDetail($service, inboxSummary: false) : null;
     }
 
     /**
@@ -274,7 +274,7 @@ class ServiceQueryService
      * @param array<mixed> $service
      * @return array<mixed>
      */
-    private function hydrateDetail(array $service): array
+    private function hydrateDetail(array $service, bool $inboxSummary): array
     {
         $hierarchy = new ServiceHierarchyPolicy();
         $domainAuthorityServiceId = $hierarchy->domainAuthorityServiceId($service);
@@ -356,16 +356,7 @@ class ServiceQueryService
             $pageStatement->execute(['website_id' => $website['id']]);
             $website['pages'] = $pageStatement->fetchAll(PDO::FETCH_ASSOC);
 
-            $submissionStatement = $this->app->db()->pdo()->prepare(
-                'SELECT s.*, p.title AS page_title
-                 FROM website_form_submissions s
-                 INNER JOIN website_pages p ON p.id = s.page_id
-                 WHERE s.website_id = :website_id
-                 ORDER BY s.id DESC
-                 LIMIT 10'
-            );
-            $submissionStatement->execute(['website_id' => $website['id']]);
-            $website['recent_submissions'] = $submissionStatement->fetchAll(PDO::FETCH_ASSOC);
+            $website['recent_submissions'] = $this->app->forms()->recentForWebsite((int) $website['id'], 10, $inboxSummary);
 
             $importStatement = $this->app->db()->pdo()->prepare(
                 'SELECT *

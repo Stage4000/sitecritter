@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+const code = readFileSync(new URL('../../public/assets/store-draft.js', import.meta.url), 'utf8');
+function fixture(unsaved = false, paused = false) {
+    const handlers = {}, events = {}, status = { textContent: '' };
+    const field = { tagName: 'INPUT', value: 'Saved', defaultValue: 'Saved' };
+    const root = { dataset: { unsaved: String(unsaved), savePaused: String(paused) },
+        querySelectorAll: () => [field], addEventListener: (name, fn) => { handlers[name] = fn; } };
+    vm.runInNewContext(code, { document: { querySelector: () => root, getElementById: () => status },
+        window: { addEventListener: (name, fn) => { events[name] = fn; } } });
+    return { handlers, events, field, status, blocked() {
+        let result = false; events.beforeunload({ preventDefault() { result = true; } }); return result;
+    } };
+}
+test('clean store editors stay unblocked and an ordinary save releases edited fields', () => {
+    const f = fixture(); assert.equal(f.blocked(), false); f.handlers.input();
+    assert.equal(f.blocked(), true); assert.match(f.status.textContent, /unsaved/);
+    f.handlers.submit(); assert.equal(f.blocked(), false);
+});
+test('invalid writes retain protection until corrected submission', () => {
+    const f = fixture(true); assert.equal(f.blocked(), true);
+    f.handlers.change(); assert.equal(f.blocked(), true); f.handlers.submit(); assert.equal(f.blocked(), false);
+});
+test('stale or unconfirmed recovery cannot release the warning by submission', () => {
+    const f = fixture(true, true); assert.equal(f.handlers.submit, undefined); assert.equal(f.blocked(), true);
+    f.handlers.input(); assert.match(f.status.textContent, /compare.*saved/); assert.equal(f.blocked(), true);
+});
+test('history-restored fields regain protection after the prior submit', () => {
+    const f = fixture(); f.field.value = 'Retained'; f.handlers.input(); f.handlers.submit();
+    f.events.pageshow(); assert.equal(f.blocked(), true);
+});
+test('other Store and website pages receive no leave guard', () => {
+    vm.runInNewContext(code, { document: { querySelector: () => null },
+        window: { addEventListener() { throw Error('Unexpected guard'); } } });
+});

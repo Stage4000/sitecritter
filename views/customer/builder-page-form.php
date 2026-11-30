@@ -14,6 +14,13 @@
     </div>
 
     <?php
+        $canEdit = true;
+        $workspaceSection = 'builder';
+        $workspaceBuilderEditor = true;
+        require __DIR__ . '/partials/site-navigation.php';
+    ?>
+
+    <?php
         $templatePageOptions = array_values((array) ($website['template_page_options'] ?? []));
         $selectedTemplatePageId = (int) ($selected_template_page_id ?? 0);
         $selectedTemplatePage = is_array($selected_template_page ?? null) ? $selected_template_page : null;
@@ -71,6 +78,9 @@
         <div class="alert alert-danger" role="alert" id="builder-draft-errors">
             <h2 class="h5">Your changes have not been confirmed saved</h2>
             <p>Review your submitted edits below. Preview still uses the last saved draft. Quality checks refresh after a successful save.</p>
+            <?php if ($mode === 'edit'): ?>
+                <p><a href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener">Open saved page in a new tab to compare</a></p>
+            <?php endif; ?>
             <ul class="mb-0">
                 <?php foreach ($draftErrors as $message): ?>
                     <li><?= e((string) $message) ?></li>
@@ -93,6 +103,9 @@
         ? '/services/' . e((string) $service['id']) . '/builder/pages'
         : '/services/' . e((string) $service['id']) . '/builder/pages/' . e((string) $page['id']) ?>">
         <?= csrf_input() ?>
+        <?php if ($mode === 'edit'): ?>
+            <input type="hidden" name="access_revision" value="<?= e((string) ($access_editor['access_revision'] ?? $page['current_revision_id'] ?? 0)) ?>">
+        <?php endif; ?>
         <?php
             $defaultOrder = ['hero', 'content', 'features', 'gallery', 'form'];
             $orderTokens = array_values(array_filter(array_map(
@@ -201,6 +214,43 @@
                         </div>
                     </div>
                 </div>
+
+                <?php if ($mode === 'edit' && isset($access_editor)): ?>
+                    <section class="card table-card mb-4" aria-labelledby="builder-access-heading">
+                        <div class="card-body">
+                            <h2 class="h5" id="builder-access-heading">Page access</h2>
+                            <?php if ($page['published_revision_id'] !== null || (bool) $page['is_published']): ?>
+                                <p class="mb-0">This page has been published. Members-only access cannot replace an earlier public copy here.</p>
+                            <?php else: ?>
+                                <label class="form-label" for="builder-access-visibility">Who can see this?</label>
+                                <select id="builder-access-visibility" class="form-select mb-3" name="access_visibility">
+                                    <option value="everyone"<?= $access_editor['access_visibility'] === 'everyone' ? ' selected' : '' ?>>Everyone</option>
+                                    <option value="members"<?= $access_editor['access_visibility'] === 'members' ? ' selected' : '' ?>>Members with an offer</option>
+                                </select>
+                                <label class="form-label" for="builder-access-offer">Offer draft</label>
+                                <select id="builder-access-offer" class="form-select" name="access_offer">
+                                    <option value="">Choose a saved offer</option>
+                                    <?php foreach (($access_offers ?? []) as $offer): ?>
+                                        <option value="<?= (int) $offer['id'] ?>"<?= (string) $offer['id'] === $access_editor['access_offer'] ? ' selected' : '' ?>><?= e($offer['name']) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <?php if (($access_offers ?? []) === []): ?>
+                                    <p class="form-text"><a href="/services/<?= (int) $service['id'] ?>/paid-access">Open Paid access</a> and save an offer that includes this page.</p>
+                                <?php endif; ?>
+                                <label class="form-label mt-2" for="builder-access-copy">Message visitors can see</label>
+                                <textarea id="builder-access-copy" class="form-control" name="access_visitor_copy" rows="3" maxlength="360"><?= e($access_editor['access_visitor_copy']) ?></textarea>
+                                <p class="form-text">Members-only drafts are available for owner preview. Protected publishing is unavailable.</p>
+                            <?php endif; ?>
+                            <?php if (($access_policy ?? null) !== null): ?>
+                                <nav class="d-flex flex-wrap gap-2" aria-label="Saved page access preview">
+                                    <?php foreach (['visitor' => 'Visitor', 'pending' => 'Payment pending', 'active' => 'Active member'] as $state => $label): ?>
+                                        <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" target="_blank" rel="noreferrer" href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $page['id'] ?>/preview?access_preview=<?= $state ?>"><?= $label ?></a>
+                                    <?php endforeach; ?>
+                                </nav>
+                            <?php endif; ?>
+                        </div>
+                    </section>
+                <?php endif; ?>
 
                 <div class="card table-card mb-4 builder-shortcuts">
                     <div class="card-body">
@@ -402,13 +452,13 @@
                                     data-hard-limit="26"
                                 >
                                 <div class="form-text d-flex justify-content-between">
-                                    <span>Keep CTA labels short for narrow buttons.</span>
+                                    <span>Optional. Use a short label and add a destination.</span>
                                     <span class="field-counter" data-counter-for="button_label"></span>
                                 </div>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label">Button URL</label>
-                                <input class="form-control" type="text" name="button_url" value="<?= e((string) $editor['button_url']) ?>">
+                                <label class="form-label" for="button_url">Button URL</label>
+                                <input class="form-control" type="text" id="button_url" name="button_url" value="<?= e((string) $editor['button_url']) ?>">
                             </div>
                         </div>
                     </div>
@@ -534,25 +584,48 @@
                             <input class="form-check-input" type="checkbox" name="form_enabled" id="form_enabled" value="1" <?= $editor['form_enabled'] ? 'checked' : '' ?>>
                             <label class="form-check-label" for="form_enabled">Show contact form on this page</label>
                         </div>
-                        <div class="mb-3">
-                            <label class="form-label">Form heading</label>
-                            <input class="form-control" type="text" name="form_heading" value="<?= e((string) $editor['form_heading']) ?>">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label" for="form_layout">Layout</label>
+                                <select class="form-select" id="form_layout" name="form_layout" aria-describedby="form-layout-help<?= isset($draftErrors['form_layout']) ? ' form-layout-error' : '' ?>" <?= isset($draftErrors['form_layout']) ? 'aria-invalid="true"' : '' ?>>
+                                    <option value="split" <?= ($editor['form_layout'] ?? 'split') !== 'stacked' ? 'selected' : '' ?>>Beside the introduction</option>
+                                    <option value="stacked" <?= ($editor['form_layout'] ?? null) === 'stacked' ? 'selected' : '' ?>>Below the introduction</option>
+                                </select>
+                                <div class="form-text" id="form-layout-help">On narrow screens the form always appears below the introduction.</div>
+                                <?php if (isset($draftErrors['form_layout'])): ?>
+                                    <div class="invalid-feedback d-block" id="form-layout-error"><?= e((string) $draftErrors['form_layout']) ?></div>
+                                <?php endif; ?>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="form_phone">Phone field</label>
+                                <select class="form-select" id="form_phone" name="form_phone" <?= isset($draftErrors['form_phone']) ? 'aria-invalid="true" aria-describedby="form-phone-error"' : '' ?>>
+                                    <option value="optional" <?= ($editor['form_phone'] ?? 'optional') !== 'hidden' ? 'selected' : '' ?>>Show as optional</option>
+                                    <option value="hidden" <?= ($editor['form_phone'] ?? null) === 'hidden' ? 'selected' : '' ?>>Hide phone field</option>
+                                </select>
+                                <?php if (isset($draftErrors['form_phone'])): ?>
+                                    <div class="invalid-feedback d-block" id="form-phone-error"><?= e((string) $draftErrors['form_phone']) ?></div>
+                                <?php endif; ?>
+                            </div>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Intro text</label>
-                            <textarea class="form-control" name="form_intro" rows="4"><?= e((string) $editor['form_intro']) ?></textarea>
+                            <label class="form-label" for="form_heading">Form heading</label>
+                            <input class="form-control" type="text" id="form_heading" name="form_heading" value="<?= e((string) $editor['form_heading']) ?>">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="form_intro">Intro text</label>
+                            <textarea class="form-control" id="form_intro" name="form_intro" rows="4"><?= e((string) $editor['form_intro']) ?></textarea>
                         </div>
                         <div class="row g-3">
                             <div class="col-md-6">
-                                <label class="form-label">Submit button label</label>
-                                <input class="form-control" type="text" name="form_submit_label" value="<?= e((string) $editor['form_submit_label']) ?>">
+                                <label class="form-label" for="form_submit_label">Submit button label</label>
+                                <input class="form-control" type="text" id="form_submit_label" name="form_submit_label" value="<?= e((string) $editor['form_submit_label']) ?>">
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label">Success message</label>
-                                <input class="form-control" type="text" name="form_success_message" value="<?= e((string) $editor['form_success_message']) ?>">
+                                <label class="form-label" for="form_success_message">Confirmation message</label>
+                                <input class="form-control" type="text" id="form_success_message" name="form_success_message" value="<?= e((string) $editor['form_success_message']) ?>">
                             </div>
                         </div>
-                        <div class="form-text mt-3">The live form posts back into the platform and stores submissions in the website record for staff follow-up.</div>
+                        <p class="form-text mt-3 mb-0">Published forms send submissions to this website’s Messages inbox. You can fill in the preview without sending anything.</p>
                         <button class="btn btn-outline-primary mt-2" type="submit"><?= $mode === 'create' ? 'Create page' : 'Save draft' ?></button>
                     </div>
                 </div>

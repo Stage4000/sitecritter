@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') { exit(1); }
+require dirname(__DIR__) . '/bootstrap.php';
+require dirname(__DIR__) . '/Unit/ForumWorkspaceTest.php';
+$_SESSION = ['_csrf_token' => 'forum-browser-token'];
+$auth = forum_fixture_auth();
+$app = forum_fixture($auth);
+$app->forumCategories()->save(1, 10, 1, null, null, 'Questions <guide>', 'Private');
+$send = forum_fixture_dispatch($app);
+$pdo = $app->db()->pdo();
+forum_reply_fixture_schema($pdo);
+echo "{\"ready\":true}\n";
+while (($line = fgets(STDIN)) !== false) {
+    $input = json_decode($line, true, 16, JSON_THROW_ON_ERROR);
+    if (($input['failDecision'] ?? false) === true) { $pdo->exec("CREATE TRIGGER IF NOT EXISTS reject_decision BEFORE INSERT ON forum_reply_decisions BEGIN SELECT RAISE(ABORT,'fixture decision failure'); END"); }
+    if (($input['failDecision'] ?? null) === false) { $pdo->exec('DROP TRIGGER IF EXISTS reject_decision'); }
+    if (($input['failReply'] ?? false) === true) { $pdo->exec("CREATE TRIGGER IF NOT EXISTS reject_reply BEFORE INSERT ON forum_thread_replies BEGIN SELECT RAISE(ABORT,'fixture storage failure'); END"); }
+    if (($input['failReply'] ?? null) === false) { $pdo->exec('DROP TRIGGER IF EXISTS reject_reply'); }
+    $auth->identity['customer_id'] = $input['customer'] ?? 1;
+    $auth->identity['roles'] = $input['roles'] ?? ['customer'];
+    if (array_key_exists('theme', $input)) {
+        $pdo->prepare('UPDATE websites SET theme_json=:theme WHERE service_id=:service')->execute([
+            'theme' => $input['theme'], 'service' => ($input['themeService'] ?? 10) === 11 ? 11 : 10]);
+    }
+    if (($input['actor'] ?? '') === 'revoke') { $pdo->exec('DELETE FROM user_roles WHERE user_id=1'); }
+    if (($input['actor'] ?? '') === 'restore') { $pdo->exec('INSERT OR IGNORE INTO user_roles VALUES (1,1)'); }
+    $url = parse_url($input['path']);
+    parse_str($url['query'] ?? '', $query);
+    [$status, $headers, $body] = $send($input['method'] ?? 'GET', $url['path'], $input['form'] ?? [], $query);
+    echo json_encode(['status' => $status, 'headers' => $headers, 'body' => $body,
+        'reports' => $pdo->query('SELECT * FROM forum_thread_reports ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+        'reportDecisions' => $pdo->query('SELECT * FROM forum_report_decisions ORDER BY report_id,revision')->fetchAll(PDO::FETCH_ASSOC),
+        'categories' => $pdo->query('SELECT * FROM forum_categories ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+        'decisions' => $pdo->query('SELECT * FROM forum_reply_decisions ORDER BY reply_id,revision')->fetchAll(PDO::FETCH_ASSOC),
+        'replies' => $pdo->query('SELECT * FROM forum_thread_replies ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+        'threads' => $pdo->query('SELECT * FROM forum_threads ORDER BY id')->fetchAll(PDO::FETCH_ASSOC)], JSON_THROW_ON_ERROR) . "\n";
+}

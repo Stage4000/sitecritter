@@ -4,6 +4,9 @@ set -Eeuo pipefail
 
 # Never inherit tracing when prompts/environment contain secrets.
 set +x
+set +a
+# Retired account seeds must not leak through inherited subprocess environments.
+unset INSTALLER_ADMIN_PASSWORD INSTALLER_CUSTOMER_PASSWORD SEED_ADMIN_PASSWORD SEED_CUSTOMER_PASSWORD
 umask 077
 
 INSTALLER_STATE_DIR="/var/lib/unified-hosting-installer"
@@ -12,6 +15,7 @@ INSTALLER_CONFIG_FILE="${INSTALLER_STATE_DIR}/installer.env"
 INSTALLER_WORK_DIR="${INSTALLER_STATE_DIR}/work"
 INSTALLER_STATUS_FILE="${INSTALLER_STATE_DIR}/status.json"
 INSTALLER_MIGRATION_MARKER="${INSTALLER_STATE_DIR}/migration-pending"
+INSTALLER_SYSTEMD_DIR="/etc/systemd/system"
 INSTALLER_TARGET=""
 INSTALLER_ARCHIVE=""
 INSTALLER_ARCHIVE_SHA256=""
@@ -36,6 +40,47 @@ fail() {
     printf '[installer] error: %s\n' "$1" >&2
     if [[ "${INSTALLER_STATUS_STARTED}" == 1 ]]; then on_error; fi
     exit 1
+}
+
+install_quickstart_packages() {
+    export DEBIAN_FRONTEND=noninteractive
+    log 'Checking Ubuntu package sources'
+    apt-get --error-on=any update ||
+        fail 'Ubuntu package lists could not be refreshed. Check network access and the Ubuntu package sources, then rerun the installer.'
+    apt-get --simulate --no-remove install "$@" ||
+        fail 'Ubuntu could not prepare the required packages without removing installed software. Check the APT output above and verify that main and universe are enabled for this Ubuntu release, then rerun the installer.'
+    log 'Installing required Ubuntu packages'
+    apt-get --no-remove --assume-yes install "$@" ||
+        fail 'Ubuntu could not finish installing the required packages. Review the APT output above and resolve the error before rerunning the installer.'
+}
+
+check_quickstart_login() {
+    local response code body
+    local csrf_field='<input type="hidden" name="_csrf" value="[0-9a-f]{64}">'
+    response="$(curl --disable --noproxy '*' --connect-timeout 2 --max-time 10 \
+        --max-filesize 262144 --silent --show-error --write-out $'\n%{http_code}' http://127.0.0.1:8080/login)" ||
+        fail 'The local sign-in page did not respond. Check that Apache is running and review the installer status before retrying.'
+    code="${response##*$'\n'}"
+    [[ "$code" == 200 ]] ||
+        fail "The local sign-in page returned HTTP $code. Review the Apache and SiteCritter logs before retrying."
+    body="${response%$'\n'*}"
+    [[ "$body" == *'<form method="post" action="/login">'* && "$body" =~ $csrf_field ]] ||
+        fail 'The local endpoint did not return the SiteCritter sign-in form. Check the active Apache configuration and PHP handler before retrying.'
+}
+
+check_quickstart_services() {
+    local unit boot_state timer_state
+    for unit in apache2.service mariadb.service unified-hosting-worker.service unified-hosting-scheduler.timer "$@"; do
+        systemctl is-active --quiet "$unit" || fail "required systemd unit is not active: $unit"
+        # is-enabled can also succeed for static or runtime-only units.
+        if ! boot_state="$(systemctl is-enabled "$unit")" || [[ "$boot_state" != enabled ]]; then
+            fail "required systemd unit is not enabled for boot: $unit"
+        fi
+    done
+    timer_state="$(systemctl show unified-hosting-scheduler.timer --property=SubState --value)" ||
+        fail 'unable to check scheduler timer scheduling state'
+    [[ "$timer_state" == waiting || "$timer_state" == running ]] ||
+        fail 'scheduler timer has no pending or running invocation'
 }
 
 require_root() {
@@ -236,7 +281,15 @@ detect_public_ip() {
     curl -fsSL https://api.ipify.org 2>/dev/null || true
 }
 
+reject_legacy_admin_config() {
+    [[ ! -L "${INSTALLER_CONFIG_FILE}" ]] || fail "installer configuration must not be a symlink"
+    if [[ -f "${INSTALLER_CONFIG_FILE}" ]] && grep -Eq '^INSTALLER_(ADMIN|CUSTOMER)_PASSWORD=' "${INSTALLER_CONFIG_FILE}"; then
+        fail "legacy account-password configuration refused before loading; preserve it privately and follow docs/installer-secret-retirement.md for reviewed offline recovery. No file was erased"
+    fi
+}
+
 load_saved_config() {
+    reject_legacy_admin_config
     [[ ! -L "${INSTALLER_CONFIG_FILE}" ]] || fail "installer configuration must not be a symlink"
     if [[ -f "${INSTALLER_CONFIG_FILE}" ]]; then
         # shellcheck disable=SC1090
@@ -301,10 +354,8 @@ INSTALLER_REGISTRAR_API_SECRET=$(printf '%q' "${INSTALLER_REGISTRAR_API_SECRET}"
 INSTALLER_REGISTRAR_NAMESILO_ENDPOINT=$(printf '%q' "${INSTALLER_REGISTRAR_NAMESILO_ENDPOINT}")
 INSTALLER_ADMIN_NAME=$(printf '%q' "${INSTALLER_ADMIN_NAME}")
 INSTALLER_ADMIN_EMAIL=$(printf '%q' "${INSTALLER_ADMIN_EMAIL}")
-INSTALLER_ADMIN_PASSWORD=$(printf '%q' "${INSTALLER_ADMIN_PASSWORD}")
 INSTALLER_CUSTOMER_NAME=$(printf '%q' "${INSTALLER_CUSTOMER_NAME}")
 INSTALLER_CUSTOMER_EMAIL=$(printf '%q' "${INSTALLER_CUSTOMER_EMAIL}")
-INSTALLER_CUSTOMER_PASSWORD=$(printf '%q' "${INSTALLER_CUSTOMER_PASSWORD}")
 EOF
 }
 
@@ -380,11 +431,10 @@ collect_configuration() {
     prompt_optional_secret INSTALLER_REGISTRAR_API_SECRET "Registrar API secret (optional)"
     prompt_optional INSTALLER_REGISTRAR_NAMESILO_ENDPOINT "Namesilo API endpoint" "https://www.namesilo.com/api"
     prompt_value INSTALLER_ADMIN_NAME "Initial admin name" "Platform Admin"
-    prompt_value INSTALLER_ADMIN_EMAIL "Initial admin email" ""
-    prompt_secret INSTALLER_ADMIN_PASSWORD "Initial admin password"
-    prompt_optional INSTALLER_CUSTOMER_NAME "Sample customer name (optional)" ""
-    prompt_optional INSTALLER_CUSTOMER_EMAIL "Sample customer email (optional)" ""
-    prompt_optional_secret INSTALLER_CUSTOMER_PASSWORD "Sample customer password (optional)"
+    INSTALLER_ADMIN_EMAIL=''
+    unset INSTALLER_ADMIN_PASSWORD INSTALLER_CUSTOMER_PASSWORD
+    INSTALLER_CUSTOMER_NAME=""
+    INSTALLER_CUSTOMER_EMAIL=""
 
     if [[ "${INSTALLER_BACKUP_OFFSITE_ENABLED}" == "1" ]]; then
         [[ -n "${INSTALLER_BACKUP_OFFSITE_ENCRYPTION_KEY}" ]] || fail "INSTALLER_BACKUP_OFFSITE_ENCRYPTION_KEY is required when offsite replication is enabled"
@@ -409,6 +459,7 @@ assert_fresh_installation() {
     [[ ! -e "${INSTALLER_INSTALL_PATH}/current" && ! -L "${INSTALLER_INSTALL_PATH}/current" ]] || fail "updates are disabled pending verified backup and recovery acceptance; existing installation was not changed"
     [[ ! -e "${INSTALLER_INSTALL_PATH}/shared" && ! -L "${INSTALLER_INSTALL_PATH}/shared" ]] || fail "existing shared state requires reviewed offline backup and recovery; this installer accepts an empty fresh destination only"
     [[ ! -e "${INSTALLER_MIGRATION_MARKER}" && ! -L "${INSTALLER_MIGRATION_MARKER}" ]] || fail "interrupted migration recovery is disabled pending verified backup and recovery acceptance; use a reviewed offline recovery procedure"
+    [[ ! -e "${INSTALLER_STATE_DIR}/runtime-accepted" && ! -L "${INSTALLER_STATE_DIR}/runtime-accepted" ]] || fail "existing runtime acceptance requires reviewed offline recovery"
 }
 
 validate_configuration() {
@@ -556,8 +607,9 @@ render_application_files() {
     export INSTALLER_DNS_DEFAULT_TTL INSTALLER_STRIPE_SECRET_KEY
     export INSTALLER_STRIPE_WEBHOOK_SECRET INSTALLER_REGISTRAR_PROVIDER INSTALLER_REGISTRAR_API_KEY
     export INSTALLER_REGISTRAR_API_SECRET INSTALLER_REGISTRAR_NAMESILO_ENDPOINT
-    export INSTALLER_ADMIN_NAME INSTALLER_ADMIN_EMAIL INSTALLER_ADMIN_PASSWORD
-    export INSTALLER_CUSTOMER_NAME INSTALLER_CUSTOMER_EMAIL INSTALLER_CUSTOMER_PASSWORD
+    export INSTALLER_ADMIN_NAME INSTALLER_ADMIN_EMAIL
+    unset INSTALLER_ADMIN_PASSWORD INSTALLER_CUSTOMER_PASSWORD
+    export INSTALLER_CUSTOMER_NAME INSTALLER_CUSTOMER_EMAIL
 
     # Keep the accepted environment intact if rendering/validation fails.
     local env_candidate="${INSTALLER_STATE_DIR}/.env-candidate"
@@ -591,10 +643,13 @@ configure_database() {
     db_user="$(sql_escape "${INSTALLER_DB_USER}")"
     db_host="$(sql_escape "${INSTALLER_DB_HOST}")"
     db_pass="$(sql_escape "${INSTALLER_DB_PASS}")"
-    mysql <<SQL
+    local occupied
+    occupied="$(env -i PATH=/usr/bin:/bin /usr/bin/mysql --no-defaults --protocol=SOCKET --socket=/run/mysqld/mysqld.sock --user=root --batch --skip-column-names -e "SELECT (SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='${db_name}') + (SELECT COUNT(*) FROM mysql.user WHERE User='${db_user}' AND Host='${db_host}');")"
+    [[ "$occupied" == 0 ]] || fail "database or account name already exists; fresh installer will not adopt it"
+    env -i PATH=/usr/bin:/bin /usr/bin/mysql --no-defaults --protocol=SOCKET --socket=/run/mysqld/mysqld.sock --user=root <<SQL
 SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES';
-CREATE DATABASE IF NOT EXISTS \`${db_name}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER IF NOT EXISTS '${db_user}'@'${db_host}' IDENTIFIED BY '${db_pass}';
+CREATE DATABASE \`${db_name}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER '${db_user}'@'${db_host}' IDENTIFIED BY '${db_pass}';
 GRANT ALL PRIVILEGES ON \`${db_name}\`.* TO '${db_user}'@'${db_host}';
 FLUSH PRIVILEGES;
 SQL
@@ -614,22 +669,140 @@ configure_apache() {
     mark_step_done "apache"
 }
 
-run_application_bootstrap() {
+collect_initial_identity() {
+    local email password confirmation hash helper identity
+    # Bash local variables inherit export attributes from an inherited environment.
+    export -n email password confirmation hash helper identity
+    # Refuse interrupted identity state before collecting fresh credentials.
+    identity="${INSTALLER_STATE_DIR}/initial-admin.json"
+    [[ ! -e "$identity" && ! -L "$identity" ]] || fail 'private identity already exists; inspect interrupted installation'
+    helper="${INSTALLER_RELEASE_PATH}/bin/install-initial-admin.php"
+    [[ -f "$helper" && ! -L "$helper" ]] || fail "release lacks secure initial-admin helper"
+    while true; do
+        read -r -p 'Admin email (your sign-in name): ' email
+        if email="$(printf '%s' "$email" | php "$helper" validate-email)"; then break; fi
+        log "enter a valid email address"
+    done
+    while true; do
+        read -r -s -p 'Admin password (14–72 bytes): ' password; printf '\n'
+        read -r -s -p 'Confirm password: ' confirmation; printf '\n'
+        if [[ "$password" != "$confirmation" ]]; then unset password confirmation; log 'passwords did not match'; continue; fi
+        if hash="$(printf '%s' "$password" | php "$helper" hash)"; then unset password confirmation; break; fi
+        unset password confirmation; log 'password must be14–72 bytes'
+    done
+    # Recheck after prompting before opening the identity output.
+    [[ ! -e "$identity" && ! -L "$identity" ]] || fail 'private identity already exists; inspect interrupted installation'
+    # PHP variables must remain literal; identity values enter only through stdin.
+    # shellcheck disable=SC2016
+    printf '%s\n%s' "$email" "$hash" | php -r '$email=rtrim(fgets(STDIN),"\n");$hash=stream_get_contents(STDIN);echo json_encode(["email"=>$email,"password_hash"=>$hash],JSON_THROW_ON_ERROR);' > "$identity"
+    chmod 600 "$identity"
+    INSTALLER_ADMIN_EMAIL="$email"
+    unset hash
+}
+
+application_php() {
+    runuser -u "${INSTALLER_SYSTEM_USER}" -- env -i PATH=/usr/bin:/bin HOME="/var/lib/${INSTALLER_SYSTEM_USER}" /usr/bin/php "$@"
+}
+
+prepare_application_database() {
     INSTALLER_ROLLBACK="manual_recovery_required"
-    write_status running
+    stage database
+    # Database and account creation can commit before the application migrations.
     printf '%s\n' "${INSTALLER_TARGET}" > "${INSTALLER_MIGRATION_MARKER}"
+    sync -f "${INSTALLER_MIGRATION_MARKER}"
+    configure_database
+}
+
+run_application_bootstrap() {
     log "running migrations; DDL may partially commit. Automatic rollback is unavailable"
-    runuser -u "${INSTALLER_SYSTEM_USER}" -- php "${INSTALLER_RELEASE_PATH}/bin/migrate.php"
+    application_php "${INSTALLER_RELEASE_PATH}/bin/migrate.php"
     if [[ "${INSTALLER_MODE}" == "install" ]]; then
-        log "seeding initial account and catalog (fresh installation only)"
-        runuser -u "${INSTALLER_SYSTEM_USER}" -- php "${INSTALLER_RELEASE_PATH}/bin/seed.php"
+        application_php "${INSTALLER_RELEASE_PATH}/bin/install-initial-admin.php" create < "${INSTALLER_STATE_DIR}/initial-admin.json"
+        rm -- "${INSTALLER_STATE_DIR}/initial-admin.json"
+        application_php "${INSTALLER_RELEASE_PATH}/bin/seed-catalog.php"
     fi
 
     mark_step_done "app-bootstrap"
 }
 
-enable_runtime_services() {
+install_runtime_startup_gate() {
+    local gate=sitecritter-installer-startup-gate.service unit directory path
+    local -a protected_units=(apache2.service unified-hosting-worker.service
+        unified-hosting-scheduler.timer unified-hosting-scheduler.service)
+    for path in "${INSTALLER_SYSTEMD_DIR}/${gate}" \
+        "${INSTALLER_STATE_DIR}/runtime-startup-gate" "${INSTALLER_STATE_DIR}/runtime-acceptance.lock"; do
+        [[ ! -e "$path" && ! -L "$path" ]] || fail "existing startup gate requires reviewed offline recovery: $path"
+    done
+    for unit in "${protected_units[@]}"; do
+        directory="${INSTALLER_SYSTEMD_DIR}/${unit}.d"
+        [[ ! -L "$directory" ]] || fail "linked systemd configuration directory refused: $directory"
+        path="$directory/50-sitecritter-installer-startup-gate.conf"
+        [[ ! -e "$path" && ! -L "$path" ]] || fail "existing startup gate drop-in requires reviewed offline recovery: $path"
+    done
+
+    : > "${INSTALLER_STATE_DIR}/runtime-acceptance.lock"
+    cat > "${INSTALLER_STATE_DIR}/runtime-startup-gate" <<'GATE'
+set -euo pipefail
+state="$1"
+pending="$state/migration-pending"
+accepted="$state/runtime-accepted"
+lock="$state/runtime-acceptance.lock"
+ready=0
+
+while :; do
+    if [[ -f "$pending" && ! -L "$pending" && -f "$lock" && ! -L "$lock" ]]; then
+        lock_status=0
+        flock --nonblock --conflict-exit-code 42 "$lock" true || lock_status=$?
+        if [[ "$lock_status" == 42 ]]; then
+            if (( ! ready )); then
+                systemd-notify --ready
+                ready=1
+            fi
+            sleep 0.2
+            continue
+        fi
+    fi
+    # The installer atomically renames pending to accepted before releasing its lock.
+    if [[ -f "$accepted" && ! -L "$accepted" && ! -e "$pending" && ! -L "$pending" ]] \
+        && read -r target < "$accepted" && [[ "$target" =~ ^[0-9a-f]{40}$ ]]; then
+        if (( ! ready )); then systemd-notify --ready; fi
+        exit 0
+    fi
+    printf 'SiteCritter startup requires completed or live installer acceptance.\n' >&2
+    exit 1
+done
+GATE
+    cat > "${INSTALLER_SYSTEMD_DIR}/${gate}" <<UNIT
+[Unit]
+Description=SiteCritter installation startup gate
+RequiresMountsFor=${INSTALLER_STATE_DIR}
+
+[Service]
+Type=notify
+NotifyAccess=all
+RemainAfterExit=yes
+TimeoutStartSec=10s
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/bin/bash ${INSTALLER_STATE_DIR}/runtime-startup-gate ${INSTALLER_STATE_DIR}
+UNIT
+    chmod 644 "${INSTALLER_SYSTEMD_DIR}/${gate}"
+    for unit in "${protected_units[@]}"; do
+        directory="${INSTALLER_SYSTEMD_DIR}/${unit}.d"
+        if [[ ! -d "$directory" ]]; then
+            mkdir -m 755 -- "$directory"
+        fi
+        cat > "$directory/50-sitecritter-installer-startup-gate.conf" <<UNIT
+[Unit]
+BindsTo=$gate
+After=$gate
+UNIT
+        chmod 644 "$directory/50-sitecritter-installer-startup-gate.conf"
+    done
+    sync -f "${INSTALLER_SYSTEMD_DIR}" "${INSTALLER_STATE_DIR}"
     systemctl daemon-reload
+}
+
+enable_runtime_services() {
     systemctl enable --now unified-hosting-worker.service
     systemctl enable --now unified-hosting-scheduler.timer
 
@@ -638,7 +811,7 @@ enable_runtime_services() {
 
 run_health_check() {
     log "running application health check"
-    runuser -u "${INSTALLER_SYSTEM_USER}" -- php "${INSTALLER_RELEASE_PATH}/bin/install-healthcheck.php"
+    application_php "${INSTALLER_RELEASE_PATH}/bin/install-healthcheck.php"
 }
 
 quiesce_application() {
@@ -660,11 +833,12 @@ activate_release() {
     a2dissite 000-default.conf >/dev/null 2>&1 || true
     a2ensite unified-hosting-platform.conf
     apache2ctl configtest
-    systemctl start apache2
+    systemctl enable --now apache2.service
 }
 
 complete_installation() {
-    rm -f "${INSTALLER_MIGRATION_MARKER}"
+    mv -Tf "${INSTALLER_MIGRATION_MARKER}" "${INSTALLER_STATE_DIR}/runtime-accepted"
+    sync -f "${INSTALLER_STATE_DIR}/runtime-accepted"
     INSTALLER_ROLLBACK="not_available"
     INSTALLER_STAGE="complete"
     write_status completed
@@ -676,30 +850,50 @@ complete_installation() {
     log "Accepted Linux backend, TLS, DNS/mail delivery, runtime isolation and complete recovery still require deployment acceptance"
 }
 
+finish_release_activation() {
+    stage activation; activate_release
+    stage services; enable_runtime_services
+    if (($#)); then
+        stage acceptance; "$@"
+    fi
+    complete_installation
+}
+
+run_runtime_acceptance() {
+    # The installer alone holds this descriptor. Descendants cannot keep the gate
+    # open after the installer exits during activation or the HTTP acceptance probe.
+    exec 8<> "${INSTALLER_STATE_DIR}/runtime-acceptance.lock"
+    flock -n 8 || fail "another installer owns runtime acceptance"
+    finish_release_activation "$@" 8>&-
+    exec 8>&-
+}
+
 main() {
     parse_arguments "$@"
     require_root
     check_ubuntu_release
     check_prerequisites
+    [[ -n "$INSTALLER_ARCHIVE" ]] || fail "secure fresh installation requires a reviewed local --archive and --sha256; remote-only bootstrap is retired"
     validate_local_artifact
+    reject_legacy_admin_config
     ensure_state_dirs
+    # Reject an unsafe rerun before taking ownership of the last status receipt.
+    check_recovery_state
     INSTALLER_STATUS_STARTED=1
     trap on_error ERR INT TERM
-    check_recovery_state
     stage configuration
     collect_configuration
     stage packages; install_packages
     stage system_user; ensure_system_user
     stage directories; prepare_directories
     stage download; download_release
+    stage identity; collect_initial_identity
     stage maintenance; quiesce_application
-    stage configuration_files; render_application_files
-    stage database; configure_database
+    stage configuration_files; render_application_files; install_runtime_startup_gate
+    prepare_application_database
     stage migrations; run_application_bootstrap
     stage health_check; run_health_check
-    stage activation; activate_release
-    stage services; enable_runtime_services
-    complete_installation
+    run_runtime_acceptance run_health_check
 }
 
 # Sourcing exposes component functions without executing a privileged installation.

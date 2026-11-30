@@ -9,8 +9,10 @@ use PDO;
 
 class NotificationService
 {
-    public function __construct(private readonly Application $app)
-    {
+    public function __construct(
+        private readonly Application $app,
+        private readonly ?TransactionalEmailService $emailTransport = null
+    ) {
     }
 
     /**
@@ -98,44 +100,46 @@ class NotificationService
             throw new \RuntimeException('Notification not found.');
         }
 
-        if ((string) $notification['status'] === 'delivered') {
+        $policy = new NotificationDeliveryPolicy();
+        if ($policy->isCompleted((string) $notification['status'])) {
             return;
-        }
-
-        $customer = $this->findCustomer((int) $notification['customer_id']);
-        if (!$customer || trim((string) ($customer['billing_email'] ?? '')) === '') {
-            throw new \RuntimeException('Notification delivery requires a customer billing email.');
         }
 
         $attempts = (int) ($job['attempts'] ?? 1);
         $maxAttempts = (int) ($job['max_attempts'] ?? 5);
-        $policy = new NotificationDeliveryPolicy();
-        $email = TransactionalEmailService::fromConfig(
-            (array) $this->app->config('notifications', []),
-            (array) $this->app->config('paths', [])
-        );
 
         try {
+            $customer = $this->findCustomer((int) $notification['customer_id']);
+            if (!$customer || trim((string) ($customer['billing_email'] ?? '')) === '') {
+                throw new \RuntimeException('Notification delivery requires a customer billing email.');
+            }
+
+            $email = $this->emailTransport ?? TransactionalEmailService::fromConfig(
+                (array) $this->app->config('notifications', []),
+                (array) $this->app->config('paths', [])
+            );
+
             $result = $email->send(
                 (string) $customer['billing_email'],
                 (string) $notification['subject'],
                 (string) $notification['message']
             );
+            $status = $policy->statusOnTransportSuccess((string) ($result['provider'] ?? ''));
 
             $update = $this->app->db()->pdo()->prepare(
                 'UPDATE notifications
-                 SET status = :status, delivered_at = NOW()
+                 SET status = :status, delivered_at = NULL
                  WHERE id = :id'
             );
             $update->execute([
-                'status' => 'delivered',
+                'status' => $status,
                 'id' => $notificationId,
             ]);
 
             $this->insertDeliveryAttempt(
                 $notificationId,
                 (string) $notification['channel'],
-                'delivered',
+                $status,
                 (string) ($result['provider'] ?? ''),
                 (string) ($result['reference'] ?? ''),
                 null

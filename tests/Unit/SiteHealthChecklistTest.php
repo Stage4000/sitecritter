@@ -1,0 +1,165 @@
+<?php
+declare(strict_types=1);
+
+use App\Services\SiteHealthChecklist;
+use App\Services\BackupRecoveryScope;
+
+return [
+    'Site health never promotes missing malformed future or unverified data to healthy' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $service = ['id' => 10];
+        foreach ($policy->checks($service, $now) as $check) {
+            test_assert_same('unknown', $check['state']);
+            test_assert_true(str_starts_with($check['action_url'], '/services/10#'));
+            test_assert_same('', $check['verified_at']);
+        }
+        foreach ([null, '', 'tomorrow', '2026-02-30 12:00:00', '2027-01-01 00:00:00'] as $time) {
+            $service['domains'] = [['id'=>2,'is_primary'=>1,'status'=>'active','delegation_checked_at'=>$time]];
+            $service['certificates'] = [['domain_id'=>2,'status'=>'active','issued_at'=>$time,'provider'=>'internal-simulated']];
+            $service['website'] = ['publish_status'=>'published','published_at'=>$time];
+            $service['backups'] = [['status'=>'completed','completed_at'=>$time]];
+            test_assert_same(['unknown','unknown','unknown','unknown'], array_column($policy->checks($service,$now),'state'));
+        }
+    },
+    'Site health distinguishes stale records pending work failures and real primary domain selection' => static function (): void {
+        $policy = new SiteHealthChecklist();$now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $service = ['id'=>21,'domains'=>[
+            ['id'=>7,'is_primary'=>0,'status'=>'active','delegation_checked_at'=>'2026-11-16 11:00:00'],
+            ['id'=>2,'is_primary'=>1,'status'=>'active','delegation_checked_at'=>'2026-11-14 11:00:00']],
+            'certificates'=>[['domain_id'=>7,'status'=>'active'],['domain_id'=>2,'status'=>'pending']],
+            'website'=>['publish_status'=>'failed'], 'backups'=>[['status'=>'running']]];
+        $checks=$policy->checks($service,$now);
+        test_assert_same(['stale','pending','failed','pending'],array_column($checks,'state'));
+        test_assert_same('2026-11-14 11:00:00 UTC',$checks[0]['recorded_at']);
+        test_assert_same('Last delegation check',$checks[0]['record_label']);
+        test_assert_same('',$checks[0]['verified_at']);
+        $service['domains'][1]['delegation_checked_at']='2026-11-16 11:00:00';
+        $service['domains'][1]['delegation_error']='Provider error: secret diagnostic';
+        $service['certificates'][1]=['domain_id'=>2,'status'=>'active','last_error'=>'secret'];
+        $service['backups']=[['status'=>'failed','last_error'=>'secret']];
+        $checks=$policy->checks($service,$now);
+        test_assert_same(['pending','failed','failed','failed'],array_column($checks,'state'));
+        test_assert_true(!str_contains(json_encode($checks),'secret'));
+        foreach($checks as $check){test_assert_true(str_starts_with($check['action_url'],'/services/21#'));}
+    },
+    'Site health records DNS checks and withdrawal without implying verified delivery' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $service = ['id' => 10, 'domains' => [[
+            'id' => 2, 'is_primary' => 1, 'status' => 'active', 'delegation_error' => 'private diagnostic',
+            'delegation_checked_at' => '2026-11-15 11:59:59',
+        ]], 'website' => ['publish_status' => 'unpublished', 'published_at' => '2026-11-16 10:00:00']];
+        $checks = $policy->checks($service, $now);
+        test_assert_same('stale', $checks[0]['state']);
+        test_assert_same('', $checks[0]['verified_at']);
+        test_assert_true(str_contains($checks[0]['description'], 'did not confirm the expected nameservers'));
+        test_assert_true(!str_contains($checks[0]['description'], 'private diagnostic'));
+        test_assert_same('withdrawn', $checks[2]['state']);
+        test_assert_same('', $checks[2]['verified_at']);
+        test_assert_same('2026-11-16 10:00:00 UTC', $checks[2]['recorded_at']);
+        test_assert_same('Withdrawal recorded', $checks[2]['record_label']);
+
+        $service['domains'][0]['delegation_checked_at'] = '2026-11-16 10:00:00';
+        $service['domains'][0]['delegation_error'] = null;
+        $checked = $policy->checks($service, $now)[0];
+        test_assert_same('unknown', $checked['state']);
+        test_assert_same('2026-11-16 10:00:00 UTC', $checked['recorded_at']);
+        test_assert_same('', $checked['verified_at']);
+    },
+    'Site health exposes backup age and limited recorded coverage without claiming a verified restore' => static function (): void {
+        $policy=new SiteHealthChecklist();$now=new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $backup=['status'=>'completed','completed_at'=>'2026-11-16 10:00:00','storage_path'=>'/private/synthetic',
+            'content_summary'=>['has_website'=>true,'coverage'=>BackupRecoveryScope::coverage(true),
+                'integrity'=>['sha256'=>str_repeat('a',64),'size_bytes'=>123]]];
+        $service=['id'=>10,'backups'=>[$backup]];
+        $check=$policy->checks($service,$now)[3];test_assert_same('healthy',$check['state']);
+        test_assert_same('2026-11-16 10:00:00 UTC',$check['recorded_at']);
+        test_assert_true(str_contains($check['description'],BackupRecoveryScope::DESCRIPTION));
+        test_assert_true(str_contains($check['description'],'excludes checked releases and their redirect rules'));
+        test_assert_true(str_contains($check['description'],'not been reverified'));
+        foreach ([null, '  '] as $invalidPath) {
+            $service['backups'][0]['storage_path'] = $invalidPath;
+            test_assert_same('unknown', $policy->checks($service, $now)[3]['state']);
+        }
+        $service['backups'][0]=$backup;$service['backups'][0]['completed_at']='2026-11-14 11:59:59';
+        test_assert_same('stale',$policy->checks($service,$now)[3]['state']);
+        $service['backups']=[['status'=>'queued'], $backup];test_assert_same('pending',$policy->checks($service,$now)[3]['state']);
+        test_assert_same('2026-11-16 10:00:00 UTC',$policy->checks($service,$now)[3]['recorded_at']);
+    },
+    'Site health requires usable restore metadata on the same completed backup record' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $validIntegrity = ['sha256' => str_repeat('a', 64), 'size_bytes' => 123];
+        $summary = ['has_website' => true, 'coverage' => BackupRecoveryScope::coverage(true), 'integrity' => $validIntegrity];
+        $completed = ['status' => 'completed', 'completed_at' => '2026-11-16 10:00:00',
+            'storage_path' => '/private/synthetic', 'content_summary' => $summary];
+        $earlier = array_replace($completed, ['completed_at' => '2026-11-16 09:00:00']);
+        $invalidSummaries = [
+            array_diff_key($summary, ['integrity' => true]),
+            array_replace($summary, ['integrity' => ['sha256' => 'invalid', 'size_bytes' => 123]]),
+            array_replace($summary, ['integrity' => ['sha256' => $validIntegrity['sha256'], 'size_bytes' => '123']]),
+            array_diff_key($summary, ['has_website' => true]),
+            array_replace($summary, ['has_website' => false]),
+            array_replace($summary, ['has_website' => 'true']),
+        ];
+        foreach ($invalidSummaries as $invalidSummary) {
+            $latest = array_replace($completed, ['content_summary' => $invalidSummary]);
+            $check = $policy->checks(['id' => 10, 'backups' => [$latest, $earlier]], $now)[3];
+            test_assert_same('unknown', $check['state']);
+            test_assert_same('2026-11-16 10:00:00 UTC', $check['recorded_at']);
+            test_assert_same('', $check['verified_at']);
+            test_assert_same('/services/10#backups', $check['action_url']);
+            test_assert_true(!str_contains($check['description'], $completed['storage_path']));
+            test_assert_true(!str_contains($check['description'], $validIntegrity['sha256']));
+        }
+
+        $after48Hours = new DateTimeImmutable('2026-11-18 12:00:00 UTC');
+        $incomplete = array_replace($completed, ['content_summary' => $invalidSummaries[0]]);
+        test_assert_same('unknown', $policy->checks(['id' => 10, 'backups' => [$incomplete]], $after48Hours)[3]['state']);
+    },
+    'Site health reports checked release coverage without inferring rollout or restore' => static function (): void {
+        $policy = new SiteHealthChecklist();
+        $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $summary = [
+            'version' => 2, 'has_website' => true,
+            'coverage' => ['scope' => \App\Services\CheckedBuilderReleaseBackup::SCOPE, 'checked_release' => true],
+            'release_id' => str_repeat('a', 64), 'integrity' => ['sha256' => str_repeat('b', 64), 'size_bytes' => 123],
+        ];
+        $service = ['id' => 10, 'backups' => [[
+            'status' => 'completed', 'completed_at' => '2026-11-16 10:00:00', 'storage_path' => '/fixture/checked.json',
+            'content_summary' => $summary,
+        ]]];
+        $health = $policy->checks($service, $now)[3];
+        test_assert_same('healthy', $health['state']);
+        test_assert_same('', $health['verified_at']);
+        test_assert_true(str_contains($health['description'], BackupRecoveryScope::CHECKED_DESCRIPTION));
+        test_assert_true(!str_contains($health['description'], $summary['release_id']));
+        $service['backups'][0]['content_summary']['release_id'] = 'unknown';
+        test_assert_same('unknown', $policy->checks($service, $now)[3]['state']);
+    },
+    'Site health rejects expired certificates and never borrows another domain certificate' => static function (): void {
+        $policy=new SiteHealthChecklist();$now=new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $service=['id'=>10,'domains'=>[['id'=>2,'is_primary'=>1]],'certificates'=>[
+            ['domain_id'=>7,'status'=>'active','issued_at'=>'2026-11-16 10:00:00'],
+            ['domain_id'=>2,'status'=>'active','issued_at'=>'2026-09-01 10:00:00','expires_at'=>'2026-11-16 11:00:00']]];
+        test_assert_same('failed',$policy->checks($service,$now)[1]['state']);
+        $service['certificates']=[$service['certificates'][0]];test_assert_same('unknown',$policy->checks($service,$now)[1]['state']);
+    },
+    'Site health is UTC deterministic escapes content and provides only same-site read links' => static function (): void {
+        $old=date_default_timezone_get();date_default_timezone_set('America/Los_Angeles');
+        try {
+            $service=['id'=>10,'domains'=>[['id'=>2,'is_primary'=>1,'delegation_checked_at'=>'2026-11-16 11:00:00']]];
+            $checks=(new SiteHealthChecklist())->checks($service,new DateTimeImmutable('2026-11-16 12:00:00 UTC'));
+            test_assert_same('2026-11-16 11:00:00 UTC',$checks[0]['recorded_at']);
+            test_assert_same('',$checks[0]['verified_at']);
+            $onboarding=['steps'=>[['description'=>'<script>synthetic</script>']]];
+            ob_start();require dirname(__DIR__,2).'/views/customer/partials/site-health.php';$html=(string)ob_get_clean();
+            test_assert_true(!str_contains($html,'<script>'));test_assert_true(str_contains($html,'&lt;script&gt;'));
+            test_assert_same(0,preg_match('/<form|<button|method="post"/i',$html));
+            preg_match_all('/href="([^"]+)"/',$html,$links);test_assert_count(5,$links[1]);
+            foreach($links[1] as $link){test_assert_true(str_starts_with($link,'/services/10#'));}
+            test_assert_true(str_contains($html,'Last verification: Not verified here'));
+        } finally {date_default_timezone_set($old);}
+    },
+];

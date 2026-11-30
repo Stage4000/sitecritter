@@ -14,7 +14,10 @@ class RegistrarDomainPolicy
         $domainName = preg_replace('/^https?:\/\//', '', $domainName) ?? $domainName;
         $domainName = trim($domainName, "/ \t\n\r\0\x0B");
 
-        return rtrim($domainName, '.');
+        // Accept one DNS root dot without hiding additional empty labels.
+        return str_ends_with($domainName, '.') && !str_ends_with($domainName, '..')
+            ? substr($domainName, 0, -1)
+            : $domainName;
     }
 
     public function assertValidDomain(string $domainName): string
@@ -57,6 +60,6 @@ class RegistrarDomainPolicy
             return false;
         }
 
-        return (bool) preg_match('/^(?=.{1,253}$)(?!-)(?:[a-z0-9-]{1,63}\.)+[a-z]{2,63}$/i', $domain);
+        return (bool) preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i', $domain);
     }
 }

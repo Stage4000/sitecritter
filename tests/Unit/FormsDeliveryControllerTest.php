@@ -1,0 +1,57 @@
+<?php
+declare(strict_types=1);
+require_once dirname(__DIR__).'/Support/FormsDeliveryFixture.php';
+return [
+    'Actual email settings controller enforces refreshed identity CSRF optimistic revision and preserves invalid edits' => static function():void {
+        [$fixture,$real,$pdo,$request]=forms_delivery_fixture();try {
+            $auth=new class extends App\Services\AuthService {
+                public ?array $fresh=['id'=>1,'customer_id'=>1,'roles'=>['customer']];public int $refreshes=0;
+                public function __construct(){}public function refreshUser():?array{$this->refreshes++;return $this->fresh;}
+            };
+            $app=new class($auth,$real->formDelivery()) extends App\Application {
+                public array $captured=[];public function __construct(private readonly App\Services\AuthService $fake,private readonly App\Services\FormsDeliveryService $delivery){parent::__construct([]);}
+                public function auth():App\Services\AuthService{return $this->fake;}public function formDelivery():App\Services\FormsDeliveryService{return $this->delivery;}
+                public function render(string $template,array $data=[],int $status=200):App\Http\Response{$this->captured=[$template,$data,$status];return new App\Http\Response('fixture',$status);}
+            };
+            $controller=new App\Controllers\SiteWorkspaceController($app);$_SESSION['_csrf_token']='synthetic-csrf';
+            $post=static fn(array $body)=>new App\Http\Request('POST','/services/10/forms/email-settings',[],$body,'',[],[],['id'=>'10']);
+            $controller->saveEmailSettings($post(['recipient'=>'recipient@example.test','enabled'=>'1','revision'=>'0','_csrf'=>'wrong']));test_assert_same(422,$app->captured[2]);test_assert_same(true,$app->captured[1]['savePaused']);test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM form_delivery_settings')->fetchColumn());
+            test_assert_same(false, $app->captured[1]['recipientInvalid']);
+            $controller->saveEmailSettings($post(['recipient'=>'', 'enabled'=>'1', 'revision'=>'0', '_csrf'=>'synthetic-csrf']));
+            test_assert_same(422, $app->captured[2]);
+            test_assert_same(true, $app->captured[1]['recipientInvalid']);
+            test_assert_same('Enter an email address to receive alerts, or turn email alerts off.', $app->captured[1]['notice']);
+            test_assert_same(true, $app->captured[1]['values']['enabled']);
+            test_assert_same(0, (int)$pdo->query('SELECT COUNT(*) FROM form_delivery_settings')->fetchColumn());
+            $controller->saveEmailSettings($post(['recipient'=>'recipient@example.test','enabled'=>'1','revision'=>'0','_csrf'=>'synthetic-csrf']));test_assert_same(1,(int)$pdo->query('SELECT revision FROM form_delivery_settings')->fetchColumn());
+            $controller->saveEmailSettings($post(['recipient'=>'changed@example.test','enabled'=>'1','revision'=>'0','_csrf'=>'synthetic-csrf']));test_assert_same(409,$app->captured[2]);test_assert_same(true,$app->captured[1]['savePaused']);test_assert_same('changed@example.test',$app->captured[1]['values']['recipient']);
+            test_assert_same(false, $app->captured[1]['recipientInvalid']);
+            $controller->saveEmailSettings($post(['recipient'=>"bad\r\naddress",'enabled'=>'1','revision'=>'1','_csrf'=>'synthetic-csrf']));test_assert_same(422,$app->captured[2]);test_assert_same(1,(int)$pdo->query('SELECT revision FROM form_delivery_settings')->fetchColumn());
+            test_assert_same(false,$app->captured[1]['savePaused']);
+            test_assert_same(true, $app->captured[1]['recipientInvalid']);
+            test_assert_same('Enter one valid email address, such as name@example.com.', $app->captured[1]['notice']);
+            $pdo->exec("CREATE TRIGGER reject_settings_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'synthetic settings failure'); END");
+            $controller->saveEmailSettings($post(['recipient'=>'retained@example.test','enabled'=>'1','revision'=>'1','_csrf'=>'synthetic-csrf']));
+            test_assert_same(503,$app->captured[2]);test_assert_same(true,$app->captured[1]['savePaused']);
+            test_assert_same('retained@example.test',$app->captured[1]['values']['recipient']);
+            test_assert_same('recipient@example.test',$pdo->query('SELECT recipient FROM form_delivery_settings')->fetchColumn());
+            $pdo->exec('DROP TRIGGER reject_settings_audit');
+            $auth->fresh=['id'=>2,'customer_id'=>2,'roles'=>['customer']];$controller->saveEmailSettings($post(['recipient'=>'foreign@example.test','enabled'=>'1','revision'=>'1','_csrf'=>'synthetic-csrf']));test_assert_same(404,$app->captured[2]);
+            $auth->fresh=null;$before=$pdo->query('SELECT total_changes()')->fetchColumn();$controller->saveEmailSettings($post(['_csrf'=>'synthetic-csrf']));test_assert_same($before,$pdo->query('SELECT total_changes()')->fetchColumn());test_assert_same(8,$auth->refreshes);
+        }finally{$fixture->cleanup();}
+    },
+    'Actual retry controller requires CSRF current customer and safe intent state' => static function():void {
+        [$fixture,$real,$pdo,$request]=forms_delivery_fixture();try {
+            $job=forms_delivery_queued($real,$fixture,$request);$worker=new App\Services\FormsDeliveryService($real,new App\Services\FormsDeliveryTransport(['transport'=>'mail','from_address'=>'invalid'],static function(){throw new RuntimeException('Unexpected sender invocation');}));$worker->handle($job);
+            $auth=new class extends App\Services\AuthService {public function __construct(){}public function refreshUser():?array{return ['id'=>1,'customer_id'=>1,'roles'=>['customer']];}};
+            $app=new class($auth,$real->formDelivery()) extends App\Application {
+                public function __construct(private readonly App\Services\AuthService $fake,private readonly App\Services\FormsDeliveryService $delivery){parent::__construct([]);}public function auth():App\Services\AuthService{return $this->fake;}public function formDelivery():App\Services\FormsDeliveryService{return $this->delivery;}
+            };
+            $controller=new App\Controllers\SiteWorkspaceController($app);$_SESSION['_csrf_token']='synthetic-csrf';
+            $post=static fn(string $csrf)=>new App\Http\Request('POST','/services/10/forms/1/retry-email',[],['_csrf'=>$csrf,'revision'=>'1'],'',[],[],['id'=>'10','submissionId'=>'1']);
+            $controller->retryEmail($post('wrong'));test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+            $controller->retryEmail($post('synthetic-csrf'));test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+            $controller->retryEmail($post('synthetic-csrf'));test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+        }finally{$fixture->cleanup();}
+    },
+];

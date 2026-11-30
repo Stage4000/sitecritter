@@ -1,0 +1,36 @@
+<?php
+declare(strict_types=1);
+if (PHP_SAPI !== 'cli') { exit(1); }
+require dirname(__DIR__) . '/bootstrap.php';
+$_SESSION = ['_csrf_token'=>'synthetic-health-token'];
+$id = match ($argv[1] ?? '') {
+    '21' => 21,
+    '22' => 22,
+    default => 10,
+};
+$service = ['id'=>$id,'product_name'=>'Hosting','name'=>'Synthetic website '.$id,'service_type'=>'website_hosting',
+    'status'=>'runtime_ready','billing_status'=>'paid','storage_gb'=>5,'email_accounts'=>0,'builder_enabled'=>1,
+    'suspension_reason'=>null,'suspended_at'=>null,'parent_service'=>null,'website'=>null,'backups'=>[],
+    'events'=>[],'domains'=>[],'dns_records'=>[],'certificates'=>[],'child_services'=>[],'mailboxes'=>[],
+    'mail_forwarders'=>[],'mail_settings'=>['hostname'=>'mail.example.test','imap_port'=>993,'pop_port'=>995,'smtp_port'=>465,'security'=>'SSL/TLS'],
+    'dns_nameservers'=>['ns1.example.test','ns2.example.test']];
+if ($id === 10) {
+    $service['domains'] = [['id'=>2,'is_primary'=>1,'domain_name'=>'synthetic.example.test','status'=>'pending_dns',
+        'dns_target'=>'203.0.113.1','delegation_checked_at'=>gmdate('Y-m-d H:i:s',time()-172800),
+        'delegation_error'=>null,'registrar_provider'=>null,'registrar_status'=>null,'expires_at'=>null]];
+    $service['certificates'] = [['id'=>1,'domain_id'=>2,'domain_name'=>'synthetic.example.test','common_name'=>'synthetic.example.test',
+        'status'=>'pending','provider'=>'internal-simulated','issued_at'=>null,'expires_at'=>null,'last_error'=>null]];
+    $service['website'] = ['id'=>1,'builder_enrolled'=>1,'publish_status'=>'failed','site_path'=>'/synthetic/unpublished','pages'=>[]];
+    $service['backups'] = [['id'=>1,'status'=>'completed','backup_type'=>'manual','completed_at'=>gmdate('Y-m-d H:i:s',time()-3600),
+        'created_at'=>gmdate('Y-m-d H:i:s',time()-3600),'storage_path'=>'/synthetic/backup','size_bytes'=>123,'last_error'=>null,
+        'content_summary'=>['has_website'=>true,'coverage'=>App\Services\BackupRecoveryScope::coverage(true),
+            'integrity'=>['sha256'=>str_repeat('a',64),'size_bytes'=>123]]]];
+}
+if ($id === 22) {
+    $service['website'] = ['id'=>2,'builder_enrolled'=>1,'publish_status'=>'unpublished',
+        'published_at'=>gmdate('Y-m-d H:i:s',time()-1800),'site_path'=>'/synthetic/unpublished','pages'=>[]];
+}
+$onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
+echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Health fixture</title><body>';
+require dirname(__DIR__,2).'/views/customer/service-detail.php';
+echo '</body></html>';

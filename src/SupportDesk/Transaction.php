@@ -1,0 +1,57 @@
+<?php
+declare(strict_types=1);
+namespace App\SupportDesk;
+
+use PDO;
+use PDOStatement;
+use RuntimeException;
+use Throwable;
+
+/** Database-only support effects commit together; no host or transport calls. */
+final class Transaction
+{
+    private const TABLES = ['users', 'support_workspaces', 'support_members', 'support_sites',
+        'support_conversations', 'support_messages', 'support_events', 'support_reads'];
+
+    /** @template T
+     * @param callable(): T $operation
+     * @return T
+     */
+    public static function run(PDO $db, callable $operation): mixed
+    {
+        $driver = $db->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($db->inTransaction() || !in_array($driver, ['sqlite', 'mysql'], true)
+            || $db->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION || !$db->beginTransaction()) {
+            throw new RuntimeException('Support requires an owned transaction.');
+        }
+        try {
+            if ($driver === 'mysql') {
+                // Keep metadata locks until commit so DDL cannot replace an
+                // accepted participant with nontransactional storage mid-write.
+                foreach (self::TABLES as $table) {
+                    $probe = $db->query("SELECT 1 FROM $table LIMIT 0 FOR UPDATE");
+                    if (!$probe instanceof PDOStatement) { throw new RuntimeException('Support tables could not be verified.'); }
+                    $probe->closeCursor();
+                }
+                $names = "'" . implode("','", self::TABLES) . "'";
+                $probe = $db->query("SELECT COUNT(*) FROM information_schema.TABLES
+                    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'
+                    AND ENGINE='InnoDB' AND TABLE_NAME IN ($names)");
+                if (!$probe instanceof PDOStatement || (int) $probe->fetchColumn() !== count(self::TABLES)) {
+                    throw new RuntimeException('Support requires InnoDB tables.');
+                }
+            }
+            $result = $operation();
+            if (!$db->commit()) { throw new RuntimeException('Support commit could not be confirmed.'); }
+            return $result;
+        } catch (Throwable $error) {
+            self::rollBackIfActive($db);
+            throw $error;
+        }
+    }
+
+    private static function rollBackIfActive(PDO $db): void
+    {
+        if ($db->inTransaction()) { $db->rollBack(); }
+    }
+}

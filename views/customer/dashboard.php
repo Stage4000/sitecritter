@@ -1,11 +1,23 @@
+<?php
+$websiteServices = array_filter($services, static fn (array $service): bool => ($service['service_type'] ?? '') === 'website_hosting');
+$activeWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => ($service['status'] ?? '') === 'active'));
+$attentionWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => in_array($service['status'] ?? '', ['failed', 'suspended'], true)));
+$settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => in_array($service['status'] ?? '', ['pending', 'awaiting_payment', 'queued', 'provisioning', 'runtime_ready'], true)));
+?>
 <div class="container py-4">
     <div class="row g-4 mb-4">
         <div class="col-md-4">
             <div class="card metric-card h-100">
                 <div class="card-body">
-                    <p class="text-muted small mb-1">Website status</p>
-                    <h2 class="h5 mb-2">Track launch progress</h2>
-                    <p class="mb-0 text-muted">Provisioning, billing, and service state stay linked in one dashboard.</p>
+                    <p class="text-muted small mb-1">Website hosting</p>
+                    <h2 class="h5 mb-2"><?= count($websiteServices) ?> hosting <?= count($websiteServices) === 1 ? 'service' : 'services' ?></h2>
+                    <?php if (!$websiteServices): ?>
+                        <p class="mb-3 text-muted">Choose a plan to start your first website.</p>
+                        <a class="btn btn-outline-primary btn-sm" href="/catalog">Explore website plans</a>
+                    <?php else: ?>
+                        <p class="mb-3 text-muted"><?= $activeWebsiteCount ?> active &middot; <?= $settingUpWebsiteCount ?> in setup &middot; <?= $attentionWebsiteCount ?> need attention</p>
+                        <a class="btn btn-outline-primary btn-sm" href="#services">Review your services</a>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -14,7 +26,7 @@
                 <div class="card-body">
                     <p class="text-muted small mb-1">Business email</p>
                     <h2 class="h5 mb-2"><?= e((string) ($mailbox_metrics['active_mailboxes'] ?? 0)) ?> active mailboxes</h2>
-                    <p class="mb-0 text-muted"><?= e((string) ($mailbox_metrics['total_mailboxes'] ?? 0)) ?> mailbox records are tied directly to your live services.</p>
+                    <p class="mb-0 text-muted"><?= e((string) ($mailbox_metrics['total_mailboxes'] ?? 0)) ?> mailboxes across your email services. Open an email service below for setup and connection details.</p>
                 </div>
             </div>
         </div>
@@ -38,7 +50,7 @@
             <div class="card table-card">
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h2 class="h5 mb-0">Services</h2>
+                        <h2 class="h5 mb-0" id="services" tabindex="-1">Services</h2>
                         <a class="btn btn-sm btn-primary" href="/catalog">Add service</a>
                     </div>
                     <div class="table-responsive">
@@ -75,8 +87,10 @@
                                                 <?php if (!empty($nextStep['action_url']) && !empty($nextStep['action_label'])): ?>
                                                     <a class="small" href="<?= e((string) $nextStep['action_url']) ?>"><?= e((string) $nextStep['action_label']) ?></a>
                                                 <?php endif; ?>
-                                            <?php else: ?>
+                                            <?php elseif (!empty($service['onboarding']['total']) && ($service['onboarding']['completed'] ?? 0) === $service['onboarding']['total']): ?>
                                                 <span class="small text-muted">Launch checklist complete.</span>
+                                            <?php else: ?>
+                                                <a class="small" href="/services/<?= e((string) $service['id']) ?>">Review setup details</a>
                                             <?php endif; ?>
                                         </td>
                                     </tr>

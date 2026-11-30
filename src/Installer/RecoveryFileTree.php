@@ -15,6 +15,64 @@ class RecoveryFileTree
         }
     }
 
+    /** Read one declared file from an offline fixture using the recovery path rules. */
+    public function readDeclaredFile(string $root, string $relativePath, int $limit): ?string
+    {
+        if ($limit < 1 || $limit > $this->maxBytes) {
+            throw new RuntimeException('Invalid declared file limit.');
+        }
+        $this->path($relativePath);
+        if (is_link($root)) {
+            throw new RuntimeException('Declared file roots must be local directories.');
+        }
+        $directory = $this->directory($root);
+        $parts = explode('/', $relativePath);
+        $name = array_pop($parts);
+        foreach ($parts as $part) {
+            $directory .= '/' . $part;
+            if (is_link($directory)) {
+                throw new RuntimeException('Declared file directories cannot be links.');
+            }
+            if (!file_exists($directory)) {
+                return null;
+            }
+            $this->directory($directory);
+        }
+        $path = $directory . '/' . $name;
+        if (is_link($path)) {
+            throw new RuntimeException('Declared files cannot be links.');
+        }
+        if (!file_exists($path)) {
+            return null;
+        }
+        $before = $this->regular($path);
+        if ($before['size'] > $limit) {
+            throw new RuntimeException('Declared file exceeds its size limit.');
+        }
+        $handle = @fopen($path, 'rb');
+        if ($handle === false) {
+            throw new RuntimeException('Cannot open declared file.');
+        }
+        try {
+            $identity = array_flip(['dev', 'ino', 'mode', 'nlink', 'size', 'mtime', 'ctime']);
+            $expected = array_intersect_key($before, $identity);
+            $opened = fstat($handle);
+            if ($opened === false || array_intersect_key($opened, $identity) !== $expected) {
+                throw new RuntimeException('Declared file identity changed.');
+            }
+            $bytes = stream_get_contents($handle, $limit + 1);
+            $after = fstat($handle);
+            if ($bytes === false || strlen($bytes) !== $before['size'] || $after === false
+                || array_intersect_key($after, $identity) !== $expected
+                || array_intersect_key($this->regular($path), $identity) !== $expected) {
+                throw new RuntimeException('Declared file changed during inspection.');
+            }
+            return $bytes;
+        } finally {
+            fclose($handle);
+        }
+    }
+
     /** @return array<string, mixed> */
     public function capture(string $sourceDirectory, string $newPrivateArchiveDirectory): array
     {

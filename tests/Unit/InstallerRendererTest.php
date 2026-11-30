@@ -17,7 +17,7 @@ return [
             $url
         );
     },
-    'installer env rendering includes operational and seed settings' => static function (): void {
+    'installer env rendering includes operational settings but never account seeds' => static function (): void {
         test_assert_true(class_exists(InstallerRenderer::class), 'InstallerRenderer class is missing.');
 
         $renderer = new InstallerRenderer();
@@ -48,7 +48,8 @@ return [
         test_assert_true(str_contains($env, 'SSL_ACME_EMAIL="ops@company.test"'));
         test_assert_true(str_contains($env, 'SSL_DNS_CREDENTIALS_FILE="/etc/letsencrypt/rfc2136.ini"'));
         test_assert_true(str_contains($env, 'DB_DSN="mysql:host=127.0.0.1;port=3306;dbname=unified_hosting;charset=utf8mb4"'));
-        test_assert_true(str_contains($env, 'SEED_ADMIN_EMAIL="admin@company.test"'));
+        test_assert_true(!str_contains($env, 'SEED_'));
+        test_assert_true(!str_contains($env, 'ChangeMe123!'));
         test_assert_true(str_contains($env, 'STRIPE_SECRET_KEY="sk_test_123"'));
         test_assert_true(str_contains($env, 'REGISTRAR_PROVIDER="openprovider"'));
         test_assert_true(str_contains($env, 'REGISTRAR_NAMESILO_ENDPOINT="https://www.namesilo.com/api"'));
@@ -99,7 +100,9 @@ return [
         ));
         test_assert_true(str_contains($workerUnit, 'User=unifiedhosting'));
         test_assert_true(str_contains($workerUnit, 'Restart=always'));
-        test_assert_true(str_contains($timerUnit, 'OnUnitActiveSec=5min'));
+        test_assert_true(str_contains($timerUnit, 'OnBootSec=2min'));
+        test_assert_true(str_contains($timerUnit, 'OnCalendar=*-*-* *:0/5:00'));
+        test_assert_true(!str_contains($timerUnit, 'OnUnitActiveSec='));
         test_assert_true(str_contains($timerUnit, 'Persistent=true'));
     },
 ];

@@ -3,6 +3,10 @@
 declare(strict_types=1);
 
 use App\Application;
+use App\Services\BuilderPageValidationException;
+use App\Services\BuilderSettingsTransaction;
+use App\Services\BuilderDraftTransaction;
+use App\Services\CheckedBuilderReleaseBackup;
 
 require dirname(__DIR__) . '/bootstrap.php';
 
@@ -13,14 +17,91 @@ if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn) || $dsn ==
 }
 $user = (string) getenv('MIGRATION_TEST_USER');
 $password = (string) getenv('MIGRATION_TEST_PASSWORD');
+
+function builder_fixture_app(string $database, string $dsn, string $user, string $password): Application
+{
+    return new Application(['db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password,
+        'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
+        'paths' => ['uploads' => '/synthetic-unused-uploads']]);
+}
+
+if (($argv[1] ?? '') === '--draft-race-worker') {
+    [$database, $action, $page, $version, $slug] = array_slice($argv, 2);
+    test_assert_true(preg_match('/\Asitecritter_settings_test_[a-f0-9]{16}\z/D', $database) === 1);
+    $app = builder_fixture_app($database, $dsn, $user, $password);
+    $app->db()->pdo()->exec('SET SESSION innodb_lock_wait_timeout = 12');
+    $input = ['title' => 'Competing ' . $action, 'slug' => $slug, 'access_revision' => $version];
+    try {
+        if ($action === 'create') {
+            $app->builder()->createPage(1, 10, $input, null);
+        } else {
+            $app->builder()->saveDraft(1, 10, (int) $page, $input, null);
+        }
+        echo "saved\n";
+    } catch (BuilderPageValidationException $error) {
+        $field = array_key_first($error->errors);
+        test_assert_same(false, $app->db()->pdo()->inTransaction());
+        echo 'conflict:' . $field . "\n";
+    }
+    exit(0);
+}
+
+/** @param list<list<string>> $requests */
+function run_builder_draft_race(PDO $pdo, PDO $observer, string $database, array $requests): array
+{
+    $workers = [];
+    $pdo->beginTransaction();
+    try {
+        $pdo->query('SELECT id FROM websites WHERE id = 20 FOR UPDATE')->closeCursor();
+        foreach ($requests as $request) {
+            $process = proc_open([PHP_BINARY, __FILE__, '--draft-race-worker', $database, ...$request],
+                [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
+            test_assert_true(is_resource($process), 'Could not start builder race worker.');
+            fclose($pipes[0]);
+            $workers[] = [$process, $pipes[1], $pipes[2]];
+        }
+        $check = $observer->prepare("SELECT COUNT(*) FROM information_schema.PROCESSLIST
+            WHERE DB = ? AND INFO LIKE 'SELECT w.id FROM websites w INNER JOIN services s%FOR UPDATE'");
+        $deadline = microtime(true) + 8;
+        do {
+            $check->execute([$database]);
+            $waiting = (int) $check->fetchColumn();
+            $check->closeCursor();
+            if ($waiting === count($requests)) { break; }
+            usleep(20_000);
+        } while (microtime(true) < $deadline);
+        test_assert_same(count($requests), $waiting, 'Each worker must reach the held website row before release.');
+        $pdo->commit();
+
+        $outcomes = [];
+        foreach ($workers as $index => [$process, $output, $error]) {
+            $result = trim((string) stream_get_contents($output));
+            $details = (string) stream_get_contents($error);
+            fclose($output);
+            fclose($error);
+            unset($workers[$index]);
+            test_assert_same(0, proc_close($process), 'Builder race worker failed: ' . $details);
+            $outcomes[] = $result;
+        }
+        sort($outcomes);
+        return $outcomes;
+    } finally {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        foreach ($workers as [$process, $output, $error]) {
+            proc_terminate($process);
+            fclose($output);
+            fclose($error);
+            proc_close($process);
+        }
+    }
+}
+
 $server = new PDO($dsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $database = 'sitecritter_settings_test_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `' . $database . '`');
 $passed = 0;
 try {
-    $app = new Application(['db' => ['dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password,
-        'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
-        'paths' => ['uploads' => '/synthetic-unused-uploads']]);
+    $app = builder_fixture_app($database, $dsn, $user, $password);
     $pdo = $app->db()->pdo();
     foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
         $sql = file_get_contents($migration);
@@ -63,13 +144,79 @@ try {
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
     echo "[PASS] MariaDB ambient transaction remains owned by its caller\n"; $passed++;
 
+    $page = $app->builder()->createPage(1, 10, ['title' => 'Original draft', 'slug' => '/original'], null);
+    $version = (string) $pdo->query('SELECT current_revision_id FROM website_pages WHERE id = ' . $page)->fetchColumn();
+    $draftWrites = static function () use ($pdo): array {
+        return [(int) $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn(),
+            (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn(),
+            (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn()];
+    };
+    $before = $draftWrites();
+    test_assert_same(['conflict:slug', 'saved'], run_builder_draft_race($pdo, $server, $database, [
+        ['create', '0', '0', '/contested'], ['edit', (string) $page, $version, '/contested'],
+    ]));
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM website_pages WHERE website_id=20 AND slug='/contested'")->fetchColumn());
+    test_assert_same(array_map(static fn (int $count): int => $count + 1, $before), $draftWrites());
+    echo "[PASS] Concurrent page creation and editing cannot claim the same address\n"; $passed++;
+
+    $before = $draftWrites();
+    $version = (string) $pdo->query('SELECT current_revision_id FROM website_pages WHERE id = ' . $page)->fetchColumn();
+    test_assert_same(['conflict:access_visibility', 'saved'], run_builder_draft_race($pdo, $server, $database, [
+        ['edit', (string) $page, $version, '/concurrent-a'], ['edit', (string) $page, $version, '/concurrent-b'],
+    ]));
+    test_assert_same(array_map(static fn (int $count): int => $count + 1, $before), $draftWrites());
+    echo "[PASS] Concurrent edits with the same revision record exactly one save\n"; $passed++;
+
+    $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs");
+
+    $draftPeer = new PDO($dsn . ';dbname=' . $database, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $draftPeer->exec('SET SESSION lock_wait_timeout = 1');
+    $draftProbe = 'ALTER TABLE website_page_revisions ADD COLUMN draft_mdl_probe INT NULL';
+    BuilderDraftTransaction::run($pdo, static function () use ($draftPeer, $draftProbe): void {
+        test_assert_throws(static fn () => $draftPeer->exec($draftProbe), PDOException::class, 'Lock wait timeout');
+    });
+    $draftPeer->exec($draftProbe);
+    echo "[PASS] Builder draft schema remains pinned until the transaction completes\n"; $passed++;
+
     $pdo->exec('ALTER TABLE audit_logs DROP FOREIGN KEY fk_audit_logs_actor; ALTER TABLE audit_logs ENGINE=MyISAM');
+    $draftCalled = false;
+    test_assert_throws(static function () use ($pdo, &$draftCalled): void {
+        BuilderDraftTransaction::run($pdo, static function () use (&$draftCalled): void {
+            $draftCalled = true;
+        });
+    }, RuntimeException::class, 'require InnoDB');
+    test_assert_same(false, $draftCalled);
+    test_assert_same(false, $pdo->inTransaction());
+    echo "[PASS] Nontransactional builder draft tables refuse the write callback\n"; $passed++;
     test_assert_throws(static fn () => $app->builder()->updateWebsiteSettings(1, 10, $input, null), RuntimeException::class);
     test_assert_same('Initial', $pdo->query('SELECT name FROM websites WHERE id=20')->fetchColumn());
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
     test_assert_same(false, $pdo->inTransaction());
     echo "[PASS] Nontransactional settings tables are refused before mutation\n"; $passed++;
+
+    $pdo->exec("INSERT INTO domains (customer_id, service_id, domain_name, status, created_at, updated_at)
+        VALUES (1, 10, 'backup.fixture.invalid', 'dns_ready', NOW(), NOW())");
+    $config = $app->config();
+    $config['builder']['release_bindings'][10] = ['website_id' => 20, 'customer_id' => 1, 'origin' => 'https://backup.fixture.invalid'];
+    $backup = new CheckedBuilderReleaseBackup(new Application($config));
+    test_assert_same(null, $backup->capture(10), 'Capture should not require the unrelated nontransactional audit table.');
+
+    $peer = new PDO($dsn . ';dbname=' . $database, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $peer->exec('SET SESSION lock_wait_timeout = 1');
+    $probe = 'ALTER TABLE website_builder_releases ADD COLUMN fixture_mdl_probe INT NULL';
+    BuilderSettingsTransaction::run($pdo, static function () use ($pdo, $peer, $probe): void {
+        test_assert_true($pdo->inTransaction());
+        test_assert_throws(static fn () => $peer->exec($probe), PDOException::class, 'Lock wait timeout');
+    }, releaseCapture: true);
+    test_assert_same(false, $pdo->inTransaction());
+    $peer->exec($probe);
+    echo "[PASS] Checked release capture pins its schema until commit\n"; $passed++;
+
+    $pdo->exec('ALTER TABLE website_builder_releases DROP FOREIGN KEY fk_builder_release_website');
+    $pdo->exec('ALTER TABLE website_builder_releases ENGINE=MyISAM');
+    test_assert_throws(static fn () => $backup->capture(10), RuntimeException::class, 'capture requires InnoDB');
+    echo "[PASS] Checked release capture refuses nontransactional source tables before reading a selection\n"; $passed++;
 } finally {
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE `' . $database . '`');

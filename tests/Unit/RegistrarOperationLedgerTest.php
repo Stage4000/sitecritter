@@ -7,6 +7,28 @@ require_once dirname(__DIR__) . '/Support/RegistrarLedgerFixture.php';
 use App\Services\RegistrarOperationLedger;
 
 return [
+    'Review refuses a coherent same-customer operation rebind after the unlocked service lookup' => static function (): void {
+        foreach (['quarantine', 'cancel-unexecuted'] as $action) {
+            [$app, $pdo] = registrar_ledger_fixture();$ledger = new RegistrarOperationLedger($pdo);$held = $ledger->hold(registrar_ledger_claim($app));
+            $pdo->exec('UPDATE services SET customer_id=2 WHERE id=2');
+            $before = $pdo->query('SELECT * FROM domain_registrar_operations')->fetch(PDO::FETCH_ASSOC);
+            $context = json_decode($before['context_json'], true, 16, JSON_THROW_ON_ERROR);$context['service_id'] = 2;
+            $raw = json_encode($context, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            // Fixture-only interleaving: the existing SQLite writer reservation
+            // runs after review's initial service-id lookup, before locked reads.
+            // Rebind both record and canonical context so only exact lock identity
+            // distinguishes the operation from another service of the same owner.
+            $pdo->exec('CREATE TRIGGER rebind_review_operation AFTER UPDATE OF id ON services WHEN NEW.id=1 BEGIN
+                UPDATE domain_registrar_operations SET service_id=2,context_json=' . $pdo->quote($raw) . ',context_sha256=' . $pdo->quote(hash('sha256', $raw)) . ' WHERE id=' . $held['operation_id'] . '; END');
+            test_assert_throws(static fn () => $ledger->review($held['operation_id'], 1, 10, $action, str_repeat('a', 64)), RuntimeException::class, 'review changed');
+            test_assert_same(false, $pdo->inTransaction());
+            test_assert_same($before, $pdo->query('SELECT * FROM domain_registrar_operations')->fetch(PDO::FETCH_ASSOC));
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM domain_registrar_operation_reviews')->fetchColumn());
+            test_assert_same([], $app->messages->notifications);
+            $pdo->exec('DROP TRIGGER rebind_review_operation');
+            test_assert_same($action === 'quarantine' ? 'uncertain' : 'cancelled', $ledger->review($held['operation_id'], 1, 10, $action, str_repeat('a', 64))['state']);
+        }
+    },
     'Actual claimed NameSilo registration handler persists a held immutable intent without transport or success notice' => static function (): void {
         [$app, $pdo] = registrar_ledger_fixture();$job = registrar_ledger_claim($app);
         test_assert_same('synthetic-registrar-worker', $job['reserved_by']);

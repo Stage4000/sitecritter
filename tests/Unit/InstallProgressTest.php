@@ -30,6 +30,7 @@ $tests = [
     'Installer blocks unsafe updates before configuration persistence' => static function(): void {
         $script=file_get_contents(dirname(__DIR__,2).'/install/ubuntu-24.04/bootstrap.sh');
         test_assert_true(is_string($script));
+        $script = str_replace("\r\n", "\n", $script);
         test_assert_true(str_contains($script,"    validate_configuration\n    assert_fresh_installation\n    persist_config"));
         test_assert_true(str_contains($script,'updates are disabled pending verified backup and recovery acceptance'));
         test_assert_true(str_contains($script,'! -L "${INSTALLER_INSTALL_PATH}/current"'));
@@ -64,8 +65,10 @@ $tests = [
         $main=substr($script,(int)strrpos($script,'main() {'));
         $main=substr($main,(int)strpos($main,'stage packages'));
         test_assert_true(strpos($main,'stage maintenance') < strpos($main,'stage migrations'));
+        test_assert_true(strpos($main,'install_runtime_startup_gate') < strpos($main,'prepare_application_database'));
+        test_assert_true(strpos($main,'prepare_application_database') < strpos($main,'stage migrations'));
         test_assert_true(strpos($main,'stage migrations') < strpos($main,'stage health_check'));
-        test_assert_true(strpos($main,'stage health_check') < strpos($main,'stage activation'));
+        test_assert_true(strpos($main,'stage health_check') < strpos($main,'run_runtime_acceptance'));
         test_assert_true(str_contains($script,'if [[ "${INSTALLER_MODE}" == "install" ]]; then'));
         test_assert_true(str_contains($script,'--acknowledge-migration-repair'));
         test_assert_true(!str_contains($script,'archive/refs/heads/'));

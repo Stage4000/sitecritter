@@ -20,6 +20,16 @@ class BuilderController
 
     public function index(Request $request): Response
     {
+        return $this->overview($request, false);
+    }
+
+    public function reviewLinks(Request $request): Response
+    {
+        return $this->overview($request, true);
+    }
+
+    private function overview(Request $request, bool $reviewLinks): Response
+    {
         $user = $this->requireCustomer();
         if ($user instanceof Response) {
             return $user;
@@ -31,6 +41,19 @@ class BuilderController
             flash('danger', $exception->getMessage());
 
             return $this->app->redirect('/services/' . $request->route('id'));
+        }
+
+        if ($reviewLinks) {
+            $csrf = $request->bodyInput('_csrf');
+            if (!is_string($csrf) || !verify_csrf($csrf)) {
+                flash('danger', 'Your session needs refreshing. Open Builder and check the links again.');
+                return $this->app->redirect('/services/' . $request->route('id') . '/builder#link-review');
+            }
+            $redirects = $request->bodyInput('redirects') ?? '';
+            $context['link_review_input'] = is_string($redirects) && strlen($redirects) <= 8192 && mb_check_encoding($redirects, 'UTF-8') ? $redirects : '';
+            $context['link_review'] = $this->app->builder()->reviewSavedLinks($context, $redirects);
+            return new Response($this->app->view()->render('customer/builder-index', $context), 200,
+                ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store']);
         }
 
         return $this->app->render('customer/builder-index', $context);
@@ -200,6 +223,10 @@ class BuilderController
         }
         $context['mode'] = $mode;
         $submission = (new BuilderPageSubmission())->read($request->all());
+        if ($mode === 'edit' && !$submission['too_large'] && (!isset($submission['values']['access_revision'])
+            || preg_match('/\A(?:0|[1-9][0-9]{0,18})\z/D', $submission['values']['access_revision']) !== 1)) {
+            $submission['errors']['_form'] = 'This editor is missing its saved draft version. Keep your edits here and open the saved page in a new tab to compare before saving.';
+        }
         if ($submission['errors'] !== []) {
             return $this->pageSubmissionFailure($context, $submission['values'], $submission['errors'], $submission['too_large'] ? 413 : 422);
         }
@@ -239,12 +266,23 @@ class BuilderController
         if ($user instanceof Response) {
             return $user;
         }
+        $user = $this->app->auth()->refreshUser();
+        if ($user === null) {
+            return $this->app->redirect('/login');
+        }
+        $roles = (array) ($user['roles'] ?? []);
+        if (in_array('admin', $roles, true)) {
+            return $this->app->redirect('/admin');
+        }
+        $state = $request->input('access_preview', 'visitor');
 
         try {
             $html = $this->app->builder()->previewHtml(
                 (int) $user['customer_id'],
                 (int) $request->route('id'),
-                (int) $request->route('pageId')
+                (int) $request->route('pageId'),
+                is_string($state) ? $state : 'visitor',
+                in_array('customer', $roles, true)
             );
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
@@ -252,7 +290,7 @@ class BuilderController
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
 
-        return new Response($html, 200, ['Content-Type' => 'text/html; charset=utf-8']);
+        return new Response($html, 200, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store']);
     }
 
     public function applyTemplate(Request $request): Response

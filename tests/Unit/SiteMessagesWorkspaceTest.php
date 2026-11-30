@@ -1,0 +1,172 @@
+<?php
+
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
+
+function site_messages_fixture(): array
+{
+    $fixture = new Tests\Support\BuilderSocialLinksFixture();$app=$fixture->application();$pdo=$app->db()->pdo();
+    $pdo->exec('ALTER TABLE website_form_submissions ADD COLUMN submitted_name TEXT;
+        ALTER TABLE website_form_submissions ADD COLUMN submitted_email TEXT;
+        ALTER TABLE website_form_submissions ADD COLUMN submitted_phone TEXT;
+        ALTER TABLE website_form_submissions ADD COLUMN submitted_message TEXT;
+        ALTER TABLE website_form_submissions ADD COLUMN created_at TEXT;
+        ALTER TABLE website_form_submissions ADD COLUMN ip_address TEXT;
+        ALTER TABLE website_form_submissions ADD COLUMN user_agent TEXT;');
+    $insert=$pdo->prepare('INSERT INTO website_form_submissions(id,website_id,page_id,submitted_name,submitted_email,submitted_message,created_at,ip_address,user_agent) VALUES(:id,20,:page,:name,:email,:message,:date,:ip,:agent)');
+    for($i=1;$i<=57;$i++) { $insert->execute(['id'=>$i,'page'=>$fixture->contactPageId,'name'=>'Visitor '.$i,'email'=>'visitor@example.test','message'=>"First line\nSecond line",'date'=>'2026-10-31 02:00:00','ip'=>'PRIVATE-IP','agent'=>'PRIVATE-AGENT']); }
+    return [$fixture,$app,$pdo];
+}
+
+return [
+    'Inbox actions preserve submitted text and alert state through archive, stale attempts and restore' => static function (): void {
+        [$fixture, $app, $pdo] = site_messages_fixture();
+        try {
+            $pdo->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
+                ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+                CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
+                CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, PRIMARY KEY (user_id, role_id));
+                INSERT INTO users (id,name,customer_id) VALUES (1,'Owner',1),(2,'Another customer',2);
+                INSERT INTO roles VALUES (1,'customer'),(2,'admin');
+                INSERT INTO user_roles VALUES (1,1),(2,1);
+                INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at)
+                    VALUES (57,20,10,1,'fixture@example.test',1,'unknown',NOW(),NOW());");
+            $forms = $app->forms();
+            test_assert_same('unavailable', $forms->changeInboxStatus(2, 10, 57, 2, 0, true));
+            $pdo->exec('INSERT INTO user_roles VALUES (1,2)');
+            test_assert_same('unavailable', $forms->changeInboxStatus(1, 10, 57, 1, 0, true));
+            $pdo->exec('DELETE FROM user_roles WHERE role_id=2');
+            test_assert_same('saved', $forms->changeInboxStatus(1, 10, 57, 1, 0, true));
+            test_assert_same('stale', $forms->changeInboxStatus(1, 10, 57, 1, 0, false));
+            test_assert_same(56, (int)$forms->workspace(1, 10)['messages'][0]['id']);
+            $ownerOverview = $app->services()->forCustomer(1, 10)['website']['recent_submissions'];
+            test_assert_same(range(56, 47), array_map('intval', array_column($ownerOverview, 'id')));
+            test_assert_same(['id', 'submitted_name', 'created_at', 'page_title'], array_keys($ownerOverview[0]));
+            test_assert_same(57, (int)$app->services()->forAdmin(10)['website']['recent_submissions'][0]['id']);
+            $pdo->exec("UPDATE website_form_submissions SET source_page_id=page_id, source_page_title='Original contact page', page_id=NULL WHERE id=57");
+            $archived = $forms->workspace(1, 10, null, null, true)['messages'];
+            test_assert_same([57], array_map('intval', array_column($archived, 'id')));
+            $context = $forms->workspace(1, 10, 58, 57, true);
+            test_assert_same('unknown', $context['message']['email_state']);
+            test_assert_same('Original contact page', $context['message']['page_title']);
+            test_assert_same(1, (int) $context['message']['page_removed']);
+            test_assert_same("First line\nSecond line", $context['message']['submitted_message']);
+            $canChangeInbox = true;
+            extract($context, EXTR_SKIP);
+            ob_start(); require dirname(__DIR__, 2) . '/views/customer/message-detail.php'; $detail = (string)ob_get_clean();
+            test_assert_true(str_contains($detail, 'Restore to inbox') && str_contains($detail, 'view=archived&amp;before=58'));
+            test_assert_true(str_contains($detail, 'The original page has been removed or replaced.'));
+            $pdo->exec("CREATE TRIGGER reject_archive_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'fixture fault'); END");
+            test_assert_throws(fn () => $forms->changeInboxStatus(1, 10, 57, 1, 1, false), RuntimeException::class);
+            test_assert_same(1, (int)$forms->workspace(1, 10, null, 57)['message']['inbox_revision']);
+            $pdo->exec('DROP TRIGGER reject_archive_audit');
+            test_assert_same('saved', $forms->changeInboxStatus(1, 10, 57, 1, 1, false));
+            test_assert_same(57, (int)$app->services()->forCustomer(1, 10)['website']['recent_submissions'][0]['id']);
+            test_assert_same([], $forms->workspace(1, 10, null, null, true)['messages']);
+            test_assert_same('stale', $forms->changeInboxStatus(1, 10, 57, 1, 0, true));
+            test_assert_same('unknown', $pdo->query('SELECT state FROM form_delivery_intents')->fetchColumn());
+            test_assert_same(2, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action IN ('forms.message_archived','forms.message_restored')")->fetchColumn());
+            $pdo->exec('UPDATE website_form_submissions SET page_id=NULL WHERE id=56');
+            test_assert_throws(fn () => $forms->workspace(1, 10, null, 56), RuntimeException::class);
+            test_assert_same('unavailable', $forms->changeInboxStatus(1, 10, 56, 1, 0, true));
+        } finally { $fixture->cleanup(); }
+    },
+    'Standalone messages page through all 57 records without writes or builder enrollment' => static function (): void {
+        [$fixture,$app,$pdo]=site_messages_fixture();try {
+            $pdo->exec('UPDATE websites SET builder_enrolled=0');$before=$pdo->query('SELECT total_changes()')->fetchColumn();
+            $ids=[];$cursor=null;$sizes=[];
+            do { $context=$app->forms()->workspace(1,10,$cursor);$sizes[]=count($context['messages']);
+                test_assert_same(false,$context['canEdit']);test_assert_same(['id','name'],array_keys($context['website']));
+                foreach($context['messages'] as $message) { $ids[]=(int)$message['id'];test_assert_true(!isset($message['ip_address']) && !isset($message['user_agent'])); }
+                $cursor=$context['nextBefore'];
+            } while($cursor!==null);
+            test_assert_same([25,25,7],$sizes);test_assert_same(range(57,1),$ids);test_assert_same($before,$pdo->query('SELECT total_changes()')->fetchColumn());
+            test_assert_same(57,(int)$app->forms()->workspace(1,10,null,57)['message']['id']);
+        } finally {$fixture->cleanup();}
+    },
+    'Messages refuse foreign revoked absent and malformed page ownership without exposing submissions' => static function (): void {
+        [$fixture,$app,$pdo]=site_messages_fixture();try {
+            test_assert_throws(static fn()=>$app->forms()->workspace(2,10),RuntimeException::class);
+            test_assert_throws(static fn()=>$app->forms()->workspace(1,999),RuntimeException::class);
+            test_assert_throws(static fn()=>$app->forms()->workspace(1,10,null,999),RuntimeException::class);
+            test_assert_throws(static fn()=>$app->forms()->workspace(1,10,0),RuntimeException::class);
+            $pdo->exec('UPDATE website_pages SET website_id=999');
+            test_assert_same([],$app->forms()->workspace(1,10)['messages']);
+            test_assert_same([],$app->forms()->recentForWebsite(20));
+            test_assert_same([],$app->services()->forCustomer(1,10)['website']['recent_submissions']);
+            test_assert_throws(static fn()=>$app->forms()->workspace(1,10,null,57),RuntimeException::class);
+            $pdo->exec("UPDATE services SET status='suspended'");test_assert_same([],$app->forms()->workspace(1,10)['messages']);
+            $pdo->exec('UPDATE services SET customer_id=2');test_assert_throws(static fn()=>$app->forms()->workspace(1,10),RuntimeException::class);$pdo->exec('UPDATE services SET customer_id=1');
+            $pdo->exec("UPDATE services SET status='active'; DELETE FROM websites");test_assert_throws(static fn()=>$app->forms()->workspace(1,10),RuntimeException::class);
+        } finally {$fixture->cleanup();}
+    },
+    'Messages HTML provides truthful readable navigation and escapes hostile stored text' => static function (): void {
+        [$fixture,$app,$pdo]=site_messages_fixture();try {
+            $pdo->exec("UPDATE website_form_submissions SET submitted_name='<script>name</script>',submitted_email='javascript:alert(1)',submitted_message='<b>hello</b>' WHERE id=57");
+            $context=$app->forms()->workspace(1,10,58,57);extract($context);
+            ob_start();require dirname(__DIR__,2).'/views/customer/message-detail.php';$html=ob_get_clean();
+            test_assert_true(!str_contains($html,'<script>') && !str_contains($html,'<b>hello</b>'));
+            test_assert_true(str_contains($html,'&lt;b&gt;hello&lt;/b&gt;') && str_contains($html,'white-space: pre-wrap'));
+            test_assert_true(!str_contains($html,'mailto:') && !str_contains($html,'PRIVATE-IP'));
+            test_assert_true(str_contains($html,'/forms?before=58') && str_contains($html,'Edit website'));
+            test_assert_true(str_contains($html,'No email status recorded') && str_contains($html,'saved in your inbox'));
+            $pdo->exec('UPDATE websites SET builder_enrolled=0');$context=$app->forms()->workspace(1,10);extract($context);
+            ob_start();require dirname(__DIR__,2).'/views/customer/messages-index.php';$html=ob_get_clean();
+            test_assert_true(!str_contains($html,'Edit website'));test_assert_true(str_contains($html,'Older messages') && str_contains($html,'min-height: 44px'));
+            $pdo->exec('DELETE FROM website_form_submissions');$context=$app->forms()->workspace(1,10);extract($context);
+            ob_start();require dirname(__DIR__,2).'/views/customer/messages-index.php';$html=ob_get_clean();test_assert_true(str_contains($html,'No messages yet') && str_contains($html,'Website overview'));
+        } finally {$fixture->cleanup();}
+    },
+    'Authorized controller renders list and detail from real scoped fixture and preserves cursor' => static function (): void {
+        [$fixture,$real,$pdo]=site_messages_fixture();try {
+            $auth=new class extends App\Services\AuthService {
+                public function __construct() {}
+                public function user(): ?array {return ['id'=>1,'customer_id'=>1];}
+                public function hasRole(string $role): bool {return false;}
+            };
+            $app=new class($auth,$real->forms()) extends App\Application {
+                public array $captured=[];
+                public function __construct(private readonly App\Services\AuthService $fake,private readonly App\Services\FormService $formService) {parent::__construct([]);}
+                public function auth(): App\Services\AuthService {return $this->fake;}
+                public function forms(): App\Services\FormService {return $this->formService;}
+                public function render(string $template,array $data=[],int $status=200): App\Http\Response {$this->captured=[$template,$data,$status];return new App\Http\Response('fixture',$status);}
+            };
+            $before=$pdo->query('SELECT total_changes()')->fetchColumn();$controller=new App\Controllers\SiteWorkspaceController($app);
+            $controller->messages(new App\Http\Request('GET','/services/10/forms',[],[],'',[],[],['id'=>'10']));
+            test_assert_same('customer/messages-index',$app->captured[0]);test_assert_same(25,count($app->captured[1]['messages']));
+            $controller->message(new App\Http\Request('GET','/services/10/forms/32',['before'=>'33'],[],'',[],[],['id'=>'10','submissionId'=>'32']));
+            test_assert_same('customer/message-detail',$app->captured[0]);test_assert_same(32,(int)$app->captured[1]['message']['id']);test_assert_same(33,$app->captured[1]['before']);
+            $pdo->exec('UPDATE services SET customer_id=2 WHERE id=10');
+            $controller->message(new App\Http\Request('GET','/services/10/forms/32',[],[],'',[],[],['id'=>'10','submissionId'=>'32']));
+            test_assert_same(['customer/messages-unavailable',[],404],$app->captured);test_assert_same((int)$before+1,(int)$pdo->query('SELECT total_changes()')->fetchColumn());
+        }finally{$fixture->cleanup();}
+    },
+    'Message controller guards precede queries and malformed links show no raw error' => static function (): void {
+        foreach([null,['id'=>1,'customer_id'=>1]] as $user) {
+            $auth=new class($user) extends App\Services\AuthService {
+                public function __construct(private readonly ?array $fake) {}
+                public function user(): ?array {return $this->fake;}
+                public function hasRole(string $role): bool {return false;}
+            };
+            $app=new class($auth) extends App\Application {
+                public array $captured=[];
+                public function __construct(private readonly App\Services\AuthService $fake) {parent::__construct([]);}
+                public function auth(): App\Services\AuthService {return $this->fake;}
+                public int $formCalls=0;
+                public function forms(): App\Services\FormService {$this->formCalls++;throw new RuntimeException('DO-NOT-EXPOSE database failure');}
+                public function render(string $template,array $data=[],int $status=200): App\Http\Response {$this->captured=[$template,$data,$status];return new App\Http\Response('fixture',$status);}
+            };
+            $controller=new App\Controllers\SiteWorkspaceController($app);
+            $controller->messages(new App\Http\Request('GET','/services/10/forms',['before'=>['bad']],[],'',[],[],['id'=>'10']));
+            test_assert_same($user===null ? [] : ['customer/messages-unavailable',[],404],$app->captured);
+            test_assert_same(0,$app->formCalls);
+            if($user!==null) {foreach(['0','-1','1e2','999999999999999999999999'] as $cursor) {
+                $controller->messages(new App\Http\Request('GET','/services/10/forms',['before'=>$cursor],[],'',[],[],['id'=>'10']));test_assert_same(['customer/messages-unavailable',[],404],$app->captured);
+            }test_assert_same(0,$app->formCalls);
+                $controller->messages(new App\Http\Request('GET','/services/10/forms',[],[],'',[],[],['id'=>'10']));
+                test_assert_same(1,$app->formCalls);test_assert_same(['customer/messages-unavailable',[],404],$app->captured);
+            }
+        }
+    },
+];

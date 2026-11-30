@@ -15,7 +15,8 @@ class BuilderPageSubmission
         'button_label', 'button_url', 'content_heading', 'content_body',
         'features_heading', 'features_items', 'gallery_heading', 'gallery_images',
         'form_enabled', 'form_heading', 'form_intro', 'form_submit_label',
-        'form_success_message', 'section_order',
+        'form_success_message', 'form_layout', 'form_phone', 'section_order',
+        'access_visibility', 'access_offer', 'access_visitor_copy', 'access_revision',
     ];
 
     /**
@@ -48,6 +49,12 @@ class BuilderPageSubmission
                 $errors[$required] = 'Enter a page ' . $required . '.';
             }
         }
+        if (isset($values['form_layout']) && !in_array($values['form_layout'], ['split', 'stacked'], true)) {
+            $errors['form_layout'] = 'Choose a contact form layout.';
+        }
+        if (isset($values['form_phone']) && !in_array($values['form_phone'], ['optional', 'hidden'], true)) {
+            $errors['form_phone'] = 'Choose whether to show the phone field.';
+        }
         return ['values' => $values, 'errors' => $errors, 'too_large' => false];
     }
 
@@ -70,6 +77,9 @@ class BuilderPageSubmission
         }
         $context['page'] = $page;
         $context['editor'] = array_replace((array) $context['editor'], array_intersect_key($values, (array) $context['editor']));
+        if (isset($context['access_editor'])) {
+            $context['access_editor'] = array_replace((array) $context['access_editor'], array_intersect_key($values, (array) $context['access_editor']));
+        }
         $context['draft_errors'] = $errors;
         $context['draft_unsaved'] = true;
         // Recovery never repeats a provider search, even if a query was posted.

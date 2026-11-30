@@ -48,6 +48,7 @@ jobs:
           python3 tests/Integration/NativeAdmissionTest.py
           python3 tests/Integration/FastCgiAdmissionTest.py
           python3 tests/Integration/FpmLifecycleTest.py
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/Integration/FpmRuntimePreflightTest.py
           python3 tests/Integration/FpmArtifactInstallTest.py
           python3 tests/Integration/FrontendInputsTest.py
           python3 tests/Integration/FrontendTransportTest.py
@@ -64,7 +65,18 @@ jobs:
           python3 tests/Integration/NativeCompositionTest.py
 
       - name: Parse and probe complete denied Apache frontend candidates
-        run: python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
+        run: |
+          python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
+          python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools
+          python3 tests/Integration/ApacheDeniedAdapterTest.py
+
+      - name: Verify Builder redirect release and rollback on rootless Apache
+        run: |
+          python3 tests/Integration/ApacheBuilderRedirectAcceptance.py --require-tools
+          python3 tests/Integration/BuilderOwnerPublishAcceptance.py --require-tools
+
+      - name: Verify checked Blog releases over disposable HTTP
+        run: python3 tests/Integration/BlogCheckedPublicationAcceptance.py
 
       - name: Run primary MariaDB preparation authority regressions
         env:
@@ -91,19 +103,92 @@ jobs:
           RELEASE_TEST_CURRENT_SOURCE: '1'
         run: python3 tests/Integration/ReleaseArtifactAcceptance.py
 
+      - name: Verify quickstart wizard with synthetic credentials only
+        run: python3 tests/Integration/QuickstartWizardAcceptance.py
+
       - name: Run builder editor interaction regressions
-        run: node --test tests/Browser/BuilderSectionOrderTest.mjs
+        run: node --test tests/Browser/BuilderSectionOrderTest.mjs tests/Browser/ArticleDraftGuardTest.mjs tests/Browser/StoreDraftGuardTest.mjs tests/Fixtures/ContextGuide/guide-unit-test.mjs
+
+      - name: Inventory every screenshot route, view and seeded template
+        env:
+          SCREENSHOT_FIXTURE_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
+          SCREENSHOT_SOURCE_REVISION: ${{ github.sha }}
+        run: |
+          node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs tests/Browser/ScreenshotHeadRoutesTest.mjs
+          mkdir "$SCREENSHOT_FIXTURE_DIR"
+          php tests/Browser/render-screenshot-fixtures.php "$SCREENSHOT_FIXTURE_DIR"
+          node tests/Browser/ScreenshotCoverageCheck.mjs
+
+      - name: Retain synthetic screenshot inputs and coverage (not PNG captures)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-screenshot-inputs-${{ github.sha }}
+          path: ${{ runner.temp }}/sitecritter-screenshot-fixtures
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Run native browser editor form regressions
         env:
           BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
+          FORUM_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-forum-fixtures
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
           CHROMIUM_BIN: /usr/bin/google-chrome
+          BUILDER_RELEASE_SCREENSHOTS: ${{ runner.temp }}/builder-release-renders
+          CONTEXT_GUIDE_SCREENSHOTS: ${{ runner.temp }}/sitecritter-context-guide
+          STATISTICS_SCREENSHOT_DIR: ${{ runner.temp }}/sitecritter-statistics
         run: |
-          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0
+          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test tests/Browser/BuilderEditorFormsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
+          php tests/Browser/render-forum-fixtures.php "$FORUM_TEST_HTML_DIR"
+          node --test tests/Browser/ForumCategoryTest.mjs
+          node --test tests/Browser/ForumThreadTest.mjs
+          node --test tests/Browser/ForumReplyTest.mjs
+          node --test tests/Browser/ForumModerationTest.mjs
+          node --test tests/Browser/WorkspaceNavigationTest.mjs
+          node --test tests/Browser/SupportDeskTest.mjs
+          node --test tests/Browser/SiteHealthTest.mjs
+          mkdir -p "$STATISTICS_SCREENSHOT_DIR"
+          node --test tests/Browser/StatisticsTest.mjs
+          node --test tests/Browser/FormsReceiptWorkflowTest.mjs
+          node --test tests/Browser/ArticlePreviewTest.mjs
+          node --test tests/Browser/ArticleHistoryTest.mjs
+          node --test tests/Browser/ArticleTimePreviewTest.mjs
+          node --test tests/Browser/BlogReleaseReviewTest.mjs
+          node --test tests/Browser/StoreWorkflowTest.mjs
+          node --test tests/Browser/BuilderPublicationTest.mjs
+          node --test tests/Browser/PaidAccessOfferTest.mjs
+          node --test tests/Browser/ContextGuideTest.mjs
+
+      - name: Retain Builder publication rendering evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: builder-publication-renders-${{ github.sha }}
+          path: ${{ runner.temp }}/builder-release-renders
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Retain synthetic statistics rendering evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-statistics-${{ github.sha }}
+          path: ${{ runner.temp }}/sitecritter-statistics
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Retain exploratory guide rendering evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: contextual-guide-renders-${{ github.sha }}
+          path: ${{ runner.temp }}/sitecritter-context-guide
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Run real MariaDB migration CLI regressions
         env:
@@ -140,6 +225,11 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/InterruptedLifecycleJobTest.php
 
+      - name: Verify legacy account-secret retirement with isolated fixtures
+        run: |
+          python3 tests/Integration/InstallerSecretRetirementAcceptance.py
+          QUICKSTART_TEST_ENTRY=legacy python3 tests/Integration/QuickstartWizardAcceptance.py
+
       - name: Run PHPStan level 7
         run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
 
@@ -150,6 +240,54 @@ jobs:
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/BuilderSettingsTransactionTest.php
+
+      - name: Run atomic contact receipt transaction regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/FormSubmissionTransactionTest.php
+
+      - name: Run website email alert outbox regressions with fake transport
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/FormsDeliveryWorkflowTest.php
+
+      - name: Run support persistence, concurrent writers and revocation regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/SupportDeskWorkflowTest.php
+
+      - name: Run MariaDB article draft and rollback regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/BlogDraftWorkflowTest.php
+
+      - name: Run atomic manual backup request and contention regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/ManualBackupRequestWorkflowTest.php
+
+      - name: Run checked Builder release recovery on MariaDB
+        env:
+          SITECRITTER_CHECKED_RELEASE_TEST_ALLOW_CREATE: '1'
+          SITECRITTER_CHECKED_RELEASE_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          SITECRITTER_CHECKED_RELEASE_TEST_USER: root
+          SITECRITTER_CHECKED_RELEASE_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/CheckedBuilderReleaseWorkflowTest.php
 
       - name: Run paid invoice settlement and contention regressions
         env:

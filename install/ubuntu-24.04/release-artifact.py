@@ -32,7 +32,7 @@ MAX_PROOF = 8 * 1024 * 1024
 MAX_FILES = 20000
 ROOT_FILES = {'.env.example', 'README.md'}
 ROOT_DIRS = {'bin', 'bootstrap', 'config', 'docs', 'install', 'migrations', 'public', 'src', 'views'}
-REQUIRED = {'bin/install-render.php', 'bin/migrate.php', 'bin/install-healthcheck.php', 'bootstrap/app.php', 'public/index.php', 'install/ubuntu-24.04/bootstrap.sh', 'install/ubuntu-24.04/release-artifact.py'}
+REQUIRED = {'bin/seed-catalog.php', 'bin/install-initial-admin.php', 'src/Installer/InitialAdmin.php', 'src/Installer/InitialCatalog.php', 'bin/install-render.php', 'bin/migrate.php', 'bin/install-healthcheck.php', 'bootstrap/app.php', 'public/index.php', 'install/ubuntu-24.04/bootstrap.sh', 'install/ubuntu-24.04/release-artifact.py'}
 
 
 def require(condition, message):
@@ -251,7 +251,7 @@ def verified_files(stream, commit):
     return files
 
 
-def verify(archive, commit, digest, destination=None, check_installer_scripts=False):
+def verify(archive, commit, digest, destination=None, check_installer_scripts=False, check_quickstart=False, check_quickstart26=False):
     require(HEX40.fullmatch(commit) and HEX64.fullmatch(digest), 'Expected immutable commit and SHA-256 are required')
     # Take one bounded private snapshot: hash and inspect/extract the same bytes,
     # even if the operator's original file is concurrently changed or replaced.
@@ -273,6 +273,22 @@ def verify(archive, commit, digest, destination=None, check_installer_scripts=Fa
         for name in ['bootstrap.sh', 'release-artifact.py']:
             with regular_open(directory / name) as script:
                 require(script.read(MAX_FILE + 1) == files['install/ubuntu-24.04/' + name], 'Installer scripts do not match the chosen source commit')
+    if check_quickstart:
+        directory = Path(__file__).absolute().parent
+        required = ['install/ubuntu-24.04/quickstart.sh', 'bin/install-initial-admin.php',
+                    'src/Installer/InitialAdmin.php', 'src/Installer/InstallerConfig.php',
+                    'src/Installer/InstallerRenderer.php']
+        require(all(name in files for name in required), 'Release lacks secure quickstart components')
+        with regular_open(directory / 'quickstart.sh') as script:
+            require(script.read(MAX_FILE + 1) == files['install/ubuntu-24.04/quickstart.sh'],
+                    'Quickstart script does not match the chosen source commit')
+    if check_quickstart26:
+        require(check_installer_scripts and check_quickstart, 'Companion verification requires core checks')
+        name = 'install/ubuntu-26.04/quickstart.sh'
+        require(name in files, 'Release lacks Ubuntu26 companion')
+        companion = Path(__file__).absolute().parent.parent / 'ubuntu-26.04' / 'quickstart.sh'
+        with regular_open(companion) as script:
+            require(script.read(MAX_FILE + 1) == files[name], 'Ubuntu26 companion differs from chosen commit')
     if destination is not None:
         target = Path(destination)
         require(target.is_absolute() and str(target.parent.resolve()) == str(target.parent), 'Extraction parent must be canonical')
@@ -309,6 +325,8 @@ def main():
         check.add_argument('--commit', required=True)
         check.add_argument('--sha256', required=True)
         check.add_argument('--check-installer-scripts', action='store_true')
+        check.add_argument('--check-quickstart', action='store_true')
+        check.add_argument('--check-quickstart26', action='store_true')
         if command == 'extract':
             check.add_argument('--destination', required=True)
     args = parser.parse_args()
@@ -318,7 +336,7 @@ def main():
             digest = pack(args.repository, args.commit, args.output)
             print(json.dumps({'commit': args.commit, 'sha256': digest}))
         else:
-            count = verify(args.archive, args.commit, args.sha256, getattr(args, 'destination', None), args.check_installer_scripts)
+            count = verify(args.archive, args.commit, args.sha256, getattr(args, 'destination', None), args.check_installer_scripts, args.check_quickstart, args.check_quickstart26)
             print(json.dumps({'commit': args.commit, 'sha256': args.sha256, 'files': count, 'verified': True}))
     except (OSError, ValueError, TypeError, KeyError, UnicodeError, RecursionError, EOFError, zlib.error, tarfile.TarError, subprocess.SubprocessError):
         parser.exit(1, 'Release artifact rejected; inspect the reviewed source, expected identities and local files. No installation was executed.\n')

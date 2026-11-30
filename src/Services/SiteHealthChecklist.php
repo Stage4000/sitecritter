@@ -1,0 +1,172 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services;
+
+use DateTimeImmutable;
+use DateTimeZone;
+
+/** Read-only interpretation of the already tenant-scoped service detail. No probes or writes. */
+final class SiteHealthChecklist
+{
+    /** @param array<mixed> $service
+     * @return list<array<string, string|null>>
+     */
+    public function checks(array $service, ?DateTimeImmutable $now = null): array
+    {
+        $now ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $base = '/services/' . (int) $service['id'];
+        $domains = array_values(array_filter((array) ($service['domains'] ?? []), static fn (array $d): bool => !empty($d['is_primary'])));
+        $domain = $domains[0] ?? null;
+        $checked = $this->time($domain['delegation_checked_at'] ?? null, $now);
+        $dnsState = 'unknown';
+        $dnsText = 'No primary domain is on record. Connect your domain and review its nameserver instructions.';
+        if ($domain !== null) {
+            $dnsText = 'No usable delegation check time is recorded. Review the domain and run its check when ready.';
+            if ($checked !== null) {
+                $hasError = !empty($domain['delegation_error']);
+                $stale = $this->stale($checked, $now, 86400);
+                $dnsState = match (true) {
+                    $stale => 'stale',
+                    $hasError => 'pending',
+                    default => 'unknown',
+                };
+                $dnsText = match (true) {
+                    $hasError => 'The last delegation check did not confirm the expected nameservers.',
+                    in_array($domain['status'] ?? '', ['dns_ready', 'ssl_active', 'active'], true)
+                        => 'The saved record says the expected nameservers were ready.',
+                    default => 'A saved delegation check is available.',
+                };
+                if ($stale) {
+                    $dnsText .= ' The check is over 24 hours old. Review the domain and check again when ready.';
+                } elseif ($hasError) {
+                    $dnsText .= ' Review the domain instructions before checking again.';
+                }
+            }
+        }
+        $checks = [$this->check('Domain and DNS', $dnsState, $dnsText, null, 'Review domain setup', $base . '#domains', $checked, 'Last delegation check')];
+
+        $certificates = array_values(array_filter((array) ($service['certificates'] ?? []), static fn (array $c): bool => $domain !== null && (int) ($c['domain_id'] ?? 0) === (int) ($domain['id'] ?? 0)));
+        $certificate = $certificates[0] ?? [];
+        $issued = $this->time($certificate['issued_at'] ?? null, $now);
+        $expires = $this->date($certificate['expires_at'] ?? null);
+        $sslState = 'unknown';
+        $sslText = 'No verified live HTTPS connection is available. Review the certificate for your primary domain.';
+        if (($certificate['status'] ?? '') === 'failed' || !empty($certificate['last_error']) || ($expires !== null && $expires <= $now)) {
+            $sslState = 'failed';
+            $sslText = 'The certificate record reports a failure or an expired certificate. Review SSL details before relying on HTTPS.';
+        } elseif (($certificate['status'] ?? '') === 'pending') {
+            $sslState = 'pending';
+            $sslText = 'A certificate request is pending. Issuance does not confirm that the public website is serving HTTPS.';
+        } elseif ($issued !== null) {
+            $sslState = $this->stale($issued, $now, 86400) ? 'stale' : 'unknown';
+            $sslText = 'Certificate issuance is recorded. A live HTTPS connection has not been verified; simulated issuance is not live evidence.';
+        }
+        $checks[] = $this->check('HTTPS', $sslState, $sslText, null, 'Review SSL details', $base . '#ssl', $issued, 'Certificate issued');
+
+        $website = is_array($service['website'] ?? null) ? $service['website'] : [];
+        $published = $this->time($website['published_at'] ?? null, $now);
+        $status = $website['publish_status'] ?? '';
+        $publishState = match ($status) {
+            'draft', 'publishing', 'queued' => 'pending',
+            'failed' => 'failed',
+            'unpublished' => 'withdrawn',
+            default => 'unknown',
+        };
+        $publishText = match ($status) {
+            'published' => 'A saved publication is recorded. Public delivery and the current live release have not been verified here.',
+            'draft' => 'This website is saved as a draft. Review its content before choosing whether to publish.',
+            'publishing', 'queued' => 'Publication is recorded as pending. Review website details for its outcome.',
+            'failed' => 'The saved publication reports a failure. Review website details before trying again.',
+            'unpublished' => 'The saved publication was withdrawn. Review website details when you are ready to publish again.',
+            default => 'No usable publication record is available. Review website details to understand how this site is hosted.',
+        };
+        if ($status === 'published' && $published !== null && $this->stale($published, $now, 86400)) {
+            $publishState = 'stale';
+        }
+        $publicationTimeLabel = $status === 'unpublished' ? 'Withdrawal recorded' : 'Publication recorded';
+        $checks[] = $this->check('Publish state', $publishState, $publishText, null, 'Review website details', $base . '#website', $published, $publicationTimeLabel);
+
+        $backups = (array) ($service['backups'] ?? []);
+        $latest = $backups[0] ?? [];
+        $completed = null;
+        $metadataRecorded = false;
+        $checkedRelease = false;
+        foreach ($backups as $backup) {
+            if (($backup['status'] ?? '') === 'completed') {
+                $at = $this->time($backup['completed_at'] ?? null, $now);
+                if ($at !== null && ($completed === null || $at > $completed)) {
+                    $completed = $at;
+                    $path = $backup['storage_path'] ?? null;
+                    $summary = $backup['content_summary'] ?? [];
+                    $checkedRelease = is_array($summary) && ($summary['version'] ?? null) === 2;
+                    $metadataRecorded = is_string($path) && trim($path) !== '' && is_array($summary)
+                        && ($checkedRelease ? BackupRecoveryScope::checkedReleaseId($summary) !== null
+                            : (($summary['version'] ?? 1) === 1 && ($summary['has_website'] ?? false) === true
+                                && ($summary['coverage']['scope'] ?? '') === BackupRecoveryScope::BUILDER_METADATA
+                                && ($summary['coverage']['builder_metadata'] ?? false) === true
+                                && BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)));
+                }
+            }
+        }
+        $backupState = match (true) {
+            $completed === null, !$metadataRecorded => 'unknown',
+            $this->stale($completed, $now, 172800) => 'stale',
+            default => 'healthy',
+        };
+        $backupText = $completed === null ? 'No completed backup with a usable completion time is recorded.' : 'A completed backup is recorded. Its stored files and restore outcome have not been reverified here.';
+        if ($completed !== null && !$metadataRecorded) {
+            $backupText = 'The completed backup record has incomplete storage, website coverage or checksum details. Review backups before relying on it.';
+        }
+        if (($latest['status'] ?? '') === 'failed' || !empty($latest['last_error'])) {
+            $backupState = 'failed';
+            $backupText = 'The latest backup reports a failure. Review backups, including any earlier completed copy.';
+        } elseif (in_array($latest['status'] ?? '', ['queued', 'running', 'pending'], true)) {
+            $backupState = 'pending';
+            $backupText = 'The latest backup is pending. Review backups for its outcome; an earlier copy may still be available.';
+        } elseif (($latest['status'] ?? '') !== 'completed') {
+            $backupState = 'unknown';
+            $backupText = 'The latest backup outcome is unavailable. Review backups and any earlier completed copy.';
+        } elseif ($backupState === 'stale') {
+            $backupText = 'The most recent recorded completed backup is over 48 hours old. Review backup coverage and age.';
+        }
+        $coverage = $checkedRelease ? BackupRecoveryScope::CHECKED_DESCRIPTION
+            : BackupRecoveryScope::DESCRIPTION . ' Coverage also excludes checked releases and their redirect rules.';
+        $checks[] = $this->check('Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, 'Review backups', $base . '#backups', $completed, 'Latest completion');
+        return $checks;
+    }
+
+    private function date(mixed $value): ?DateTimeImmutable
+    {
+        if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})?$/D', $value)) {
+            return null;
+        }
+        try {
+            $date = new DateTimeImmutable($value, new DateTimeZone('UTC'));
+            $errors = DateTimeImmutable::getLastErrors();
+            return $errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0) ? null : $date;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function time(mixed $value, DateTimeImmutable $now): ?DateTimeImmutable
+    {
+        $date = $this->date($value);
+        return $date !== null && $date <= $now ? $date : null;
+    }
+
+    private function stale(DateTimeImmutable $date, DateTimeImmutable $now, int $seconds): bool
+    {
+        return $now->getTimestamp() - $date->getTimestamp() > $seconds;
+    }
+
+    /** @return array<string, string|null> */
+    private function check(string $title, string $state, string $description, ?DateTimeImmutable $verified, string $action, string $url, ?DateTimeImmutable $recorded = null, string $recordLabel = 'Record time'): array
+    {
+        return ['title' => $title, 'state' => $state, 'description' => $description,
+            'verified_at' => $verified?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s') . ($verified ? ' UTC' : ''),
+            'recorded_at' => $recorded?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s') . ($recorded ? ' UTC' : ''),
+            'record_label' => $recordLabel, 'action_label' => $action, 'action_url' => $url];
+    }
+}

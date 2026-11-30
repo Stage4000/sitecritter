@@ -2,19 +2,23 @@
 <div class="alert alert-warning">Runtime ready. Public delivery is held pending frontend acceptance.</div>
 <?php endif; ?>
 <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
         <div>
             <p class="text-muted small mb-1"><?= e($service['product_name']) ?></p>
             <h1 class="h3 mb-1"><?= e($service['name']) ?></h1>
             <p class="text-muted mb-0">Service lifecycle, website output, and connected domains in one place.</p>
         </div>
-        <div class="d-flex gap-2">
-            <?php if (\App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
-                <a class="btn btn-primary" href="/services/<?= e((string) $service['id']) ?>/builder">Open builder</a>
-            <?php endif; ?>
-            <a class="btn btn-outline-secondary" href="/dashboard">Back to dashboard</a>
-        </div>
+        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/dashboard">Back to dashboard</a>
     </div>
+    <?php if ($service['service_type'] === 'website_hosting' && is_array($service['website'] ?? null)): ?>
+        <?php
+            $canEdit = \App\Services\BuilderEnrollmentPolicy::allows($service);
+            $workspaceSection = 'overview';
+            require __DIR__ . '/partials/site-navigation.php';
+        ?>
+        <a class="btn btn-outline-primary mb-3" href="/services/<?= e($service['id']) ?>/statistics">View statistics</a>
+        <a class="btn btn-primary d-inline-flex align-items-center mb-4" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/forms">Open message inbox</a>
+    <?php endif; ?>
 
     <div class="row g-4 mb-4">
         <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Status</div><div class="<?= e(status_class($service['status'])) ?> mt-2"><?= e($service['status']) ?></div></div></div></div>
@@ -44,6 +48,9 @@
         </div>
     <?php endif; ?>
 
+    <?php if ($service['service_type'] === 'website_hosting'): ?>
+        <?php require __DIR__ . '/partials/site-health.php'; ?>
+    <?php else: ?>
     <div class="card table-card mb-4">
         <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-3">
@@ -80,6 +87,8 @@
             </div>
         </div>
     </div>
+
+    <?php endif; ?>
 
     <div class="row g-4">
         <div class="col-lg-7">
@@ -131,66 +140,23 @@
             <?php if (\App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
                 <div class="card table-card mb-4">
                     <div class="card-body">
-                        <h2 class="h5 mb-3">Recent form submissions</h2>
+                        <h2 class="h5 mb-3">Recent inbox messages</h2>
                         <div class="vstack gap-3">
                             <?php if (empty($service['website']['recent_submissions'])): ?>
-                                <p class="text-muted mb-0">No submissions received yet.</p>
+                                <p class="text-muted mb-0">Your inbox is empty.</p>
                             <?php endif; ?>
                             <?php foreach (($service['website']['recent_submissions'] ?? []) as $submission): ?>
-                                <div class="border rounded p-3 bg-white">
-                                    <div class="d-flex justify-content-between align-items-start mb-2">
-                                        <div>
-                                            <div class="fw-semibold"><?= e($submission['submitted_name']) ?></div>
-                                            <div class="small text-muted"><?= e($submission['submitted_email']) ?><?php if ($submission['submitted_phone']): ?> / <?= e($submission['submitted_phone']) ?><?php endif; ?></div>
-                                        </div>
-                                        <div class="small text-muted"><?= e((string) $submission['created_at']) ?></div>
-                                    </div>
-                                    <div class="small text-muted mb-2">From page <?= e($submission['page_title']) ?></div>
-                                    <div class="small"><?= nl2br(e($submission['submitted_message'])) ?></div>
-                                </div>
+                                <a class="border rounded p-3 bg-white d-block text-break" href="/services/<?= (int) $service['id'] ?>/forms/<?= (int) $submission['id'] ?>">
+                                    <strong class="d-block"><?= e($submission['submitted_name']) ?></strong>
+                                    <span class="small text-muted"><?= e((string) $submission['created_at']) ?> · <?= e($submission['page_title']) ?></span>
+                                </a>
                             <?php endforeach; ?>
                         </div>
                     </div>
                 </div>
             <?php endif; ?>
 
-            <div class="card table-card mb-4">
-                <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h2 class="h5 mb-0">Backups</h2>
-                        <form method="post" action="/services/<?= e((string) $service['id']) ?>/backups" class="m-0">
-                            <?= csrf_input() ?>
-                            <button class="btn btn-primary btn-sm" type="submit">Back up builder content and settings</button>
-                        </form>
-                    </div>
-                    <div class="vstack gap-3">
-                        <?php if (!$service['backups']): ?>
-                            <p class="text-muted mb-0">No backups yet.</p>
-                        <?php endif; ?>
-                        <p class="small text-muted"><?= e(\App\Services\BackupRecoveryScope::DESCRIPTION) ?></p>
-                        <?php foreach ($service['backups'] as $backup): ?>
-                            <div class="border rounded p-3 bg-white">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
-                                    <div>
-                                        <div class="fw-semibold"><?= e($backup['backup_type']) ?> backup</div>
-                                        <div class="small text-muted"><?= e((string) $backup['created_at']) ?></div>
-                                    </div>
-                                    <span class="<?= e(status_class($backup['status'])) ?>"><?= e($backup['status']) ?></span>
-                                </div>
-                                <?php if ($backup['storage_path']): ?>
-                                    <div class="small text-muted">Stored at <code><?= e($backup['storage_path']) ?></code></div>
-                                <?php endif; ?>
-                                <?php if ($backup['size_bytes']): ?>
-                                    <div class="small text-muted">Size <?= e((string) $backup['size_bytes']) ?> bytes</div>
-                                <?php endif; ?>
-                                <?php if ($backup['last_error']): ?>
-                                    <div class="small text-danger"><?= e($backup['last_error']) ?></div>
-                                <?php endif; ?>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                </div>
-            </div>
+            <?php require __DIR__ . '/partials/service-backups.php'; ?>
 
             <div class="card table-card">
                 <div class="card-body">

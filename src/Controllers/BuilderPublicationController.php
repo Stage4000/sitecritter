@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+namespace App\Controllers;
+
+use App\Application;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\BuilderRedirectPublication;
+use DomainException;
+use RuntimeException;
+
+final class BuilderPublicationController
+{
+    public function __construct(private readonly Application $app) {}
+
+    public function show(Request $request): Response { return $this->handle($request, false); }
+    public function update(Request $request): Response { return $this->handle($request, true); }
+
+    private function handle(Request $request, bool $write): Response
+    {
+        $user = $this->app->auth()->refreshUser();
+        if ($user === null) { return $this->app->redirect('/login'); }
+        if (!in_array('customer', $user['roles'], true) || in_array('admin', $user['roles'], true)) { return new Response('Website unavailable.', 403); }
+        $customer = (int) $user['customer_id']; $service = (int) $request->route('id');
+        $publication = new BuilderRedirectPublication($this->app);
+        try { $context = $publication->context($customer, $service); }
+        catch (RuntimeException) { return new Response('Website release workspace unavailable. Return to Builder or ask the operator to check the code-only migration.', 404, ['Cache-Control' => 'private, no-store']); }
+        $error = null; $notice = null; $status = 200; $submitted = null;
+        if ($write) {
+            try {
+                $csrf = $request->bodyInput('_csrf');
+                if (!is_string($csrf) || !verify_csrf($csrf)) { throw new RuntimeException('Your session changed. Refresh this page before saving.'); }
+                $revision = filter_var($request->bodyInput('revision'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+                if ($revision === false) { throw new RuntimeException('Reopen the release workspace before saving.'); }
+                $action = $request->bodyInput('action');
+                if ($action === 'save') {
+                    $rules = $request->bodyInput('redirects');
+                    $omitted = $request->bodyInput('omitted') ?? [];
+                    if (!is_string($rules) || !is_array($omitted) || count($omitted) > 100) { throw new RuntimeException('Enter plain-text rules and the listed page choices.'); }
+                    $ids = [];
+                    foreach ($omitted as $id) {
+                        $value = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                        if ($value === false) { throw new RuntimeException('Choose pages from this website.'); } $ids[] = $value;
+                    }
+                    if (strlen($rules) <= 8192 && mb_check_encoding($rules, 'UTF-8')) { $submitted = ['rules' => $rules, 'omitted' => $ids]; }
+                    $publication->save($customer, $service, (int) $user['id'], $revision, $rules, $ids);
+                    $notice = 'Redirect draft saved. The selected release has not changed.';
+                } elseif ($action === 'revert') {
+                    $publication->revert($customer, $service, (int) $user['id'], $revision);
+                    $notice = 'Redirect draft restored from the selected release. Published routes have not changed.';
+                } elseif ($action === 'publish' && $request->bodyInput('confirm') === '1' && is_string($request->bodyInput('candidate'))) {
+                    $publication->publish($customer, $service, (int) $user['id'], $revision, $request->bodyInput('candidate'));
+                    $notice = 'Checked release selected. Host activation and production deployment remain held.';
+                } elseif ($action === 'rollback' && $request->bodyInput('confirm') === '1' && is_string($request->bodyInput('release'))) {
+                    $publication->rollback($customer, $service, (int) $user['id'], $revision, $request->bodyInput('release'));
+                    $notice = 'Previous verified release selected. Current editor drafts have not changed.';
+                } elseif ($action === 'withdraw' && $request->bodyInput('confirm') === '1') {
+                    $publication->withdraw($customer, $service, (int) $user['id'], $revision);
+                    $notice = 'Selected release withdrawn. Editor drafts and immutable history are retained.';
+                } else { throw new RuntimeException('Choose an explicit action and confirm publication or rollback.'); }
+                $context = $publication->context($customer, $service); $submitted = null;
+            } catch (\PDOException) { $error = 'The change could not be confirmed. Check the saved state before trying again.'; $status = 503; }
+            catch (RuntimeException|DomainException $exception) { $error = $exception->getMessage(); $status = 409; }
+        }
+        try { $review = $publication->review($customer, $service); $context = array_merge($context, $review); }
+        catch (RuntimeException $exception) { $context['candidate'] = null; $context['release_error'] = $exception->getMessage(); }
+        return new Response($this->app->view()->render('customer/builder-publication', $context + [
+            'publication_error' => $error, 'publication_notice' => $notice, 'submitted' => $submitted,
+        ]), $status, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store']);
+    }
+}

@@ -1,0 +1,446 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { after, before, test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+assert.ok(process.env.FORMS_BOOTSTRAP_CSS, 'Set FORMS_BOOTSTRAP_CSS to a local copy of Bootstrap 5.3.3.');
+const bootstrapCss = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
+assert.match(bootstrapCss.slice(0, 250), /Bootstrap[ \t]+v5\.3\.3\b/);
+const appCss = readFileSync(new URL('../../public/assets/app.css', import.meta.url), 'utf8');
+const fixturePath = fileURLToPath(new URL('./forms-receipt-fixture.php', import.meta.url));
+const siteOrigin = 'https://site.example.test';
+const platformOrigin = 'https://platform.example.test';
+const contact = siteOrigin + '/contact';
+const inbox = platformOrigin + '/services/10/forms';
+let browser;
+
+before(async () => {
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/google-chrome' });
+});
+after(async () => { await browser?.close(); });
+
+function startFixture(t) {
+    const php = spawn(process.env.PHP_BINARY || 'php', ['-d', 'display_errors=stderr', fixturePath]);
+    const messages = createInterface({ input: php.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
+    let stderr = '';
+    let pending = Promise.resolve();
+    const completion = once(php, 'exit');
+    php.stderr.setEncoding('utf8').on('data', data => { stderr += data; });
+    t.after(async () => {
+        php.stdin.end();
+        const [code] = await completion;
+        assert.equal(code, 0, stderr);
+    });
+    return input => {
+        const result = pending.then(async () => {
+            php.stdin.write(JSON.stringify(input) + '\n');
+            const line = await messages.next();
+            assert.equal(line.done, false, stderr);
+            return JSON.parse(line.value);
+        });
+        pending = result.catch(() => {});
+        return result;
+    };
+}
+
+async function environment(t, { width, javascript }) {
+    const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: javascript });
+    context.setDefaultTimeout(8000);
+    t.after(() => context.close());
+    const fixture = startFixture(t);
+    // Wait for disposable fixture initialization before browser navigation deadlines.
+    await fixture({ method: 'GET', path: '/contact', customer: null });
+    const submissions = [];
+    const redirects = [];
+    const unexpected = [];
+    const controls = { customer: 1, failAudit: false, enlargeText: false };
+    await context.route('**/*', async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
+            return route.fulfill({ contentType: 'text/css', body: bootstrapCss });
+        }
+        if (url.origin === platformOrigin && url.pathname === '/assets/app.css') {
+            const css = controls.enlargeText ? appCss + '\nhtml { font-size: 200%; }' : appCss;
+            return route.fulfill({ contentType: 'text/css', body: css });
+        }
+        if ((url.origin === platformOrigin || url.origin === siteOrigin) && url.pathname === '/favicon.ico') {
+            return route.fulfill({ status: 204 });
+        }
+        if (url.origin === platformOrigin && url.pathname === '/assets/forms-settings.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forms-settings.js', import.meta.url), 'utf8') });
+        const settingsSave = url.origin === platformOrigin && url.pathname === '/services/10/forms/email-settings' && request.method() === 'POST';
+        const submitting = url.origin === platformOrigin && /^\/forms\/submit\/20\/\d+$/.test(url.pathname) && request.method() === 'POST';
+        const saving = url.origin === platformOrigin && /^\/services\/10\/builder\/pages\/\d+$/.test(url.pathname) && request.method() === 'POST';
+        const archiving = url.origin === platformOrigin && /^\/services\/10\/forms\/\d+\/inbox-status$/.test(url.pathname) && request.method() === 'POST';
+        const visiting = request.method() === 'GET' && ((url.origin === siteOrigin && url.pathname === '/contact')
+            || (url.origin === platformOrigin && /^\/services\/10(?:\/builder(?:\/pages\/\d+(?:\/preview)?)?|\/forms(?:\/(?:\d+|email-settings))?)?$/.test(url.pathname)));
+        if (!submitting && !visiting && !saving && !archiving && !settingsSave) {
+            unexpected.push(url.href);
+            return route.abort();
+        }
+        const result = await fixture({
+            method: request.method(), path: url.pathname, customer: visiting || saving || archiving || settingsSave ? controls.customer : null,
+            query: Object.fromEntries(url.searchParams),
+            form: Object.fromEntries(new URLSearchParams(request.postData() || '')),
+            failAudit: (submitting || settingsSave) && controls.failAudit,
+        });
+        if (submitting) submissions.push({ status: result.status, state: result.state });
+        if (result.location && (saving || archiving || settingsSave)) {
+            const destination = new URL(result.location, url);
+            assert.equal(destination.origin, platformOrigin);
+            redirects.push({ status: result.status, path: destination.pathname + destination.search });
+            // Start a fresh navigation so Playwright intercepts the next hop instead of sending it to the network.
+            return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8',
+                headers: { refresh: `0; url=${destination.href}`, 'cache-control': 'no-store' }, body: '' });
+        }
+        const headers = result.location ? { location: result.location } : {};
+        return route.fulfill({ status: result.status, contentType: 'text/html; charset=utf-8', body: result.body, headers });
+    });
+    const page = await context.newPage();
+    return { page, context, fixture, submissions, redirects, unexpected, controls };
+}
+
+async function submit(page, name, message) {
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
+    await page.getByRole('textbox', { name: 'Email', exact: true }).fill('sample-visitor@example.test');
+    await page.getByRole('textbox', { name: 'Message', exact: true }).fill(message);
+    const response = page.waitForResponse(result => result.request().method() === 'POST' && result.url().startsWith(platformOrigin + '/forms/submit/'));
+    await page.getByRole('button', { name: 'Send message', exact: true }).press('Enter');
+    return (await response).status();
+}
+
+async function checkWidth(page) {
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+}
+
+test('an owner finds the inbox from Overview and keeps the older page after reading a message', { timeout: 30000 }, async t => {
+    const { page: owner, fixture, controls, unexpected } = await environment(t, { width: 390, javascript: false });
+    const overview = platformOrigin + '/services/10';
+    const empty = await owner.goto(overview);
+    assert.equal(empty.status(), 200);
+    const entry = owner.getByRole('link', { name: 'Open message inbox', exact: true });
+    assert.ok(await entry.evaluate(link => link.getBoundingClientRect().height >= 44));
+    await entry.press('Enter');
+    await owner.getByRole('heading', { name: 'No messages yet' }).waitFor();
+    await owner.getByRole('link', { name: 'Website overview', exact: true }).press('Enter');
+    await owner.waitForURL(overview);
+
+    await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, seedInbox: true });
+    await owner.reload();
+    await owner.getByRole('link', { name: /Sample visitor 27/ }).waitFor();
+    assert.equal(await owner.getByText('Archived sample visitor', { exact: true }).count(), 0);
+    assert.equal(await owner.getByText('sample-visitor@example.test', { exact: true }).count(), 0);
+    await owner.goto(overview + '/builder');
+    await owner.getByRole('link', { name: /Sample visitor 27/ }).waitFor();
+    assert.equal(await owner.getByText('Archived sample visitor', { exact: true }).count(), 0);
+    await owner.goto(overview);
+    await entry.press('Enter');
+    await owner.waitForURL(inbox);
+    const older = owner.getByRole('link', { name: 'Older messages', exact: true });
+    const olderPath = await older.getAttribute('href');
+    await older.press('Enter');
+    await owner.waitForURL(platformOrigin + olderPath);
+    const row = owner.getByRole('link', { name: /Sample visitor 1\b.*Read message/s });
+    await row.press('Enter');
+    await owner.getByRole('heading', { name: 'Message from Sample visitor 1' }).waitFor();
+    assert.match(await owner.locator('.message-body').innerText(), /^First message line\nLongMessageWord/);
+    assert.equal(await owner.getByText('555-0100', { exact: true }).count(), 1);
+    assert.equal(await owner.getByText('sample-visitor@example.test', { exact: true }).count(), 1);
+    assert.equal(await owner.locator('a[href^="mailto:"]').count(), 0);
+    await checkWidth(owner);
+
+    await owner.setViewportSize({ width: 1440, height: 950 });
+    controls.enlargeText = true;
+    await owner.reload();
+    assert.equal(await owner.locator('.site-workspace').evaluate(element => getComputedStyle(element).fontSize), '36px');
+    await checkWidth(owner);
+    const back = owner.getByRole('link', { name: 'Back to messages', exact: true });
+    for (let index = 0; index < 25 && !(await back.evaluate(link => link === document.activeElement)); index++) {
+        await owner.keyboard.press('Tab');
+    }
+    assert.ok(await back.evaluate(link => link === document.activeElement && link.getBoundingClientRect().height >= 44
+        && getComputedStyle(link).outlineStyle === 'solid'));
+    await owner.keyboard.press('Enter');
+    await owner.waitForURL(platformOrigin + olderPath);
+    await owner.getByRole('link', { name: 'Newest messages', exact: true }).press('Enter');
+    await owner.waitForURL(inbox);
+    await owner.getByRole('link', { name: 'Archive', exact: true }).press('Enter');
+    await owner.getByRole('link', { name: /Archived sample visitor/ }).waitFor();
+
+    await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, builderEnrolled: false });
+    await owner.goto(overview);
+    await entry.press('Enter');
+    await owner.waitForURL(inbox);
+    assert.equal(await owner.getByRole('link', { name: 'Edit website', exact: true }).count(), 0);
+    controls.customer = 2;
+    assert.equal((await owner.goto(inbox + '/1')).status(), 404);
+    assert.equal(await owner.getByRole('link', { name: 'Back to my websites' }).getAttribute('href'), '/dashboard');
+    assert.equal(await owner.getByText('sample-visitor@example.test', { exact: true }).count(), 0);
+    assert.deepEqual(unexpected, []);
+});
+
+test('an owner can archive and restore a saved message by keyboard on a phone without JavaScript', { timeout: 30000 }, async t => {
+    const { page, context, fixture, redirects, unexpected } = await environment(t, { width: 390, javascript: false });
+    await page.goto(contact);
+    assert.equal(await submit(page, 'Archive sample visitor', 'Keep this message available after triage.'), 200);
+    const owner = await context.newPage();
+    await owner.goto(inbox);
+    await owner.getByRole('link', { name: /Archive sample visitor/ }).press('Enter');
+    const messageUrl = owner.url();
+    const expired = await fixture({ method: 'POST', path: new URL(messageUrl).pathname + '/inbox-status', customer: 1,
+        form: { _csrf: 'expired', action: 'archive', revision: '0' } });
+    assert.equal(expired.location, new URL(messageUrl).pathname);
+    await owner.getByRole('button', { name: 'Archive message', exact: true }).press('Enter');
+    await owner.getByText('This message is saved in your archive.', { exact: true }).waitFor();
+    await checkWidth(owner);
+    await owner.getByRole('link', { name: 'Back to messages', exact: true }).press('Enter');
+    await owner.getByRole('heading', { name: 'No messages yet' }).waitFor();
+    await owner.getByRole('link', { name: 'Archive', exact: true }).press('Enter');
+    await owner.getByRole('heading', { name: 'Archived messages' }).waitFor();
+    await owner.getByRole('link', { name: /Archive sample visitor/ }).press('Enter');
+    await owner.getByText('Keep this message available after triage.', { exact: true }).waitFor();
+    const retry = await fixture({ method: 'POST', path: new URL(messageUrl).pathname + '/retry-email', customer: 1,
+        query: { view: 'archived', before: '25' }, form: { _csrf: 'expired' } });
+    assert.equal(retry.location, new URL(messageUrl).pathname + '?view=archived&before=25');
+    const denied = await fixture({ method: 'POST', path: new URL(messageUrl).pathname + '/inbox-status', customer: 2,
+        form: { _csrf: 'fixture-forms-token', action: 'restore', revision: '1' } });
+    assert.equal(denied.status, 404);
+    await owner.getByRole('button', { name: 'Restore to inbox', exact: true }).press('Enter');
+    await owner.getByText('This message is saved in your inbox.', { exact: true }).waitFor();
+    await owner.getByRole('link', { name: 'Back to archive', exact: true }).press('Enter');
+    await owner.getByRole('heading', { name: 'No archived messages' }).waitFor();
+    await owner.getByRole('link', { name: 'Inbox', exact: true }).press('Enter');
+    await owner.getByRole('link', { name: /Archive sample visitor/ }).waitFor();
+    assert.deepEqual(redirects, [
+        { status: 302, path: '/services/10/forms/1' },
+        { status: 302, path: '/services/10/forms/1?view=archived' },
+    ]);
+    assert.deepEqual(denied.state, { messages: 1, events: 1, audits: 1, alerts: ['disabled'], jobs: 0 });
+    assert.deepEqual(unexpected, []);
+});
+
+test('desktop keyboard journey saves once, explains validation or uncertainty, and displays the stored message', { timeout: 30000 }, async t => {
+    const { page, context, fixture, submissions, controls, unexpected } = await environment(t, { width: 1440, javascript: true });
+    const owner = await context.newPage();
+    assert.equal((await owner.goto(platformOrigin + '/services/10/builder')).status(), 200);
+    await owner.getByRole('link', { name: 'Messages', exact: true }).press('Enter');
+    await owner.waitForURL(inbox);
+    assert.equal(await owner.getByRole('heading', { name: 'No messages yet' }).count(), 1);
+    await page.goto(contact);
+    assert.equal(await submit(page, '   ', 'Valid sample message with a missing name.'), 422);
+    assert.match(await page.locator('h1').innerText(), /Please check your message/);
+    assert.deepEqual(submissions[0].state, { messages: 0, events: 0, audits: 0, alerts: [], jobs: 0 });
+    const back = page.getByRole('button', { name: 'Return to the previous page' });
+    await page.keyboard.press('Tab');
+    assert.equal(await back.evaluate(button => button === document.activeElement), true);
+    assert.equal(await back.evaluate(button => button.getBoundingClientRect().height >= 44 && getComputedStyle(button).outlineStyle !== 'none'), true);
+    await Promise.all([page.waitForURL(contact), page.keyboard.press('Enter')]);
+
+    const message = 'First sample line\nSecond line <b>shown as text</b>';
+    assert.equal(await submit(page, 'Sample sender', message), 200);
+    assert.match(await page.locator('h1').innerText(), /Message received/);
+    assert.match(await page.locator('main').innerText(), /saved for the website owner/);
+    assert.match(await page.locator('main').innerText(), /does not confirm an email notification/);
+    assert.deepEqual(submissions[1].state, { messages: 1, events: 1, audits: 1, alerts: ['disabled'], jobs: 0 });
+    await checkWidth(page);
+    await Promise.all([page.waitForURL(contact), back.press('Enter')]);
+
+    controls.failAudit = true;
+    assert.equal(await submit(page, 'Another sample sender', 'Message that must roll back.'), 503);
+    assert.match(await page.locator('h1').innerText(), /could not confirm/);
+    const uncertainty = await page.locator('main').innerText();
+    assert.match(uncertainty, /may have been saved.*before sending it again/s);
+    assert.doesNotMatch(uncertainty, /fixture-audit-fault|Message that must roll back/);
+    assert.deepEqual(submissions[2].state, submissions[1].state);
+    assert.equal(submissions.length, 3);
+
+    await owner.goto(platformOrigin + '/services/10');
+    await owner.getByRole('link', { name: 'Messages', exact: true }).press('Enter');
+    await owner.waitForURL(inbox);
+    await owner.getByRole('link', { name: /Sample sender.*Read message/s }).press('Enter');
+    await owner.waitForURL(inbox + '/1');
+    assert.equal(await owner.locator('.message-body').innerText(), message);
+    assert.equal(await owner.locator('.message-body b').count(), 0);
+    assert.match(await owner.locator('main').innerText(), /Email notifications were off/);
+    await owner.getByRole('link', { name: 'Back to messages', exact: true }).press('Enter');
+    await owner.waitForURL(inbox);
+    assert.equal(await owner.getByText('Another sample sender').count(), 0);
+    controls.customer = 2;
+    assert.equal((await owner.goto(inbox + '/1')).status(), 404);
+    assert.match(await owner.locator('h1').innerText(), /We could not open these messages/);
+    assert.equal(await owner.getByText('Sample sender').count(), 0);
+    const visitor = await fixture({ method: 'GET', path: '/services/10/forms/1' });
+    assert.equal(visitor.status, 302);
+    assert.equal(visitor.location, '/login');
+    const admin = await fixture({ method: 'GET', path: '/services/10/forms/1', customer: 1, administrator: true });
+    assert.equal(admin.status, 302);
+    assert.equal(admin.location, '/admin');
+    assert.deepEqual(unexpected, []);
+});
+
+test('phone-sized no-JavaScript journey submits a message and distinguishes a held email alert', { timeout: 30000 }, async t => {
+    const { page, context, fixture, submissions, unexpected } = await environment(t, { width: 390, javascript: false });
+    const prepared = await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, siteAlerts: true });
+    assert.match(prepared.body, /No messages yet/);
+    await page.goto(contact);
+    await checkWidth(page);
+    const message = 'A sample mobile message\n' + 'longword'.repeat(50);
+    assert.equal(await submit(page, 'Phone sample sender', message), 200);
+    assert.equal(await page.getByRole('button', { name: 'Return to the previous page' }).isEnabled(), false);
+    assert.match(await page.locator('main').innerText(), /Use your browser’s Back button/);
+    await checkWidth(page);
+    await Promise.all([page.waitForURL(contact), page.goBack()]);
+    assert.deepEqual(submissions, [{ status: 200, state: { messages: 1, events: 1, audits: 1, alerts: ['held'], jobs: 0 } }]);
+
+    const owner = await context.newPage();
+    await owner.goto(inbox);
+    const mainNavigation = owner.getByRole('navigation', { name: 'Main navigation' });
+    const menuItems = await mainNavigation.getByRole('link').evaluateAll(links => links
+        .filter(link => ['Dashboard', 'Plans', 'Account'].includes(link.textContent.trim()))
+        .map(link => ({ top: link.getBoundingClientRect().top, height: link.getBoundingClientRect().height })));
+    assert.equal(menuItems.length, 3);
+    assert.equal(new Set(menuItems.map(item => item.top)).size, 1);
+    assert.ok(menuItems.every(item => item.height >= 44));
+    await owner.getByRole('link', { name: /Phone sample sender.*Read message/s }).click();
+    await owner.waitForURL(inbox + '/1');
+    assert.equal(await owner.locator('.message-body').innerText(), message);
+    assert.match(await owner.locator('main').innerText(), /Saved; email sending is paused/);
+    assert.equal(await owner.getByRole('button', { name: 'Try this email alert' }).count(), 0);
+    await checkWidth(owner);
+    if (process.env.FORMS_TEST_SCREENSHOT) {
+        await owner.screenshot({ path: process.env.FORMS_TEST_SCREENSHOT, fullPage: true });
+    }
+    assert.deepEqual(unexpected, []);
+});
+
+test('builder saves form choices and preview stays non-submitting even for a live page', { timeout: 30000 }, async t => {
+    const { page, fixture, submissions, redirects, unexpected } = await environment(t, { width: 900, javascript: false });
+    await page.goto(contact);
+    const action = await page.locator('#contact form').getAttribute('action');
+    const pageId = new URL(action).pathname.split('/').at(-1);
+    const editor = platformOrigin + '/services/10/builder/pages/' + pageId;
+    await page.goto(editor);
+    await page.getByLabel('Layout', { exact: true }).selectOption('stacked');
+    await page.getByLabel('Phone field', { exact: true }).selectOption('hidden');
+    await page.locator('[name="accent_color"]').fill('#fff4cc');
+    const saveDraft = page.locator('#section-form').getByRole('button', { name: 'Save draft', exact: true });
+    await Promise.all([
+        page.waitForResponse(response => response.url() === editor && response.request().method() === 'GET' && response.ok()),
+        saveDraft.press('Enter'),
+    ]);
+    assert.deepEqual(redirects, [{ status: 302, path: new URL(editor).pathname }]);
+    await page.waitForLoadState();
+    assert.equal(await page.getByLabel('Layout', { exact: true }).inputValue(), 'stacked');
+    assert.equal(await page.getByLabel('Phone field', { exact: true }).inputValue(), 'hidden');
+
+    await page.setViewportSize({ width: 320, height: 850 });
+    assert.equal((await page.goto(editor + '/preview')).status(), 200);
+    await checkWidth(page);
+    assert.equal(await page.locator('#contact form').count(), 0);
+    assert.equal(await page.locator('#contact .contact-shell--stacked').count(), 1);
+    assert.equal(await page.locator('#contact input[name="phone"]').count(), 0);
+    assert.match(await page.locator('#contact').innerText(), /Sending is off in preview/);
+    const send = page.getByRole('button', { name: 'Send message', exact: true });
+    assert.equal(await send.isEnabled(), false);
+    assert.equal(await send.evaluate(button => getComputedStyle(button).color), 'rgb(0, 0, 0)');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Sample preview name');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).press('Enter');
+    assert.equal((await fixture({ method: 'GET', path: '/contact' })).state.messages, 0);
+    assert.deepEqual(submissions, []);
+
+    await page.goto(contact);
+    assert.equal(await page.locator('#contact input[name="phone"]').count(), 1);
+    assert.equal(await page.getByRole('button', { name: 'Send message', exact: true }).isEnabled(), true);
+    assert.deepEqual(unexpected, []);
+});
+
+for (const width of [390, 1440]) {
+    test(`email settings preserve edits through validation conflict and interruption at ${width}px`, { timeout: 60000 }, async t => {
+        const { page, context, fixture, controls, unexpected } = await environment(t, { width, javascript: true });
+        const path = '/services/10/forms/email-settings';
+        const csrf = { _csrf: 'fixture-forms-token' };
+        const receiptState = (await fixture({ method: 'GET', path, customer: 1, seedInbox: true })).state;
+        await page.goto(platformOrigin + path);
+        const recipient = page.getByRole('textbox', { name: 'Where should email alerts go?', exact: true });
+        const requested = page.getByRole('checkbox', { name: 'Request email alerts for new messages', exact: true });
+        const save = page.getByRole('button', { name: 'Save email settings', exact: true });
+        async function keyboard(target) {
+            for (let i = 0; i < 35 && !(await target.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+            assert.ok(await target.evaluate(el => el === document.activeElement));
+            assert.ok(await target.evaluate(el => el.getBoundingClientRect().height >= 44 && getComputedStyle(el).outlineStyle !== 'none'));
+            await page.keyboard.press('Enter');
+        }
+        async function postSave(expected) {
+            const response = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(path));
+            await keyboard(save); assert.equal((await response).status(), expected);
+        }
+        async function cancelLeave() {
+            const dialog = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'beforeunload'); await d.dismiss(); });
+            await keyboard(page.getByRole('link', { name: 'Back to messages', exact: true })); await dialog;
+        }
+        await requested.check(); await cancelLeave(); assert.equal(await requested.isChecked(), true);
+        await recipient.fill('owner@example.test'); await cancelLeave();
+        await postSave(200); // Verified303/302 is intercepted as a fresh local GET.
+        await page.getByText('Email alert settings saved.', { exact: true }).waitFor();
+        // Bypass native validation only to exercise the server's malformed-request recovery.
+        await page.locator('.email-settings-form').evaluate(form => { form.noValidate = true; });
+        await recipient.fill('bad-address'); await postSave(422);
+        assert.equal(await recipient.inputValue(), 'bad-address'); assert.equal(await save.isEnabled(), true);
+        await recipient.fill('valid@example.test'); await postSave(200);
+        await page.getByText('Email alert settings saved.', { exact: true }).waitFor();
+        await recipient.fill('Keep-this-tab@example.test');
+        const before = await fixture({ method: 'POST', path, customer: 1, form: { ...csrf, revision: '2', recipient: 'Saved-elsewhere@example.test', enabled: '1' } });
+        assert.equal(before.status, 302); assert.deepEqual(before.state, receiptState);
+        await fixture({ method: 'GET', path, customer: 1 }); // Complete the competing tab's redirect and consume its confirmation.
+        await postSave(409); await page.getByRole('alert').waitFor();
+        assert.equal(await page.getByText('Email alert settings saved.', { exact: true }).count(), 0);
+        assert.equal(await recipient.inputValue(), 'Keep-this-tab@example.test'); assert.ok(await save.isDisabled());
+        const [fresh] = await Promise.all([context.waitForEvent('page'), keyboard(page.getByRole('link', { name: 'Open a fresh copy in a new tab' }))]);
+        await fresh.waitForLoadState('domcontentloaded');
+        assert.equal(await fresh.locator('#alert-recipient').inputValue(), 'Saved-elsewhere@example.test'); await fresh.close();
+        await cancelLeave(); await checkWidth(page);
+        if (process.env.FORMS_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORMS_SCREENSHOT_DIR, `email-settings-conflict-${width}.png`), fullPage: true });
+        const discard = page.waitForEvent('dialog').then(d => d.accept());
+        await keyboard(page.getByRole('link', { name: 'Back to messages', exact: true })); await discard;
+        await page.waitForURL(inbox);
+        await page.goto(platformOrigin + path);
+        controls.failAudit = true;
+        await recipient.fill('Keep-after-interruption@example.test'); await postSave(503);
+        assert.equal(await recipient.inputValue(), 'Keep-after-interruption@example.test'); assert.ok(await save.isDisabled());
+        assert.ok(!(await page.content()).includes('fixture-audit-fault'));
+        controls.failAudit = false;
+        const [recovery] = await Promise.all([context.waitForEvent('page'), keyboard(page.getByRole('link', { name: 'Open a fresh copy in a new tab' }))]);
+        await recovery.waitForLoadState('domcontentloaded');
+        assert.equal(await recovery.locator('#alert-recipient').inputValue(), 'Saved-elsewhere@example.test');
+        await recovery.locator('#alert-recipient').fill('Recovered@example.test');
+        await recovery.getByRole('button', { name: 'Save email settings', exact: true }).press('Enter');
+        await recovery.getByText('Email alert settings saved.', { exact: true }).waitFor(); await recovery.close();
+        assert.equal(await recipient.inputValue(), 'Keep-after-interruption@example.test');
+        const final = await fixture({ method: 'GET', path, customer: 1 });
+        assert.deepEqual(final.state, receiptState); assert.equal(final.settings[0].recipient, 'Recovered@example.test');
+        assert.equal(final.settings[0].revision, 4);
+        const foreign = await fixture({ method: 'GET', path, customer: 2 }); assert.equal(foreign.status, 404); assert.deepEqual(foreign.state, receiptState);
+        const admin = await fixture({ method: 'GET', path, customer: 1, administrator: true }); assert.equal(admin.location, '/admin');
+        assert.deepEqual(unexpected, []);
+    });
+}
+
+test('email settings save without JavaScript while sending stays off', { timeout: 30000 }, async t => {
+    const { page, fixture, unexpected } = await environment(t, { width: 390, javascript: false });
+    const path = '/services/10/forms/email-settings';
+    await fixture({ method: 'GET', path, customer: 1 });
+    await page.goto(platformOrigin + path);
+    await page.locator('#alert-recipient').fill('no-script@example.test');
+    await page.locator('#alert-enabled').check();
+    await page.getByRole('button', { name: 'Save email settings', exact: true }).press('Enter');
+    await page.getByText('Email alert settings saved.', { exact: true }).waitFor();
+    const final = await fixture({ method: 'GET', path, customer: 1 });
+    assert.equal(final.settings[0].recipient, 'no-script@example.test'); assert.equal(final.state.jobs, 0);
+    assert.deepEqual(final.state.alerts, []); await checkWidth(page); assert.deepEqual(unexpected, []);
+});

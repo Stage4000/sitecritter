@@ -28,7 +28,25 @@ class View
 
         $content = $this->renderFile($template, array_merge($shared, $data));
 
-        return $this->renderFile($layout, array_merge($shared, $data, ['content' => $content]));
+        $layoutData = ['content' => $content];
+        if ($layout === 'layouts/app') {
+            $pageLabel = match ($template) {
+                'customer/dashboard' => 'Dashboard',
+                'customer/catalog' => 'Plans',
+                'customer/service-detail' => 'Service overview',
+                default => '',
+            };
+            $appLabel = (string) $this->app->config('name');
+            $layoutData['documentTitle'] = $pageLabel === '' ? $appLabel : $pageLabel . ' | ' . $appLabel;
+        }
+
+        return $this->renderFile($layout, array_merge($shared, $data, $layoutData));
+    }
+
+    /** @param array<mixed> $data */
+    public function renderStandalone(string $template, array $data): string
+    {
+        return $this->renderFile($template, $data);
     }
 
     /**

@@ -4,15 +4,21 @@ Source baseline: private draft PR18
 `4150a876e8ae7db189b236592b5c8c78e1266919`. This implements a bounded durable
 intent/review foundation, **not** paid registrar dispatch or live acceptance.
 NameSilo purchase/renewal still refuse before transport in `RegistrarService`.
-No new dispatch API, enable flag, live credentials, UI endpoint, scheduler or
+No dispatch API, enable flag, live credentials, scheduler or paid
 success-publication path is introduced. Simulated registrar behavior is retained.
 
 ## Connected queue behavior
 
-New NameSilo registration and renewal queue payloads bind the expected customer
-and provider. Renewal also binds the current domain name and expiry. The actual
-claimed handler writes a held operation before its registrar mutation branch and
-then throws a fixed, nonsecret held message. It does not set domain registrar
+New registration and renewal jobs bind their selected provider. NameSilo jobs
+also bind the expected customer, and renewal binds the current domain name and
+expiry. Before processing a job, the handler compares its queued provider with
+the current adapter. A mismatch stops before domain, DNS, ledger or notification
+writes. A simulated registration also refuses to replace a domain already managed
+by NameSilo. Historical payloads without any binding fields can still run on the
+simulated adapter. Payloads with a malformed or incomplete binding are refused.
+
+The claimed NameSilo handler writes a held operation before its registrar
+mutation branch and then reports that the job is held. It does not set domain registrar
 state to failed, attach a domain, invent an expiry, emit a success event/notice or
 call NameSilo. `DomainService` has an optional server-side registrar dependency
 for explicit fixture reads; default application composition is unchanged.
@@ -59,6 +65,23 @@ charge. There is no source API to set a dispatch fence or publish paid success.
 A future dispatcher must commit its fence before any effect and cannot infer
 paid authority from a held intent or an administrator review.
 
+The admin job detail offers these local review actions on verified records. The
+POST request requires a fresh admin session, CSRF token, operation ID, exact
+revision, and evidence digest. Within the ledger transaction it locks the job
+before the operation, compares the current payload with the original digest,
+and rechecks the actor. A stale or failed submission directs the admin back to
+the job to inspect saved state. A cancelled intent cannot be reopened by the
+original job. The job-detail screen omits cancellation when the outcome is
+uncertain.
+
+The operation's current service ID must also equal the exact lifecycle service
+row locked for the review. The initial service lookup is only a routing hint;
+same-customer ownership cannot substitute for this lock identity if a record is
+rebound between lookup and transaction. A deterministic SQLite trigger fixture
+interleaves such a coherent record/context rebind at writer reservation, then
+checks refusal and rollback for both review actions. It is a source validation
+test, not a claim of real MariaDB concurrency or provider reconciliation proof.
+
 Cancellation here means this code path was never fenced/dispatched. It does not
 assert that nobody registered or renewed the domain through another client.
 It authorizes no payment and creates no successful registrar/domain state. A new
@@ -100,7 +123,7 @@ proposed/applied.
 
 ## Validation and remaining gates
 
-`RegistrarOperationLedgerTest.php` has15 connected SQLite cases using real queue,
+`RegistrarOperationLedgerTest.php` has16 connected SQLite cases using real queue,
 domain handlers, ledger and administrative review over synthetic rows. They
 cover exact propagation, retries/stale attempts, provider/customer/domain
 rebinding, duplicate global holds, malformed context, pending fences, role/revision

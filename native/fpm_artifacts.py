@@ -7,7 +7,6 @@ if __name__ == '__main__':
     print('{"version":1,"status":"execution_disabled"}')
     raise SystemExit(78)
 
-import dataclasses
 import hashlib
 import os
 from pathlib import Path
@@ -25,13 +24,11 @@ class Approvals:
 
 def approved_target(value,snapshot,request):
     if (type(value) is not dict or set(value)!={'version','purpose','job_id','attempt_id','target','files'}
-            or type(value['version']) is not int or value['version']!=1 or value['purpose']!='install-disabled-tenant-fpm'
+            or type(value['version']) is not int or value['version'] not in (1, 2) or value['purpose']!='install-disabled-tenant-fpm'
             or not prep.positive(value['job_id']) or not prep.positive(value['attempt_id'])
-            or (value['job_id'],value['attempt_id'])!=(request.job_id,request.attempt_id)
-            or type(value['target']) is not dict or set(value['target'])!={field.name for field in dataclasses.fields(f.Target)}):
+            or (value['job_id'],value['attempt_id'])!=(request.job_id,request.attempt_id)):
         raise prep.Refused('artifact_approval_required')
-    try:target=f.Target(**value['target'])
-    except (TypeError,ValueError) as error:raise prep.Refused('artifact_approval_required') from error
+    target = f.Target.from_approval(value['target'], value['version'])
     if (target.service_id!=snapshot['service_id'] or target.customer_id!=snapshot['customer_id']
             or value['files']!=f.artifact_plan(target)['files']):raise prep.Refused('artifact_approval_mismatch')
     return target
@@ -158,12 +155,14 @@ class Backend:
         return values
     def preflight(self,target):
         if hashlib.sha256(self.io.file('/usr/sbin/php-fpm8.3',32*1024*1024)).hexdigest()!=target.binary_sha256:raise prep.Refused('artifact_binary_drift')
+        self.system.database(target)
         values=self.state(target)
         if (values['UnitFileState'] not in ('','not-found') or values['LoadState']!='not-found' or values['ActiveState']!='inactive' or values['SubState']!='dead'
                 or values['MainPID']!='0' or values['ControlGroup'] or values['FragmentPath'] or values['DropInPaths']
                 or self.io.socket_info(target) is not None):raise prep.Refused('artifact_runtime_collision')
     def reload(self):self.runner.run(['/usr/bin/systemctl','daemon-reload'])
     def verify_managed(self,target):
+        self.system.database(target)
         before=self.state(target)
         if (before['UnitFileState']!='static' or before['LoadState']!='loaded' or before['NeedDaemonReload']!='no'
                 or before['FragmentPath']!=target.fragment or before['DropInPaths']
@@ -172,6 +171,7 @@ class Backend:
         return True  # File installation only; lifecycle must freshly observe health.
 
     def verify_disabled(self,target):
+        self.system.database(target)
         before=self.state(target)
         if before['UnitFileState']!='static':raise prep.Refused('artifact_unit_not_disabled')
         if self.system.stopped(target) is not True or self.state(target)!=before:raise prep.Refused('artifact_disabled_state_changed')

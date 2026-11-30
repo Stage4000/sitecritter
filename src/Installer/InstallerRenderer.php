@@ -76,13 +76,8 @@ class InstallerRenderer
             'REGISTRAR_API_SECRET=' . $this->quote($values['registrar_api_secret']),
             'REGISTRAR_NAMESILO_ENDPOINT=' . $this->quote($values['registrar_namesilo_endpoint']),
             '',
-            'SEED_ADMIN_NAME=' . $this->quote($values['seed_admin_name']),
-            'SEED_ADMIN_EMAIL=' . $this->quote($values['seed_admin_email']),
-            'SEED_ADMIN_PASSWORD=' . $this->quote($values['seed_admin_password']),
-            'SEED_CUSTOMER_NAME=' . $this->quote($values['seed_customer_name']),
-            'SEED_CUSTOMER_EMAIL=' . $this->quote($values['seed_customer_email']),
-            'SEED_CUSTOMER_PASSWORD=' . $this->quote($values['seed_customer_password']),
         ];
+
 
         return implode(PHP_EOL, $lines) . PHP_EOL;
     }
@@ -94,8 +89,13 @@ class InstallerRenderer
     {
         $values = $this->config->normalize($input);
 
+        $listen = $values['quickstart'] ? 'Listen 127.0.0.1:8080' : '';
+        $bind = $values['quickstart'] ? '127.0.0.1:8080' : '*:80';
+        $handler = $values['quickstart_php_backend'] === 'fpm85'
+            ? 'AcceptPathInfo Off' . PHP_EOL . '    <FilesMatch "\.php$">' . PHP_EOL . '        SetHandler "proxy:unix:/run/php/php8.5-fpm.sock|fcgi://localhost/"' . PHP_EOL . '    </FilesMatch>' : '';
         return <<<APACHE
-<VirtualHost *:80>
+{$listen}
+<VirtualHost {$bind}>
     ServerName {$values['hostname']}
     ServerAdmin webmaster@localhost
     DocumentRoot {$values['public_path']}
@@ -105,6 +105,7 @@ class InstallerRenderer
         Require all granted
         Options FollowSymLinks
         DirectoryIndex index.php
+    {$handler}
     </Directory>
 
     ErrorLog \${APACHE_LOG_DIR}/{$values['system_user']}-error.log
@@ -120,6 +121,7 @@ APACHE;
     public function renderWorkerService(array $input): string
     {
         $values = $this->config->normalize($input);
+        $phpBinary = $values['quickstart_php_backend'] === 'fpm85' ? '/usr/bin/php8.5' : '/usr/bin/php';
 
         return <<<UNIT
 [Unit]
@@ -133,7 +135,7 @@ User={$values['system_user']}
 Group=www-data
 WorkingDirectory={$values['release_path']}
 Environment=HOME=/var/lib/{$values['system_user']}
-ExecStart=/usr/bin/php {$values['release_path']}/bin/worker.php
+ExecStart={$phpBinary} {$values['release_path']}/bin/worker.php
 Restart=always
 RestartSec=5
 
@@ -149,6 +151,7 @@ UNIT;
     public function renderSchedulerService(array $input): string
     {
         $values = $this->config->normalize($input);
+        $phpBinary = $values['quickstart_php_backend'] === 'fpm85' ? '/usr/bin/php8.5' : '/usr/bin/php';
 
         return <<<UNIT
 [Unit]
@@ -162,7 +165,7 @@ User={$values['system_user']}
 Group=www-data
 WorkingDirectory={$values['release_path']}
 Environment=HOME=/var/lib/{$values['system_user']}
-ExecStart=/usr/bin/php {$values['release_path']}/bin/schedule.php
+ExecStart={$phpBinary} {$values['release_path']}/bin/schedule.php
 
 UNIT;
     }
@@ -180,7 +183,7 @@ Description=Run Unified Hosting Platform Scheduler Every 5 Minutes
 
 [Timer]
 OnBootSec=2min
-OnUnitActiveSec=5min
+OnCalendar=*-*-* *:0/5:00
 Unit=unified-hosting-scheduler.service
 Persistent=true
 

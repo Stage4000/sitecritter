@@ -96,3 +96,56 @@ This validates the actual inbox JavaScript in a minimal DOM harness; it is not r
 
 Trusted-device enrollment fails closed unless SUPPORT_TRUSTED_DEVICES_ENABLED=1.
 Leave that flag unset in production until the documented global-logout/device-management and policy gates are complete.
+
+## November 30 concurrency and rendered-browser acceptance
+
+The first published increment is reconciled with main `458e136`. Database-only
+support effects now require a confirmed commit and transactional participants.
+On MariaDB, metadata locks pin the actual InnoDB tables, and write authority,
+site/workspace state and conversation versions use current locking reads.
+Membership revocation serializes with an already authorized write; every write
+after revocation observes the new state. A failed event insert rolls back the
+message and ticket version together. A false commit acknowledgment is an error,
+including when the server might already have committed; an explicit retry keeps
+the original operation ID and recovers the existing result without another
+message. No external transport is called inside these transactions.
+
+Run `php tests/Integration/SupportDeskWorkflowTest.php` only with the existing
+`MIGRATION_TEST_ALLOW_CREATE=1` / DSN / user / password disposable-schema
+contract. It uses actual platform migrations, InnoDB and independent PHP
+processes to check simultaneous creation/messages/status updates/read cursors,
+tenant and in-house isolation, internal-note privacy, write/revocation ordering,
+atomic event faults and rejection of MyISAM participants. The development
+rehearsal uses a separate temporary MariaDB server and never its installed
+application database. Both Linux CI lanes include this fixture.
+
+`node --test tests/Browser/SupportDeskTest.mjs` uses the existing Playwright and
+Chromium environment variables. It renders real support HTML/CSS/JavaScript and
+the HTTP entrypoints against disposable SQLite over loopback HTTPS. Its platform
+authentication adapter and certificate are explicit fixtures. It tests phone
+and desktop viewports, keyboard controls and skip links, labels, XSS text,
+reply/private-note/resolve/reopen, revoked and switched accounts, lost-response
+retry IDs, offline reconnect without silent resend, worker updates without draft
+loss and empty private Cache Storage. It is not production authentication/TLS
+acceptance or an actual mobile-device/app installation. Optional
+`SUPPORT_SCREENSHOT_DIR` retains synthetic agent/visitor captures.
+
+The November 17 panel-settings/visitor-recovery patch described on Trello is a
+separate local artifact and is not included in this published support branch.
+Its integration, secure visitor recovery beyond 24 hours, device-management and
+global-logout wiring, approved session/retention policy, actual device
+install/update/relaunch, background push and production pilot remain open.
+Trusted-device enrollment remains disabled by default. No customer workspace
+is automatically created or enabled by publishing these files.
+
+Workspace and assignment controls show only current authorized workspace/member
+names. A remembered device, if separately enabled, cannot use this discovery
+response to expand its single-workspace scope. Removed/signed-out accounts clear
+private messages and choices. Polling preserves edited ticket settings and their
+original version; a concurrent change needs an explicit settings reload while
+keeping the reply draft. The PHP directory entrypoint works with the appliance's
+`DirectoryIndex index.php`. The disabled remembered-device option cannot enroll
+or authenticate a dormant cookie while the feature flag is off.
+New tickets appear while an existing ticket button keeps keyboard focus. Unsent
+or uncertain replies cannot follow a switch to another ticket/workspace; send or
+clear the draft, and update or reload dirty settings, before switching context.

@@ -1,0 +1,117 @@
+# Custom-site migration dry run
+
+Run this from the repository against the bundled disposable source and target.
+
+```sh
+php bin/plan-site-migration.php tests/Fixtures/CustomSiteMigration/source tests/Fixtures/CustomSiteMigration/target
+```
+
+The command inventories a static page, a PHP entry file, a stylesheet asset,
+and a logical export of one SQLite table. The target has the same static page,
+a missing PHP file and stylesheet, and a different database export. Keep the
+source and target in separate local fixture directories. Each declares the
+Harbor Notes fixture ID, PHP version and database engine in `fixture.json`.
+
+The preflight lists the declared `public` webroot, the `/` and PHP health
+route mappings, the two declared PHP runtimes, and PDO SQLite for a later
+database rehearsal. The fixture declares zero scheduled jobs. The report
+shows which configuration an operator must verify on the rehearsal target,
+including the document root, PHP route handling, and availability of PDO
+SQLite, plus what falls outside the supported fixture scope.
+
+The report gives source and target counts, SHA-256 checksums, and the fixed
+source-to-target IDs. Static, PHP, and asset checksums cover the file bytes. The
+database checksum covers the named table and its valid rows ordered by ID.
+JSON formatting and row order do not affect that checksum. The snapshot
+checksum covers the ordered artifact observations. A missing artifact
+has no checksum.
+
+To compare runs, save the first report as a `.json` file and pass it as the
+optional third argument on a later run. The report distinguishes an unchanged item, an added
+item, a missing item, and changed content on each side. Stable IDs identify
+the same logical items even when the contents change. Use a prior report from
+the same fixture pair. Earlier reports still compare the original three
+artifact IDs. The first stylesheet observation has no historical comparison
+when the previous report did not track it.
+
+Exit code 0 means the comparison is available for review. Exit code 2 means
+the rehearsal is blocked. An incompatible declared profile or missing source
+artifact gives reasons in the JSON report. An unsafe or malformed input gives
+a short error without echoing the path or data. The tests exercise a complete
+copy whose declared PHP version and database engine are incompatible.
+
+## Verify a staged candidate against a recorded source
+
+When you review the source inventory, record its `source.snapshot_sha256`
+in an independently trusted record. Use that exact lowercase SHA-256 after
+staging the candidate in a separate fixture directory.
+
+```sh
+php bin/plan-site-migration.php --verify-candidate SOURCE_FIXTURE TARGET_FIXTURE EXPECTED_SOURCE_SHA256
+```
+
+Exit code 0 with `decision: verified` means the current source still matches
+the recorded checkpoint, every declared mapping matches on the target, and
+the declared profiles are compatible. Exit code 2 means verification is
+blocked. Review the report's `blockers` and the per-artifact `comparison`
+values. A changed source blocks verification even if both sides match each
+other. Retain the earlier trusted checksum to detect this drift.
+
+The checkpoint covers only the declared artifacts. For the database export
+it compares the named table and canonical row values. The PHP file is checked
+by content at its mapped target path. Actual route responses, installed
+runtime, recovery, and cutover each require separate verification.
+
+## Rehearse migration and rollback locally
+
+Run the disposable Harbor Notes rehearsal from the repository with Python 3
+and its `sqlite3` module, plus PHP CLI with `pdo_sqlite`.
+
+```sh
+python3 tests/Integration/CustomSiteMigrationRehearsalTest.py -v
+```
+
+The test prepares separate temporary directories for the source, prior target,
+candidate, archive, and restored target. It records the source checksum before
+staging, checks that an incomplete candidate is blocked, and copies only the
+bundled fixture artifacts. PHP on `127.0.0.1` serves the staged HTML, stylesheet
+and mapped `/health.php`. A fixture-only `/notes` route reads actual SQLite rows
+from outside the public directory using a read-only connection.
+
+After previewing the prior target, the test stops its PHP process and captures
+its files and closed SQLite database through `install-recovery.php capture-tree`.
+It retains that manifest checksum separately from the archive. A modified copy
+of the archive is rejected. `restore-tree` reconstructs the verified prior
+target in a fresh directory, and the test compares its file checksums and
+HTTP responses against the earlier target.
+
+The `Synthetic custom-site recovery` GitHub Actions workflow runs the same
+rehearsal. For a handoff, record the source commit and test result together. An
+operator-led rehearsal also needs the source checkpoint, the separately retained
+prior-target archive checksum, and the route, row, and file checks before and after
+restore. If the candidate or the rollback target fails those checks, stop before
+switching traffic.
+
+This rehearsal exercises the fixed fixture and loopback PHP runtime. Protected
+Apache/PHP-FPM serving and isolation, live database recovery, and an authorized
+traffic cutover still require separate acceptance.
+
+## Fixture scope and limits
+
+The command reads only declared files and writes the report to standard output.
+It skips undeclared paths, including hidden configuration, and leaves file
+contents and database rows out of the report. It does not execute supplied PHP
+or SQL, open a database, connect to a host, or invoke the Builder importer.
+Use stable, disposable fixture directories. The path checks do not isolate
+reads from a hostile concurrent filesystem writer. The version checks apply
+only to the declared fixture profile. Real runtime dependencies, database
+compatibility, production paths, and host acceptance need separate validation.
+
+Each artifact is limited to 512 KiB. The version-one database export accepts
+up to 1,000 rows with unique positive integer IDs and messages up to 4 KiB.
+Each profile is limited to 4 KiB and a previous report to 32 KiB. The fixture
+profile recognises PHP 8.2 through 8.5 and SQLite. The target's declared PHP
+version must meet the source's declared minimum.
+
+The cutover and rollback sections list steps for a future operator-led
+rehearsal with a verified backup. Running this command does not start a cutover.

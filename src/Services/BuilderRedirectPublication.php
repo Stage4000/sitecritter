@@ -1,0 +1,467 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Application;
+use App\Hosting\ApacheSiteConfig;
+use PDO;
+use RuntimeException;
+
+/** Panel state and immutable releases. No provider, filesystem selection or host activation. */
+final class BuilderRedirectPublication
+{
+    // Room for the six-megabyte output limit, base64, escaped slashes and the manifest.
+    private const MAX_DELIVERY_PAYLOAD_BYTES = 18 * 1024 * 1024;
+
+    public function __construct(private readonly Application $app) {}
+
+    /** @return array<mixed> */
+    public function context(int $customer, int $service): array
+    {
+        $context = $this->app->builder()->websiteForCustomerService($customer, $service);
+        $site = (int) $context['website']['id'];
+        $q = $this->app->db()->prepare('SELECT * FROM website_redirect_drafts WHERE website_id = :site');
+        $q->execute(['site' => $site]);
+        $state = $q->fetch(PDO::FETCH_ASSOC);
+        $context['redirect_state'] = $state ?: ['revision' => 0, 'rules_text' => '', 'omitted_json' => '[]', 'selected_release_id' => null];
+        $q = $this->app->db()->prepare('SELECT id, created_at FROM website_builder_releases WHERE website_id = :site ORDER BY created_at DESC, id');
+        $q->execute(['site' => $site]);
+        $context['releases'] = $q->fetchAll(PDO::FETCH_ASSOC);
+        $context['suggestions'] = [];
+        $context['selected_error'] = null;
+        if ($context['redirect_state']['selected_release_id'] !== null) {
+            try {
+                $selected = $this->release($site, (string) $context['redirect_state']['selected_release_id']);
+                $manifest = json_decode($selected['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+                foreach ($manifest['pages'] as $published) {
+                    foreach ($context['website']['pages'] as $page) {
+                        if ((int) $published['page_id'] === (int) $page['id'] && $published['path'] !== $page['slug']) {
+                            $context['suggestions'][] = $published['path'] . ' -> ' . $page['slug'];
+                        }
+                    }
+                }
+            } catch (RuntimeException $error) {
+                // Refuse serving corrupt bytes, but keep recovery to a prior verified release reachable.
+                $context['selected_error'] = $error->getMessage();
+            }
+        }
+        return $context;
+    }
+
+    /** @param list<int> $omitted */
+    public function save(int $customer, int $service, int $actor, int $revision, string $rules, array $omitted): void
+    {
+        $this->write($customer, $service, $actor, $revision, 'save', function (array $context) use ($rules, $omitted): void {
+            $this->validateDraft($context, $rules, $omitted);
+            $this->updateDraft((int) $context['website']['id'], $rules, $omitted);
+        });
+    }
+
+    public function revert(int $customer, int $service, int $actor, int $revision): void
+    {
+        $this->write($customer, $service, $actor, $revision, 'revert', function (array $context): void {
+            $id = $context['redirect_state']['selected_release_id'];
+            $draft = $id === null ? ['rules' => '', 'omitted' => []] : $this->releaseDraft((int) $context['website']['id'], (string) $id);
+            $this->validateDraft($context, $draft['rules'], $draft['omitted']);
+            $this->updateDraft((int) $context['website']['id'], $draft['rules'], $draft['omitted']);
+        });
+    }
+
+    /** @return array<mixed> */
+    public function review(int $customer, int $service): array
+    {
+        $context = $this->context($customer, $service);
+        $state = $context['redirect_state'];
+        $omitted = json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR);
+        $report = $this->validateDraft($context, $state['rules_text'], $omitted);
+        $context['report'] = $report;
+        $context['candidate'] = null;
+        $context['release_error'] = null;
+        try {
+            if (!$report['complete'] || $report['errors'] !== [] || $this->broken($report)) {
+                throw new RuntimeException('Repair the listed internal links before publishing. External sites are not fetched or used to block publication.');
+            }
+            $context['candidate'] = $this->candidate($context);
+        } catch (RuntimeException $error) {
+            $context['release_error'] = $error->getMessage();
+        }
+        return $context;
+    }
+
+    public function publish(int $customer, int $service, int $actor, int $revision, string $expected): string
+    {
+        return $this->write($customer, $service, $actor, $revision, 'publish', function (array $context) use ($expected, $actor): string {
+            $state = $context['redirect_state'];
+            $report = $this->validateDraft($context, $state['rules_text'], json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR));
+            if (!$report['complete'] || $report['errors'] !== [] || $this->broken($report)) {
+                throw new RuntimeException('Repair the listed internal links before publishing.');
+            }
+            $artifact = $this->candidate($context);
+            if (!hash_equals($artifact['id'], $expected)) {
+                throw new RuntimeException('The saved pages, assets or website binding changed. Review this release again.');
+            }
+            $site = (int) $context['website']['id'];
+            $q = $this->app->db()->prepare('SELECT id FROM website_builder_releases WHERE website_id = :site AND id = :id');
+            $q->execute(['site' => $site, 'id' => $artifact['id']]);
+            if ($q->fetchColumn() === false) {
+                $encoded = $artifact;
+                $encoded['files'] = array_map('base64_encode', $artifact['files']);
+                $q = $this->app->db()->prepare('INSERT INTO website_builder_releases (id, website_id, payload_json, draft_json, actor_user_id, created_at) VALUES (:id, :site, :payload, :draft, :actor, NOW())');
+                $q->execute(['id' => $artifact['id'], 'site' => $site, 'payload' => json_encode($encoded, JSON_THROW_ON_ERROR),
+                    'draft' => json_encode(['rules' => $state['rules_text'], 'omitted' => json_decode($state['omitted_json'], true)], JSON_THROW_ON_ERROR), 'actor' => $actor]);
+            }
+            // Read back and verify immutable bytes before selecting. Selection and audit commit together.
+            $this->release($site, $artifact['id']);
+            $this->select($site, $artifact['id']);
+            return $artifact['id'];
+        });
+    }
+
+    public function rollback(int $customer, int $service, int $actor, int $revision, string $id): void
+    {
+        $this->write($customer, $service, $actor, $revision, 'rollback', function (array $context) use ($id): void {
+            $artifact = $this->release((int) $context['website']['id'], $id);
+            $this->assertBinding($artifact, $context);
+            $this->select((int) $context['website']['id'], $id);
+        });
+    }
+
+    public function withdraw(int $customer, int $service, int $actor, int $revision): void
+    {
+        $this->write($customer, $service, $actor, $revision, 'withdraw', function (array $context): void {
+            $this->select((int) $context['website']['id'], null);
+        });
+    }
+
+    /** Used only after an existing trusted frontend admission decision, never from request-supplied IDs.
+     * @return array{id:string,manifestJson:string,files:array<string,string>}|null
+     */
+    public function selected(int $customer, int $service): ?array
+    {
+        $context = $this->context($customer, $service);
+        $id = $context['redirect_state']['selected_release_id'];
+        if ($id === null) { return null; }
+        $artifact = $this->release((int) $context['website']['id'], (string) $id);
+        $this->assertBinding($artifact, $context);
+        return $artifact;
+    }
+
+    /**
+     * Delivery data for existing checked release consumers, including an owned transaction.
+     * @return array{artifact:array{id:string,manifestJson:string,files:array<string,string>},redirects:array<string,string>}|null
+     */
+    public function selectedDelivery(int $customer, int $service): ?array
+    {
+        $artifact = $this->selected($customer, $service);
+        return $artifact === null ? null : $this->delivery($artifact);
+    }
+
+    /**
+     * Fresh delivery data for the HTTP responder after trusted site admission.
+     * @return array{artifact:array{id:string,manifestJson:string,files:array<string,string>},redirects:array<string,string>}|null
+     */
+    public function selectedHttpDelivery(int $customer, int $service): ?array
+    {
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->inTransaction()) {
+            throw new RuntimeException('Checked release delivery requires fresh primary reads.');
+        }
+        $profile = $this->deliveryProfile($customer, $service);
+        $id = $profile['selected_release_id'];
+        if ($id === null) { return null; }
+        if (!is_string($id) || preg_match('/\A[a-f0-9]{64}\z/D', $id) !== 1
+            || filter_var($profile['selection_revision'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false
+            || $profile['publish_status'] !== 'published') {
+            throw new RuntimeException('Checked release delivery selection is invalid.');
+        }
+        $context = ['service' => $profile, 'website' => $profile['website']];
+        $domains = [['customer_id' => $profile['primary_customer_id'], 'domain_name' => $profile['primary_domain'],
+            'status' => $profile['primary_status']]];
+        $origin = $this->origin($context, observedDomains: $domains);
+        $artifact = $this->deliveryArtifact((int) $profile['website_id'], $id);
+        $this->assertBinding($artifact, $context, $origin);
+        $delivery = $this->delivery($artifact);
+
+        // Include the revision to catch an intervening A → B → A selection.
+        if ($this->deliveryProfile($customer, $service) !== $profile) {
+            throw new RuntimeException('Checked release delivery authority changed.');
+        }
+        return $delivery;
+    }
+
+    /**
+     * @param array{id:string,manifestJson:string,files:array<string,string>} $artifact
+     * @return array{artifact:array{id:string,manifestJson:string,files:array<string,string>},redirects:array<string,string>}
+     */
+    private function delivery(array $artifact): array
+    {
+        $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+        $origin = $manifest['site']['origin'];
+        $redirects = [];
+        foreach ($manifest['redirects'] as ['from' => $source, 'to' => $destination]) {
+            $location = $origin . $destination;
+            $redirects[$source] = $location;
+            $redirects[$source . '/'] = $location;
+        }
+        return ['artifact' => $artifact, 'redirects' => $redirects];
+    }
+
+    /** @return array<mixed> */
+    private function deliveryProfile(int $customer, int $service): array
+    {
+        $q = $this->app->db()->prepare('SELECT s.id, s.customer_id, s.plan_id, s.service_type,
+            s.status, s.billing_status, s.parent_hold_service_id, s.suspension_reason, p.builder_enabled, c.status AS customer_status,
+            w.id AS website_id, w.builder_enrolled, w.publish_status, w.site_path,
+            d.selected_release_id, d.revision AS selection_revision,
+            pd.id AS primary_domain_id, pd.customer_id AS primary_customer_id,
+            pd.domain_name AS primary_domain, pd.status AS primary_status
+            FROM services s JOIN customers c ON c.id = s.customer_id
+            JOIN plans p ON p.id = s.plan_id JOIN websites w ON w.service_id = s.id
+            LEFT JOIN website_redirect_drafts d ON d.website_id = w.id
+            LEFT JOIN domains pd ON pd.service_id = s.id AND pd.is_primary = 1
+            WHERE s.id = :service AND s.customer_id = :customer LIMIT 2');
+        $q->execute(['service' => $service, 'customer' => $customer]);
+        $profile = $q->fetch(PDO::FETCH_ASSOC);
+        if ($profile === false || $q->fetch(PDO::FETCH_ASSOC) !== false
+            || $profile['customer_status'] !== 'active' || !in_array($profile['suspension_reason'], [null, ''], true)) {
+            throw new RuntimeException('Checked release delivery site is unavailable.');
+        }
+        $profile['website'] = ['id' => $profile['website_id'], 'builder_enrolled' => $profile['builder_enrolled']];
+        if (!BuilderEnrollmentPolicy::allows($profile)) {
+            throw new RuntimeException('Checked release delivery site is unavailable.');
+        }
+        return $profile;
+    }
+
+    /** @return array{id:string,manifestJson:string,files:array<string,string>} */
+    private function deliveryArtifact(int $site, string $id): array
+    {
+        $size = match ($this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME)) {
+            'mysql' => 'OCTET_LENGTH(payload_json)',
+            'sqlite' => 'LENGTH(CAST(payload_json AS BLOB))',
+            default => throw new RuntimeException('Checked release delivery database is unavailable.'),
+        };
+        $q = $this->app->db()->prepare('SELECT payload_json FROM website_builder_releases
+            WHERE website_id = :site AND id = :id AND ' . $size . ' <= ' . self::MAX_DELIVERY_PAYLOAD_BYTES);
+        $q->execute(['site' => $site, 'id' => $id]);
+        $raw = $q->fetchColumn();
+        if (!is_string($raw)) {
+            throw new RuntimeException('Checked release delivery payload is missing or exceeds its size bound.');
+        }
+        return self::decodeReleasePayload($id, $raw);
+    }
+
+    /**
+     * @param array<mixed> $context
+     * @param list<int> $omitted
+     * @return array<mixed>
+     */
+    private function validateDraft(array $context, string $rules, array $omitted): array
+    {
+        if (strlen($rules) > 8192 || !mb_check_encoding($rules, 'UTF-8') || count($omitted) > 100 || count(array_unique($omitted)) !== count($omitted)) {
+            throw new RuntimeException('Use up to 20 plain-text redirect rules and the listed page choices.');
+        }
+        $known = array_column($context['website']['pages'], 'id');
+        foreach ($omitted as $id) {
+            if (!in_array($id, array_map('intval', $known), true)) { throw new RuntimeException('Choose pages belonging to this website.'); }
+        }
+        $context['website']['pages'] = array_values(array_filter($context['website']['pages'], static fn (array $page): bool => !in_array((int) $page['id'], $omitted, true)));
+        $report = $this->app->builder()->reviewSavedLinks($context, $rules);
+        if ($report['errors'] !== []) { throw new RuntimeException(implode(' ', $report['errors'])); }
+        return $report;
+    }
+
+    /** @param array<mixed> $report */
+    private function broken(array $report): bool
+    {
+        foreach ($report['issues'] as $issue) {
+            if ($issue['reason'] !== 'This address uses a proposed redirect.') { return true; }
+        }
+        return false;
+    }
+
+    /**
+     * @param array<mixed> $context
+     * @return array{id:string,manifestJson:string,files:array<string,string>}
+     */
+    private function candidate(array $context): array
+    {
+        $state = $context['redirect_state'];
+        $artifact = $this->app->builder()->buildWebsiteRelease((int) $context['service']['customer_id'], (int) $context['service']['id'],
+            $this->origin($context), $state['rules_text'], json_decode($state['omitted_json'], true, 512, JSON_THROW_ON_ERROR));
+        return (new BuilderReleaseAssets($this->app))->snapshot($artifact, $context);
+    }
+
+    /** No origin from Host, form input or arbitrary URL. Installed runtime activation remains a separate held operation.
+     * @param array<mixed> $context
+     * @param list<array<mixed>>|null $observedDomains Primary domain read with the delivery profile
+     */
+    private function origin(array $context, bool $pinDomain = false, ?array $observedDomains = null): string
+    {
+        $service = $context['service'];
+        if ($service['status'] !== 'active' || $service['billing_status'] !== 'paid' || !empty($service['parent_hold_service_id'])) {
+            throw new RuntimeException('This website is held or inactive. Publication is unavailable.');
+        }
+        $bindings = $this->app->config('builder.release_bindings', []);
+        $binding = is_array($bindings) ? ($bindings[(int) $service['id']] ?? null) : null;
+        if (!is_array($binding) || (int) ($binding['website_id'] ?? 0) !== (int) $context['website']['id']
+            || (int) ($binding['customer_id'] ?? 0) !== (int) $service['customer_id'] || !is_string($binding['origin'] ?? null)) {
+            throw new RuntimeException('The operator has not bound a checked-release destination for this website. Production activation remains held.');
+        }
+        $origin = $binding['origin'];
+        $host = parse_url($origin, PHP_URL_HOST);
+        if (!is_string($host) || $origin !== 'https://' . (new ApacheSiteConfig())->hostname($host)) { throw new RuntimeException('The public origin binding is invalid.'); }
+        $domains = $observedDomains;
+        if ($domains === null) {
+            $pdo = $this->app->db()->pdo();
+            $lock = $pinDomain && $pdo->inTransaction() && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $q = $pdo->prepare('SELECT customer_id, domain_name, status FROM domains WHERE service_id = :service AND is_primary = 1' . $lock);
+            $q->execute(['service' => $service['id']]);$domains = $q->fetchAll(PDO::FETCH_ASSOC);
+        }
+        if (count($domains) !== 1 || (int) $domains[0]['customer_id'] !== (int) $service['customer_id']
+            || $domains[0]['domain_name'] !== $host || $domains[0]['status'] !== 'dns_ready') {
+            throw new RuntimeException('The public origin no longer belongs to this website or is not ready.');
+        }
+        return $origin;
+    }
+
+    /**
+     * @template T
+     * @param callable(array<mixed>):T $operation
+     * @return T
+     */
+    private function write(int $customer, int $service, int $actor, int $revision, string $operationName, callable $operation): mixed
+    {
+        $pdo = $this->app->db()->pdo();
+        return BuilderSettingsTransaction::run($pdo, function () use ($pdo, $customer, $service, $actor, $revision, $operationName, $operation): mixed {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            if ($lock !== '') {
+                $engineQuery = $pdo->query("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('website_redirect_drafts', 'website_builder_releases', 'website_pages', 'website_page_revisions')");
+                if ($engineQuery === false) { throw new RuntimeException('Cannot verify release table engines.'); }
+                $tables = $engineQuery->fetchAll(PDO::FETCH_COLUMN);
+                if (count($tables) !== 4 || array_filter($tables, static fn (string $engine): bool => strtolower($engine) !== 'innodb') !== []) {
+                    throw new RuntimeException('Release tables must use InnoDB before publishing.');
+                }
+            }
+            PaidAccessActor::requireCurrent($pdo, $actor, $customer, $lock);
+            $q = $pdo->prepare('SELECT w.id FROM websites w JOIN services s ON s.id = w.service_id WHERE s.id = :service AND s.customer_id = :customer' . $lock);
+            $q->execute(['service' => $service, 'customer' => $customer]);
+            $site = $q->fetchColumn();
+            if ($site === false) { throw new RuntimeException('Website unavailable.'); }
+            $q = $pdo->prepare('SELECT id FROM website_pages WHERE website_id = :site ORDER BY id' . $lock);
+            $q->execute(['site' => $site]); $q->fetchAll();
+            $context = $this->context($customer, $service);
+            if ((int) $context['redirect_state']['revision'] !== $revision) { throw new RuntimeException('These redirect settings changed. Reopen and compare your edits.'); }
+            $q = $pdo->prepare('SELECT website_id FROM website_redirect_drafts WHERE website_id = :site');
+            $q->execute(['site' => $site]);
+            if ($q->fetchColumn() === false) {
+                $q = $pdo->prepare("INSERT INTO website_redirect_drafts (website_id, revision, rules_text, omitted_json) VALUES (:site, 0, '', '[]')"); $q->execute(['site' => $site]);
+            }
+            $result = $operation($context);
+            $q = $pdo->prepare('SELECT revision, selected_release_id FROM website_redirect_drafts WHERE website_id = :site');$q->execute(['site' => $site]);$after = $q->fetch(PDO::FETCH_ASSOC);
+            if ($after === false) { throw new RuntimeException('Redirect settings are unavailable. Reopen and try again.'); }
+            $this->app->audit()->log($actor, 'builder.release_' . $operationName, 'website', (int) $site, ['service_id' => $service,
+                'previous_release' => $context['redirect_state']['selected_release_id'], 'selected_release' => $after['selected_release_id'],
+                'previous_revision' => $revision, 'revision' => (int) $after['revision']]);
+            return $result;
+        });
+    }
+
+    /** @param list<int> $omitted */
+    private function updateDraft(int $site, string $rules, array $omitted): void
+    {
+        $q = $this->app->db()->prepare('UPDATE website_redirect_drafts SET rules_text = :rules, omitted_json = :omitted, revision = revision + 1 WHERE website_id = :site');
+        $q->execute(['rules' => $rules, 'omitted' => json_encode($omitted, JSON_THROW_ON_ERROR), 'site' => $site]);
+    }
+
+    private function select(int $site, ?string $id): void
+    {
+        $pdo = $this->app->db()->pdo();
+        $pages = $id === null ? [] : json_decode($this->release($site, $id)['manifestJson'], true, 512, JSON_THROW_ON_ERROR)['pages'];
+        $q = $pdo->prepare('UPDATE website_pages SET is_published = 0 WHERE website_id = :site');$q->execute(['site' => $site]);
+        foreach ($pages as $page) {
+            $q = $pdo->prepare('SELECT id FROM website_page_revisions WHERE id = :revision AND page_id = :page');$q->execute(['revision' => $page['revision_id'], 'page' => $page['page_id']]);
+            if ($q->fetchColumn() === false) { throw new RuntimeException('A selected page revision is unavailable. Restore its verified data before rollback.'); }
+            $q = $pdo->prepare('UPDATE website_pages SET published_revision_id = :revision, is_published = 1 WHERE website_id = :site AND id = :page');
+            $q->execute(['revision' => $page['revision_id'], 'site' => $site, 'page' => $page['page_id']]);
+            if ($q->rowCount() !== 1) { throw new RuntimeException('A selected page is unavailable. Restore its verified data before rollback.'); }
+        }
+        $q = $pdo->prepare('UPDATE websites SET publish_status = :status, published_at = NOW() WHERE id = :site');$q->execute(['status' => $id === null ? 'unpublished' : 'published', 'site' => $site]);
+        $q = $this->app->db()->prepare('UPDATE website_redirect_drafts SET selected_release_id = :id, revision = revision + 1 WHERE website_id = :site');
+        $q->execute(['id' => $id, 'site' => $site]);
+    }
+
+    /** @return array{rules:string,omitted:list<int>} */
+    private function releaseDraft(int $site, string $id): array
+    {
+        $q = $this->app->db()->prepare('SELECT draft_json FROM website_builder_releases WHERE website_id = :site AND id = :id');
+        $q->execute(['site' => $site, 'id' => $id]); $raw = $q->fetchColumn();
+        if (!is_string($raw)) { throw new RuntimeException('Release unavailable.'); }
+        return json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    /** @return array{id:string,manifestJson:string,files:array<string,string>} */
+    private function release(int $site, string $id): array
+    {
+        $q = $this->app->db()->prepare('SELECT payload_json FROM website_builder_releases WHERE website_id = :site AND id = :id');
+        $q->execute(['site' => $site, 'id' => $id]); $raw = $q->fetchColumn();
+        if (!is_string($raw)) { throw new RuntimeException('Release unavailable.'); }
+        return self::decodeReleasePayload($id, $raw);
+    }
+
+    /** @return array{id:string,manifestJson:string,files:array<string,string>} */
+    public static function decodeReleasePayload(string $id, string $raw): array
+    {
+        try { $artifact = json_decode($raw, true, 512, JSON_THROW_ON_ERROR); }
+        catch (\JsonException $error) { throw new RuntimeException('Release record is invalid.', 0, $error); }
+        if (!is_array($artifact) || !is_array($artifact['files'] ?? null) || !is_string($artifact['id'] ?? null)
+            || !is_string($artifact['manifestJson'] ?? null)) { throw new RuntimeException('Release record is invalid.'); }
+        $files = [];
+        foreach ($artifact['files'] as $path => $encoded) {
+            if (!is_string($path) || !is_string($encoded)) { throw new RuntimeException('Release bytes are invalid.'); }
+            $bytes = base64_decode($encoded, true); if ($bytes === false) { throw new RuntimeException('Release bytes are invalid.'); }
+            $files[$path] = $bytes;
+        }
+        $release = ['id' => $artifact['id'], 'manifestJson' => $artifact['manifestJson'], 'files' => $files];
+        BuilderReleaseAssets::verify($release);
+        if (!hash_equals($id, $release['id'])) { throw new RuntimeException('Release identity mismatch.'); }
+        return $release;
+    }
+
+    /**
+     * Reuse publication's destination policy without loading the editor, current drafts or inbox.
+     * @param array<mixed> $context Database-owned service and website identity
+     * @param array{id:string,manifestJson:string,files:array<string,string>}|null $artifact Verified release payload
+     */
+    public function verifyBackupDestination(array $context, ?array $artifact = null): string
+    {
+        $origin = $this->origin($context, pinDomain: true);
+        if ($artifact !== null) {
+            $this->assertBinding($artifact, $context, $origin);
+        }
+        return $origin;
+    }
+
+    /**
+     * @param array<mixed> $artifact
+     * @param array<mixed> $context
+     */
+    private function assertBinding(array $artifact, array $context, ?string $origin = null): void
+    {
+        $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+        $site = $manifest['site'];
+        if ($site !== ['website_id' => (int) $context['website']['id'], 'service_id' => (int) $context['service']['id'],
+            'customer_id' => (int) $context['service']['customer_id'], 'origin' => $origin ?? $this->origin($context)]) {
+            throw new RuntimeException('Release belongs to a different website or origin.');
+        }
+        $paths = array_map(static fn (array $page): array => ['slug' => $page['path']], $manifest['pages']);
+        foreach ($manifest['redirects'] as $rule) {
+            $paths[] = ['slug' => $rule['from']];
+            $paths[] = ['slug' => BuilderLinkReview::pagePath($rule['to'])];
+        }
+        foreach (array_keys($artifact['files']) as $file) { if (is_string($file) && str_starts_with($file, 'media/')) { $paths[] = ['slug' => '/media']; break; } }
+        $this->app->managedContentPaths()->assertServicePages((int) $context['service']['id'], $paths);
+    }
+}

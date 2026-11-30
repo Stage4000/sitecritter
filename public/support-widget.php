@@ -19,11 +19,11 @@ try {
 }
 ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</title><link rel="stylesheet" href="/support/support.css"></head>
-<body><header><h1><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</h1></header>
+<body><a class="support-skip" href="#support-main">Skip to support</a><header><h1><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</h1></header>
 <p id="status" role="status" aria-live="polite">Send a message. Your conversation is also saved as a support ticket.</p>
-<section><div id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+<main id="support-main" class="support-widget-main" tabindex="-1"><section><div id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
 <form id="message-form"><label id="subject-label">Topic <input id="subject" maxlength="160" required></label>
 <label>Message <textarea id="body" maxlength="12000" required></textarea></label><button>Send message</button></form>
 <p>Your browser keeps a private conversation key for 24 hours. Do not share it. No attachments in this version.</p>
-<button id="new" type="button">Start a different conversation</button></section>
+<button id="new" type="button">Start a different conversation</button></section></main>
 <script src="/support/widget.js" type="module"></script></body></html>

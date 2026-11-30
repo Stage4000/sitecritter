@@ -7,6 +7,10 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\BackupRecoveryScope;
+use App\Services\BuilderService;
+use App\Services\CheckedBuilderReleaseBackup;
+use App\Services\RegistrarOperationLedger;
 use PDO;
 use RuntimeException;
 
@@ -212,8 +216,13 @@ class AdminController
             return $this->app->redirect('/admin/services');
         }
 
+        $id = (int) $service['id'];
+        $checked = BuilderService::usesCheckedReleases($this->app, $id);
         return $this->app->render('admin/service-detail', [
             'service' => $service,
+            'legacyBackupRestoreBlocked' => $checked || $this->app->backups()->hasCheckedReleaseHistory($id),
+            'checkedReleaseBinding' => $checked,
+            'selectedCheckedRelease' => $checked ? $this->app->backups()->selectedCheckedRelease($id) : null,
         ]);
     }
 
@@ -445,19 +454,24 @@ class AdminController
             return $this->app->redirect('/admin/services/' . $request->route('id'));
         }
 
+        $scope = $request->input('recovery_scope', BackupRecoveryScope::BUILDER_METADATA);
         try {
+            if (!is_string($scope)) {
+                throw new RuntimeException('Choose a valid backup recovery option.');
+            }
             $this->app->backups()->queueRestore(
                 (int) $request->route('id'),
                 (int) $request->route('backupId'),
-                (int) $user['id']
+                (int) $user['id'],
+                $scope
             );
-        } catch (RuntimeException $exception) {
+        } catch (RuntimeException|\DomainException $exception) {
             flash('danger', $exception->getMessage());
 
             return $this->app->redirect('/admin/services/' . $request->route('id'));
         }
 
-        flash('success', 'Backup restore queued.');
+        flash('success', $scope === CheckedBuilderReleaseBackup::SCOPE ? 'Checked release repair queued. The owner can review the repaired release when it is ready.' : 'Backup restore queued.');
 
         return $this->app->redirect('/admin/services/' . $request->route('id'));
     }
@@ -491,7 +505,61 @@ class AdminController
 
         return $this->app->render('admin/job-detail', [
             'job' => $job,
+            'registrarIntent' => (new RegistrarOperationLedger($this->app->db()->pdo()))->summaryForJob((int) $job['id']),
         ]);
+    }
+
+    public function reviewRegistrarOperation(Request $request): Response
+    {
+        $this->app->auth()->refreshUser();
+        $guard = $this->requireAdmin();
+        if ($guard instanceof Response) {
+            return $guard;
+        }
+
+        $jobId = $this->registrarReviewId($request->route('id'));
+        if ($jobId === null) {
+            flash('danger', 'Job not found.');
+            return $this->app->redirect('/admin/jobs', 303);
+        }
+        $destination = '/admin/jobs/' . $jobId;
+        $csrf = $request->bodyInput('_csrf');
+        if (!is_string($csrf) || !verify_csrf($csrf)) {
+            flash('danger', 'Your session expired. Reload the job before recording a review.');
+            return $this->app->redirect($destination, 303);
+        }
+
+        $operation = $this->registrarReviewId($request->bodyInput('operation_id'));
+        $revision = $this->registrarReviewId($request->bodyInput('revision'));
+        $actor = $this->registrarReviewId($guard['id'] ?? null);
+        $action = $request->bodyInput('action');
+        $evidence = $request->bodyInput('evidence_sha256');
+        if ($operation === null || $revision === null || $actor === null
+            || !is_string($action) || !in_array($action, ['quarantine', 'cancel-unexecuted'], true)
+            || !is_string($evidence) || strlen($evidence) !== 64 || preg_match('/\A[0-9a-f]{64}\z/D', $evidence) !== 1) {
+            flash('danger', 'Choose a review action and enter the 64-character lowercase SHA-256 evidence reference.');
+            return $this->app->redirect($destination, 303);
+        }
+
+        try {
+            (new RegistrarOperationLedger($this->app->db()->pdo()))->review(
+                $operation, $revision, $actor, $action, $evidence, expectedJobId: $jobId
+            );
+            flash('success', 'Local registrar review recorded.');
+        } catch (RuntimeException|\JsonException) {
+            flash('danger', 'The registrar review could not be confirmed. Reload the job and check its current state.');
+        }
+        return $this->app->redirect($destination, 303);
+    }
+
+    private function registrarReviewId(mixed $value): ?int
+    {
+        if ((!is_string($value) && !is_int($value)) || strlen((string) $value) > strlen((string) PHP_INT_MAX)
+            || preg_match('/\A[1-9][0-9]*\z/D', (string) $value) !== 1) {
+            return null;
+        }
+        $id = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        return $id === false ? null : $id;
     }
 
     public function audit(Request $request): Response

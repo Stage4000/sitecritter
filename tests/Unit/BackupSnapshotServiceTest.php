@@ -5,12 +5,13 @@ use App\Services\BackupSnapshotIntegrity;
 use Tests\Support\BackupSnapshotApplication;
 require_once dirname(__DIR__).'/Support/BackupSnapshotFakes.php';
 
-function backup_service_integrity_fixture(callable $test):void
+/** @param array<int, array{website_id: int, customer_id: int, origin: string}> $releaseBindings */
+function backup_service_integrity_fixture(callable $test, array $releaseBindings = []):void
 {
     $root=sys_get_temp_dir().'/sitecritter-backup-service-'.bin2hex(random_bytes(8));
     mkdir($root.'/service-1/public',0700,true);
     file_put_contents($root.'/service-1/public/index.html','Customer output');
-    try { $test(new BackupSnapshotApplication($root),$root); }
+    try { $test(new BackupSnapshotApplication($root, $releaseBindings),$root); }
     finally {
         $entries=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root,FilesystemIterator::SKIP_DOTS),RecursiveIteratorIterator::CHILD_FIRST);
         foreach($entries as $entry) { if($entry->isDir()) { rmdir($entry->getPathname()); } else { unlink($entry->getPathname()); } }
@@ -107,6 +108,52 @@ return [
             test_assert_throws(static fn()=>(new BackupService($app))->queueRestore(1,1,null),RuntimeException::class,'Create a new backup');
             test_assert_same(0,(int)$app->db()->pdo()->query('SELECT COUNT(*) FROM backup_restores')->fetchColumn());
             test_assert_same([],$app->jobs->dispatches);
+        });
+    },
+    'Checked release sites refuse legacy restores before queuing and at worker execution' => static function (): void {
+        backup_service_integrity_fixture(static function (BackupSnapshotApplication $app, string $root): void {
+            $pdo = $app->db()->pdo();
+            $service = new BackupService($app);
+            $path = $root . '/legacy-before-binding.json';
+            $metadata = BackupSnapshotIntegrity::write($path, '{"version":1,"website":{"name":"Old copy"}}');
+            $snapshot = $pdo->prepare("INSERT INTO backups (id, service_id, status, storage_path, content_summary_json) VALUES (1, 1, 'completed', :path, :summary)");
+            $snapshot->execute(['path' => $path, 'summary' => json_encode(['has_website' => true, 'integrity' => $metadata], JSON_THROW_ON_ERROR)]);
+            $pdo->exec("UPDATE websites SET name = 'Current checked release'");
+            $before = $pdo->query('SELECT * FROM service_events')->fetchAll();
+
+            test_assert_throws(static fn () => $service->queueRestore(1, 1, null), RuntimeException::class, 'uses checked releases');
+            test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM backup_restores')->fetchColumn());
+            test_assert_same($before, $pdo->query('SELECT * FROM service_events')->fetchAll());
+            test_assert_same([], $app->jobs->dispatches);
+
+            $pdo->exec("INSERT INTO backup_restores (id, service_id, backup_id, status) VALUES (1, 1, 1, 'queued')");
+            test_assert_throws(
+                static fn () => $service->handleRestore(['payload' => ['backup_restore_id' => 1, 'backup_id' => 1]]),
+                RuntimeException::class,
+                'uses checked releases'
+            );
+            test_assert_same('failed', $pdo->query('SELECT status FROM backup_restores WHERE id = 1')->fetchColumn());
+            test_assert_same('Current checked release', $pdo->query('SELECT name FROM websites')->fetchColumn());
+            test_assert_same('Customer output', file_get_contents($root . '/service-1/public/index.html'));
+            test_assert_same([], $app->output->synced);
+        }, [1 => ['website_id' => 1, 'customer_id' => 1, 'origin' => 'https://restore.example.invalid']]);
+    },
+    'A checked release history protects the site when its config binding is absent' => static function (): void {
+        backup_service_integrity_fixture(static function (BackupSnapshotApplication $app, string $root): void {
+            $pdo = $app->db()->pdo();
+            $pdo->exec("INSERT INTO backups (id, service_id, status) VALUES (1, 1, 'queued')");
+            $service = new BackupService($app);
+            $service->handle(['payload' => ['backup_id' => 1]]);
+            $service->queueRestore(1, 1, null);
+
+            $pdo->exec("INSERT INTO website_builder_releases (website_id, id) VALUES (1, 'historic-fixture')");
+            $pdo->exec("UPDATE websites SET name = 'Current website'");
+            test_assert_throws(static fn () => $service->queueRestore(1, 1, null), RuntimeException::class, 'has checked release history');
+            test_assert_throws(static fn () => $service->handleRestore(['payload' => ['backup_restore_id' => 1, 'backup_id' => 1]]), RuntimeException::class, 'has checked release history');
+            test_assert_same('failed', $pdo->query('SELECT status FROM backup_restores WHERE id = 1')->fetchColumn());
+            test_assert_same('Current website', $pdo->query('SELECT name FROM websites')->fetchColumn());
+            test_assert_same('Customer output', file_get_contents($root . '/service-1/public/index.html'));
+            test_assert_same([], $app->output->synced);
         });
     },
     'Restore worker rechecks integrity after queueing and leaves website output unchanged'=>static function():void {

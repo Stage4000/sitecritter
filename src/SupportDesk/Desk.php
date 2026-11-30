@@ -3,7 +3,6 @@ declare(strict_types=1);
 namespace App\SupportDesk;
 
 use PDO;
-use Throwable;
 
 /** Shared ticket/chat store. No transport or notification success can affect message durability. */
 final class Desk
@@ -29,15 +28,13 @@ final class Desk
 
     private function transaction(callable $action): mixed
     {
-        if ($this->db->inTransaction()) { throw new \LogicException('Support owns its transaction.'); }
-        $this->db->beginTransaction();
-        try { $result = $action(); $this->db->commit(); return $result; }
-        catch (Throwable $e) { $this->rollback(); throw $e; }
+        return Transaction::run($this->db, $action);
     }
 
-    private function rollback(): void
+    private function writeLock(bool $shared = false): string
     {
-        if ($this->db->inTransaction()) { $this->db->rollBack(); }
+        return $this->db->inTransaction() && $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+            ? ($shared ? ' LOCK IN SHARE MODE' : ' FOR UPDATE') : '';
     }
 
     private function text(string $value, int $max, string $name): string
@@ -62,7 +59,7 @@ final class Desk
         $m = $this->one(
             'SELECT m.role FROM support_members m JOIN users u ON u.id=m.user_id
              JOIN support_workspaces w ON w.id=m.workspace_id
-             WHERE m.workspace_id=? AND m.user_id=? AND m.active=1 AND u.is_active=1 AND w.enabled=1',
+             WHERE m.workspace_id=? AND m.user_id=? AND m.active=1 AND u.is_active=1 AND w.enabled=1' . $this->writeLock(true),
             [$workspace, $user]
         );
         if (!$m || !in_array($m['role'], ['agent', 'manager'], true)) {
@@ -76,7 +73,7 @@ final class Desk
     {
         $c = $this->one(
             'SELECT c.* FROM support_conversations c JOIN support_workspaces w ON w.id=c.workspace_id
-             WHERE c.id=? AND c.workspace_id=? AND w.enabled=1', [$id, $workspace]
+             WHERE c.id=? AND c.workspace_id=? AND w.enabled=1' . $this->writeLock(), [$id, $workspace]
         );
         if (!$c) { throw new SupportError('Conversation not found.', 404); }
         if ($actor->kind === 'agent') { $this->member($workspace, $actor->userId); }
@@ -100,7 +97,7 @@ final class Desk
         return $this->transaction(function () use ($siteKey, $creationId, $capability, $subject, $body): array {
             $site = $this->one(
                 'SELECT s.* FROM support_sites s JOIN support_workspaces w ON w.id=s.workspace_id
-                 WHERE s.public_key=? AND s.enabled=1 AND w.enabled=1', [$siteKey]
+                 WHERE s.public_key=? AND s.enabled=1 AND w.enabled=1' . $this->writeLock(), [$siteKey]
             );
             if (!$site) { throw new SupportError('Support unavailable.', 404); }
             $existing = $this->one('SELECT * FROM support_conversations WHERE site_id=? AND creation_key=?',
@@ -215,6 +212,31 @@ final class Desk
         $result = $this->summary($c);
         if ($actor->kind === 'visitor') { unset($result['assigned_user_id']); }
         return ['ticket'=>$result,'messages'=>$messages,'cursor'=>$cursor,'has_more'=>count($messages)===100];
+    }
+
+    /** @return list<array<mixed>> */
+    public function workspaces(Actor $actor): array
+    {
+        if ($actor->kind !== 'agent') { throw new SupportError('Agent required.',403); }
+        $query = $this->db->prepare('SELECT w.id,w.name FROM support_workspaces w
+            JOIN support_members m ON m.workspace_id=w.id JOIN users u ON u.id=m.user_id
+            WHERE u.id=? AND u.is_active=1 AND m.active=1 AND m.role IN (\'agent\',\'manager\')
+            AND w.enabled=1 ORDER BY w.id LIMIT 100');
+        $query->execute([$actor->userId]);
+        return array_values($query->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /** Only current members of this authorized workspace are assignment choices.
+     * @return list<array<mixed>>
+     */
+    public function agents(int $workspace, Actor $actor): array
+    {
+        if ($actor->kind !== 'agent') { throw new SupportError('Agent required.',403); }
+        $this->member($workspace,$actor->userId);
+        $query = $this->db->prepare('SELECT u.id,u.name FROM users u JOIN support_members m ON m.user_id=u.id
+            WHERE m.workspace_id=? AND m.active=1 AND u.is_active=1 AND m.role IN (\'agent\',\'manager\') ORDER BY u.id LIMIT 100');
+        $query->execute([$workspace]);
+        return array_values($query->fetchAll(PDO::FETCH_ASSOC));
     }
 
     /** @return list<array<mixed>> */

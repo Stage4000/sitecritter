@@ -1,0 +1,5 @@
+{
+    "fixture_id": "harbor-notes-demo",
+    "php_version": "8.2",
+    "database_engine": "sqlite"
+}

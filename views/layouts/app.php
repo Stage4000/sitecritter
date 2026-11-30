@@ -3,12 +3,13 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= e($app->config('name')) ?></title>
+    <title><?= e($documentTitle ?? $app->config('name')) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="/assets/app.css" rel="stylesheet">
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg bg-white border-bottom">
+    <a class="site-skip-link" href="#sitecritter-app-main">Skip to main content</a>
+    <nav class="navbar navbar-expand-lg bg-white border-bottom site-header" aria-label="Main navigation">
         <div class="container">
             <a class="navbar-brand" href="/">Unified Hosting</a>
             <div class="collapse navbar-collapse show">
@@ -29,9 +30,9 @@
                         <?php endif; ?>
                     <?php endif; ?>
                 </ul>
-                <div class="d-flex align-items-center gap-3">
+                <div class="d-flex align-items-center site-header-actions">
                     <?php if ($authUser): ?>
-                        <span class="text-muted small"><?= e($authUser['name']) ?></span>
+                        <span class="text-muted small site-account-name"><?= e($authUser['name']) ?></span>
                         <form method="post" action="/logout" class="m-0">
                             <?= csrf_input() ?>
                             <button type="submit" class="btn btn-outline-secondary btn-sm">Sign out</button>
@@ -45,7 +46,7 @@
         </div>
     </nav>
 
-    <main class="py-4">
+    <main class="py-4" id="sitecritter-app-main" tabindex="-1">
         <div class="container">
             <?php foreach ($flashes as $flash): ?>
                 <div class="alert alert-<?= e($flash['type']) ?>"><?= e($flash['message']) ?></div>

@@ -1,0 +1,444 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+assert.ok(process.env.FORMS_BOOTSTRAP_CSS, 'Provide a local Bootstrap 5.3.3 stylesheet.');
+const css = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
+const appCss = readFileSync(new URL('../../public/assets/app.css', import.meta.url), 'utf8');
+const origin = 'https://forum.example.test';
+const root = '/services/10/forum';
+let browser;
+before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
+after(async () => { await browser?.close(); });
+
+async function environment(t, width, javaScriptEnabled = true) {
+    const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./forum-thread-workflow-fixture.php', import.meta.url))]);
+    const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
+    let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
+    let context;
+    let pending = Promise.resolve();
+    const completion = once(child, 'exit');
+    t.after(async () => {
+        if (context) {
+            // Stop new page work, then drain existing handlers without hiding
+            // errors. The PHP protocol must stay open until all requests finish.
+            for (const openPage of context.pages()) await openPage.close();
+            await context.unrouteAll({ behavior: 'wait' });
+            await context.close();
+        }
+        await pending;
+        child.stdin.end();
+        const [code] = await completion;
+        assert.equal(code, 0, errors);
+    });
+    const ready = await lines.next(); assert.equal(JSON.parse(ready.value).ready, true, errors);
+    const fixture = input => {
+        const next = pending.then(async () => { child.stdin.write(JSON.stringify(input) + '\n'); const line = await lines.next(); assert.equal(line.done, false, errors); return JSON.parse(line.value); });
+        pending = next.catch(() => {}); return next;
+    };
+    context = await browser.newContext({ javaScriptEnabled, viewport: { width, height: 950 } });
+    const responses = [];
+    await context.route('**/*', async route => {
+        const req = route.request(); const url = new URL(req.url());
+        if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
+        assert.equal(url.origin, origin, 'No external requests');
+        if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
+        if (url.pathname === '/assets/forum-thread.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-thread.js', import.meta.url), 'utf8') });
+        if (url.pathname === '/assets/forum-editor.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-editor.js', import.meta.url), 'utf8') });
+        if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
+
+        assert.ok(/^\/services\/(10|11)\/forum(?:\/[a-z0-9/-]+)?$/.test(url.pathname));
+        const result = await fixture({ method: req.method(), path: url.pathname + url.search,
+            form: Object.fromEntries(new URLSearchParams(req.postData() || '')) });
+        responses.push(result);
+        if (result.headers.Location) {
+            assert.ok([302, 303].includes(result.status));
+            const destination = new URL(result.headers.Location, url);
+            assert.equal(destination.origin, origin);
+            // Keep the real redirect result in responses; a fresh navigation
+            // ensures the follow-up remains intercepted, as in Forms acceptance.
+            return route.fulfill({ status: 200, contentType: 'text/html',
+                headers: { refresh: `0; url=${destination.href}` }, body: '' });
+        }
+        return route.fulfill({ status: result.status, headers: { 'content-type': 'text/html', ...(result.headers.Location ? { location: result.headers.Location } : {}) }, body: result.body });
+    });
+    const page = await context.newPage(); page.setDefaultTimeout(5000);
+    return { page, context, fixture, responses };
+}
+
+async function keyboard(page, target) {
+    for (let i = 0; i < 45 && !(await target.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    assert.ok(await target.evaluate(el => el === document.activeElement), 'Target reachable by Tab');
+    assert.ok(await target.evaluate(el => {
+        const css = getComputedStyle(el); return el.getBoundingClientRect().height >= 44
+            && ((css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) > 0) || css.boxShadow !== 'none');
+    }), 'Large visible keyboard focus target');
+    await page.keyboard.press('Enter');
+}
+async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+for (const width of [320, 768, 1280]) {
+    test(`private thread cards, recovery and repeated keyboard navigation at ${width}px`, { timeout: 60000 }, async t => {
+        const { page, context, fixture, responses } = await environment(t, width);
+        await page.goto(origin + root + '/threads?category=1');
+        await page.getByRole('heading', { name: 'No threads yet' }).waitFor();
+        await page.getByRole('link', { name: 'Start a thread', exact: true }).press('Enter');
+        const title = '<script>window.forumInjected=true</script>' + 'LongTitle'.repeat(8);
+        const body = 'Saved <img src=x onerror=alert(1)>\nSecond line';
+        await page.getByLabel('Title', { exact: true }).fill(title);
+        await page.getByLabel('Message', { exact: true }).fill(body);
+        await keyboard(page, page.getByRole('button', { name: 'Save thread', exact: true }));
+        await page.waitForURL(origin + root + '/threads/1');
+        const created = responses.find(r => r.status === 303);
+        assert.equal(created.threads.length, 1);
+        await page.getByRole('heading', { name: 'Saved message', exact: true }).waitFor();
+        assert.equal(await page.locator('.forum-description').innerText(), body);
+        await page.getByRole('link', { name: 'Back to category threads' }).press('Enter');
+        await page.waitForURL(origin + root + '/threads?category=1');
+        assert.equal(await page.locator('.forum-thread h2 a').innerText(), title);
+        assert.equal(await page.locator('.forum-thread script, .forum-thread img').count(), 0);
+        await fits(page);
+        await keyboard(page, page.locator('.forum-thread h2 a'));
+        await page.waitForURL(origin + root + '/threads/1');
+        // A replay of the original form remains a conflict, never another thread.
+        const csrf = { _csrf: 'forum-browser-token' };
+        const replay = await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: {
+            ...csrf, action: 'save', category_revision: '1', create_key: created.threads[0].create_key, title, body } });
+        assert.equal(replay.status, 409); assert.equal(replay.threads.length, 1);
+        // Competing save interrupts the old editor without discarding rejected text.
+        const save = { ...csrf, action: 'save', thread_revision: '1', category_revision: '1', title: 'Saved elsewhere', body };
+        assert.equal((await fixture({ method: 'POST', path: root + '/threads/1', form: save })).status, 303);
+        await page.getByLabel('Title', { exact: true }).fill('Keep my interrupted edit');
+        await keyboard(page, page.getByRole('button', { name: 'Save thread', exact: true }));
+        await page.getByRole('alert').waitFor();
+        assert.equal(responses.at(-1).status, 409);
+        assert.equal(await page.getByLabel('Title', { exact: true }).inputValue(), 'Keep my interrupted edit');
+        assert.ok(await page.getByRole('button', { name: 'Save thread', exact: true }).isDisabled());
+        const fresh = page.getByRole('link', { name: 'Open a fresh copy in a new tab' });
+        assert.equal(await fresh.getAttribute('target'), '_blank');
+        const [comparison] = await Promise.all([context.waitForEvent('page'), keyboard(page, fresh)]);
+        await comparison.getByRole('heading', { name: 'Saved elsewhere', exact: true }).waitFor();
+        assert.equal(await page.getByLabel('Title', { exact: true }).inputValue(), 'Keep my interrupted edit');
+        await comparison.close();
+        page.once('dialog', dialog => dialog.accept());
+        await page.getByRole('link', { name: 'Back to category threads' }).press('Enter');
+        await page.waitForURL(origin + root + '/threads?category=1');
+        // Keyboard navigation into a saved card and back works repeatedly.
+        for (let cycle = 0; cycle < 2; cycle++) {
+            await keyboard(page, page.locator('.forum-thread h2 a'));
+            await page.waitForURL(origin + root + '/threads/1');
+            await page.getByRole('link', { name: 'Back to category threads' }).press('Enter');
+            await page.waitForURL(origin + root + '/threads?category=1');
+        }
+        assert.equal((await fixture({ method: 'POST', path: root + '/threads/1', form: {
+            ...save, action: 'lock', thread_revision: '2' } })).status, 303);
+        assert.equal((await fixture({ method: 'POST', path: root + '/categories/1', form: {
+            ...csrf, action: 'archive', revision: '1' } })).status, 303);
+        await page.reload();
+        await page.getByRole('link', { name: 'Start a thread', exact: true }).waitFor({ state: 'detached' });
+        assert.match(await page.locator('.forum-thread').innerText(), /Locked.*Archived category/s);
+        assert.equal(await page.locator('.forum-thread script, .forum-thread img').count(), 0);
+        for (const accent of ['#ffffff', '#000000', '#ff00ff']) {
+            await page.locator('.site-workspace').evaluate((el, value) => el.style.setProperty('--accent', value), accent);
+            const colors = await page.locator('.forum-thread').evaluate(el => {
+                const css = getComputedStyle(el); return [css.color, css.backgroundColor, css.borderInlineStartColor];
+            });
+            assert.deepEqual(colors.slice(0, 2), ['rgb(15, 23, 42)', 'rgb(255, 255, 255)']);
+            assert.equal(colors[2], { '#ffffff': 'rgb(255, 255, 255)', '#000000': 'rgb(0, 0, 0)', '#ff00ff': 'rgb(255, 0, 255)' }[accent]);
+            await fits(page);
+        }
+        await Promise.all([page.waitForNavigation(), keyboard(page, page.locator('.forum-thread__category a'))]);
+        await page.waitForURL(origin + root + '/threads?category=1');
+        if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `threads-${width}.png`), fullPage: true });
+        // Actual route denial uses the same persistent SQLite fixture.
+        const before = (await fixture({ path: root + '/threads' })).threads;
+        assert.equal((await fixture({ path: '/services/11/forum/threads/1' })).status, 404);
+        const denied = await fixture({ method: 'POST', actor: 'revoke', path: root + '/threads/1', form: { ...save, thread_revision: '3' } });
+        assert.equal(denied.status, 403); assert.deepEqual(denied.threads, before);
+        assert.equal(await page.evaluate(() => window.forumInjected), undefined);
+    });
+}
+
+for (const width of [390, 1280]) {
+    test(`saved website accent is safe and consistent across private Forum lists at ${width}px`, { timeout: 60000 }, async t => {
+        const { page, fixture, responses } = await environment(t, width);
+        const created = await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: {
+            _csrf: 'forum-browser-token', action: 'save', category_revision: '1', create_key: 'b'.repeat(32),
+            title: 'Theme discussion', body: 'Private saved message' } });
+        assert.equal(created.status, 303);
+        const savedThreads = created.threads;
+        const palette = [
+            ['{"accent":"#ffffff","smtp_password":"PRIVATE-THEME-DETAIL"}', 'rgb(255, 255, 255)'],
+            ['{"accent":"#000000"}', 'rgb(0, 0, 0)'],
+            ['{"accent":"#F0A"}', 'rgb(255, 0, 170)'],
+            ['{"accent":"#fff; background:url(https://invalid.test)"}', 'rgb(13, 110, 253)'],
+            ['{"accent":"</style><script>window.themeInjected=true</script>"}', 'rgb(13, 110, 253)'],
+            ['{', 'rgb(13, 110, 253)'],
+            [null, 'rgb(13, 110, 253)'],
+        ];
+        for (const [theme, expected] of palette) {
+            await fixture({ path: root, theme });
+            await page.goto(origin + root);
+            for (const selector of ['.forum-category', '.forum-thread']) {
+                if (selector === '.forum-thread') {
+                    await keyboard(page, page.getByRole('link', { name: 'All threads', exact: true }));
+                    await page.waitForURL(origin + root + '/threads');
+                }
+                const colors = await page.locator(selector).first().evaluate(el => {
+                    const style = getComputedStyle(el); return [style.borderInlineStartColor, style.color, style.backgroundColor];
+                });
+                assert.deepEqual(colors, [expected, 'rgb(15, 23, 42)', 'rgb(255, 255, 255)']);
+                assert.ok(!(await page.content()).includes('PRIVATE-THEME-DETAIL'));
+                assert.equal(await page.evaluate(() => window.themeInjected), undefined);
+                await fits(page);
+            }
+            assert.deepEqual(responses.at(-1).threads, savedThreads);
+        }
+        // A later valid save recovers without changing discussion data.
+        await fixture({ path: root, theme: '{"accent":"#ff00ff"}' });
+        await fixture({ path: '/services/11/forum', theme: '{"accent":"#000000"}', themeService: 11 });
+        await page.goto(origin + '/services/11/forum');
+        assert.equal(await page.locator('.forum-workspace').evaluate(el => el.style.getPropertyValue('--accent')), '#000000');
+        await page.goto(origin + root);
+        assert.equal(await page.locator('.forum-category').first().evaluate(el => getComputedStyle(el).borderInlineStartColor), 'rgb(255, 0, 255)');
+        await keyboard(page, page.getByRole('link', { name: 'All threads', exact: true }));
+        await page.waitForURL(origin + root + '/threads');
+        await keyboard(page, page.locator('.forum-thread h2 a'));
+        await page.waitForURL(origin + root + '/threads/1');
+        await page.goBack();
+        await page.locator('.forum-thread').waitFor();
+        assert.deepEqual(responses.at(-1).threads, savedThreads);
+        if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `saved-theme-${width}.png`), fullPage: true });
+    });
+}
+
+for (const width of [390, 1280]) {
+    test(`thread edits survive canceled navigation and action, then stale recovery at ${width}px`, { timeout: 60000 }, async t => {
+        const { page, context, fixture, responses } = await environment(t, width);
+        const path = root + '/threads/1';
+        const csrf = { _csrf: 'forum-browser-token' };
+        assert.equal((await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: {
+            ...csrf, action: 'save', category_revision: '1', create_key: 'a'.repeat(32), title: 'Saved title', body: 'Saved message' } })).status, 303);
+        await page.goto(origin + path);
+        const title = page.getByLabel('Title', { exact: true });
+        await title.fill('Keep this unsaved title');
+        await page.getByRole('status').filter({ hasText: 'You have unsaved thread changes.' }).waitFor();
+        for (let cycle = 0; cycle < 2; cycle++) {
+            const count = responses.length;
+            const dialog = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'beforeunload'); await d.dismiss(); });
+            await keyboard(page, page.getByRole('link', { name: 'Back to category threads', exact: true })); await dialog;
+            assert.equal(await title.inputValue(), 'Keep this unsaved title');
+            assert.equal(responses.length, count, 'Canceled departure sends no request');
+        }
+        const count = responses.length;
+        const cancelAction = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'confirm'); assert.match(d.message(), /not be saved/); await d.dismiss(); });
+        await keyboard(page, page.getByRole('button', { name: 'Lock thread', exact: true })); await cancelAction;
+        assert.equal(responses.length, count, 'Cancel must happen before action POST');
+        assert.equal(await title.inputValue(), 'Keep this unsaved title');
+        assert.equal((await fixture({ method: 'POST', path, form: { ...csrf, action: 'save', thread_revision: '1', category_revision: '1', title: 'Saved elsewhere', body: 'Current saved message' } })).status, 303);
+        await keyboard(page, page.getByRole('button', { name: 'Save thread', exact: true }));
+        await page.getByRole('alert').waitFor(); assert.equal(responses.at(-1).status, 409);
+        assert.ok(await page.getByRole('button', { name: 'Save thread', exact: true }).isDisabled());
+        const [fresh] = await Promise.all([context.waitForEvent('page'), keyboard(page, page.getByRole('link', { name: 'Open a fresh copy in a new tab' }))]);
+        await fresh.getByRole('heading', { name: 'Saved elsewhere', exact: true }).waitFor();
+        assert.equal(await title.inputValue(), 'Keep this unsaved title'); await fresh.close();
+        const keep = page.waitForEvent('dialog').then(d => d.dismiss());
+        await keyboard(page, page.getByRole('link', { name: 'Back to category threads', exact: true })); await keep;
+        await fits(page);
+        if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `thread-retained-${width}.png`), fullPage: true });
+        const leave = page.waitForEvent('dialog').then(d => d.accept());
+        await keyboard(page, page.getByRole('link', { name: 'Back to category threads', exact: true })); await leave;
+        await page.waitForURL(origin + root + '/threads?category=1');
+        await keyboard(page, page.locator('.forum-thread h2 a'));
+        await page.waitForURL(origin + path);
+        await title.fill('Intentionally saved title');
+        await keyboard(page, page.getByRole('button', { name: 'Save thread', exact: true }));
+        await page.getByRole('heading', { name: 'Intentionally saved title', exact: true }).waitFor();
+        await title.fill('Do not save with lock');
+        const allowAction = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'confirm'); await d.accept(); });
+        await keyboard(page, page.getByRole('button', { name: 'Lock thread', exact: true })); await allowAction;
+        await page.getByRole('button', { name: 'Unlock thread', exact: true }).waitFor();
+        assert.equal(await title.inputValue(), 'Intentionally saved title');
+        const before = (await fixture({ path })).threads;
+        assert.equal(before[0].is_locked, 1);
+        assert.equal((await fixture({ path: '/services/11/forum/threads/1' })).status, 404);
+        const denied = await fixture({ method: 'POST', path, actor: 'revoke', form: { ...csrf, action: 'save', thread_revision: '4', category_revision: '1', title: 'Denied', body: 'Denied' } });
+        assert.equal(denied.status, 403); assert.deepEqual(denied.threads, before);
+    });
+}
+
+test('new thread saving remains usable without JavaScript', { timeout: 30000 }, async t => {
+    const { page, responses } = await environment(t, 390, false);
+    await page.goto(origin + root + '/categories/1/threads/new');
+    await page.getByLabel('Title', { exact: true }).fill('Saved without JavaScript');
+    await page.getByLabel('Message', { exact: true }).fill('Private plain text');
+    await keyboard(page, page.getByRole('button', { name: 'Save thread', exact: true }));
+    await page.getByRole('heading', { name: 'Saved without JavaScript', exact: true }).waitFor();
+    assert.equal(responses.at(-1).threads.length, 1);
+    await fits(page);
+});
+
+for (const width of [390, 1280]) {
+    test(`category and report edit protection with stale recovery at ${width}px`, { timeout: 90000 }, async t => {
+        const { page, context, fixture, responses } = await environment(t, width);
+        const csrf = { _csrf: 'forum-browser-token' };
+        const categoryPath = root + '/categories/1';
+        async function cancelLeave(link) {
+            const count = responses.length;
+            const dialog = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'beforeunload'); await d.dismiss(); });
+            await keyboard(page, link); await dialog;
+            assert.equal(responses.length, count);
+        }
+        await page.goto(origin + categoryPath);
+        const name = page.getByLabel('Category name', { exact: true });
+        await name.fill('Keep category <edits>');
+        for (let i = 0; i < 2; i++) await cancelLeave(page.getByRole('link', { name: 'Back to categories', exact: true }));
+        const count = responses.length;
+        const cancelArchive = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'confirm'); await d.dismiss(); });
+        await keyboard(page, page.getByRole('button', { name: 'Archive category', exact: true })); await cancelArchive;
+        assert.equal(responses.length, count); assert.equal(await name.inputValue(), 'Keep category <edits>');
+        await keyboard(page, page.getByRole('button', { name: 'Save category', exact: true }));
+        await page.waitForURL(origin + root);
+        await page.goto(origin + categoryPath);
+        await name.fill('Discard only after confirming');
+        const allowArchive = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'confirm'); await d.accept(); });
+        await keyboard(page, page.getByRole('button', { name: 'Archive category', exact: true })); await allowArchive;
+        await page.waitForURL(origin + root);
+        assert.equal(responses.at(-1).categories[0].name, 'Keep category <edits>');
+        assert.equal(responses.at(-1).categories[0].is_archived, 1);
+        await page.goto(origin + categoryPath);
+        await keyboard(page, page.getByRole('button', { name: 'Restore category', exact: true }));
+        await page.waitForURL(origin + root);
+        await page.goto(origin + categoryPath);
+        const current = responses.at(-1).categories[0];
+        await name.fill('Retain stale category');
+        assert.equal((await fixture({ method: 'POST', path: categoryPath, form: { ...csrf, action: 'save', revision: String(current.revision), name: 'Saved elsewhere', description: 'Current description' } })).status, 303);
+        await keyboard(page, page.getByRole('button', { name: 'Save category', exact: true }));
+        await page.getByRole('alert').waitFor(); assert.equal(responses.at(-1).status, 409);
+        assert.equal(await name.inputValue(), 'Retain stale category');
+        assert.ok(await page.getByRole('button', { name: 'Save category', exact: true }).isDisabled());
+        const [freshCategory] = await Promise.all([context.waitForEvent('page'), keyboard(page, page.getByRole('link', { name: 'Open a fresh copy in a new tab' }))]);
+        assert.equal(await freshCategory.getByLabel('Category name', { exact: true }).inputValue(), 'Saved elsewhere'); await freshCategory.close();
+        await cancelLeave(page.getByRole('link', { name: 'Back to categories', exact: true }));
+        await fits(page);
+        if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `category-retained-${width}.png`), fullPage: true });
+        const leave = page.waitForEvent('dialog').then(d => d.accept());
+        await keyboard(page, page.getByRole('link', { name: 'Back to categories', exact: true })); await leave;
+        await page.waitForURL(origin + root);
+        const revision = responses.at(-1).categories[0].revision;
+        await fixture({ method: 'POST', path: categoryPath + '/threads/new', form: { ...csrf, action: 'save', category_revision: String(revision), create_key: 'c'.repeat(32), title: 'Report workflow', body: 'Saved body' } });
+        await page.goto(origin + root + '/threads/1/report');
+        const reason = page.getByLabel('What should be reviewed?', { exact: true });
+        await reason.fill('Review <script> safely');
+        await cancelLeave(page.getByRole('link', { name: 'Back to thread', exact: true }));
+        assert.equal(await reason.inputValue(), 'Review <script> safely');
+        await keyboard(page, page.getByRole('button', { name: 'Save report', exact: true }));
+        await page.waitForURL(origin + root + '/reports/1');
+        const note = page.getByLabel('Reason for this decision', { exact: true });
+        await note.fill('Retain my decision note');
+        const decisionForm = { ...csrf, action: 'resolve', revision: '0', thread_revision: '1', category_revision: String(revision), reason: 'Decided in another tab' };
+        assert.equal((await fixture({ method: 'POST', path: root + '/reports/1', form: decisionForm })).status, 303);
+        await keyboard(page, page.getByRole('button', { name: 'Resolve report', exact: true }));
+        await page.getByRole('alert').waitFor(); assert.equal(responses.at(-1).status, 409);
+        assert.equal(await page.getByLabel('Your note', { exact: true }).inputValue(), 'Retain my decision note');
+        const savedDecisions = responses.at(-1).reportDecisions;
+        const [freshReport] = await Promise.all([context.waitForEvent('page'), keyboard(page, page.getByRole('link', { name: 'Open a fresh copy in a new tab' }))]);
+        await freshReport.getByRole('button', { name: 'Reopen report', exact: true }).waitFor(); await freshReport.close();
+        await cancelLeave(page.getByRole('link', { name: 'Back to owner reports', exact: true }));
+        await fits(page);
+        if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `report-retained-${width}.png`), fullPage: true });
+        const discard = page.waitForEvent('dialog').then(d => d.accept());
+        await keyboard(page, page.getByRole('link', { name: 'Back to owner reports', exact: true })); await discard;
+        await page.waitForURL(origin + root + '/reports?state=resolved');
+        const foreign = await fixture({ path: '/services/11/forum/reports/1' }); assert.equal(foreign.status, 404);
+        const denied = await fixture({ method: 'POST', path: root + '/reports/1', roles: ['member'], form: { ...decisionForm, action: 'reopen', revision: '1' } });
+        assert.equal(denied.status, 404); assert.deepEqual(denied.reportDecisions, savedDecisions);
+        const revoked = await fixture({ method: 'POST', path: categoryPath, actor: 'revoke', form: {
+            ...csrf, action: 'save', revision: String(denied.categories[0].revision), name: 'Denied after revocation', description: 'Denied' } });
+        assert.equal(revoked.status, 403); assert.deepEqual(revoked.categories, denied.categories);
+        assert.deepEqual(revoked.reportDecisions, savedDecisions);
+
+    });
+}
+
+test('category and report saving remain usable without JavaScript', { timeout: 30000 }, async t => {
+    const { page, fixture } = await environment(t, 390, false);
+    await page.goto(origin + root + '/categories/new');
+    await page.getByLabel('Category name', { exact: true }).fill('No script category');
+    await keyboard(page, page.getByRole('button', { name: 'Save category', exact: true }));
+    await page.waitForURL(origin + root);
+    await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: { _csrf: 'forum-browser-token', action: 'save', category_revision: '1', create_key: 'd'.repeat(32), title: 'No script report', body: 'Body' } });
+    await page.goto(origin + root + '/threads/1/report');
+    await page.getByLabel('What should be reviewed?', { exact: true }).fill('No script issue');
+    await keyboard(page, page.getByRole('button', { name: 'Save report', exact: true }));
+    await page.waitForURL(origin + root + '/reports/1');
+    await page.getByLabel('Reason for this decision', { exact: true }).fill('Reviewed without scripts');
+    await keyboard(page, page.getByRole('button', { name: 'Resolve report', exact: true }));
+    await page.getByRole('button', { name: 'Reopen report', exact: true }).waitFor(); await fits(page);
+});
+
+for (const [width, javascript] of [[390, true], [1280, true], [390, false]]) {
+    test(`private appearance sample preview at ${width}px javascript=${javascript}`, { timeout: 60000 }, async t => {
+        const { page, context, fixture, responses } = await environment(t, width, javascript);
+        const previewPath = root + '/appearance-preview';
+        await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: {
+            _csrf: 'forum-browser-token', action: 'save', category_revision: '1', create_key: 'e'.repeat(32), title: 'PRIVATE-THREAD-TITLE', body: 'PRIVATE-OPENING-MESSAGE' } });
+        const before = await fixture({ path: previewPath, theme: '{"accent":"#F0A","smtp_password":"PRIVATE-THEME-SETTING"}' });
+        await page.goto(origin + root);
+        await keyboard(page, page.getByRole('link', { name: 'Preview appearance', exact: true }));
+        await page.waitForURL(origin + previewPath);
+        await page.getByRole('heading', { name: 'Forum appearance preview', exact: true }).waitFor();
+        assert.ok(!(await page.content()).includes('PRIVATE-THREAD-TITLE'));
+        assert.ok(!(await page.content()).includes('PRIVATE-OPENING-MESSAGE'));
+        assert.ok(!(await page.content()).includes('Questions &lt;guide&gt;'));
+        assert.ok(!(await page.content()).includes('PRIVATE-THEME-SETTING'));
+        assert.equal(await page.locator('.forum-appearance-preview form, .forum-appearance-preview input, .forum-appearance-preview textarea').count(), 0);
+        assert.equal(await page.getByRole('link', { name: 'Edit design in Builder (new tab)', exact: true }).getAttribute('href'), '/services/10/builder');
+        assert.equal(await page.getByRole('link', { name: 'Edit design in Builder (new tab)', exact: true }).getAttribute('target'), '_blank');
+        // Sample components never link to records whose IDs might collide with samples.
+        for (const href of await page.locator('.forum-categories a, .forum-threads a').evaluateAll(links => links.map(a => a.getAttribute('href')))) assert.ok(href.startsWith('#sample-'));
+        for (let cycle = 0; cycle < 2; cycle++) {
+            await keyboard(page, page.getByRole('link', { name: 'View threads in Introductions', exact: true }));
+            await page.waitForURL(origin + previewPath + '#sample-category');
+            await keyboard(page, page.getByRole('link', { name: 'Welcome to the community', exact: true }));
+            await page.waitForURL(origin + previewPath + '#sample-thread');
+            await page.goBack(); await page.waitForURL(origin + previewPath + '#sample-category');
+            await page.goForward(); await page.waitForURL(origin + previewPath + '#sample-thread');
+            await keyboard(page, page.getByRole('link', { name: 'Back to sample category', exact: true }));
+            await page.waitForURL(origin + previewPath + '#sample-category');
+        }
+        for (const [theme, border] of [['{"accent":"#fff"}', 'rgb(255, 255, 255)'], ['{"accent":"#000"}', 'rgb(0, 0, 0)'], ['{"accent":"#fff; color:red"}', 'rgb(13, 110, 253)']]) {
+            await fixture({ path: previewPath, theme });
+            await page.goto(origin + previewPath);
+            assert.deepEqual(await page.locator('.forum-category').first().evaluate(el => { const s=getComputedStyle(el);return [s.color,s.backgroundColor,s.borderInlineStartColor]; }), ['rgb(15, 23, 42)', 'rgb(255, 255, 255)', border]);
+            await fits(page);
+        }
+        if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `appearance-${width}-${javascript}.png`), fullPage: true });
+        await keyboard(page, page.getByRole('link', { name: 'Close preview', exact: true }));
+        await page.waitForURL(origin + root);
+        await page.goBack(); await page.getByRole('heading', { name: 'Forum appearance preview', exact: true }).waitFor();
+        await keyboard(page, page.getByRole('link', { name: 'Manage community', exact: true }));
+        await page.waitForURL(origin + root);
+        // Recheck actual selected-site/current-role scope, including a distinct site theme.
+        const other = await fixture({ path: '/services/11/forum/appearance-preview', theme: '{"accent":"#abc"}', themeService: 11 });
+        assert.equal(other.status, 200); assert.ok(other.body.includes('--accent:#abc'));
+        assert.equal((await fixture({ path: previewPath, customer: 2 })).status, 404);
+        assert.equal((await fixture({ path: previewPath, roles: ['member'] })).status, 404);
+        const final = await fixture({ path: previewPath });
+        for (const field of ['categories','threads','replies','decisions','reports','reportDecisions']) assert.deepEqual(final[field], before[field]);
+        // A canceled load cannot write; the next authenticated request still previews safely.
+        await page.route(origin + previewPath, route => route.abort('failed'), { times: 1 });
+        const interrupted = await page.goto(origin + previewPath).then(() => null, error => error);
+        assert.ok(interrupted, 'Interrupted preview navigation must reject');
+        await page.waitForURL('chrome-error://chromewebdata/', { waitUntil: 'domcontentloaded' });
+        await page.goto(origin + previewPath);
+        await page.getByRole('heading', { name: 'Forum appearance preview', exact: true }).waitFor();
+        assert.equal(responses.at(-1).status, 200); await fits(page);
+    });
+}

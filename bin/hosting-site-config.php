@@ -4,11 +4,12 @@ declare(strict_types=1);
 use App\Hosting\ApacheSiteConfig;
 use App\Hosting\RuntimeTarget;
 
-if (PHP_SAPI !== 'cli' || count($argv) !== 3) {
+$arguments = $argv ?? [];
+if (PHP_SAPI !== 'cli' || count($arguments) !== 3) {
     fwrite(STDERR, "Usage: php bin/hosting-site-config.php SERVICE_ID CUSTOMER_ID\n"); exit(64);
 }
 $ids = [];
-foreach (array_slice($argv, 1) as $argument) {
+foreach (array_slice($arguments, 1) as $argument) {
     if (preg_match('/\A[1-9][0-9]*\z/D', $argument) !== 1
         || filter_var($argument, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false) {
         fwrite(STDERR, "A valid service and customer identity are required.\n"); exit(64);

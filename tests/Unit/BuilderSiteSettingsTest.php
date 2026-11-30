@@ -5,6 +5,12 @@ declare(strict_types=1);
 use App\Services\BuilderSiteSettings;
 
 return [
+    'footer settings use saved copy and support clearing it' => static function (): void {
+        $settings = new BuilderSiteSettings();
+        test_assert_same('', $settings->hydrate(null)['footer_text']);
+        test_assert_same('Custom footer', $settings->fromInput([], ['footer_text' => 'Custom footer'])['footer_text']);
+        test_assert_same('', $settings->fromInput(['footer_text' => ' '], ['footer_text' => 'Custom footer'])['footer_text']);
+    },
     'builder site settings include seo defaults and business info fields' => static function (): void {
         test_assert_true(class_exists(BuilderSiteSettings::class), 'BuilderSiteSettings class is missing.');
 

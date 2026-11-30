@@ -74,15 +74,28 @@ try {
     }
 
     // Existing platform session takes precedence. Switching accounts must not inherit a prior device.
+    if ($platformId===0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')!=='1') {
+        throw new SupportError('Sign in required.',401);
+    }
     $userId=$platformId>0?$platformId:$devices->authenticate($device,$workspace);
     $actor=Actor::agent($userId);
     $csrf=$platformId>0?csrf_token():hash_hmac('sha256','support-csrf',$device);
     if ($method==='POST' && !hash_equals($csrf,(string)($_SERVER['HTTP_X_CSRF_TOKEN']??''))) {
         throw new SupportError('Session verification failed.',403);
     }
+    $workspaces=static function () use ($desk,$actor,$platformId,$workspace): array {
+        $rows=$desk->workspaces($actor);
+        // A remembered device is scoped to one workspace, not the user's other teams.
+        return $platformId>0?$rows:array_values(array_filter($rows,static fn(array $row): bool=>(int)$row['id']===$workspace));
+    };
+    if ($action==='workspaces') {
+        support_reply(['workspaces'=>$workspaces(),'csrf'=>$csrf,'user_id'=>$userId]);
+    }
     if ($action==='bootstrap' || $action==='inbox') {
         $inbox=$desk->inbox($workspace,$actor,support_int($input,'before',PHP_INT_MAX));
-        support_reply(['tickets'=>$inbox,'csrf'=>$csrf,'user_id'=>$userId,'persistent'=>$platformId===0]);
+        support_reply(['tickets'=>$inbox,'csrf'=>$csrf,'user_id'=>$userId,'persistent'=>$platformId===0,
+            'remember_enabled'=>$platformId>0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')==='1',
+            'workspaces'=>$workspaces(),'agents'=>$desk->agents($workspace,$actor)]);
     }
     if ($action==='history') {
         support_reply($desk->history($workspace,support_int($input,'conversation'),$actor,support_int($input,'after')));

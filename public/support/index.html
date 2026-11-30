@@ -2,17 +2,18 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; script-src 'self'; style-src 'self'; connect-src 'self'"><title>SiteCritter Support</title><meta name="theme-color" content="#17654b">
 <link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="support.css"></head>
-<body><header><a href="/dashboard">SiteCritter</a><h1>Support inbox</h1>
-<button id="remember" type="button">Remember this device</button><button id="forget" type="button">Forget device</button>
+<body><a class="support-skip" href="#support-main">Skip to support</a><header><a href="/dashboard">SiteCritter</a><h1>Support inbox</h1>
+<button id="remember" type="button" disabled title="Remembered support sessions are not available here.">Remember this device</button><button id="forget" type="button">Forget device</button>
 <button id="notify" type="button">Enable notifications</button><button id="quiet" type="button" aria-pressed="false">Quiet mode</button></header>
 <p id="status" role="status" aria-live="polite">Connecting…</p>
-<form id="workspace-form"><label>Support workspace ID <input id="workspace" inputmode="numeric" pattern="[0-9]+" required></label><button>Open workspace</button></form>
-<main><nav aria-label="Support tickets"><h2>Tickets</h2><div id="inbox"></div></nav>
+<form id="workspace-form"><label for="workspace">Support workspace</label><select id="workspace" required><option value="">Choose a support workspace</option></select><button>Open workspace</button></form>
+<main id="support-main" tabindex="-1"><nav aria-label="Support tickets"><h2>Tickets</h2><div id="inbox"></div></nav>
 <section aria-labelledby="subject"><h2 id="subject">Select a ticket</h2>
 <div id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
 <form id="reply"><label>Reply <textarea id="body" maxlength="12000" required></textarea></label>
 <label><input type="checkbox" id="internal"> Internal note (agents only)</label><button>Send</button></form>
-<form id="ticket-form"><label>Status <select id="ticket-status"><option>open</option><option>pending</option><option>resolved</option></select></label>
-<label>Assigned agent ID <input id="assigned" inputmode="numeric" pattern="[0-9]*"></label><button>Update ticket</button></form>
+<form id="ticket-form"><label for="ticket-status">Status</label><select id="ticket-status"><option>open</option><option>pending</option><option>resolved</option></select>
+<label for="assigned">Assigned agent</label><select id="assigned"><option value="">Unassigned</option></select><button>Update ticket</button>
+<button id="refresh-ticket" type="button" hidden>Reload ticket settings</button></form>
 <p>Attachments are not available in this version. Browser notifications are foreground-only; the inbox is authoritative.</p></section></main>
 <script type="module" src="inbox.js"></script></body></html>

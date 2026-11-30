@@ -1,0 +1,257 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const php = process.env.PHP_BINARY || 'php';
+let browser;
+before(async () => {
+    // The certificate belongs only to an isolated loopback HTTPS fixture.
+    // No CA/trust store is changed and no public TLS acceptance is claimed.
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium', args: ['--ignore-certificate-errors'] });
+});
+after(async () => { await browser?.close(); });
+
+function command(binary, args) {
+    const result = spawnSync(binary, args, { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+}
+async function freePort() {
+    const server = net.createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening');
+    const port = server.address().port; await new Promise(resolve => server.close(resolve)); return port;
+}
+async function environment(t, width) {
+    const directory = mkdtempSync(join(tmpdir(), 'sc-support-browser-'));
+    writeFileSync(join(directory, '.support-browser-fixture'), 'synthetic\n');
+    mkdirSync(join(directory, 'bootstrap')); mkdirSync(join(directory, 'public'));
+    cpSync(join(root, 'src/SupportDesk'), join(directory, 'src/SupportDesk'), { recursive: true });
+    cpSync(join(root, 'public/support'), join(directory, 'public/support'), { recursive: true });
+    for (const name of ['support-api.php', 'support-widget.php']) cpSync(join(root, 'public', name), join(directory, 'public', name));
+    command('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=localhost', '-days', '1',
+        '-keyout', join(directory, 'key.pem'), '-out', join(directory, 'cert.pem')]);
+    const backend = await freePort();
+    const proxy = https.createServer({ key: readFileSync(join(directory, 'key.pem')), cert: readFileSync(join(directory, 'cert.pem')) }, (req, res) => {
+        const upstream = http.request({ hostname: '127.0.0.1', port: backend, path: req.url, method: req.method, headers: req.headers }, response => {
+            res.writeHead(response.statusCode, response.headers); response.pipe(res);
+        });
+        upstream.on('error', () => { res.writeHead(502); res.end(); }); req.pipe(upstream);
+    });
+    proxy.listen(0, '127.0.0.1'); await once(proxy, 'listening');
+    const origin = 'https://localhost:' + proxy.address().port;
+    const fixture = (...args) => command(php, [join(root, 'tests/Fixtures/SupportBrowser.php'), directory, ...args]);
+    fixture('seed', origin);
+    const child = spawn(php, ['-d', 'display_errors=0', '-d', 'session.save_path=' + directory, '-S', '127.0.0.1:' + backend, '-t', join(directory, 'public')],
+        { env: { ...process.env, SUPPORT_PUBLIC_ORIGIN: origin, SUPPORT_TRUSTED_DEVICES_ENABLED: '0' }, stdio: ['ignore', 'ignore', 'pipe'] });
+    let errors = ''; child.stderr.on('data', value => { errors += value; });
+    const exit = once(child, 'exit');
+    const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce' });
+    t.after(async () => {
+        await context.close(); child.kill(); await exit;
+        proxy.closeAllConnections(); await new Promise(resolve => proxy.close(resolve));
+        rmSync(directory, { recursive: true, force: true });
+    });
+    for (let attempt = 0; attempt < 50; attempt++) {
+        assert.equal(child.exitCode, null, errors);
+        try { const response = await context.request.get(origin + '/support-api.php?workspace=1'); if (response.ok()) break; } catch {}
+        if (attempt === 49) assert.fail('Loopback support server did not become ready: ' + errors);
+        await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    const visitor = await context.newPage(); const agent = await context.newPage();
+    const pages = [visitor, agent]; const pageErrors = [];
+    for (const page of pages) page.on('pageerror', error => { pageErrors.push(error.message); });
+    t.after(() => { assert.deepEqual(pageErrors, []); });
+    await visitor.goto(origin + '/support-widget.php?site=browser-site-000001');
+    return { context, visitor, agent, origin, fixture };
+}
+async function keyboard(page, target) {
+    for (let i = 0; i < 40 && !await target.evaluate(el => el === document.activeElement); i++) await page.keyboard.press('Tab');
+    assert.equal(await target.evaluate(el => el === document.activeElement), true);
+    assert.equal(await target.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+    await page.keyboard.press('Enter');
+}
+async function create(visitor) {
+    await visitor.getByLabel('Topic').fill('Synthetic browser ticket');
+    await visitor.getByLabel('Message', { exact: true }).fill('Hello <script>window.__supportXss=1</script>');
+    await keyboard(visitor, visitor.getByRole('button', { name: 'Send message' }));
+    await visitor.getByText('You: Hello <script>window.__supportXss=1</script>', { exact: true }).waitFor();
+    assert.equal(await visitor.evaluate(() => window.__supportXss), undefined);
+}
+async function open(agent, origin) {
+    await agent.goto(origin + '/support/?workspace=1');
+    await agent.getByRole('button', { name: /Synthetic browser ticket/ }).waitFor();
+    assert.equal(await agent.getByRole('button', { name: 'Remember this device' }).isDisabled(), true);
+    await keyboard(agent, agent.getByRole('button', { name: /Synthetic browser ticket/ }));
+    await agent.getByRole('heading', { name: 'Synthetic browser ticket' }).waitFor();
+}
+
+for (const width of [390, 1280]) {
+    test(`support visitor/agent keyboard workflow, privacy and revocation at ${width}px`, { timeout: 60000 }, async t => {
+        const { visitor, agent, origin, fixture } = await environment(t, width);
+        await create(visitor); await open(agent, origin);
+        assert.deepEqual(await agent.getByLabel('Support workspace', { exact: true }).locator('option').allTextContents(), ['Choose a support workspace', 'Synthetic client']);
+        assert.deepEqual(await agent.getByLabel('Assigned agent', { exact: true }).locator('option').allTextContents(), ['Unassigned', 'Synthetic agent']);
+        await agent.getByLabel('Reply', { exact: true }).fill('Human reply');
+        await keyboard(agent, agent.getByRole('button', { name: 'Send', exact: true }));
+        await visitor.getByText('Support: Human reply', { exact: true }).waitFor();
+        await agent.getByLabel('Reply', { exact: true }).fill('INTERNAL SYNTHETIC NOTE');
+        await agent.getByLabel('Internal note (agents only)').check();
+        await agent.getByRole('button', { name: 'Send', exact: true }).click();
+        await agent.getByText('INTERNAL SYNTHETIC NOTE', { exact: true }).waitFor();
+        await visitor.reload(); await visitor.getByText('Support: Human reply', { exact: true }).waitFor();
+        assert.doesNotMatch(await visitor.locator('body').innerText(), /INTERNAL SYNTHETIC NOTE/);
+        await agent.getByLabel('Assigned agent', { exact: true }).selectOption('1');
+        await agent.getByLabel('Status', { exact: true }).selectOption('resolved');
+        await agent.getByRole('button', { name: 'Update ticket' }).click();
+        await agent.getByRole('button', { name: /Synthetic browser ticket · resolved/ }).waitFor();
+        await visitor.getByLabel('Message', { exact: true }).fill('Please reopen');
+        await visitor.getByRole('button', { name: 'Send message' }).click();
+        await agent.getByRole('button', { name: /Synthetic browser ticket · open/ }).waitFor();
+        assert.equal(await agent.locator('main').count(), 1);
+        for (const page of [visitor, agent]) assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        for (const page of [visitor, agent]) {
+            assert.equal(await page.getByRole('main').count(), 1);
+            await page.getByRole('link', { name: 'Skip to support' }).focus();
+            await page.keyboard.press('Enter');
+            assert.equal(await page.locator('#support-main').evaluate(el => el === document.activeElement), true);
+        }
+        if (process.env.SUPPORT_SCREENSHOT_DIR) await agent.screenshot({ path: resolve(process.env.SUPPORT_SCREENSHOT_DIR, `support-agent-${width}.png`), fullPage: true });
+        await agent.getByLabel('Reply', { exact: true }).fill('Private unsent draft');
+        fixture('revoke'); await agent.reload();
+        await agent.getByRole('heading', { name: 'Support access unavailable' }).waitFor();
+        assert.equal(await agent.locator('#messages').innerText(), '');
+        assert.equal(await agent.getByLabel('Reply', { exact: true }).inputValue(), '');
+        assert.doesNotMatch(await agent.locator('#inbox').innerText(), /Synthetic browser ticket/);
+        assert.doesNotMatch(await agent.getByLabel('Support workspace', { exact: true }).innerText(), /Synthetic client/);
+        assert.doesNotMatch(await agent.getByLabel('Assigned agent', { exact: true }).innerText(), /Synthetic agent/);
+        if (process.env.SUPPORT_SCREENSHOT_DIR) await visitor.screenshot({ path: resolve(process.env.SUPPORT_SCREENSHOT_DIR, `support-visitor-${width}.png`), fullPage: true });
+    });
+}
+
+test('uncertain support reply retries the same identity, account switching clears content, service worker stores no private cache', { timeout: 60000 }, async t => {
+    const { context, visitor, agent, origin, fixture } = await environment(t, 1280);
+    await create(visitor); await open(agent, origin);
+    const sends = []; let loseResponse = true;
+    await context.route('**/support-api.php', async route => {
+        const input = route.request().postDataJSON();
+        if (input?.action === 'send') {
+            sends.push(input.client_id);
+            const response = await route.fetch();
+            if (loseResponse) { loseResponse = false; await route.abort('failed'); return; }
+            return route.fulfill({ response });
+        }
+        return route.continue();
+    });
+    await agent.getByLabel('Reply', { exact: true }).fill('Keep uncertain reply');
+    await agent.getByRole('button', { name: 'Send', exact: true }).click();
+    await agent.locator('#status').filter({ hasText: 'Retry uses the same message ID' }).waitFor();
+    assert.equal(await agent.getByLabel('Reply', { exact: true }).inputValue(), 'Keep uncertain reply');
+    await agent.getByRole('button', { name: 'Send', exact: true }).click();
+    await agent.getByText('Keep uncertain reply', { exact: true }).waitFor();
+    assert.equal(sends.length, 2); assert.equal(sends[0], sends[1]);
+    assert.equal(JSON.parse(fixture('counts')).messages, 2);
+    await context.unrouteAll({ behavior: 'wait' });
+    await agent.evaluate(() => navigator.serviceWorker.ready);
+    assert.deepEqual(await agent.evaluate(() => caches.keys()), []);
+    await agent.getByLabel('Reply', { exact: true }).fill('Draft across worker update');
+    await agent.evaluate(async () => { const registration = await navigator.serviceWorker.ready; await registration.update(); });
+    assert.equal(await agent.getByLabel('Reply', { exact: true }).inputValue(), 'Draft across worker update');
+    fixture('switch');
+    await agent.reload(); await agent.locator('#status').filter({ hasText: 'Choose a support workspace' }).waitFor();
+    assert.equal(await agent.locator('#messages').innerText(), '');
+    assert.deepEqual(await agent.evaluate(() => caches.keys()), []);
+});
+
+test('offline visitor reply stays visible and reconnect never silently resends it', { timeout: 60000 }, async t => {
+    const { context, visitor, agent, origin, fixture } = await environment(t, 390);
+    await create(visitor); await open(agent, origin);
+    await context.setOffline(true);
+    await visitor.getByLabel('Message', { exact: true }).fill('Keep this offline reply');
+    await visitor.getByRole('button', { name: 'Send message' }).click();
+    await visitor.locator('#status').filter({ hasText: 'You are offline' }).waitFor();
+    assert.equal(await visitor.getByLabel('Message', { exact: true }).inputValue(), 'Keep this offline reply');
+    assert.equal(JSON.parse(fixture('counts')).messages, 1);
+    await context.setOffline(false);
+    await visitor.waitForResponse(response => {
+        if (!response.url().endsWith('/support-api.php') || response.request().method() !== 'POST') return false;
+        return response.request().postDataJSON().action === 'visitor-history' && response.ok();
+    });
+    assert.equal(JSON.parse(fixture('counts')).messages, 1);
+    await visitor.getByRole('button', { name: 'Send message' }).click();
+    await visitor.getByText('You: Keep this offline reply', { exact: true }).waitFor();
+    assert.equal(JSON.parse(fixture('counts')).messages, 2);
+    await visitor.reload();
+    await visitor.getByText('You: Keep this offline reply', { exact: true }).waitFor();
+    assert.equal(await visitor.getByText('You: Keep this offline reply', { exact: true }).count(), 1);
+    assert.equal(await visitor.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+});
+
+test('disabled remembered sessions refuse an otherwise valid device cookie after platform sign-out', { timeout: 60000 }, async t => {
+    const { context, visitor, agent, origin, fixture } = await environment(t, 1280);
+    await create(visitor); await open(agent, origin);
+    const token = fixture('device');
+    await context.addCookies([{ name: '__Secure-sc-support', value: token, domain: 'localhost', path: '/support-api.php', secure: true, httpOnly: true, sameSite: 'Strict' }]);
+    fixture('signout');
+    await agent.reload();
+    await agent.getByRole('heading', { name: 'Sign in to continue' }).waitFor();
+    assert.equal(await agent.locator('#messages').innerText(), '');
+    assert.equal(await agent.getByRole('button', { name: 'Remember this device' }).isDisabled(), true);
+    const response = await context.request.get(origin + '/support-api.php?workspace=1');
+    assert.equal(response.status(), 401);
+});
+
+test('polling preserves edited ticket settings and a concurrent update requires explicit reload without losing reply text', { timeout: 60000 }, async t => {
+    const { context, visitor, agent, origin } = await environment(t, 1280);
+    await create(visitor); await open(agent, origin);
+    await agent.getByLabel('Reply', { exact: true }).fill('Keep my unsent reply');
+    await agent.getByLabel('Status', { exact: true }).selectOption('pending');
+    const peer = await context.newPage(); await open(peer, origin);
+    await peer.getByLabel('Status', { exact: true }).selectOption('resolved');
+    await peer.getByRole('button', { name: 'Update ticket' }).click();
+    await peer.getByRole('button', { name: /Synthetic browser ticket · resolved/ }).waitFor();
+    await agent.bringToFront();
+    await agent.getByRole('button', { name: /Synthetic browser ticket · resolved/ }).waitFor();
+    assert.equal(await agent.getByLabel('Status', { exact: true }).inputValue(), 'pending');
+    await agent.getByRole('button', { name: 'Update ticket' }).click();
+    await agent.locator('#status').filter({ hasText: 'Ticket changed. Reload ticket settings' }).waitFor();
+    assert.equal(await agent.getByLabel('Reply', { exact: true }).inputValue(), 'Keep my unsent reply');
+    await agent.getByRole('button', { name: 'Reload ticket settings' }).click();
+    await agent.waitForFunction(() => document.getElementById('ticket-status').value === 'resolved');
+    assert.equal(await agent.getByLabel('Status', { exact: true }).inputValue(), 'resolved');
+    assert.equal(await agent.getByLabel('Reply', { exact: true }).inputValue(), 'Keep my unsent reply');
+    await agent.getByLabel('Status', { exact: true }).selectOption('pending');
+    await agent.getByRole('button', { name: 'Update ticket' }).click();
+    await agent.getByRole('button', { name: /Synthetic browser ticket · pending/ }).waitFor();
+});
+
+test('an unsent reply cannot follow a switch to another conversation', { timeout: 60000 }, async t => {
+    const { context, visitor, agent, origin } = await environment(t, 390);
+    await create(visitor); await open(agent, origin);
+    await agent.getByRole('button', { name: /Synthetic browser ticket/ }).focus();
+    const response = await context.request.post(origin + '/support-api.php', { headers: { Origin: origin }, data: {
+        action: 'start', site: 'browser-site-000001', capability: 'b'.repeat(64), client_id: 'second-ticket-00001',
+        subject: 'Different conversation', body: 'Another synthetic message',
+    } });
+    assert.equal(response.status(), 201);
+    await agent.getByRole('button', { name: /Different conversation/ }).waitFor();
+    assert.equal(await agent.getByRole('button', { name: /Synthetic browser ticket/ }).evaluate(el => el === document.activeElement), true);
+    await agent.getByLabel('Reply', { exact: true }).fill('Draft for the first ticket');
+    await agent.getByRole('button', { name: /Different conversation/ }).click();
+    await agent.locator('#status').filter({ hasText: 'Send or clear your reply draft' }).waitFor();
+    assert.equal(await agent.getByRole('heading', { name: 'Synthetic browser ticket' }).count(), 1);
+    assert.equal(await agent.getByLabel('Reply', { exact: true }).inputValue(), 'Draft for the first ticket');
+    await agent.getByLabel('Reply', { exact: true }).fill('');
+    await agent.getByRole('button', { name: /Different conversation/ }).click();
+    await agent.getByRole('heading', { name: 'Different conversation' }).waitFor();
+    assert.equal(await agent.getByLabel('Reply', { exact: true }).inputValue(), '');
+});

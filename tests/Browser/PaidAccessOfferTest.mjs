@@ -1,0 +1,133 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const { chromium } = await import(pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE || 'node_modules/playwright-core/index.mjs')).href);
+const css = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
+const appCss = readFileSync(new URL('../../public/assets/app.css', import.meta.url), 'utf8');
+const origin = 'https://offers.example.test', base = '/services/10/paid-access';
+let browser;
+before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
+after(async () => { await browser?.close(); });
+async function environment(t, width, javaScriptEnabled = true) {
+    const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./paid-offer-fixture.php', import.meta.url))]);
+    const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
+    let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
+    let pending = Promise.resolve(), context;
+    const completion = once(child, 'exit');
+    t.after(async () => {
+        if (context) { for (const page of context.pages()) await page.close(); await context.unrouteAll({ behavior: 'wait' }); await context.close(); }
+        await pending; child.stdin.end(); const [code] = await completion; assert.equal(code, 0, errors);
+    });
+    const ready = JSON.parse((await lines.next()).value); assert.equal(ready.ready, true, errors);
+    const fixture = input => {
+        const next = pending.then(async () => { child.stdin.write(JSON.stringify(input) + '\n'); const line = await lines.next(); assert.equal(line.done, false, errors); return JSON.parse(line.value); });
+        pending = next.catch(() => {}); return next;
+    };
+    context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled });
+    const responses = [], controls = { failAudit: false };
+    await context.route('**/*', async route => {
+        const req = route.request(), url = new URL(req.url());
+        if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
+        assert.equal(url.origin, origin, 'No external/provider requests');
+        if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
+        if (url.pathname === '/assets/paid-offer-draft.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/paid-offer-draft.js', import.meta.url), 'utf8') });
+        if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
+        assert.ok(/^\/services\/(10|11)\/paid-access(?:\/[a-z0-9/]+)?$/.test(url.pathname));
+        const params = new URLSearchParams(req.postData() || '');
+        const form = Object.fromEntries(params);
+        // Match PHP's normal pages[] form decoding; keep every selected page.
+        if (params.has('pages[]')) { form.pages = params.getAll('pages[]'); delete form['pages[]']; }
+        const r = await fixture({ method: req.method(), path: url.pathname + url.search, form, failAudit: req.method() === 'POST' && controls.failAudit });
+        responses.push(r);
+        if (r.headers.Location) {
+            assert.equal(r.status, 302); const destination = new URL(r.headers.Location, url); assert.equal(destination.origin, origin);
+            return route.fulfill({ status: 200, contentType: 'text/html', headers: { refresh: `0; url=${destination.href}` }, body: '' });
+        }
+        return route.fulfill({ status: r.status, contentType: 'text/html', body: r.body });
+    });
+    const page = await context.newPage(); page.setDefaultTimeout(5000);
+    return { page, context, fixture, ready, responses, controls };
+}
+async function keyboard(page, target) {
+    for (let i = 0; i < 40 && !(await target.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    assert.ok(await target.evaluate(el => el === document.activeElement));
+    assert.ok(await target.evaluate(el => { const s = getComputedStyle(el); return el.getBoundingClientRect().height >= 44 && (s.outlineStyle !== 'none' || s.boxShadow !== 'none'); }));
+    await page.keyboard.press('Enter');
+}
+async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+async function cancelLeave(page, link) {
+    const dialog = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'beforeunload'); await d.dismiss(); });
+    await keyboard(page, link); await dialog;
+}
+for (const width of [390, 1440]) {
+    test(`private offer validation and retained edits at ${width}px`, { timeout: 90000 }, async t => {
+        const { page, context, fixture, ready, responses, controls } = await environment(t, width);
+        const name = page.getByLabel('Offer name', { exact: true }), price = page.getByLabel('Price in USD', { exact: true });
+        const term = page.getByLabel('How often members pay', { exact: true });
+        const choice = id => page.locator(`input[name="pages[]"][value="${id}"]`);
+        const save = page.getByRole('button', { name: 'Save and review draft', exact: true });
+        const csrf = { _csrf: 'paid-access-fixture' };
+        await page.goto(origin + base + '/new');
+        await name.fill('Private <script> offer'); await price.fill('19.999'); await term.selectOption('monthly'); await choice(ready.contact).check();
+        for (let i = 0; i < 2; i++) await cancelLeave(page, page.getByRole('link', { name: 'Cancel', exact: true }));
+        const key = await page.locator('[name="create_key"]').inputValue();
+        await keyboard(page, save); await page.getByRole('alert').waitFor(); assert.equal(responses.at(-1).status, 422);
+        assert.equal(await name.inputValue(), 'Private <script> offer'); assert.equal(await price.inputValue(), '19.999');
+        assert.equal(await term.inputValue(), 'monthly'); assert.ok(await choice(ready.contact).isChecked());
+        assert.equal(await page.locator('[name="create_key"]').inputValue(), key);
+        await price.fill('1.01'); await keyboard(page, save); await page.waitForURL(origin + base + '/1/review');
+        await page.getByText('1.01 USD', { exact: true }).waitFor();
+        assert.equal(await page.locator('article script').count(), 0); await page.getByText(/Checkout is unavailable/).waitFor();
+        await keyboard(page, page.getByRole('link', { name: 'Edit draft', exact: true }));
+        await choice(ready.home).check(); await cancelLeave(page, page.getByRole('link', { name: 'Cancel', exact: true }));
+        await term.selectOption('yearly'); await name.fill('Unsaved offer title');
+        const [preview] = await Promise.all([context.waitForEvent('page'), keyboard(page, page.getByRole('link', { name: 'Preview saved draft (new tab)', exact: true }))]);
+        await preview.getByRole('heading', { name: 'Private <script> offer', exact: true }).waitFor();
+        assert.equal(await name.inputValue(), 'Unsaved offer title'); assert.equal(await term.inputValue(), 'yearly'); await preview.close();
+        const leave = page.waitForEvent('dialog').then(d => d.accept());
+        await keyboard(page, page.getByRole('link', { name: 'Cancel', exact: true })); await leave;
+        await page.waitForURL(origin + base + '/1/review');
+        await keyboard(page, page.getByRole('link', { name: 'Edit draft', exact: true }));
+        await name.fill('Keep stale offer'); await price.fill('2.00');
+        const update = { ...csrf, revision: '1', name: 'Saved in another tab', price: '3.00', term: 'once', pages: [String(ready.home)] };
+        assert.equal((await fixture({ method: 'POST', path: base + '/1', form: update })).status, 302);
+        await fixture({ path: base + '/1/review' });
+        await keyboard(page, save); await page.getByRole('alert').waitFor(); assert.equal(responses.at(-1).status, 409);
+        assert.equal(await name.inputValue(), 'Keep stale offer'); assert.equal(await price.inputValue(), '2.00'); assert.equal(await save.count(), 0);
+        const [fresh] = await Promise.all([context.waitForEvent('page'), keyboard(page, page.getByRole('link', { name: 'Check saved offers (new tab)', exact: true }))]);
+        await fresh.getByRole('heading', { name: 'Saved in another tab', exact: true }).waitFor(); await fresh.close();
+        await cancelLeave(page, page.getByRole('link', { name: 'Back to offer drafts', exact: true })); await fits(page);
+        if (process.env.PAID_OFFER_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PAID_OFFER_SCREENSHOT_DIR, `offer-recovery-${width}.png`), fullPage: true });
+        const discard = page.waitForEvent('dialog').then(d => d.accept());
+        await keyboard(page, page.getByRole('link', { name: 'Back to offer drafts', exact: true })); await discard;
+        await page.waitForURL(origin + base); await page.goto(origin + base + '/1');
+        await name.fill('Keep unconfirmed offer'); controls.failAudit = true;
+        await keyboard(page, save); await page.getByRole('alert').waitFor(); assert.equal(responses.at(-1).status, 503);
+        assert.equal(await name.inputValue(), 'Keep unconfirmed offer'); assert.equal(await save.count(), 0); controls.failAudit = false;
+        const snapshot = responses.at(-1).state;
+        assert.equal(snapshot.revisions.length, 2); assert.ok(!(await page.content()).includes('synthetic offer audit failure'));
+        const [recovery] = await Promise.all([context.waitForEvent('page'), keyboard(page, page.getByRole('link', { name: 'Check saved offers (new tab)', exact: true }))]);
+        await recovery.getByRole('heading', { name: 'Saved in another tab', exact: true }).waitFor(); await recovery.close();
+        for (const input of [{ path: '/services/11/paid-access/1/review' }, { path: base + '/1/review', customer: 2 }, { path: base + '/1/review', role: 'support' }]) {
+            const denied = await fixture(input); assert.equal(denied.status, 404); assert.deepEqual(denied.state, snapshot);
+        }
+        assert.equal((await fixture({ method: 'POST', path: base + '/1/checkout', form: {} })).status, 404);
+        const revoked = await fixture({ method: 'POST', path: base + '/1', actor: 'revoke', form: { ...update, revision: '2' } });
+        assert.equal(revoked.status, 409); assert.deepEqual(revoked.state, snapshot);
+    });
+}
+test('offer saving and review work without JavaScript', { timeout: 30000 }, async t => {
+    const { page, ready, responses } = await environment(t, 390, false);
+    await page.goto(origin + base + '/new');
+    await page.getByLabel('Offer name', { exact: true }).fill('No script offer');
+    await page.getByLabel('Price in USD', { exact: true }).fill('5.00');
+    await page.locator(`input[name="pages[]"][value="${ready.home}"]`).check();
+    await keyboard(page, page.getByRole('button', { name: 'Save and review draft', exact: true }));
+    await page.waitForURL(origin + base + '/1/review'); await page.getByText('5.00 USD', { exact: true }).waitFor();
+    assert.equal(responses.at(-1).state.revisions.length, 1); await page.getByText(/Checkout is unavailable/).waitFor(); await fits(page);
+});

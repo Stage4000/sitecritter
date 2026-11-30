@@ -5,17 +5,24 @@
         $totalErrors = (int) ($qualitySummary['errors'] ?? 0);
         $totalWarnings = (int) ($qualitySummary['warnings'] ?? 0);
     ?>
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center">
         <div>
             <p class="text-muted small mb-1"><?= e($service['product_name']) ?></p>
             <h1 class="h3 mb-1">Website Builder</h1>
             <p class="text-muted mb-0"><?= e($website['name']) ?></p>
         </div>
-        <div class="d-flex gap-2">
-            <a class="btn btn-outline-secondary" href="/services/<?= e((string) $service['id']) ?>">Back to service</a>
-            <a class="btn btn-primary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create page</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="#link-review">Review links</a>
+            <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/releases">Redirects and publish review</a>
+            <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/blog-layout">Blog layout</a>
+            <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create page</a>
         </div>
     </div>
+    <?php
+        $canEdit = true;
+        $workspaceSection = 'builder';
+        require __DIR__ . '/partials/site-navigation.php';
+    ?>
 
     <div class="row g-4 mb-4">
         <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Publish status</div><div class="<?= e(status_class($website['publish_status'])) ?> mt-2"><?= e($website['publish_status']) ?></div></div></div></div>
@@ -43,6 +50,9 @@
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h2 class="h5 mb-0">Pages</h2>
                 <div class="d-flex gap-2">
+                    <?php if (!empty($website['checked_release_binding'])): ?>
+                    <a class="btn btn-primary btn-sm" href="/services/<?= e((string) $service['id']) ?>/builder/releases">Publish reviewed release</a>
+                    <?php else: ?>
                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/unpublish" class="m-0">
                         <?= csrf_input() ?>
                         <button class="btn btn-outline-secondary btn-sm" type="submit">Unpublish</button>
@@ -51,6 +61,7 @@
                         <?= csrf_input() ?>
                         <button class="btn btn-primary btn-sm" type="submit">Publish website</button>
                     </form>
+                    <?php endif; ?>
                 </div>
             </div>
             <div class="row g-2 align-items-center mb-3">
@@ -100,6 +111,81 @@
         </div>
     </div>
 
+    <section class="card table-card mb-4" id="link-review" aria-labelledby="link-review-heading" tabindex="-1">
+        <div class="card-body">
+            <h2 class="h5 mb-2" id="link-review-heading">Link and redirect review</h2>
+            <p>Check links in saved Builder drafts that are available to everyone. You can also see where a proposed redirect would lead. The review skips external links and leaves your drafts and live website as they are.</p>
+            <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder#link-review">
+                <?= csrf_input() ?>
+                <div class="mb-3">
+                    <label class="form-label" for="link-review-redirects">Proposed redirects (optional)</label>
+                    <textarea class="form-control" id="link-review-redirects" name="redirects" rows="3" maxlength="8192" spellcheck="false" aria-describedby="link-review-redirect-help"><?= e((string) ($link_review_input ?? '')) ?></textarea>
+                    <div class="form-text text-break" id="link-review-redirect-help">Enter up to 20 rules, one per line. For example, <code>/old-page -&gt; /new-page</code>. Leave this blank to check links without a redirect preview.</div>
+                </div>
+                <button class="btn btn-primary" type="submit" style="min-height:44px">Check links</button>
+            </form>
+
+            <?php if (isset($link_review)): ?>
+                <?php
+                    $reviewErrors = $link_review['errors'];
+                    $reviewIssues = $link_review['issues'];
+                    $reviewRedirects = $link_review['redirects'];
+                    $reviewPages = (int) $link_review['scanned_pages'];
+                ?>
+                <section class="mt-4 pt-3 border-top" aria-labelledby="link-review-results">
+                    <h3 class="h6 mb-2" id="link-review-results">Review results</h3>
+                    <p role="status" class="mb-3">
+                        <?= e($reviewPages === 1 ? 'Checked 1 saved page.' : 'Checked ' . $reviewPages . ' saved pages.') ?>
+                        <?php if (!$link_review['complete']): ?>
+                            These results are partial. Review the items below before relying on them.
+                        <?php elseif ($reviewPages > 0 && $reviewErrors === [] && $reviewIssues === []): ?>
+                            No link issues found in the pages checked.
+                        <?php endif; ?>
+                    </p>
+
+                    <?php if ($reviewErrors !== []): ?>
+                        <div class="alert alert-warning text-break" id="link-review-errors">
+                            <h4 class="h6">Items to review</h4>
+                            <ul class="mb-0">
+                                <?php foreach ($reviewErrors as $message): ?>
+                                    <li><?= e((string) $message) ?></li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if ($reviewRedirects !== []): ?>
+                        <h4 class="h6">Redirect preview</h4>
+                        <ul class="list-group mb-3">
+                            <?php foreach ($reviewRedirects as $rule): ?>
+                                <li class="list-group-item text-break">
+                                    <code><?= e((string) $rule['from']) ?></code> to <code><?= e((string) $rule['to']) ?></code>
+                                    <?php if ((int) $rule['hops'] > 1): ?>
+                                        <div>Final destination <code><?= e((string) $rule['final']) ?></code> after <?= e((string) $rule['hops']) ?> redirects.</div>
+                                    <?php endif; ?>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+
+                    <?php if ($reviewIssues !== []): ?>
+                        <h4 class="h6">Links to fix</h4>
+                        <ul class="list-group">
+                            <?php foreach ($reviewIssues as $issue): ?>
+                                <li class="list-group-item text-break">
+                                    <p class="mb-1"><strong><?= e((string) $issue['page_title']) ?></strong> <code><?= e((string) $issue['path']) ?></code></p>
+                                    <p class="mb-1"><?= e((string) $issue['label']) ?> <code><?= e((string) $issue['destination']) ?></code></p>
+                                    <p class="mb-2"><?= e((string) $issue['reason']) ?> <?= e((string) $issue['repair']) ?></p>
+                                    <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) (int) $issue['page_id']) ?>" aria-label="Edit page <?= e((string) $issue['page_title']) ?>">Edit page</a>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                </section>
+            <?php endif; ?>
+        </div>
+    </section>
+
     <div class="row g-4">
         <div class="col-lg-5">
             <div class="card table-card mb-4">
@@ -125,8 +211,8 @@
                             <input class="form-control form-control-color" type="color" name="accent_color" value="<?= e((string) ($settingsInput['accent_color'] ?? ($website['theme']['accent'] ?? '#0d6efd'))) ?>">
                         </div>
                         <div class="mb-4">
-                            <label class="form-label">Footer text</label>
-                            <textarea class="form-control" name="footer_text" rows="3"><?= e((string) ($settingsInput['footer_text'] ?? ($website['theme']['footer_text'] ?? 'Published from the unified hosting platform.'))) ?></textarea>
+                            <label class="form-label" for="website-footer-text">Footer text (optional)</label>
+                            <textarea class="form-control" id="website-footer-text" name="footer_text" rows="3"><?= e((string) ($settingsInput['footer_text'] ?? ($website['theme']['footer_text'] ?? ''))) ?></textarea>
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Default SEO title</label>
@@ -236,23 +322,16 @@
 
             <div class="card table-card mt-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Recent form submissions</h2>
+                    <h2 class="h5 mb-3">Recent inbox messages</h2>
                     <div class="vstack gap-3">
                         <?php if (!$website['recent_submissions']): ?>
-                            <p class="text-muted mb-0">No submissions received yet.</p>
+                            <p class="text-muted mb-0">Your inbox is empty.</p>
                         <?php endif; ?>
                         <?php foreach ($website['recent_submissions'] as $submission): ?>
-                            <div class="border rounded p-3 bg-white">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
-                                    <div>
-                                        <div class="fw-semibold"><?= e($submission['submitted_name']) ?></div>
-                                        <div class="small text-muted"><?= e($submission['submitted_email']) ?><?php if ($submission['submitted_phone']): ?> / <?= e($submission['submitted_phone']) ?><?php endif; ?></div>
-                                    </div>
-                                    <div class="small text-muted"><?= e((string) $submission['created_at']) ?></div>
-                                </div>
-                                <div class="small text-muted mb-2">From page <?= e($submission['page_title']) ?></div>
-                                <div class="small"><?= nl2br(e($submission['submitted_message'])) ?></div>
-                            </div>
+                            <a class="border rounded p-3 bg-white d-block text-break" href="/services/<?= (int) $service['id'] ?>/forms/<?= (int) $submission['id'] ?>">
+                                <strong class="d-block"><?= e($submission['submitted_name']) ?></strong>
+                                <span class="small text-muted"><?= e((string) $submission['created_at']) ?> · <?= e($submission['page_title']) ?></span>
+                            </a>
                         <?php endforeach; ?>
                     </div>
                 </div>
@@ -303,12 +382,6 @@
                 </div>
             </div>
 
-            <div class="card table-card">
-                <div class="card-body">
-                    <h2 class="h5 mb-3">Builder model</h2>
-                    <p class="text-muted mb-0">This MVP stores structured page content and revisions, then renders published HTML directly into the hosting environment. It now includes reusable starter templates, media-backed sections, and contact form capture so onboarding can begin from guided starting points instead of a blank slate.</p>
-                </div>
-            </div>
         </div>
     </div>
 </div>

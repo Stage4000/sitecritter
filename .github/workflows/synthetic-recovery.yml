@@ -1,0 +1,31 @@
+name: Synthetic custom-site recovery
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo_sqlite
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify bounded synthetic files and database recovery
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: python3 tests/Integration/CustomSiteRecoveryTest.py
+      - name: Verify the staged migration and prior-target rollback over loopback
+        run: python3 tests/Integration/CustomSiteMigrationRehearsalTest.py -v

@@ -15,9 +15,14 @@ class BackupSnapshotApplication extends Application
     public FakeQueue $jobs;
     public BackupSnapshotBuilder $output;
     private FakeServiceQueryService $query;
-    public function __construct(string $root)
+    /** @param array<int, array{website_id: int, customer_id: int, origin: string}> $releaseBindings */
+    public function __construct(string $root, array $releaseBindings = [])
     {
-        parent::__construct(['paths'=>['sites'=>$root,'backups'=>$root.'/backups'],'backup'=>['offsite_enabled'=>false]]);
+        parent::__construct([
+            'paths' => ['sites' => $root, 'backups' => $root . '/backups'],
+            'backup' => ['offsite_enabled' => false],
+            'builder' => ['release_bindings' => $releaseBindings],
+        ]);
         $this->database=new Database(['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[\PDO::ATTR_ERRMODE=>\PDO::ERRMODE_EXCEPTION,\PDO::ATTR_DEFAULT_FETCH_MODE=>\PDO::FETCH_ASSOC]]);
         $this->database->pdo()->sqliteCreateFunction('NOW',static fn()=>date('Y-m-d H:i:s'));
         $this->database->pdo()->exec('CREATE TABLE backups (id INTEGER PRIMARY KEY,service_id INTEGER,status TEXT,storage_path TEXT,content_summary_json TEXT,size_bytes INTEGER,completed_at TEXT,last_error TEXT);
@@ -28,6 +33,8 @@ class BackupSnapshotApplication extends Application
             CREATE TABLE customers (id INTEGER PRIMARY KEY,name TEXT);
             CREATE TABLE services (id INTEGER PRIMARY KEY,customer_id INTEGER);
             CREATE TABLE websites (id INTEGER PRIMARY KEY,service_id INTEGER,name TEXT,site_path TEXT,publish_status TEXT,theme_json TEXT,published_at TEXT,created_at TEXT,updated_at TEXT,builder_enrolled INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE website_redirect_drafts (website_id INTEGER PRIMARY KEY, selected_release_id TEXT);
+            CREATE TABLE website_builder_releases (website_id INTEGER, id TEXT);
             INSERT INTO customers VALUES (1,"Fixture"); INSERT INTO services VALUES (1,1)');
         $insert=$this->database->pdo()->prepare('INSERT INTO websites (id,service_id,name,site_path) VALUES (1,1,"Fixture",:path)');
         $insert->execute(['path'=>$root.'/service-1/public']);

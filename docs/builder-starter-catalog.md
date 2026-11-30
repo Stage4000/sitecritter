@@ -1,5 +1,9 @@
 # Builder starter catalog additions
 
+The later [bookshop and pet-care proposal](builder-retail-pet-starters.md) appends
+two distinct starters and updates source inventory to 10 templates / 30 pages. The
+eight-template counts below describe this earlier increment; they are historical.
+
 Source baseline: private draft PR18 commit
 `8ff31e8430cb2c58b5b4d0a1b9f3bc243e4441aa`.
 This three-file increment is separate from the unpublished NameSilo/screenshot
@@ -31,25 +35,12 @@ Four connected PHP unit cases use the existing owned SQLite builder fixture to
 seed the actual catalog, validate page/link/form inventories, apply each new
 starter and preview all six new pages, and prove repeated seeding preserves
 owner-edited rows. No publication, external request or form submission occurs.
-PHP is absent in the authoring executor: execution/lint/PHPStan remain pending
-parent validation. No screenshots of these new templates exist yet.
+The original increment was subsequently validated and merged. No screenshots
+of the later bookshop/pet-care starters exist yet.
 
-## Screenshot integration and current capture blocker
+## Screenshot integration
 
-The separately reviewed screenshot harness inventories the actual seeder and will
-render all eight templates after these changes are combined. Its explicit
-`ScreenshotInventoryTest.mjs` registry expectation must be reviewed from6 to8;
-that file belongs to the separate unpublished screenshot increment and is not
-overwritten here. The combined fixture should enumerate24 template pages and
-46 total HTML screens, yielding92 desktop/mobile screenshots in the full suite.
-These counts are expected, not measured capture results.
-
-The six previously seeded templates are also self-contained. Their PHP-rendered
-fixtures could be captured without Bootstrap, but the permitted Library transfer
-of `libfile_25960b8824388191880e4f0cd6ad7039` failed technically twice, with the
-second attempt explicitly authorized by the parent after confirming absence.
-No file was installed and no images were captured. No further retry was made.
-The separate npm Bootstrap5.3.3 download was denied403; it was stopped, not
-retried or replaced with5.0.1. The full app capture suite remains blocked and its
-strict asset guard stays intact. Template-only captures, if later possible, must
-be labelled partial coverage and cannot be called a full-suite pass.
+Actual screenshot capture remains a separate acceptance gate. The unmerged
+screenshot harness must be reconciled with the current ten-template catalog
+when integrated; this template-only increment does not change that harness or
+claim visual/browser acceptance. Source preview tests are not screenshots.

@@ -8,6 +8,7 @@ function persist(){
  try{localStorage.setItem(storageKey,JSON.stringify(saved))}catch{storage=false}
 }
 async function api(action,extra={}){
+ if(navigator.onLine===false)throw Error('You are offline. Reconnect, then retry your unchanged message.');
  const r=await fetch('/support-api.php',{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},
   body:JSON.stringify({action,site,capability:saved.capability,workspace:saved.workspace,conversation:saved.conversation,...extra})});
  const value=await r.json();if(!r.ok)throw Error(value.error||'Support unavailable');return value;

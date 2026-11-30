@@ -1,0 +1,75 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+assert.ok(process.env.FORMS_BOOTSTRAP_CSS, 'Provide the existing Bootstrap 5.3.3 stylesheet.');
+const css = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
+const appCss = readFileSync(new URL('../../public/assets/app.css', import.meta.url), 'utf8');
+
+for (const width of [390, 1280]) {
+    test(`Health overview preserves context and keyboard links at ${width}px`, async t => {
+        const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+        t.after(() => browser.close());
+        const page = await browser.newPage({ viewport: { width, height: 900 } });
+        let requests = 0;
+        await page.route('**/*', async route => {
+            const url = new URL(route.request().url());
+            assert.equal(url.origin, 'https://health.example.test');
+            assert.equal(route.request().method(), 'GET');
+            assert.ok(['/services/10', '/services/21', '/services/22'].includes(url.pathname));
+            requests++;
+            const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1)], { encoding: 'utf8' });
+            assert.equal(result.status, 0, result.stderr);
+            assert.equal(result.stderr, '');
+            assert.ok(!/Warning:|Fatal error:/.test(result.stdout));
+            await route.fulfill({ contentType: 'text/html', body: result.stdout.replace('</body>', `<style>${css}\n${appCss}</style></body>`) });
+        });
+        await page.goto('https://health.example.test/services/10');
+        const panel = page.locator('#site-health');
+        assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Stale', 'Pending', 'Failed', 'Healthy']);
+        assert.match(await panel.innerText(), /Custom website files, application databases, uploaded assets and mail are not included/);
+        assert.match(await panel.innerText(), /Coverage also excludes checked releases and their redirect rules/);
+        assert.match(await panel.innerText(), /Last verification: Not verified here/);
+        const domain = panel.locator('li').filter({ has: page.getByRole('heading', { name: /Domain and DNS/ }) });
+        assert.match(await domain.innerText(), /Last verification: Not verified here/);
+        assert.match(await domain.innerText(), /Last delegation check: [^\n]+ UTC/);
+        assert.match(await panel.innerText(), /Latest completion:/);
+        assert.equal(await panel.locator('form,button,input').count(), 0);
+        const links = panel.locator('a');
+        assert.equal(await links.count(), 5);
+        for (let i = 0; i < 5; i++) {
+            const link = links.nth(i);
+            for (let tabs = 0; tabs < 80 && !await link.evaluate(el => el === document.activeElement); tabs++) await page.keyboard.press('Tab');
+            assert.equal(await link.evaluate(el => el === document.activeElement), true);
+            assert.equal(await link.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+            assert.ok((await link.boundingBox()).height >= 44);
+            const href = await link.getAttribute('href');
+            assert.ok(href.startsWith('/services/10#'));
+            assert.equal(await page.locator(href.slice(href.indexOf('#'))).count(), 1);
+        }
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        await links.nth(0).focus();
+        await Promise.all([
+            page.waitForURL('https://health.example.test/services/10#domains'),
+            page.keyboard.press('Enter'),
+        ]);
+        assert.equal(new URL(page.url()).hash, '#domains');
+        assert.equal(requests, 1, 'Anchor links must not dispatch checks or writes');
+        await page.goto('https://health.example.test/services/21');
+        assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Unknown', 'Unknown', 'Unknown', 'Unknown']);
+        for (const href of await panel.locator('a').evaluateAll(els => els.map(el => el.getAttribute('href')))) assert.ok(href.startsWith('/services/21#'));
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        if (process.env.HEALTH_SCREENSHOT_DIR) await panel.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `health-unknown-${width}.png`) });
+        await page.goto('https://health.example.test/services/22');
+        const publication = panel.locator('li').filter({ has: page.getByRole('heading', { name: /Publish state/ }) });
+        assert.equal(await publication.locator('.badge').innerText(), 'Withdrawn');
+        assert.match(await publication.innerText(), /Last verification: Not verified here/);
+        assert.match(await publication.innerText(), /Withdrawal recorded: [^\n]+ UTC/);
+        assert.equal(await publication.getByRole('link').getAttribute('href'), '/services/22#website');
+    });
+}

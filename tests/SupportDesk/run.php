@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-foreach (['SupportError','Actor','Schema','Desk','DeviceSessions'] as $class) {
+foreach (['SupportError','Actor','Schema','Transaction','Desk','DeviceSessions'] as $class) {
     require_once __DIR__.'/../../src/SupportDesk/'.$class.'.php';
 }
 use App\SupportDesk\{Actor,Schema,Desk,DeviceSessions,SupportError};

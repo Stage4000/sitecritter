@@ -2,9 +2,68 @@ body {
     background: #f5f7fb;
 }
 
+.site-skip-link {
+    position: fixed;
+    z-index: 1055;
+    inset-block-start: .75rem;
+    inset-inline-start: .75rem;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: .5rem 1rem;
+    color: #fff;
+    background: #124a83;
+    outline: 3px solid #182230;
+    outline-offset: 2px;
+}
+
+.site-skip-link:not(:focus) {
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+}
+
+.site-skip-link:focus {
+    color: #fff;
+}
+
 .navbar-brand {
     font-weight: 700;
     letter-spacing: 0.02em;
+}
+
+.site-header-actions {
+    flex-wrap: wrap;
+    min-width: 0;
+    gap: .75rem;
+}
+
+.site-account-name {
+    overflow-wrap: anywhere;
+}
+
+.site-header :is(a, button):focus-visible {
+    outline: 3px solid #124a83;
+    outline-offset: 2px;
+}
+
+@media (max-width: 991.98px) {
+    .site-header .navbar-nav {
+        flex-flow: row wrap;
+        gap: .125rem .375rem;
+    }
+
+    .site-header .nav-link,
+    .site-header-actions .btn {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding-inline: .5rem;
+    }
 }
 
 .hero-card {
@@ -68,4 +127,134 @@ body {
 .status-draft {
     background: #e2e3e5;
     color: #41464b;
+}
+
+.forum-workspace .btn,
+.forum-workspace .form-control {
+    min-height: 44px;
+}
+
+.forum-workspace :is(button, input, textarea):focus-visible {
+    outline: 3px solid #124a83;
+    outline-offset: 3px;
+}
+
+.forum-description {
+    white-space: pre-wrap;
+}
+
+/* category-v1 and thread-v1: inherit the builder accent as decoration only. Keep reading colors
+   paired so a pale or dark site accent cannot hide text or keyboard focus. */
+.forum-categories,
+.forum-threads {
+    list-style: none;
+    display: grid;
+    gap: 1rem;
+    margin: 0 0 1.5rem;
+    padding: 0;
+}
+
+.forum-category,
+.forum-thread {
+    --forum-accent: var(--accent, #0d6efd);
+    color: #0f172a;
+    background: #fff;
+    border: 1px solid #64748b;
+    border-inline-start: .35rem solid var(--forum-accent);
+    border-radius: .75rem;
+    padding: 1rem;
+    min-width: 0;
+    font-family: inherit;
+    overflow-wrap: anywhere;
+}
+
+.forum-category__heading,
+.forum-category__actions,
+.forum-thread__heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1rem;
+}
+
+.forum-category h3,
+.forum-thread h2,
+.forum-thread h3 {
+    font-size: 1.25rem;
+    margin: 0;
+}
+
+.forum-category__status,
+.forum-thread__status {
+    color: #334155;
+    background: #f1f5f9;
+    padding: .25rem .5rem;
+    border-radius: .25rem;
+}
+
+.forum-category__description {
+    white-space: pre-wrap;
+    margin: .75rem 0;
+}
+
+.forum-category__note,
+.forum-thread__note {
+    color: #334155;
+    margin: .75rem 0;
+}
+
+.forum-category__actions a,
+.forum-thread a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding: .5rem;
+    color: #124a83;
+    text-decoration: underline;
+}
+
+.forum-category__actions a:focus-visible,
+.forum-thread a:focus-visible {
+    outline: 3px solid #0f172a;
+    outline-offset: 3px;
+}
+
+.forum-thread__category {
+    margin: .5rem 0 0;
+}
+
+/* A reply preview is a local text snapshot, including long unbroken drafts. */
+#forum-reply-preview {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#forum-reply-preview-heading:focus {
+    outline: 3px solid #124a83;
+    outline-offset: 3px;
+}
+
+/* Saved product/options preview: site accent is decorative, never reading color. */
+.store-product-preview,
+.store-product-preview__card {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.store-product-preview__card {
+    color: #0f172a;
+    background: #fff;
+    border-inline-start: 6px solid var(--accent, #0d6efd);
+}
+.store-product-preview__description {
+    white-space: pre-wrap;
+}
+.store-product-preview__options {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+
+.forum-appearance-preview section:target,
+.forum-appearance-preview section:focus {
+    outline: 3px solid #124a83;
+    outline-offset: 4px;
 }

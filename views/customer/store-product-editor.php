@@ -1,0 +1,64 @@
+<?php $productPath = $productsPath . '/' . ($product['id'] ?? 'new'); ?>
+<div class="site-workspace" data-store-draft data-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>" data-save-paused="<?= $recovery ? 'true' : 'false' ?>">
+    <p class="text-muted mb-1"><?= e($website['name']) ?></p>
+    <h1><?= $product === null ? 'Add product' : 'Edit product draft' ?></h1>
+    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <p>Saved product drafts stay in your control panel.</p>
+    <p><a class="site-link" target="_blank" rel="noopener" href="<?= e('/services/' . (int) $service['id'] . '/store/quotes') ?>">Preview saved quotes (new tab)</a> Only saved quotes are shown; your unsaved edits stay here.</p>
+    <?php if ($product !== null && !$recovery): ?>
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <a class="site-link" href="<?= e($productPath) ?>/variants">Manage variants and stock</a>
+            <?php if ((int) $product['available'] === 1): ?><a class="site-link" href="<?= e($productPath) ?>/quote">Prepare quote</a><?php endif; ?>
+        </div>
+    <?php endif; ?>
+    <?php if ($notice !== ''): ?>
+        <p class="alert alert-warning" role="alert"><?= e($notice) ?></p>
+    <?php endif; ?>
+    <?php if ($recovery): ?>
+        <div class="mb-3">
+            <a class="site-link" target="_blank" rel="noopener" href="<?= e($product === null ? $productsPath : $productPath) ?>"><?= $product === null ? 'Check your products (new tab)' : 'Open saved product draft (new tab)' ?></a>
+        </div>
+        <div class="card card-body p-4">
+    <?php else: ?>
+        <form class="card card-body p-4" method="post" action="<?= e($productPath) ?>">
+            <?= csrf_input() ?>
+            <input type="hidden" name="revision" value="<?= e((string) $revision) ?>">
+    <?php endif; ?>
+        <label class="form-label fw-semibold" for="store-product-name">Product name</label>
+        <input class="form-control mb-3" style="min-height:48px" id="store-product-name" name="name" value="<?= e((string) $values['name']) ?>" maxlength="150" required>
+
+        <div class="row g-3 mb-3">
+            <div class="col-md-6">
+                <label class="form-label fw-semibold" for="store-product-sku">SKU</label>
+                <input class="form-control" style="min-height:48px" id="store-product-sku" name="sku" value="<?= e((string) $values['sku']) ?>" maxlength="64" aria-describedby="store-product-sku-help" required>
+                <div class="form-text" id="store-product-sku-help">Give this product a unique code, such as MUG-01.</div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-semibold" for="store-product-price">Price in USD</label>
+                <input class="form-control" style="min-height:48px" id="store-product-price" name="price" value="<?= e((string) $values['price']) ?>" inputmode="decimal" maxlength="11" aria-describedby="store-product-price-help" required>
+                <div class="form-text" id="store-product-price-help">Enter an amount such as 19.99.</div>
+            </div>
+        </div>
+
+        <label class="form-label fw-semibold" for="store-product-description">Description (optional)</label>
+        <textarea class="form-control mb-3" id="store-product-description" name="description" rows="5" maxlength="4000"><?= e((string) $values['description']) ?></textarea>
+
+        <label class="form-label fw-semibold" for="store-product-available">Availability shown in preview</label>
+        <select class="form-select mb-4" style="min-height:48px" id="store-product-available" name="available">
+            <option value="0" <?= (string) $values['available'] === '0' ? 'selected' : '' ?>>Unavailable</option>
+            <option value="1" <?= (string) $values['available'] === '1' ? 'selected' : '' ?>>Available</option>
+        </select>
+        <?php if (!$recovery): ?>
+            <div class="d-flex flex-wrap align-items-center gap-3">
+                <button class="btn btn-primary" type="submit" style="min-height:48px">Save draft</button>
+                <?php if ($product !== null): ?>
+                    <a class="site-link" target="_blank" rel="noopener" href="<?= e($productPath) ?>/preview">Preview saved product (new tab)</a>
+                <?php endif; ?>
+            </div>
+        </form>
+        <?php else: ?>
+            <p class="mb-0">Keep this tab open while you review the saved details.</p>
+        </div>
+        <?php endif; ?>
+    <?php require __DIR__ . '/partials/store-draft-guard.php'; ?>
+</div>

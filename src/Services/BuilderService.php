@@ -5,9 +5,15 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Application;
+use DomainException;
 use PDO;
+use PDOException;
 use RuntimeException;
 
+/**
+ * @phpstan-import-type Report from BuilderLinkReview
+ * @phpstan-import-type Artifact from BuilderReleaseCandidate
+ */
 class BuilderService
 {
     public function __construct(private readonly Application $app)
@@ -45,8 +51,9 @@ class BuilderService
             $website['template_page_options']
         );
         $website['assets'] = $this->listAssets((int) $website['id']);
-        $website['recent_submissions'] = $this->app->forms()->recentForWebsite((int) $website['id']);
+        $website['recent_submissions'] = $this->app->forms()->recentForWebsite((int) $website['id'], inboxSummary: true);
         $website['import_jobs'] = $this->app->imports()->recentForWebsite((int) $website['id']);
+        $website['checked_release_binding'] = isset(((array) $this->app->config('builder.release_bindings', []))[$serviceId]);
 
         return [
             'service' => $service,
@@ -81,12 +88,27 @@ class BuilderService
         $page['quality_report'] = $qualityReport;
 
         $page['revisions'] = $this->fetchRevisions($pageId);
+        $policy = BuilderPageAccess::policy($page['current_content']);
+        $accessEditor = ['access_visibility' => $policy === null ? 'everyone' : 'members',
+            'access_offer' => (string) ($policy['offer_id'] ?? ''), 'access_visitor_copy' => $policy['visitor_copy'] ?? '',
+            'access_revision' => (string) ($page['current_revision_id'] ?? 0)];
+        $accessOffers = [];
+        if ($page['published_revision_id'] === null && !(bool) $page['is_published']) {
+            try {
+                $accessOffers = (new BuilderPageAccess($this->app))->choices((int) $context['website']['id'], $pageId);
+            } catch (PDOException) {
+                // The page can still be edited while offer drafts cannot be loaded.
+            }
+        }
 
         return [
             'service' => $context['service'],
             'website' => $context['website'],
             'page' => $page,
             'editor' => $this->schemaToEditorFields($page['current_content']),
+            'access_editor' => $accessEditor,
+            'access_policy' => $policy,
+            'access_offers' => $accessOffers,
             'quality_report' => $qualityReport,
             'preview_viewports' => $this->previewViewports()->presets(),
             'default_preview_viewport' => $this->previewViewports()->defaultPresetId(),
@@ -174,31 +196,24 @@ class BuilderService
      */
     public function createPage(int $customerId, int $serviceId, array $input, ?int $actorUserId): int
     {
+        if (isset($input['access_visibility']) && $input['access_visibility'] !== 'everyone') {
+            throw new BuilderPageValidationException(['access_visibility' => 'Save the new page before choosing members-only access.']);
+        }
         $context = $this->websiteForCustomerService($customerId, $serviceId);
         $websiteId = (int) $context['website']['id'];
         $title = trim((string) ($input['title'] ?? ''));
         $slug = $this->normalizeSlug((string) ($input['slug'] ?? ''));
+        $this->app->managedContentPaths()->assertServicePages($serviceId, [['slug' => $slug]]);
 
         if ($title === '' || $slug === '') {
             throw new BuilderPageValidationException(['title' => 'Enter a page title.']);
         }
 
         $pdo = $this->app->db()->pdo();
-        $exists = $pdo->prepare(
-            'SELECT id FROM website_pages WHERE website_id = :website_id AND slug = :slug LIMIT 1'
-        );
-        $exists->execute([
-            'website_id' => $websiteId,
-            'slug' => $slug,
-        ]);
-
-        if ($exists->fetchColumn()) {
-            throw new BuilderPageValidationException(['slug' => 'Another page already uses that slug.']);
-        }
-
-        $pdo->beginTransaction();
-
-        try {
+        return BuilderDraftTransaction::run($pdo, function () use ($pdo, $websiteId, $customerId, $serviceId, $input, $actorUserId, $title, $slug): int {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $this->lockBuilderPages($websiteId, $customerId, $serviceId, $lock);
+            $this->assertDraftAddressAvailable($pdo, $websiteId, $slug, $lock);
             $isHomepage = !empty($input['is_homepage']) ? 1 : 0;
 
             if ($isHomepage === 1) {
@@ -257,13 +272,8 @@ class BuilderService
                 'slug' => $slug,
             ]);
 
-            $pdo->commit();
-        } catch (\Throwable $throwable) {
-            $pdo->rollBack();
-            throw $throwable;
-        }
-
-        return $pageId;
+            return $pageId;
+        });
     }
 
     /**
@@ -281,33 +291,60 @@ class BuilderService
 
         $title = trim((string) ($input['title'] ?? ''));
         $slug = $this->normalizeSlug((string) ($input['slug'] ?? ''));
+        $this->app->managedContentPaths()->assertServicePages($serviceId, [['slug' => $page['slug']], ['slug' => $slug]]);
 
         if ($title === '' || $slug === '') {
             throw new BuilderPageValidationException(['title' => 'Enter a page title.']);
         }
 
         $pdo = $this->app->db()->pdo();
-        $check = $pdo->prepare(
-            'SELECT id FROM website_pages
-             WHERE website_id = :website_id AND slug = :slug AND id != :page_id
-             LIMIT 1'
-        );
-        $check->execute([
-            'website_id' => $websiteId,
-            'slug' => $slug,
-            'page_id' => $pageId,
-        ]);
-
-        if ($check->fetchColumn()) {
-            throw new BuilderPageValidationException(['slug' => 'Another page already uses that slug.']);
+        if (!isset($input['form_layout'], $input['form_phone'])) {
+            $currentSchema = json_decode((string) $page['current_content_json'], true);
+            $currentForm = is_array($currentSchema) ? $this->sectionByType($currentSchema, 'form') : [];
+            $input += [
+                'form_layout' => $currentForm['layout'] ?? 'split',
+                'form_phone' => FormService::collectsPhone($currentForm) ? 'optional' : 'hidden',
+            ];
         }
-
         $schema = $this->editorFieldsToSchema($input);
-        $revisionNumber = ((int) $page['latest_revision_number']) + 1;
-
-        $pdo->beginTransaction();
-
-        try {
+        BuilderDraftTransaction::run($pdo, function () use ($pdo, $page, $input, $actorUserId, $customerId, $websiteId, $serviceId, $pageId, $schema, $title, $slug): void {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $startingPolicy = BuilderPageAccess::policy(json_decode((string) $page['current_content_json'], true));
+            $verifyAccessActor = static function () use ($pdo, $actorUserId, $customerId, $lock): void {
+                try {
+                    PaidAccessActor::requireCurrent($pdo, (int) $actorUserId, $customerId, $lock);
+                } catch (DomainException) {
+                    throw new BuilderPageValidationException(['access_visibility' => 'Your website permissions changed. Open the page again.']);
+                }
+            };
+            $actorChecked = ($input['access_visibility'] ?? null) === 'members' || $startingPolicy !== null;
+            if ($actorChecked) {
+                $verifyAccessActor();
+            }
+            $this->lockBuilderPages($websiteId, $customerId, $serviceId, $lock, $pageId);
+            $current = $this->fetchPage($websiteId, $pageId);
+            if ($current === null || (isset($input['access_revision']) && (string) $input['access_revision'] !== (string) ($current['current_revision_id'] ?? 0))) {
+                throw new BuilderPageValidationException(['access_visibility' => 'This draft changed. Open the saved page in a new tab and compare your changes.']);
+            }
+            $this->assertDraftAddressAvailable($pdo, $websiteId, $slug, $lock, $pageId);
+            $prior = BuilderPageAccess::policy(json_decode((string) $current['current_content_json'], true));
+            if ($prior !== null && !$actorChecked) {
+                // A legacy form must also recheck authority if another save restricted the page meanwhile.
+                $verifyAccessActor();
+            }
+            if (!isset($input['access_revision']) && (($input['access_visibility'] ?? null) === 'members'
+                || ($prior !== null && isset($input['access_visibility'])))) {
+                throw new BuilderPageValidationException(['access_visibility' => 'Open the saved page again before changing access.']);
+            }
+            $gate = (new BuilderPageAccess($this->app))->save($input, $prior, $websiteId, $pageId,
+                $current['published_revision_id'] !== null || (bool) $current['is_published'], $lock);
+            if ($gate !== null) {
+                if (!empty($input['hero_image_url']) || !empty($input['gallery_images']) || !empty($input['form_enabled']) || !empty($input['button_url'])) {
+                    throw new BuilderPageValidationException(['access_visibility' => 'Remove images, linked buttons and forms before saving a members-only draft.']);
+                }
+                $schema['page_access'] = $gate;
+            }
+            $revisionNumber = ((int) $current['latest_revision_number']) + 1;
             $isHomepage = !empty($input['is_homepage']) ? 1 : 0;
 
             if ($isHomepage === 1) {
@@ -355,47 +392,50 @@ class BuilderService
                 'revision_id' => $revisionId,
             ]);
 
-            $pdo->commit();
-        } catch (\Throwable $throwable) {
-            $pdo->rollBack();
-            throw $throwable;
-        }
+        });
     }
 
     public function publishWebsite(int $customerId, int $serviceId, ?int $actorUserId): void
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
+        if (isset(((array) $this->app->config('builder.release_bindings', []))[$serviceId])) {
+            throw new RuntimeException('This website uses checked releases. Open Redirects and publish review; legacy publication cannot bypass its checks.');
+        }
         $website = $context['website'];
-        $pages = $this->listPages((int) $website['id']);
-
-        if (!$pages) {
-            throw new RuntimeException('Create at least one page before publishing.');
-        }
-
-        $publishBlockingIssues = $this->collectPublishBlockingIssues($pages);
-        if ($publishBlockingIssues !== []) {
-            throw new RuntimeException(
-                'Publish blocked by responsive quality guardrails. ' . implode(' ', $publishBlockingIssues)
-            );
-        }
-
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
 
         try {
+            $websiteId = (int) $website['id'];
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $this->lockBuilderPages($websiteId, $customerId, $serviceId, $lock);
+            $pages = $this->listPages($websiteId);
+            $this->app->managedContentPaths()->assertServicePages($serviceId, $pages);
+            if (!$pages) {
+                throw new RuntimeException('Create at least one page before publishing.');
+            }
+            $export = [];
             foreach ($pages as $page) {
                 if (!$page['current_revision_id']) {
                     continue;
                 }
+                $page['published_content'] = BuilderPageAccess::publicSchema($page['current_content_json']) ?: $this->blankSchema($page['title']);
+                $export[] = $page;
+            }
+            $publishBlockingIssues = $this->collectPublishBlockingIssues($pages);
+            if ($publishBlockingIssues !== []) {
+                throw new RuntimeException('Publish blocked by responsive quality guardrails. ' . implode(' ', $publishBlockingIssues));
+            }
 
+            foreach ($export as $page) {
                 $update = $pdo->prepare(
                     'UPDATE website_pages
-                     SET published_revision_id = current_revision_id,
+                     SET published_revision_id = :revision,
                          is_published = 1,
                          updated_at = NOW()
-                     WHERE id = :id'
+                     WHERE id = :id AND website_id = :website_id'
                 );
-                $update->execute(['id' => $page['id']]);
+                $update->execute(['id' => $page['id'], 'website_id' => $websiteId, 'revision' => $page['current_revision_id']]);
             }
 
             $websiteUpdate = $pdo->prepare(
@@ -428,8 +468,39 @@ class BuilderService
             throw $throwable;
         }
 
-        $freshPages = $this->publishedPages((int) $website['id']);
-        $this->renderPublishedSite($context['service'], $website, $freshPages);
+        $this->renderPublishedSite($context['service'], $website, $export);
+    }
+
+    private function lockBuilderPages(int $website, int $customer, int $service, string $lock, ?int $page = null): void
+    {
+        $site = $this->app->db()->prepare("SELECT w.id FROM websites w INNER JOIN services s ON s.id = w.service_id
+            INNER JOIN plans p ON p.id = s.plan_id WHERE w.id = :website AND s.id = :service AND s.customer_id = :customer
+            AND s.service_type = 'website_hosting' AND p.builder_enabled <> 0 AND w.builder_enrolled = 1" . $lock);
+        $site->execute(['website' => $website, 'service' => $service, 'customer' => $customer]);
+        if ($site->fetchColumn() === false) {
+            throw new RuntimeException('The website editor is unavailable.');
+        }
+        $bound = $page === null ? [] : ['page' => $page];
+        $rows = $this->app->db()->prepare('SELECT id FROM website_pages WHERE website_id = :website'
+            . ($page === null ? '' : ' AND id = :page') . ' ORDER BY id' . $lock);
+        $rows->execute(['website' => $website] + $bound);
+        $rows->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    private function assertDraftAddressAvailable(PDO $pdo, int $website, string $slug, string $lock, ?int $page = null): void
+    {
+        // The caller holds the website lock. A locking read observes a previous
+        // request's committed address even under repeatable read.
+        $statement = $pdo->prepare('SELECT id FROM website_pages WHERE website_id = :website AND slug = :slug'
+            . ($page === null ? '' : ' AND id <> :page') . ' LIMIT 1' . $lock);
+        $parameters = ['website' => $website, 'slug' => $slug];
+        if ($page !== null) {
+            $parameters['page'] = $page;
+        }
+        $statement->execute($parameters);
+        if ($statement->fetchColumn() !== false) {
+            throw new BuilderPageValidationException(['slug' => 'Another page already uses that slug.']);
+        }
     }
 
     /**
@@ -569,6 +640,7 @@ class BuilderService
         if (!$template || !(int) $template['is_active']) {
             throw new RuntimeException('Template not found.');
         }
+        $this->app->managedContentPaths()->assertServiceReplacement($serviceId, $template['pages']);
 
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
@@ -644,6 +716,9 @@ class BuilderService
     public function unpublishWebsite(int $customerId, int $serviceId, ?int $actorUserId): void
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
+        if (isset(((array) $this->app->config('builder.release_bindings', []))[$serviceId])) {
+            throw new RuntimeException('This website uses checked releases. Withdraw its selected release in Redirects and publish review.');
+        }
         $website = $context['website'];
 
         $pdo = $this->app->db()->pdo();
@@ -693,19 +768,94 @@ class BuilderService
         );
     }
 
-    public function previewHtml(int $customerId, int $serviceId, int $pageId): string
+    public function previewHtml(int $customerId, int $serviceId, int $pageId, string $accessPreview = 'visitor', bool $allowAccessSimulation = false): string
     {
         $context = $this->pageForCustomerService($customerId, $serviceId, $pageId);
         $page = $context['page'];
-        $navPages = $this->listPages((int) $context['website']['id']);
+        $schema = $page['current_content'];
+        $gate = $context['access_policy'];
+        $state = '';
+        $navPages = [];
+        if ($gate === null) {
+            foreach ($this->listPages((int) $context['website']['id']) as $navPage) {
+                if (BuilderPageAccess::policy(json_decode((string) $navPage['current_content_json'], true)) === null) {
+                    $navPages[] = $navPage;
+                }
+            }
+        } else {
+            if (!$allowAccessSimulation) {
+                throw new RuntimeException('The members-only preview is unavailable.');
+            }
+            $state = match ($accessPreview) {
+                'pending' => 'Payment pending',
+                'active' => 'Active member',
+                default => 'Visitor',
+            };
+            if ($state !== 'Active member') {
+                $message = $state === 'Visitor' ? $gate['visitor_copy'] : 'Payment is processing. Access is unavailable while the status is pending.';
+                $page = ['title' => 'Members only', 'seo_title' => 'Members only', 'seo_description' => '', 'slug' => '/'];
+                $schema = ['theme' => $schema['theme'] ?? [], 'sections' => [['type' => 'hero', 'heading' => 'Members only', 'body' => $message]]];
+            }
+        }
 
         return $this->renderPageHtml(
             $this->renderSiteName($context['website'], $context['service']),
             $context['website'],
             $page,
-            $page['current_content'],
+            $schema,
             $navPages,
-            true
+            true,
+            $state
+        );
+    }
+
+    /**
+     * @param array<mixed> $context Owned Builder context from websiteForCustomerService.
+     * @return Report
+     */
+    public function reviewSavedLinks(array $context, mixed $redirects): array
+    {
+        $website = $context['website'];
+        $service = $context['service'];
+        $pages = $website['pages'];
+        $hosts = [];
+        foreach ($service['domains'] ?? [] as $domain) {
+            if (is_string($domain['domain_name'] ?? null)) {
+                $hosts[] = strtolower(rtrim($domain['domain_name'], '.'));
+            }
+        }
+        $name = $this->renderSiteName($website, $service);
+        return (new BuilderLinkReview($this->app->managedContentPaths()))->review(
+            (int) $service['id'], $pages, $hosts, $redirects,
+            function (array $page, array $schema, array $navigation) use ($website, $name): string {
+                return $this->renderPageHtml($name, $website, $page, $schema, $navigation, true);
+            }
+        );
+    }
+
+    /**
+     * Builds an inert artifact for an explicitly supplied release origin.
+     * @param list<int> $omitted
+     * @return Artifact
+     */
+    public function buildWebsiteRelease(int $customerId, int $serviceId, string $canonicalOrigin, mixed $redirects, array $omitted = []): array
+    {
+        $context = $this->websiteForCustomerService($customerId, $serviceId);
+        $website = $context['website'];
+        $name = $this->renderSiteName($website, $context['service']);
+        $website['pages'] = array_values(array_filter($website['pages'], static fn (array $page): bool => !in_array((int) $page['id'], $omitted, true)));
+        $blockingIssues = $this->collectPublishBlockingIssues($website['pages']);
+        if ($blockingIssues !== []) {
+            throw new RuntimeException('Release blocked by responsive quality guardrails. ' . implode(' ', $blockingIssues));
+        }
+
+        return (new BuilderReleaseCandidate($this->app->managedContentPaths()))->build(
+            (int) $website['id'], $serviceId, $customerId, $canonicalOrigin, $website['pages'], $redirects,
+            function (array $page, array $schema, array $navigation, string $canonical) use ($website, $name): string {
+                return $this->renderPageHtml($name, $website, $page, $schema, $navigation, false, canonical: $canonical);
+            },
+            appearance: ['name' => $name, 'accent' => BuilderSiteSettings::accentColor($website['theme']['accent']) ?? '#0d6efd',
+                'footer_text' => (string) $website['theme']['footer_text']]
         );
     }
 
@@ -720,9 +870,11 @@ class BuilderService
         if (!BuilderEnrollmentPolicy::allows($context['service'])) {
             throw new RuntimeException('Custom-site suspension requires a hosting runtime adapter.');
         }
+        self::assertLegacyOutputAllowed($this->app, $serviceId);
 
         $website = $context['website'];
-        $pages = $this->publishedPages((int) $website['id']);
+        $pages = $this->publishedPages((int) $website['id'], false);
+        $this->app->managedContentPaths()->assertServicePages($serviceId, $pages);
 
         if (!$pages) {
             file_put_contents(
@@ -766,6 +918,7 @@ class BuilderService
         if (!BuilderEnrollmentPolicy::allows($context['service'])) {
             throw new RuntimeException('Custom-site reactivation requires a hosting runtime adapter.');
         }
+        self::assertLegacyOutputAllowed($this->app, $serviceId);
 
         $website = $context['website'];
         $publishedPages = $this->publishedPages((int) $website['id']);
@@ -789,6 +942,7 @@ class BuilderService
         if (!$context || !$context['website'] || !BuilderEnrollmentPolicy::allows($context['service'])) {
             return;
         }
+        self::assertLegacyOutputAllowed($this->app, $serviceId);
 
         $status = (string) ($context['service']['status'] ?? '');
 
@@ -837,8 +991,8 @@ class BuilderService
                     published_rev.content_json AS published_content_json,
                     COALESCE(latest.latest_revision_number, 0) AS latest_revision_number
              FROM website_pages wp
-             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id
-             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id
+             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id AND current_rev.page_id = wp.id
+             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id AND published_rev.page_id = wp.id
              LEFT JOIN (
                  SELECT page_id, MAX(revision_number) AS latest_revision_number
                  FROM website_page_revisions
@@ -850,6 +1004,19 @@ class BuilderService
         $statement->execute(['website_id' => $websiteId]);
 
         return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** Checked releases cannot be regenerated from mutable legacy rows or incomplete legacy backups. */
+    public static function assertLegacyOutputAllowed(Application $app, int $serviceId): void
+    {
+        if (self::usesCheckedReleases($app, $serviceId)) {
+            throw new RuntimeException('This website uses checked releases. Legacy output or recovery is held until its complete release data and runtime are verified.');
+        }
+    }
+
+    public static function usesCheckedReleases(Application $app, int $serviceId): bool
+    {
+        return isset(((array) $app->config('builder.release_bindings', []))[$serviceId]);
     }
 
     /**
@@ -879,8 +1046,8 @@ class BuilderService
                     published_rev.content_json AS published_content_json,
                     COALESCE(latest.latest_revision_number, 0) AS latest_revision_number
              FROM website_pages wp
-             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id
-             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id
+             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id AND current_rev.page_id = wp.id
+             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id AND published_rev.page_id = wp.id
              LEFT JOIN (
                  SELECT page_id, MAX(revision_number) AS latest_revision_number
                  FROM website_page_revisions
@@ -918,12 +1085,13 @@ class BuilderService
     /**
      * @return array<mixed>
      */
-    private function publishedPages(int $websiteId): array
+    private function publishedPages(int $websiteId, bool $export = true): array
     {
         $statement = $this->app->db()->pdo()->prepare(
-            'SELECT wp.*, published_rev.content_json AS published_content_json
+            'SELECT wp.*, published_rev.content_json AS published_content_json, current_rev.content_json AS current_content_json
              FROM website_pages wp
-             INNER JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id
+             LEFT JOIN website_page_revisions published_rev ON published_rev.id = wp.published_revision_id AND published_rev.page_id = wp.id
+             LEFT JOIN website_page_revisions current_rev ON current_rev.id = wp.current_revision_id AND current_rev.page_id = wp.id
              WHERE wp.website_id = :website_id AND wp.is_published = 1
              ORDER BY wp.is_homepage DESC, wp.id ASC'
         );
@@ -931,7 +1099,13 @@ class BuilderService
         $pages = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         foreach ($pages as &$page) {
-            $page['published_content'] = json_decode((string) $page['published_content_json'], true) ?: $this->blankSchema($page['title']);
+            if (!$export) {
+                continue;
+            }
+            if ($page['current_revision_id'] !== null) {
+                BuilderPageAccess::publicSchema($page['current_content_json']);
+            }
+            $page['published_content'] = BuilderPageAccess::publicSchema($page['published_content_json']) ?: $this->blankSchema($page['title']);
         }
         unset($page);
 
@@ -1003,6 +1177,8 @@ class BuilderService
             'form' => [
                 'type' => 'form',
                 'enabled' => !empty($input['form_enabled']),
+                'layout' => ($input['form_layout'] ?? null) === 'stacked' ? 'stacked' : 'split',
+                'collect_phone' => ($input['form_phone'] ?? null) !== 'hidden',
                 'heading' => trim((string) ($input['form_heading'] ?? '')),
                 'intro' => trim((string) ($input['form_intro'] ?? '')),
                 'submit_label' => trim((string) ($input['form_submit_label'] ?? '')) ?: 'Send message',
@@ -1057,6 +1233,8 @@ class BuilderService
             'gallery_heading' => $gallery['heading'] ?? '',
             'gallery_images' => implode(PHP_EOL, $gallery['items'] ?? []),
             'form_enabled' => !empty($form['enabled']) ? '1' : '',
+            'form_layout' => ($form['layout'] ?? null) === 'stacked' ? 'stacked' : 'split',
+            'form_phone' => FormService::collectsPhone($form) ? 'optional' : 'hidden',
             'form_heading' => $form['heading'] ?? '',
             'form_intro' => $form['intro'] ?? '',
             'form_submit_label' => $form['submit_label'] ?? 'Send message',
@@ -1149,6 +1327,8 @@ class BuilderService
             'gallery_heading' => '',
             'gallery_images' => '',
             'form_enabled' => '1',
+            'form_layout' => 'split',
+            'form_phone' => 'optional',
             'form_heading' => 'Request a quote',
             'form_intro' => 'Use this form to collect simple lead details directly from the live site.',
             'form_submit_label' => 'Send message',
@@ -1172,12 +1352,16 @@ class BuilderService
      */
     private function renderPublishedSite(array $service, array $website, array $pages): void
     {
+        $this->app->managedContentPaths()->assertWebsitePages((int) $website['id'], $pages);
         if (!BuilderEnrollmentPolicy::allows($service)) {
             throw new RuntimeException('Website output requires explicit builder enrollment and an eligible plan.');
         }
 
         if (!$pages) {
             return;
+        }
+        foreach ($pages as $page) {
+            BuilderPageAccess::assertPublic($page['published_content']);
         }
 
         // Some lifecycle callers supply only the website row, unlike editor context.
@@ -1222,13 +1406,25 @@ class BuilderService
      * @param array<mixed> $schema
      * @param array<mixed> $website
      */
-    private function renderPageHtml(string $siteName, array $website, array $page, array $schema, array $navPages, bool $preview): string
+    private function renderPageHtml(
+        string $siteName,
+        array $website,
+        array $page,
+        array $schema,
+        array $navPages,
+        bool $preview,
+        string $accessPreview = '',
+        string $canonical = ''
+    ): string
     {
         $websiteTheme = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
         $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
-        $accent = htmlspecialchars((string) ($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? '#0d6efd'), ENT_QUOTES, 'UTF-8');
+        $accent = BuilderSiteSettings::accentColor($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? null) ?? '#0d6efd';
+        $accentText = $this->accentTextColor($accent);
         $title = htmlspecialchars((string) ($metadata['title'] ?: $page['title']), ENT_QUOTES, 'UTF-8');
         $description = htmlspecialchars((string) ($metadata['description'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $canonicalTag = $canonical === '' ? '' : "\n    <link rel=\"canonical\" href=\""
+            . htmlspecialchars($canonical, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '">';
 
         $navHtml = '';
         foreach ($navPages as $navPage) {
@@ -1239,7 +1435,7 @@ class BuilderService
         }
         $siteNameText = $siteName;
         $siteName = htmlspecialchars($siteNameText, ENT_QUOTES, 'UTF-8');
-        $footerText = htmlspecialchars((string) ($websiteTheme['footer_text'] ?? 'Published from the unified hosting platform.'), ENT_QUOTES, 'UTF-8');
+        $footerText = htmlspecialchars((string) $websiteTheme['footer_text'], ENT_QUOTES, 'UTF-8');
         $businessName = htmlspecialchars((string) (($websiteTheme['business_name'] ?: $siteNameText)), ENT_QUOTES, 'UTF-8');
         $businessPhone = trim((string) ($websiteTheme['business_phone'] ?? ''));
         $businessEmail = trim((string) ($websiteTheme['business_email'] ?? ''));
@@ -1297,7 +1493,8 @@ HTML;
 HTML;
             }
         }
-        $previewBanner = $preview ? '<div class="preview-banner">Preview mode</div>' : '';
+        $previewBanner = $preview ? '<div class="preview-banner">' . ($accessPreview === '' ? 'Preview mode'
+            : 'Preview mode · ' . e($accessPreview) . ' simulation') . '</div>' : '';
         $orderedSections = $this->sectionLayout()->applyOrder(
             (array) ($schema['sections'] ?? []),
             $this->sectionLayout()->orderFromSchema((array) ($schema['sections'] ?? []))
@@ -1309,7 +1506,21 @@ HTML;
                 continue;
             }
 
-            $sectionsHtml .= $this->renderContentSectionHtml($section, $page, $website) . PHP_EOL;
+            $sectionsHtml .= $this->renderContentSectionHtml($section, $page, $website, $preview) . PHP_EOL;
+        }
+
+        $footerHtml = '';
+        if ($footerText !== '' || $businessInfoHtml !== '' || $socialLinksHtml !== '') {
+            $footerCopy = $footerText !== '' ? '<div>' . $footerText . '</div>' : '';
+            $footerHtml = <<<HTML
+    <footer>
+        <div class="shell footer-shell">
+            {$footerCopy}
+            {$businessInfoHtml}
+            {$socialLinksHtml}
+        </div>
+    </footer>
+HTML;
         }
 
         return <<<HTML
@@ -1319,9 +1530,9 @@ HTML;
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{$title}</title>
-    <meta name="description" content="{$description}">
+    <meta name="description" content="{$description}">{$canonicalTag}
     <style>
-        :root { --accent: {$accent}; --bg: #f8fafc; --ink: #0f172a; --muted: #475569; }
+        :root { --accent: {$accent}; --accent-text: {$accentText}; --bg: #f8fafc; --ink: #0f172a; --muted: #475569; }
         * { box-sizing: border-box; }
         body { margin: 0; font-family: Arial, sans-serif; background: var(--bg); color: var(--ink); }
         .preview-banner { background: #111827; color: #fff; text-align: center; padding: 0.5rem 1rem; font-size: 0.9rem; }
@@ -1343,11 +1554,14 @@ HTML;
         .feature-list { display: grid; gap: 0.75rem; padding-left: 1.2rem; }
         .gallery-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
         .gallery-card img { width: 100%; display: block; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 1rem; }
-        .contact-shell { display: grid; gap: 2rem; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; }
-        .contact-form { display: grid; gap: 1rem; background: #fff; padding: 1.5rem; border-radius: 1rem; box-shadow: 0 18px 48px rgba(15, 23, 42, 0.08); }
+        .contact-shell { display: grid; gap: 2rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); align-items: start; }
+        .contact-shell--stacked { grid-template-columns: minmax(0, 1fr); max-width: 42rem; margin-inline: auto; }
+        .contact-form { display: grid; gap: 1rem; min-width: 0; background: #fff; padding: clamp(1rem, 4vw, 1.5rem); border-radius: 1rem; box-shadow: 0 18px 48px rgba(15, 23, 42, 0.08); }
         .contact-form label { display: grid; gap: 0.35rem; color: var(--muted); font-size: 0.95rem; }
-        .contact-form input, .contact-form textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 0.75rem; padding: 0.85rem 0.95rem; font: inherit; }
-        .contact-form button { border: 0; border-radius: 0.75rem; padding: 0.9rem 1.15rem; background: var(--accent); color: #fff; font-weight: 700; cursor: pointer; }
+        .contact-form input, .contact-form textarea { width: 100%; min-width: 0; border: 1px solid #748399; border-radius: 0.75rem; padding: 0.85rem 0.95rem; font: inherit; }
+        .contact-form button { min-height: 44px; border: 1px solid currentColor; border-radius: 0.75rem; padding: 0.9rem 1.15rem; background: var(--accent); color: var(--accent-text); font-weight: 700; cursor: pointer; }
+        .contact-form button:disabled { opacity: 0.72; cursor: default; }
+        .contact-form :is(input, textarea, button):focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
         .small-note { color: var(--muted); font-size: 0.9rem; }
         footer { border-top: 1px solid #e2e8f0; color: var(--muted); padding: 2rem 0 3rem; }
         .footer-shell { display: flex; gap: 1.5rem; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
@@ -1373,13 +1587,7 @@ HTML;
     <main>
         {$sectionsHtml}
     </main>
-    <footer>
-        <div class="shell footer-shell">
-            <div>{$footerText}</div>
-            {$businessInfoHtml}
-            {$socialLinksHtml}
-        </div>
-    </footer>
+    {$footerHtml}
 </body>
 </html>
 HTML;
@@ -1390,7 +1598,7 @@ HTML;
      * @param array<mixed> $page
      * @param array<mixed> $website
      */
-    private function renderContentSectionHtml(array $section, array $page, array $website): string
+    private function renderContentSectionHtml(array $section, array $page, array $website, bool $preview): string
     {
         $type = strtolower(trim((string) ($section['type'] ?? '')));
 
@@ -1399,7 +1607,7 @@ HTML;
             'content' => $this->renderTextSectionHtml($section),
             'features' => $this->renderFeaturesSectionHtml($section),
             'gallery' => $this->renderGallerySectionHtml($section, $website),
-            'form' => $this->renderFormSectionHtml($section, $page, $website),
+            'form' => $this->renderFormSectionHtml($section, $page, $website, $preview),
             default => '',
         };
     }
@@ -1412,22 +1620,25 @@ HTML;
     private function renderHeroSectionHtml(array $section, array $page, array $website = []): string
     {
         $heading = htmlspecialchars((string) ($section['heading'] ?? $page['title']), ENT_QUOTES, 'UTF-8');
-        $subheading = htmlspecialchars((string) ($section['subheading'] ?? ''), ENT_QUOTES, 'UTF-8');
-        $body = nl2br(htmlspecialchars((string) ($section['body'] ?? ''), ENT_QUOTES, 'UTF-8'));
+        $subheading = htmlspecialchars(trim((string) ($section['subheading'] ?? '')), ENT_QUOTES, 'UTF-8');
+        $body = nl2br(htmlspecialchars(trim((string) ($section['body'] ?? '')), ENT_QUOTES, 'UTF-8'));
+        $subheadingHtml = $subheading !== '' ? '<p class="lead">' . $subheading . '</p>' : '';
+        $bodyHtml = $body !== '' ? '<div class="content-copy">' . $body . '</div>' : '';
         $imageUrl = trim((string) ($section['image_url'] ?? ''));
         $imageHtml = $imageUrl !== ''
             ? '<div class="hero-image"><img src="' . htmlspecialchars($this->assetUrl($imageUrl), ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($this->imageAlternative($imageUrl, $website), ENT_QUOTES, 'UTF-8') . '"></div>'
             : '';
-        $buttonLabel = htmlspecialchars((string) (($section['button']['label'] ?? 'Learn more')), ENT_QUOTES, 'UTF-8');
-        $buttonUrl = htmlspecialchars($this->safePublicUrl((string) ($section['button']['url'] ?? '#'), '#'), ENT_QUOTES, 'UTF-8');
+        $buttonLabel = htmlspecialchars(trim((string) ($section['button']['label'] ?? 'Learn more')), ENT_QUOTES, 'UTF-8');
+        $buttonUrl = htmlspecialchars($this->safePublicUrl((string) ($section['button']['url'] ?? '')), ENT_QUOTES, 'UTF-8');
+        $buttonHtml = $buttonLabel !== '' && $buttonUrl !== '' ? '<a class="button" href="' . $buttonUrl . '">' . $buttonLabel . '</a>' : '';
 
         return <<<HTML
         <section class="hero">
             <div class="shell">
                 <h1>{$heading}</h1>
-                <p class="lead">{$subheading}</p>
-                <div class="content-copy">{$body}</div>
-                <a class="button" href="{$buttonUrl}">{$buttonLabel}</a>
+                {$subheadingHtml}
+                {$bodyHtml}
+                {$buttonHtml}
                 {$imageHtml}
             </div>
         </section>
@@ -1439,14 +1650,19 @@ HTML;
      */
     private function renderTextSectionHtml(array $section): string
     {
-        $heading = htmlspecialchars((string) ($section['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
-        $body = nl2br(htmlspecialchars((string) ($section['body'] ?? ''), ENT_QUOTES, 'UTF-8'));
+        $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
+        $body = nl2br(htmlspecialchars(trim((string) ($section['body'] ?? '')), ENT_QUOTES, 'UTF-8'));
+        if ($heading === '' && $body === '') {
+            return '';
+        }
+        $headingHtml = $heading !== '' ? '<h2>' . $heading . '</h2>' : '';
+        $bodyHtml = $body !== '' ? '<div class="content-copy">' . $body . '</div>' : '';
 
         return <<<HTML
         <section>
             <div class="shell">
-                <h2>{$heading}</h2>
-                <div class="content-copy">{$body}</div>
+                {$headingHtml}
+                {$bodyHtml}
             </div>
         </section>
 HTML;
@@ -1457,18 +1673,25 @@ HTML;
      */
     private function renderFeaturesSectionHtml(array $section): string
     {
-        $heading = htmlspecialchars((string) ($section['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
         $items = '';
 
         foreach ((array) ($section['items'] ?? []) as $item) {
-            $items .= '<li>' . htmlspecialchars((string) $item, ENT_QUOTES, 'UTF-8') . '</li>';
+            if (is_scalar($item) && trim((string) $item) !== '') {
+                $items .= '<li>' . htmlspecialchars((string) $item, ENT_QUOTES, 'UTF-8') . '</li>';
+            }
         }
+        if ($heading === '' && $items === '') {
+            return '';
+        }
+        $headingHtml = $heading !== '' ? '<h2>' . $heading . '</h2>' : '';
+        $itemsHtml = $items !== '' ? '<ul class="feature-list">' . $items . '</ul>' : '';
 
         return <<<HTML
         <section>
             <div class="shell">
-                <h2>{$heading}</h2>
-                <ul class="feature-list">{$items}</ul>
+                {$headingHtml}
+                {$itemsHtml}
             </div>
         </section>
 HTML;
@@ -1480,19 +1703,27 @@ HTML;
      */
     private function renderGallerySectionHtml(array $section, array $website = []): string
     {
-        $heading = htmlspecialchars((string) ($section['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
+        $heading = htmlspecialchars(trim((string) ($section['heading'] ?? '')), ENT_QUOTES, 'UTF-8');
         $items = '';
 
         foreach ((array) ($section['items'] ?? []) as $image) {
-            $src = $this->assetUrl((string) $image);
-            $items .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($this->imageAlternative((string) $image, $website), ENT_QUOTES, 'UTF-8') . '"></div>';
+            if (!is_string($image) || trim($image) === '') {
+                continue;
+            }
+            $src = $this->assetUrl($image);
+            $items .= '<div class="gallery-card"><img src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '" alt="' . htmlspecialchars($this->imageAlternative($image, $website), ENT_QUOTES, 'UTF-8') . '"></div>';
         }
+        if ($heading === '' && $items === '') {
+            return '';
+        }
+        $headingHtml = $heading !== '' ? '<h2>' . $heading . '</h2>' : '';
+        $itemsHtml = $items !== '' ? '<div class="gallery-grid">' . $items . '</div>' : '';
 
         return <<<HTML
         <section>
             <div class="shell">
-                <h2>{$heading}</h2>
-                <div class="gallery-grid">{$items}</div>
+                {$headingHtml}
+                {$itemsHtml}
             </div>
         </section>
 HTML;
@@ -1503,7 +1734,7 @@ HTML;
      * @param array<mixed> $page
      * @param array<mixed> $website
      */
-    private function renderFormSectionHtml(array $section, array $page, array $website): string
+    private function renderFormSectionHtml(array $section, array $page, array $website, bool $preview): string
     {
         if (empty($section['enabled'])) {
             return '';
@@ -1512,45 +1743,81 @@ HTML;
         $heading = htmlspecialchars((string) ($section['heading'] ?? ''), ENT_QUOTES, 'UTF-8');
         $intro = nl2br(htmlspecialchars((string) ($section['intro'] ?? ''), ENT_QUOTES, 'UTF-8'));
         $submitLabel = htmlspecialchars((string) ($section['submit_label'] ?? 'Send message'), ENT_QUOTES, 'UTF-8');
-        $successMessage = htmlspecialchars((string) ($section['success_message'] ?? 'Thanks. Your submission was received.'), ENT_QUOTES, 'UTF-8');
-        $formAction = htmlspecialchars(
-            rtrim((string) $this->app->config('url'), '/') . '/forms/submit/' . $website['id'] . '/' . $page['id'],
-            ENT_QUOTES,
-            'UTF-8'
-        );
+        $limits = FormService::FIELD_LIMITS;
+        $layout = ($section['layout'] ?? null) === 'stacked' ? ' contact-shell--stacked' : '';
+        $phone = '';
+        $phoneHint = '';
+        if (FormService::collectsPhone($section)) {
+            $phoneHint = 'Phone is optional. ';
+            $phone = <<<HTML
+                        <label>
+                            <span>Phone</span>
+                            <input type="tel" name="phone" maxlength="{$limits['phone']}" autocomplete="tel" aria-description="Optional">
+                        </label>
+HTML;
+        }
+        if ($preview) {
+            $successMessage = htmlspecialchars((string) ($section['success_message'] ?? 'Thanks. Your submission was received.'), ENT_QUOTES, 'UTF-8');
+            $notice = "<p class=\"small-note\">Sending is off in preview.</p><p class=\"small-note\">Confirmation message: {$successMessage}</p>";
+            $open = '<div class="contact-form">';
+            $close = '</div>';
+            $hidden = '';
+            $button = '<button type="button" disabled>' . $submitLabel . '</button>';
+        } else {
+            $formAction = htmlspecialchars(
+                rtrim((string) $this->app->config('url'), '/') . '/forms/submit/' . $website['id'] . '/' . $page['id'],
+                ENT_QUOTES,
+                'UTF-8'
+            );
+            $notice = '';
+            $open = "<form method=\"post\" action=\"{$formAction}\" class=\"contact-form\">";
+            $close = '</form>';
+            $hidden = '<input type="hidden" name="contact_extra" value="">';
+            $button = '<button type="submit">' . $submitLabel . '</button>';
+        }
 
         return <<<HTML
         <section id="contact">
             <div class="shell">
-                <div class="contact-shell">
+                <div class="contact-shell{$layout}">
                     <div>
                         <h2>{$heading}</h2>
                         <div class="content-copy">{$intro}</div>
-                        <p class="small-note">Successful submissions return: {$successMessage}</p>
+                        {$notice}
                     </div>
-                    <form method="post" action="{$formAction}" class="contact-form">
+                    {$open}
+                        {$hidden}
                         <label>
                             <span>Name</span>
-                            <input type="text" name="name" required>
+                            <input type="text" name="name" maxlength="{$limits['name']}" autocomplete="name" required>
                         </label>
                         <label>
                             <span>Email</span>
-                            <input type="email" name="email" required>
+                            <input type="email" name="email" maxlength="{$limits['email']}" autocomplete="email" required>
                         </label>
-                        <label>
-                            <span>Phone</span>
-                            <input type="text" name="phone">
-                        </label>
+                        {$phone}
                         <label>
                             <span>Message</span>
-                            <textarea name="message" rows="5" required></textarea>
+                            <textarea name="message" rows="5" maxlength="{$limits['message']}" aria-description="Use up to {$limits['message']} characters." required></textarea>
                         </label>
-                        <button type="submit">{$submitLabel}</button>
-                    </form>
+                        <p class="small-note">Use up to {$limits['message']} characters. {$phoneHint}The website owner receives the details you enter so they can reply.</p>
+                        {$button}
+                    {$close}
                 </div>
             </div>
         </section>
 HTML;
+    }
+
+    private function accentTextColor(string $accent): string
+    {
+        $rgb = str_split(substr($accent, 1), strlen($accent) === 4 ? 1 : 2);
+        [$r, $g, $b] = array_map(static function (string $channel): float {
+            $value = hexdec(strlen($channel) === 1 ? $channel . $channel : $channel) / 255;
+            return $value <= 0.04045 ? $value / 12.92 : (($value + 0.055) / 1.055) ** 2.4;
+        }, $rgb);
+        $luminance = (0.2126 * $r) + (0.7152 * $g) + (0.0722 * $b);
+        return 1.05 / ($luminance + 0.05) >= ($luminance + 0.05) / 0.05 ? '#fff' : '#000';
     }
 
     /**

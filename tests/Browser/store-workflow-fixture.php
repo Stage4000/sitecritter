@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+require dirname(__DIR__) . '/bootstrap.php';
+require dirname(__DIR__) . '/Support/StoreProductsFixture.php';
+
+with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {
+    // Empty read-only dashboard dependencies; no provider or financial operation.
+    $db->exec('CREATE TABLE invoices (id INTEGER PRIMARY KEY, order_id INTEGER, customer_id INTEGER);
+        CREATE TABLE orders (id INTEGER PRIMARY KEY, order_type TEXT);
+        CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER);
+        CREATE TABLE notifications (id INTEGER PRIMARY KEY, customer_id INTEGER);
+        ALTER TABLE mailboxes ADD COLUMN status TEXT');
+    $state = static function () use ($db, $fixture): array {
+        $result = [];
+        foreach (['website_store_products', 'website_store_variants', 'website_store_settings', 'website_store_checkout_drafts'] as $table) {
+            $result[$table] = $db->query('SELECT * FROM ' . $table . ' ORDER BY website_id')->fetchAll(PDO::FETCH_ASSOC);
+        }
+        $result['audits'] = (int) $db->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn();
+        $result['jobs'] = (int) $db->query('SELECT COUNT(*) FROM jobs')->fetchColumn();
+        $result['published'] = scandir($fixture->root . '/published');
+        return $result;
+    };
+    echo "{\"ready\":true}\n"; flush();
+    while (($line = fgets(STDIN)) !== false) {
+        $input = json_decode($line, true, 32, JSON_THROW_ON_ERROR);
+        if (array_key_exists('theme', $input)) {
+            $db->prepare('UPDATE websites SET theme_json=? WHERE service_id=?')->execute([
+                $input['theme'], ($input['themeService'] ?? 10) === 11 ? 11 : 10]);
+        }
+        if (($input['previewStorage'] ?? true) === false) {
+            $db->exec('ALTER TABLE website_store_variants RENAME TO held_preview_options');
+        }
+        if (isset($input['actorChange'])) {
+            $sql = match ($input['actorChange']) {
+                'inactive' => 'UPDATE users SET is_active=0 WHERE id=1',
+                'role' => 'DELETE FROM user_roles WHERE user_id=1',
+                'admin' => 'INSERT INTO user_roles VALUES (1,2)',
+                'customer' => 'UPDATE users SET customer_id=2 WHERE id=1',
+                'reset' => 'UPDATE users SET is_active=1,customer_id=1 WHERE id=1; DELETE FROM user_roles WHERE user_id=1; INSERT INTO user_roles VALUES(1,1)',
+                default => throw new RuntimeException('Unknown fixture actor change.'),
+            };
+            $db->exec($sql);
+        }
+        if (($input['quoteStorage'] ?? true) === false) {
+            $db->exec('ALTER TABLE website_store_checkout_drafts RENAME TO held_quote_preview');
+        }
+        $response = $send($input['method'] ?? 'GET', $input['path'], $input['form'] ?? [],
+            $input['customer'] ?? 1, $input['roles'] ?? ['customer']);
+        if (($input['previewStorage'] ?? true) === false) {
+            $db->exec('ALTER TABLE held_preview_options RENAME TO website_store_variants');
+        }
+        if (($input['quoteStorage'] ?? true) === false) {
+            $db->exec('ALTER TABLE held_quote_preview RENAME TO website_store_checkout_drafts');
+        }
+        $response['state'] = $state();
+        echo json_encode($response, JSON_THROW_ON_ERROR) . "\n"; flush();
+    }
+});

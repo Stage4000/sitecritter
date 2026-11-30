@@ -1,0 +1,41 @@
+<?php $quoteAccent = $previewAccent ?? '#0d6efd'; ?>
+<div class="site-workspace store-quote-preview" style="--store-quote-accent:<?= e($quoteAccent) ?>">
+    <p class="text-muted mb-1"><?= e($website['name']) ?></p>
+    <h1>Checkout quote <?= e((string) $draft['id']) ?></h1>
+    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <a class="site-link mb-3" href="<?= e($quotesPath) ?>">Back to checkout drafts</a>
+    <p><strong>Private quote preview — not published.</strong></p>
+    <p>This is a saved item estimate, not an order or a working checkout. No stock is reserved and no payment is taken.</p>
+    <div class="store-quote-preview__layout">
+        <section class="store-quote-preview__panel" aria-labelledby="quote-item-heading">
+            <h2 id="quote-item-heading" class="h4">Saved item</h2>
+            <h3 class="h5"><?= e($draft['product_name']) ?></h3>
+            <?php if ($draft['variant_name'] !== null): ?><p>Option: <?= e($draft['variant_name']) ?></p><?php else: ?><p>No option selected for this item.</p><?php endif; ?>
+            <dl>
+                <dt>SKU</dt><dd><?= e($draft['sku']) ?></dd>
+                <dt>Quantity</dt><dd><?= e((string) $draft['quantity']) ?></dd>
+                <dt>Estimated unit price</dt><dd><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($draft['unit_price_minor'])) ?> <?= e($draft['currency']) ?></dd>
+            </dl>
+            <p class="mb-0">These item details and prices were recorded when the quote was saved. Current product names, prices and stock may differ.</p>
+        </section>
+        <section class="store-quote-preview__panel" aria-labelledby="quote-summary-heading">
+            <h2 id="quote-summary-heading" class="h4">Estimate summary</h2>
+            <dl>
+                <dt>Estimated subtotal</dt><dd class="store-quote-preview__subtotal"><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($draft['subtotal_minor'])) ?> <?= e($draft['currency']) ?></dd>
+            </dl>
+            <p>Taxes, delivery and a final checkout total are not calculated here.</p>
+            <p class="mb-0">This preview shows one saved quote. It does not combine items into a shopper cart.</p>
+        </section>
+    </div>
+    <p class="mt-3">The decorative accent uses this website's current saved design. The estimate keeps its original saved amounts.</p>
+    <a class="site-link" href="<?= e($productsPath) ?>">Review current products</a>
+</div>
+<style>
+.store-quote-preview { overflow-wrap:anywhere; }
+.store-quote-preview__layout { display:grid; gap:20px; margin:20px 0; }
+.store-quote-preview__panel { min-width:0; padding:24px; border:1px solid #64748b; border-inline-start:6px solid var(--store-quote-accent); border-radius:8px; color:#0f172a; background:#fff; }
+.store-quote-preview__panel dt { margin-top:12px; font-weight:700; }
+.store-quote-preview__panel dd { margin:0 0 12px; }
+.store-quote-preview__subtotal { font-size:1.5rem; font-weight:700; }
+@media(min-width:48rem) { .store-quote-preview__layout { grid-template-columns:minmax(0,2fr) minmax(0,1fr); } }
+</style>
