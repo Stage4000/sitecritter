@@ -12,6 +12,9 @@ use RuntimeException;
 /** Panel state and immutable releases. No provider, filesystem selection or host activation. */
 final class BuilderRedirectPublication
 {
+    // Room for the six-megabyte output limit, base64, escaped slashes and the manifest.
+    private const MAX_DELIVERY_PAYLOAD_BYTES = 18 * 1024 * 1024;
+
     public function __construct(private readonly Application $app) {}
 
     /** @return array<mixed> */
@@ -146,14 +149,54 @@ final class BuilderRedirectPublication
     }
 
     /**
-     * Delivery data for an admitted frontend using trusted customer and service IDs.
-     * Match only these exact request paths. The aliases are derived and keep the artifact ID intact.
+     * Delivery data for existing checked release consumers, including an owned transaction.
      * @return array{artifact:array{id:string,manifestJson:string,files:array<string,string>},redirects:array<string,string>}|null
      */
     public function selectedDelivery(int $customer, int $service): ?array
     {
         $artifact = $this->selected($customer, $service);
-        if ($artifact === null) { return null; }
+        return $artifact === null ? null : $this->delivery($artifact);
+    }
+
+    /**
+     * Fresh delivery data for the HTTP responder after trusted site admission.
+     * @return array{artifact:array{id:string,manifestJson:string,files:array<string,string>},redirects:array<string,string>}|null
+     */
+    public function selectedHttpDelivery(int $customer, int $service): ?array
+    {
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->inTransaction()) {
+            throw new RuntimeException('Checked release delivery requires fresh primary reads.');
+        }
+        $profile = $this->deliveryProfile($customer, $service);
+        $id = $profile['selected_release_id'];
+        if ($id === null) { return null; }
+        if (!is_string($id) || preg_match('/\A[a-f0-9]{64}\z/D', $id) !== 1
+            || filter_var($profile['selection_revision'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) === false
+            || $profile['publish_status'] !== 'published') {
+            throw new RuntimeException('Checked release delivery selection is invalid.');
+        }
+        $context = ['service' => $profile, 'website' => $profile['website']];
+        $domains = [['customer_id' => $profile['primary_customer_id'], 'domain_name' => $profile['primary_domain'],
+            'status' => $profile['primary_status']]];
+        $origin = $this->origin($context, observedDomains: $domains);
+        $artifact = $this->deliveryArtifact((int) $profile['website_id'], $id);
+        $this->assertBinding($artifact, $context, $origin);
+        $delivery = $this->delivery($artifact);
+
+        // Include the revision to catch an intervening A → B → A selection.
+        if ($this->deliveryProfile($customer, $service) !== $profile) {
+            throw new RuntimeException('Checked release delivery authority changed.');
+        }
+        return $delivery;
+    }
+
+    /**
+     * @param array{id:string,manifestJson:string,files:array<string,string>} $artifact
+     * @return array{artifact:array{id:string,manifestJson:string,files:array<string,string>},redirects:array<string,string>}
+     */
+    private function delivery(array $artifact): array
+    {
         $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
         $origin = $manifest['site']['origin'];
         $redirects = [];
@@ -163,6 +206,51 @@ final class BuilderRedirectPublication
             $redirects[$source . '/'] = $location;
         }
         return ['artifact' => $artifact, 'redirects' => $redirects];
+    }
+
+    /** @return array<mixed> */
+    private function deliveryProfile(int $customer, int $service): array
+    {
+        $q = $this->app->db()->prepare('SELECT s.id, s.customer_id, s.plan_id, s.service_type,
+            s.status, s.billing_status, s.parent_hold_service_id, s.suspension_reason, p.builder_enabled, c.status AS customer_status,
+            w.id AS website_id, w.builder_enrolled, w.publish_status, w.site_path,
+            d.selected_release_id, d.revision AS selection_revision,
+            pd.id AS primary_domain_id, pd.customer_id AS primary_customer_id,
+            pd.domain_name AS primary_domain, pd.status AS primary_status
+            FROM services s JOIN customers c ON c.id = s.customer_id
+            JOIN plans p ON p.id = s.plan_id JOIN websites w ON w.service_id = s.id
+            LEFT JOIN website_redirect_drafts d ON d.website_id = w.id
+            LEFT JOIN domains pd ON pd.service_id = s.id AND pd.is_primary = 1
+            WHERE s.id = :service AND s.customer_id = :customer LIMIT 2');
+        $q->execute(['service' => $service, 'customer' => $customer]);
+        $profile = $q->fetch(PDO::FETCH_ASSOC);
+        if ($profile === false || $q->fetch(PDO::FETCH_ASSOC) !== false
+            || $profile['customer_status'] !== 'active' || !in_array($profile['suspension_reason'], [null, ''], true)) {
+            throw new RuntimeException('Checked release delivery site is unavailable.');
+        }
+        $profile['website'] = ['id' => $profile['website_id'], 'builder_enrolled' => $profile['builder_enrolled']];
+        if (!BuilderEnrollmentPolicy::allows($profile)) {
+            throw new RuntimeException('Checked release delivery site is unavailable.');
+        }
+        return $profile;
+    }
+
+    /** @return array{id:string,manifestJson:string,files:array<string,string>} */
+    private function deliveryArtifact(int $site, string $id): array
+    {
+        $size = match ($this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME)) {
+            'mysql' => 'OCTET_LENGTH(payload_json)',
+            'sqlite' => 'LENGTH(CAST(payload_json AS BLOB))',
+            default => throw new RuntimeException('Checked release delivery database is unavailable.'),
+        };
+        $q = $this->app->db()->prepare('SELECT payload_json FROM website_builder_releases
+            WHERE website_id = :site AND id = :id AND ' . $size . ' <= ' . self::MAX_DELIVERY_PAYLOAD_BYTES);
+        $q->execute(['site' => $site, 'id' => $id]);
+        $raw = $q->fetchColumn();
+        if (!is_string($raw)) {
+            throw new RuntimeException('Checked release delivery payload is missing or exceeds its size bound.');
+        }
+        return self::decodeReleasePayload($id, $raw);
     }
 
     /**
@@ -208,8 +296,9 @@ final class BuilderRedirectPublication
 
     /** No origin from Host, form input or arbitrary URL. Installed runtime activation remains a separate held operation.
      * @param array<mixed> $context
+     * @param list<array<mixed>>|null $observedDomains Primary domain read with the delivery profile
      */
-    private function origin(array $context, bool $pinDomain = false): string
+    private function origin(array $context, bool $pinDomain = false, ?array $observedDomains = null): string
     {
         $service = $context['service'];
         if ($service['status'] !== 'active' || $service['billing_status'] !== 'paid' || !empty($service['parent_hold_service_id'])) {
@@ -224,10 +313,13 @@ final class BuilderRedirectPublication
         $origin = $binding['origin'];
         $host = parse_url($origin, PHP_URL_HOST);
         if (!is_string($host) || $origin !== 'https://' . (new ApacheSiteConfig())->hostname($host)) { throw new RuntimeException('The public origin binding is invalid.'); }
-        $pdo = $this->app->db()->pdo();
-        $lock = $pinDomain && $pdo->inTransaction() && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-        $q = $pdo->prepare('SELECT customer_id, domain_name, status FROM domains WHERE service_id = :service AND is_primary = 1' . $lock);
-        $q->execute(['service' => $service['id']]);$domains = $q->fetchAll(PDO::FETCH_ASSOC);
+        $domains = $observedDomains;
+        if ($domains === null) {
+            $pdo = $this->app->db()->pdo();
+            $lock = $pinDomain && $pdo->inTransaction() && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $q = $pdo->prepare('SELECT customer_id, domain_name, status FROM domains WHERE service_id = :service AND is_primary = 1' . $lock);
+            $q->execute(['service' => $service['id']]);$domains = $q->fetchAll(PDO::FETCH_ASSOC);
+        }
         if (count($domains) !== 1 || (int) $domains[0]['customer_id'] !== (int) $service['customer_id']
             || $domains[0]['domain_name'] !== $host || $domains[0]['status'] !== 'dns_ready') {
             throw new RuntimeException('The public origin no longer belongs to this website or is not ready.');

@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 use App\Application;
+use App\Hosting\CheckedBuilderReleaseHttp;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\AuthService;
@@ -42,13 +43,22 @@ try {
     $router->post('/services/{id}/builder/pages/{pageId}',[App\Controllers\BuilderController::class,'updatePage']);
     $router->get('/services/{id}/builder/pages/{pageId}/preview',[App\Controllers\BuilderController::class,'previewPage']);
     $body=new ReflectionProperty(Response::class,'body');$status=new ReflectionProperty(Response::class,'status');$headers=new ReflectionProperty(Response::class,'headers');
+    $publication = new BuilderRedirectPublication($app);
+    $public = new CheckedBuilderReleaseHttp($publication);
     while(($line=fgets(STDIN))!==false){
         $input=json_decode($line,true,512,JSON_THROW_ON_ERROR);$_SESSION['_csrf_token']='publication-fixture-token';
+        if ($service === 1 && isset($input['admittedRequest'])) {
+            $request = $input['admittedRequest'];
+            $response = $public->respond(1, 1, $request['host'], $request['method'], $request['target']);
+            echo json_encode(['status' => $status->getValue($response), 'headers' => $headers->getValue($response),
+                'body' => base64_encode($body->getValue($response))], JSON_THROW_ON_ERROR) . "\n";
+            flush();
+            continue;
+        }
         $auth->customer=array_key_exists('customer',$input)?$input['customer']:1;
         if ($service === 1 && !empty($input['changeUpload'])) { file_put_contents($fixture->source->root.'/uploads/service-1/sample.png', 'changed-upload-bytes', FILE_APPEND); }
         if(isset($input['active'])){$app->db()->pdo()->exec('UPDATE users SET is_active=' . ($input['active']?1:0));}
         $response=$router->dispatch(new Request($input['method']??'GET',$input['path']??'/services/10/builder/releases',[], $input['form']??[], '', []),$app);
-        $publication=new BuilderRedirectPublication($app);
         $delivery = $publication->selectedDelivery(1, $service);
         $selected = $delivery['artifact'] ?? null;
         if ($selected !== null) {

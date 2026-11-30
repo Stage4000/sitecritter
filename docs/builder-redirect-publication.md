@@ -22,6 +22,10 @@ The native hosting production consumer/activation is still held. The synthetic a
 
 One checked rule covers the bare path and the published trailing-slash address. The application derives these two exact request paths when it reads its selected release, keeping the checksummed manifest and release ID intact. The fixture independently checks both paths against the manifest and probes them for renamed and omitted pages, then confirms that rollback restores the original canonical pages.
 
+The checked release HTTP responder reads the current selection for each admitted GET or HEAD on the bound primary origin. It responds from the release’s exact HTML, sitemap, immutable media and redirect routes. It compares the original request path and marks its responses `Cache-Control: no-store` so a later visit can see a rollback or withdrawal. A bare page link keeps its query when redirected to the canonical path. Saved redirect rules point to their reviewed destination.
+
+Delivery reads a bounded site profile and one size-capped release record. It verifies the artifact and checks the profile and selection revision again before responding. If ownership, enrollment, the primary domain, service availability or the revision changes during that check, the in-flight request is refused. The revision also covers redirect draft saves. A later request reads the current selection.
+
 ## Original acceptance matrix
 
 | Original criterion | Implementation and acceptance evidence |
@@ -37,7 +41,7 @@ One checked rule covers the bare path and the published trailing-slash address. 
 
 `BuilderRedirectPublicationTest.php` currently has15 focused cases, including actual FormService receipts across publish/draft/rollback/omit/withdraw. Source lint/type checks and aggregate results are recorded on the draft PR with exact head. The local wrapper required SimpleXML for unrelated NameSilo tests; one pre-existing renewal subprocess/runtime failure remains locally. Hosted aggregate is the decisive check; do not silently call the local aggregate clean.
 
-The ordinary primary/compatibility CI jobs run both the predecessor rootless artifact checks and `BuilderOwnerPublishAcceptance.py`, which drives actual owner controllers and probes five admitted HTTP generations. Withdrawal is checked as application state, not as an HTTP generation. Existing native admission rejects held/wrong-host requests in each probe. The ordinary primary browser job runs two owner journeys and retains phone/wide PNGs for separate inspection. No local Chromium retry or alternate executor is introduced.
+The ordinary primary/compatibility CI jobs run both the predecessor rootless artifact checks and `BuilderOwnerPublishAcceptance.py`. The latter exercises actual owner controllers and the checked release responder behind one rootless Apache listener across publish, rename, omission, rollback and withdrawal. Native admission checks the fixture’s synthetic authority and prevents held or wrong-host requests from reaching the responder. Installed host and TLS acceptance remain separate.
 
 Broad completion must distinguish synthetic source acceptance from real TLS/host/runtime/backup/recovery activation and human novice/screen-reader/real-device testing. Existing migration032/042 recovery and migration043 write pause, production/backups and deployment holds remain unchanged. Parent owns independent merge review and final Trello status; this work does not mark the card Done.
 
