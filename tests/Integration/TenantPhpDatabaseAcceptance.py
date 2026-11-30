@@ -1,0 +1,252 @@
+"""Exercise real Apache, chrooted FPM and scoped MariaDB on a disposable Noble VM."""
+
+from contextlib import ExitStack, contextmanager
+from dataclasses import replace
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.dont_write_bytecode = True
+
+import TenantSqlSocketAcceptance as sql
+
+fpm = sql.fpm
+SYSTEMCTL = "/usr/bin/systemctl"
+PHP_FPM = "/usr/sbin/php-fpm8.3"
+APACHE = "/usr/sbin/apache2"
+ROOT = Path(__file__).resolve().parents[2]
+HOSTS = ("www.fixture-alpha.invalid", "www.fixture-beta.invalid")
+MODULES = ("mpm_event", "authz_core", "dir", "proxy", "proxy_fcgi")
+
+
+def digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def new_directory(resources, path, mode, uid=0, gid=0):
+    path.mkdir(mode=mode)
+    resources.callback(path.rmdir)
+    os.chown(path, uid, gid)
+    path.chmod(mode)
+
+
+def write(resources, path, content, mode=0o644, gid=0, uid=0):
+    with path.open("xb") as handle:
+        resources.callback(path.unlink)
+        handle.write(content)
+    os.chown(path, uid, gid)
+    path.chmod(mode)
+
+
+def database_targets(targets):
+    module_dir = Path("/usr/lib/php/20230831")
+    profile = fpm.DatabaseProfile(*(digest(module_dir / (module + ".so"))
+                                    for module in ("mysqlnd", "pdo", "pdo_mysql")),
+                                  digest(sql.relay.PROXY))
+    return tuple(replace(target, database=profile, binary_sha256=digest(PHP_FPM)) for target in targets)
+
+
+class GuestPolicy:
+    """Permit the existing allowlisted adapter from this explicit guest-only test."""
+
+    def assert_enabled(self):
+        sql.require(os.geteuid() == 0 and os.getenv(sql.OPT_IN) == "1", "Disposable root guest required")
+
+
+def stage_fpm(resources, targets):
+    config = Path("/etc/sitecritter")
+    log = Path("/var/log/sitecritter")
+    for path in (config, log):
+        if not path.exists():
+            new_directory(resources, path, 0o755)
+        sql.prep.trusted_directory(str(path), 0o755)
+    for path in (config / "fpm", log / "fpm", Path("/run/sitecritter-fpm")):
+        new_directory(resources, path, 0o755)
+    resources.callback(sql.run, SYSTEMCTL, "daemon-reload")
+    source = ROOT / "tests/Fixtures/TenantPhpDatabase/index.php"
+    for target, other in (targets, targets[::-1]):
+        state = sql.run(SYSTEMCTL, "show", "-p", "LoadState", "--value", target.unit, allowed_failure=True)
+        sql.require(state.stdout.strip() == "not-found", "FPM fixture unit is already reserved")
+        for spec in target.runtime.specs(target.uid, target.gid, target.frontend_gid).values():
+            if spec["kind"] == "directory" and spec["relative"] != Path(target.runtime.base).name:
+                new_directory(resources, Path(sql.prep.SITES) / spec["relative"], spec["mode"], spec["uid"], spec["gid"])
+
+        account, schema = sql.account_and_schema(target)
+        data = Path(target.runtime.base) / "data"
+        payload = {"account": account, "schema": schema, "foreign_schema": sql.account_and_schema(other)[1]}
+        write(resources, data / "fixture.json", json.dumps(payload).encode(), 0o640, target.gid)
+        write(resources, Path(target.runtime.base) / "public/index.php", source.read_bytes(),
+              0o640, target.frontend_gid, target.uid)
+        write(resources, Path(target.config), fpm.fpm_text(target))
+        write(resources, Path(target.fragment), fpm.unit_text(target))
+        resources.callback((data / "php-error.log").unlink, missing_ok=True)
+        resources.callback((log / "fpm" / f"service-{target.service_id}.log").unlink, missing_ok=True)
+    sql.run(SYSTEMCTL, "daemon-reload")
+    backend = fpm.SystemBackend(fpm.FpmCommandRunner(GuestPolicy()))
+    for target in targets:
+        resources.callback(sql.run, SYSTEMCTL, "stop", target.unit)
+        backend.change(target, "start")
+        for _ in range(30):
+            if Path(target.socket).is_socket():
+                break
+            time.sleep(0.1)
+        backend.healthy(target)
+    return backend
+
+
+RENDER = r"""
+require $argv[1];
+$input = json_decode($argv[2], true, 512, JSON_THROW_ON_ERROR);
+$domains = array_map(
+    static fn($site) => [
+        'service_id' => $site['id'], 'customer_id' => $site['customer_id'],
+        'is_primary' => 1, 'domain_name' => $site['host'], 'status' => 'dns_ready',
+    ],
+    $input['sites']
+);
+foreach ($input['sites'] as $site) {
+    $target = App\Hosting\RuntimeTarget::fromService(
+        ['id' => $site['id'], 'customer_id' => $site['customer_id'], 'service_type' => 'website_hosting'],
+        $input['root']
+    );
+    echo (new App\Hosting\ApacheSiteConfig())->render($target, $domains, 'panel.hosting.invalid', 'active');
+}
+"""
+
+
+def render_sites(targets, port):
+    inputs = {"root": sql.prep.SITES, "sites": [
+        {"id": target.service_id, "customer_id": target.customer_id, "host": host}
+        for target, host in zip(targets, HOSTS)
+    ]}
+    output = sql.run("/usr/bin/php", "-r", RENDER, str(ROOT / "tests/bootstrap.php"), json.dumps(inputs)).stdout
+    sql.require(output.count("<VirtualHost *:80>") == len(targets), "Unexpected Apache fixture mapping")
+    # Relocate only the listener. Keep the production-generated chroot and socket mapping.
+    return output.replace("<VirtualHost *:80>", f"<VirtualHost 127.0.0.1:{port}>")
+
+
+@contextmanager
+def apache_fixture(targets):
+    with tempfile.TemporaryDirectory(prefix="sitecritter-php-db-apache-") as temp:
+        root = Path(temp)
+        root.chmod(0o755)
+        with socket.socket() as available:
+            available.bind(("127.0.0.1", 0))
+            port = available.getsockname()[1]
+        config = root / "apache.conf"
+        modules = "".join(f'LoadModule {name}_module "/usr/lib/apache2/modules/mod_{name}.so"\n' for name in MODULES)
+        config.write_text(f"""
+ServerRoot "{root}"
+ServerName localhost
+Listen 127.0.0.1:{port}
+PidFile "{root}/apache.pid"
+DefaultRuntimeDir "{root}"
+ErrorLog "{root}/apache-error.log"
+User www-data
+Group www-data
+{modules}
+<VirtualHost 127.0.0.1:{port}>
+    ServerName default.hosting.invalid
+    <Location "/">
+        Require all denied
+    </Location>
+</VirtualHost>
+""" + render_sites(targets, port), encoding="ascii")
+        argv = [APACHE, "-f", str(config)]
+        sql.run(*argv, "-t")
+        with (root / "startup.log").open("wb") as log:
+            process = subprocess.Popen(argv + ["-DFOREGROUND"], env=sql.ENV, stdout=log, stderr=log)
+            try:
+                for _ in range(50):
+                    if process.poll() is not None:
+                        raise RuntimeError("Temporary Apache exited: " + (root / "startup.log").read_text())
+                    try:
+                        with socket.create_connection(("127.0.0.1", port), timeout=0.2):
+                            break
+                    except OSError:
+                        time.sleep(0.1)
+                else:
+                    raise RuntimeError("Temporary Apache did not become ready")
+                yield port
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+
+
+def request(port, host, method="GET"):
+    with http_client(port) as connection:
+        connection.request(method, "/index.php", headers={"Host": host})
+        with connection.getresponse() as response:
+            return response.status, response.read(8192)
+
+
+@contextmanager
+def http_client(port):
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+def assert_site(target, response, rows):
+    status, body = response
+    account, _ = sql.account_and_schema(target)
+    sql.require(status == 200, f"Unexpected status from tenant PHP: {status}")
+    sql.require(json.loads(body) == {"principal": f"{account}@localhost", "rows": sorted(rows),
+                                     "foreign_denied": True, "control_denied": True, "sapi": "fpm-fcgi"},
+                "PHP returned the wrong tenant identity, database state or isolation result")
+
+
+def rehearse(identities):
+    targets = database_targets(identities)
+    with ExitStack() as resources:
+        backend = stage_fpm(resources, targets)
+        originals = [backend.healthy(target)["invocation"] for target in targets]
+        with apache_fixture(targets) as port:
+            for target, host in zip(targets, HOSTS):
+                starting_rows = ["own write", f"tenant {target.service_id}"]
+                assert_site(target, request(port, host), starting_rows)
+                assert_site(target, request(port, host, "POST"), [*starting_rows, "written by PHP"])
+            sql.require(request(port, "foreign.invalid")[0] == 403, "Unrecognized Host reached tenant PHP")
+            print("[PASS] Stock Apache and chrooted PHP-FPM reached only each tenant's MariaDB schema.")
+
+            sql.run(SYSTEMCTL, "restart", sql.BACKEND_UNIT)
+            sql.wait_for_backend()
+            for target, host, invocation in zip(targets, HOSTS, originals):
+                assert_site(target, request(port, host), ["own write", f"tenant {target.service_id}", "written by PHP"])
+                sql.require(backend.healthy(target)["invocation"] == invocation, "MariaDB restart replaced an FPM pool")
+            print("[PASS] Both live PHP pools reopened database sessions after the MariaDB restart.")
+
+            sql.run(SYSTEMCTL, "stop", sql.BACKEND_UNIT)
+            try:
+                try:
+                    backend.healthy(targets[0])
+                except (sql.prep.Refused, OSError):
+                    pass
+                else:
+                    raise RuntimeError("Database-enabled FPM reported healthy while its backend was offline")
+                backend.change(targets[0], "stop")
+                sql.require(backend.stopped(targets[0]), "FPM could not stop during a database outage")
+            finally:
+                sql.run(SYSTEMCTL, "start", sql.BACKEND_UNIT)
+                sql.wait_for_backend()
+            assert_site(targets[1], request(port, HOSTS[1]), ["own write", f"tenant {targets[1].service_id}", "written by PHP"])
+            print("[PASS] Database outage held health while tenant stop and neighbor recovery still worked.")
+
+
+if __name__ == "__main__":
+    os.umask(0o022)
+    sql.main(rehearse_php=rehearse)

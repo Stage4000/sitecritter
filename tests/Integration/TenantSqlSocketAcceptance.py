@@ -132,7 +132,7 @@ def verify_fixture_absent(targets, unit_names):
         require(not any(row.gr_name == name or row.gr_gid == uid for row in grp.getgrall()), "Reserved group already exists")
 
 
-def main():
+def main(*, rehearse_php=None):
     apache = pwd.getpwnam("www-data")
     # FPM is outside this fixture. Only its validated target identity is reused.
     targets = tuple(fpm.Target(sid, cid, uid, uid, apache.pw_uid, apache.pw_gid, "0" * 64)
@@ -229,6 +229,8 @@ def main():
             require(backend("SELECT value FROM sccontrolproof.marker").stdout.strip() == "control sentinel",
                     "Excluded schema changed")
             print("[PASS] Existing tenant listeners reconnect after dedicated MariaDB restarts.")
+            if rehearse_php is not None:
+                rehearse_php(targets)
 
     require(not os.path.lexists(workspace), "Fixture data directory remains")
     verify_fixture_absent(targets, rendered)
