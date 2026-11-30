@@ -364,3 +364,126 @@ body {
     outline: 3px solid #124a83;
     outline-offset: 4px;
 }
+
+/* Account entry: system color modes without changing customer sites or other panel screens. */
+.site-auth {
+    --auth-page: #eef4f8;
+    --auth-wash: #d4eee7;
+    --auth-surface: #fff;
+    --auth-ink: #172c3a;
+    --auth-muted: #40596b;
+    --auth-edge: #d8e2e9;
+    --auth-control-edge: #738a9b;
+    --auth-accent: #086760;
+    --auth-accent-hover: #064e49;
+    --auth-on-accent: #fff;
+    --auth-shadow: rgb(20 58 74 / .13);
+    color-scheme: light;
+    display: grid;
+    place-items: start center;
+    min-block-size: min(28rem, 65vh);
+    margin: 0;
+    padding: clamp(1.375rem, 5vw, 4rem) 1rem;
+    color: var(--auth-ink);
+    background: radial-gradient(ellipse at top, var(--auth-wash), transparent 65%), var(--auth-page);
+}
+
+@media (prefers-color-scheme: dark) {
+    .site-auth {
+        --auth-page: #11232e;
+        --auth-wash: #25464c;
+        --auth-surface: #192f3a;
+        --auth-ink: #f0f7fb;
+        --auth-muted: #bdd0dc;
+        --auth-edge: #3c5665;
+        --auth-control-edge: #829eae;
+        --auth-accent: #8ce5d3;
+        --auth-accent-hover: #b0f1e3;
+        --auth-on-accent: #102d2b;
+        --auth-shadow: rgb(7 18 25 / .4);
+        color-scheme: dark;
+    }
+}
+
+.site-auth-card {
+    inline-size: min(100%, 32rem);
+    padding: clamp(1.25rem, 4vw, 2.5rem);
+    border: 1px solid var(--auth-edge);
+    border-radius: 1.5rem;
+    background: var(--auth-surface);
+    box-shadow: 0 16px 44px var(--auth-shadow);
+}
+
+.site-auth h1 {
+    margin-block: 0 .5rem;
+    font-size: clamp(1.75rem, 4vw, 2.375rem);
+    font-weight: 750;
+    letter-spacing: -.04em;
+}
+
+.site-auth-eyebrow {
+    margin-block: 0 .5rem;
+    color: var(--auth-accent);
+    font-size: .875rem;
+    font-weight: 700;
+    letter-spacing: .035em;
+}
+
+.site-auth-intro {
+    margin-block: 0 1.5rem;
+    color: var(--auth-muted);
+}
+
+.site-auth-form .form-label {
+    font-weight: 650;
+}
+
+.site-auth-form .form-control,
+.site-auth-form .site-auth-submit {
+    min-block-size: 44px;
+    border-radius: .65rem;
+}
+
+.site-auth-form .form-control {
+    color: var(--auth-ink);
+    background: var(--auth-surface);
+    border-color: var(--auth-control-edge);
+}
+
+.site-auth-form .form-text,
+.site-auth-alternate {
+    color: var(--auth-muted);
+}
+
+.site-auth .site-auth-submit {
+    color: var(--auth-on-accent);
+    background: var(--auth-accent);
+    font-weight: 700;
+}
+
+.site-auth .site-auth-submit:hover,
+.site-auth .site-auth-submit:active {
+    color: var(--auth-on-accent);
+    background: var(--auth-accent-hover);
+}
+
+.site-auth :is(a, input, button):focus-visible {
+    outline: 3px solid var(--auth-accent);
+    outline-offset: 3px;
+    box-shadow: none;
+}
+
+.site-auth-alternate {
+    margin-block: 1.25rem 0;
+    border-block-start: 1px solid var(--auth-edge);
+    padding-block-start: .75rem;
+}
+
+.site-auth-alternate a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    color: var(--auth-accent);
+    font-weight: 650;
+    text-underline-offset: .2em;
+}
