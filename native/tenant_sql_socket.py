@@ -4,6 +4,7 @@ Source only. The native runtime does not install or activate these units.
 """
 
 import grp
+import hashlib
 import os
 from pathlib import Path
 import pwd
@@ -75,7 +76,17 @@ LimitNOFILE=64
     }
 
 
-def verify_prepared_transport(target):
+def listener_identity(target):
+    listener = endpoint(target)
+    info = listener.lstat()
+    if (not stat.S_ISSOCK(info.st_mode) or info.st_uid != 0 or info.st_gid != target.gid
+            or stat.S_IMODE(info.st_mode) != 0o660 or info.st_nlink != 1
+            or "system.posix_acl_access" in os.listxattr(listener, follow_symlinks=False)):
+        raise prep.Refused("tenant_sql_listener_identity")
+    return (info.st_dev, info.st_ino)
+
+
+def verify_prepared_transport(target, proxy_sha256=None):
     """Check host identities and the current dedicated listener before staging.
 
     This is a transport check. DB grants and prepared target authority are
@@ -101,7 +112,9 @@ def verify_prepared_transport(target):
             or [row.pw_name for row in pwd.getpwall() if row.pw_uid == backend.pw_uid] != [BACKEND_ACCOUNT]
             or [row.gr_name for row in grp.getgrall() if row.gr_gid == backend.pw_gid] != [BACKEND_ACCOUNT]):
         raise prep.Refused("tenant_sql_backend_identity")
-    RootIO().file(PROXY, 0o755, limit=64 * 1024 * 1024)
+    proxy = RootIO().file(PROXY, 0o755, limit=64 * 1024 * 1024)
+    if proxy_sha256 is not None and hashlib.sha256(proxy).hexdigest() != proxy_sha256:
+        raise prep.Refused("tenant_sql_proxy_drift")
     prep.trusted_directory("/run", 0o755)
     fd = os.open(BACKEND_DIRECTORY, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
