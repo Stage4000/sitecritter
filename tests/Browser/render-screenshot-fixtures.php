@@ -131,6 +131,14 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ];
     foreach ($routes as $i => [$route, $view, $role]) {
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($view === 'admin/service-detail') {
+            // Render the held/running restore partial without dispatching any recovery action.
+            $data['service']['backup_restores'] = [[
+                'backup_id' => 1, 'status' => 'running', 'created_at' => '2026-10-27 00:00:00',
+                'requested_by_name' => 'Synthetic admin', 'started_at' => '2026-10-27 00:01:00',
+                'completed_at' => null, 'notes' => null, 'last_error' => null,
+            ]];
+        }
         if ($view === 'admin/customer-new') {
             $data = array_merge($data, ['name' => '', 'billingEmail' => '', 'errors' => [], 'customerFormNonce' => 'synthetic-form-marker']);
         }
