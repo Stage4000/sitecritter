@@ -113,8 +113,10 @@ continuation is deliberately refused. Inspect and recover the partial installati
 with backups; never delete these guards merely to make a retry proceed.
 Existing private identity files (including partial files and dangling links) are
 refused before asking for another email or password. Preserve that evidence for
-reviewed recovery; a new password prompt does not repair an interrupted run. MySQL DDL
-can partially commit, so **no automatic database rollback is claimed**.
+reviewed recovery. Before creating the MariaDB database or account, the installer
+records the exact target in `migration-pending` and marks rollback as `manual
+recovery required`. Database setup can partially commit before application
+migrations begin. Recover that state through a reviewed offline procedure.
 
 Once Quickstart takes ownership of the panel configuration, systemd gates Apache,
 the worker and the scheduler on installer acceptance. Those units stay stopped

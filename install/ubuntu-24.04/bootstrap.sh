@@ -700,15 +700,16 @@ application_php() {
     runuser -u "${INSTALLER_SYSTEM_USER}" -- env -i PATH=/usr/bin:/bin HOME="/var/lib/${INSTALLER_SYSTEM_USER}" /usr/bin/php "$@"
 }
 
-begin_migrations() {
+prepare_application_database() {
     INSTALLER_ROLLBACK="manual_recovery_required"
-    write_status running
+    stage database
+    # Database and account creation can commit before the application migrations.
     printf '%s\n' "${INSTALLER_TARGET}" > "${INSTALLER_MIGRATION_MARKER}"
     sync -f "${INSTALLER_MIGRATION_MARKER}"
+    configure_database
 }
 
 run_application_bootstrap() {
-    begin_migrations
     log "running migrations; DDL may partially commit. Automatic rollback is unavailable"
     application_php "${INSTALLER_RELEASE_PATH}/bin/migrate.php"
     if [[ "${INSTALLER_MODE}" == "install" ]]; then
@@ -883,7 +884,7 @@ main() {
     stage identity; collect_initial_identity
     stage maintenance; quiesce_application
     stage configuration_files; render_application_files; install_runtime_startup_gate
-    stage database; configure_database
+    prepare_application_database
     stage migrations; run_application_bootstrap
     stage health_check; run_health_check
     run_runtime_acceptance

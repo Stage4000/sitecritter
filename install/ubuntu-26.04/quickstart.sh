@@ -142,7 +142,6 @@ run_health_check() {
 }
 
 run_application_bootstrap() {
-    begin_migrations
     log 'applying schema; interrupted DDL requires inspection before retry'
     application_php "$INSTALLER_RELEASE_PATH/bin/migrate.php"
     application_php "$INSTALLER_RELEASE_PATH/bin/install-initial-admin.php" create < "$INSTALLER_STATE_DIR/initial-admin.json"
@@ -182,7 +181,7 @@ quick_main() {
     stage identity; collect_identity
     stage maintenance; quiesce_application
     stage configuration_files; render_application_files; install_runtime_startup_gate
-    stage database; configure_database
+    prepare_application_database
     stage migrations; run_application_bootstrap
     stage health_check; run_health_check
     run_runtime_acceptance quick_health_check

@@ -223,9 +223,59 @@ download_release
             self.assertEqual(process.returncode, 0, errors)
         self.assertGreater(samples, 0)
 
+    def test_database_creation_failure_keeps_receipt_before_any_migration(self):
+        self.run_case(self.arm(r'''
+configure_database() {
+    [[ "$(cat "$INSTALLER_MIGRATION_MARKER")" == "$INSTALLER_TARGET" ]] || return 96
+    record fixture-first-database-write
+    return 42
+}
+prepare_application_database
+stage migrations
+'''), success=False)
+        self.assertEqual((self.root / 'actions').read_text(), 'fixture-first-database-write\n')
+        self.assertEqual((self.root / 'state/migration-pending').read_text().strip(), TARGET)
+        status = self.status()
+        self.assertEqual(status['target_version'], TARGET)
+        self.assertEqual(status['state'], 'failed')
+        self.assertEqual(status['stage'], 'database')
+        self.assertEqual(status['rollback'], 'manual_recovery_required')
+        self.assertFalse((self.root / 'state/runtime-accepted').exists())
+        result = self.run_case(r'''
+INSTALLER_INSTALL_PATH="$CASE_ROOT/empty-app"
+INSTALLER_ACK_REPAIR=1
+check_recovery_state
+assert_fresh_installation
+''', success=False)
+        self.assertIn('interrupted migration recovery is disabled', result.stderr)
+        result = self.run_case(r'''
+INSTALLER_TARGET=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+INSTALLER_ACK_REPAIR=1
+check_recovery_state
+''', success=False)
+        self.assertIn('recovery must use the same interrupted target', result.stderr)
+
+    def test_killed_database_setup_keeps_receipt_and_running_recovery_status(self):
+        process = self.start_case(self.arm(r'''
+configure_database() { printf ready > "$CASE_ROOT/ready"; read -r fixture_release; }
+prepare_application_database
+stage migrations
+'''))
+        self.wait_ready(process)
+        process.kill()
+        process.communicate(timeout=5)
+        self.assertEqual((self.root / 'state/migration-pending').read_text().strip(), TARGET)
+        status = self.status()
+        self.assertEqual(status['stage'], 'database')
+        self.assertEqual(status['state'], 'running')
+        self.assertEqual(status['rollback'], 'manual_recovery_required')
+        self.assertFalse((self.root / 'state/runtime-accepted').exists())
+
     def test_migration_command_failure_keeps_marker_and_blocks_acknowledged_resume(self):
         self.run_case(self.arm(r'''
+configure_database() { :; }
 runuser() { [[ "$5" == "$INSTALLER_RELEASE_PATH/bin/migrate.php" ]] || return 96; return 42; }
+prepare_application_database
 stage migrations
 run_application_bootstrap
 '''), success=False)
@@ -237,7 +287,9 @@ run_application_bootstrap
 
     def test_sigterm_during_fixture_migration_records_failure_and_keeps_marker(self):
         process = self.start_case(self.arm(r'''
+configure_database() { :; }
 runuser() { printf ready > "$CASE_ROOT/ready"; read -r fixture_release; }
+prepare_application_database
 stage migrations
 run_application_bootstrap
 '''))
@@ -293,13 +345,14 @@ exec bash "$INSTALLER_STATE_DIR/runtime-startup-gate" "$INSTALLER_STATE_DIR"
         mocks = self.arm(r'''
 activate_release() { record activated; }
 enable_runtime_services() { record services; }
+configure_database() { :; }
 panel_probe() {
     bash -c '[[ ! -e /proc/self/fd/8 ]]' # A child must not keep the live lock after exit.
     printf yes > "$CASE_ROOT/ready"
     read -r result
     [[ "$result" == accepted ]] || fail 'fixture login rejected'
 }
-begin_migrations
+prepare_application_database
 run_runtime_acceptance panel_probe
 ''')
         for outcome in ('interrupted', 'failed', 'accepted'):
