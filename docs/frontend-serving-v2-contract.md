@@ -21,7 +21,9 @@ core, current hosts and retained names that must stay held. The core binds
 activation/runtime pairs, actual E0/E1, immutable payload, derived FPM target,
 host digest and profile/bundle/source. Initial global generation and inventory
 are provenance outside that core. An unchanged route keeps its original context
-and SQL receipt when another service changes the global installation. Its FPM
+and SQL receipt when another service changes the global installation. A carried
+context must exactly match a previously admitted root route; another service's
+publication cannot revive a held route or substitute older SQL provenance. Its FPM
 binding and fresh primary authority must still match. A global domain edit that
 rotates epochs cannot use carryover to bypass reproof.
 

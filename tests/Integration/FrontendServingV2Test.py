@@ -234,6 +234,21 @@ def bootstrap(data):
     return {v.ACCEPTED: data['acceptance'], v.PROFILE: data['plan'], v.ROOT + '/floor.json': v.canonical(floor)}
 
 
+def retirement(data):
+    artifact = v.decode(data['artifact']); manifest = v.decode(data['manifest'])
+    for value in (artifact, manifest): value.update(generation=10, parent_generation=9)
+    manifest['publication'] = dict(mode='retirement', service_id=2, customer_id=3, job_id=22, attempt_id=32,
+                                   activation_id=None, context_sha256=None)
+    manifest['inventory'] = [row for row in manifest['inventory'] if row['service_id'] != 2]
+    manifest['retained'] = [dict(service_id=2, customer_id=3, hosts=['held.second.invalid'])]
+    manifest['routes'][1]['mode'] = 'retired'
+    for value in (artifact, manifest): value['inventory_sha256'] = v.digest(v.canonical(manifest['inventory']))
+    data['artifact'] = v.canonical(artifact); manifest['artifact_sha256'] = v.digest(data['artifact'])
+    data['manifest'] = v.canonical(manifest)
+    data['held'] = v.HoldFrame(v.canonical(dict(mode='retirement', service_id=2, customer_id=3, job_id=22,
+                                               attempt_id=32, activation_id=None, authority_sha256=H)), 10)
+
+
 class ServingTests(unittest.TestCase):
     def setUp(self):
         self.data = copy.deepcopy(fixture()); self.clock = Clock()
@@ -461,20 +476,7 @@ class ServingTests(unittest.TestCase):
         self.io = MemoryIO(bootstrap(self.data)); self.store = s.PublicationStore(self.io)
         original = self.publish(); self.assertTrue(self.gate())
         old_context = self.data['context']; old_receipt = self.sql['activation_receipt_sha256']
-        artifact = v.decode(self.data['artifact']); manifest = v.decode(self.data['manifest'])
-        for value in (artifact, manifest):
-            value.update(generation=10, parent_generation=9)
-        manifest['publication'] = dict(mode='retirement', service_id=2, customer_id=3, job_id=22, attempt_id=32,
-                                       activation_id=None, context_sha256=None)
-        manifest['inventory'] = [row for row in manifest['inventory'] if row['service_id'] != 2]
-        manifest['retained'] = [dict(service_id=2, customer_id=3, hosts=['held.second.invalid'])]
-        manifest['routes'][1]['mode'] = 'retired'
-        for value in (artifact, manifest):
-            value['inventory_sha256'] = v.digest(v.canonical(manifest['inventory']))
-        self.data['artifact'] = v.canonical(artifact); manifest['artifact_sha256'] = v.digest(self.data['artifact'])
-        self.data['manifest'] = v.canonical(manifest)
-        self.data['held'] = v.HoldFrame(v.canonical(dict(mode='retirement', service_id=2, customer_id=3, job_id=22,
-                                                       attempt_id=32, activation_id=None, authority_sha256=H)), 10)
+        retirement(self.data)
         self.clock.now += 1_000_000; reservation = self.store.hold(self.source, self.policy, self.clock)
         self.assertFalse(self.engine.allow(self.request))  # Hold immediately invalidates old complete proof.
         next_producer = v.Producer(self.source, self.observer, self.store, self.policy, self.clock, reservation)
@@ -488,6 +490,32 @@ class ServingTests(unittest.TestCase):
         self.assertEqual({'held.second.invalid': [2, 3], HOST: [1, 2]}, v.decode(current.floor)['previous_ownership'])
         request.update(host='held.second.invalid', service_id=2, customer_id=3)
         self.assertFalse(self.engine.allow(v.a.canonical(request)))
+
+    def test_other_publication_cannot_replace_carried_context_or_revive_held_route(self):
+        for mode in ('changed-context', 'previously-held'):
+            with self.subTest(mode=mode):
+                self.setUp(); self.data = copy.deepcopy(fixture(True)); self.source = Source(self.data)
+                self.io = MemoryIO(bootstrap(self.data)); self.store = s.PublicationStore(self.io)
+                original = self.publish()
+                if mode == 'previously-held':
+                    # An explicitly trusted historical-store seam models a valid
+                    # previous generation where this route had no admission.
+                    historical = self.store.historical
+                    self.store.historical = lambda snapshot, clock: (historical(snapshot, clock)[0], {}, historical(snapshot, clock)[2])
+                retirement(self.data)
+                if mode == 'changed-context':
+                    manifest = v.decode(self.data['manifest']); context = copy.deepcopy(self.data['context'])
+                    context['activation_id'] = 2
+                    raw = v.php_json(context).decode(); _, core = v.route_context(raw, [HOST])
+                    manifest['routes'][0].update(context_json=raw, route_core_sha256=core)
+                    self.data['manifest'] = v.canonical(manifest)
+                    row = self.data['results']['accepted']['row']; row['context_json'] = raw
+                    receipt = json.loads(row['receipt_json']); receipt['context_sha256'] = v.digest(raw.encode())
+                    row['receipt_json'] = v.php_json(receipt).decode()
+                reservation = self.store.hold(self.source, self.policy, self.clock)
+                with self.assertRaisesRegex(v.a.Denied, 'carry_context'):
+                    v.Producer(self.source, self.observer, self.store, self.policy, self.clock, reservation).publish()
+                self.assertEqual('held', v.decode(self.io.read(v.ROOT + '/floor.json', v.LIMIT))['state'])
 
     def test_last_tenant_manifest_requires_retained_tombstone_and_no_grant(self):
         artifact = v.decode(self.data['artifact']); manifest = v.decode(self.data['manifest'])

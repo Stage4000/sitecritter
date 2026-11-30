@@ -665,18 +665,25 @@ class Producer:
             if old_floor['state'] != ('complete' if renewal else 'held'):
                 refuse('uncertain')
             previous_floor = decode(old_floor['previous_floor'].encode()) if not renewal else old_floor
+            prior_contexts = {}
             if previous is None:
                 if renewal or previous_floor['generation'] != 0 or manifest['parent_generation'] != 0 or manifest['generation'] != accepted['minimum_generation']:
                     refuse('bootstrap')
                 previous_workers, previous_mpm, previous_ownership = [], 0, {}
             else:
-                old_manifest, _, old_proof = self.store.historical(previous, self.clock)
+                old_manifest, prior_contexts, old_proof = self.store.historical(previous, self.clock)
                 if (renewal and (initial.manifest != previous.manifest or initial.artifact != previous.artifact)
                         or not renewal and (manifest['parent_generation'] != old_manifest['generation'] or manifest['generation'] != old_manifest['generation'] + 1)):
                     refuse('parent')
                 previous_workers = old_proof['observations']['cohort']['facts']['workers']
                 previous_mpm = old_proof['observations']['cohort']['facts']['mpm_generation']
                 previous_ownership = {host: [row['service_id'], row['customer_id']] for row in old_manifest['routes'] for host in row['hosts'] + row.get('held_hosts', [])}
+            if not renewal:
+                publication = manifest['publication']
+                for sid, context in contexts.items():
+                    new = publication['mode'] == 'activation' and sid == publication['service_id']
+                    if not new and (sid not in prior_contexts or php_json(context) != php_json(prior_contexts[sid])):
+                        refuse('carry_context')
             held_frame = self.store.reserved_frame(self.reservation) if not renewal else None
             leases, arms = primary(initial, manifest, contexts, renewal=renewal, held=held_frame)
             def current():
