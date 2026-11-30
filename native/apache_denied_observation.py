@@ -37,13 +37,16 @@ def validate_port(port):
         raise ObservationRefused('apache_probe_port')
 
 
+def absolute_path(path):
+    return (type(path) is str and re.fullmatch(r'/[a-zA-Z0-9_./-]+', path) is not None
+            and all(part not in ('', '.', '..') for part in path[1:].split('/')))
+
+
 def render_probe_vhost(port, log_path, generation, manifest_sha256):
     """Build an independently held loopback vhost with a fixed log format."""
     validate_port(port)
     validate_marker(generation, manifest_sha256)
-    if (type(log_path) is not str or re.fullmatch(r'/[a-zA-Z0-9_./-]+', log_path) is None
-            or any(part in ('', '.', '..') for part in log_path[1:].split('/'))
-            or Path(log_path).name != LOG):
+    if not absolute_path(log_path) or Path(log_path).name != LOG:
         raise ObservationRefused('apache_probe_log_path')
     return (
         f'Listen 127.0.0.1:{port}\n'
@@ -83,7 +86,10 @@ def process_identity(pid, uid, executable):
 
     try:
         before = read_identity()
-        if (path.stat().st_uid != uid or file_identity((path / 'exe').stat()) != executable
+        # Linux procfs entries can be root-owned when the worker is non-dumpable.
+        ids = re.search(r'^Uid:[\t ]+[0-9]+[\t ]+([0-9]+)[\t ]+[0-9]+[\t ]+[0-9]+$',
+                        (path / 'status').read_text('ascii'), re.MULTILINE)
+        if (ids is None or int(ids.group(1)) != uid or file_identity((path / 'exe').stat()) != executable
                 or read_identity() != before):
             raise ObservationRefused('apache_process_identity')
         return before
@@ -92,9 +98,10 @@ def process_identity(pid, uid, executable):
 
 
 class Observer:
-    def __init__(self, port, log_dir_fd, parent_pid, worker_uid, *, owner=0):
+    def __init__(self, port, log_dir_fd, parent_pid, worker_uid, profile_path, *, owner=0):
         validate_port(port)
-        if type(parent_pid) is not int or parent_pid <= 1 or type(worker_uid) is not int or worker_uid < 0:
+        if (type(parent_pid) is not int or parent_pid <= 1 or type(worker_uid) is not int or worker_uid <= 0
+                or not absolute_path(profile_path)):
             raise ObservationRefused('apache_process_argument')
         directory = os.fstat(log_dir_fd)
         if not stat.S_ISDIR(directory.st_mode) or directory.st_uid != owner or stat.S_IMODE(directory.st_mode) != 0o700:
@@ -107,11 +114,19 @@ class Observer:
         self.owner = owner
         self.worker_uid = worker_uid
         self.parent = parent_pid
+        self.parent_cmdline = f'{APACHE}\0-f\0{profile_path}\0-DFOREGROUND\0'.encode('ascii')
         self.executable = file_identity(apache)
         self.parent_identity = process_identity(parent_pid, owner, self.executable)
+        self.check_parent()
 
     def check_parent(self):
-        if self.parent_identity != process_identity(self.parent, self.owner, self.executable):
+        try:
+            with open(f'/proc/{self.parent}/cmdline', 'rb') as stream:
+                cmdline = stream.read(len(self.parent_cmdline) + 1)
+        except OSError as error:
+            raise ObservationRefused('apache_parent_changed') from error
+        if (cmdline != self.parent_cmdline
+                or self.parent_identity != process_identity(self.parent, self.owner, self.executable)):
             raise ObservationRefused('apache_parent_changed')
 
     def check_log(self, fd):

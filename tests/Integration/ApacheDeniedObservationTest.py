@@ -44,6 +44,7 @@ class DeniedProbeConfigurationTest(unittest.TestCase):
 class RealApacheObservationTest(unittest.TestCase):
     def wait_observed(self, observer, process, generation, digest):
         deadline = time.monotonic() + 7
+        last_error = None
         while time.monotonic() < deadline:
             self.assertIsNone(process.poll(), 'temporary Apache exited')
             try:
@@ -107,7 +108,9 @@ class RealApacheObservationTest(unittest.TestCase):
                     self.assertIsNone(process.poll(), 'temporary Apache exited')
                     self.assertLess(time.monotonic(), deadline)
                     time.sleep(0.05)
-                observer = observation.Observer(port, log_dir, process.pid, os.getuid(), owner=os.getuid())
+                with self.assertRaisesRegex(observation.ObservationRefused, 'parent_changed'):
+                    observation.Observer(port, log_dir, process.pid, os.getuid(), str(probe), owner=os.getuid())
+                observer = observation.Observer(port, log_dir, process.pid, os.getuid(), str(config), owner=os.getuid())
                 first = self.wait_observed(observer, process, 1, FIRST)
                 self.assertNotEqual(first.pid, process.pid)
                 with self.assertRaisesRegex(observation.ObservationRefused, 'generation_mismatch'):
