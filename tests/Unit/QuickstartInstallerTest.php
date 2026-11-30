@@ -77,7 +77,7 @@ return [
         foreach (['set +x','umask 077','--check-quickstart','assert_fresh_installation',
             'read -r -s', 'unset password confirmation', '127.0.0.1:8080',
             'ss -H -ltn', 'initial-admin.json', 'INSTALLER_MIGRATION_MARKER',
-            'systemctl is-active --quiet', 'validate_configuration'] as $guard) {
+            'check_quickstart_services', 'validate_configuration'] as $guard) {
             test_assert_true(str_contains($script,$guard), 'Missing guard: '.$guard);
         }
         test_assert_true(!str_contains($script, '/bin/seed.php'));

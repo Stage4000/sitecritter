@@ -74,6 +74,11 @@ service, Apache, actual socket binding, and HTTP login health.
 
 ## First access and integrations
 
+Before completing, quickstart checks that Apache, MariaDB, the worker and the
+scheduler timer are running and enabled for boot. The 26.04 companion also
+checks PHP-FPM. If acceptance names a unit, inspect its systemd status and boot
+configuration before retrying. A fresh-host reboot test is still required.
+
 The final check gives the local sign-in page up to ten seconds to return its
 rendered form with a session token. If it cannot connect, check that Apache is
 running and run the same quickstart with `--status` to see which stage failed.

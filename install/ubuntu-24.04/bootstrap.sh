@@ -67,6 +67,17 @@ check_quickstart_login() {
         fail 'The local endpoint did not return the SiteCritter sign-in form. Check the active Apache configuration and PHP handler before retrying.'
 }
 
+check_quickstart_services() {
+    local unit boot_state
+    for unit in apache2.service mariadb.service unified-hosting-worker.service unified-hosting-scheduler.timer "$@"; do
+        systemctl is-active --quiet "$unit" || fail "required systemd unit is not active: $unit"
+        # is-enabled can also succeed for static or runtime-only units.
+        if ! boot_state="$(systemctl is-enabled "$unit")" || [[ "$boot_state" != enabled ]]; then
+            fail "required systemd unit is not enabled for boot: $unit"
+        fi
+    done
+}
+
 require_root() {
     if [[ "${EUID}" -ne 0 ]]; then
         fail "run this installer as root"
@@ -734,7 +745,7 @@ activate_release() {
     a2dissite 000-default.conf >/dev/null 2>&1 || true
     a2ensite unified-hosting-platform.conf
     apache2ctl configtest
-    systemctl start apache2
+    systemctl enable --now apache2.service
 }
 
 complete_installation() {

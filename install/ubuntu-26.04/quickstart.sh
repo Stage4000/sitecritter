@@ -86,8 +86,8 @@ install_packages() {
         php8.5-xml php8.5-zip php8.5-gd curl ca-certificates python3 tar util-linux iproute2
     a2enmod rewrite headers proxy_fcgi setenvif
     php-fpm8.5 --test
-    systemctl enable --now php8.5-fpm
-    systemctl enable --now mariadb
+    systemctl enable --now php8.5-fpm.service
+    systemctl enable --now mariadb.service
     mark_step_done packages
 }
 
@@ -152,16 +152,12 @@ run_application_bootstrap() {
 }
 
 quick_health_check() {
+    check_quickstart_services php8.5-fpm.service
     run_health_check
     php-fpm8.5 --test
     [[ -S /run/php/php8.5-fpm.sock ]] || fail "PHP-FPM socket absent"
     [[ "$(stat -c %U:%G /run/php/php8.5-fpm.sock)" == www-data:www-data ]] || fail "unexpected FPM socket ownership"
     apache2ctl configtest
-    # systemctl succeeds if any unit passed in one call is active.
-    local unit
-    for unit in apache2 mariadb php8.5-fpm unified-hosting-worker.service unified-hosting-scheduler.timer; do
-        systemctl is-active --quiet "$unit" || fail "required systemd unit is not active: $unit"
-    done
     # Require the actual listening socket to be loopback-only, not merely the rendered file.
     local sockets
     sockets="$(ss -H -ltn '( sport = :8080 )' | awk '{print $4}')"

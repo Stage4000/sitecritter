@@ -74,7 +74,7 @@ install_packages() {
         apache2 mariadb-server php-cli libapache2-mod-php php-mysql php-curl php-mbstring \
         php-xml php-zip php-gd curl ca-certificates python3 tar util-linux iproute2
     a2enmod rewrite headers
-    systemctl enable --now mariadb
+    systemctl enable --now mariadb.service
     mark_step_done packages
 }
 
@@ -139,13 +139,9 @@ run_application_bootstrap() {
 }
 
 quick_health_check() {
+    check_quickstart_services
     run_health_check
     apache2ctl configtest
-    # systemctl succeeds if any unit passed in one call is active.
-    local unit
-    for unit in apache2 mariadb unified-hosting-worker.service unified-hosting-scheduler.timer; do
-        systemctl is-active --quiet "$unit" || fail "required systemd unit is not active: $unit"
-    done
     # Require the actual listening socket to be loopback-only, not merely the rendered file.
     local sockets
     sockets="$(ss -H -ltn '( sport = :8080 )' | awk '{print $4}')"
