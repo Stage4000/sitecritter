@@ -26,8 +26,11 @@ class BackupSnapshotApplication extends Application
         $this->database=new Database(['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[\PDO::ATTR_ERRMODE=>\PDO::ERRMODE_EXCEPTION,\PDO::ATTR_DEFAULT_FETCH_MODE=>\PDO::FETCH_ASSOC]]);
         $this->database->pdo()->sqliteCreateFunction('NOW',static fn()=>date('Y-m-d H:i:s'));
         $this->database->pdo()->exec('CREATE TABLE backups (id INTEGER PRIMARY KEY,service_id INTEGER,status TEXT,storage_path TEXT,content_summary_json TEXT,size_bytes INTEGER,completed_at TEXT,last_error TEXT);
-            CREATE TABLE backup_restores (id INTEGER PRIMARY KEY,service_id INTEGER,backup_id INTEGER,status TEXT,notes TEXT,requested_by_user_id INTEGER,created_at TEXT,started_at TEXT,completed_at TEXT,last_error TEXT);
+            CREATE TABLE backup_restores (id INTEGER PRIMARY KEY,service_id INTEGER,backup_id INTEGER,status TEXT,notes TEXT,requested_by_user_id INTEGER,created_at TEXT,started_at TEXT,completed_at TEXT,last_error TEXT,execution_claim TEXT);
             CREATE TABLE service_events (service_id INTEGER,event_type TEXT,message TEXT,created_at TEXT);
+            CREATE TABLE notifications (id INTEGER PRIMARY KEY);
+            CREATE TABLE audit_logs (id INTEGER PRIMARY KEY);
+            CREATE TABLE jobs (id INTEGER PRIMARY KEY);
             CREATE TABLE website_pages (id INTEGER PRIMARY KEY,website_id INTEGER,title TEXT,slug TEXT,seo_title TEXT,seo_description TEXT,is_homepage INTEGER,is_published INTEGER,current_revision_id INTEGER,published_revision_id INTEGER,created_at TEXT,updated_at TEXT);
             CREATE TABLE website_page_revisions (id INTEGER PRIMARY KEY,page_id INTEGER,revision_number INTEGER,content_json TEXT,created_at TEXT);
             CREATE TABLE customers (id INTEGER PRIMARY KEY,name TEXT);

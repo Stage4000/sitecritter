@@ -32,19 +32,20 @@ function restore_fixture(callable $test): void
 function reject_restore(string $root, array $snapshot, string $message): void
 {
     $app = new Application(['paths' => ['sites' => $root]]);
-    $restore = new ReflectionMethod(BackupService::class, 'restoreSnapshot');
+    $restore = new ReflectionMethod(BackupService::class, 'websiteFromRestoreSnapshot');
     test_assert_throws(static fn () => $restore->invoke(new BackupService($app), 1, $snapshot), RuntimeException::class, $message);
 }
 
 $tests = [
-    'Valid restore commits website metadata using the checked path and syncs only its service' => static function (): void {
+    'Valid restore commits website metadata using the checked path' => static function (): void {
         restore_fixture(static function ($root, $snapshot): void {
             $snapshot['website']['pages'] = [];
             $snapshot['website']['published_at'] = null;
             $app = new Tests\Support\RestoreBindingApplication(['paths' => ['sites' => $root]]);
-            (new ReflectionMethod(BackupService::class, 'restoreSnapshot'))->invoke(new BackupService($app), 1, $snapshot);
+            $service = new BackupService($app);
+            $website = (new ReflectionMethod(BackupService::class, 'websiteFromRestoreSnapshot'))->invoke($service, 1, $snapshot);
+            (new ReflectionMethod(BackupService::class, 'restoreWebsiteSnapshot'))->invoke($service, 1, $website);
             test_assert_true($app->database->connection->committed);
-            test_assert_same([1], $app->output->synced);
             test_assert_same($root . '/service-1/public', $app->database->connection->mutations[0]['params']['site_path']);
         });
     },

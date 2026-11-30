@@ -2,7 +2,6 @@
 declare(strict_types=1);
 require_once dirname(__DIR__).'/Support/BackupSnapshotFakes.php';
 use App\Services\BackupService;
-use Tests\Support\BackupSnapshotBuilder;
 
 
 function backup_restore_replay_fixture(callable $test): void {
@@ -101,12 +100,12 @@ return [
             $service=new BackupService($app);
             seed_restore_replay_backup($app,$root);
             $service->queueRestore(1,1,null);
-            $app->output=new class extends BackupSnapshotBuilder {
-                public function syncPublishedOutputForService(int $serviceId): void { throw new RuntimeException('Synthetic output failure'); }
-            };
-            test_assert_throws(static fn()=>$service->handleRestore(['payload'=>['backup_restore_id'=>1,'backup_id'=>1]]),RuntimeException::class,'Synthetic output failure');
+            $path = (string) $pdo->query('SELECT storage_path FROM backups WHERE id=1')->fetchColumn();
+            $original = file_get_contents($path);
+            unlink($path);
+            test_assert_throws(static fn()=>$service->handleRestore(['payload'=>['backup_restore_id'=>1,'backup_id'=>1]]),RuntimeException::class,'snapshot file could not be found');
             test_assert_same('failed',$pdo->query('SELECT status FROM backup_restores WHERE id=1')->fetchColumn());
-            $app->output=new BackupSnapshotBuilder();
+            file_put_contents($path, $original);
             $service->queueRestore(1,1,null);
             $pdo->exec("UPDATE websites SET name='Current destination'");
             foreach (['queued','running','completed','failed'] as $status) {
