@@ -25,16 +25,19 @@ synthetic checks, not supported-database concurrency or hosted-site acceptance.
 Direct internal service callers retain their existing API; the mandatory version
 requirement applies to the customer web edit handler.
 
-Draft saves also refuse ambient transactions and require exception-reporting
+Creating and editing drafts both refuse ambient transactions and require exception-reporting
 SQLite or MySQL/MariaDB connections. On MariaDB, the transaction pins service,
 plan, website, page, revision, event and audit table definitions before verifying
 that each uses InnoDB. Engine checks precede all draft writes and schema locks
 remain held until commit/rollback. Fault checks on SQLite exercise revision,
 page/homepage, event and audit failures and preserve unrelated caller work.
-The disposable MariaDB settings integration entry also contains engine-refusal
-and schema-lock-lifetime checks for drafts; these have not run locally because
-an opted-in disposable MariaDB environment is unavailable and hosted CI is blocked.
+Both operations check for duplicate page addresses under the website lock. A
+competing request sees the committed address and receives the existing field error.
+The disposable MariaDB integration suite passed all 12 checks on MariaDB 11.4.14
+for Windows, including engine refusal, schema-lock lifetime, create/edit address
+contention, and same-revision edit contention. The address race reproduced two
+successful writes on the previous source. It now admits one write and one conflict.
 
-Validation: 137 expanded builder/access PHP checks and 29 Chromium editor checks pass locally;
-PHPStan is clean with the PR #133 base. Windows fixture SQLite cleanup warnings
-remain. Linux CI and live platform acceptance remain unverified.
+All 137 builder/access PHP checks and PHPStan passed locally. The 29 Chromium
+editor checks passed before the database-only changes. Windows fixture SQLite
+cleanup warnings remain. Linux CI and live platform acceptance remain open.
