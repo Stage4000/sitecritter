@@ -874,7 +874,9 @@ class BuilderService
             (int) $website['id'], $serviceId, $customerId, $canonicalOrigin, $website['pages'], $redirects,
             function (array $page, array $schema, array $navigation, string $canonical) use ($website, $name): string {
                 return $this->renderPageHtml($name, $website, $page, $schema, $navigation, false, canonical: $canonical);
-            }
+            },
+            appearance: ['name' => $name, 'accent' => BuilderSiteSettings::accentColor($website['theme']['accent']) ?? '#0d6efd',
+                'footer_text' => (string) $website['theme']['footer_text']]
         );
     }
 
@@ -1438,10 +1440,7 @@ class BuilderService
     {
         $websiteTheme = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
         $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
-        $accent = $schema['theme']['accent'] ?? $websiteTheme['accent'] ?? '#0d6efd';
-        if (!is_string($accent) || preg_match('/\A#(?:[0-9a-f]{3}|[0-9a-f]{6})\z/i', $accent) !== 1) {
-            $accent = '#0d6efd';
-        }
+        $accent = BuilderSiteSettings::accentColor($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? null) ?? '#0d6efd';
         $accentText = $this->accentTextColor($accent);
         $title = htmlspecialchars((string) ($metadata['title'] ?: $page['title']), ENT_QUOTES, 'UTF-8');
         $description = htmlspecialchars((string) ($metadata['description'] ?? ''), ENT_QUOTES, 'UTF-8');

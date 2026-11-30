@@ -453,6 +453,7 @@ class Application
             ProfileController::class => new ProfileController($this),
             BuilderController::class => new BuilderController($this),
             \App\Controllers\BuilderPublicationController::class => new \App\Controllers\BuilderPublicationController($this),
+            \App\Controllers\BlogReleaseController::class => new \App\Controllers\BlogReleaseController($this),
             \App\Controllers\BlogController::class => new \App\Controllers\BlogController($this),
             \App\Controllers\ForumController::class => new \App\Controllers\ForumController($this),
             \App\Controllers\ForumThreadController::class => new \App\Controllers\ForumThreadController($this),

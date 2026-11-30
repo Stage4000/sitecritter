@@ -21,7 +21,7 @@ for (const width of [390, 1280]) {
             const url = new URL(route.request().url());
             assert.equal(url.origin, 'https://health.example.test');
             assert.equal(route.request().method(), 'GET');
-            assert.ok(['/services/10', '/services/21'].includes(url.pathname));
+            assert.ok(['/services/10', '/services/21', '/services/22'].includes(url.pathname));
             requests++;
             const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1)], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
@@ -35,6 +35,9 @@ for (const width of [390, 1280]) {
         assert.match(await panel.innerText(), /Custom website files, application databases, uploaded assets and mail are not included/);
         assert.match(await panel.innerText(), /Coverage also excludes checked releases and their redirect rules/);
         assert.match(await panel.innerText(), /Last verification: Not verified here/);
+        const domain = panel.locator('li').filter({ has: page.getByRole('heading', { name: /Domain and DNS/ }) });
+        assert.match(await domain.innerText(), /Last verification: Not verified here/);
+        assert.match(await domain.innerText(), /Last delegation check: [^\n]+ UTC/);
         assert.match(await panel.innerText(), /Latest completion:/);
         assert.equal(await panel.locator('form,button,input').count(), 0);
         const links = panel.locator('a');
@@ -62,5 +65,11 @@ for (const width of [390, 1280]) {
         for (const href of await panel.locator('a').evaluateAll(els => els.map(el => el.getAttribute('href')))) assert.ok(href.startsWith('/services/21#'));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         if (process.env.HEALTH_SCREENSHOT_DIR) await panel.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `health-unknown-${width}.png`) });
+        await page.goto('https://health.example.test/services/22');
+        const publication = panel.locator('li').filter({ has: page.getByRole('heading', { name: /Publish state/ }) });
+        assert.equal(await publication.locator('.badge').innerText(), 'Withdrawn');
+        assert.match(await publication.innerText(), /Last verification: Not verified here/);
+        assert.match(await publication.innerText(), /Withdrawal recorded: [^\n]+ UTC/);
+        assert.equal(await publication.getByRole('link').getAttribute('href'), '/services/22#website');
     });
 }

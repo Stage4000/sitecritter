@@ -39,10 +39,13 @@ final class BuilderReleaseAssets
                     || !str_starts_with($path, $prefix) || !preg_match('/\A[a-zA-Z0-9_-]+\.(?:png|jpe?g|gif|webp)\z/D', substr($path, strlen($prefix)))) {
                     throw new RuntimeException('A referenced upload does not belong to this website.');
                 }
-                $base = rtrim((string) $this->app->config('paths.uploads'), '/') . '/service-' . $service;
+                $uploads = str_replace('/', DIRECTORY_SEPARATOR, (string) $this->app->config('paths.uploads'));
+                $base = rtrim($uploads, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'service-' . $service;
                 $name = substr($path, strlen($prefix));
-                $disk = $base . '/' . $name;
-                if (realpath($base) !== $base || is_link($disk) || !is_file($disk) || filesize($disk) > 2097152) { throw new RuntimeException('A referenced upload cannot be safely snapshotted.'); }
+                $disk = $base . DIRECTORY_SEPARATOR . $name;
+                if (is_link($base) || realpath($base) !== $base || is_link($disk) || !is_file($disk) || filesize($disk) > 2097152) {
+                    throw new RuntimeException('A referenced upload cannot be safely snapshotted.');
+                }
                 $bytes = file_get_contents($disk, false, null, 0, 2097153);
                 if (!is_string($bytes) || $bytes === '' || strlen($bytes) > 2097152 || getimagesizefromstring($bytes) === false) { throw new RuntimeException('A referenced upload is not a readable image.'); }
                 $relative = 'media/' . hash('sha256', $bytes) . '.' . strtolower(pathinfo($name, PATHINFO_EXTENSION));
@@ -78,6 +81,7 @@ final class BuilderReleaseAssets
             || !is_array($manifest['redirects'] ?? null) || !array_is_list($manifest['redirects'])
             || count($manifest['pages']) < 1 || count($manifest['pages']) > 100 || count($manifest['redirects']) > 20
             || array_keys($artifact['files']) !== array_keys($manifest['files'])) { throw new RuntimeException('Release inventory mismatch.'); }
+        self::approvedAppearance($manifest);
         $paths = [];
         $destinations = [];
         foreach ($manifest['pages'] as $page) {
@@ -104,5 +108,24 @@ final class BuilderReleaseAssets
             $total += strlen($bytes);
         }
         if ($total > 6291456) { throw new RuntimeException('Release inventory exceeds its size bound.'); }
+    }
+
+    /**
+     * Read the site-wide appearance from a verified Builder manifest.
+     * @param array<mixed> $manifest
+     * @return array{name:string,accent:string,footer_text:string}|null
+     */
+    public static function approvedAppearance(array $manifest): ?array
+    {
+        if (!array_key_exists('appearance', $manifest)) {
+            return null;
+        }
+        $appearance = $manifest['appearance'];
+        $accent = is_array($appearance) ? BuilderSiteSettings::accentColor($appearance['accent'] ?? null) : null;
+        if (!is_array($appearance) || count($appearance) !== 3 || $accent === null
+            || !is_string($appearance['name'] ?? null) || !is_string($appearance['footer_text'] ?? null)) {
+            throw new RuntimeException('Release website appearance is invalid.');
+        }
+        return ['name' => $appearance['name'], 'accent' => $accent, 'footer_text' => $appearance['footer_text']];
     }
 }

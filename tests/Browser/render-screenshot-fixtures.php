@@ -86,6 +86,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/articles/new', 'customer/article-editor', 'customer'],
         ['/services/{id}/articles/{articleId}/versions/{version}', 'customer/article-version', 'customer'],
         ['/services/{id}/articles/{articleId}/preview', 'customer/article-preview', 'customer'],
+        ['/services/{id}/articles/{articleId}/release', 'customer/blog-release-review', 'customer'],
         ['/services/{id}/articles/{articleId}', 'customer/article-editor', 'customer'],
         ['/services/{id}/forum', 'customer/forum-index', 'customer'],
         ['/services/{id}/forum/appearance-preview', 'customer/forum-appearance-preview', 'customer'],
@@ -170,8 +171,13 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                     'route' => '/services/{id}/builder/pages/{pageId}/preview', 'role' => 'customer', 'renderer' => 'actual-seedDefaults-applyTemplate-previewHtml']);
         }
     }
+    $viewRoot = str_replace('\\', '/', $root) . '/views/';
+    $included = array_map(static fn (string $file): string => str_replace('\\', '/', $file), get_included_files());
+    $partials = array_values(array_map(static fn (string $file): string => substr($file, strlen($viewRoot), -4),
+        array_filter($included, static fn (string $file): bool => str_starts_with($file, $viewRoot) && str_contains($file, '/partials/'))));
     file_put_contents($directory . '/manifest.json', json_encode(['version' => 1, 'scope' => 'synthetic views and disposable builder SQL, no live services',
-        'routes' => array_column($routes, 0), 'rendered_partials' => array_values(array_map(static fn(string $file): string => substr($file, strlen($root . '/views/'), -4), array_filter(get_included_files(), static fn(string $file): bool => str_starts_with($file, $root . '/views/') && str_contains($file, '/partials/')))), 'templates' => $templateInventory, 'entries' => $entries], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+        'routes' => array_column($routes, 0), 'rendered_partials' => $partials,
+        'templates' => $templateInventory, 'entries' => $entries], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
 };
 try {
     $generate($fixture, $directory, $root);

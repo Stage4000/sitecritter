@@ -63,8 +63,15 @@ def verify_candidate(value):
     manifest_bytes = value["manifestJson"].encode("utf-8")
     require(digest(manifest_bytes) == value["id"], "Invalid manifest digest")
     manifest = json.loads(manifest_bytes)
-    require(isinstance(manifest, dict) and set(manifest) == {"format", "site", "pages", "redirects", "files"},
+    fields = {"format", "site", "pages", "redirects", "files"}
+    require(isinstance(manifest, dict) and set(manifest) in (fields, fields | {"appearance"}),
             "Invalid manifest framing")
+    if "appearance" in manifest:
+        appearance = manifest["appearance"]
+        require(isinstance(appearance, dict) and set(appearance) == {"name", "accent", "footer_text"}
+                and all(isinstance(value, str) for value in appearance.values())
+                and re.fullmatch(r"#(?:[0-9a-f]{3}|[0-9a-f]{6})", appearance["accent"], re.I),
+                "Invalid website appearance")
     # SHA-256 identifies bytes. This separate fixed fixture binding supplies the site and origin.
     site = manifest["site"]
     require(type(manifest["format"]) is int and manifest["format"] == 1 and site == SITE

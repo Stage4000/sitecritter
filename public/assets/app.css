@@ -2,6 +2,35 @@ body {
     background: #f5f7fb;
 }
 
+.site-skip-link {
+    position: fixed;
+    z-index: 1055;
+    inset-block-start: .75rem;
+    inset-inline-start: .75rem;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: .5rem 1rem;
+    color: #fff;
+    background: #124a83;
+    outline: 3px solid #182230;
+    outline-offset: 2px;
+}
+
+.site-skip-link:not(:focus) {
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+}
+
+.site-skip-link:focus {
+    color: #fff;
+}
+
 .navbar-brand {
     font-weight: 700;
     letter-spacing: 0.02em;

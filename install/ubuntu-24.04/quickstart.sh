@@ -141,8 +141,11 @@ run_application_bootstrap() {
 quick_health_check() {
     run_health_check
     apache2ctl configtest
-    systemctl is-active --quiet apache2 mariadb unified-hosting-worker.service
-    systemctl is-active --quiet unified-hosting-scheduler.timer
+    # systemctl succeeds if any unit passed in one call is active.
+    local unit
+    for unit in apache2 mariadb unified-hosting-worker.service unified-hosting-scheduler.timer; do
+        systemctl is-active --quiet "$unit" || fail "required systemd unit is not active: $unit"
+    done
     # Require the actual listening socket to be loopback-only, not merely the rendered file.
     local sockets
     sockets="$(ss -H -ltn '( sport = :8080 )' | awk '{print $4}')"

@@ -172,11 +172,51 @@ try {
     echo "[PASS] MariaDB checks saved draft content and stored Builder paths without publishing\n";
     $passed++;
 
+    $pdo->exec("DELETE FROM website_pages WHERE id IN (101,102,103);
+        INSERT INTO domains (customer_id,service_id,domain_name,is_primary,status,created_at,updated_at)
+        VALUES (1,10,'site.customer-1.invalid',1,'dns_ready',NOW(),NOW());");
+    $config = $app->config();
+    $config['builder']['release_bindings'][10] = ['website_id' => 20, 'customer_id' => 1, 'origin' => 'https://site.customer-1.invalid'];
+    $registry = new class implements App\Services\ManagedPathRegistry {
+        public function rootsForService(int $serviceId, int $customerId): array
+        {
+            return $serviceId === 10 && $customerId === 1 ? ['/blog'] : [];
+        }
+    };
+    $checkedApp = new Application($config, managedPathRegistry: $registry);
+    $home = $checkedApp->builder()->createPage(1, 10, ['title' => 'Home', 'slug' => '/', 'is_homepage' => 1], 1);
+    $checkedApp->builder()->saveDraft(1, 10, $home, ['title' => 'Home', 'slug' => '/', 'is_homepage' => 1,
+        'hero_heading' => 'Fixture home', 'hero_body' => 'The selected Builder homepage.'], 1);
+    $checkedBuilder = new App\Services\BuilderRedirectPublication($checkedApp);
+    $builderReview = $checkedBuilder->review(1, 10);
+    $checkedBuilder->publish(1, 10, 1, 0, $builderReview['candidate']['id']);
+    $builderSelected = $checkedBuilder->selectedDelivery(1, 10);
+    $jobsBefore = (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn();
+    $checkedBlog = new App\Services\BlogCheckedPublication($checkedApp);
+    $article = $checkedApp->blog()->saveDraft(1, 10, null, ['title' => 'Disposable article', 'body' => 'Exact first body.'], 0, 1);
+    $first = $checkedBlog->prepare(1, 10, 1, $article, 1);
+    test_assert_same(null, $checkedBlog->selectedDelivery(1, 10));
+    $checkedBlog->select(1, 10, 1, $article, 1, 0, $first['id']);
+    $current = $checkedBlog->selectedDelivery(1, 10);
+    test_assert_true(str_contains($current['files']['blog/disposable-article/index.html'], 'Exact first body.'));
+    $checkedApp->blog()->saveDraft(1, 10, $article, ['title' => 'Disposable article', 'body' => 'Exact second body.'], 1, 1);
+    test_assert_same($current, $checkedBlog->selectedDelivery(1, 10));
+    $secondRelease = $checkedBlog->prepare(1, 10, 1, $article, 2);
+    $checkedBlog->select(1, 10, 1, $article, 2, 1, $secondRelease['id']);
+    $checkedBlog->rollback(1, 10, 1, 2, $first['id']);
+    test_assert_same($current, $checkedBlog->selectedDelivery(1, 10));
+    test_assert_same($builderSelected, $checkedBuilder->selectedDelivery(1, 10));
+    test_assert_same($jobsBefore, (int) $pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+    echo "[PASS] MariaDB Blog selection and rollback bind immutable articles without changing Builder or jobs\n";
+    $passed++;
+
     $pdo->exec('DELETE FROM websites WHERE id=20');
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_blog_layouts')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_blog_publication_plans')->fetchColumn());
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_blog_checked_releases')->fetchColumn());
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_blog_release_heads')->fetchColumn());
     echo "[PASS] MariaDB website removal cascades articles and revisions\n";$passed++;
     echo "Passed: $passed; Failed: 0\n";
 } finally { $server->exec('DROP DATABASE `' . $database . '`'); }

@@ -71,6 +71,9 @@ jobs:
           python3 tests/Integration/ApacheBuilderRedirectAcceptance.py --require-tools
           python3 tests/Integration/BuilderOwnerPublishAcceptance.py --require-tools
 
+      - name: Verify checked Blog releases over disposable HTTP
+        run: python3 tests/Integration/BlogCheckedPublicationAcceptance.py
+
       - name: Run primary MariaDB preparation authority regressions
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
