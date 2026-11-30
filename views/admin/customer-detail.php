@@ -1,10 +1,18 @@
 <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h1 class="h3 mb-1"><?= e($customer['name']) ?></h1>
             <p class="text-muted mb-0"><?= e($customer['billing_email']) ?></p>
         </div>
-        <a class="btn btn-outline-secondary" href="/admin/customers">Back to customers</a>
+        <div class="d-flex flex-wrap gap-2">
+            <?php if (($customer['status'] ?? null) === 'active'): ?>
+                <form method="post" action="/admin/customers/<?= e((string) $customer['id']) ?>/preview">
+                    <?= csrf_input() ?>
+                    <button type="submit" class="btn btn-outline-primary">Preview dashboard (read-only)</button>
+                </form>
+            <?php endif; ?>
+            <a class="btn btn-outline-secondary" href="/admin/customers">Back to customers</a>
+        </div>
     </div>
 
     <div class="row g-4">
