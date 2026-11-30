@@ -18,3 +18,8 @@ foreach ($policy->definitionsToQueue($pendingTypes) as $definition) {
 if ($queued === 0) {
     echo 'No scheduled jobs were queued.' . PHP_EOL;
 }
+
+$blogReleases = (new App\Services\BlogCheckedPublication($app))->publishDueSchedules();
+if ($blogReleases['selected'] > 0 || $blogReleases['review'] > 0) {
+    echo 'Blog releases selected: ' . $blogReleases['selected'] . '. Blog releases needing review: ' . $blogReleases['review'] . '.' . PHP_EOL;
+}

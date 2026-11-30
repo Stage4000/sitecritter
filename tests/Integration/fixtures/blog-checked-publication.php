@@ -61,6 +61,7 @@ try {
             'website-settings' => $fixture->app->builder()->updateWebsiteSettings(1, 10,
                 ['website_name' => $input['name'], 'accent_color' => $input['accent'], 'footer_text' => $input['footer']], 1),
             'publish-builder' => $fixture->publishBuilder(),
+            'publish-due' => $fixture->blog->publishDueSchedules(new DateTimeImmutable($input['clock'])),
             'image' => $fixture->setImage(base64_decode(BlogCheckedPublicationFixture::PNG) . 'changed image in the synthetic upload store'),
             'hold' => $fixture->pdo->exec('UPDATE services SET parent_hold_service_id=10 WHERE id=10'),
             'delivery' => $delivery($fixture),

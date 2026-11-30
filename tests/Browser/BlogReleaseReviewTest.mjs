@@ -214,5 +214,30 @@ for (const width of [390, 1440]) {
         await page.keyboard.press('Enter');
         await main.getByRole('heading', { name: 'Preview saved draft' }).waitFor();
         assert.match(await main.locator('article').innerText(), /The second article\./);
+
+        const scheduled = await request({ op: 'draft', title: 'Scheduled story', body: 'Held until the reviewed time.', revision: 0 });
+        const plan = await request({ op: 'route', path: `/services/10/articles/${scheduled}/publication-plan`, method: 'POST',
+            form: { _csrf: 'synthetic-blog-release-review', action: 'save', article_revision: '1', plan_version: '0',
+                local_time: '2099-05-05T10:05', timezone: 'UTC', checked_utc: '2099-05-05T10:05:00Z' } });
+        assert.equal(plan.status, 303);
+        await openReview(scheduled);
+        const showSchedule = prepared.getByText('Schedule for the planned time', { exact: true });
+        await tabTo(page, showSchedule);
+        await page.keyboard.press('Space');
+        await prepared.getByText('2099-05-05T10:05:00Z', { exact: true }).waitFor();
+        const scheduleConfirmation = prepared.getByRole('checkbox', { name: 'I approve this release for the planned time.' });
+        await tabTo(page, scheduleConfirmation);
+        await page.keyboard.press('Space');
+        const scheduleButton = prepared.getByRole('button', { name: 'Schedule release', exact: true });
+        await tabTo(page, scheduleButton);
+        assert.ok((await scheduleButton.boundingBox()).height >= 44);
+        await page.keyboard.press('Enter');
+        await main.getByText('Blog release scheduled.', { exact: true }).waitFor();
+        await main.getByRole('region', { name: 'Scheduled release' }).getByText(/This release is scheduled for/).waitFor();
+        assert.deepEqual(await request({ op: 'delivery' }), initialDelivery);
+        assert.deepEqual(await request({ op: 'publish-due', clock: '2099-05-05T10:05:00Z' }), { selected: 1, review: 0 });
+        await page.goto(`${origin}/blog/scheduled-story/`);
+        await main.getByRole('heading', { name: 'Scheduled story' }).waitFor();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     });
 }
