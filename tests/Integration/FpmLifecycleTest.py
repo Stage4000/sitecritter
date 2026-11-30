@@ -144,7 +144,7 @@ class PingTest(unittest.TestCase):
         self.assertIn(b'/__sitecritter_health',stream.sent);self.assertNotIn(b'.php',stream.sent)
         self.assertEqual(b'\x00\x01'+bytes(6),stream.sent[8:16])
     def test_stock_fpm_completes_without_empty_stdout_record(self):
-        raw=response(headers=STOCK_CACHE_HEADERS,stdout_end=False)
+        raw=response(headers=STOCK_CACHE_HEADERS,stdout_end=False,end=bytes(5)+b'st-')
         with mock.patch.object(f.socket,'socket',return_value=Socket(raw)):
             self.assertTrue(f.FpmPing().probe(target(),100))
 
@@ -154,6 +154,7 @@ class PingTest(unittest.TestCase):
             response(headers=STOCK_CACHE_HEADERS.splitlines(keepends=True)[0],stdout_end=False),
             response(headers=STOCK_CACHE_HEADERS+b'X-Extra: value\r\n',stdout_end=False),
             response(headers=STOCK_CACHE_HEADERS,stdout_end=False,end=b'\x00\x00\x00\x01'+bytes(4)),
+            response(headers=STOCK_CACHE_HEADERS,stdout_end=False,end=bytes(4)+b'\x01'+bytes(3)),
             ping_record(3,bytes(8)),
         )
         for raw in invalid:

@@ -309,7 +309,8 @@ class FpmPing:
                     if body:raise prep.Refused("ping_stderr")
                 elif kind==3:
                     # PHP-FPM can finish its final STDOUT record directly with END_REQUEST.
-                    if body!=bytes(8) or not output:raise prep.Refused("ping_end")
+                    # Its final three bytes are reserved, outside the exit statuses.
+                    if len(body)!=8 or body[:5]!=bytes(5) or not output:raise prep.Refused("ping_end")
                     ended=True;break
                 else:raise prep.Refused("ping_frame")
             if not ended:raise prep.Refused("ping_record_limit")
