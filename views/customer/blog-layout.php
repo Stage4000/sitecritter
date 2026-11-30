@@ -3,7 +3,7 @@ $servicePath = '/services/' . (int) $service['id'];
 $layoutPath = $servicePath . '/builder/blog-layout';
 $previewArticle = $articles[0] ?? null;
 ?>
-<section class="site-workspace">
+<section class="site-workspace" data-workspace-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>">
     <p class="text-secondary mb-1"><?= e((string) $website['name']) ?></p>
     <h1>Blog layout</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>

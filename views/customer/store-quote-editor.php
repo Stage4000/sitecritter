@@ -1,4 +1,4 @@
-<div class="site-workspace">
+<div class="site-workspace" data-workspace-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1 id="store-quote-heading">Prepare checkout quote</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
