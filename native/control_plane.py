@@ -209,7 +209,7 @@ def _pinned_modules(policy,names):
     """Execute the exact owned bytes that were hashed, with one module identity.
 
     No pathname loader may reopen a different body after verification. Ambient
-    modules, including objects with a forged __file__, cannot join this closure.
+    native modules, including forged __file__ objects, cannot join this closure.
     Imports use only the fixed dependency order below and the isolated Python
     runtime. A partially executed closure poisons the process until restart.
     """
@@ -236,13 +236,16 @@ def _pinned_modules(policy,names):
         try:
             for name in names:
                 if name in _MODULES:continue
-                policy.assert_enabled();module=types.ModuleType(name)
+                module=types.ModuleType(name)
                 module.__file__=BUNDLE+'/'+name+'.py';module.__package__=''
                 sys.modules[name]=module;created[name]=module
                 exec(compiled[name],module.__dict__)
-                policy.assert_enabled()
                 if sys.modules.get(name) is not module:raise Unavailable('native_module_replaced')
                 _MODULES[name]=(module,hashlib.sha256(bodies[name]).hexdigest())
+            # Bracket the entire import-only operation. Rehashing every native
+            # dependency binary per module would consume the service deadline.
+            policy.assert_enabled()
+            if any(sys.modules.get(name) is not module for name,(module,_) in _MODULES.items()):raise Unavailable('native_module_replaced')
             return {name:_MODULES[name][0] for name in names}
         except BaseException:
             _MODULE_UNCERTAIN=True

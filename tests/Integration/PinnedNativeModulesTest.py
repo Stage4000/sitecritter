@@ -34,7 +34,7 @@ class Policy:
  def assert_enabled(self):
   self.calls+=1
   if mode=='disabled':raise c.Unavailable('fixture disabled')
-  if mode=='post-drift' and self.calls==4:bodies['frontend_denied_observer.py']+=b'\n'
+  if mode=='post-drift' and self.calls==3:bodies['frontend_denied_observer.py']+=b'\n'
   assert sorted(path.name for path in root.iterdir())==sorted(c.FILES)
   for name,raw in bodies.items():
    if pins.get(name)!=hashlib.sha256(raw).hexdigest():raise c.Unavailable('fixture source drift')
