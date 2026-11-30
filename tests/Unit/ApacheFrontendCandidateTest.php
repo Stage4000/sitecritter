@@ -22,6 +22,20 @@ $render=static fn(array $f): array=>(new ApacheFrontendCandidate())->render(...$
 $reject=static function(array $f) use($render): void { test_assert_throws(static fn()=>$render($f),RuntimeException::class); };
 
 return [
+    'POSIX tenant ancestry reaches the root on every source-rendering host' => static function() use($fixture,$render,$reject): void {
+        $f=$fixture();
+        foreach ($f[2] as &$route) {
+            $base='/service-'.$route['service_id'];
+            $route['public_path']=$base.'/public';
+            $route['data_path']=$base.'/data';
+        }
+        unset($route);
+        $candidate=$render($f);
+        test_assert_same(false,$candidate['activation_allowed']);
+        test_assert_true(str_contains($candidate['fragments']['100-service-1.conf'],'/service-1/public'));
+        $f[0]['panel_public']='/public';
+        $reject($f);
+    },
     'Frontend candidate is ordered deterministic disabled source, never a verified profile' => static function() use($fixture,$render): void {
         $f=$fixture(); $a=$render($f); $f[1]=array_reverse($f[1]); $f[2]=array_reverse($f[2]); $b=$render($f);
         test_assert_same($a,$b);
@@ -29,6 +43,7 @@ return [
         test_assert_same(['000-deny.conf','010-panel.conf','100-service-1.conf','100-service-3.conf'],array_keys($a['fragments']));
         test_assert_same(hash('sha256',json_encode($a['fragments'],JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES)),$a['sha256']);
         $text=implode('',$a['fragments']);
+        test_assert_same(false,str_contains($text,"\r"));
         foreach (['Listen ','LoadModule ','Include ','SSLCertificate','<VirtualHost *:443>','AllowOverride All','ServerAlias www.'] as $bad) { test_assert_same(false,str_contains($text,$bad)); }
     },
     'Default denial and last tenant removal never promote the panel or expose tenant paths' => static function() use($fixture,$render): void {
