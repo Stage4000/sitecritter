@@ -502,3 +502,128 @@ body:has(> #sitecritter-app-main > .site-auth) {
     font-weight: 650;
     text-underline-offset: .2em;
 }
+
+/* Customer dashboard: scope the palette and scroll affordances to this route. */
+body:has(> #sitecritter-app-main > .site-dashboard) {
+    --dash-canvas: #eef4f8;
+    --dash-surface: #fff;
+    --dash-ink: #172c3a;
+    --dash-muted: #40596b;
+    --dash-edge: #c9d7df;
+    --dash-action: #086760;
+    --dash-action-hover: #064e49;
+    --dash-on-action: #fff;
+    --dash-next: #dff3ed;
+    --dash-scroll-thumb: #6a8291;
+    color-scheme: light;
+    background: var(--dash-canvas);
+}
+
+@media (prefers-color-scheme: dark) {
+    body:has(> #sitecritter-app-main > .site-dashboard) {
+        --dash-canvas: #11232e;
+        --dash-surface: #192f3a;
+        --dash-ink: #f0f7fb;
+        --dash-muted: #bdd0dc;
+        --dash-edge: #4d6776;
+        --dash-action: #8ce5d3;
+        --dash-action-hover: #b0f1e3;
+        --dash-on-action: #102d2b;
+        --dash-next: #213f42;
+        --dash-scroll-thumb: #8ca8b8;
+        color-scheme: dark;
+    }
+}
+
+.site-dashboard {
+    --bs-border-color: var(--dash-edge);
+    --bs-secondary-color: var(--dash-muted);
+    color: var(--dash-ink);
+}
+
+.site-dashboard-intro {
+    margin-block-end: 1.75rem;
+}
+
+.site-dashboard-intro h1 {
+    margin-block: .25rem .5rem;
+    font-size: clamp(2rem, 5vw, 3.375rem);
+    font-weight: 750;
+    letter-spacing: -.045em;
+}
+
+.site-dashboard-intro p {
+    margin-block-end: 0;
+    color: var(--dash-muted);
+}
+
+.site-dashboard-intro .site-dashboard-kicker {
+    color: var(--dash-action);
+    font-size: .875rem;
+    font-weight: 700;
+    letter-spacing: .035em;
+}
+
+.site-dashboard .card,
+.site-dashboard-record {
+    color: var(--dash-ink);
+    background: var(--dash-surface);
+    border: 1px solid var(--dash-edge);
+}
+
+.site-dashboard .card {
+    border-radius: 1rem;
+}
+
+.site-dashboard .site-dashboard-next {
+    background: var(--dash-next);
+}
+
+.site-dashboard a:not(.btn) {
+    color: var(--dash-action);
+    text-underline-offset: .2em;
+}
+
+.site-dashboard .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 44px;
+}
+
+.site-dashboard .btn-primary {
+    color: var(--dash-on-action);
+    background: var(--dash-action);
+    border-color: var(--dash-action);
+}
+
+.site-dashboard .btn-primary:hover {
+    color: var(--dash-on-action);
+    background: var(--dash-action-hover);
+    border-color: var(--dash-action-hover);
+}
+
+.site-dashboard .btn-outline-primary {
+    color: var(--dash-action);
+    border-color: var(--dash-action);
+}
+
+.site-dashboard .btn-outline-primary:hover {
+    color: var(--dash-on-action);
+    background: var(--dash-action);
+}
+
+.site-dashboard :is(a, button, .site-dashboard-services):focus-visible {
+    outline: 3px solid var(--dash-action);
+    outline-offset: 3px;
+}
+
+.site-dashboard-services {
+    scrollbar-color: var(--dash-scroll-thumb) var(--dash-surface);
+}
+
+.site-dashboard-services .table {
+    --bs-table-color: var(--dash-ink);
+    --bs-table-bg: transparent;
+    --bs-table-border-color: var(--dash-edge);
+}

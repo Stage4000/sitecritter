@@ -4,8 +4,26 @@ $activeWebsiteCount = count(array_filter($websiteServices, static fn (array $ser
 $attentionWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => in_array($service['status'] ?? '', ['failed', 'suspended'], true)));
 $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => in_array($service['status'] ?? '', ['pending', 'awaiting_payment', 'queued', 'provisioning', 'runtime_ready'], true)));
 ?>
-<div class="container py-4">
+<div class="container site-dashboard py-3">
+    <header class="site-dashboard-intro">
+        <p class="site-dashboard-kicker">Your SiteCritter workspace</p>
+        <h1>Dashboard</h1>
+        <p>See what needs your attention and manage your services in one place.</p>
+    </header>
     <div class="row g-4 mb-4">
+        <div class="col-md-4">
+            <div class="card metric-card site-dashboard-next h-100">
+                <div class="card-body">
+                    <p class="text-muted small mb-1">Next action</p>
+                    <h2 class="h5 mb-2"><?= e((string) ($dashboard_onboarding['title'] ?? 'Choose or pay for a plan')) ?></h2>
+                    <?php if (!empty($dashboard_onboarding['service_name'])): ?>
+                        <p class="small text-muted mb-2"><?= e((string) $dashboard_onboarding['service_name']) ?></p>
+                    <?php endif; ?>
+                    <p class="mb-3 text-muted"><?= e((string) ($dashboard_onboarding['description'] ?? 'Start with a plan, then follow the guided launch steps.')) ?></p>
+                    <a class="btn btn-primary btn-sm" href="<?= e((string) ($dashboard_onboarding['action_url'] ?? '/catalog')) ?>"><?= e((string) ($dashboard_onboarding['action_label'] ?? 'Browse plans')) ?></a>
+                </div>
+            </div>
+        </div>
         <div class="col-md-4">
             <div class="card metric-card h-100">
                 <div class="card-body">
@@ -30,19 +48,6 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                 </div>
             </div>
         </div>
-        <div class="col-md-4">
-            <div class="card metric-card h-100">
-                <div class="card-body">
-                    <p class="text-muted small mb-1">Next action</p>
-                    <h2 class="h5 mb-2"><?= e((string) ($dashboard_onboarding['title'] ?? 'Choose or pay for a plan')) ?></h2>
-                    <?php if (!empty($dashboard_onboarding['service_name'])): ?>
-                        <p class="small text-muted mb-2"><?= e((string) $dashboard_onboarding['service_name']) ?></p>
-                    <?php endif; ?>
-                    <p class="mb-3 text-muted"><?= e((string) ($dashboard_onboarding['description'] ?? 'Start with a plan, then follow the guided launch steps.')) ?></p>
-                    <a class="btn btn-primary btn-sm" href="<?= e((string) ($dashboard_onboarding['action_url'] ?? '/catalog')) ?>"><?= e((string) ($dashboard_onboarding['action_label'] ?? 'Browse plans')) ?></a>
-                </div>
-            </div>
-        </div>
     </div>
 
     <div class="row g-4">
@@ -53,14 +58,14 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                         <h2 class="h5 mb-0" id="services" tabindex="-1">Services</h2>
                         <a class="btn btn-sm btn-primary" href="/catalog">Add service</a>
                     </div>
-                    <div class="table-responsive">
+                    <div class="table-responsive site-dashboard-services" tabindex="0" role="region" aria-labelledby="services">
                         <table class="table align-middle">
                             <thead>
                                 <tr>
-                                    <th>Service</th>
-                                    <th>Status</th>
-                                    <th>Billing</th>
-                                    <th>Next step</th>
+                                    <th scope="col">Service</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Billing</th>
+                                    <th scope="col">Next step</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -110,7 +115,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                             <p class="text-muted mb-0">No subscriptions yet.</p>
                         <?php endif; ?>
                         <?php foreach (($subscriptions ?? []) as $subscription): ?>
-                            <div class="border rounded p-3 bg-white">
+                            <div class="border rounded p-3 site-dashboard-record">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($subscription['product_name']) ?></div>
@@ -130,7 +135,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                             <p class="text-muted mb-0">No invoices yet.</p>
                         <?php endif; ?>
                         <?php foreach ($invoices as $invoice): ?>
-                            <div class="border rounded p-3 bg-white">
+                            <div class="border rounded p-3 site-dashboard-record">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold">Invoice #<?= e((string) $invoice['id']) ?></div>
@@ -169,7 +174,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                             <p class="text-muted mb-0">No recent notifications.</p>
                         <?php endif; ?>
                         <?php foreach ($notifications as $notification): ?>
-                            <div class="border rounded p-3 bg-white">
+                            <div class="border rounded p-3 site-dashboard-record">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div class="fw-semibold"><?= e($notification['subject']) ?></div>
                                     <div class="small text-muted"><?= e((string) $notification['created_at']) ?></div>
