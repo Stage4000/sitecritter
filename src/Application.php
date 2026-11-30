@@ -469,6 +469,8 @@ class Application
             \App\Controllers\PrivatePageController::class => new \App\Controllers\PrivatePageController($this),
             \App\Controllers\SiteWorkspaceController::class => new \App\Controllers\SiteWorkspaceController($this),
             AdminController::class => new AdminController($this),
+            \App\Controllers\AdminCustomerController::class => new \App\Controllers\AdminCustomerController($this),
+            \App\Controllers\AdminCustomerPreviewController::class => new \App\Controllers\AdminCustomerPreviewController($this),
             PublicFormController::class => new PublicFormController($this),
             WebhookController::class => new WebhookController($this),
             default => throw new RuntimeException('Unable to resolve class: ' . $class),

@@ -45,7 +45,7 @@ class AuthService
         $user = $statement->fetch(PDO::FETCH_ASSOC);
 
         if (!$user || !(bool) $user['is_active']) {
-            unset($_SESSION['auth_user_id']);
+            unset($_SESSION['auth_user_id'], $_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce']);
 
             return null;
         }
@@ -94,6 +94,7 @@ class AuthService
             return false;
         }
 
+        unset($_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce']);
         $_SESSION['auth_user_id'] = (int) $user['id'];
         $this->user = null;
 
@@ -102,7 +103,7 @@ class AuthService
 
     public function logout(): void
     {
-        unset($_SESSION['auth_user_id']);
+        unset($_SESSION['auth_user_id'], $_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce']);
         $this->user = null;
     }
 
@@ -174,6 +175,7 @@ class AuthService
             throw $throwable;
         }
 
+        unset($_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce']);
         $_SESSION['auth_user_id'] = $userId;
         $this->user = null;
 
