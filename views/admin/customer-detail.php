@@ -15,6 +15,29 @@
         </div>
     </div>
 
+    <?php if (!empty($supportEnabled)): ?>
+        <section class="card card-body mb-4" aria-labelledby="customer-support-heading">
+            <h2 id="customer-support-heading" class="h5">Switch to customer account</h2>
+            <?php if (!empty($supportUnavailable)): ?>
+                <p class="mb-0">Support access is unavailable right now.</p>
+            <?php else: ?>
+                <p>Open this customer’s dashboard for up to 10 minutes. You can inspect their sites and edit supported Builder draft text. Billing, publishing, and account settings stay locked.</p>
+                <?php if (empty($supportTargets)): ?>
+                    <p class="text-muted mb-0">This customer does not have an active customer login.</p>
+                <?php endif; ?>
+                <?php foreach (($supportTargets ?? []) as $target): ?>
+                    <form class="mt-2" method="post" action="/admin/customers/<?= e((string) $customer['id']) ?>/switch">
+                        <?= csrf_input() ?>
+                        <input type="hidden" name="target_user_id" value="<?= e((string) $target['id']) ?>">
+                        <button type="submit" class="btn btn-outline-primary">
+                            Switch to <?= e((string) $target['name']) ?>
+                        </button>
+                    </form>
+                <?php endforeach; ?>
+            <?php endif; ?>
+        </section>
+    <?php endif; ?>
+
     <div class="row g-4">
         <div class="col-lg-6">
             <div class="card table-card">

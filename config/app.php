@@ -7,6 +7,7 @@ $rootPath = dirname(__DIR__);
 return [
     'name' => env('APP_NAME', 'Unified Hosting Platform'),
     'env' => env('APP_ENV', 'local'),
+    'customer_support_enabled' => env('CUSTOMER_SUPPORT_ENABLED', '0') === '1',
     'url' => env('APP_URL', 'http://localhost:8000'),
     'billing' => [
         'invoice_due_days' => (int) env('BILLING_INVOICE_DUE_DAYS', '1'),

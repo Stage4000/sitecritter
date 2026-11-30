@@ -25,6 +25,22 @@ class CustomerController
         }
 
         $pdo = $this->app->db()->pdo();
+        $inCustomerSupport = $this->app->auth()->inCustomerSupport();
+        if ($inCustomerSupport) {
+            $statement = $pdo->prepare(
+                'SELECT s.id, s.name, s.status, p.name AS product_name, pl.name AS plan_name
+                 FROM services s JOIN plans pl ON pl.id = s.plan_id JOIN products p ON p.id = pl.product_id
+                 WHERE s.customer_id = :customer_id ORDER BY s.id DESC'
+            );
+            $statement->execute(['customer_id' => $user['customer_id']]);
+            return $this->app->render('customer/dashboard', [
+                'inCustomerSupport' => true,
+                'services' => $statement->fetchAll(PDO::FETCH_ASSOC),
+                'invoices' => [], 'subscriptions' => [], 'notifications' => [],
+                'mailbox_metrics' => ['total_mailboxes' => 0, 'active_mailboxes' => 0],
+                'stripe_checkout_enabled' => false, 'dashboard_onboarding' => [],
+            ]);
+        }
 
         $serviceStatement = $pdo->prepare(
             'SELECT s.*, p.name AS product_name, pl.name AS plan_name, pl.builder_enabled
@@ -67,6 +83,7 @@ class CustomerController
         unset($service);
 
         return $this->app->render('customer/dashboard', [
+            'inCustomerSupport' => false,
             'services' => $services,
             'invoices' => $invoiceStatement->fetchAll(PDO::FETCH_ASSOC),
             'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),

@@ -70,6 +70,8 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $routes = [
         ['/', 'home', 'public'], ['/login', 'auth/login', 'public'], ['/register', 'auth/register', 'public'],
         ['/dashboard', 'customer/dashboard', 'customer'], ['/account', 'customer/profile', 'customer'], ['/catalog', 'customer/catalog', 'customer'],
+        ['/support/services/{id}', 'support/service', 'customer'],
+        ['/support/services/{id}/pages/{pageId}', 'support/draft', 'customer'],
         ['/services/{id}', 'customer/service-detail', 'customer'], ['/services/{id}/builder', 'customer/builder-index', 'customer'],
         ['/services/{id}/builder/releases', 'customer/builder-publication', 'customer'],
         ['/services/{id}/builder/pages/create', 'customer/builder-page-form', 'customer'],
@@ -139,6 +141,15 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'completed_at' => null, 'notes' => null, 'last_error' => null,
             ]];
         }
+        if ($view === 'support/service') {
+            $data = array_merge($data, ['service' => ['name' => 'Synthetic website', 'product_name' => 'Website hosting', 'plan_name' => 'Starter', 'status' => 'active'],
+                'switched' => true, 'pages' => [['id' => 1, 'title' => 'Synthetic homepage']], 'serviceId' => 1]);
+        }
+        if ($view === 'support/draft') {
+            $data = array_merge($data, ['serviceId' => 1, 'pageId' => 1, 'editor' => [
+                'title' => 'Synthetic homepage', 'revision' => 1, 'fields' => ['fixture-title' => ['label' => 'Heading', 'value' => 'Synthetic heading', 'limit' => 80]],
+            ]]);
+        }
         if ($view === 'admin/customer-new') {
             $data = array_merge($data, ['name' => '', 'billingEmail' => '', 'errors' => [], 'customerFormNonce' => 'synthetic-form-marker']);
         }
@@ -165,6 +176,12 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         }
         $save('page-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $html, $metadata);
     }
+    $save('state-dormant-support-consent', $render('support/consent', ['grants' => [], 'now' => 1], 'customer'),
+        ['kind' => 'error', 'view' => 'support/consent', 'role' => 'customer']);
+    $save('state-support-code', $render('support/code', ['code' => 'synthetic-example-not-a-live-code', 'customerId' => 1], 'admin'),
+        ['kind' => 'error', 'view' => 'support/code', 'role' => 'admin']);
+    $save('state-support-unavailable', $render('support/unavailable', ['canEnd' => true], 'admin'),
+        ['kind' => 'error', 'view' => 'support/unavailable', 'role' => 'admin']);
     $save('error-404', $render('errors/404', $base, 'public'), ['kind' => 'error', 'route' => '/missing-fixture-page', 'view' => 'errors/404', 'role' => 'public']);
     foreach (['articles-unavailable','forum-unavailable','messages-unavailable','paid-access-unavailable','store-products-unavailable','store-quote-variant-picker','statistics-error'] as $name) {
         $view = 'customer/' . $name;

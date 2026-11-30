@@ -10,6 +10,7 @@ use App\Http\Response;
 use App\Services\BackupRecoveryScope;
 use App\Services\BuilderService;
 use App\Services\CheckedBuilderReleaseBackup;
+use App\Services\CustomerSupportGrants;
 use App\Services\RegistrarOperationLedger;
 use PDO;
 use RuntimeException;
@@ -100,9 +101,18 @@ class AdminController
             return $this->app->redirect('/admin/customers');
         }
 
-        return $this->app->render('admin/customer-detail', [
-            'customer' => $customer,
-        ]);
+        $supportEnabled = $this->app->config('customer_support_enabled', false) === true && $customer['status'] === 'active';
+        $supportUnavailable = false;
+        $supportTargets = [];
+        if ($supportEnabled) {
+            try {
+                $supportTargets = (new CustomerSupportGrants($this->app))->switchTargets((int) $customer['id']);
+            } catch (\Throwable) {
+                $supportUnavailable = true;
+            }
+        }
+        $response = $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets'));
+        return $supportEnabled ? $response->withHeaders(['Cache-Control' => 'private, no-store, max-age=0']) : $response;
     }
 
     public function products(Request $request): Response

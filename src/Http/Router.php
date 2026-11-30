@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http;
 
 use App\Application;
+use App\Services\CustomerSupportGrants;
+use Throwable;
 
 class Router
 {
@@ -34,6 +36,53 @@ class Router
     }
 
     public function dispatch(Request $request, Application $app): Response
+    {
+        if (!isset($_SESSION[CustomerSupportGrants::SESSION_KEY])) {
+            return $this->dispatchRoute($request, $app);
+        }
+        $headers = ['Cache-Control' => 'private, no-store, max-age=0', 'Referrer-Policy' => 'no-referrer'];
+        $session = CustomerSupportGrants::session();
+        try {
+            $real = $app->auth()->refreshRealUser();
+            $admin = CustomerSupportGrants::id($real['id'] ?? null);
+            if ($app->config('customer_support_enabled', false) !== true || $session === null || $admin === null
+                || !in_array('admin', $real['roles'] ?? [], true) || $session['admin_id'] !== $admin) {
+                unset($_SESSION[CustomerSupportGrants::SESSION_KEY]);
+                return new Response('Customer support is no longer authorized. Open the admin panel again.', 403, $headers);
+            }
+            if ($request->path() === CustomerSupportGrants::CONTROL_END && $request->method() === 'POST') {
+                return $this->dispatchRoute($request, $app)->withHeaders($headers);
+            }
+            $grants = new CustomerSupportGrants($app);
+            $customer = $grants->admit($session, $admin);
+            if ($customer === null) {
+                unset($_SESSION[CustomerSupportGrants::SESSION_KEY]);
+                if ($request->method() !== 'GET') {
+                    return new Response('Customer support ended. No action was taken.', 403, $headers);
+                }
+                return new Response('', 303, ['Location' => '/admin/customers/' . $session['customer_id']] + $headers);
+            }
+            $path = $request->path();
+            $method = $request->method();
+            $read = $method === 'GET' && ($path === '/dashboard'
+                || preg_match('#\A/support/services/[1-9][0-9]*\z#', $path) === 1);
+            $editor = ($customer['support_mode'] ?? null) === 'admin_switch' && in_array($method, ['GET', 'POST'], true)
+                && preg_match('#\A/support/services/[1-9][0-9]*/pages/[1-9][0-9]*\z#', $path) === 1;
+            if (!$read && !$editor) {
+                return $app->render('support/unavailable', ['canEnd' => true], 403)->withHeaders($headers);
+            }
+            $response = $app->auth()->renderInCustomerSupport($customer, fn (): Response => $this->dispatchRoute($request, $app));
+            if ($method === 'GET' && $grants->admit($session, $admin) === null) {
+                unset($_SESSION[CustomerSupportGrants::SESSION_KEY]);
+                return new Response('', 303, ['Location' => '/admin/customers/' . $session['customer_id']] + $headers);
+            }
+            return $response->withHeaders($headers);
+        } catch (Throwable) {
+            return new Response('Customer support access or the result could not be verified. Check the current state before retrying.', 503, $headers);
+        }
+    }
+
+    private function dispatchRoute(Request $request, Application $app): Response
     {
         foreach ($this->routes as $route) {
             if ($route['method'] !== $request->method()) {

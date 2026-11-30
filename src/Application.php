@@ -471,6 +471,7 @@ class Application
             AdminController::class => new AdminController($this),
             \App\Controllers\AdminCustomerController::class => new \App\Controllers\AdminCustomerController($this),
             \App\Controllers\AdminCustomerPreviewController::class => new \App\Controllers\AdminCustomerPreviewController($this),
+            \App\Controllers\CustomerSupportController::class => new \App\Controllers\CustomerSupportController($this),
             PublicFormController::class => new PublicFormController($this),
             WebhookController::class => new WebhookController($this),
             default => throw new RuntimeException('Unable to resolve class: ' . $class),

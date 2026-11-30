@@ -11,7 +11,8 @@
     <a class="site-skip-link" href="#sitecritter-app-main">Skip to main content</a>
     <nav class="navbar navbar-expand-lg site-header" aria-label="Main navigation">
         <div class="container">
-            <a class="navbar-brand site-brand" href="/" aria-label="SiteCritter home">
+            <?php $supportLayout = isset($app) && $app->auth()->inCustomerSupport(); ?>
+            <a class="navbar-brand site-brand" href="<?= $supportLayout ? '/dashboard' : '/' ?>" aria-label="<?= $supportLayout ? 'Customer dashboard' : 'SiteCritter home' ?>">
                 <span class="site-brand-mark" aria-hidden="true">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" focusable="false">
                         <path d="m8.5 7-5 5 5 5m7-10 5 5-5 5M13 6l-2 12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
@@ -21,7 +22,9 @@
             </a>
             <div class="collapse navbar-collapse show">
                 <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-                    <?php if ($authUser): ?>
+                    <?php if ($supportLayout): ?>
+                        <li class="nav-item"><a class="nav-link" href="/dashboard">Customer dashboard</a></li>
+                    <?php elseif ($authUser): ?>
                         <?php if (in_array('admin', $authUser['roles'], true)): ?>
                             <li class="nav-item"><a class="nav-link" href="/admin">Admin</a></li>
                             <li class="nav-item"><a class="nav-link" href="/admin/customers">Customers</a></li>
@@ -38,7 +41,13 @@
                     <?php endif; ?>
                 </ul>
                 <div class="d-flex align-items-center site-header-actions">
-                    <?php if ($authUser): ?>
+                    <?php if ($supportLayout): ?>
+                        <span class="small site-account-name">Customer support: <?= e((string) ($authUser['name'] ?? '')) ?></span>
+                        <form method="post" action="/admin/customer-support/end" class="m-0">
+                            <?= csrf_input() ?>
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">End support session</button>
+                        </form>
+                    <?php elseif ($authUser): ?>
                         <span class="small site-account-name"><?= e($authUser['name']) ?></span>
                         <form method="post" action="/logout" class="m-0">
                             <?= csrf_input() ?>

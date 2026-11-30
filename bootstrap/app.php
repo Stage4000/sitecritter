@@ -38,6 +38,9 @@ $app->router()->post('/logout', [App\Controllers\AuthController::class, 'logout'
 $app->router()->get('/dashboard', [App\Controllers\CustomerController::class, 'dashboard']);
 $app->router()->get('/account', [App\Controllers\ProfileController::class, 'show']);
 $app->router()->post('/account', [App\Controllers\ProfileController::class, 'save']);
+$app->router()->get('/support/services/{id}', [App\Controllers\CustomerSupportController::class, 'service']);
+$app->router()->get('/support/services/{id}/pages/{pageId}', [App\Controllers\CustomerSupportController::class, 'draft']);
+$app->router()->post('/support/services/{id}/pages/{pageId}', [App\Controllers\CustomerSupportController::class, 'draft']);
 $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'catalog']);
 $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);
@@ -93,6 +96,8 @@ $app->router()->get('/admin/customers/{id}', [App\Controllers\AdminController::c
 $app->router()->post('/admin/customers/{id}/preview', [App\Controllers\AdminCustomerPreviewController::class, 'start']);
 $app->router()->get('/admin/customer-preview', [App\Controllers\AdminCustomerPreviewController::class, 'show']);
 $app->router()->post('/admin/customer-preview/end', [App\Controllers\AdminCustomerPreviewController::class, 'end']);
+$app->router()->post('/admin/customers/{id}/switch', [App\Controllers\CustomerSupportController::class, 'switchAdmin']);
+$app->router()->post('/admin/customer-support/end', [App\Controllers\CustomerSupportController::class, 'end']);
 $app->router()->get('/admin/products', [App\Controllers\AdminController::class, 'products']);
 $app->router()->post('/admin/products', [App\Controllers\AdminController::class, 'storeProduct']);
 $app->router()->get('/admin/templates', [App\Controllers\AdminController::class, 'templates']);

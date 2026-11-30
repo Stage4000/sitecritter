@@ -1,0 +1,278 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Application;
+use App\Controllers\CustomerController;
+use App\Controllers\CustomerSupportController;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\AuditService;
+use App\Services\AuthService;
+use App\Services\CustomerSupportGrants;
+
+$fixture = static function (callable $exercise): void {
+    $app = new class(['db' => ['dsn' => 'sqlite::memory:', 'user' => null, 'pass' => null, 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]]]) extends Application {
+        /** @var array<int,array<mixed>> */
+        public array $actors = [
+            1 => ['id' => 1, 'roles' => ['admin']],
+            2 => ['id' => 2, 'roles' => ['admin']],
+            10 => ['id' => 10, 'customer_id' => 100, 'roles' => ['customer']],
+            20 => ['id' => 20, 'customer_id' => 200, 'roles' => ['customer']],
+        ];
+        public bool $enabled = true;
+        public bool $failAudit = false;
+        public int $unexpectedWrites = 0;
+        public ?Closure $afterRender = null;
+        /** @var array<string,mixed> */
+        public array $rendered = [];
+        private ?AuthService $supportTestAuth = null;
+        private ?AuditService $supportTestAudit = null;
+        public function config(?string $key = null, mixed $default = null): mixed
+        {
+            return $key === 'customer_support_enabled' ? $this->enabled : parent::config($key, $default);
+        }
+        public function auth(): AuthService
+        {
+            return $this->supportTestAuth ??= new class($this, fn (int $id): ?array => $this->actors[$id] ?? null) extends AuthService {
+                /** @param Closure(int):(?array) $lookup */
+                public function __construct(Application $app, private readonly Closure $lookup) { parent::__construct($app); }
+                public function refreshRealUser(): ?array { return ($this->lookup)((int) ($_SESSION['auth_user_id'] ?? 0)); }
+            };
+        }
+        public function audit(): AuditService
+        {
+            return $this->supportTestAudit ??= new class($this, fn (): bool => $this->failAudit) extends AuditService {
+                /** @param Closure():bool $fail */
+                public function __construct(private readonly Application $testApp, private readonly Closure $fail) { parent::__construct($testApp); }
+                public function log(?int $actorUserId, string $action, string $entityType, ?int $entityId = null, array $context = []): void
+                {
+                    if (($this->fail)()) {
+                        throw new RuntimeException('Synthetic audit refusal');
+                    }
+                    $statement = $this->testApp->db()->prepare('INSERT INTO test_audit (actor, action) VALUES (?, ?)');
+                    $statement->execute([$actorUserId, $action]);
+                }
+            };
+        }
+        public function render(string $template, array $data = [], int $status = 200): Response
+        {
+            $this->rendered = $data;
+            if ($this->afterRender !== null) {
+                ($this->afterRender)();
+            }
+            return new Response($template, $status);
+        }
+    };
+    $app->db()->pdo()->exec(<<<'SQL'
+        CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT, status TEXT);
+        INSERT INTO customers VALUES (100, 'First tenant', 'active'), (200,'Second tenant', 'active');
+        CREATE TABLE users (id INTEGER PRIMARY KEY, customer_id INTEGER, name TEXT, is_active INTEGER);
+        INSERT INTO users VALUES (1,NULL,'Agent One',1),(2,NULL,'Agent Two',1),(10,100,'Customer One',1),(20,200,'Customer Two',1);
+        CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
+        INSERT INTO roles VALUES (1,'admin'),(2,'customer');
+        CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER);
+        INSERT INTO user_roles VALUES (1,1),(2,1),(10,2),(20,2);
+        CREATE TABLE customer_support_codes (digest TEXT PRIMARY KEY, customer_id INTEGER, admin_user_id INTEGER, expires_at INTEGER, used_at INTEGER);
+        CREATE TABLE customer_support_grants (id INTEGER PRIMARY KEY, customer_id INTEGER, customer_user_id INTEGER, admin_user_id INTEGER,
+          granted_at INTEGER, expires_at INTEGER, opened_at INTEGER, session_expires_at INTEGER, revoked_at INTEGER, ended_at INTEGER,
+          access_mode TEXT NOT NULL DEFAULT 'consent');
+        CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT);
+        INSERT INTO products VALUES (1,'Web hosting');
+        CREATE TABLE plans (id INTEGER PRIMARY KEY, name TEXT, product_id INTEGER, builder_enabled INTEGER);
+        INSERT INTO plans VALUES (1,'Test plan',1,1);
+        CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER, plan_id INTEGER, name TEXT, status TEXT, service_type TEXT, billing_status TEXT);
+        INSERT INTO services VALUES (7,100,1,'Allowed website','active','website_hosting','paid'), (8,200,1,'Foreign website','active','website_hosting','paid');
+        CREATE TABLE websites (id INTEGER PRIMARY KEY, service_id INTEGER, builder_enrolled INTEGER);
+        INSERT INTO websites VALUES (70,7,1),(80,8,1);
+        CREATE TABLE website_pages (id INTEGER PRIMARY KEY, website_id INTEGER, title TEXT, slug TEXT, is_homepage INTEGER,
+          current_revision_id INTEGER, published_revision_id INTEGER, updated_at TEXT);
+        INSERT INTO website_pages VALUES (71,70,'Allowed page','/keep',1,101,101,NULL),(81,80,'Foreign page','/',1,102,102,NULL);
+        CREATE TABLE website_page_revisions (id INTEGER PRIMARY KEY, page_id INTEGER, revision_number INTEGER, content_json TEXT, created_at TEXT);
+        INSERT INTO website_page_revisions VALUES
+          (101,71,1,'{"theme":{"accent":"#0077ff","other":{}},"sections":[{"type":"hero","heading":"Old","body":"Keep","button":{"url":"/preserve"}},{"type":"form","enabled":true}]}',NULL),
+          (102,81,1,'{"sections":[{"type":"hero","heading":"Private other customer"}]}',NULL);
+        CREATE TABLE test_audit (actor INTEGER, action TEXT);
+        SQL);
+    $app->router()->get('/dashboard', [CustomerController::class, 'dashboard']);
+    $app->router()->get('/support/services/{id}', [CustomerSupportController::class, 'service']);
+    $app->router()->get('/support/services/{id}/pages/{pageId}', [CustomerSupportController::class, 'draft']);
+    $app->router()->post('/support/services/{id}/pages/{pageId}', [CustomerSupportController::class, 'draft']);
+    $app->router()->post('/admin/customers/{id}/switch', [CustomerSupportController::class, 'switchAdmin']);
+    $app->router()->post('/account/support/grant', [CustomerSupportController::class, 'grant']);
+    $app->router()->post('/account/support/{id}/revoke', [CustomerSupportController::class, 'revoke']);
+    $app->router()->post('/admin/customers/{id}/support/code', [CustomerSupportController::class, 'code']);
+    $app->router()->post('/admin/customers/{id}/support/start', [CustomerSupportController::class, 'start']);
+    $app->router()->post('/admin/customer-support/end', [CustomerSupportController::class, 'end']);
+    $app->router()->get('/account', static function () use ($app): Response { $app->unexpectedWrites++; return new Response('private profile'); });
+    $app->router()->post('/billing/checkout', static function () use ($app): Response { $app->unexpectedWrites++; return new Response('mutation'); });
+    $app->router()->post('/services/{id}/builder/publish', static function () use ($app): Response { $app->unexpectedWrites++; return new Response('publish'); });
+    $prior = $_SESSION ?? [];
+    try {
+        $_SESSION = [];
+        $exercise($app);
+    } finally {
+        $_SESSION = $prior;
+    }
+};
+
+$actor = static function (int $id): void { $_SESSION = ['auth_user_id' => $id, '_csrf_token' => 'support-test-token']; };
+$request = static function (Application $app, string $method, string $path, array $body = []): Response {
+    return $app->router()->dispatch(new Request($method, $path, [], $body, '', []), $app);
+};
+$part = static fn (Response $response, string $name): mixed => (new ReflectionProperty(Response::class, $name))->getValue($response);
+$csrf = ['_csrf' => 'support-test-token'];
+
+return [
+    'support sessions use opaque one-use customer consent and preserve the true actor while allowing only scoped reads' =>
+    static function () use ($fixture, $actor, $request, $part, $csrf): void {
+        $fixture(static function ($app) use ($actor, $request, $part, $csrf): void {
+            $actor(1);
+            $issued = $request($app, 'POST', '/admin/customers/100/support/code', $csrf);
+            test_assert_same(200, $part($issued, 'status'));
+            $code = $app->rendered['code'];
+            test_assert_true(is_string($code) && strlen($code) === 40);
+            $digest = $app->db()->pdo()->query('SELECT digest FROM customer_support_codes')->fetchColumn();
+            test_assert_same(hash('sha256', $code), $digest);
+            $actor(20);
+            $payload = $csrf + ['support_code' => $code, 'confirm_read_only' => 'yes'];
+            test_assert_same(403, $part($request($app, 'POST', '/account/support/grant', $payload), 'status'));
+            $actor(10);
+            test_assert_same(303, $part($request($app, 'POST', '/account/support/grant', $payload), 'status'));
+            test_assert_same(403, $part($request($app, 'POST', '/account/support/grant', $payload), 'status'));
+            $actor(2);
+            $start = $csrf + ['grant_id' => '1'];
+            test_assert_same(403, $part($request($app, 'POST', '/admin/customers/100/support/start', $start), 'status'));
+            $actor(1);
+            test_assert_same(403, $part($request($app, 'POST', '/admin/customers/200/support/start', $start), 'status'));
+            test_assert_same('/dashboard', $part($request($app, 'POST', '/admin/customers/100/support/start', $start), 'headers')['Location']);
+            test_assert_same(1, $_SESSION['auth_user_id']);
+            $dashboard = $request($app, 'GET', '/dashboard');
+            test_assert_same(200, $part($dashboard, 'status'));
+            test_assert_same('private, no-store, max-age=0', $part($dashboard, 'headers')['Cache-Control']);
+            test_assert_same(true, $app->rendered['inCustomerSupport']);
+            test_assert_same(['Allowed website'], array_column($app->rendered['services'], 'name'));
+            test_assert_same([], $app->rendered['invoices']);
+            test_assert_same(false, $app->auth()->inCustomerSupport());
+            test_assert_same(200, $part($request($app, 'GET', '/support/services/7'), 'status'));
+            test_assert_same(403, $part($request($app, 'GET', '/support/services/7/pages/71'), 'status'));
+            test_assert_same(404, $part($request($app, 'GET', '/support/services/8'), 'status'));
+            test_assert_same(403, $part($request($app, 'GET', '/account'), 'status'));
+            test_assert_same(403, $part($request($app, 'POST', '/billing/checkout', $csrf), 'status'));
+            test_assert_same(0, $app->unexpectedWrites);
+            test_assert_same(403, $part($request($app, 'POST', '/admin/customer-support/end'), 'status'));
+            test_assert_true(isset($_SESSION[CustomerSupportGrants::SESSION_KEY]));
+            test_assert_same('/admin/customers/100', $part($request($app, 'POST', '/admin/customer-support/end', $csrf), 'headers')['Location']);
+            test_assert_same(1, $_SESSION['auth_user_id']);
+            test_assert_true(!isset($_SESSION[CustomerSupportGrants::SESSION_KEY]));
+            test_assert_same(403, $part($request($app, 'POST', '/admin/customers/100/support/start', $start), 'status'));
+            $audit = $app->db()->pdo()->query('SELECT actor, action FROM test_audit ORDER BY rowid')->fetchAll(PDO::FETCH_ASSOC);
+            test_assert_same([1, 10, 1, 1], array_map('intval', array_column($audit, 'actor')));
+            test_assert_same(['customer.support_code_issued','customer.support_granted','customer.support_started','customer.support_ended'], array_column($audit, 'action'));
+        });
+    },
+    'support sessions fail closed for revocation, expiry, role changes, disabled configuration, or unverified audit' =>
+    static function () use ($fixture, $actor, $request, $part, $csrf): void {
+        $fixture(static function ($app) use ($actor, $request, $part, $csrf): void {
+            $grants = new CustomerSupportGrants($app);
+            $app->enabled = false;
+            $actor(1);
+            test_assert_same(404, $part($request($app, 'POST', '/admin/customers/100/support/code', $csrf), 'status'));
+            $app->enabled = true;
+            $app->failAudit = true;
+            test_assert_same(503, $part($request($app, 'POST', '/admin/customers/100/support/code', $csrf), 'status'));
+            test_assert_same(0, (int) $app->db()->pdo()->query('SELECT COUNT(*) FROM customer_support_codes')->fetchColumn());
+            $app->failAudit = false;
+            $create = static function (int $id) use ($grants, $actor): void {
+                $grants->grant(10, 100, $grants->issueCode(1, 100));
+                $actor(1);
+                $_SESSION[CustomerSupportGrants::SESSION_KEY] = $grants->start($id, 1, 100);
+            };
+            $create(1);
+            $adminSession = $_SESSION;
+            $actor(20);
+            test_assert_same(403, $part($request($app, 'POST', '/account/support/1/revoke', $csrf), 'status'));
+            $actor(10);
+            test_assert_same(303, $part($request($app, 'POST', '/account/support/1/revoke', $csrf), 'status'));
+            $_SESSION = $adminSession;
+            test_assert_same(403, $part($request($app, 'POST', '/billing/checkout', $csrf), 'status'));
+            test_assert_true(!isset($_SESSION[CustomerSupportGrants::SESSION_KEY]));
+            test_assert_same(0, $app->unexpectedWrites);
+            $create(2);
+            $app->db()->pdo()->exec('UPDATE customer_support_grants SET session_expires_at = 1 WHERE id = 2');
+            test_assert_same(303, $part($request($app, 'GET', '/dashboard'), 'status'));
+            $create(3);
+            $app->db()->pdo()->exec('DELETE FROM user_roles WHERE user_id = 10');
+            test_assert_same(303, $part($request($app, 'GET', '/dashboard'), 'status'));
+            test_assert_true(!isset($_SESSION[CustomerSupportGrants::SESSION_KEY]));
+            $app->db()->pdo()->exec('INSERT INTO user_roles VALUES (10,2)');
+            $create(4);
+            // A consent change during the page read must suppress the staged response.
+            $app->afterRender = static function () use ($app): void {
+                $app->db()->pdo()->exec('UPDATE customer_support_grants SET revoked_at = 1 WHERE id = 4');
+            };
+            $lostDuringRender = $request($app, 'GET', '/dashboard');
+            test_assert_same(303, $part($lostDuringRender, 'status'));
+            test_assert_same('', $part($lostDuringRender, 'body'));
+            test_assert_true(!isset($_SESSION[CustomerSupportGrants::SESSION_KEY]));
+            $app->afterRender = null;
+            $create(5);
+            unset($app->actors[1]);
+            test_assert_same(403, $part($request($app, 'GET', '/dashboard'), 'status'));
+        });
+    },
+    'admin switch needs no code and only makes audited text-only writes to an owned existing Builder draft' =>
+    static function () use ($fixture, $actor, $request, $part, $csrf): void {
+        $fixture(static function ($app) use ($actor, $request, $part, $csrf): void {
+            $switch = '/admin/customers/100/switch';
+            $payload = $csrf + ['target_user_id' => '10'];
+            $actor(10);
+            test_assert_same(403, $part($request($app, 'POST', $switch, $payload), 'status'));
+            $actor(1);
+            test_assert_same(403, $part($request($app, 'POST', $switch, ['target_user_id' => '10']), 'status'));
+            foreach (['1', '20'] as $wrong) {
+                test_assert_same(403, $part($request($app, 'POST', $switch, $csrf + ['target_user_id' => $wrong]), 'status'));
+            }
+            $app->failAudit = true;
+            test_assert_same(503, $part($request($app, 'POST', $switch, $payload), 'status'));
+            test_assert_true(!isset($_SESSION[CustomerSupportGrants::SESSION_KEY]));
+            $app->failAudit = false;
+            test_assert_same('/dashboard', $part($request($app, 'POST', $switch, $payload), 'headers')['Location']);
+            test_assert_same(1, $_SESSION['auth_user_id']);
+            $owned = '/support/services/7/pages/71';
+            test_assert_same(200, $part($request($app, 'GET', '/support/services/7'), 'status'));
+            test_assert_same(['Allowed page'], array_column($app->rendered['pages'], 'title'));
+            test_assert_same('private, no-store, max-age=0', $part($request($app, 'GET', $owned), 'headers')['Cache-Control']);
+            test_assert_same('Old', $app->rendered['editor']['fields']['hero_heading']['value']);
+            foreach (['/support/services/7/pages/81', '/support/services/8/pages/81'] as $foreign) {
+                test_assert_same(404, $part($request($app, 'GET', $foreign), 'status'));
+                test_assert_same(404, $part($request($app, 'POST', $foreign, $csrf + ['revision_id' => '102', 'text' => ['hero_heading' => 'Refused']]), 'status'));
+            }
+            test_assert_same(403, $part($request($app, 'POST', '/services/7/builder/publish', $csrf), 'status'));
+            test_assert_same(0, $app->unexpectedWrites);
+            test_assert_same(403, $part($request($app, 'POST', $owned, $csrf + ['revision_id' => '101', 'text' => ['slug' => '/changed']]), 'status'));
+            test_assert_same(403, $part($request($app, 'POST', $owned, ['revision_id' => '101', 'text' => ['hero_heading' => 'Refused']]), 'status'));
+            $write = $csrf + ['revision_id' => '101', 'text' => ['hero_heading' => 'Updated']];
+            $app->failAudit = true;
+            test_assert_same(503, $part($request($app, 'POST', $owned, $write), 'status'));
+            test_assert_same(101, (int) $app->db()->pdo()->query('SELECT current_revision_id FROM website_pages WHERE id = 71')->fetchColumn());
+            $app->failAudit = false;
+            test_assert_same(303, $part($request($app, 'POST', $owned, $write), 'status'));
+            $db = $app->db()->pdo();
+            $page = $db->query('SELECT * FROM website_pages WHERE id = 71')->fetch(PDO::FETCH_ASSOC);
+            test_assert_same('/keep', $page['slug']);
+            test_assert_same(101, (int) $page['published_revision_id']);
+            test_assert_same(103, (int) $page['current_revision_id']);
+            $changed = json_decode((string) $db->query('SELECT content_json FROM website_page_revisions WHERE id = 103')->fetchColumn(), true, 32, JSON_THROW_ON_ERROR);
+            test_assert_same('Updated', $changed['sections'][0]['heading']);
+            test_assert_same('/preserve', $changed['sections'][0]['button']['url']);
+            test_assert_same(true, $changed['sections'][1]['enabled']);
+            test_assert_same(303, $part($request($app, 'POST', $owned, $write), 'status'));
+            test_assert_same(3, (int) $db->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn());
+            test_assert_same('/admin/customers/100', $part($request($app, 'POST', '/admin/customer-support/end', $csrf), 'headers')['Location']);
+            $events = $db->query('SELECT actor, action FROM test_audit ORDER BY rowid')->fetchAll(PDO::FETCH_ASSOC);
+            test_assert_same([1, 1, 1], array_map('intval', array_column($events, 'actor')));
+            test_assert_same(['customer.support_switch_started', 'customer.support_draft_write', 'customer.support_switch_ended'], array_column($events, 'action'));
+        });
+    },
+];

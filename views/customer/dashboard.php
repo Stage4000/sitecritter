@@ -10,7 +10,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
         <p class="site-dashboard-kicker">Your SiteCritter workspace</p>
         <h1>Dashboard</h1>
         <?php if ($inCustomerSupport): ?>
-            <p>Customer support view. Service information is read-only.</p>
+            <p>Customer support workspace. Open a site to manage supported drafts.</p>
         <?php else: ?>
             <p>Manage your websites, domains, email and billing from one place.</p>
             <nav class="site-dashboard-links" aria-label="Dashboard shortcuts">
