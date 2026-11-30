@@ -42,9 +42,9 @@ AssertPathIsDirectory={listener.parent}
 [Socket]
 ListenStream={listener}
 Accept=no
-SocketUser={target.uid}
+SocketUser=root
 SocketGroup={target.gid}
-SocketMode=0600
+SocketMode=0660
 DirectoryMode=0711
 Backlog=16
 RemoveOnStop=yes
@@ -86,12 +86,16 @@ def verify_prepared_transport(target):
         raise prep.Refused("tenant_sql_root_observation_required")
     for directory in (Path(target.runtime.base), listener.parent.parent, listener.parent):
         prep.trusted_directory(str(directory), 0o711)
+        if "system.posix_acl_default" in os.listxattr(directory, follow_symlinks=False):
+            raise prep.Refused("tenant_sql_default_acl")
 
     specs = target.runtime.specs(target.uid, target.gid, target.frontend_gid)
     accounts = prep.NativeAccounts(None)
     for resource in ("account", "group"):
         if accounts.observe(specs[resource]) is None:
             raise prep.Refused("tenant_sql_unprepared_account")
+    if [row.pw_name for row in pwd.getpwall() if row.pw_gid == target.gid] != [specs["account"]["name"]]:
+        raise prep.Refused("tenant_sql_shared_primary_group")
     backend = pwd.getpwnam(BACKEND_ACCOUNT)
     if (backend.pw_uid in (0, target.uid, target.frontend_uid) or backend.pw_gid in (0, target.gid, target.frontend_gid)
             or [row.pw_name for row in pwd.getpwall() if row.pw_uid == backend.pw_uid] != [BACKEND_ACCOUNT]

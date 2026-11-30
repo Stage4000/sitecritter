@@ -12,10 +12,11 @@ Each listener is under the prepared jail at
 `/var/lib/sitecritter/tenants/service-ID/run/sitecritter-sql/mariadb.sock`. The
 `run` and `sitecritter-sql` directories have root ownership and mode 0711.
 The socket is available inside the jail at `/run/sitecritter-sql/mariadb.sock`.
-Its exact tenant UID/GID owns the listener and mode 0600 limits connections.
-The relay runs under that same UID/GID, accepts no caller-selected backend, and
-can open only Unix sockets. This uses the standalone systemd socket unit to
-retain the tenant path while the backend process restarts.
+The listener is root-owned, with mode 0660 and the tenant's exclusive GID.
+Root ownership prevents tenant processes from broadening its permissions.
+The relay runs under the tenant UID/GID, uses a fixed backend, and opens only
+Unix sockets. The systemd socket unit retains the tenant path while the backend
+process restarts.
 
 The backend uses a separate instance of MariaDB that listens only on
 `/run/sitecritter-tenant-mariadb/mariadb.sock` under
@@ -26,7 +27,7 @@ opens a fresh backend connection for each accepted client. An established
 session can fail during restart and new sessions connect once MariaDB returns.
 
 systemd's relay does not carry the original peer credential through to MariaDB.
-MariaDB sees the relay UID, which equals the socket owner's tenant UID. Each
+MariaDB sees the relay UID, which equals the tenant account's UID. Each
 prepared account `scsite_ID` therefore needs its own
 `'scsite_ID'@'localhost' IDENTIFIED VIA unix_socket` account and grants limited
 to the exact tenant schema. Never use a shared SQL account or a grant that
@@ -50,8 +51,8 @@ identity, and their exact jail directories and systemd units. It refuses
 collisions before changing anything. It starts a temporary socket-only MariaDB
 with a new private data directory, installs the rendered tenant units, and
 removes its fixture state when finished. On the installed units it checks
-account and schema identity, local write access, denial for the other tenant
-listener and SQL account, denial of foreign schema access and DDL, and
+account and schema identity, local write access, inability to broaden listener
+permissions, denial for the other tenant listener and SQL account, denial of foreign schema access and DDL, and
 reconnection through the existing tenant listeners after a MariaDB restart.
 It never connects to the control-plane socket.
 

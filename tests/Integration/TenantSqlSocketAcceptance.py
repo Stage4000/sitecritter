@@ -192,8 +192,12 @@ def main():
                 account, schema = account_and_schema(target)
                 listener = relay.endpoint(target)
                 node = listener.lstat()
-                require(node.st_uid == target.uid and node.st_gid == target.gid and node.st_mode & 0o777 == 0o600,
+                require(node.st_uid == 0 and node.st_gid == target.gid and node.st_mode & 0o777 == 0o660,
                         "Tenant listener permissions mismatch")
+                broaden = run("/usr/bin/setpriv", f"--reuid={target.uid}", f"--regid={target.gid}", "--clear-groups",
+                              "--no-new-privs", "--", "/usr/bin/chmod", "0666", str(listener), allowed_failure=True)
+                require(broaden.returncode != 0 and listener.lstat().st_mode & 0o777 == 0o660,
+                        "Tenant could broaden listener access")
                 own_rows(target, [f"tenant {target.service_id}"])
                 socket_client(listener, account, f"INSERT INTO `{schema}`.marker VALUES ('own write')", uid=target.uid)
                 own_rows(target, ["own write", f"tenant {target.service_id}"])
