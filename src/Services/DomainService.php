@@ -156,15 +156,17 @@ class DomainService
             throw new RuntimeException('That domain is already attached in this system.');
         }
 
-        $availability = $this->registrar()->search($domainName);
+        $registrar = $this->registrar();
+        $provider = $registrar->provider();
+        $availability = $registrar->search($domainName);
         if (empty($availability['available'])) {
             throw new RuntimeException('That domain is not available for registration.');
         }
 
-        $payload = ['service_id' => (int) $service['id'], 'domain_name' => $domainName, 'years' => $years];
-        if ($this->registrar()->provider() === 'namesilo') {
+        $payload = ['service_id' => (int) $service['id'], 'domain_name' => $domainName, 'years' => $years,
+            'expected_provider' => $provider];
+        if ($provider === 'namesilo') {
             $payload['expected_customer_id'] = (int) $service['customer_id'];
-            $payload['expected_provider'] = 'namesilo';
         }
         return $this->app->queue()->dispatch('domain.register', $payload, $actorUserId);
     }
@@ -193,12 +195,14 @@ class DomainService
 
         $years = $this->domainPolicy()->normalizeRegistrationYears($years);
 
-        if ((string) $domain['registrar_provider'] !== $this->registrar()->provider()) {
+        $provider = $this->registrar()->provider();
+        if ((string) $domain['registrar_provider'] !== $provider) {
             throw new RuntimeException('Registrar provider mismatch; renewal was not queued.');
         }
-        $payload = ['service_id' => (int) $service['id'], 'domain_id' => $domainId, 'years' => $years];
-        if ($this->registrar()->provider() === 'namesilo') {
-            $payload += ['expected_customer_id' => (int) $service['customer_id'], 'expected_provider' => 'namesilo',
+        $payload = ['service_id' => (int) $service['id'], 'domain_id' => $domainId, 'years' => $years,
+            'expected_provider' => $provider];
+        if ($provider === 'namesilo') {
+            $payload += ['expected_customer_id' => (int) $service['customer_id'],
                 'expected_domain_name' => (string) $domain['domain_name'], 'expected_expires_at' => (string) ($domain['expires_at'] ?? '')];
         }
         return $this->app->queue()->dispatch('domain.renew', $payload, $actorUserId);
@@ -344,6 +348,9 @@ class DomainService
     public function handleDomainRegistration(array $job): void
     {
         $payload = (array) ($job['payload'] ?? []);
+        $registrar = $this->registrar();
+        $provider = $registrar->provider();
+        $this->assertQueuedRegistrarProvider($payload, $provider);
         $serviceId = (int) ($payload['service_id'] ?? 0);
         $domainName = $this->domainPolicy()->assertValidDomain((string) ($payload['domain_name'] ?? ''));
         $years = $this->domainPolicy()->normalizeRegistrationYears((int) ($payload['years'] ?? 1));
@@ -357,7 +364,7 @@ class DomainService
             throw new RuntimeException('Domain registration requires a valid website hosting service.');
         }
 
-        if ($this->registrar()->provider() === 'namesilo') {
+        if ($provider === 'namesilo') {
             (new RegistrarOperationLedger($this->app->db()->pdo()))->hold($job);
             throw new RuntimeException('NameSilo operation recorded as held. No request was sent; administrative review is required.');
         }
@@ -365,6 +372,10 @@ class DomainService
         $existing = $this->findDomainByName($domainName);
         if ($existing && (int) $existing['service_id'] !== $serviceId) {
             throw new RuntimeException('That domain is already attached in this system.');
+        }
+        $existingProvider = $existing['registrar_provider'] ?? null;
+        if ($existingProvider !== null && $existingProvider !== '' && $existingProvider !== $provider) {
+            throw new RuntimeException('Registrar provider mismatch; registration was not attempted.');
         }
 
         if (
@@ -379,14 +390,14 @@ class DomainService
         $domainId = $existing ? (int) $existing['id'] : 0;
 
         try {
-            $result = $this->registrar()->purchase($domainName, $years, $nameservers);
+            $result = $registrar->purchase($domainName, $years, $nameservers);
 
             if ($domainId < 1) {
                 $domainId = $this->attachPrimaryDomain((int) $service['customer_id'], $serviceId, $domainName, null);
             }
 
             $this->updateDomainRegistrarState($domainId, [
-                'registrar_provider' => (string) ($result['provider'] ?? $this->registrar()->provider()),
+                'registrar_provider' => (string) ($result['provider'] ?? $provider),
                 'registrar_domain_id' => (string) ($result['provider_reference'] ?? ''),
                 'registrar_status' => $this->domainPolicy()->normalizeRegistrarStatus((string) ($result['status'] ?? 'active')),
                 'registered_at' => (string) ($result['registered_at'] ?? date('Y-m-d H:i:s')),
@@ -399,7 +410,7 @@ class DomainService
                 $domainId,
                 'purchase',
                 'succeeded',
-                (string) ($result['provider'] ?? $this->registrar()->provider()),
+                (string) ($result['provider'] ?? $provider),
                 (string) ($result['provider_reference'] ?? ''),
                 $result,
                 null
@@ -439,7 +450,7 @@ class DomainService
                     $domainId,
                     'purchase',
                     'failed',
-                    $this->registrar()->provider(),
+                    $provider,
                     null,
                     ['domain_name' => $domainName, 'years' => $years],
                     $throwable->getMessage()
@@ -456,6 +467,9 @@ class DomainService
     public function handleDomainRenewal(array $job): void
     {
         $payload = (array) ($job['payload'] ?? []);
+        $registrar = $this->registrar();
+        $provider = $registrar->provider();
+        $this->assertQueuedRegistrarProvider($payload, $provider);
         $serviceId = (int) ($payload['service_id'] ?? 0);
         $domainId = (int) ($payload['domain_id'] ?? 0);
         $years = $this->domainPolicy()->normalizeRegistrationYears((int) ($payload['years'] ?? 1));
@@ -473,16 +487,16 @@ class DomainService
             throw new RuntimeException('Domain renewal is only available for registrar-managed domains.');
         }
 
-        if ((string) $domain['registrar_provider'] !== $this->registrar()->provider()) {
+        if ((string) $domain['registrar_provider'] !== $provider) {
             throw new RuntimeException('Registrar provider mismatch; renewal was not attempted.');
         }
-        if ($this->registrar()->provider() === 'namesilo') {
+        if ($provider === 'namesilo') {
             (new RegistrarOperationLedger($this->app->db()->pdo()))->hold($job);
             throw new RuntimeException('NameSilo operation recorded as held. No request was sent; administrative review is required.');
         }
 
         try {
-            $result = $this->registrar()->renew(
+            $result = $registrar->renew(
                 (string) $domain['domain_name'],
                 $years,
                 (string) ($domain['expires_at'] ?? '')
@@ -499,7 +513,7 @@ class DomainService
                 $domainId,
                 'renew',
                 'succeeded',
-                (string) ($result['provider'] ?? $this->registrar()->provider()),
+                (string) ($result['provider'] ?? $provider),
                 (string) ($result['provider_reference'] ?? ''),
                 $result,
                 null
@@ -537,7 +551,7 @@ class DomainService
                 $domainId,
                 'renew',
                 'failed',
-                $this->registrar()->provider(),
+                $provider,
                 null,
                 ['years' => $years],
                 $throwable->getMessage()
@@ -628,6 +642,21 @@ class DomainService
     private function domainPolicy(): RegistrarDomainPolicy
     {
         return new RegistrarDomainPolicy();
+    }
+
+    /** @param array<mixed> $payload */
+    private function assertQueuedRegistrarProvider(array $payload, string $provider): void
+    {
+        if ($provider === 'simulated' && array_intersect_key($payload, [
+            'expected_provider' => true, 'expected_customer_id' => true,
+            'expected_domain_name' => true, 'expected_expires_at' => true,
+        ]) === []) {
+            // Historical simulated operations predate the provider field.
+            return;
+        }
+        if (!in_array($provider, ['simulated', 'namesilo'], true) || ($payload['expected_provider'] ?? null) !== $provider) {
+            throw new RuntimeException('Registrar operation does not match the queued provider.');
+        }
     }
 
     private function registrar(): RegistrarService
