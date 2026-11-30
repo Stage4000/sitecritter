@@ -30,7 +30,7 @@ ACCEPTED='/etc/sitecritter/native.accepted.json'
 CONTROL='/run/sitecritter-native/control.sock'
 READY='/var/lib/sitecritter/admission'
 FPM_STATE='/var/lib/sitecritter/fpm-state'
-FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','tenant_sql_socket.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php','frontend_inputs.py','frontend_transport.py','frontend_generation.py','frontend_renewal.py')
+FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','tenant_sql_socket.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php','frontend_inputs.py','frontend_transport.py','frontend_generation.py','frontend_renewal.py','frontend-activation.php')
 EXTENSIONS=(
     '/usr/lib/php/20230831/mysqlnd.so',
     '/usr/lib/php/20230831/pdo.so',
@@ -135,6 +135,9 @@ class Policy:
     def assert_enabled(self):
         config_raw=self.io.file(CONFIG);config=decode(config_raw)
         keys={'version','enabled','mode','worker_uid','db_uid','admission_uid','control_gid','readiness_gid','frontend_gid','uid_min','uid_max','control_plane_host','max_services'}
+        if type(config) is dict and 'admission_policy' in config:
+            if config['admission_policy']!='activation-v2':raise Unavailable('admission_policy')
+            keys=keys|{'admission_policy'}
         coexist=type(config) is dict and bool({'frontend_read_version','frontend_uid'}&set(config))
         if coexist:
             if type(config.get('frontend_read_version')) is not int or config.get('frontend_read_version')!=1 or not positive(config.get('frontend_uid')) or config['frontend_uid']>2**31-2 or 'grant_policy' in config:raise Unavailable('frontend_identity')
@@ -260,8 +263,12 @@ class Sql:
     def __init__(self,policy):self.policy=policy
     def call(self,operation,request,seconds=1.0):
         started=time.monotonic();self.policy.assert_enabled()
-        if self.policy.config.get('grant_policy','legacy-v1')!='legacy-v1':raise Unavailable('readonly_primary')
-        allowed={'root':{'prepare','start','stop','refresh'},'admission':{'admit'},'db':{'candidates','publish'}}
+        activated=self.policy.config.get('admission_policy')=='activation-v2'
+        if (self.policy.config.get('grant_policy','legacy-v1')!='legacy-v1'
+                and not (self.policy.role=='admission' and activated)):
+            raise Unavailable('readonly_primary')
+        admission_operation='admit-activated' if activated else 'admit'
+        allowed={'root':{'prepare','start','stop','refresh'},'admission':{admission_operation},'db':{'candidates','publish'}}
         if operation not in allowed.get(self.policy.role,set()):raise Unavailable('sql_operation')
         args=php_argv()
         if self.policy.role=='root':
