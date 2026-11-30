@@ -739,7 +739,15 @@ bounded observation.
 
 The optional cohort observer uses the stock event MPM connection summary with
 `ExtendedStatus Off`. Its loopback-only location requires a private 256-bit
-capability from the owned profile. A fresh status request must match an owned
+capability from the owned profile. Before connecting and again before sending
+the key, the root-owned observer checks the pinned Apache parent's network
+namespace against the sending thread and reads the current Linux unprivileged
+port floor. The approved loopback port must be below that floor. A missing
+measurement, namespace mismatch, or unprotected port blocks the request. Only
+the same-user unprivileged fixture can use an ephemeral port. The managed
+profile must establish its protected binding before startup.
+
+A fresh status request must match an owned
 Apache log record for the expected generation and manifest. The Apache PID
 inventory must match Linux child PID and start-time observations before and
 after that request. Incomplete, unstable, or unrecognized reports refuse the

@@ -100,6 +100,67 @@ class DeniedProbeConfigurationTest(unittest.TestCase):
         with mock.patch.object(observation, 'process_stat', side_effect=FileNotFoundError):
             self.assertEqual((), observation.Observer.corroborate_drain(observer, before, drained, after))
 
+    def test_authenticated_probe_refuses_before_connect_on_unprotected_endpoint(self):
+        observer = object.__new__(observation.Observer)
+        observer.owner, observer.parent, observer.port = 0, 321, 8041
+        observer.check_parent = mock.Mock()
+        namespace = SimpleNamespace(st_dev=3, st_ino=101)
+        different = SimpleNamespace(st_dev=3, st_ino=102)
+        cases = [
+            ([namespace, different], 9000, 'network_namespace'),
+            ([namespace, namespace], 8041, 'unprotected_port'),
+            ([namespace, namespace], 65536, 'unprotected_port'),
+            ([namespace, namespace], OSError('cannot read floor'), 'endpoint_policy'),
+            ([namespace, namespace, different], 9000, 'network_namespace'),
+        ]
+        for namespaces, floor, error in cases:
+            with self.subTest(error=error), mock.patch.object(observation.os, 'stat', side_effect=namespaces), \
+                    mock.patch.object(observation, 'unprivileged_port_floor',
+                                      return_value=floor, side_effect=floor if isinstance(floor, OSError) else None), \
+                    mock.patch.object(observation.socket, 'create_connection') as connect:
+                with self.assertRaisesRegex(observation.ObservationRefused, error):
+                    observer.request(observation.COHORT_PATH + 'a' * 32, time.monotonic() + 2, 'f' * 64)
+                connect.assert_not_called()
+
+    def test_authenticated_probe_rechecks_port_floor_after_connect_before_sending(self):
+        observer = object.__new__(observation.Observer)
+        observer.owner, observer.parent, observer.port = 0, 321, 8041
+        observer.check_parent = mock.Mock()
+        namespace = SimpleNamespace(st_dev=3, st_ino=101)
+        with mock.patch.object(observation.os, 'stat', return_value=namespace), \
+                mock.patch.object(observation, 'unprivileged_port_floor', side_effect=[9000, 1024]), \
+                mock.patch.object(observation.socket, 'create_connection') as connect:
+            with self.assertRaisesRegex(observation.ObservationRefused, 'unprotected_port'):
+                observer.request(observation.COHORT_PATH + 'a' * 32, time.monotonic() + 2, 'f' * 64)
+            connect.assert_called_once()
+            connect.return_value.__enter__.return_value.sendall.assert_not_called()
+
+    def test_ephemeral_port_fixture_requires_same_real_effective_and_worker_uid(self):
+        observer = object.__new__(observation.Observer)
+        observer.owner = observer.worker_uid = 900
+        observer.check_parent = mock.Mock()
+        with mock.patch.object(observation.os, 'getuid', return_value=900, create=True), \
+                mock.patch.object(observation.os, 'geteuid', return_value=900, create=True) as effective, \
+                mock.patch.object(observation, 'unprivileged_port_floor') as floor:
+            observer.check_cohort_endpoint()
+            effective.return_value = 0
+            with self.assertRaisesRegex(observation.ObservationRefused, 'fixture_identity'):
+                observer.check_cohort_endpoint()
+            effective.return_value = 900
+            observer.worker_uid = 901
+            with self.assertRaisesRegex(observation.ObservationRefused, 'fixture_identity'):
+                observer.check_cohort_endpoint()
+            floor.assert_not_called()
+
+    def test_unprivileged_port_floor_uses_bounded_canonical_proc_value(self):
+        with mock.patch('builtins.open', mock.mock_open(read_data=b'16000\n')) as proc:
+            self.assertEqual(16000, observation.unprivileged_port_floor())
+            proc.assert_called_once_with(observation.PORT_FLOOR, 'rb')
+            proc.return_value.read.assert_called_once_with(8)
+        with mock.patch('builtins.open', mock.mock_open(read_data=b'16000 0\n')):
+            with self.assertRaisesRegex(observation.ObservationRefused, 'port_floor'):
+                observation.unprivileged_port_floor()
+
 
 class RealApacheObservationTest(unittest.TestCase):
     def wait_observed(self, observe, process, check=lambda result: True):

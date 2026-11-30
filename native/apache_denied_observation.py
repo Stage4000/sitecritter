@@ -24,6 +24,7 @@ APACHE = '/usr/sbin/apache2'
 MAX_LOG_BYTES = 16384
 MAX_STATUS_BYTES = 65536
 MAX_WORKERS = 128
+PORT_FLOOR = '/proc/sys/net/ipv4/ip_unprivileged_port_start'
 
 
 class ObservationRefused(RuntimeError):
@@ -157,6 +158,14 @@ def file_identity(info):
     return info.st_dev, info.st_ino
 
 
+def unprivileged_port_floor():
+    with open(PORT_FLOOR, 'rb') as stream:
+        raw = stream.read(8)
+    if re.fullmatch(rb'(?:0|[1-9][0-9]{0,4})\n', raw) is None:
+        raise ObservationRefused('apache_cohort_port_floor')
+    return int(raw)
+
+
 def process_stat(pid):
     contents = (Path('/proc') / str(pid) / 'stat').read_text('ascii')
     fields = contents[contents.rindex(')') + 2:].split()
@@ -222,6 +231,27 @@ class Observer:
                 or self.parent_identity != process_identity(self.parent, self.owner, self.executable)):
             raise ObservationRefused('apache_parent_changed')
 
+    def check_cohort_endpoint(self):
+        self.check_parent()
+        if self.owner != 0:
+            # Only a same-user, unprivileged test can use an ephemeral port.
+            if self.owner != self.worker_uid or self.owner != os.getuid() or self.owner != os.geteuid():
+                raise ObservationRefused('apache_cohort_fixture_identity')
+            return
+        sender = '/proc/thread-self/ns/net'
+        apache = f'/proc/{self.parent}/ns/net'
+        try:
+            namespace = file_identity(os.stat(sender))
+            if file_identity(os.stat(apache)) != namespace:
+                raise ObservationRefused('apache_cohort_network_namespace')
+            if not self.port < unprivileged_port_floor() <= 65535:
+                raise ObservationRefused('apache_cohort_unprotected_port')
+            if file_identity(os.stat(sender)) != namespace or file_identity(os.stat(apache)) != namespace:
+                raise ObservationRefused('apache_cohort_network_namespace')
+        except OSError as error:
+            raise ObservationRefused('apache_cohort_endpoint_policy') from error
+        self.check_parent()
+
     def check_log(self, fd):
         info = os.fstat(fd)
         named = os.stat(LOG, dir_fd=self.directory, follow_symlinks=False)
@@ -238,12 +268,17 @@ class Observer:
         return value
 
     def request(self, path, deadline, cohort_key):
+        if cohort_key is not None:
+            validate_cohort_key(cohort_key)
+            self.check_cohort_endpoint()
         method = 'HEAD' if cohort_key is None else 'GET'
         version = '1.1' if cohort_key is None else '1.0'
         capability = '' if cohort_key is None else f'{COHORT_HEADER}: {cohort_key}\r\n'
         request = f'{method} {path} HTTP/{version}\r\nHost: {HOST}:{self.port}\r\n{capability}Connection: close\r\n\r\n'.encode('ascii')
         limit = 512 if cohort_key is None else MAX_STATUS_BYTES
         with socket.create_connection(('127.0.0.1', self.port), timeout=self.remaining(deadline)) as connection:
+            if cohort_key is not None:
+                self.check_cohort_endpoint()
             connection.settimeout(self.remaining(deadline))
             connection.sendall(request)
             response = bytearray()
