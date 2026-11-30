@@ -99,6 +99,34 @@ except (c.Unavailable,SyntaxError,RuntimeError) as error:
 '''
 
 
+SERVING_PROGRAM = PROGRAM.split('policy=Policy();')[0] + r'''
+policy=Policy();c.os.geteuid=lambda:0
+policy.config={'admission_policy':'activation-v2'}
+def no_effect(*args,**kwargs):raise AssertionError('import attempted host effect')
+c.subprocess.Popen=no_effect;c.socket.socket=no_effect
+if mode=='serving-admission':policy.role='admission'
+if mode=='serving-worker':policy.role='worker'
+if mode=='serving-legacy':policy.role='admission';policy.config={}
+if mode=='serving-uid':c.os.geteuid=lambda:1234
+if mode=='serving-foreign':sys.modules['frontend_serving_v2']=types.SimpleNamespace(__file__=str(root/'frontend_serving_v2.py'))
+if mode=='serving-drift':bodies['frontend_serving_store.py']+=b'\nraise RuntimeError("unverified")'
+try:
+ v,s=c.frontend_serving_modules(policy)
+ assert mode in ('serving-root','serving-admission')
+ assert s.v is v and v.a is c.modules(policy)['request_admission']
+ again=c.frontend_serving_modules(policy);assert again==(v,s)
+ assert v.Admission().allow(b'{}') is False
+ try:v.Producer().publish()
+ except v.a.Denied:pass
+ else:raise AssertionError('default producer available')
+ print(json.dumps(dict(loaded=True,host_effects=False)))
+except c.Unavailable:
+ assert mode not in ('serving-root','serving-admission')
+ assert not c._MODULES
+ print(json.dumps(dict(refused=True,host_effects=False)))
+'''
+
+
 @unittest.skipUnless(os.name == 'posix', 'Native runtime requires POSIX identities and descriptors.')
 class PinnedModules(unittest.TestCase):
     def run_case(self, mode):
@@ -106,7 +134,7 @@ class PinnedModules(unittest.TestCase):
             root = Path(directory)
             for name in FILES:
                 (root / name).write_bytes((SOURCE / name).read_bytes())
-            result = subprocess.run([sys.executable, '-I', '-S', '-B', '-c', PROGRAM, str(root), mode],
+            result = subprocess.run([sys.executable, '-I', '-S', '-B', '-c', SERVING_PROGRAM if mode.startswith('serving-') else PROGRAM, str(root), mode],
                                     capture_output=True, text=True, timeout=15)
             self.assertEqual(0, result.returncode, result.stderr)
             value = json.loads(result.stdout)
@@ -115,6 +143,14 @@ class PinnedModules(unittest.TestCase):
 
     def test_complete_root_observer_closure_preserves_shared_class_identity(self):
         self.assertTrue(self.run_case('valid')['loaded'])
+
+    def test_serving_closure_preserves_shared_types_and_defaults_refuse(self):
+        for mode in ('serving-root', 'serving-admission'):
+            with self.subTest(mode=mode): self.assertTrue(self.run_case(mode)['loaded'])
+
+    def test_serving_closure_rejects_roles_legacy_policy_ambient_modules_and_drift(self):
+        for mode in ('serving-worker', 'serving-legacy', 'serving-uid', 'serving-foreign', 'serving-drift'):
+            with self.subTest(mode=mode): self.assertTrue(self.run_case(mode)['refused'])
 
     def test_isolated_main_alias_uses_the_same_control_module(self):
         self.assertTrue(self.run_case('mainalias')['loaded'])

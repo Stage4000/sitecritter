@@ -1,0 +1,130 @@
+# Dormant v2 serving evidence and request admission
+
+`native/frontend_serving_v2.py` and `frontend_serving_store.py` implement a
+separate strict v2 wire contract for review. No service entry, installation,
+live observer, primary publication source or activation switch selects them.
+Constructor capabilities are trusted native composition: callers cannot submit
+observations or select paths. Existing v1 consumers/coordinators are unchanged.
+
+## Immutable provenance and current installation
+
+The artifact document has version 2 and purpose `frontend-artifact-inventory`;
+the serving manifest has purpose `frontend-serving-manifest`. Both bind current
+generation/parent, profile/bundle/source, complete inventory, legacy cutover and
+candidate digest. The manifest binds the artifact digest. Fragments are exactly
+the deny-first, panel and numerically ordered service files, with root ownership,
+0644 mode and content hashes. The producer checks ordered PHP candidate bytes
+against each fragment and the candidate digest.
+
+Admission routes contain actual PHP activation `context_json`, a stable route
+core, current hosts and retained names that must stay held. The core binds
+activation/runtime pairs, actual E0/E1, immutable payload, derived FPM target,
+host digest and profile/bundle/source. Initial global generation and inventory
+are provenance outside that core. An unchanged route keeps its original context
+and SQL receipt when another service changes the global installation. A carried
+context must exactly match a previously admitted root route; another service's
+publication cannot revive a held route or substitute older SQL provenance. Its FPM
+binding and fresh primary authority must still match. A global domain edit that
+rotates epochs cannot use carryover to bypass reproof.
+
+The manifest projects complete current inventory plus retained ownership.
+Missing, duplicate, rebound, unsorted, cross-service and panel-overlapping names
+refuse. Held/retired routes have no context, path, socket or grant fields. Empty
+live inventory retains the last tenant's deny tombstone. A separate root
+bootstrap authority for an installation with no previous tenant is not supplied.
+
+## SQL receipt binding
+
+Mutable root proof contains `route_arms`: canonical PHP serving-receipt JSON for
+each admission route, alongside current SQL renewal sequences. A new armed
+target supplies an actual `observed-frontend-v2` SQL receipt; the producer changes
+only its purpose to `serving-frontend-v2`. Its hashes must name the exact current
+artifact/manifest. Carried receipts retain original global hashes. These receipts
+cannot be embedded in the initial manifest, since they name its own digest.
+
+The single-statement `admit-activated` projection now also returns
+`activation_receipt_sha256`. The v2 gate compares it to the corresponding root
+receipt, along with activation ID/context hash, lease sequence/status, exact FPM
+binding, host and tenant. Each decision makes exactly one fresh activated SQL
+call, bracketed by unchanged fresh frontend and FPM evidence. There is no legacy
+or FPM-only fallback.
+
+## Complete observations and bounded renewal
+
+Owned acceptance/profile files use fixed paths under
+`/etc/sitecritter/frontend-serving-v2.*.json`. Acceptance binds profile, bundle,
+source, producer, boot ID, minimum generation and acceptance evidence. The
+profile specifies panel origin, bootstrap MPM generation and exact approved
+expectations for six scopes. Explicit `$binding` references substitute current
+generation/digests and route identities; expressions are unavailable. Changed
+expected hosts, certificates, processes, modules or listeners need separately
+accepted expectations and any required reproof. The producer never writes these
+files.
+
+Producer and request gate share one validator for eight scopes:
+
+- Apache parent identity and executable/argv/config digests.
+- Complete approved loaded-module paths and digests.
+- HTTP/HTTPS listeners with namespace and parent/worker ownership.
+- Current generation, manifest, MPM generation and worker identities.
+- Previous-generation workers with no remaining drain members.
+- Legacy process/listener inventory with no remaining cutover members.
+- SNI, leaf/chain/trust digests and certificate validity for panel/admitted hosts.
+- Complete HTTP/HTTPS, default, panel, wrong-SNI and old-authorizer probes.
+
+Successful tenant probes require the intended FPM tenant and current server-set
+authorizer generation. Wrong-SNI probes must present a different SNI; old
+authorizer probes must present an older generation. Missing apparatus cannot
+replace required successful probes. A future real observer needs protected
+prospective probes while public SQL is still armed. The existing denied-only
+observer cannot supply these observations.
+
+Every scope has boot-time start/end measurements. The five-second lease starts
+at the earliest observation, stays in the accepted boot, and includes bounded
+UTC/certificate checks. The floor binds exact proof bytes, sequence, previous
+cohort, MPM generation and retained ownership. Renewal preserves immutable
+manifests, requires accepted/completed read-only primary authority and a new
+full observation. Expired records may supply history, never request permission
+or cached lease extension.
+
+## Durable hold and publication
+
+Before configuration effects, `PublicationStore.hold` requires fresh trusted E0
+authority and normal global/affected-service lease order. It replaces the
+complete floor with `held`, binding the claim and previous floor. Old proof
+immediately denies. Only the original in-process reservation can continue;
+restarts, new attempts and copied reservations cannot adopt a held floor. The
+trusted source must recheck current SQL authority on every collection, including
+the armed E1 edge. Source and lease adapters have no default implementation.
+
+Under source/producer locks, publication writes a durable `pending` floor,
+immutable content-addressed artifact/manifest files, replaced proof, then the
+complete floor. Storage uses exclusive writes, descriptor-relative no-follow
+reads, single-link regular files, exact ownership/modes, ancestor/name identity,
+full reads and file/directory fsync. A new publication cannot adopt a pre-existing
+immutable pathname. Renewal reuses only unchanged prior immutable documents.
+Unfinished held/pending states require reconciliation; no cleanup or replay is
+automatic.
+
+`OwnedIO` requires preprovisioned directories, bootstrap floor and a 0600 producer
+lock. It creates no accounts or installation state. Atomic rename relies on
+cooperative trusted-root leases and owned ancestors, not a kernel inode CAS
+against hostile root. Constructor owner/root substitutions are owned-tree test
+seams, absent from protocol fields.
+
+## Verification and open gates
+
+`FrontendServingV2Test.py` obtains prepared/armed/accepted contexts and receipts
+from the actual PHP orchestrator/authority using explicit SQLite and OS fakes.
+It exercises request revocation/races, carryover, last-tenant tombstones,
+expiry/renewal, hold/restart behavior and interrupted publication. POSIX cases
+also use real owned descriptors, flock, hardlinks, symlinks and atomic rename.
+These tests do not prove protected root ownership, MariaDB publication leases
+or actual Apache observations.
+
+Both modules are in the pinned native inventory. Their import-only factory
+preserves shared types and permits root or explicitly activated admission
+composition. Default producer/gate refuse; existing services do not select the
+factory. Real primary source/leases, host observer, held config-test/reload
+composition, installation, activation, protected-host tests and production
+acceptance remain open.

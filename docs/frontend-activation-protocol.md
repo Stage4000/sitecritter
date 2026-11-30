@@ -6,6 +6,10 @@ switches or installation changes. The companion JSON and pure oracle test select
 protocol invariants; they are not full schema validators, SQL tests or host proof.
 Existing denied fragments and unavailable defaults remain unchanged.
 
+The subsequent dormant [v2 serving evidence contract](frontend-serving-v2-contract.md)
+documents the separate reader/producer, durable hold and receipt binding. Its
+source tests do not supply the remaining real host observer or activation wiring.
+
 ## The problem and chosen ordering
 
 Migration022's `sc_adm_services_update` rotates `intent_epoch` on status changes.
