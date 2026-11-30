@@ -1,7 +1,9 @@
 import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
+sys.dont_write_bytecode = True
 import FpmRuntimePreflight as preflight
 
 

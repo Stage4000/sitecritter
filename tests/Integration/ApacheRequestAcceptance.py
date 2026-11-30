@@ -152,6 +152,7 @@ def server(root, rendered, socket_path, modules):
 
 
 def main():
+    sys.dont_write_bytecode = True
     from FpmRuntimePreflight import print_inventory
 
     print_inventory()
