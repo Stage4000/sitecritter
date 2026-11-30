@@ -103,13 +103,16 @@ final class Desk
             $existing = $this->one('SELECT * FROM support_conversations WHERE site_id=? AND creation_key=?',
                 [$site['id'], $creationId]);
             if ($existing) {
+                if ((int)$existing['requester_expires'] <= $this->now()) {
+                    throw new SupportError('Conversation not found.',404);
+                }
                 if (!hash_equals($existing['requester_hash'], hash('sha256', $capability)) ||
                     $existing['subject'] !== $subject) {
                     throw new SupportError('Operation ID conflict.', 409);
                 }
                 $first = $this->one('SELECT body FROM support_messages WHERE conversation_id=? ORDER BY id LIMIT 1', [$existing['id']]);
                 if (!$first || $first['body'] !== $body) { throw new SupportError('Operation ID conflict.', 409); }
-                return $this->summary($existing);
+                return $this->summary($existing, true);
             }
             $now = $this->now();
             $this->run('INSERT INTO support_conversations
@@ -119,15 +122,17 @@ final class Desk
                  $creationId,$subject,'open',$now,$now]);
             $id = (int)$this->db->lastInsertId();
             $this->insertMessage((int)$site['workspace_id'], $id, Actor::visitor($capability), $creationId, 'public', $body, 1);
-            return $this->summary($this->access((int)$site['workspace_id'], $id, Actor::visitor($capability)));
+            return $this->summary($this->access((int)$site['workspace_id'], $id, Actor::visitor($capability)), true);
         });
     }
 
     /** @param array<mixed> $c
      * @return array<mixed> */
-    private function summary(array $c): array
+    private function summary(array $c, bool $visitor = false): array
     {
-        return array_intersect_key($c, array_flip(['id','workspace_id','site_id','subject','status','assigned_user_id','version','created_at','updated_at']));
+        $summary = array_intersect_key($c, array_flip(['id','workspace_id','site_id','subject','status','assigned_user_id','version','created_at','updated_at']));
+        if ($visitor) { unset($summary['assigned_user_id']); }
+        return $summary;
     }
 
     private function insertMessage(int $workspace, int $id, Actor $actor, string $clientId, string $visibility, string $body, int $version): int
