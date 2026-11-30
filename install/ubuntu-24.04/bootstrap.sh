@@ -15,6 +15,7 @@ INSTALLER_CONFIG_FILE="${INSTALLER_STATE_DIR}/installer.env"
 INSTALLER_WORK_DIR="${INSTALLER_STATE_DIR}/work"
 INSTALLER_STATUS_FILE="${INSTALLER_STATE_DIR}/status.json"
 INSTALLER_MIGRATION_MARKER="${INSTALLER_STATE_DIR}/migration-pending"
+INSTALLER_SYSTEMD_DIR="/etc/systemd/system"
 INSTALLER_TARGET=""
 INSTALLER_ARCHIVE=""
 INSTALLER_ARCHIVE_SHA256=""
@@ -54,12 +55,32 @@ install_quickstart_packages() {
 }
 
 check_quickstart_login() {
-    local code
-    code="$(curl --noproxy '*' --connect-timeout 2 --max-time 10 \
-        --silent --show-error --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/login)" ||
+    local response code body
+    local csrf_field='<input type="hidden" name="_csrf" value="[0-9a-f]{64}">'
+    response="$(curl --disable --noproxy '*' --connect-timeout 2 --max-time 10 \
+        --max-filesize 262144 --silent --show-error --write-out $'\n%{http_code}' http://127.0.0.1:8080/login)" ||
         fail 'The local sign-in page did not respond. Check that Apache is running and review the installer status before retrying.'
+    code="${response##*$'\n'}"
     [[ "$code" == 200 ]] ||
         fail "The local sign-in page returned HTTP $code. Review the Apache and SiteCritter logs before retrying."
+    body="${response%$'\n'*}"
+    [[ "$body" == *'<form method="post" action="/login">'* && "$body" =~ $csrf_field ]] ||
+        fail 'The local endpoint did not return the SiteCritter sign-in form. Check the active Apache configuration and PHP handler before retrying.'
+}
+
+check_quickstart_services() {
+    local unit boot_state timer_state
+    for unit in apache2.service mariadb.service unified-hosting-worker.service unified-hosting-scheduler.timer "$@"; do
+        systemctl is-active --quiet "$unit" || fail "required systemd unit is not active: $unit"
+        # is-enabled can also succeed for static or runtime-only units.
+        if ! boot_state="$(systemctl is-enabled "$unit")" || [[ "$boot_state" != enabled ]]; then
+            fail "required systemd unit is not enabled for boot: $unit"
+        fi
+    done
+    timer_state="$(systemctl show unified-hosting-scheduler.timer --property=SubState --value)" ||
+        fail 'unable to check scheduler timer scheduling state'
+    [[ "$timer_state" == waiting || "$timer_state" == running ]] ||
+        fail 'scheduler timer has no pending or running invocation'
 }
 
 require_root() {
@@ -438,6 +459,7 @@ assert_fresh_installation() {
     [[ ! -e "${INSTALLER_INSTALL_PATH}/current" && ! -L "${INSTALLER_INSTALL_PATH}/current" ]] || fail "updates are disabled pending verified backup and recovery acceptance; existing installation was not changed"
     [[ ! -e "${INSTALLER_INSTALL_PATH}/shared" && ! -L "${INSTALLER_INSTALL_PATH}/shared" ]] || fail "existing shared state requires reviewed offline backup and recovery; this installer accepts an empty fresh destination only"
     [[ ! -e "${INSTALLER_MIGRATION_MARKER}" && ! -L "${INSTALLER_MIGRATION_MARKER}" ]] || fail "interrupted migration recovery is disabled pending verified backup and recovery acceptance; use a reviewed offline recovery procedure"
+    [[ ! -e "${INSTALLER_STATE_DIR}/runtime-accepted" && ! -L "${INSTALLER_STATE_DIR}/runtime-accepted" ]] || fail "existing runtime acceptance requires reviewed offline recovery"
 }
 
 validate_configuration() {
@@ -682,10 +704,16 @@ application_php() {
     runuser -u "${INSTALLER_SYSTEM_USER}" -- env -i PATH=/usr/bin:/bin HOME="/var/lib/${INSTALLER_SYSTEM_USER}" /usr/bin/php "$@"
 }
 
-run_application_bootstrap() {
+prepare_application_database() {
     INSTALLER_ROLLBACK="manual_recovery_required"
-    write_status running
+    stage database
+    # Database and account creation can commit before the application migrations.
     printf '%s\n' "${INSTALLER_TARGET}" > "${INSTALLER_MIGRATION_MARKER}"
+    sync -f "${INSTALLER_MIGRATION_MARKER}"
+    configure_database
+}
+
+run_application_bootstrap() {
     log "running migrations; DDL may partially commit. Automatic rollback is unavailable"
     application_php "${INSTALLER_RELEASE_PATH}/bin/migrate.php"
     if [[ "${INSTALLER_MODE}" == "install" ]]; then
@@ -697,8 +725,82 @@ run_application_bootstrap() {
     mark_step_done "app-bootstrap"
 }
 
-enable_runtime_services() {
+install_runtime_startup_gate() {
+    local gate=sitecritter-installer-startup-gate.service unit directory path
+    local -a protected_units=(apache2.service unified-hosting-worker.service
+        unified-hosting-scheduler.timer unified-hosting-scheduler.service)
+    for path in "${INSTALLER_SYSTEMD_DIR}/${gate}" \
+        "${INSTALLER_STATE_DIR}/runtime-startup-gate" "${INSTALLER_STATE_DIR}/runtime-acceptance.lock"; do
+        [[ ! -e "$path" && ! -L "$path" ]] || fail "existing startup gate requires reviewed offline recovery: $path"
+    done
+    for unit in "${protected_units[@]}"; do
+        directory="${INSTALLER_SYSTEMD_DIR}/${unit}.d"
+        [[ ! -L "$directory" ]] || fail "linked systemd configuration directory refused: $directory"
+        path="$directory/50-sitecritter-installer-startup-gate.conf"
+        [[ ! -e "$path" && ! -L "$path" ]] || fail "existing startup gate drop-in requires reviewed offline recovery: $path"
+    done
+
+    : > "${INSTALLER_STATE_DIR}/runtime-acceptance.lock"
+    cat > "${INSTALLER_STATE_DIR}/runtime-startup-gate" <<'GATE'
+set -euo pipefail
+state="$1"
+pending="$state/migration-pending"
+accepted="$state/runtime-accepted"
+lock="$state/runtime-acceptance.lock"
+ready=0
+
+while :; do
+    if [[ -f "$pending" && ! -L "$pending" && -f "$lock" && ! -L "$lock" ]]; then
+        lock_status=0
+        flock --nonblock --conflict-exit-code 42 "$lock" true || lock_status=$?
+        if [[ "$lock_status" == 42 ]]; then
+            if (( ! ready )); then
+                systemd-notify --ready
+                ready=1
+            fi
+            sleep 0.2
+            continue
+        fi
+    fi
+    # The installer atomically renames pending to accepted before releasing its lock.
+    if [[ -f "$accepted" && ! -L "$accepted" && ! -e "$pending" && ! -L "$pending" ]] \
+        && read -r target < "$accepted" && [[ "$target" =~ ^[0-9a-f]{40}$ ]]; then
+        if (( ! ready )); then systemd-notify --ready; fi
+        exit 0
+    fi
+    printf 'SiteCritter startup requires completed or live installer acceptance.\n' >&2
+    exit 1
+done
+GATE
+    cat > "${INSTALLER_SYSTEMD_DIR}/${gate}" <<UNIT
+[Unit]
+Description=SiteCritter installation startup gate
+RequiresMountsFor=${INSTALLER_STATE_DIR}
+
+[Service]
+Type=notify
+NotifyAccess=all
+RemainAfterExit=yes
+TimeoutStartSec=10s
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/bin/bash ${INSTALLER_STATE_DIR}/runtime-startup-gate ${INSTALLER_STATE_DIR}
+UNIT
+    chmod 644 "${INSTALLER_SYSTEMD_DIR}/${gate}"
+    for unit in "${protected_units[@]}"; do
+        directory="${INSTALLER_SYSTEMD_DIR}/${unit}.d"
+        mkdir -p -m 755 -- "$directory"
+        cat > "$directory/50-sitecritter-installer-startup-gate.conf" <<UNIT
+[Unit]
+BindsTo=$gate
+After=$gate
+UNIT
+        chmod 644 "$directory/50-sitecritter-installer-startup-gate.conf"
+    done
+    sync -f "${INSTALLER_SYSTEMD_DIR}" "${INSTALLER_STATE_DIR}"
     systemctl daemon-reload
+}
+
+enable_runtime_services() {
     systemctl enable --now unified-hosting-worker.service
     systemctl enable --now unified-hosting-scheduler.timer
 
@@ -729,11 +831,12 @@ activate_release() {
     a2dissite 000-default.conf >/dev/null 2>&1 || true
     a2ensite unified-hosting-platform.conf
     apache2ctl configtest
-    systemctl start apache2
+    systemctl enable --now apache2.service
 }
 
 complete_installation() {
-    rm -f "${INSTALLER_MIGRATION_MARKER}"
+    mv -Tf "${INSTALLER_MIGRATION_MARKER}" "${INSTALLER_STATE_DIR}/runtime-accepted"
+    sync -f "${INSTALLER_STATE_DIR}/runtime-accepted"
     INSTALLER_ROLLBACK="not_available"
     INSTALLER_STAGE="complete"
     write_status completed
@@ -743,6 +846,24 @@ complete_installation() {
     log "status: sudo bash bootstrap.sh --status"
     log "Hosting runtime is unavailable by default; control-plane installed does not mean hosting is production ready"
     log "Accepted Linux backend, TLS, DNS/mail delivery, runtime isolation and complete recovery still require deployment acceptance"
+}
+
+finish_release_activation() {
+    stage activation; activate_release
+    stage services; enable_runtime_services
+    if (($#)); then
+        stage acceptance; "$@"
+    fi
+    complete_installation
+}
+
+run_runtime_acceptance() {
+    # The installer alone holds this descriptor. Descendants cannot keep the gate
+    # open after the installer exits during activation or the HTTP acceptance probe.
+    exec 8<> "${INSTALLER_STATE_DIR}/runtime-acceptance.lock"
+    flock -n 8 || fail "another installer owns runtime acceptance"
+    finish_release_activation "$@" 8>&-
+    exec 8>&-
 }
 
 main() {
@@ -766,13 +887,11 @@ main() {
     stage download; download_release
     stage identity; collect_initial_identity
     stage maintenance; quiesce_application
-    stage configuration_files; render_application_files
-    stage database; configure_database
+    stage configuration_files; render_application_files; install_runtime_startup_gate
+    prepare_application_database
     stage migrations; run_application_bootstrap
     stage health_check; run_health_check
-    stage activation; activate_release
-    stage services; enable_runtime_services
-    complete_installation
+    run_runtime_acceptance
 }
 
 # Sourcing exposes component functions without executing a privileged installation.

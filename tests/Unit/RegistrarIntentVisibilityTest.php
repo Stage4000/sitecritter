@@ -94,6 +94,7 @@ return [
         ob_start();require dirname(__DIR__,2) . '/views/admin/job-detail.php';$html = ob_get_clean();
         test_assert_true(!str_contains($html, '<script>'));test_assert_true(str_contains($html, '&lt;script&gt;'));
         test_assert_true(str_contains($html, 'Reconciliation is required'));test_assert_true(str_contains($html, 'Paid registrar dispatch is disabled'));
-        test_assert_true(!str_contains($html, '<form'));
+        test_assert_true(str_contains($html, 'value="quarantine"'));
+        test_assert_true(!str_contains($html, 'value="cancel-unexecuted"'));
     },
 ];

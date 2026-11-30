@@ -219,6 +219,10 @@ for (const mode of ['edit', 'create']) {
         assert.equal(ownership.query, 'builder-image-search');
         assert.equal(ownership.nested, 0);
         assert.deepEqual(ownership.fields, Array(6).fill('builder-editor-form'));
+        assert.equal(await page.locator('[name="access_revision"]').count(), mode === 'edit' ? 1 : 0);
+        if (mode === 'edit') {
+            assert.equal(await page.locator('[name="access_revision"]').evaluate(field => field.form.id), 'builder-editor-form');
+        }
     });
 
     for (const activation of ['button', 'Enter']) {

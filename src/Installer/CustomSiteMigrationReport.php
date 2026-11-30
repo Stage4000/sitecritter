@@ -23,6 +23,33 @@ final class CustomSiteMigrationReport
     public function __construct(private readonly RecoveryFileTree $files = new RecoveryFileTree()) {}
 
     /** @return array<string, mixed> */
+    public function verifyCandidate(string $sourceRoot, string $targetRoot, string $expectedSourceSha256): array
+    {
+        if (preg_match('/^[a-f0-9]{64}$/D', $expectedSourceSha256) !== 1) {
+            throw new RuntimeException('An expected source SHA-256 is required.');
+        }
+
+        $report = $this->inspect($sourceRoot, $targetRoot);
+        $sourceMatches = hash_equals($expectedSourceSha256, $report['source']['snapshot_sha256']);
+        if (!$sourceMatches) {
+            $report['blockers']['source_checkpoint_changed'] = 'The source artifacts differ from the recorded source checkpoint.';
+        }
+        if (array_filter($report['mapping'], static fn (array $item): bool => $item['comparison'] !== 'matched') !== []) {
+            $report['blockers']['candidate_target_mismatch'] = 'Review the mappings for missing or changed fixture artifacts.';
+        }
+
+        $verified = $report['blockers'] === [];
+        $report['scope'] = 'synthetic_candidate_verification';
+        $report['source_checkpoint_matches'] = $sourceMatches;
+        $report['decision'] = $verified ? 'verified' : 'blocked';
+        $report['decision_explanation'] = $verified
+            ? 'The declared candidate artifacts match the recorded source checkpoint. Runtime and recovery checks are separate.'
+            : 'Resolve the listed blockers before relying on the candidate comparison.';
+
+        return $report;
+    }
+
+    /** @return array<string, mixed> */
     public function inspect(string $sourceRoot, string $targetRoot, ?string $previousReport = null): array
     {
         $sourceRoot = $this->localPath($sourceRoot);

@@ -78,6 +78,9 @@
         <div class="alert alert-danger" role="alert" id="builder-draft-errors">
             <h2 class="h5">Your changes have not been confirmed saved</h2>
             <p>Review your submitted edits below. Preview still uses the last saved draft. Quality checks refresh after a successful save.</p>
+            <?php if ($mode === 'edit'): ?>
+                <p><a href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener">Open saved page in a new tab to compare</a></p>
+            <?php endif; ?>
             <ul class="mb-0">
                 <?php foreach ($draftErrors as $message): ?>
                     <li><?= e((string) $message) ?></li>
@@ -100,6 +103,9 @@
         ? '/services/' . e((string) $service['id']) . '/builder/pages'
         : '/services/' . e((string) $service['id']) . '/builder/pages/' . e((string) $page['id']) ?>">
         <?= csrf_input() ?>
+        <?php if ($mode === 'edit'): ?>
+            <input type="hidden" name="access_revision" value="<?= e((string) ($access_editor['access_revision'] ?? $page['current_revision_id'] ?? 0)) ?>">
+        <?php endif; ?>
         <?php
             $defaultOrder = ['hero', 'content', 'features', 'gallery', 'form'];
             $orderTokens = array_values(array_filter(array_map(
@@ -216,7 +222,6 @@
                             <?php if ($page['published_revision_id'] !== null || (bool) $page['is_published']): ?>
                                 <p class="mb-0">This page has been published. Members-only access cannot replace an earlier public copy here.</p>
                             <?php else: ?>
-                                <input type="hidden" name="access_revision" value="<?= e($access_editor['access_revision']) ?>">
                                 <label class="form-label" for="builder-access-visibility">Who can see this?</label>
                                 <select id="builder-access-visibility" class="form-select mb-3" name="access_visibility">
                                     <option value="everyone"<?= $access_editor['access_visibility'] === 'everyone' ? ' selected' : '' ?>>Everyone</option>

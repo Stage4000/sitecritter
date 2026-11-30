@@ -65,8 +65,10 @@ $tests = [
         $main=substr($script,(int)strrpos($script,'main() {'));
         $main=substr($main,(int)strpos($main,'stage packages'));
         test_assert_true(strpos($main,'stage maintenance') < strpos($main,'stage migrations'));
+        test_assert_true(strpos($main,'install_runtime_startup_gate') < strpos($main,'prepare_application_database'));
+        test_assert_true(strpos($main,'prepare_application_database') < strpos($main,'stage migrations'));
         test_assert_true(strpos($main,'stage migrations') < strpos($main,'stage health_check'));
-        test_assert_true(strpos($main,'stage health_check') < strpos($main,'stage activation'));
+        test_assert_true(strpos($main,'stage health_check') < strpos($main,'run_runtime_acceptance'));
         test_assert_true(str_contains($script,'if [[ "${INSTALLER_MODE}" == "install" ]]; then'));
         test_assert_true(str_contains($script,'--acknowledge-migration-repair'));
         test_assert_true(!str_contains($script,'archive/refs/heads/'));

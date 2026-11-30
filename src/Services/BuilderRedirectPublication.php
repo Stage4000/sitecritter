@@ -269,6 +269,7 @@ final class BuilderRedirectPublication
             }
             $result = $operation($context);
             $q = $pdo->prepare('SELECT revision, selected_release_id FROM website_redirect_drafts WHERE website_id = :site');$q->execute(['site' => $site]);$after = $q->fetch(PDO::FETCH_ASSOC);
+            if ($after === false) { throw new RuntimeException('Redirect settings are unavailable. Reopen and try again.'); }
             $this->app->audit()->log($actor, 'builder.release_' . $operationName, 'website', (int) $site, ['service_id' => $service,
                 'previous_release' => $context['redirect_state']['selected_release_id'], 'selected_release' => $after['selected_release_id'],
                 'previous_revision' => $revision, 'revision' => (int) $after['revision']]);

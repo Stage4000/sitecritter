@@ -31,11 +31,66 @@ curl() {
     if [[ "$QUICKSTART_TEST_CURL_EXIT" != 0 ]]; then
         return "$QUICKSTART_TEST_CURL_EXIT"
     fi
-    printf '%s' "$QUICKSTART_TEST_HTTP_STATUS"
+    printf '%s\n%s' "$QUICKSTART_TEST_HTTP_BODY" "$QUICKSTART_TEST_HTTP_STATUS"
 }
 check_quickstart_login
 printf 'LOGIN: reachable\n'
 """
+MOCK_ACTIVATION = r"""
+source "$1"
+INSTALLER_TARGET=synthetic-commit
+INSTALLER_INSTALL_PATH="/sitecritter-fixture/${BASHPID}"
+INSTALLER_RELEASE_PATH="$INSTALLER_INSTALL_PATH/releases/$INSTALLER_TARGET"
+ln() { :; }
+mv() { :; }
+a2dissite() { :; }
+a2ensite() { :; }
+apache2ctl() { printf 'CONFIG: %s\n' "$*"; return "$QUICKSTART_TEST_CONFIG_EXIT"; }
+systemctl() { printf 'SERVICE: %s\n' "$*"; return "$QUICKSTART_TEST_ENABLE_EXIT"; }
+activate_release
+printf 'ACTIVATION: complete\n'
+"""
+MOCK_BOOT_HEALTH = r"""
+source "$1"
+INSTALLER_STATUS_STARTED=1
+INSTALLER_STAGE=acceptance
+write_status() { printf 'STATE: %s\n' "$1"; }
+run_health_check() { printf 'APP: reached\n'; }
+systemctl() {
+    printf 'SERVICE: %s\n' "$*" >&2
+    case "$1" in
+        is-active) [[ "$3" != "$QUICKSTART_TEST_INACTIVE_UNIT" ]] ;;
+        is-enabled)
+            if [[ "$2" == "$QUICKSTART_TEST_DISABLED_UNIT" ]]; then
+                printf '%s\n' "$QUICKSTART_TEST_UNIT_STATE"
+                return "$QUICKSTART_TEST_BOOT_EXIT"
+            fi
+            printf 'enabled\n'
+            ;;
+        show)
+            printf '%s\n' "$QUICKSTART_TEST_TIMER_STATE"
+            return "$QUICKSTART_TEST_TIMER_EXIT"
+            ;;
+        *) return 21 ;;
+    esac
+}
+if [[ "$QUICKSTART_TEST_ONLY_UNITS" == 1 ]]; then
+    if [[ "$1" == */ubuntu-26.04/* ]]; then
+        check_quickstart_services php8.5-fpm.service
+    else
+        check_quickstart_services
+    fi
+    printf 'UNITS: accepted\n'
+else
+    quick_health_check
+fi
+"""
+LOGIN_FORM = (
+    '<form method="post" action="/login">\n'
+    '<input type="hidden" name="_csrf" value="' + 'ab' * 32 + '">\n'
+    '</form>'
+)
+BOOT_UNITS = ("apache2.service", "mariadb.service", "unified-hosting-worker.service", "unified-hosting-scheduler.timer")
 
 
 class Packages(unittest.TestCase):
@@ -52,6 +107,15 @@ class Packages(unittest.TestCase):
     def run_install(self, release, apt_failure=""):
         return self.run_quickstart(release, MOCK_INSTALL, QUICKSTART_TEST_APT_FAILURE=apt_failure)
 
+    def run_boot_health(self, release, **variables):
+        defaults = {
+            "QUICKSTART_TEST_INACTIVE_UNIT": "", "QUICKSTART_TEST_DISABLED_UNIT": "",
+            "QUICKSTART_TEST_UNIT_STATE": "disabled", "QUICKSTART_TEST_BOOT_EXIT": "1",
+            "QUICKSTART_TEST_ONLY_UNITS": "0",
+            "QUICKSTART_TEST_TIMER_STATE": "waiting", "QUICKSTART_TEST_TIMER_EXIT": "0",
+        }
+        return self.run_quickstart(release, MOCK_BOOT_HEALTH, **{**defaults, **variables})
+
     def test_plan_matches_install_and_requires_the_correct_php_backend(self):
         for release in ("24.04", "26.04"):
             with self.subTest(release=release):
@@ -65,13 +129,14 @@ class Packages(unittest.TestCase):
                 self.assertIn("mariadb-server", packages)
                 self.assertLess(run.stdout.index(install), run.stdout.index("MODULE:"))
                 self.assertIn("COMPLETE: packages", run.stdout)
+                self.assertIn("SERVICE: enable --now mariadb.service", run.stdout)
                 if release == "26.04":
                     self.assertIn("php8.5-cli", packages)
                     self.assertIn("php8.5-fpm", packages)
                     self.assertNotIn("libapache2-mod-php", packages)
                     self.assertIn("MODULE: rewrite headers proxy_fcgi setenvif", run.stdout)
                     self.assertIn("FPM: --test", run.stdout)
-                    self.assertIn("SERVICE: enable --now php8.5-fpm", run.stdout)
+                    self.assertIn("SERVICE: enable --now php8.5-fpm.service", run.stdout)
                 else:
                     self.assertIn("libapache2-mod-php", packages)
                     self.assertNotIn("php8.5-fpm", packages)
@@ -111,12 +176,14 @@ class Packages(unittest.TestCase):
         for release in ("24.04", "26.04"):
             with self.subTest(release=release):
                 run = self.run_quickstart(
-                    release, MOCK_LOGIN, QUICKSTART_TEST_CURL_EXIT="0", QUICKSTART_TEST_HTTP_STATUS="200"
+                    release, MOCK_LOGIN, QUICKSTART_TEST_CURL_EXIT="0", QUICKSTART_TEST_HTTP_STATUS="200",
+                    QUICKSTART_TEST_HTTP_BODY=LOGIN_FORM,
                 )
                 self.assertEqual(run.returncode, 0, run.stderr)
-                self.assertIn("PROBE: --noproxy * --connect-timeout 2 --max-time 10", run.stderr)
-                self.assertTrue(run.stderr.splitlines()[0].endswith("http://127.0.0.1:8080/login"))
+                self.assertIn("PROBE: --disable --noproxy * --connect-timeout 2 --max-time 10 --max-filesize 262144", run.stderr)
+                self.assertIn("%{http_code} http://127.0.0.1:8080/login", run.stderr)
                 self.assertEqual(run.stdout, "LOGIN: reachable\n")
+                self.assertNotIn('ab' * 32, run.stdout + run.stderr)
 
     def test_failed_login_probe_records_stage_and_explains_recovery(self):
         failures = (
@@ -131,11 +198,98 @@ class Packages(unittest.TestCase):
                         MOCK_LOGIN,
                         QUICKSTART_TEST_CURL_EXIT=curl_exit,
                         QUICKSTART_TEST_HTTP_STATUS=http_status,
+                        QUICKSTART_TEST_HTTP_BODY=LOGIN_FORM,
                     )
                     self.assertEqual(run.returncode, 1, run.stderr)
                     self.assertIn(guidance, run.stderr)
                     self.assertIn("failed at stage acceptance", run.stderr)
                     self.assertEqual(run.stdout, "STATE: failed\n")
+
+    def test_http_200_without_rendered_login_form_fails_acceptance(self):
+        invalid_bodies = {
+            'unrelated page': '<h1>Apache default page</h1>',
+            'unrendered form': LOGIN_FORM.replace('ab' * 32, 'static-placeholder'),
+            'form on another route': LOGIN_FORM.replace('action="/login"', 'action="/register"'),
+        }
+        for release in ("24.04", "26.04"):
+            for case, body in invalid_bodies.items():
+                with self.subTest(release=release, response=case):
+                    run = self.run_quickstart(
+                        release, MOCK_LOGIN, QUICKSTART_TEST_CURL_EXIT="0", QUICKSTART_TEST_HTTP_STATUS="200",
+                        QUICKSTART_TEST_HTTP_BODY=body,
+                    )
+                    self.assertEqual(run.returncode, 1, run.stderr)
+                    self.assertIn("did not return the SiteCritter sign-in form", run.stderr)
+                    self.assertIn("failed at stage acceptance", run.stderr)
+                    self.assertEqual(run.stdout, "STATE: failed\n")
+                    self.assertNotIn(body, run.stdout + run.stderr)
+
+    def test_activation_enables_apache_only_after_a_valid_config_and_requires_success(self):
+        for release in ("24.04", "26.04"):
+            for config_exit, enable_exit in (("0", "0"), ("1", "0"), ("0", "1")):
+                with self.subTest(release=release, config_exit=config_exit, enable_exit=enable_exit):
+                    run = self.run_quickstart(
+                        release, MOCK_ACTIVATION, QUICKSTART_TEST_CONFIG_EXIT=config_exit,
+                        QUICKSTART_TEST_ENABLE_EXIT=enable_exit,
+                    )
+                    lines = ["CONFIG: configtest"]
+                    if config_exit == "0":
+                        lines.append("SERVICE: enable --now apache2.service")
+                    if config_exit == enable_exit == "0":
+                        lines.append("ACTIVATION: complete")
+                    self.assertEqual(run.stdout.splitlines(), lines)
+                    self.assertEqual(run.returncode, int(config_exit != "0" or enable_exit != "0"), run.stderr)
+
+    def test_boot_health_checks_each_required_service_and_timer(self):
+        for release in ("24.04", "26.04"):
+            units = BOOT_UNITS + (("php8.5-fpm.service",) if release == "26.04" else ())
+            with self.subTest(release=release):
+                run = self.run_boot_health(release, QUICKSTART_TEST_ONLY_UNITS="1")
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout, "UNITS: accepted\n")
+                self.assertEqual(run.stderr.splitlines(), [
+                    command for unit in units for command in (
+                        f"SERVICE: is-active --quiet {unit}", f"SERVICE: is-enabled {unit}",
+                    )
+                ] + ["SERVICE: show unified-hosting-scheduler.timer --property=SubState --value"])
+            for unit in units:
+                with self.subTest(release=release, inactive_unit=unit):
+                    run = self.run_boot_health(release, QUICKSTART_TEST_INACTIVE_UNIT=unit)
+                    self.assertEqual(run.returncode, 1)
+                    self.assertIn(f"required systemd unit is not active: {unit}", run.stderr)
+                    self.assertEqual(run.stdout, "STATE: failed\n")
+                with self.subTest(release=release, disabled_unit=unit):
+                    run = self.run_boot_health(release, QUICKSTART_TEST_DISABLED_UNIT=unit)
+                    self.assertEqual(run.returncode, 1)
+                    self.assertIn(f"required systemd unit is not enabled for boot: {unit}", run.stderr)
+                    self.assertEqual(run.stdout, "STATE: failed\n")
+
+    def test_boot_health_rejects_runtime_and_static_enablement_even_when_systemctl_succeeds(self):
+        for release in ("24.04", "26.04"):
+            for state in ("enabled-runtime", "static", "alias", ""):
+                with self.subTest(release=release, state=state):
+                    run = self.run_boot_health(
+                        release, QUICKSTART_TEST_DISABLED_UNIT="apache2.service",
+                        QUICKSTART_TEST_UNIT_STATE=state, QUICKSTART_TEST_BOOT_EXIT="0",
+                    )
+                    self.assertEqual(run.returncode, 1)
+                    self.assertIn("required systemd unit is not enabled for boot: apache2.service", run.stderr)
+                    self.assertEqual(run.stdout, "STATE: failed\n")
+
+    def test_boot_health_requires_a_pending_or_running_scheduler_invocation(self):
+        for release in ("24.04", "26.04"):
+            for state in ("waiting", "running", "elapsed", "dead", ""):
+                with self.subTest(release=release, timer_state=state):
+                    run = self.run_boot_health(release, QUICKSTART_TEST_ONLY_UNITS="1",
+                                               QUICKSTART_TEST_TIMER_STATE=state)
+                    self.assertEqual(run.returncode, 0 if state in ("waiting", "running") else 1, run.stderr)
+                    if state not in ("waiting", "running"):
+                        self.assertIn("scheduler timer has no pending or running invocation", run.stderr)
+                        self.assertEqual(run.stdout, "STATE: failed\n")
+            run = self.run_boot_health(release, QUICKSTART_TEST_ONLY_UNITS="1",
+                                       QUICKSTART_TEST_TIMER_EXIT="1")
+            self.assertEqual(run.returncode, 1)
+            self.assertIn("unable to check scheduler timer scheduling state", run.stderr)
 
 
 if __name__ == "__main__":

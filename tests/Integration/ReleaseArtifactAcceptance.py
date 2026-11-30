@@ -336,6 +336,22 @@ main --target "$FIXTURE_COMMIT" --archive "$CASE_ROOT/release.tar.gz" --sha256 "
         archive = self.root / 'yes26.tar.gz'
         digest = ARTIFACT.pack(self.repo, commit, archive)
         self.assertGreater(ARTIFACT.verify(archive, commit, digest, check_installer_scripts=True, check_quickstart=True, check_quickstart26=True), 5)
+        # Exercise the companion's real call into the verifier. Stop before the
+        # first installer write, after the exact core and companion checks pass.
+        body = r'''
+source "$1"
+shift
+quick_preflight() { :; }
+ensure_state_dirs() { printf 'verified before writes\n'; exit 0; }
+quick_main "$@"
+'''
+        result = subprocess.run(
+            ['bash', '-c', body, 'fixture', str(target), '--target', commit,
+             '--archive', str(archive), '--sha256', digest],
+            capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('verified before writes', result.stdout)
         with self.assertRaises(ValueError):
             ARTIFACT.verify(archive, commit, digest, check_quickstart26=True)
         target.write_text('changed companion')

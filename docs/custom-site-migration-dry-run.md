@@ -40,6 +40,64 @@ artifact gives reasons in the JSON report. An unsafe or malformed input gives
 a short error without echoing the path or data. The tests exercise a complete
 copy whose declared PHP version and database engine are incompatible.
 
+## Verify a staged candidate against a recorded source
+
+When you review the source inventory, record its `source.snapshot_sha256`
+in an independently trusted record. Use that exact lowercase SHA-256 after
+staging the candidate in a separate fixture directory.
+
+```sh
+php bin/plan-site-migration.php --verify-candidate SOURCE_FIXTURE TARGET_FIXTURE EXPECTED_SOURCE_SHA256
+```
+
+Exit code 0 with `decision: verified` means the current source still matches
+the recorded checkpoint, every declared mapping matches on the target, and
+the declared profiles are compatible. Exit code 2 means verification is
+blocked. Review the report's `blockers` and the per-artifact `comparison`
+values. A changed source blocks verification even if both sides match each
+other. Retain the earlier trusted checksum to detect this drift.
+
+The checkpoint covers only the declared artifacts. For the database export
+it compares the named table and canonical row values. The PHP file is checked
+by content at its mapped target path. Actual route responses, installed
+runtime, recovery, and cutover each require separate verification.
+
+## Rehearse migration and rollback locally
+
+Run the disposable Harbor Notes rehearsal from the repository with Python 3
+and its `sqlite3` module, plus PHP CLI with `pdo_sqlite`.
+
+```sh
+python3 tests/Integration/CustomSiteMigrationRehearsalTest.py -v
+```
+
+The test prepares separate temporary directories for the source, prior target,
+candidate, archive, and restored target. It records the source checksum before
+staging, checks that an incomplete candidate is blocked, and copies only the
+bundled fixture artifacts. PHP on `127.0.0.1` serves the staged HTML, stylesheet
+and mapped `/health.php`. A fixture-only `/notes` route reads actual SQLite rows
+from outside the public directory using a read-only connection.
+
+After previewing the prior target, the test stops its PHP process and captures
+its files and closed SQLite database through `install-recovery.php capture-tree`.
+It retains that manifest checksum separately from the archive. A modified copy
+of the archive is rejected. `restore-tree` reconstructs the verified prior
+target in a fresh directory, and the test compares its file checksums and
+HTTP responses against the earlier target.
+
+The `Synthetic custom-site recovery` GitHub Actions workflow runs the same
+rehearsal. For a handoff, record the source commit and test result together. An
+operator-led rehearsal also needs the source checkpoint, the separately retained
+prior-target archive checksum, and the route, row, and file checks before and after
+restore. If the candidate or the rollback target fails those checks, stop before
+switching traffic.
+
+This rehearsal exercises the fixed fixture and loopback PHP runtime. Protected
+Apache/PHP-FPM serving and isolation, live database recovery, and an authorized
+traffic cutover still require separate acceptance.
+
+## Fixture scope and limits
+
 The command reads only declared files and writes the report to standard output.
 It skips undeclared paths, including hidden configuration, and leaves file
 contents and database rows out of the report. It does not execute supplied PHP

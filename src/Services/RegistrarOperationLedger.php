@@ -40,16 +40,9 @@ final class RegistrarOperationLedger
         $customer = $this->readSummaryRow('SELECT id FROM customers WHERE id=:id', ['id' => $row['customer_id']]);
         try {
             $this->assertRecord($row);
-            $context = json_decode((string) $row['context_json'], true, 16, JSON_THROW_ON_ERROR);
-            $payload = json_decode((string) $job['payload_json'], true, 16, JSON_THROW_ON_ERROR);
-            if (!is_array($payload) || !$service || !$customer
-                || (int) $row['job_id'] !== $jobId || (int) $row['id'] < 1
+            $this->assertOperationJobBinding($row, $job, $jobId);
+            if (!$service || !$customer || (int) $row['id'] < 1
                 || (int) $service['customer_id'] !== (int) $row['customer_id']
-                || ($payload['service_id'] ?? null) !== (int) $row['service_id']
-                || ($payload['expected_customer_id'] ?? null) !== (int) $row['customer_id']
-                || ($payload['expected_provider'] ?? null) !== 'namesilo'
-                || $context['operation'] !== ($job['type'] === 'domain.register' ? 'register' : 'renew')
-                || $context['payload_sha256'] !== hash('sha256', (string) $job['payload_json'])
                 || !in_array($row['state'], ['held', 'uncertain', 'cancelled'], true)
                 || ($row['state'] === 'cancelled'
                     ? ($row['active_domain'] !== null || $row['dispatch_fenced_at'] !== null)
@@ -135,20 +128,23 @@ final class RegistrarOperationLedger
         }
     }
 
-    /** Administrative source API only; no HTTP endpoint or caller-supplied execution proof.
-     * A review digest is an audit reference, not evidence that a registrar acted.
+    /** A review digest identifies operator records and carries no dispatch authority.
+     * Job-detail requests also supply the job identity shown to the administrator.
      * @return array{operation_id:int,revision:int,state:string}
      */
-    public function review(int $operationId, int $expectedRevision, int $actorUserId, string $action, string $evidenceSha256): array
+    public function review(int $operationId, int $expectedRevision, int $actorUserId, string $action, string $evidenceSha256, ?int $expectedJobId = null): array
     {
         if ($this->pdo->inTransaction() || $operationId < 1 || $expectedRevision < 1 || $expectedRevision >= PHP_INT_MAX || $actorUserId < 1
+            || ($expectedJobId !== null && $expectedJobId < 1)
             || !in_array($action, ['quarantine', 'cancel-unexecuted'], true) || preg_match('/\A[0-9a-f]{64}\z/D', $evidenceSha256) !== 1) {
             throw new RuntimeException('Registrar operation review is invalid.');
         }
         $q = $this->pdo->prepare('SELECT service_id FROM domain_registrar_operations WHERE id=:id');$q->execute(['id' => $operationId]);$serviceId = $q->fetchColumn();
         if ($serviceId === false) { throw new RuntimeException('Registrar operation is missing.'); }
-        return ServiceLifecycleTransaction::run($this->pdo, (int) $serviceId, function (array $service) use ($operationId, $expectedRevision, $actorUserId, $action, $evidenceSha256): array {
+        return ServiceLifecycleTransaction::run($this->pdo, (int) $serviceId, function (array $service) use ($operationId, $expectedRevision, $actorUserId, $action, $evidenceSha256, $expectedJobId): array {
             $this->assertTransactional();
+            // Match the hold path's service -> job -> operation lock order.
+            $job = $expectedJobId === null ? false : $this->row('SELECT id,type,payload_json FROM jobs WHERE id=:id', ['id' => $expectedJobId]);
             $operation = $this->row('SELECT * FROM domain_registrar_operations WHERE id=:id', ['id' => $operationId]);
             if (!$operation || (int) $operation['revision'] !== $expectedRevision || (int) $operation['service_id'] !== (int) $service['id']
                 || (int) $operation['customer_id'] !== (int) $service['customer_id']
@@ -156,6 +152,9 @@ final class RegistrarOperationLedger
                 throw new RuntimeException('Registrar operation review changed.');
             }
             $this->assertRecord($operation);
+            if ($expectedJobId !== null) {
+                $this->assertOperationJobBinding($operation, $job, $expectedJobId);
+            }
             $admin = $this->row("SELECT u.id FROM users u INNER JOIN user_roles ur ON ur.user_id=u.id INNER JOIN roles r ON r.id=ur.role_id WHERE u.id=:id AND u.is_active=1 AND r.name='admin'", ['id' => $actorUserId]);
             if (!$admin) { throw new RuntimeException('Registrar operation review requires an active administrator.'); }
             if ($action === 'cancel-unexecuted' && ($operation['state'] !== 'held' || $operation['dispatch_fenced_at'] !== null)) {
@@ -169,6 +168,27 @@ final class RegistrarOperationLedger
             $q->execute(['operation' => $operationId, 'revision' => $revision, 'actor' => $actorUserId, 'action' => $action, 'evidence' => $evidenceSha256]);
             return ['operation_id' => $operationId, 'revision' => $revision, 'state' => $state];
         });
+    }
+
+    /** @param array<mixed> $operation
+     * @param array<mixed>|false $job
+     */
+    private function assertOperationJobBinding(array $operation, array|false $job, int $jobId): void
+    {
+        if ($job === false || (int) $job['id'] !== $jobId || (int) $operation['job_id'] !== $jobId
+            || !in_array($job['type'], ['domain.register', 'domain.renew'], true)) {
+            throw new RuntimeException('Registrar operation is no longer bound to this job.');
+        }
+        $context = json_decode((string) $operation['context_json'], true, 16, JSON_THROW_ON_ERROR);
+        $payload = json_decode((string) $job['payload_json'], true, 16, JSON_THROW_ON_ERROR);
+        if (!is_array($context) || !is_array($payload)
+            || ($payload['service_id'] ?? null) !== (int) $operation['service_id']
+            || ($payload['expected_customer_id'] ?? null) !== (int) $operation['customer_id']
+            || ($payload['expected_provider'] ?? null) !== 'namesilo'
+            || ($context['operation'] ?? null) !== ($job['type'] === 'domain.register' ? 'register' : 'renew')
+            || ($context['payload_sha256'] ?? null) !== hash('sha256', (string) $job['payload_json'])) {
+            throw new RuntimeException('Registrar operation is no longer bound to this job.');
+        }
     }
 
     /** @param array<mixed> $service
