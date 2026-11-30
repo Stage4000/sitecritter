@@ -99,6 +99,7 @@ $app->router()->post('/admin/services/{id}/reactivate', [App\Controllers\AdminCo
 $app->router()->post('/admin/services/{id}/backups/{backupId}/restore', [App\Controllers\AdminController::class, 'restoreBackup']);
 $app->router()->get('/admin/jobs', [App\Controllers\AdminController::class, 'jobs']);
 $app->router()->get('/admin/jobs/{id}', [App\Controllers\AdminController::class, 'jobDetail']);
+$app->router()->post('/admin/jobs/{id}/registrar-review', [App\Controllers\AdminController::class, 'reviewRegistrarOperation']);
 $app->router()->get('/admin/audit', [App\Controllers\AdminController::class, 'audit']);
 
 
@@ -110,6 +111,8 @@ $app->router()->get('/services/{id}/articles/{articleId}/versions/{version}', [A
 $app->router()->post('/services/{id}/articles/{articleId}/versions/{version}/restore', [App\Controllers\BlogController::class, 'restore']);
 $app->router()->get('/services/{id}/articles/{articleId}/preview', [App\Controllers\BlogController::class, 'preview']);
 $app->router()->post('/services/{id}/articles/{articleId}/publication-plan', [App\Controllers\BlogController::class, 'savePublicationPlan']);
+$app->router()->get('/services/{id}/articles/{articleId}/release', [App\Controllers\BlogReleaseController::class, 'show']);
+$app->router()->post('/services/{id}/articles/{articleId}/release', [App\Controllers\BlogReleaseController::class, 'confirm']);
 $app->router()->get('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'edit']);
 $app->router()->post('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'save']);
 $app->router()->get('/services/{id}/forum', [App\Controllers\ForumController::class, 'index']);

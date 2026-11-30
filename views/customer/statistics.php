@@ -24,8 +24,9 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
 @media(max-width:540px){.stats-cards{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.stats *{scroll-behavior:auto;animation:none;transition:none}}
 </style>
-<main class="stats" id="statistics">
-    <header class="stats-head"><div><div class="stats-kicker">Website insights</div><h1>Statistics</h1><p class="stats-sub"><?= e($site['website_name']) ?> · <?= e($site['name']) ?></p></div><a href="/services/<?= e($site['id']) ?>">← Website overview</a></header>
+<section class="stats" id="statistics" aria-labelledby="statistics-title">
+    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <header class="stats-head"><div><div class="stats-kicker">Website insights</div><h1 id="statistics-title">Statistics</h1><p class="stats-sub"><?= e($site['website_name']) ?> · <?= e($site['name']) ?></p></div><a href="/services/<?= e($site['id']) ?>">← Website overview</a></header>
     <?php if (!empty($syntheticPreview)): ?><p class="stats-warning"><strong>Synthetic preview — not real traffic.</strong> Test fixtures only. Live collection is unavailable.</p><?php endif; ?>
     <?php if ($notice !== ''): ?><p class="stats-warning" role="alert"><?= e($notice) ?></p><?php endif; ?>
     <form class="stats-filters" method="get" action="/services/<?= e($site['id']) ?>/statistics" aria-label="Statistics date filters">
@@ -51,4 +52,4 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
         <section class="stats-card" aria-labelledby="statistics-pages"><h2 id="statistics-pages">Popular pages</h2><p>Ranked by eligible page views.</p><?php if ($report['pages'] === []): ?><p class="stats-note" style="margin-top:24px"><?= $report['views'] === 0 ? 'No eligible page views in this completed period.' : 'Page rankings are unavailable until complete traffic history is connected.' ?></p><?php else: ?><ol><?php foreach ($report['pages'] as $page): ?><li><div class="stats-page"><span>Public page <?= e($page['page']) ?></span><strong><?= $number($page['views']) ?> views</strong></div></li><?php endforeach; ?></ol><p class="stats-note">Only approved public page identifiers are shown. No URLs, queries or private page paths.</p><?php endif; ?></section>
     </div>
     <details class="stats-method"><summary>How these figures are defined</summary><p>A view is one distinct eligible event for an approved public page. Repeated event IDs count once; conflicting duplicates invalidate the report. Known bots and internal traffic are excluded according to trusted source flags, not inferred by this dashboard.</p><p>Estimated visitors count distinct site-local, day-scoped tokens each day, then sum the daily counts. Tokens do not identify people. Missing source coverage is unknown, even when no events were supplied. A verified complete day with no eligible events is zero. Rankings and totals use the same filtered events.</p><p>No tracker, cookies, visitor logs or provider are enabled here. Actual filtering accuracy, retention, consent/privacy notice, custom-site and builder-site collection, abuse limits and runtime acceptance remain unverified before any live collection is approved.</p></details>
-</main>
+</section>

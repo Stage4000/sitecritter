@@ -64,12 +64,18 @@ jobs:
           python3 tests/Integration/NativeCompositionTest.py
 
       - name: Parse and probe complete denied Apache frontend candidates
-        run: python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
+        run: |
+          python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
+          python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools
+          python3 tests/Integration/ApacheDeniedAdapterTest.py
 
       - name: Verify Builder redirect release and rollback on rootless Apache
         run: |
           python3 tests/Integration/ApacheBuilderRedirectAcceptance.py --require-tools
           python3 tests/Integration/BuilderOwnerPublishAcceptance.py --require-tools
+
+      - name: Verify checked Blog releases over disposable HTTP
+        run: python3 tests/Integration/BlogCheckedPublicationAcceptance.py
 
       - name: Run primary MariaDB preparation authority regressions
         env:
@@ -152,6 +158,14 @@ jobs:
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/InterruptedLifecycleJobTest.php
+
+      - name: Run notification claims and corrected-recipient retries with fake transport
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/NotificationDeliveryWorkflowTest.php
 
       - name: Verify missing CLI arguments fail before application bootstrap
         run: python3 tests/Integration/HostingConfigCliArgumentsTest.py

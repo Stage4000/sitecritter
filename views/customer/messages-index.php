@@ -14,7 +14,7 @@ $messageNextQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' :
         <a class="site-link<?= !$messageArchiveView ? ' fw-semibold bg-light' : '' ?>" href="<?= e($messageWorkspacePath) ?>" <?= !$messageArchiveView ? 'aria-current="page"' : '' ?>>Inbox</a>
         <a class="site-link<?= $messageArchiveView ? ' fw-semibold bg-light' : '' ?>" href="<?= e($messageWorkspacePath) ?>?view=archived" <?= $messageArchiveView ? 'aria-current="page"' : '' ?>>Archive</a>
     </nav>
-    <p>Times are shown as recorded by this website.</p>
+    <p>Times are shown as recorded. This screen does not show a timezone.</p>
     <?php if ($messages === []): ?>
         <h2><?= $before !== null ? 'No older messages' : ($messageArchiveView ? 'No archived messages' : 'No messages yet') ?></h2>
         <p><?= $before !== null ? 'You have reached the end of this folder.' : ($messageArchiveView ? 'Messages you archive will appear here.' : 'New contact form messages appear here. You can find earlier messages in the archive.') ?></p>

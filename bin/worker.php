@@ -11,7 +11,12 @@ $once = in_array('--once', $args, true);
 $workerName = php_uname('n') . '-worker';
 
 do {
-    $job = $app->queue()->claimNext($workerName);
+    try {
+        $job = $app->queue()->claimNext($workerName);
+    } catch (Throwable) {
+        fwrite(STDERR, 'Could not confirm a job claim. Review the queue before restarting the worker.' . PHP_EOL);
+        exit(1);
+    }
 
     if (!$job) {
         if ($once) {
@@ -23,7 +28,10 @@ do {
         continue;
     }
 
-    echo 'Processing job #' . $job['id'] . ' (' . $job['type'] . ')' . PHP_EOL;
+    $jobId = (int) $job['id'];
+    $attemptId = (int) ($job['attempt_id'] ?? 0) ?: null;
+    $reference = 'job #' . $jobId . ($attemptId === null ? '' : ' (attempt #' . $attemptId . ')');
+    echo 'Processing ' . $reference . PHP_EOL;
 
     try {
         switch ($job['type']) {
@@ -101,20 +109,20 @@ do {
                 break;
 
             default:
-                throw new RuntimeException('Unsupported job type: ' . $job['type']);
+                throw new RuntimeException('Unsupported job type.');
         }
 
-        $accepted = $app->queue()->complete((int) $job['id'], (int) ($job['attempt_id'] ?? 0) ?: null);
-        echo ($accepted ? 'Completed job #' : 'Stale completion ignored for job #') . $job['id'] . PHP_EOL;
+        $accepted = $app->queue()->complete($jobId, $attemptId);
+        echo ($accepted ? 'Completed ' : 'Stale completion ignored for ') . $reference . PHP_EOL;
     } catch (Throwable $throwable) {
         $retryable = ((int) $job['attempts']) < ((int) $job['max_attempts']);
-        $accepted = $app->queue()->fail(
-            (int) $job['id'],
-            $throwable->getMessage(),
-            $retryable,
-            (int) ($job['attempt_id'] ?? 0) ?: null
-        );
-        echo ($accepted ? 'Failed job #' : 'Stale failure ignored for job #') . $job['id'] . ': ' . $throwable->getMessage() . PHP_EOL;
+        try {
+            $accepted = $app->queue()->fail($jobId, $throwable, $retryable, $attemptId);
+        } catch (Throwable) {
+            fwrite(STDERR, 'Could not confirm failure recording for ' . $reference . '.' . PHP_EOL);
+            exit(1);
+        }
+        echo ($accepted ? 'Failed ' : 'Stale failure ignored for ') . $reference . '.' . PHP_EOL;
 
         if ($once) {
             exit(1);

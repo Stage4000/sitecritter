@@ -688,6 +688,12 @@ class CustomerController
             return $this->app->redirect('/admin');
         }
 
+        if (!$this->app->auth()->hasRole('customer') || empty($user['customer_id'])) {
+            flash('warning', 'Sign in with a customer account to continue.');
+
+            return $this->app->redirect('/login');
+        }
+
         return $user;
     }
 }

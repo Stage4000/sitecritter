@@ -24,7 +24,9 @@ final class ApacheSiteConfig
      */
     public function renderCandidate(ApacheRenderTarget $target, array $domainInventory, string $controlPlaneHost, string $state): string
     {
-        $body=$this->renderBody($target, $domainInventory, $controlPlaneHost, $state);
+        // Heredoc newlines follow the source checkout. Normalize before applying
+        // line-anchored denial rules so CRLF cannot skip a required latch.
+        $body=str_replace("\r\n", "\n", $this->renderBody($target, $domainInventory, $controlPlaneHost, $state));
         // A pure candidate has no authority/ownership evidence. Keep every allow
         // branch denied even if a caller bypasses the frontend fragment composer.
         $body=preg_replace_callback('/^(\s*)Require expr "(.+)"$/m', static function(array $match): string {

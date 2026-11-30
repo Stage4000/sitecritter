@@ -32,6 +32,34 @@
                     <?php else: ?>
                         <p>This intent is held for review. No paid dispatch is enabled by this page.</p>
                     <?php endif; ?>
+                    <?php if (in_array($registrarIntent['state'], ['held', 'uncertain'], true)): ?>
+                        <form method="post" action="/admin/jobs/<?= e((string) $job['id']) ?>/registrar-review" class="border-top pt-3">
+                            <?= csrf_input() ?>
+                            <input type="hidden" name="operation_id" value="<?= e((string) $registrarIntent['operation_id']) ?>">
+                            <input type="hidden" name="revision" value="<?= e((string) $registrarIntent['revision']) ?>">
+                            <h3 class="h6">Record a local review</h3>
+                            <div class="mb-3">
+                                <label class="form-label" for="registrar-review-action">Review action</label>
+                                <select id="registrar-review-action" name="action" class="form-select" required aria-describedby="registrar-review-action-help">
+                                    <option value="" selected disabled>Choose an action</option>
+                                    <option value="quarantine">Quarantine for reconciliation</option>
+                                    <?php if ($registrarIntent['state'] === 'held'): ?>
+                                        <option value="cancel-unexecuted">Cancel unexecuted local intent</option>
+                                    <?php endif; ?>
+                                </select>
+                                <div class="form-text" id="registrar-review-action-help">
+                                    Quarantine retains the domain hold. A permitted cancellation releases the local hold and blocks replay of this intent.
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="registrar-review-evidence">Evidence SHA-256 reference</label>
+                                <input id="registrar-review-evidence" name="evidence_sha256" class="form-control font-monospace" required
+                                    minlength="64" maxlength="64" pattern="[0-9a-f]{64}" autocomplete="off" spellcheck="false" aria-describedby="registrar-review-evidence-help">
+                                <div class="form-text" id="registrar-review-evidence-help">Enter the 64 lowercase hex characters from the SHA-256 digest. Keep the evidence itself in your incident records.</div>
+                            </div>
+                            <button class="btn btn-outline-primary" type="submit">Record review</button>
+                        </form>
+                    <?php endif; ?>
                 <?php else: ?>
                     <p>Registrar intent details are unavailable or unverified (<?= e((string) $registrarIntent['availability']) ?>). Reconciliation is required; absence of a verified record does not establish a provider outcome.</p>
                 <?php endif; ?>

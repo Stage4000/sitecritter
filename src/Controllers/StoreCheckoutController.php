@@ -102,6 +102,7 @@ final class StoreCheckoutController
 
         $form = [
             'source' => null, 'quantity' => $quantity, 'key' => $key, 'productRevision' => $expectedProduct,
+            'submittedQuantity' => $saving && $quantity !== '' ? $quantity : null,
             'variantRevision' => $expectedVariant, 'quotePath' => $sourcePath . '/quote',
             'sourcePath' => $sourcePath, 'variantPickerPath' => $productPath . '/quote',
             'hasSelectedVariant' => $hasVariant, 'recovery' => $recovery, 'notice' => $notice,

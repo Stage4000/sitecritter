@@ -48,6 +48,7 @@ jobs:
           python3 tests/Integration/NativeAdmissionTest.py
           python3 tests/Integration/FastCgiAdmissionTest.py
           python3 tests/Integration/FpmLifecycleTest.py
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/Integration/FpmRuntimePreflightTest.py
           python3 tests/Integration/FpmArtifactInstallTest.py
           python3 tests/Integration/FrontendInputsTest.py
           python3 tests/Integration/FrontendTransportTest.py
@@ -64,12 +65,18 @@ jobs:
           python3 tests/Integration/NativeCompositionTest.py
 
       - name: Parse and probe complete denied Apache frontend candidates
-        run: python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
+        run: |
+          python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
+          python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools
+          python3 tests/Integration/ApacheDeniedAdapterTest.py
 
       - name: Verify Builder redirect release and rollback on rootless Apache
         run: |
           python3 tests/Integration/ApacheBuilderRedirectAcceptance.py --require-tools
           python3 tests/Integration/BuilderOwnerPublishAcceptance.py --require-tools
+
+      - name: Verify checked Blog releases over disposable HTTP
+        run: python3 tests/Integration/BlogCheckedPublicationAcceptance.py
 
       - name: Run primary MariaDB preparation authority regressions
         env:
@@ -149,6 +156,7 @@ jobs:
           node --test tests/Browser/ArticlePreviewTest.mjs
           node --test tests/Browser/ArticleHistoryTest.mjs
           node --test tests/Browser/ArticleTimePreviewTest.mjs
+          node --test tests/Browser/BlogReleaseReviewTest.mjs
           node --test tests/Browser/StoreWorkflowTest.mjs
           node --test tests/Browser/BuilderPublicationTest.mjs
           node --test tests/Browser/PaidAccessOfferTest.mjs
@@ -246,7 +254,9 @@ jobs:
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
-        run: php tests/Integration/FormsDeliveryWorkflowTest.php
+        run: |
+          php tests/Integration/FormsDeliveryWorkflowTest.php
+          php tests/Integration/NotificationDeliveryWorkflowTest.php
 
       - name: Run MariaDB article draft and rollback regressions
         env:

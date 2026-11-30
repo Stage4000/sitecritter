@@ -74,10 +74,16 @@ service, Apache, actual socket binding, and HTTP login health.
 
 ## First access and integrations
 
-The final check gives the local sign-in page up to ten seconds to respond. If it
-cannot connect, check that Apache is running and run the same quickstart with
-`--status` to see which stage failed. If the page returns an HTTP error, check
-the Apache and SiteCritter logs before retrying.
+Before completing, quickstart checks that Apache, MariaDB, the worker and the
+scheduler timer are running and enabled for boot. The 26.04 companion also
+checks PHP-FPM. If acceptance names a unit, inspect its systemd status and boot
+configuration before retrying. A fresh-host reboot test is still required.
+
+The final check gives the local sign-in page up to ten seconds to return its
+rendered form with a session token. If it cannot connect, check that Apache is
+running and run the same quickstart with `--status` to see which stage failed.
+If the endpoint returns an HTTP error or an unexpected page, check the Apache
+configuration, PHP handler, and SiteCritter logs before retrying.
 
 The panel binds **127.0.0.1:8080 only**, checked from the actual listening socket.
 Use an existing SSH connection with forwarding:
@@ -107,8 +113,24 @@ continuation is deliberately refused. Inspect and recover the partial installati
 with backups; never delete these guards merely to make a retry proceed.
 Existing private identity files (including partial files and dangling links) are
 refused before asking for another email or password. Preserve that evidence for
-reviewed recovery; a new password prompt does not repair an interrupted run. MySQL DDL
-can partially commit, so **no automatic database rollback is claimed**.
+reviewed recovery. Before creating the MariaDB database or account, the installer
+records the exact target in `migration-pending` and marks rollback as `manual
+recovery required`. Database setup can partially commit before application
+migrations begin. Recover that state through a reviewed offline procedure.
+
+Once Quickstart takes ownership of the panel configuration, systemd gates Apache,
+the worker and the scheduler on installer acceptance. Those units stay stopped
+through migrations. After candidate health checks, the live installer can start
+them for the real HTTP acceptance probe. An interruption during that window
+closes the gate and keeps `migration-pending` for offline recovery. Reboot cannot
+reopen the window. A successful install atomically promotes the marker to the
+root-private `runtime-accepted` receipt. MariaDB and PHP-FPM remain available
+as system dependencies for diagnosis.
+
+The scheduler runs on five-minute calendar boundaries and also starts two
+minutes after boot. Its persistent calendar timer catches up on a missed run
+after downtime. Acceptance includes a future scheduled invocation after reboot,
+because an active timer can otherwise remain elapsed without running again.
 
 The advanced `bootstrap.sh` path also uses hash-only initial identity and no demo
 account seed. Legacy password-bearing saved configuration is refused, preserved

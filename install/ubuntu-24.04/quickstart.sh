@@ -74,7 +74,7 @@ install_packages() {
         apache2 mariadb-server php-cli libapache2-mod-php php-mysql php-curl php-mbstring \
         php-xml php-zip php-gd curl ca-certificates python3 tar util-linux iproute2
     a2enmod rewrite headers
-    systemctl enable --now mariadb
+    systemctl enable --now mariadb.service
     mark_step_done packages
 }
 
@@ -128,9 +128,6 @@ run_health_check() {
 }
 
 run_application_bootstrap() {
-    INSTALLER_ROLLBACK=manual_recovery_required
-    write_status running
-    printf '%s\n' "$INSTALLER_TARGET" > "$INSTALLER_MIGRATION_MARKER"
     log 'applying schema; interrupted DDL requires inspection before retry'
     application_php "$INSTALLER_RELEASE_PATH/bin/migrate.php"
     application_php "$INSTALLER_RELEASE_PATH/bin/install-initial-admin.php" create < "$INSTALLER_STATE_DIR/initial-admin.json"
@@ -139,10 +136,9 @@ run_application_bootstrap() {
 }
 
 quick_health_check() {
+    check_quickstart_services
     run_health_check
     apache2ctl configtest
-    systemctl is-active --quiet apache2 mariadb unified-hosting-worker.service
-    systemctl is-active --quiet unified-hosting-scheduler.timer
     # Require the actual listening socket to be loopback-only, not merely the rendered file.
     local sockets
     sockets="$(ss -H -ltn '( sport = :8080 )' | awk '{print $4}')"
@@ -167,14 +163,11 @@ quick_main() {
     stage release; download_release
     stage identity; collect_identity
     stage maintenance; quiesce_application
-    stage configuration_files; render_application_files
-    stage database; configure_database
+    stage configuration_files; render_application_files; install_runtime_startup_gate
+    prepare_application_database
     stage migrations; run_application_bootstrap
     stage health_check; run_health_check
-    stage activation; activate_release
-    stage services; enable_runtime_services
-    stage acceptance; quick_health_check
-    complete_installation
+    run_runtime_acceptance quick_health_check
     log 'Secure initial access: ssh -L8080:127.0.0.1:8080 your-user@your-server'
     log 'Then open http://127.0.0.1:8080/login on your computer.'
     log 'Domain, HTTPS, DNS, outbound mail, NameSilo and hosting runtime are NOT configured or production-accepted.'

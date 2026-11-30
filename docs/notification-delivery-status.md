@@ -25,6 +25,19 @@ transport call, the prior `submitting` claim remains and a replay leaves it held
 The admin dashboard counts both as **Unconfirmed notifications**. An operator
 must check the transport before any new send. Historical rows remain intact.
 
+Missing customers and blank billing addresses use the same bounded failure path
+as transport errors: each attempt is recorded, retryable notifications stay
+`queued`, and the final attempt marks them `failed`. No transport is called for
+these attempts. Correcting the recipient allows an explicitly retried job to
+submit later while preserving its earlier failure history. Reopening a failed
+notification requires the first attempt of a fresh retry, a currently valid
+billing address and at least one historical attempt. Every historical attempt
+must record only the exact missing-recipient preflight failure, with no provider
+or send reference. Missing, mixed, unconfirmed or transport-failure history does
+not qualify. The row is locked and claimed in the same transaction; overlapping
+retries cannot acquire the same send. This does not reset the exhausted job's
+attempt budget or reopen `submitting`, `unknown` or completed notifications.
+
 This corrects the existing transactional email worker. It does not implement
 browser push, preferences, device enrollment, read/unread state, receipt tracking,
 or deduplication across independently created notifications. A worker can stop
@@ -37,3 +50,11 @@ local log, and an injected mail callback. It verifies log-only and submitted
 states, absent delivery timestamps, terminal replay, preserved historical rows,
 retryable and final refusals, an overlapping invocation, and an outcome write
 failure after transport acceptance, using synthetic recipients and no real mail.
+
+`NotificationDeliveryWorkflowTest.php` runs against a separately authorized,
+disposable MariaDB schema with actual migrations and claimed queue jobs. It
+checks corrected recipients with two overlapping application connections,
+ambiguous and missing history, byte-exact diagnostics despite case-insensitive
+collation, a post-transport persistence fault, row-lock contention and refusal of
+nontransactional delivery tables. Its transport is an injected callback; it
+sends no mail. The primary and compatibility CI lanes run this fixture.

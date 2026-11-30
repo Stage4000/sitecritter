@@ -1,5 +1,8 @@
 # Pure Blog release artifact foundation
 
+The separately scoped [checked Blog release service](blog-checked-releases.md)
+supplies authoritative article snapshots for an explicitly reserved fixture site.
+
 This source-only layer renders deterministic article and index HTML plus a content-addressed manifest. It does not load database records, mark articles published, write website files, activate a release or expose a customer Publish control.
 
 The caller supplies an explicit website/service identity, selected article revision, the already-published article revision snapshots, and published theme/navigation snapshot revision identifiers. The selected article replaces only its own prior entry; unrelated articles come only from the explicit published collection. Deterministic numeric article ordering and sorted file paths make identical inputs yield identical bytes and release IDs.

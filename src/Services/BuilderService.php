@@ -210,22 +210,10 @@ class BuilderService
         }
 
         $pdo = $this->app->db()->pdo();
-        $exists = $pdo->prepare(
-            'SELECT id FROM website_pages WHERE website_id = :website_id AND slug = :slug LIMIT 1'
-        );
-        $exists->execute([
-            'website_id' => $websiteId,
-            'slug' => $slug,
-        ]);
-
-        if ($exists->fetchColumn()) {
-            throw new BuilderPageValidationException(['slug' => 'Another page already uses that slug.']);
-        }
-
-        $pdo->beginTransaction();
-
-        try {
-            $this->lockBuilderPages($websiteId, $customerId, $serviceId, $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '');
+        return BuilderDraftTransaction::run($pdo, function () use ($pdo, $websiteId, $customerId, $serviceId, $input, $actorUserId, $title, $slug): int {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $this->lockBuilderPages($websiteId, $customerId, $serviceId, $lock);
+            $this->assertDraftAddressAvailable($pdo, $websiteId, $slug, $lock);
             $isHomepage = !empty($input['is_homepage']) ? 1 : 0;
 
             if ($isHomepage === 1) {
@@ -284,13 +272,8 @@ class BuilderService
                 'slug' => $slug,
             ]);
 
-            $pdo->commit();
-        } catch (\Throwable $throwable) {
-            $pdo->rollBack();
-            throw $throwable;
-        }
-
-        return $pageId;
+            return $pageId;
+        });
     }
 
     /**
@@ -315,21 +298,6 @@ class BuilderService
         }
 
         $pdo = $this->app->db()->pdo();
-        $check = $pdo->prepare(
-            'SELECT id FROM website_pages
-             WHERE website_id = :website_id AND slug = :slug AND id != :page_id
-             LIMIT 1'
-        );
-        $check->execute([
-            'website_id' => $websiteId,
-            'slug' => $slug,
-            'page_id' => $pageId,
-        ]);
-
-        if ($check->fetchColumn()) {
-            throw new BuilderPageValidationException(['slug' => 'Another page already uses that slug.']);
-        }
-
         if (!isset($input['form_layout'], $input['form_phone'])) {
             $currentSchema = json_decode((string) $page['current_content_json'], true);
             $currentForm = is_array($currentSchema) ? $this->sectionByType($currentSchema, 'form') : [];
@@ -339,9 +307,7 @@ class BuilderService
             ];
         }
         $schema = $this->editorFieldsToSchema($input);
-        $pdo->beginTransaction();
-
-        try {
+        BuilderDraftTransaction::run($pdo, function () use ($pdo, $page, $input, $actorUserId, $customerId, $websiteId, $serviceId, $pageId, $schema, $title, $slug): void {
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $startingPolicy = BuilderPageAccess::policy(json_decode((string) $page['current_content_json'], true));
             $verifyAccessActor = static function () use ($pdo, $actorUserId, $customerId, $lock): void {
@@ -360,6 +326,7 @@ class BuilderService
             if ($current === null || (isset($input['access_revision']) && (string) $input['access_revision'] !== (string) ($current['current_revision_id'] ?? 0))) {
                 throw new BuilderPageValidationException(['access_visibility' => 'This draft changed. Open the saved page in a new tab and compare your changes.']);
             }
+            $this->assertDraftAddressAvailable($pdo, $websiteId, $slug, $lock, $pageId);
             $prior = BuilderPageAccess::policy(json_decode((string) $current['current_content_json'], true));
             if ($prior !== null && !$actorChecked) {
                 // A legacy form must also recheck authority if another save restricted the page meanwhile.
@@ -425,11 +392,7 @@ class BuilderService
                 'revision_id' => $revisionId,
             ]);
 
-            $pdo->commit();
-        } catch (\Throwable $throwable) {
-            $pdo->rollBack();
-            throw $throwable;
-        }
+        });
     }
 
     public function publishWebsite(int $customerId, int $serviceId, ?int $actorUserId): void
@@ -522,6 +485,22 @@ class BuilderService
             . ($page === null ? '' : ' AND id = :page') . ' ORDER BY id' . $lock);
         $rows->execute(['website' => $website] + $bound);
         $rows->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    private function assertDraftAddressAvailable(PDO $pdo, int $website, string $slug, string $lock, ?int $page = null): void
+    {
+        // The caller holds the website lock. A locking read observes a previous
+        // request's committed address even under repeatable read.
+        $statement = $pdo->prepare('SELECT id FROM website_pages WHERE website_id = :website AND slug = :slug'
+            . ($page === null ? '' : ' AND id <> :page') . ' LIMIT 1' . $lock);
+        $parameters = ['website' => $website, 'slug' => $slug];
+        if ($page !== null) {
+            $parameters['page'] = $page;
+        }
+        $statement->execute($parameters);
+        if ($statement->fetchColumn() !== false) {
+            throw new BuilderPageValidationException(['slug' => 'Another page already uses that slug.']);
+        }
     }
 
     /**
@@ -874,7 +853,9 @@ class BuilderService
             (int) $website['id'], $serviceId, $customerId, $canonicalOrigin, $website['pages'], $redirects,
             function (array $page, array $schema, array $navigation, string $canonical) use ($website, $name): string {
                 return $this->renderPageHtml($name, $website, $page, $schema, $navigation, false, canonical: $canonical);
-            }
+            },
+            appearance: ['name' => $name, 'accent' => BuilderSiteSettings::accentColor($website['theme']['accent']) ?? '#0d6efd',
+                'footer_text' => (string) $website['theme']['footer_text']]
         );
     }
 
@@ -1438,10 +1419,7 @@ class BuilderService
     {
         $websiteTheme = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
         $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
-        $accent = $schema['theme']['accent'] ?? $websiteTheme['accent'] ?? '#0d6efd';
-        if (!is_string($accent) || preg_match('/\A#(?:[0-9a-f]{3}|[0-9a-f]{6})\z/i', $accent) !== 1) {
-            $accent = '#0d6efd';
-        }
+        $accent = BuilderSiteSettings::accentColor($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? null) ?? '#0d6efd';
         $accentText = $this->accentTextColor($accent);
         $title = htmlspecialchars((string) ($metadata['title'] ?: $page['title']), ENT_QUOTES, 'UTF-8');
         $description = htmlspecialchars((string) ($metadata['description'] ?? ''), ENT_QUOTES, 'UTF-8');

@@ -4,6 +4,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\BlogCheckedPublication;
 use App\Services\BlogConflict;
 final class BlogController
 {
@@ -206,12 +207,20 @@ final class BlogController
             \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC),
             static fn (string $zone): bool => $zone === 'UTC' || str_contains($zone, '/')
         ));
-        $planUtc = $context['publicationPlan']['utc'] ?? null;
+        $plan = $context['publicationPlan'] ?? null;
+        $planUtc = $plan['utc'] ?? null;
+        $releaseReviewPath = null;
+        if ($article !== null && $plan !== null && !$plan['cancelled']
+            && $plan['articleRevision'] === (int) $context['article']['revision']
+            && (new BlogCheckedPublication($this->app))->available($customer, $service)) {
+            $releaseReviewPath = '/services/' . $service . '/articles/' . $article . '/release';
+        }
         return $this->app->render('customer/article-time-preview', $context + [
             'localTime' => $localTime, 'timezone' => $timezone, 'timezones' => $zones,
             'timeResult' => $result, 'notice' => $notice,
             'planElapsed' => is_string($planUtc) && $planUtc <= $now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
             'planActionsAllowed' => $status !== 503,
+            'releaseReviewPath' => $releaseReviewPath,
             'workspaceSection' => 'articles',
             'workspaceArticleIndex' => false, 'message' => null,
         ], $status);
@@ -262,6 +271,9 @@ final class BlogController
                 includeLayout: $mode === 'preview', topic: $topic, includeTopics: $mode === 'list');
         }catch(\DomainException){return $this->app->render('customer/articles-unavailable',[],404);}
         catch(\Throwable){return $this->app->render('customer/articles-unavailable',[],503);}
+        if ($mode === 'preview') {
+            $context['releaseReviewAvailable'] = (new BlogCheckedPublication($this->app))->available($customer, $service);
+        }
         $values=(array)($context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice='';$status=200;$unsaved=false;$recoveryRequired=false;
         if(in_array($mode,['save','save-new'],true)){
             $raw=$r->only(['title','slug','summary','body','seo_title','seo_description','author_name','category','asset_id','alt_text']);

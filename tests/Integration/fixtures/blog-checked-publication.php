@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+use Tests\Support\BlogCheckedPublicationFixture;
+use App\Http\Request;
+use App\Http\Response;
+
+require dirname(__DIR__, 2) . '/bootstrap.php';
+require dirname(__DIR__, 2) . '/Support/BlogCheckedPublicationFixture.php';
+
+$fixture = new BlogCheckedPublicationFixture(($argv[1] ?? null) !== '--unreserved');
+$_SESSION = ['_csrf_token' => 'synthetic-blog-release-review'];
+$router = (require dirname(__DIR__, 3) . '/bootstrap/app.php')->router();
+$route = static function (array $input) use ($fixture, $router): array {
+    $fixture->actor = $input['actor'] ?? 1;
+    if ($input['expire'] ?? false) {
+        foreach ($_SESSION['blog_checked_release_reviews'] ?? [] as $nonce => $review) {
+            $_SESSION['blog_checked_release_reviews'][$nonce]['expires'] = time() - 1;
+        }
+    }
+    $response = $router->dispatch(new Request($input['method'] ?? 'GET', $input['path'], $input['query'] ?? [],
+        $input['form'] ?? [], '', []), $fixture->app);
+    return ['status' => (new ReflectionProperty(Response::class, 'status'))->getValue($response),
+        'headers' => (new ReflectionProperty(Response::class, 'headers'))->getValue($response),
+        'body' => (new ReflectionProperty(Response::class, 'body'))->getValue($response)];
+};
+$delivery = static function (BlogCheckedPublicationFixture $fixture): array {
+    try {
+        $builder = $fixture->builder->selectedDelivery(1, 10);
+    } catch (RuntimeException|DomainException) {
+        $builder = null;
+    }
+    try {
+        $blog = $fixture->blog->selectedDelivery(1, 10);
+    } catch (RuntimeException|DomainException) {
+        $blog = null;
+    }
+    if ($blog !== null) {
+        $manifest = json_decode($blog['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
+        if ($manifest['builder_release_id'] !== ($builder['artifact']['id'] ?? null)) {
+            $blog = null;
+        }
+    }
+    $files = ($builder['artifact']['files'] ?? []) + ($blog['files'] ?? []);
+    return ['files' => (object) array_map('base64_encode', $files), 'redirects' => (object) ($builder['redirects'] ?? [])];
+};
+try {
+    while (($line = fgets(STDIN)) !== false) {
+        $input = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
+        $result = match ($input['op']) {
+            'draft' => $fixture->app->blog()->saveDraft(1, 10, $input['article'] ?? null,
+                ['title' => $input['title'], 'body' => $input['body'], 'asset_id' => $input['asset'] ?? null,
+                    'author_name' => $input['author'] ?? '', 'category' => $input['topic'] ?? ''], $input['revision'], 1),
+            'route' => $route($input),
+            'website-settings' => $fixture->app->builder()->updateWebsiteSettings(1, 10,
+                ['website_name' => $input['name'], 'accent_color' => $input['accent'], 'footer_text' => $input['footer']], 1),
+            'publish-builder' => $fixture->publishBuilder(),
+            'publish-due' => $fixture->blog->publishDueSchedules(new DateTimeImmutable($input['clock'])),
+            'image' => $fixture->setImage(base64_decode(BlogCheckedPublicationFixture::PNG) . 'changed image in the synthetic upload store'),
+            'hold' => $fixture->pdo->exec('UPDATE services SET parent_hold_service_id=10 WHERE id=10'),
+            'delivery' => $delivery($fixture),
+            default => throw new RuntimeException('Invalid fixture operation.'),
+        };
+        echo json_encode(['value' => $result], JSON_THROW_ON_ERROR), "\n";
+    }
+} finally {
+    unset($route);
+    $fixture->close();
+}

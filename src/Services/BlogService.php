@@ -147,8 +147,11 @@ final class BlogService
         }, withPlan: true);
     }
 
-    /** @return array{articleRevision: int, version: int, localTime: string, timezone: string, utc: string, cancelled: bool}|null */
-    private function publicationPlan(int $site, int $article, bool $lock = false): ?array
+    /**
+     * The caller supplies an already-authorized website and article.
+     * @return array{articleRevision: int, version: int, localTime: string, timezone: string, utc: string, cancelled: bool}|null
+     */
+    public function publicationPlan(int $site, int $article, bool $lock = false): ?array
     {
         $row = $this->rows('SELECT p.article_revision, p.plan_version, p.local_time, p.timezone, p.planned_at_utc, p.cancelled
             FROM website_blog_publication_plans p INNER JOIN website_articles a ON a.id=p.article_id
@@ -178,6 +181,13 @@ final class BlogService
             throw new RuntimeException('Stored Blog layout is invalid.');
         }
         return ['layout' => $row['layout'], 'showDetails' => (int) $row['show_details'] === 1, 'revision' => (int) $row['revision']];
+    }
+
+    /** @return array{layout: string, showDetails: bool, revision: int} */
+    public function savedLayoutForRelease(int $customerId, int $serviceId): array
+    {
+        $site = $this->owned($customerId, $serviceId, true);
+        return $this->currentLayout((int) $site['id'], true);
     }
 
     public function saveLayout(int $customerId, int $serviceId, int $expectedRevision, string $layout, bool $showDetails, int $actor): void

@@ -21,7 +21,9 @@ final class BlogArtifactFixtureWriter
     public function stage(array $artifact,?Closure $write=null):string
     {
         $this->validate($artifact);
-        if(is_link($this->root)||realpath($this->root)!==$this->root||!is_dir($this->root)){throw new RuntimeException('Fixture root changed.');}
+        if (!self::isCanonicalDirectory($this->root)) {
+            throw new RuntimeException('Fixture root changed.');
+        }
         $directory=$this->root.'/'.$artifact['releaseId'];
         if(file_exists($directory)||is_link($directory)){throw new RuntimeException('Existing artifact must not be overwritten.');}
         if(!mkdir($directory,0700)){throw new RuntimeException('Artifact directory creation failed.');}
@@ -30,7 +32,9 @@ final class BlogArtifactFixtureWriter
             foreach($artifact['files'] as $path=>$bytes){
                 $parent=dirname($directory.'/'.$path);
                 if($parent!==$directory && !is_dir($parent) && !mkdir($parent,0700)){throw new RuntimeException('Fixture subdirectory failed.');}
-                if(is_link($parent)||realpath($parent)!==$parent){throw new RuntimeException('Fixture path changed.');}
+                if (!self::isCanonicalDirectory($parent)) {
+                    throw new RuntimeException('Fixture path changed.');
+                }
                 $file=$directory.'/'.$path;$stream=fopen($file,'xb');if($stream===false){throw new RuntimeException('Exclusive fixture file creation failed.');}
                 try{$written=$write?$write($stream,$bytes):fwrite($stream,$bytes);if($written!==strlen($bytes)||!fflush($stream)){throw new RuntimeException('Incomplete fixture write.');}}
                 finally{if(!fclose($stream)){throw new RuntimeException('Fixture close failed.');}}
@@ -39,6 +43,11 @@ final class BlogArtifactFixtureWriter
             return $directory;
         }catch(Throwable $error){$this->removeOwned($directory);throw $error;}
     }
+    private static function isCanonicalDirectory(string $path): bool
+    {
+        return !is_link($path) && is_dir($path) && realpath($path) === str_replace('/', DIRECTORY_SEPARATOR, $path);
+    }
+
     private function validate(array $artifact):void
     {
         if(!isset($artifact['releaseId'],$artifact['files'],$artifact['manifest'],$artifact['manifestJson']) || !is_string($artifact['releaseId']) || !preg_match('/^[a-f0-9]{64}$/D',$artifact['releaseId']) || !is_array($artifact['files']) || !is_array($artifact['manifest']) || !is_string($artifact['manifestJson'])){throw new RuntimeException('Malformed fixture artifact.');}
@@ -68,7 +77,9 @@ final class BlogArtifactFixtureWriter
     }
     public function cleanup():void
     {
-        if(is_link($this->root)||realpath($this->root)!==$this->root){throw new RuntimeException('Fixture root changed; cleanup refused.');}
+        if (!self::isCanonicalDirectory($this->root)) {
+            throw new RuntimeException('Fixture root changed; cleanup refused.');
+        }
         foreach($this->owned as $directory){$this->removeOwned($directory);}
         // Never remove unowned files introduced by a test or another process.
         if((scandir($this->root)?:[])!==['.','..']){throw new RuntimeException('Unowned fixture entries remain.');}

@@ -31,6 +31,42 @@ function notification_delivery_state_fixture(string $directory): array
 }
 
 return [
+    'missing notification recipients record retries and final failure without sending' => static function (): void {
+        foreach ([null, '', '   '] as $address) {
+            [$app, $pdo] = notification_delivery_state_fixture(sys_get_temp_dir());
+            if ($address === null) {
+                $pdo->exec('DELETE FROM customers');
+            } else {
+                $pdo->prepare('UPDATE customers SET billing_email = ?')->execute([$address]);
+            }
+            $calls = 0;
+            $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
+                $calls++;
+                return true;
+            });
+            $notifications = new NotificationService($app, $email);
+            foreach ([1 => 'queued', 5 => 'failed'] as $attempt => $expected) {
+                test_assert_throws(static fn () => $notifications->handleDelivery([
+                    'payload' => ['notification_id' => 1], 'attempts' => $attempt, 'max_attempts' => 5,
+                ]), RuntimeException::class, 'requires a customer billing email');
+                test_assert_same($expected, $pdo->query('SELECT status FROM notifications')->fetchColumn());
+            }
+            test_assert_same(0, $calls);
+            $records = $pdo->query('SELECT * FROM notification_deliveries ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+            test_assert_count(2, $records);
+            foreach ($records as $record) {
+                test_assert_same('failed', $record['status']);
+                test_assert_same(null, $record['provider']);
+                test_assert_same('Notification delivery requires a customer billing email.', $record['error_message']);
+            }
+            test_assert_same(null, $pdo->query('SELECT delivered_at FROM notifications')->fetchColumn());
+            $pdo->exec("INSERT OR REPLACE INTO customers VALUES (1, 'corrected@example.test')");
+            $notifications->handleDelivery(['payload' => ['notification_id' => 1], 'attempts' => 1]);
+            test_assert_same('submitted', $pdo->query('SELECT status FROM notifications')->fetchColumn());
+            test_assert_same(1, $calls);
+            test_assert_same(3, (int) $pdo->query('SELECT COUNT(*) FROM notification_deliveries')->fetchColumn());
+        }
+    },
     'notification log transport is recorded locally without claiming email delivery or replaying' => static function (): void {
         $directory = sys_get_temp_dir() . '/notification-state-' . bin2hex(random_bytes(8));
         try {
@@ -50,6 +86,82 @@ return [
             if (is_file($directory . '/transactional-email.log')) { unlink($directory . '/transactional-email.log'); }
             if (is_dir($directory)) { rmdir($directory); }
         }
+    },
+    'failed recipient preflight needs a fresh first attempt and a valid corrected address' => static function (): void {
+        foreach ([[null, 'corrected@example.test'], [2, 'corrected@example.test'], [1, ''], [1, 'invalid']] as [$attempt, $address]) {
+            [$app, $pdo] = notification_delivery_state_fixture(sys_get_temp_dir());
+            $pdo->exec("UPDATE customers SET billing_email = ''");
+            $calls = 0;
+            $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
+                ++$calls;
+                return true;
+            });
+            $service = new NotificationService($app, $email);
+            test_assert_throws(static fn () => $service->handleDelivery([
+                'payload' => ['notification_id' => 1], 'attempts' => 5, 'max_attempts' => 5,
+            ]), RuntimeException::class);
+            $pdo->prepare('UPDATE customers SET billing_email = ?')->execute([$address]);
+            $job = ['payload' => ['notification_id' => 1]];
+            if ($attempt !== null) { $job['attempts'] = $attempt; }
+            $service->handleDelivery($job);
+            test_assert_same(0, $calls);
+            test_assert_same('failed', $pdo->query('SELECT status FROM notifications')->fetchColumn());
+            test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM notification_deliveries')->fetchColumn());
+        }
+    },
+    'recipient correction never reopens terminal uncertain or unsupported delivery history' => static function (): void {
+        foreach (['no-history', 'unknown', 'submitted', 'logged', 'provider', 'reference', 'different-error', 'channel', 'earlier-unknown', 'submitting-state', 'unknown-state', 'submitted-state'] as $case) {
+            [$app, $pdo] = notification_delivery_state_fixture(sys_get_temp_dir());
+            $pdo->exec("UPDATE customers SET billing_email = ''");
+            $calls = 0;
+            $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls): bool {
+                ++$calls;
+                return true;
+            });
+            $service = new NotificationService($app, $email);
+            test_assert_throws(static fn () => $service->handleDelivery([
+                'payload' => ['notification_id' => 1], 'attempts' => 5,
+            ]), RuntimeException::class);
+            $pdo->exec("UPDATE customers SET billing_email = 'corrected@example.test'");
+            match ($case) {
+                'no-history' => $pdo->exec('DELETE FROM notification_deliveries'),
+                'unknown', 'submitted', 'logged' => $pdo->prepare('UPDATE notification_deliveries SET status = ?')->execute([$case]),
+                'provider' => $pdo->exec("UPDATE notification_deliveries SET provider = 'php-mail'"),
+                'reference' => $pdo->exec("UPDATE notification_deliveries SET provider_reference = 'prior-send'"),
+                'different-error' => $pdo->exec("UPDATE notification_deliveries SET error_message = 'Other failure'"),
+                'channel' => $pdo->exec("UPDATE notification_deliveries SET channel = 'in_app'"),
+                'earlier-unknown' => $pdo->exec("INSERT INTO notification_deliveries
+                    (notification_id, channel, status, error_message) VALUES (1, 'email', 'unknown', 'Unconfirmed')"),
+                default => $pdo->prepare('UPDATE notifications SET status = ?')->execute([substr($case, 0, -6)]),
+            };
+            $state = $pdo->query('SELECT status FROM notifications')->fetchColumn();
+            $count = (int) $pdo->query('SELECT COUNT(*) FROM notification_deliveries')->fetchColumn();
+            $service->handleDelivery(['payload' => ['notification_id' => 1], 'attempts' => 1]);
+            test_assert_same(0, $calls, $case);
+            test_assert_same($state, $pdo->query('SELECT status FROM notifications')->fetchColumn(), $case);
+            test_assert_same($count, (int) $pdo->query('SELECT COUNT(*) FROM notification_deliveries')->fetchColumn(), $case);
+        }
+    },
+    'overlapping explicit corrected-recipient retries share one committed send claim' => static function (): void {
+        [$app, $pdo] = notification_delivery_state_fixture(sys_get_temp_dir());
+        $pdo->exec("UPDATE customers SET billing_email = ''");
+        $calls = 0;
+        $service = null;
+        $retry = ['payload' => ['notification_id' => 1], 'attempts' => 1];
+        $email = new TransactionalEmailService('mail', 'sender@example.test', 'Fixture', '', static function () use (&$calls, &$service, $retry): bool {
+            ++$calls;
+            $service->handleDelivery($retry);
+            return true;
+        });
+        $service = new NotificationService($app, $email);
+        test_assert_throws(static fn () => $service->handleDelivery([
+            'payload' => ['notification_id' => 1], 'attempts' => 5,
+        ]), RuntimeException::class);
+        $pdo->exec("UPDATE customers SET billing_email = 'corrected@example.test'");
+        $service->handleDelivery($retry);
+        test_assert_same(1, $calls);
+        test_assert_same('submitted', $pdo->query('SELECT status FROM notifications')->fetchColumn());
+        test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM notification_deliveries')->fetchColumn());
     },
     'notification mail acceptance is submitted rather than delivered and does not send twice' => static function (): void {
         [$app, $pdo] = notification_delivery_state_fixture(sys_get_temp_dir());
