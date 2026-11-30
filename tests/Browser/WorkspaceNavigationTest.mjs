@@ -159,6 +159,9 @@ for (const width of [390, 1440]) {
 test('fixture teardown drains a late iframe preview request before PHP exits', { timeout: 30000 }, async t => {
     const { page, editor, lifecycle } = await environment(t, 390);
     await page.goto(origin + editor);
+    // The real editor lazy-loads its preview below the phone viewport. Bring it
+    // into view so changing src actually starts the request this test must drain.
+    await page.locator('iframe').scrollIntoViewIfNeeded();
     let entered;
     const started = new Promise(resolve => { entered = resolve; });
     lifecycle.entered = entered;

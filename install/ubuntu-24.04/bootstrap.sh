@@ -788,7 +788,9 @@ UNIT
     chmod 644 "${INSTALLER_SYSTEMD_DIR}/${gate}"
     for unit in "${protected_units[@]}"; do
         directory="${INSTALLER_SYSTEMD_DIR}/${unit}.d"
-        mkdir -p -m 755 -- "$directory"
+        if [[ ! -d "$directory" ]]; then
+            mkdir -m 755 -- "$directory"
+        fi
         cat > "$directory/50-sitecritter-installer-startup-gate.conf" <<UNIT
 [Unit]
 BindsTo=$gate
@@ -891,7 +893,7 @@ main() {
     prepare_application_database
     stage migrations; run_application_bootstrap
     stage health_check; run_health_check
-    run_runtime_acceptance
+    run_runtime_acceptance run_health_check
 }
 
 # Sourcing exposes component functions without executing a privileged installation.
