@@ -774,3 +774,49 @@ Apache parent and distribution `www-data` workers using
 The managed profile installer, protected cohort capability provisioning,
 TLS/SNI, serving-proof publication, artifact retirement and positive admission
 remain separate requirements.
+
+### Approved read-only cohort adapter
+
+`native/frontend_denied_observer.ApprovedDeniedObserver.observe_disabled` binds
+the stock observation to the existing selector and v1 artifact manifest. It
+requires enabled root policy and independently approved, root-owned inputs.
+Without a root policy it refuses before reading files or contacting Apache.
+
+The separate canonical JSON approval is
+`/etc/sitecritter/frontend/denied-observer.approved.json`, mode 0600. Its
+version-1 purpose is `observe-denied-apache-cohort`. It contains the exact
+generation, selected manifest and selector SHA-256 digests, Apache executable
+digest, a fixed-path-to-digest map named `files`, and stock module-name-to-digest
+map named `modules`. The independent reviewer must approve the full held
+configuration and emitted deny fragments. The adapter validates these paths.
+
+| File | Mode |
+| --- | --- |
+| `/etc/sitecritter/frontend/apache-denied.conf` | 0600 |
+| `/etc/sitecritter/frontend/denied-probe.conf` | 0600 |
+| `/etc/sitecritter/frontend/denied-probe.key` | 0600 |
+| `/etc/systemd/system/sitecritter-frontend.service` | 0644 |
+
+The approved parent config uses exactly the literal selector Include and the
+literal private sidecar Include. The existing `frontend.conf` remains the
+selector containing only the ordered generation fragment Includes. The parent
+runs `/usr/sbin/apache2 -f /etc/sitecritter/frontend/apache-denied.conf -DFOREGROUND`.
+The adapter checks the effective systemd MainPID and invocation, absence of
+aliases and drop-ins, parent argv and process identity, module digests and
+parent mappings, fixed `www-data` worker identity, and root-owned mode-0700
+observation log directory at `/var/log/sitecritter/frontend-observation`.
+
+The sidecar must match the existing fixed loopback renderer on port 990, with the
+current generation and artifact hash and the root-only key. The key is exactly
+64 lowercase hex characters followed by a newline. Keeping the sidecar outside
+the hashed fragment list allows it to name the manifest without hashing its own
+embedded hash. A protected port and matching namespace are required before the
+stock observer transmits the key. The adapter rechecks the policy, owned artifacts,
+unit and module bindings before returning the exact disabled receipt.
+
+This API does not install or reload Apache, perform retirement, mint a serving
+record, or provide a positive admission path. It observes the denied worker
+marker and complete cohort. The adapter does not infer every effective Apache
+directive or positive route from that observation. The next integration needs
+approved root bundle loading, independently staged global profile and sidecar
+installation, and a separately authorized held config-test and reload path.

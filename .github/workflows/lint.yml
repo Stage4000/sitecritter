@@ -67,6 +67,7 @@ jobs:
         run: |
           python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
           python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools
+          python3 tests/Integration/ApacheDeniedAdapterTest.py
 
       - name: Verify Builder redirect release and rollback on rootless Apache
         run: |
