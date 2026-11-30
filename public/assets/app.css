@@ -688,3 +688,32 @@ body:has(> #sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
     outline: 2px solid var(--dash-action);
     outline-offset: 2px;
 }
+
+.site-dashboard-service-list { display: grid; gap: 1rem; }
+.site-dashboard-service {
+    padding: 1rem;
+    border: 1px solid var(--dash-edge);
+    border-radius: .75rem;
+    overflow-wrap: anywhere;
+}
+.site-dashboard-service-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .75rem; }
+.site-dashboard-links { display: flex; flex-wrap: wrap; gap: .25rem .5rem; margin-top: .5rem; }
+.site-dashboard-links a,
+.site-dashboard-more summary {
+    min-height: 44px;
+    max-width: 100%;
+    padding: .375rem .75rem;
+    border: 1px solid var(--dash-edge);
+    border-radius: .5rem;
+    align-content: center;
+    overflow-wrap: anywhere;
+    text-decoration: underline;
+    text-underline-offset: .15em;
+}
+.site-dashboard-links a:hover, .site-dashboard-more summary:hover { background-color: var(--dash-next); }
+.site-dashboard-more { margin-top: .5rem; }
+.site-dashboard-more summary { color: var(--dash-action); cursor: pointer; }
+.site-dashboard-more summary:focus-visible { outline: 3px solid var(--dash-action); outline-offset: 3px; }
+.site-dashboard-service-next { margin-top: .75rem; }
+.site-dashboard :is(#services, #subscriptions, #invoices, #updates) { scroll-margin-top: 1rem; }
+.site-dashboard-links a { display: inline-flex; align-items: center; }
