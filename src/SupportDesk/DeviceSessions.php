@@ -185,7 +185,7 @@ final class DeviceSessions
     {
         $s = $this->db->prepare("SELECT m.role,u.password_hash,w.customer_id FROM support_members m
             JOIN users u ON u.id=m.user_id JOIN support_workspaces w ON w.id=m.workspace_id
-            WHERE m.user_id=? AND m.workspace_id=? AND m.active=1 AND u.is_active=1 AND w.enabled=1" . $this->lock());
+            WHERE m.user_id=? AND m.workspace_id=? AND m.active=1 AND u.is_active=1 AND w.enabled=1 AND (u.customer_id=w.customer_id OR (u.customer_id IS NULL AND w.customer_id IS NULL))" . $this->lock());
         $s->execute([$user, $workspace]); $row = $s->fetch(PDO::FETCH_ASSOC);
         if (!$row || !in_array($row['role'], ['agent', 'manager'], true)) { throw new SupportError('Support access denied.', 403); }
         return hash('sha256', $row['password_hash'] . "\0" . $row['role'] . "\0" . ($row['customer_id'] ?? 'in-house'));

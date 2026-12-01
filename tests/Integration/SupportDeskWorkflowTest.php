@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-use App\SupportDesk\{Actor, Desk, DeviceSessions, Schema, SupportError};
+use App\SupportDesk\{Actor, Desk, DeviceSessions, Schema, SupportError, Settings, Recovery};
 
 require dirname(__DIR__) . '/bootstrap.php';
 
@@ -11,7 +11,7 @@ final class SupportWriterFixture extends PDO
 
     public function prepare(string $query, array $options = []): PDOStatement|false
     {
-        if ($this->pause && (str_starts_with($query, 'UPDATE support_conversations') || str_starts_with($query, 'INSERT INTO support_devices') || str_starts_with($query, 'UPDATE support_devices'))) {
+        if ($this->pause && (str_starts_with($query, 'UPDATE support_conversations') || str_starts_with($query, 'INSERT INTO support_devices') || str_starts_with($query, 'UPDATE support_devices') || str_starts_with($query, 'INSERT INTO support_admin_events') || str_starts_with($query, 'UPDATE support_requester_keys SET proof_hash'))) {
             $this->pause = false;
             fwrite(STDOUT, "authorized\n");
             if (fgets(STDIN) !== "continue\n") { throw new RuntimeException('Fixture continuation missing.'); }
@@ -42,6 +42,8 @@ if (($argv[1] ?? '') === '--worker') {
     try {
         $devices = new DeviceSessions($db);
         $result = match ($input['action']) {
+            'setup' => (new Settings($db))->change($input['user']??1,'synthetic-device-password',$input['operation'],$input['kind'],$input['workspace'],$input['version'],$input['data']),
+            'recover' => (new Recovery($db))->recover('synthetic-site-0001','recovery-db-start01',$input['proof'],$input['operation'],$input['capability'],$input['replacement']),
             'device-enroll' => $devices->enroll(1,1,'synthetic-device-password'),
             'device-auth' => $devices->authenticate($input['token'],1),
             'device-logout' => (static function () use ($devices): array {$devices->revokeForPlatformLogout(1);return ['revoked'=>true];})(),
@@ -223,6 +225,66 @@ try {
     test_assert_throws(static fn()=>$devices->revokeForPlatformLogout(1),RuntimeException::class,'requires InnoDB');
     $db->exec('ALTER TABLE support_devices ENGINE=InnoDB');test_assert_same(1,$devices->authenticate($token,1));
     echo "[PASS] Failed device storage and nontransactional devices refuse without acknowledging revocation\n";
+    $db->exec('ALTER TABLE support_events ENGINE=InnoDB');
+    $db->exec("INSERT INTO roles(name) VALUES('admin'),('customer');
+        INSERT INTO user_roles(user_id,role_id,created_at) SELECT u.id,r.id,NOW() FROM users u JOIN roles r ON r.name=IF(u.id=3,'admin','customer')");
+    $db->exec("INSERT INTO users(id,customer_id,name,email,password_hash,created_at,updated_at) SELECT 4,1,'Other manager','manager4@example.invalid',password_hash,NOW(),NOW() FROM users WHERE id=1;
+        INSERT INTO user_roles(user_id,role_id,created_at) SELECT 4,id,NOW() FROM roles WHERE name='customer'");
+    $settings=new Settings($db);
+    $input=['action'=>'setup','operation'=>'parallel-create-0001','kind'=>'create-workspace','workspace'=>0,'version'=>0,'data'=>['name'=>'Synthetic new workspace']];
+    $created=$together($input,$input);foreach($created as $r){test_assert_same(200,$r['status']);}
+    test_assert_same($created[0]['result'],$created[1]['result']);
+    test_assert_same(4,(int)$db->query('SELECT COUNT(*) FROM support_workspaces')->fetchColumn());
+    test_assert_same(1,(int)$db->query('SELECT COUNT(*) FROM support_admin_operations')->fetchColumn());
+    $db->exec('UPDATE users SET password_hash=(SELECT p.password_hash FROM (SELECT password_hash FROM users WHERE id=1) p) WHERE id=3');
+    $inhouse=$settings->change(3,'synthetic-device-password','native-inhouse-0001','create-workspace',0,0,['name'=>'Synthetic in-house setup']);
+    $row=$db->query('SELECT customer_id,enabled FROM support_workspaces WHERE id='.$inhouse['workspace_id'])->fetch(PDO::FETCH_ASSOC);
+    test_assert_same(null,$row['customer_id']);test_assert_same(0,(int)$row['enabled']);
+    echo "[PASS] Concurrent password-confirmed setup creates one disabled workspace, manager and audit receipt\n";
+
+    $left=['action'=>'setup','operation'=>'parallel-config-001','kind'=>'workspace','workspace'=>1,'version'=>1,'data'=>['name'=>'First writer','enabled'=>true,'recovery_days'=>0]];
+    $right=$left;$right['operation']='parallel-config-002';$right['data']['name']='Other writer';
+    $changed=$together($left,$right);$statuses=array_column($changed,'status');sort($statuses);test_assert_same([200,409],$statuses);
+    $settings->change(1,'synthetic-device-password','grant-second-mgr01','member',1,2,['user'=>4,'role'=>'manager','active'=>true]);
+    $left=['action'=>'setup','user'=>1,'operation'=>'parallel-demote-001','kind'=>'member','workspace'=>1,'version'=>3,'data'=>['user'=>1,'role'=>'agent','active'=>false]];
+    $right=$left;$right['user']=4;$right['operation']='parallel-demote-004';$right['data']['user']=4;
+    $changed=$together($left,$right);$statuses=array_column($changed,'status');sort($statuses);test_assert_same([200,409],$statuses);
+    $remaining=(int)$db->query("SELECT user_id FROM support_members WHERE workspace_id=1 AND role='manager' AND active=1")->fetchColumn();
+    test_assert_true(in_array($remaining,[1,4],true));
+    try{$settings->change($remaining,'synthetic-device-password','last-manager-refuse','member',1,4,['user'=>$remaining,'role'=>'agent','active'=>false]);throw new LogicException('Last manager removed.');}
+    catch(SupportError $error){test_assert_same(409,$error->status);}
+    $settings->change($remaining,'synthetic-device-password','restore-manager-one','member',1,4,['user'=>1,'role'=>'manager','active'=>true]);
+    echo "[PASS] Independent configuration versions and manager changes preserve one valid manager under contention\n";
+
+    $before=$settings->detail(1,1);$v=$before['workspace']['version'];$data=['name'=>'Confirmed recovery workspace','enabled'=>true,'recovery_days'=>7];
+    $db->exec("CREATE TRIGGER setup_audit_fault BEFORE INSERT ON support_admin_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic setup audit fault'");
+    $apply=static fn()=>$settings->change(1,'synthetic-device-password','atomic-setup-event01','workspace',1,$v,$data);
+    test_assert_throws($apply,PDOException::class);test_assert_same($before,$settings->detail(1,1));
+    $db->exec('DROP TRIGGER setup_audit_fault');$apply();test_assert_same($v+1,$settings->detail(1,1)['workspace']['version']);
+    $db->exec('ALTER TABLE support_admin_events ENGINE=MyISAM');
+    test_assert_throws(static fn()=>$settings->change(1,'synthetic-device-password','unsafe-setup-event01','workspace',1,$v+1,$data),RuntimeException::class,'requires InnoDB');
+    $db->exec('ALTER TABLE support_admin_events ENGINE=InnoDB');
+    echo "[PASS] Setup audit faults roll back mutations and receipts; nontransactional configuration participants refuse\n";
+
+    $proof=str_repeat('b',64);$ticket=$desk->start('synthetic-site-0001','recovery-db-start01',str_repeat('a',64),'Recovery fixture','Public only',hash('sha256',$proof));
+    $db->prepare('UPDATE support_conversations SET requester_expires=0 WHERE id=?')->execute([$ticket['id']]);
+    $input=['action'=>'recover','operation'=>'concurrent-recover01','proof'=>$proof,'capability'=>str_repeat('c',64),'replacement'=>str_repeat('d',64)];
+    $recovered=$together($input,$input);foreach($recovered as$r){test_assert_same(200,$r['status']);}test_assert_same($recovered[0]['result'],$recovered[1]['result']);
+    test_assert_same(1,(int)$db->query('SELECT COUNT(*) FROM support_recovery_operations')->fetchColumn());
+    test_assert_same(1,(int)$db->query("SELECT COUNT(*) FROM support_events WHERE kind='requester-recovered'")->fetchColumn());
+    $recovery=new Recovery($db);
+    try{$desk->history(1,$ticket['id'],Actor::visitor(str_repeat('a',64)));throw new LogicException('Old capability remained.');}catch(SupportError $error){test_assert_same(404,$error->status);}
+    test_assert_same('Public only',$desk->history(1,$ticket['id'],Actor::visitor(str_repeat('c',64)))['messages'][0]['body']);
+    echo "[PASS] Simultaneous recovery retries rotate both credentials once and cannot extend the recorded expiry\n";
+
+    $db->exec("CREATE TRIGGER recovery_audit_fault BEFORE INSERT ON support_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic recovery audit fault'");
+    $rotate=static fn()=>$recovery->recover('synthetic-site-0001','recovery-db-start01',str_repeat('d',64),'recovery-audit-op01',str_repeat('e',64),str_repeat('f',64));
+    test_assert_throws($rotate,PDOException::class);test_assert_same('Public only',$desk->history(1,$ticket['id'],Actor::visitor(str_repeat('c',64)))['messages'][0]['body']);
+    $db->exec('DROP TRIGGER recovery_audit_fault');$rotate();
+    $db->exec('ALTER TABLE support_requester_keys ENGINE=MyISAM');
+    test_assert_throws(static fn()=>$recovery->recover('synthetic-site-0001','recovery-db-start01',str_repeat('f',64),'unsafe-recovery-op01',str_repeat('a',64),str_repeat('b',64)),RuntimeException::class,'requires InnoDB');
+    $db->exec('ALTER TABLE support_requester_keys ENGINE=InnoDB');
+    echo "[PASS] Recovery event faults and unsafe key storage never acknowledge partial key rotation\n";
 } finally {
     foreach ($children as [$child, $pipes]) {
         if (is_resource($child)) {

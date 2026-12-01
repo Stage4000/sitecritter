@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Separate entrypoint avoids modifications to the actively maintained installer/router.
 session_start();
 $app = require dirname(__DIR__).'/bootstrap/app.php';
-use App\SupportDesk\{Actor,Desk,DeviceSessions,Limiter,SupportError};
+use App\SupportDesk\{Actor,Desk,DeviceSessions,Limiter,SupportError,Settings,Recovery};
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, private');
@@ -52,6 +52,12 @@ try {
     $device=is_string($cookie)?$cookie:'';
     $platformId=$user===null?0:(int)$user['id'];
 
+    if ($action==='recover') {
+        if ($method!=='POST') {throw new SupportError('POST required.',405);}
+        $site=support_string($input,'site');$limits->take('visitor-recovery:'.$remote.':'.$site,6,3600);
+        support_reply((new Recovery($db))->recover($site,support_string($input,'creation_id'),support_string($input,'proof'),
+            support_string($input,'operation_id'),support_string($input,'replacement_capability'),support_string($input,'replacement_proof')));
+    }
     if ($action==='start' || $action==='visitor-history' || $action==='visitor-send') {
         $capability=support_string($input,'capability');
         $visitor=Actor::visitor($capability);
@@ -61,7 +67,7 @@ try {
             $limits->take('site-start:'.$site,30,3600);
             $limits->take('visitor-start:'.$remote.':'.$site,6,3600);
             support_reply($desk->start($site,support_string($input,'client_id'),$capability,
-                support_string($input,'subject'),support_string($input,'body')),201);
+                support_string($input,'subject'),support_string($input,'body'),support_string($input,'recovery_hash')),201);
         }
         // Capability must never occur in a URL, including GET query strings.
         if ($method!=='POST') {throw new SupportError('POST required.',405);}
@@ -76,8 +82,8 @@ try {
     // Existing platform session takes precedence. Switching accounts must not inherit a prior device.
     // The separate customer-consented read-only session does not authorize this
     // direct PHP entrypoint or expand access beyond its router allowlist.
-    if (isset($_SESSION['customer_support_session'])) {
-        throw new SupportError('End the customer support session before opening the agent inbox.',403);
+    if (isset($_SESSION['customer_support_session'])||isset($_SESSION['admin_customer_preview'])) {
+        throw new SupportError('End the customer preview or support session before opening the agent inbox.',403);
     }
     if ($platformId===0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')!=='1') {
         throw new SupportError('Sign in required.',401);
@@ -90,6 +96,18 @@ try {
     }
     if ($method==='POST' && (string)($_SERVER['HTTP_X_SUPPORT_USER']??'')!==(string)$userId) {
         throw new SupportError('Account changed. Reload support before continuing.',401);
+    }
+    if (str_starts_with($action,'setup-')) {
+        if (!$platformId) {throw new SupportError('Sign in to SiteCritter to manage support settings.',403);}
+        $settings=new Settings($db);
+        if ($action==='setup-workspaces') {support_reply(['workspaces'=>$settings->workspaces($userId),'csrf'=>$csrf,'user_id'=>$userId]);}
+        if ($action==='setup-detail') {support_reply($settings->detail($userId,$workspace)+['user_id'=>$userId]);}
+        if ($method!=='POST') {throw new SupportError('POST required.',405);}
+        $limits->take('support-setup-security:'.$userId,30,900);
+        $data=$input['data']??null;
+        if (!is_array($data)||array_is_list($data)) {throw new SupportError('Settings values required.');}
+        support_reply($settings->change($userId,support_string($input,'password'),support_string($input,'operation_id'),
+            substr($action,6),$workspace,support_int($input,'version'),$data));
     }
     $workspaces=static function () use ($desk,$actor,$platformId,$workspace): array {
         $rows=$desk->workspaces($actor);

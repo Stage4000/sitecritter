@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-foreach (['SupportError','Actor','Schema','Transaction','Desk','DeviceSessions'] as $class) {
+foreach (['SupportError','Actor','Schema','Transaction','Recovery','Desk','DeviceSessions'] as $class) {
     require_once __DIR__.'/../../src/SupportDesk/'.$class.'.php';
 }
 use App\SupportDesk\{Actor,Schema,Desk,DeviceSessions,SupportError};
@@ -13,6 +13,7 @@ function support_denied(callable $f,int $status): void {
 $db=new PDO('sqlite::memory:');$db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
 $db->exec('CREATE TABLE users(id INTEGER PRIMARY KEY,is_active INTEGER NOT NULL,password_hash TEXT NOT NULL DEFAULT \'fixture\')');
 $db->exec('INSERT INTO users(id,is_active) VALUES(1,1),(2,1),(3,1),(4,0)');
+$db->exec('ALTER TABLE users ADD COLUMN customer_id BIGINT NULL;UPDATE users SET customer_id=CASE id WHEN 2 THEN 2 WHEN 3 THEN NULL ELSE 1 END');
 Schema::install($db); Schema::install($db);
 $db->exec("INSERT INTO support_workspaces VALUES(1,1,'Client A',1,0),(2,2,'Client B',1,0),(3,NULL,'In house',1,0)");
 $db->exec("INSERT INTO support_members VALUES(1,1,'manager',1),(2,2,'agent',1),(3,3,'agent',1),(1,4,'agent',1)");

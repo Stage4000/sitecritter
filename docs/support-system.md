@@ -63,9 +63,10 @@ Support has not been enabled in production.
 
 - The disposable MySQL-compatible concurrency fixtures pass; production database/host
   rollout acceptance remains separate.
-- Panel workspace/member/site settings screens and an explicit in-house enrollment workflow.
-  No self-service membership or raw user-supplied tenant IDs are trusted.
-- Secure capability renewal/recovery for visitors beyond the first 24 hours.
+- The December 1 increment below provides manager setup and explicit disabled-workspace
+  enrollment. No caller-supplied organization ID is trusted. Production review remains open.
+- The December 1 increment provides opt-in saved-code recovery, off by default;
+  approved privacy/retention choices and production rollout remain open.
 - Device controls and platform logout revocation are implemented in the December 1
   increment below. Approved policy and real-device acceptance still gate persistence.
   Future membership/security mutations must require their own fresh authentication.
@@ -217,3 +218,81 @@ Real-device installation/update/relaunch, approved policy, visitor recovery/sett
 integration and production rollout remain separate gates. Browser fixtures can enable
 persistence only in their disposable loopback environment; they are not a production
 policy decision or mobile-device acceptance.
+
+## December 1 manager setup and saved-code visitor recovery
+
+`/support/settings/` provides manager-controlled workspace, team and widget-site
+configuration. New workspaces are disabled, belong to the current database user's
+organization (NULL for an in-house administrator), and explicitly enroll that user
+as their first manager. In-house administrators cannot enumerate or manage client
+workspaces by default. Every manager read and mutation checks current activation,
+platform-role eligibility, organization and explicit manager membership. Inactive
+owned memberships remain revocable. The last eligible active manager cannot be
+removed through this interface. Ordinary agent and remembered-device access now
+also checks the current organization; old grants cannot follow a moved account.
+
+Each mutation requires the current password, same-origin JSON, CSRF and displayed
+actor binding. One configuration version covers workspace, membership and site
+changes. Conflicts retain inputs and require an explicit reload; the reload keeps
+unsaved form values for review. Uncertain operations retain an operation ID, version
+and payload digest in sessionStorage, not passwords or form contents. Retrying the
+same request recovers its committed receipt. Explicitly clearing an uncertain retry
+requires reviewing saved settings before creating another operation. Account changes
+and navigation clear private DOM/password state. Audit summaries and receipts commit
+with the actual change; storage or commit-acknowledgement failure is never reported
+as success. Current setup is bounded to 100 workspaces/sites/accounts per displayed
+setup scope; larger installations require operator-assisted configuration.
+
+Site settings control enablement, an exact HTTPS origin and a validated RGB brand
+color. The widget consumes the saved color and selects black/white header text for
+readability. A per-response style nonce permits only the validated theme, without
+weakening host-site headers or adding CORS. Preview opens the actual widget in a new
+tab; custom sites receive the same lazy embed script. This does not imply a Builder
+component, a billing entitlement, domain ownership verification, or real-client
+activation. Changing a site's origin revokes its existing visitor keys. An explicit
+site action also revokes both browser and recovery factors while preserving staff
+history. Disabling a site blocks existing visitors as well as new conversations;
+staff can still inspect that site's history while the workspace remains enabled.
+
+Recovery is **off by default**. A manager can select a lifetime of 1–30 days for new
+recovery codes; zero disables recovery and revokes existing codes. This range is a
+bound in the implementation, not an approved production lifetime/retention policy.
+Changing a nonzero lifetime applies only to new codes. A recovery never extends the
+absolute expiry recorded when its code was issued. A renewed browser key lasts at
+most 24 hours and never beyond that recorded recovery expiry.
+
+Before sending the first message, a visitor can prepare and download a random
+256-bit recovery code, separately from the browser key. Creation sends/stores only
+its SHA-256 digest. The code includes the public site key and random creation ID,
+not an email-based history locator. Existing tickets without a previously issued
+code cannot be recovered by typing an email or guessing a ticket ID. Codes are
+conversation/site scoped; disabled workspaces/sites, expiry and explicit revocation
+all deny recovery without exposing current ticket state or internal notes.
+
+Recovery rotates both the browser credential and recovery proof atomically with its
+audit event and operation receipt. The browser creates replacements before sending.
+For an interrupted operation it keeps an AES-GCM envelope encrypted under the typed
+old recovery code, with the site/creation identity as authenticated data. It does not
+store the typed proof or plaintext replacement proof. Re-entering the old code after
+reload unlocks the same replacement keys/operation ID; no background resend occurs.
+An exact retry does not rotate again or extend expiry. A successful response asks the
+visitor to save the replacement code; acknowledgment removes the encrypted envelope.
+
+The envelope is temporary browser state, not a forward-secrecy guarantee: possession
+of both the old code and a copied envelope reveals its replacement keys. Clearing the
+local envelope cannot erase copies already taken. Browser/extension compromise while
+entering a code is outside this factor-separation guarantee. Treat both code and retry
+envelope as private, and exclude recovery/setup request bodies from telemetry. Normal
+visitor browser keys remain in localStorage for their bounded lifetime; administrator
+conversation/draft contents and passwords are not persisted in those stores.
+
+Installation adds six sidecar tables through the explicit, repeatable
+`php bin/support-install.php --install-schema` command after a database backup:
+workspace settings, site settings, admin operations/events, requester keys and recovery
+operations. There is no DDL in a web request and no automatic workspace/client enablement.
+The standalone, full PHP, browser and real disposable-MariaDB fixture entrypoints cover
+this increment. The original November17 artifact is still unavailable; this is a new
+implementation against the published support/device source, not a byte-for-byte claim
+about that missing artifact. Production review, approved privacy/session/retention
+choices, real supported-device install/update/relaunch, Builder integration, the actual
+multi-origin client/CSP matrix and broader support production acceptance remain open.

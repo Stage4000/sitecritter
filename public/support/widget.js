@@ -1,17 +1,18 @@
-const $=id=>document.getElementById(id),site=new URL(location.href).searchParams.get('site'),storageKey='sc-support:'+site;
+const $=id=>document.getElementById(id),site=new URL(location.href).searchParams.get('site'),storageKey='sc-support:'+site,retryKey='sc-support-recovery:'+site;
 const say=(s,error=false)=>{$('status').textContent=s;$('status').dataset.error=String(error)};
-const hex=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
-let saved=null,pending=null,cursor=0,busy=false,storage=true,generation=0,rendered=new Set();
+const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join(''),secret=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
+const bytes=s=>{if(typeof s!=='string'||s.length%2||!s.match(/^[a-f0-9]+$/))throw Error('Recovery retry data is unavailable.');return Uint8Array.from(s.match(/../g),n=>parseInt(n,16))};
+const sha=async s=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))));
+let saved=null,pending=null,cursor=0,busy=false,storage=true,generation=0,rendered=new Set(),kit=null,kitConfirmed=false,kitReplacement=false;
 try{const raw=localStorage.getItem(storageKey);saved=raw?JSON.parse(raw):null}catch{storage=false}
-if(saved&&(!saved.capability||!saved.creationId||saved.expires<Date.now()))saved=null;
-function persist(){
- try{localStorage.setItem(storageKey,JSON.stringify(saved))}catch{storage=false}
-}
+if(saved&&(!/^[a-f0-9]{64}$/.test(saved.capability)||!/^[A-Za-z0-9_-]{16,64}$/.test(saved.creationId)||saved.expires<=Date.now())){saved=null;try{localStorage.removeItem(storageKey)}catch{}}
+function persist(){try{localStorage.setItem(storageKey,JSON.stringify(saved))}catch{storage=false}}
+function ensureSaved(){if(!saved){saved={capability:secret(),creationId:crypto.randomUUID(),expires:Date.now()+86400000};persist()}}
 async function api(action,extra={}){
  if(navigator.onLine===false)throw Error('You are offline. Reconnect, then retry your unchanged message.');
  const r=await fetch('/support-api.php',{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({action,site,capability:saved.capability,workspace:saved.workspace,conversation:saved.conversation,...extra})});
- const value=await r.json();if(!r.ok)throw Error(value.error||'Support unavailable');return value;
+  body:JSON.stringify({action,site,capability:saved?.capability||'',workspace:saved?.workspace||0,conversation:saved?.conversation||0,...extra})});
+ const value=await r.json();if(!r.ok){const e=Error(value.error||'Support unavailable');e.status=r.status;throw e}return value;
 }
 async function refresh(){
  if(!saved?.conversation||busy)return;busy=true;const g=generation;
@@ -22,26 +23,67 @@ async function refresh(){
  }catch(e){say(e.message,true)}finally{busy=false}
 }
 $('message-form').onsubmit=async e=>{
- e.preventDefault();const body=$('body').value,subject=$('subject').value;
- const draft={body,subject};
+ e.preventDefault();const body=$('body').value,subject=$('subject').value,draft={body,subject};
  if(pending&&JSON.stringify(pending.draft)!==JSON.stringify(draft)){say('Retry the unchanged message before composing another.',true);return}
- if(!saved){saved={capability:hex(),creationId:crypto.randomUUID(),expires:Date.now()+86400000};persist()}
- pending??={draft,id:saved.conversation?crypto.randomUUID():saved.creationId};e.submitter.disabled=true;
+ ensureSaved();pending??={draft,id:saved.conversation?crypto.randomUUID():saved.creationId};e.submitter.disabled=true;
  try{
   if(!saved.conversation){
-   const c=await api('start',{subject,body,client_id:pending.id});
-   saved.conversation=Number(c.id);saved.workspace=Number(c.workspace_id);persist();$('subject-label').hidden=true;$('subject').required=false;
+   const c=await api('start',{subject,body,client_id:pending.id,recovery_hash:saved.recoveryHash||''});
+   saved.conversation=Number(c.id);saved.workspace=Number(c.workspace_id);saved.expires=Number(c.access_expires)*1000;persist();$('subject-label').hidden=true;$('subject').required=false;
   }else await api('visitor-send',{body,client_id:pending.id});
-  pending=null;$('body').value='';say(storage?'Message saved. You can return using this browser.':'Message saved. Browser storage is unavailable; keep this page open to retain access.');
-  await refresh();
- }catch(error){say(error.message+' Your message remains here. Retry keeps its original ID.',true)}
- finally{e.submitter.disabled=false}
+  pending=null;$('body').value='';say(storage?'Message saved. You can return using this browser.':'Message saved. Browser storage is unavailable; keep this page open to retain access.');await refresh();
+ }catch(error){say(error.message+' Your message remains here. Retry keeps its original ID.',true)}finally{e.submitter.disabled=false}
 };
+function hideKit(){kit=null;kitConfirmed=false;kitReplacement=false;if($('kit-panel')){$('kit-panel').hidden=true;$('recovery-kit').value=''}}
+function showKit(value,confirmed,replacement){kit=value;kitConfirmed=confirmed;kitReplacement=replacement;$('kit-panel').hidden=false;$('recovery-kit').value=JSON.stringify(value);$('saved-kit').disabled=replacement&&!confirmed;$('recovery-details').open=true;}
+function parseKit(text){
+ let v;try{v=JSON.parse(text)}catch{throw Error('Paste the complete saved recovery code.')}
+ if(!v||v.v!==1||v.site!==site||!/^[A-Za-z0-9_-]{16,64}$/.test(v.creation_id)||!/^[a-f0-9]{64}$/.test(v.proof))throw Error('This recovery code does not belong to this widget.');return v;
+}
+async function pendingRecovery(old){
+ const fingerprint=await sha(old.proof),aad=new TextEncoder().encode(site+'\n'+old.creation_id);
+ const key=await crypto.subtle.importKey('raw',bytes(old.proof),'AES-GCM',false,['encrypt','decrypt']);
+ let envelope;try{envelope=JSON.parse(localStorage.getItem(retryKey)||'null')}catch{throw Error('Recovery retry storage is unavailable. No request was sent.')}
+ if(envelope){
+  if(envelope.fingerprint!==fingerprint||envelope.creation!==old.creation_id)throw Error('A different recovery is pending. Use its old code or explicitly discard the pending retry.');
+  try{return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(envelope.iv),additionalData:aad},key,bytes(envelope.cipher))))}catch{throw Error('Pending recovery could not be unlocked with this code.')}
+ }
+ const value={operation:crypto.randomUUID(),capability:secret(),proof:secret()},iv=crypto.getRandomValues(new Uint8Array(12));
+ const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad},key,new TextEncoder().encode(JSON.stringify(value)));
+ try{localStorage.setItem(retryKey,JSON.stringify({fingerprint,creation:old.creation_id,iv:hex(iv),cipher:hex(new Uint8Array(cipher))}))}catch{throw Error('Recovery retry storage is unavailable. No request was sent. Keep your saved code.')}
+ return value;
+}
+if($('recover-form')){
+ $('prepare-kit').onclick=async()=>{
+  if(saved?.conversation||pending||saved?.recoveryHash){say('Recovery codes must be prepared before the first message. Keep your saved code, or start a different conversation.',true);return}
+  ensureSaved();const proof=secret();saved.recoveryHash=await sha(proof);persist();showKit({v:1,site,creation_id:saved.creationId,proof},true,false);
+  say('Save this private code separately before sending your first message. It is not kept in browser storage.');
+ };
+ $('save-kit').onclick=()=>{if(!kit)return;const url=URL.createObjectURL(new Blob([JSON.stringify(kit)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='sitecritter-recovery.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+ $('saved-kit').onclick=()=>{
+  if(kitReplacement&&!kitConfirmed)return;
+  if(kitReplacement){try{localStorage.removeItem(retryKey)}catch{say('Could not remove the encrypted retry. Keep your old code private and retry clearing it.',true);return}}
+  hideKit();say('Keep your recovery code private and separately from this browser.');
+ };
+ $('discard-recovery').onclick=()=>{if(confirm('Recovery may already have replaced your old code. Keep the replacement code before discarding this local retry. Continue?')){try{localStorage.removeItem(retryKey);hideKit();say('Pending recovery retry discarded. Use a valid saved code for a new recovery.')}catch{say('Recovery retry storage is unavailable.',true)}}};
+ $('recover-form').onsubmit=async e=>{
+  e.preventDefault();if(pending||$('body').value.trim()){say('Send or clear your message draft before recovering a conversation.',true);return}
+  const text=$('old-kit').value;$('old-kit').value='';e.submitter.disabled=true;
+  try{
+   const old=parseKit(text),keys=await pendingRecovery(old),replacement={v:1,site,creation_id:old.creation_id,proof:keys.proof};
+   showKit(replacement,false,true);
+   const ack=await api('recover',{creation_id:old.creation_id,proof:old.proof,operation_id:keys.operation,replacement_capability:keys.capability,replacement_proof:keys.proof});
+   generation++;saved={capability:keys.capability,creationId:old.creation_id,conversation:Number(ack.conversation_id),workspace:Number(ack.workspace_id),expires:Number(ack.access_expires)*1000,recoveryHash:await sha(keys.proof)};persist();cursor=0;rendered.clear();$('messages').replaceChildren();$('subject-label').hidden=true;$('subject').required=false;
+   showKit(replacement,true,true);say('Conversation recovered. Save the replacement recovery code; the previous code is now replaced.');await refresh();
+  }catch(error){say(error.message+' Recovery was not confirmed. Keep your original code and encrypted retry; re-enter the same code to retry. A prepared replacement becomes valid only if recovery was saved.',true)}finally{e.submitter.disabled=false}
+ };
+}
 $('new').onclick=()=>{
- if(!confirm('Start a different conversation? This browser will stop retaining access to this one.'))return;
+ if(!confirm('Start a different conversation? This browser will stop retaining access to this one. Keep any saved recovery code separately.'))return;
  generation++;saved=null;pending=null;cursor=0;rendered.clear();try{localStorage.removeItem(storageKey)}catch{}
- $('messages').replaceChildren();$('subject-label').hidden=false;$('subject').required=true;
- say('Ready for a new conversation.');
+ hideKit();if($('old-kit'))$('old-kit').value='';$('messages').replaceChildren();$('subject-label').hidden=false;$('subject').required=true;say('Ready for a new conversation.');
 };
 if(saved?.conversation){$('subject-label').hidden=true;$('subject').required=false;refresh()}
+window.addEventListener('pagehide',()=>{hideKit();if($('old-kit'))$('old-kit').value='';$('body').value='';$('messages').replaceChildren()});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 setInterval(refresh,5000);

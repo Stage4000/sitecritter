@@ -7,23 +7,36 @@ header('X-Content-Type-Options: nosniff');
 try {
     $key=$_GET['site']??'';
     if (!is_string($key)||!preg_match('/^[A-Za-z0-9_-]{16,64}$/D',$key)) {throw new RuntimeException();}
-    $s=$app->db()->pdo()->prepare('SELECT s.name,s.origin FROM support_sites s
+    $s=$app->db()->pdo()->prepare('SELECT s.name,s.origin,COALESCE(b.color,\'#17654b\') AS color,COALESCE(cfg.recovery_days,0) AS recovery_days FROM support_sites s
         JOIN support_workspaces w ON w.id=s.workspace_id
+        LEFT JOIN support_site_settings b ON b.site_id=s.id LEFT JOIN support_workspace_settings cfg ON cfg.workspace_id=w.id
         WHERE s.public_key=? AND s.enabled=1 AND w.enabled=1');
     $s->execute([$key]);$site=$s->fetch(PDO::FETCH_ASSOC);
     if (!$site||!preg_match('#^https://[a-z0-9.-]+(?::[0-9]+)?$#D',$site['origin'])) {throw new RuntimeException();}
-    header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors ".$site['origin']);
+    $color=App\SupportDesk\Settings::color($site['color']);$ink=App\SupportDesk\Settings::ink($color);$nonce=bin2hex(random_bytes(16));
+    header("Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'nonce-".$nonce."'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors ".$site['origin']);
 } catch (Throwable) {
     http_response_code(404);header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
     echo 'Support is currently unavailable.';exit;
 }
 ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</title><link rel="stylesheet" href="/support/support.css"></head>
-<body><a class="support-skip" href="#support-main">Skip to support</a><header><h1><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</h1></header>
+<title><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</title><link rel="stylesheet" href="/support/support.css"><style nonce="<?=$nonce?>">header{background:<?=$color?>;color:<?=$ink?>}</style></head>
+<body data-recovery-days="<?=(int)$site['recovery_days']?>"><a class="support-skip" href="#support-main">Skip to support</a><header><h1><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</h1></header>
 <p id="status" role="status" aria-live="polite">Send a message. Your conversation is also saved as a support ticket.</p>
 <main id="support-main" class="support-widget-main" tabindex="-1"><section><div id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
 <form id="message-form"><label id="subject-label">Topic <input id="subject" maxlength="160" required></label>
 <label>Message <textarea id="body" maxlength="12000" required></textarea></label><button>Send message</button></form>
 <p>Your browser keeps a private conversation key for 24 hours. Do not share it. No attachments in this version.</p>
+<?php if((int)$site['recovery_days']>0): ?>
+<details id="recovery-details"><summary>Save or use a recovery code</summary>
+<p>A saved recovery code can reopen this ticket after the browser key expires. Keep it private, separately from this browser. A typed email cannot restore history.</p>
+<button id="prepare-kit" type="button">Prepare a recovery code before the first message</button>
+<div id="kit-panel" hidden><label for="recovery-kit">Private recovery code</label><textarea id="recovery-kit" readonly></textarea>
+<button id="save-kit" type="button">Download recovery code</button><button id="saved-kit" type="button">I saved the recovery code</button></div>
+<form id="recover-form"><label for="old-kit">Your saved recovery code</label><textarea id="old-kit" required maxlength="2048" autocomplete="off"></textarea>
+<button>Recover this conversation</button></form><button id="discard-recovery" type="button">Discard pending recovery retry</button>
+<p>Recovery replaces the old browser key and recovery code. Save the replacement code before leaving. If interrupted, re-enter your old code to retry the same recovery; the old code is not stored here.</p>
+</details>
+<?php endif ?>
 <button id="new" type="button">Start a different conversation</button></section></main>
 <script src="/support/widget.js" type="module"></script></body></html>

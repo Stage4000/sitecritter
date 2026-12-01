@@ -26,9 +26,10 @@ final class Desk
     private function run(string $sql, array $args): void
     { $s = $this->db->prepare($sql); $s->execute($args); }
 
-    private function transaction(callable $action): mixed
+    /** @param list<string> $tables */
+    private function transaction(callable $action, array $tables=Transaction::TABLES): mixed
     {
-        return Transaction::run($this->db, $action);
+        return Transaction::run($this->db, $action, $tables);
     }
 
     private function writeLock(bool $shared = false): string
@@ -59,7 +60,7 @@ final class Desk
         $m = $this->one(
             'SELECT m.role FROM support_members m JOIN users u ON u.id=m.user_id
              JOIN support_workspaces w ON w.id=m.workspace_id
-             WHERE m.workspace_id=? AND m.user_id=? AND m.active=1 AND u.is_active=1 AND w.enabled=1' . $this->writeLock(true),
+             WHERE m.workspace_id=? AND m.user_id=? AND m.active=1 AND u.is_active=1 AND w.enabled=1 AND (u.customer_id=w.customer_id OR (u.customer_id IS NULL AND w.customer_id IS NULL))' . $this->writeLock(true),
             [$workspace, $user]
         );
         if (!$m || !in_array($m['role'], ['agent', 'manager'], true)) {
@@ -73,7 +74,8 @@ final class Desk
     {
         $c = $this->one(
             'SELECT c.* FROM support_conversations c JOIN support_workspaces w ON w.id=c.workspace_id
-             WHERE c.id=? AND c.workspace_id=? AND w.enabled=1' . $this->writeLock(), [$id, $workspace]
+             JOIN support_sites s ON s.id=c.site_id AND s.workspace_id=c.workspace_id
+             WHERE c.id=? AND c.workspace_id=? AND w.enabled=1' . ($actor->kind==='visitor'?' AND s.enabled=1':'') . $this->writeLock(), [$id, $workspace]
         );
         if (!$c) { throw new SupportError('Conversation not found.', 404); }
         if ($actor->kind === 'agent') { $this->member($workspace, $actor->userId); }
@@ -88,16 +90,16 @@ final class Desk
      * Retries with the same creation ID/capability return the original ticket.
      * Origin checking belongs in the HTTP adapter; this secret, not Origin, authorizes history. */
     /** @return array<mixed> */
-    public function start(string $siteKey, string $creationId, string $capability, string $subject, string $body): array
+    public function start(string $siteKey, string $creationId, string $capability, string $subject, string $body, string $recovery = ''): array
     {
         Actor::visitor($capability);
         $creationId = $this->key($creationId);
         $subject = $this->text($subject, 160, 'subject');
         $body = $this->text($body, 12000, 'message');
-        return $this->transaction(function () use ($siteKey, $creationId, $capability, $subject, $body): array {
+        return $this->transaction(function () use ($siteKey, $creationId, $capability, $subject, $body, $recovery): array {
             $site = $this->one(
-                'SELECT s.* FROM support_sites s JOIN support_workspaces w ON w.id=s.workspace_id
-                 WHERE s.public_key=? AND s.enabled=1 AND w.enabled=1' . $this->writeLock(), [$siteKey]
+                'SELECT s.*,COALESCE(cfg.recovery_days,0) AS recovery_days FROM support_sites s JOIN support_workspaces w ON w.id=s.workspace_id
+                 LEFT JOIN support_workspace_settings cfg ON cfg.workspace_id=w.id WHERE s.public_key=? AND s.enabled=1 AND w.enabled=1' . $this->writeLock(), [$siteKey]
             );
             if (!$site) { throw new SupportError('Support unavailable.', 404); }
             $existing = $this->one('SELECT * FROM support_conversations WHERE site_id=? AND creation_key=?',
@@ -111,8 +113,8 @@ final class Desk
                     throw new SupportError('Operation ID conflict.', 409);
                 }
                 $first = $this->one('SELECT body FROM support_messages WHERE conversation_id=? ORDER BY id LIMIT 1', [$existing['id']]);
-                if (!$first || $first['body'] !== $body) { throw new SupportError('Operation ID conflict.', 409); }
-                return $this->summary($existing, true);
+                if (!$first || $first['body'] !== $body || !Recovery::creationMatches($this->db,(int)$existing['id'],$recovery)) { throw new SupportError('Operation ID conflict.', 409); }
+                return $this->creationSummary($existing);
             }
             $now = $this->now();
             $this->run('INSERT INTO support_conversations
@@ -121,9 +123,18 @@ final class Desk
                 [$site['workspace_id'],$site['id'],hash('sha256',$capability),$now+86400,
                  $creationId,$subject,'open',$now,$now]);
             $id = (int)$this->db->lastInsertId();
+            Recovery::attach($this->db,$id,$recovery,(int)$site['recovery_days'],$now);
             $this->insertMessage((int)$site['workspace_id'], $id, Actor::visitor($capability), $creationId, 'public', $body, 1);
-            return $this->summary($this->access((int)$site['workspace_id'], $id, Actor::visitor($capability)), true);
-        });
+            return $this->creationSummary($this->access((int)$site['workspace_id'], $id, Actor::visitor($capability)));
+        },[...Transaction::TABLES,'support_workspace_settings','support_requester_keys']);
+    }
+
+    /** @param array<mixed> $c
+     * @return array<mixed> */
+    private function creationSummary(array $c): array
+    {
+        $key=$this->one('SELECT expires_at FROM support_requester_keys WHERE conversation_id=?',[$c['id']]);
+        return $this->summary($c,true)+['access_expires'=>(int)$c['requester_expires'],'recovery_expires'=>(int)($key['expires_at']??0)];
     }
 
     /** @param array<mixed> $c
@@ -226,7 +237,7 @@ final class Desk
         $query = $this->db->prepare('SELECT w.id,w.name FROM support_workspaces w
             JOIN support_members m ON m.workspace_id=w.id JOIN users u ON u.id=m.user_id
             WHERE u.id=? AND u.is_active=1 AND m.active=1 AND m.role IN (\'agent\',\'manager\')
-            AND w.enabled=1 ORDER BY w.id LIMIT 100');
+            AND w.enabled=1 AND (u.customer_id=w.customer_id OR (u.customer_id IS NULL AND w.customer_id IS NULL)) ORDER BY w.id LIMIT 100');
         $query->execute([$actor->userId]);
         return array_values($query->fetchAll(PDO::FETCH_ASSOC));
     }
@@ -238,8 +249,8 @@ final class Desk
     {
         if ($actor->kind !== 'agent') { throw new SupportError('Agent required.',403); }
         $this->member($workspace,$actor->userId);
-        $query = $this->db->prepare('SELECT u.id,u.name FROM users u JOIN support_members m ON m.user_id=u.id
-            WHERE m.workspace_id=? AND m.active=1 AND u.is_active=1 AND m.role IN (\'agent\',\'manager\') ORDER BY u.id LIMIT 100');
+        $query = $this->db->prepare('SELECT u.id,u.name FROM users u JOIN support_members m ON m.user_id=u.id JOIN support_workspaces w ON w.id=m.workspace_id
+            WHERE m.workspace_id=? AND m.active=1 AND u.is_active=1 AND m.role IN (\'agent\',\'manager\') AND (u.customer_id=w.customer_id OR (u.customer_id IS NULL AND w.customer_id IS NULL)) ORDER BY u.id LIMIT 100');
         $query->execute([$workspace]);
         return array_values($query->fetchAll(PDO::FETCH_ASSOC));
     }

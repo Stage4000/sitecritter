@@ -12,8 +12,9 @@ function support_device_seed(PDO $db): void
     $db->exec('CREATE TABLE users(id INTEGER PRIMARY KEY,is_active INTEGER,password_hash TEXT)');
     $s=$db->prepare('INSERT INTO users VALUES (?,1,?)');
     foreach ([1,2] as $id) { $s->execute([$id,password_hash('synthetic-device-password', PASSWORD_DEFAULT)]); }
+    $db->exec('ALTER TABLE users ADD COLUMN customer_id BIGINT NULL;UPDATE users SET customer_id=id');
     Schema::install($db);
-    $db->exec("INSERT INTO support_workspaces VALUES (1,1,'Client A',1,0),(2,2,'Foreign workspace',1,0),(3,NULL,'In house',1,0);
+    $db->exec("INSERT INTO support_workspaces VALUES (1,1,'Client A',1,0),(2,2,'Foreign workspace',1,0),(3,1,'Client A second workspace',1,0);
         INSERT INTO support_members VALUES (1,1,'manager',1),(2,2,'agent',1),(3,1,'agent',1)");
 }
 function support_device_db(): PDO
@@ -86,9 +87,10 @@ return [
     'Password role and workspace ownership changes invalidate remembered access and observed removal stays revoked' => static function(): void {
         $db=support_device_db();$d=new DeviceSessions($db);
         foreach (["UPDATE users SET password_hash='changed' WHERE id=1", "UPDATE support_members SET role='agent' WHERE workspace_id=1 AND user_id=1", "UPDATE support_workspaces SET customer_id=9 WHERE id=1"] as $change) {
-            $token=$d->issue(1,1);$db->exec($change);support_device_denial(fn()=>$d->authenticate($token,1),401);
+            $token=$d->issue(1,1);$db->exec($change);support_device_denial(fn()=>$d->authenticate($token,1),str_contains($change,'customer_id')?403:401);
             test_assert_same(1,(int)$db->query("SELECT revoked FROM support_devices WHERE selector='".explode('.',$token)[0]."'")->fetchColumn());
         }
+        $db->exec('UPDATE support_workspaces SET customer_id=1 WHERE id=1');
         $token=$d->issue(1,1);$db->exec('UPDATE support_members SET active=0 WHERE user_id=1');
         support_device_denial(fn()=>$d->authenticate($token,1),403);
         $db->exec('UPDATE support_members SET active=1 WHERE user_id=1');support_device_denial(fn()=>$d->authenticate($token,1),401);

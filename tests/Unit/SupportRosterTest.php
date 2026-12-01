@@ -12,6 +12,7 @@ return [
             (3,'In-house operator',1,'fixture'),(4,'Platform administrator',1,'fixture'),(5,'Inactive agent',0,'fixture');
             INSERT INTO support_workspaces VALUES (1,1,'Client A',1,0),(2,2,'Client B',1,0),(3,NULL,'In house',1,0);
             INSERT INTO support_members VALUES (1,1,'manager',1),(2,2,'agent',1),(3,3,'agent',1),(1,5,'agent',1)");
+        $db->exec('ALTER TABLE users ADD COLUMN customer_id BIGINT NULL;UPDATE users SET customer_id=CASE id WHEN 1 THEN 1 WHEN 2 THEN 2 ELSE NULL END');
         $desk = new Desk($db);
         foreach ([1, 2, 3] as $id) {
             test_assert_same([$id], array_column($desk->workspaces(Actor::agent($id)), 'id'));

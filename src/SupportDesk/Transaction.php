@@ -10,7 +10,7 @@ use Throwable;
 /** Database-only support effects commit together; no host or transport calls. */
 final class Transaction
 {
-    private const TABLES = ['users', 'support_workspaces', 'support_members', 'support_sites',
+    public const TABLES = ['users', 'support_workspaces', 'support_members', 'support_sites',
         'support_conversations', 'support_messages', 'support_events', 'support_reads'];
 
     /** @template T
@@ -20,7 +20,9 @@ final class Transaction
      */
     public static function run(PDO $db, callable $operation, array $tables = self::TABLES): mixed
     {
-        if ($tables === [] || array_diff($tables, [...self::TABLES, 'support_devices']) !== []) {
+        if ($tables === [] || array_diff($tables, [...self::TABLES, 'support_devices', 'roles', 'user_roles',
+            'support_workspace_settings', 'support_site_settings', 'support_admin_operations', 'support_admin_events',
+            'support_requester_keys', 'support_recovery_operations']) !== []) {
             throw new RuntimeException('Unsupported support transaction participants.');
         }
         $driver = $db->getAttribute(PDO::ATTR_DRIVER_NAME);

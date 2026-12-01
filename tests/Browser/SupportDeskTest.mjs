@@ -285,7 +285,7 @@ test('a read-only customer support session cannot use the separate direct agent 
     const bootstrap = await context.request.get(origin + '/support-api.php?workspace=1');
     const before = await bootstrap.json();
     const count = JSON.parse(fixture('counts'));
-    fixture('delegated');
+    for(const mode of ['delegated','preview']){fixture(mode);
     const denied = await context.request.get(origin + '/support-api.php?workspace=1');
     assert.equal(denied.status(), 403);
     const deniedWrite = await context.request.post(origin + '/support-api.php', { headers: {
@@ -293,6 +293,8 @@ test('a read-only customer support session cannot use the separate direct agent 
     }, data: { action: 'send', workspace: 1, conversation: before.tickets[0].id, client_id: 'read-only-denied-001', body: 'Must not be stored' } });
     assert.equal(deniedWrite.status(), 403);
     assert.deepEqual(JSON.parse(fixture('counts')), count);
+    const setup=await context.request.post(origin+'/support-api.php',{headers:{Origin:origin,'X-CSRF-Token':before.csrf,'X-Support-User':String(before.user_id)},data:{action:'setup-workspace',workspace:1,version:1,operation_id:'preview-setup-denied01',password:'synthetic-device-password',data:{name:'Must not change',enabled:true,recovery_days:0}}});assert.equal(setup.status(),403);
+    assert.equal(JSON.parse(fixture('setup-counts')).operations,0);}
     await agent.reload(); await agent.getByRole('heading', { name: 'Support access unavailable' }).waitFor();
     assert.equal(await agent.locator('#messages').innerText(), '');
 });
@@ -397,4 +399,124 @@ test('uncertain enrollment never resends and history snapshots clear private con
     assert.equal(await agent.locator('#device-list').innerText(),'');
     assert.deepEqual(await agent.evaluate(()=>caches.keys()),[]);
     assert.equal(await agent.evaluate(()=>localStorage.length),0);
+});
+
+test('manager setup saves brand origin and team access and preserves stale inputs until explicit reload', {timeout:60000},async t=>{
+    const {context,agent,visitor,origin}=await environment(t,390);
+    await agent.goto(origin+'/support/settings/?workspace=1');
+    await agent.getByRole('heading',{name:'Synthetic client',exact:true}).waitFor();
+    assert.doesNotMatch(await agent.getByLabel('Team member',{exact:true}).innerText(),/Other tenant|In-house admin/);
+    await agent.getByLabel('Workspace name',{exact:true}).fill('Managed test workspace');
+    await agent.getByLabel('Recovery-code lifetime for new tickets, in days',{exact:true}).fill('7');
+    await agent.getByLabel('Confirm current password for each change',{exact:true}).fill('synthetic-device-password');
+    await agent.getByRole('button',{name:'Save workspace',exact:true}).click();
+    await agent.locator('#status').filter({hasText:'Saved. Current settings are shown.'}).waitFor();
+    assert.equal(await agent.getByLabel('Confirm current password for each change',{exact:true}).inputValue(),'');
+    await agent.getByLabel('Team member',{exact:true}).selectOption('4');
+    await agent.getByLabel('Active support membership',{exact:true}).check();
+    await agent.getByLabel('Confirm current password for each change',{exact:true}).fill('synthetic-device-password');
+    await agent.getByRole('button',{name:'Save member',exact:true}).click();
+    await agent.locator('#members').filter({hasText:'Synthetic teammate · agent · Membership active'}).waitFor();
+    await agent.getByLabel('Site display name',{exact:true}).fill('Brand <script>safe text</script>');
+    await agent.getByLabel('Allowed website origin',{exact:true}).fill('https://client.example/');
+    await agent.getByLabel('Brand color',{exact:true}).fill('#ffffff');
+    await agent.getByLabel('Enable this widget site',{exact:true}).check();
+    await agent.getByLabel('Confirm current password for each change',{exact:true}).fill('synthetic-device-password');
+    await agent.getByRole('button',{name:'Save widget site',exact:true}).click();
+    await agent.getByRole('link',{name:'Preview widget in a new tab'}).waitFor();
+    const href=await agent.getByRole('link',{name:'Preview widget in a new tab'}).getAttribute('href');
+    assert.match(await agent.getByLabel('Custom-site embed code',{exact:true}).inputValue(),/data-site="[a-f0-9]{48}"/);
+    const widgetResponse=await visitor.goto(origin+href);
+    assert.match(widgetResponse.headers()['content-security-policy'],/frame-ancestors https:\/\/client.example$/);
+    await visitor.getByRole('heading',{name:'Brand <script>safe text</script> support',exact:true}).waitFor();
+    assert.deepEqual(await visitor.locator('header').evaluate(e=>({bg:getComputedStyle(e).backgroundColor,ink:getComputedStyle(e).color})),{bg:'rgb(255, 255, 255)',ink:'rgb(0, 0, 0)'});
+    const peer=await context.newPage();await peer.goto(origin+'/support/settings/?workspace=1');
+    await peer.getByRole('heading',{name:'Managed test workspace',exact:true}).waitFor();
+    await agent.getByLabel('Workspace name',{exact:true}).fill('Keep this unsaved name');
+    await peer.getByLabel('Workspace name',{exact:true}).fill('Peer saved name');
+    await peer.getByLabel('Confirm current password for each change',{exact:true}).fill('synthetic-device-password');
+    await peer.getByRole('button',{name:'Save workspace',exact:true}).click();
+    await peer.getByRole('heading',{name:'Peer saved name',exact:true}).waitFor();
+    await agent.getByLabel('Confirm current password for each change',{exact:true}).fill('synthetic-device-password');
+    await agent.getByRole('button',{name:'Save workspace',exact:true}).click();
+    await agent.locator('#status').filter({hasText:'Settings changed. Reload settings'}).waitFor();
+    assert.equal(await agent.getByLabel('Workspace name',{exact:true}).inputValue(),'Keep this unsaved name');
+    await agent.getByRole('button',{name:'Reload current settings',exact:true}).click();
+    await agent.getByRole('heading',{name:'Peer saved name',exact:true}).waitFor();
+    assert.equal(await agent.getByLabel('Workspace name',{exact:true}).inputValue(),'Keep this unsaved name');
+    await agent.getByLabel('Confirm current password for each change',{exact:true}).fill('synthetic-device-password');
+    await agent.getByRole('button',{name:'Save workspace',exact:true}).click();
+    await agent.getByRole('heading',{name:'Keep this unsaved name',exact:true}).waitFor();
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    if(process.env.SUPPORT_SCREENSHOT_DIR)await agent.screenshot({path:resolve(process.env.SUPPORT_SCREENSHOT_DIR,'support-setup-390.png'),fullPage:true});
+});
+
+test('saved visitor recovery rotates both keys after expiry and encrypted interrupted recovery resumes after reload', {timeout:60000},async t=>{
+    const {context,visitor,agent,origin,fixture}=await environment(t,390);fixture('enable-recovery');await visitor.reload();
+    await visitor.getByText('Save or use a recovery code',{exact:true}).click();
+    await visitor.getByRole('button',{name:'Prepare a recovery code before the first message',exact:true}).click();
+    const oldKit=JSON.parse(await visitor.getByLabel('Private recovery code',{exact:true}).inputValue());
+    assert.equal(await visitor.evaluate(proof=>JSON.stringify(localStorage).includes(proof),oldKit.proof),false);
+    const download=visitor.waitForEvent('download');await visitor.getByRole('button',{name:'Download recovery code',exact:true}).click();await download;
+    await visitor.getByRole('button',{name:'I saved the recovery code',exact:true}).click();
+    await create(visitor);await open(agent,origin);
+    await agent.getByLabel('Reply',{exact:true}).fill('RECOVERY PRIVATE NOTE');await agent.getByLabel('Internal note (agents only)').check();await agent.getByRole('button',{name:'Send',exact:true}).click();
+    await agent.getByText('RECOVERY PRIVATE NOTE',{exact:true}).waitFor();
+    const oldSaved=await visitor.evaluate(()=>JSON.parse(localStorage.getItem('sc-support:browser-site-000001')));
+    fixture('expire-visitors');await visitor.reload();
+    const attempts=[];let lose=true;
+    await context.route('**/support-api.php',async route=>{
+        if(route.request().method()==='POST'&&route.request().postDataJSON().action==='recover'){
+            const data=route.request().postDataJSON();attempts.push(data.operation_id);
+            if(lose){lose=false;await route.fetch();await route.abort('failed');return;}
+        }await route.continue();
+    });
+    await visitor.getByText('Save or use a recovery code',{exact:true}).click();
+    await visitor.getByLabel('Your saved recovery code',{exact:true}).fill(JSON.stringify(oldKit));
+    await visitor.getByRole('button',{name:'Recover this conversation',exact:true}).click();
+    await visitor.locator('#status').filter({hasText:'Recovery was not confirmed'}).waitFor();
+    const nextKit=JSON.parse(await visitor.getByLabel('Private recovery code',{exact:true}).inputValue());
+    assert.equal(await visitor.getByLabel('Your saved recovery code',{exact:true}).inputValue(),'');
+    for(const proof of [oldKit.proof,nextKit.proof])assert.equal(await visitor.evaluate(p=>JSON.stringify(localStorage).includes(p),proof),false);
+    await visitor.reload();await visitor.getByText('Save or use a recovery code',{exact:true}).click();
+    await visitor.getByLabel('Your saved recovery code',{exact:true}).fill(JSON.stringify(oldKit));
+    await visitor.getByRole('button',{name:'Recover this conversation',exact:true}).click();
+    await visitor.locator('#status').filter({hasText:'Conversation recovered.'}).waitFor();
+    await visitor.getByText('You: Hello <script>window.__supportXss=1</script>',{exact:true}).waitFor();
+    assert.equal(attempts.length,2);assert.equal(attempts[0],attempts[1]);assert.equal(JSON.parse(fixture('setup-counts')).recovery_operations,1);
+    assert.equal(JSON.parse(await visitor.getByLabel('Private recovery code',{exact:true}).inputValue()).proof,nextKit.proof);
+    assert.doesNotMatch(await visitor.locator('body').innerText(),/RECOVERY PRIVATE NOTE/);
+    const stale=await context.request.post(origin+'/support-api.php',{headers:{Origin:origin},data:{action:'visitor-history',workspace:oldSaved.workspace,conversation:oldSaved.conversation,capability:oldSaved.capability}});assert.equal(stale.status(),404);
+    await visitor.getByRole('button',{name:'I saved the recovery code',exact:true}).click();
+    assert.equal(await visitor.evaluate(()=>localStorage.getItem('sc-support-recovery:browser-site-000001')),null);
+    assert.equal(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    if(process.env.SUPPORT_SCREENSHOT_DIR)await visitor.screenshot({path:resolve(process.env.SUPPORT_SCREENSHOT_DIR,'support-recovered-visitor-390.png'),fullPage:true});
+});
+
+test('uncertain configuration creation resumes the same password-confirmed operation after reload without storing inputs', {timeout:60000},async t=>{
+    const {context,agent,origin,fixture}=await environment(t,1280);
+    await agent.goto(origin+'/support/settings/');
+    await agent.locator('#setup').waitFor();
+    const attempts=[];let lose=true;
+    await context.route('**/support-api.php',async route=>{
+        if(route.request().method()==='POST'&&route.request().postDataJSON().action==='setup-create-workspace'){
+            attempts.push(route.request().postDataJSON().operation_id);
+            if(lose){lose=false;await route.fetch();await route.abort('failed');return;}
+        }await route.continue();
+    });
+    await agent.getByLabel('New workspace name',{exact:true}).fill('Uncertain setup workspace');
+    await agent.getByLabel('Confirm current password for each change',{exact:true}).fill('synthetic-device-password');
+    await agent.getByRole('button',{name:'Create workspace',exact:true}).click();
+    await agent.locator('#status').filter({hasText:'Save could not be confirmed.'}).waitFor();
+    assert.equal(await agent.getByLabel('Confirm current password for each change',{exact:true}).inputValue(),'');
+    for(const value of ['Uncertain setup workspace','synthetic-device-password'])assert.equal(await agent.evaluate(v=>JSON.stringify(sessionStorage).includes(v),value),false);
+    assert.equal(JSON.parse(fixture('setup-counts')).operations,1);
+    await agent.reload();await agent.locator('#setup').waitFor();
+    await agent.getByLabel('New workspace name',{exact:true}).fill('Uncertain setup workspace');
+    await agent.getByLabel('Confirm current password for each change',{exact:true}).fill('synthetic-device-password');
+    await agent.getByRole('button',{name:'Create workspace',exact:true}).click();
+    await agent.getByRole('heading',{name:'Uncertain setup workspace',exact:true}).waitFor();
+    assert.equal(attempts.length,2);assert.equal(attempts[0],attempts[1]);
+    assert.equal(JSON.parse(fixture('setup-counts')).operations,1);assert.equal(JSON.parse(fixture('setup-counts')).workspaces,4);
+    assert.equal(await agent.getByLabel('Enable this workspace',{exact:true}).isChecked(),false);
 });
