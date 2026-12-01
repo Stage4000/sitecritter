@@ -27,6 +27,18 @@
         if ($isWebsiteService) {
             $sectionLinks = ['site-health' => 'Launch checklist'] + $sectionLinks + ['business-email' => 'Linked email'];
         }
+        $mail_action_feedback ??= null;
+        $mailNotice = static function (string $section) use ($service, $mail_action_feedback): void {
+            if ($service['service_type'] !== 'email_service' || ($mail_action_feedback['section'] ?? null) !== $section) {
+                return;
+            }
+            $success = ($mail_action_feedback['type'] ?? null) === 'success';
+            ?>
+            <div class="alert alert-<?= $success ? 'success' : 'danger' ?>" role="<?= $success ? 'status' : 'alert' ?>">
+                <strong><?= $success ? 'Success' : 'Could not save' ?>:</strong> <?= e((string) $mail_action_feedback['message']) ?>
+            </div>
+            <?php
+        };
     ?>
     <?php if ($isEmailService && (int) $service['email_accounts'] > 0): ?>
         <?php $sectionLinks['mail-connection'] = 'Connect a mail app'; ?>
@@ -405,6 +417,7 @@
                             <span class="small text-muted"><?= e((string) count($service['mailboxes'])) ?> / <?= e((string) $service['email_accounts']) ?> mailboxes used</span>
                         <?php endif; ?>
                     </div>
+                    <?php $mailNotice('business-email'); ?>
                     <?php if ($service['service_type'] !== 'email_service'): ?>
                         <?php if (empty($service['child_services'])): ?>
                             <p class="text-muted mb-0">Business email is ordered as a separate add-on once this hosting service is active.</p>
@@ -541,6 +554,7 @@
             <div class="card table-card mt-4" id="forwarders" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Forwarders</h2>
+                    <?php $mailNotice('forwarders'); ?>
                     <?php if (!$emailActive): ?>
                         <p class="text-muted mb-3">This email service must be active before you can create a forwarder. <a href="#email-setup">Review setup and billing steps</a>.</p>
                     <?php elseif (!$service['domains']): ?>
