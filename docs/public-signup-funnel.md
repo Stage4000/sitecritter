@@ -8,6 +8,7 @@ instant provisioning or real-host acceptance is implied by account creation.
 
 A website plan link carries `plan=<id>` to `/register`. The bounded canonical
 positive-decimal hint survives the alternative sign-in link, native form POST,
+both header entry links,
 CSRF rejection, validation, duplicate signup, login failure and rate-limit redirects.
 The hint is not a quote, reservation, cart, return URL or order instruction. Names
 and prices come from the current active catalog; email/domain/retired/unknown plan

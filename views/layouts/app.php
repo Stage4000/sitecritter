@@ -152,8 +152,9 @@
                             <button type="submit" class="btn btn-outline-secondary btn-sm">Sign out</button>
                         </form>
                     <?php else: ?>
-                        <a class="btn btn-outline-primary btn-sm" href="/login">Sign in</a>
-                        <a class="btn btn-primary btn-sm" href="/register">Create account</a>
+                        <?php $entryPlan = \App\Services\CatalogService::signupPlanId($signup_plan_id ?? null); $entryQuery = $entryPlan !== null ? '?plan=' . $entryPlan : ''; ?>
+                        <a class="btn btn-outline-primary btn-sm" href="/login<?= e($entryQuery) ?>">Sign in</a>
+                        <a class="btn btn-primary btn-sm" href="/register<?= e($entryQuery) ?>">Create account</a>
                     <?php endif; ?>
                 </div>
         </div>

@@ -82,8 +82,10 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`home thr
 
 });
 
-test('existing-customer sign-in and wrong-password retry retain plan without another account or automatic order',async t=>{
- const {page,responses}=await environment(t);await page.goto(origin+'/register?plan=23');await page.getByRole('link',{name:'Sign in',exact:true}).last().click();
+for(const entry of ['header','inline'])test(`${entry} existing-customer sign-in and wrong-password retry retain plan without another account or automatic order`,async t=>{
+ const {page,responses}=await environment(t);await page.goto(origin+'/register?plan=23');
+ assert.equal(await page.locator('nav a[href^="/register"]').getAttribute('href'),'/register?plan=23');
+ const links=page.getByRole('link',{name:'Sign in',exact:true});await (entry==='header'?links.first():links.last()).click();
  await page.waitForURL(origin+'/login?plan=23');await page.getByLabel('Email',{exact:true}).fill('existing@example.invalid');await page.getByLabel('Password',{exact:true}).fill('wrong');await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await page.getByRole('alert').filter({hasText:'Invalid email or password.'}).waitFor();assert.equal(await page.locator('[name=plan]').inputValue(),'23');assert.equal(await page.getByLabel('Password',{exact:true}).inputValue(),'');
  await page.getByLabel('Password',{exact:true}).fill('SYNTHETIC-FUNNEL-PASSWORD');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.waitForURL(origin+'/catalog?plan=23#plan-23');
