@@ -299,7 +299,12 @@ return [
             test_assert_same(0, $app->unexpectedWrites);
             test_assert_same(403, $part($request($app, 'POST', $owned, $csrf + ['revision_id' => '101', 'text' => ['slug' => '/changed']]), 'status'));
             test_assert_same(403, $part($request($app, 'POST', $owned, ['revision_id' => '101', 'text' => ['hero_heading' => 'Refused']]), 'status'));
-            $write = $csrf + ['revision_id' => '101', 'text' => ['hero_heading' => 'Updated']];
+            foreach ([str_repeat('界', 301), str_repeat('😀', 151), "\xff"] as $invalid) {
+                test_assert_same(303,$part($request($app,'POST',$owned,$csrf+['revision_id'=>'101','text'=>['hero_heading'=>$invalid]]),'status'));
+                test_assert_same(101,(int)$app->db()->pdo()->query('SELECT current_revision_id FROM website_pages WHERE id=71')->fetchColumn());
+            }
+            $heading = str_repeat('界', 150) . str_repeat('😀', 75);
+            $write = $csrf + ['revision_id' => '101', 'text' => ['hero_heading' => $heading]];
             $app->failAudit = true;
             test_assert_same(503, $part($request($app, 'POST', $owned, $write), 'status'));
             test_assert_same(101, (int) $app->db()->pdo()->query('SELECT current_revision_id FROM website_pages WHERE id = 71')->fetchColumn());
@@ -311,7 +316,7 @@ return [
             test_assert_same(101, (int) $page['published_revision_id']);
             test_assert_same(103, (int) $page['current_revision_id']);
             $changed = json_decode((string) $db->query('SELECT content_json FROM website_page_revisions WHERE id = 103')->fetchColumn(), true, 32, JSON_THROW_ON_ERROR);
-            test_assert_same('Updated', $changed['sections'][0]['heading']);
+            test_assert_same($heading, $changed['sections'][0]['heading']);
             test_assert_same('/preserve', $changed['sections'][0]['button']['url']);
             test_assert_same(true, $changed['sections'][1]['enabled']);
             test_assert_same(303, $part($request($app, 'POST', $owned, $write), 'status'));

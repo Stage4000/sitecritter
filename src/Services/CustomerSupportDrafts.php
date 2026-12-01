@@ -66,7 +66,14 @@ final class CustomerSupportDrafts
             throw new DomainException('No allowed draft edits were submitted.');
         }
         foreach ($input as $name => $value) {
-            if (strlen($value) > self::FIELDS[$name][3] || preg_match('//u', $value) !== 1 || str_contains($value, "\0")) {
+            if (preg_match('//u', $value) !== 1 || str_contains($value, "\0")) {
+                throw new DomainException('A text field exceeded its limit or was invalid.');
+            }
+            // HTML maxlength counts UTF-16 code units, after textarea line-ending normalization.
+            $text = str_replace("\r\n", "\n", $value);
+            $characters = preg_match_all('/./us', $text);
+            $supplementary = preg_match_all('/[\x{10000}-\x{10FFFF}]/u', $text);
+            if ($characters === false || $supplementary === false || $characters + $supplementary > self::FIELDS[$name][3]) {
                 throw new DomainException('A text field exceeded its limit or was invalid.');
             }
         }
