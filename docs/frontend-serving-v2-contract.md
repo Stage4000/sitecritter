@@ -103,6 +103,17 @@ replace required successful probes. A future real observer needs protected
 prospective probes while public SQL is still armed. The existing denied-only
 observer cannot supply these observations.
 
+The optional [worker/cohort collector](native-frontend-cohort-observation.md)
+supplies `cohort` and `drain` facts through the existing independently approved
+private nonce/status probe. It compares two complete current worker sets, brackets
+kernel parent identity and corroborates prior-worker exit twice. An old request
+held across graceful reload prevents success; renewal may retain current workers.
+It accepts the validated prior publication floor from trusted native composition,
+not a public request or discovered history. Missing probe, stale markers, old or
+stopping workers, hidden live prior identities, parent/worker drift and expiry
+refuse without partial facts. This is not a complete observer or configuration
+approval, and its rootless fixture does not establish protected FPM recovery.
+
 Every scope has boot-time start/end measurements. The five-second lease starts
 at the earliest observation, stays in the accepted boot, and includes bounded
 UTC/certificate checks. The floor binds exact proof bytes, sequence, previous

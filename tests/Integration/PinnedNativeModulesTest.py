@@ -116,6 +116,10 @@ if mode=='serving-tls-foreign':sys.modules['frontend_tls_observation']=types.Sim
 if mode=='serving-tls-drift':bodies['frontend_tls_observation.py']+=b'\nraise RuntimeError("unverified")'
 if mode=='serving-module-foreign':sys.modules['frontend_module_observation']=types.SimpleNamespace(__file__=str(root/'frontend_module_observation.py'))
 if mode=='serving-module-drift':bodies['frontend_module_observation.py']+=b'\nraise RuntimeError("unverified")'
+if mode=='serving-cohort-foreign':sys.modules['frontend_cohort_observation']=types.SimpleNamespace(__file__=str(root/'frontend_cohort_observation.py'))
+if mode=='serving-cohort-drift':bodies['frontend_cohort_observation.py']+=b'\nraise RuntimeError("unverified")'
+if mode=='serving-probe-foreign':sys.modules['apache_denied_observation']=types.SimpleNamespace(__file__=str(root/'apache_denied_observation.py'))
+if mode=='serving-probe-drift':bodies['apache_denied_observation.py']+=b'\nraise RuntimeError("unverified")'
 try:
  v,s=c.frontend_serving_modules(policy)
  assert mode in ('serving-root','serving-admission')
@@ -125,6 +129,12 @@ try:
  assert v.tls_observation is sys.modules['frontend_tls_observation'] and v.tls_observation.admission is v.a
  assert v.module_observation is sys.modules['frontend_module_observation'] and v.module_observation.admission is v.a
  assert v.module_observation.listener is v.listener_observation
+ assert v.cohort_observation is sys.modules['frontend_cohort_observation']
+ assert v.cohort_observation.listener is v.listener_observation and v.cohort_observation.admission is v.a
+ assert v.cohort_observation.apache is sys.modules['apache_denied_observation']
+ try:v.cohort_observation.CohortObservation(clock=types.SimpleNamespace(sample=no_effect)).observe({},1,'a'*64,{},0)
+ except v.a.Denied:pass
+ else:raise AssertionError('default cohort collector available')
  try:v.module_observation.ModuleObservation().observe({}, {}, {})
  except v.a.Denied:pass
  else:raise AssertionError('unapproved module observation accepted')
@@ -171,7 +181,8 @@ class PinnedModules(unittest.TestCase):
     def test_serving_closure_rejects_roles_legacy_policy_ambient_modules_and_drift(self):
         for mode in ('serving-worker', 'serving-legacy', 'serving-uid', 'serving-foreign', 'serving-drift',
                      'serving-listener-foreign', 'serving-listener-drift', 'serving-tls-foreign', 'serving-tls-drift',
-                     'serving-module-foreign', 'serving-module-drift'):
+                     'serving-module-foreign', 'serving-module-drift', 'serving-cohort-foreign', 'serving-cohort-drift',
+                     'serving-probe-foreign', 'serving-probe-drift'):
             with self.subTest(mode=mode): self.assertTrue(self.run_case(mode)['refused'])
 
     def test_isolated_main_alias_uses_the_same_control_module(self):

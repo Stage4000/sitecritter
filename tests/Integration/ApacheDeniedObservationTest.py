@@ -23,6 +23,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'native'))
 import apache_denied_observation as observation
 import frontend_listener_observation as listener_observation
+import frontend_cohort_observation as cohort_observation
 
 
 FIRST = hashlib.sha256(b'first immutable manifest').hexdigest()
@@ -276,6 +277,19 @@ class RealApacheObservationTest(unittest.TestCase):
                                            owner_started_ticks=parent.started_ticks) for number in sorted((port, paused_port))]
                 measured = listener_observation.ListenerObservation().observe(parent_facts, expected_listeners)
                 self.assertEqual(expected_listeners, measured['facts'])
+                # The v2 component uses the same nonce-correlated private probe,
+                # plus repeated kernel parent and prior-worker exit checks.
+                collector = cohort_observation.CohortObservation(
+                    cohort_observation.ApacheCohortProbe(observer, cohort_key))
+                floor = dict(generation=0, mpm_generation=0, workers=[], renewal=False)
+                initial_scopes = collector.observe(parent_facts, 1, FIRST, floor, previous.mpm_generation)
+                self.assertEqual(previous.mpm_generation, initial_scopes['cohort']['facts']['mpm_generation'])
+                self.assertEqual([], initial_scopes['drain']['facts']['remaining_workers'])
+                prior = dict(generation=1, mpm_generation=previous.mpm_generation,
+                             workers=initial_scopes['cohort']['facts']['workers'], renewal=False)
+                renewal = dict(prior, renewal=True)
+                self.assertEqual(prior['workers'], collector.observe(
+                    parent_facts, 1, FIRST, renewal, previous.mpm_generation)['cohort']['facts']['workers'])
 
                 request = cleanup.enter_context(socket.create_connection(('127.0.0.1', paused_port), timeout=3))
                 request.sendall(b'GET /hold HTTP/1.0\r\nHost: apache-drain-test.invalid\r\nConnection: close\r\n\r\n')
@@ -289,6 +303,8 @@ class RealApacheObservationTest(unittest.TestCase):
                 with self.assertRaisesRegex(observation.ObservationRefused, 'generation_mismatch'):
                     observer.observe(2, SECOND)
                 self.assertEqual(observer.observe(1, FIRST).generation, 1)
+                with self.assertRaises(cohort_observation.admission.Denied):
+                    collector.observe(parent_facts, 2, SECOND, prior, previous.mpm_generation)
 
                 process.send_signal(signal.SIGUSR1)
                 second = self.wait_observed(lambda: observer.observe(2, SECOND), process)
@@ -301,6 +317,8 @@ class RealApacheObservationTest(unittest.TestCase):
                 )
                 draining = observer.corroborate_drain(previous, overlapping)
                 self.assertIn((first.pid, first.started), {(worker.pid, worker.started) for worker in draining})
+                with self.assertRaises(cohort_observation.admission.Denied):
+                    collector.observe(parent_facts, 2, SECOND, prior, previous.mpm_generation)
 
                 release.set()
                 with request.makefile('rb', buffering=512) as response:
@@ -311,6 +329,11 @@ class RealApacheObservationTest(unittest.TestCase):
                 )
                 self.assertTrue(drained.workers)
                 self.assertFalse({worker.pid for worker in draining} & {worker.pid for worker in drained.workers})
+                final_scopes = collector.observe(parent_facts, 2, SECOND, prior, previous.mpm_generation)
+                self.assertEqual(2, final_scopes['cohort']['facts']['generation'])
+                self.assertEqual(previous.mpm_generation + 1, final_scopes['cohort']['facts']['mpm_generation'])
+                self.assertEqual(prior['workers'], final_scopes['drain']['facts']['previous_workers'])
+                self.assertEqual([], final_scopes['drain']['facts']['remaining_workers'])
                 self.assertEqual(expected_listeners, listener_observation.ListenerObservation().observe(
                     parent_facts, expected_listeners)['facts'])
 
