@@ -54,7 +54,7 @@
 .site-backup-panel .site-backup-path { color: var(--backup-muted); }
 .site-backup-panel .site-backup-error { color: var(--backup-error); }
 @media (prefers-color-scheme: dark) {
-    .site-backup-panel.card {
+:root:not([data-bs-theme]) .site-backup-panel.card{
         --backup-panel: #192f3a;
         --backup-record: #243e4a;
         --backup-edge: #4d6776;
@@ -63,4 +63,14 @@
         --backup-error: #ffbdc6;
     }
 }
+
+:root[data-bs-theme="dark"] .site-backup-panel.card{
+        --backup-panel: #192f3a;
+        --backup-record: #243e4a;
+        --backup-edge: #4d6776;
+        --backup-ink: #f0f7fb;
+        --backup-muted: #c5d7e2;
+        --backup-error: #ffbdc6;
+    }
+
 </style>

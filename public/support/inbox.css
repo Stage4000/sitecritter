@@ -286,9 +286,9 @@ body:is(.support-inbox, .support-inbox-page) {
 }
 
 @media (prefers-color-scheme: dark) {
-    body:is(.support-inbox, .support-inbox-page) { color-scheme: dark; }
+    :root:not([data-bs-theme]) body:is(.support-inbox, .support-inbox-page) { color-scheme: dark; }
 
-    :is(.support-inbox, .support-inbox-page) {
+    :root:not([data-bs-theme]) :is(.support-inbox, .support-inbox-page) {
         --bg: #11232e;
         --panel: #192f3a;
         --text: #f0f7fb;
@@ -306,8 +306,28 @@ body:is(.support-inbox, .support-inbox-page) {
     }
 }
 
-.support-inbox-panel, .support-inbox-panel * { box-sizing: border-box; }
 
+    :root[data-bs-theme="dark"] body:is(.support-inbox, .support-inbox-page) { color-scheme: dark; }
+
+    :root[data-bs-theme="dark"] :is(.support-inbox, .support-inbox-page) {
+        --bg: #11232e;
+        --panel: #192f3a;
+        --text: #f0f7fb;
+        --muted: #bdd0dc;
+        --line: #4d6776;
+        --control-line: #829eae;
+        --accent: #8ce5d3;
+        --accent-hover: #b0f1e3;
+        --accent-ink: #102d2b;
+        --tint: #213f42;
+        --brand-mark: #213f42;
+        --focus: #83ead8;
+        --error: #ffb1b1;
+        --shadow: rgb(15 23 42 / .14);
+    }
+
+
+.support-inbox-panel, .support-inbox-panel * { box-sizing: border-box; }
 
 /* Native scrolling keeps the platform width, hit targets and OS behavior. */
 :root[data-site-panel] {

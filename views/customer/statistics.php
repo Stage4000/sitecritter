@@ -33,23 +33,40 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
 @media(max-width:540px){.stats-cards{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.stats *{scroll-behavior:auto;animation:none;transition:none}}
 .stats-empty-chart{margin:18px 0;padding:16px 18px;border:1px solid #c5d7e3;border-radius:10px;background:#f4f8fb;color:#25455c}.stats-empty-chart strong{display:block;color:#153c59}.stats-empty-chart p{margin:4px 0 0}
-@media(prefers-color-scheme:dark){
-.stats{color:#e2eaf4;background:#101c2c}
-.stats-head a{color:#a4d8ff}
-.stats :is(a,input,select,button,summary):focus-visible{outline-color:#a4d8ff}
-.stats .site-navigation :is(a,summary):focus-visible{outline-color:#a4d8ff}
-.stats :is(.stats-kicker,.stats-sub,.stats-dates,.stats-card p,.stats-range,.stats-note,caption){color:#bacbdd}
-.stats :is(.stats-state,.stats-filters,.stats-card,.stats-empty-chart){background:#182637;border-color:#486079}
-.stats .stats-state{border-left-color:#75c3d7}
-.stats :is(.stats-value,.stats-empty-chart strong){color:#d6efff}
-.stats .stats-empty-chart p{color:#c8dfed}
-.stats-filters :is(input,select){color:#f1f6fc;background:#101c2c;border-color:#738ba4;color-scheme:dark}
-.stats-filters button{color:#11283d;background:#a4d8ff;border-color:#a4d8ff}
-.stats :is(th,td,.stats-method,.stats-chart){border-color:#486079}
-.stats-bar{background:#74c8d5}
-.stats-missing{border-color:#9fb4c7;background:repeating-linear-gradient(135deg,#1a2b3b,#1a2b3b 6px,#4d6477 6px,#4d6477 7px)}
-.stats-warning{color:#ffe3b4;background:#392a19;border-color:#c7904e}
+@media (prefers-color-scheme: dark) {
+:root:not([data-bs-theme]) .stats{color:#e2eaf4;background:#101c2c}
+:root:not([data-bs-theme]) .stats-head a{color:#a4d8ff}
+:root:not([data-bs-theme]) .stats :is(a,input,select,button,summary):focus-visible{outline-color:#a4d8ff}
+:root:not([data-bs-theme]) .stats .site-navigation :is(a,summary):focus-visible{outline-color:#a4d8ff}
+:root:not([data-bs-theme]) .stats :is(.stats-kicker,.stats-sub,.stats-dates,.stats-card p,.stats-range,.stats-note,caption){color:#bacbdd}
+:root:not([data-bs-theme]) .stats :is(.stats-state,.stats-filters,.stats-card,.stats-empty-chart){background:#182637;border-color:#486079}
+:root:not([data-bs-theme]) .stats .stats-state{border-left-color:#75c3d7}
+:root:not([data-bs-theme]) .stats :is(.stats-value,.stats-empty-chart strong){color:#d6efff}
+:root:not([data-bs-theme]) .stats .stats-empty-chart p{color:#c8dfed}
+:root:not([data-bs-theme]) .stats-filters :is(input,select){color:#f1f6fc;background:#101c2c;border-color:#738ba4;color-scheme:dark}
+:root:not([data-bs-theme]) .stats-filters button{color:#11283d;background:#a4d8ff;border-color:#a4d8ff}
+:root:not([data-bs-theme]) .stats :is(th,td,.stats-method,.stats-chart){border-color:#486079}
+:root:not([data-bs-theme]) .stats-bar{background:#74c8d5}
+:root:not([data-bs-theme]) .stats-missing{border-color:#9fb4c7;background:repeating-linear-gradient(135deg,#1a2b3b,#1a2b3b 6px,#4d6477 6px,#4d6477 7px)}
+:root:not([data-bs-theme]) .stats-warning{color:#ffe3b4;background:#392a19;border-color:#c7904e}
 }
+
+:root[data-bs-theme="dark"] .stats{color:#e2eaf4;background:#101c2c}
+:root[data-bs-theme="dark"] .stats-head a{color:#a4d8ff}
+:root[data-bs-theme="dark"] .stats :is(a,input,select,button,summary):focus-visible{outline-color:#a4d8ff}
+:root[data-bs-theme="dark"] .stats .site-navigation :is(a,summary):focus-visible{outline-color:#a4d8ff}
+:root[data-bs-theme="dark"] .stats :is(.stats-kicker,.stats-sub,.stats-dates,.stats-card p,.stats-range,.stats-note,caption){color:#bacbdd}
+:root[data-bs-theme="dark"] .stats :is(.stats-state,.stats-filters,.stats-card,.stats-empty-chart){background:#182637;border-color:#486079}
+:root[data-bs-theme="dark"] .stats .stats-state{border-left-color:#75c3d7}
+:root[data-bs-theme="dark"] .stats :is(.stats-value,.stats-empty-chart strong){color:#d6efff}
+:root[data-bs-theme="dark"] .stats .stats-empty-chart p{color:#c8dfed}
+:root[data-bs-theme="dark"] .stats-filters :is(input,select){color:#f1f6fc;background:#101c2c;border-color:#738ba4;color-scheme:dark}
+:root[data-bs-theme="dark"] .stats-filters button{color:#11283d;background:#a4d8ff;border-color:#a4d8ff}
+:root[data-bs-theme="dark"] .stats :is(th,td,.stats-method,.stats-chart){border-color:#486079}
+:root[data-bs-theme="dark"] .stats-bar{background:#74c8d5}
+:root[data-bs-theme="dark"] .stats-missing{border-color:#9fb4c7;background:repeating-linear-gradient(135deg,#1a2b3b,#1a2b3b 6px,#4d6477 6px,#4d6477 7px)}
+:root[data-bs-theme="dark"] .stats-warning{color:#ffe3b4;background:#392a19;border-color:#c7904e}
+
 </style>
 <section class="stats" id="statistics" aria-labelledby="statistics-title">
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>

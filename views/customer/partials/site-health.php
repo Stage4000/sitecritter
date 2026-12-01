@@ -104,22 +104,41 @@ foreach ($healthChecks as $check) {
 
 /* Keep this read-only checklist legible without changing other workspace panels. */
 @media (prefers-color-scheme: dark) {
-    .site-health.card {
+:root:not([data-bs-theme]) .site-health.card{
         --bs-border-color: #63808d;
         --bs-card-border-color: var(--bs-border-color);
         --health-focus: #8ce5d3;
         color: #f0f7fb;
         background-color: #192f3a;
     }
-    .site-health :is(.health-next, .health-manual-next) {
+:root:not([data-bs-theme]) .site-health :is(.health-next, .health-manual-next){
         color: #8ce5d3;
     }
-    .site-health :is(.health-next, .health-manual-next):hover {
+:root:not([data-bs-theme]) .site-health :is(.health-next, .health-manual-next):hover{
         color: #b0f1e3;
     }
-    .site-health .badge.text-bg-light {
+:root:not([data-bs-theme]) .site-health .badge.text-bg-light{
         --bs-light-rgb: 36, 61, 70;
         color: #f0f7fb !important; /* Match Bootstrap's text-bg utility priority. */
     }
 }
+
+:root[data-bs-theme="dark"] .site-health.card{
+        --bs-border-color: #63808d;
+        --bs-card-border-color: var(--bs-border-color);
+        --health-focus: #8ce5d3;
+        color: #f0f7fb;
+        background-color: #192f3a;
+    }
+:root[data-bs-theme="dark"] .site-health :is(.health-next, .health-manual-next){
+        color: #8ce5d3;
+    }
+:root[data-bs-theme="dark"] .site-health :is(.health-next, .health-manual-next):hover{
+        color: #b0f1e3;
+    }
+:root[data-bs-theme="dark"] .site-health .badge.text-bg-light{
+        --bs-light-rgb: 36, 61, 70;
+        color: #f0f7fb !important; /* Match Bootstrap's text-bg utility priority. */
+    }
+
 </style>
