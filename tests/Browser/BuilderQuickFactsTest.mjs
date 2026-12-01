@@ -131,10 +131,27 @@ for (const width of [390, 1280]) {
             await page.getByRole('button',{name:/Photo grid Even/}).press('Enter');
             const inserted=await payload();
             assert.equal(inserted[1].type,'gallery');
-            assert.equal(inserted[1].style,undefined);
+            assert.deepEqual(inserted[1],{type:'gallery',heading:'',items:[]});
             assert.deepEqual([inserted[0],...inserted.slice(2)],beforeInsert);
             assert.equal(await page.locator('[data-card-focus]').nth(1).evaluate(el=>el===document.activeElement),true);
             assert.equal(await outline.getByRole('button',{name:/^2\. Gallery/}).count(),1);
+            assert.equal(await page.locator('#builder-editor-form').getAttribute('data-submit-attempted'),null);
+            const beforeMore=await payload();
+            for (const [title, expected] of [
+                ['Project showcase', {type:'gallery',heading:'',items:[],style:{tone:'light',spacing:'roomy',layout:'split'}}],
+                ['Call to action', {type:'cta',heading:'',body:'',button:{label:'',url:''},style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
+                ['Frequently asked questions', {type:'faq',heading:'',entries:[{question:'',answer:''}],style:{tone:'tint',spacing:'normal',layout:'stacked'}}],
+            ]) {
+                await topPicker.press('Enter');
+                await search.fill(title);
+                await page.getByRole('button',{name:new RegExp('^'+title+' ')}).press('Enter');
+                assert.deepEqual((await payload()).at(-1),expected);
+            }
+            const faq=page.locator('.studio-card').last();
+            await faq.getByLabel('Question 1',{exact:true}).fill('When do you open?');
+            await faq.getByLabel('Answer 1',{exact:true}).fill('At 9 AM.');
+            assert.deepEqual((await payload()).at(-1).entries,[{question:'When do you open?',answer:'At 9 AM.'}]);
+            assert.deepEqual((await payload()).slice(0,beforeMore.length),beforeMore);
             assert.equal(await page.locator('#builder-editor-form').getAttribute('data-submit-attempted'),null);
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
             assert.deepEqual(issues,[]);
