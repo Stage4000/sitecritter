@@ -75,11 +75,32 @@ foreach ($healthChecks as $check) {
 <style>
 .site-health { overflow-wrap: anywhere; scroll-margin-top: 5rem; }
 .site-health .health-check-target { scroll-margin-top: 5rem; }
-.site-health:target:focus-visible, .site-health .health-check-target:target:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
+.site-health:target:focus-visible, .site-health .health-check-target:target:focus-visible { outline: 3px solid var(--health-focus, #124a83); outline-offset: 3px; }
 .site-health .badge { white-space: normal; }
 .site-health .health-next, .site-health .health-manual-next { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 2px; text-decoration: underline; }
 .site-health .health-manual-summary { min-height: 44px; padding: 8px 2px; cursor: pointer; font-weight: 600; }
 .site-health .health-next:focus-visible,
 .site-health .health-manual-next:focus-visible,
-.site-health .health-manual-summary:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
+.site-health .health-manual-summary:focus-visible { outline: 3px solid var(--health-focus, #124a83); outline-offset: 3px; }
+
+/* Keep this read-only checklist legible without changing other workspace panels. */
+@media (prefers-color-scheme: dark) {
+    .site-health.card {
+        --bs-border-color: #63808d;
+        --bs-card-border-color: var(--bs-border-color);
+        --health-focus: #8ce5d3;
+        color: #f0f7fb;
+        background-color: #192f3a;
+    }
+    .site-health :is(.health-next, .health-manual-next) {
+        color: #8ce5d3;
+    }
+    .site-health :is(.health-next, .health-manual-next):hover {
+        color: #b0f1e3;
+    }
+    .site-health .badge.text-bg-light {
+        --bs-light-rgb: 36, 61, 70;
+        color: #f0f7fb !important; /* Match Bootstrap's text-bg utility priority. */
+    }
+}
 </style>

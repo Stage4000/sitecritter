@@ -86,6 +86,32 @@ for (const width of [390, 1280]) {
         for (const href of await panel.locator('a:not([href^="#site-health-check-"])').evaluateAll(els => els.map(el => el.getAttribute('href')))) assert.ok(href.startsWith('/services/21#'));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         if (process.env.HEALTH_SCREENSHOT_DIR) await panel.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `health-unknown-${width}.png`) });
+        // The same saved states remain readable in dark mode, including keyboard focus.
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await page.goto('https://health.example.test/services/10');
+        const dark = await panel.evaluate(root => {
+            const parse = color => color.match(/[\d.]+/g).map(Number);
+            const luminance = color => parse(color).slice(0, 3).map(c => {
+                const s = c / 255;
+                return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+            }).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+            const contrast = (a, b) => {
+                const x = luminance(a), y = luminance(b);
+                return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+            };
+            const surface = getComputedStyle(root).backgroundColor;
+            const heading = getComputedStyle(root.querySelector('h2'));
+            const action = root.querySelector('.health-next');
+            action.focus();
+            const link = getComputedStyle(action);
+            const badge = getComputedStyle(root.querySelector('.badge'));
+            return { surface, heading: contrast(heading.color, surface), link: contrast(link.color, surface),
+                badge: contrast(badge.color, badge.backgroundColor), focus: contrast(link.outlineColor, surface),
+                outline: link.outlineStyle };
+        });
+        assert.equal(dark.surface, 'rgb(25, 47, 58)');
+        assert.ok(dark.heading >= 4.5 && dark.link >= 4.5 && dark.badge >= 4.5, JSON.stringify(dark));
+        assert.ok(dark.focus >= 3 && dark.outline === 'solid', JSON.stringify(dark));
         await page.goto('https://health.example.test/services/22');
         const publication = panel.locator('li').filter({ has: page.getByRole('heading', { name: /Publish state/ }) });
         assert.equal(await publication.locator('.badge').innerText(), 'Withdrawn');
