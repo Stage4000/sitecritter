@@ -15,6 +15,10 @@ $messages = [
     'ready'=>['Completed-day report', 'Figures cover completed calendar days. Today is excluded.'],
 ];
 [$stateTitle, $stateText] = $messages[$state];
+$selectedDays = count($report['daily']);
+$daysWithData = count(array_filter($report['daily'], static fn (array $day): bool => $day['views'] !== null));
+$coverage = sprintf('%d of %d selected %s %s verified data.',
+    $daysWithData, $selectedDays, $selectedDays === 1 ? 'day' : 'days', $daysWithData === 1 ? 'has' : 'have');
 $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0), $report['daily']));
 ?>
 <style>
@@ -39,7 +43,11 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
         <button type="submit">Apply dates</button>
     </form>
     <p class="stats-dates"><?= e($period->start->format('d M Y')) ?> – <?= e($period->end->format('d M Y')) ?> · <?= e($period->timezone) ?> calendar days (1–31 completed days). Reporting timezone is not a saved site setting.<br>Previous period: <?= e($period->previousStart->format('d M Y')) ?> – <?= e($period->start->modify('-1 day')->format('d M Y')) ?>.<br>Last update: <?= $report['updated'] === null ? 'Not available' : e($report['updated']) . ' (UTC)' ?> · Sampling: <?= $state === 'unavailable' ? 'Unknown' : 'None in this contract' ?></p>
-    <section class="stats-state" aria-labelledby="statistics-status"><h2 id="statistics-status"><?= e($stateTitle) ?></h2><p><?= e($stateText) ?></p></section>
+    <section class="stats-state" aria-labelledby="statistics-status">
+        <h2 id="statistics-status"><?= e($stateTitle) ?></h2>
+        <p><?= e($stateText) ?></p>
+        <p id="statistics-coverage"><strong>Data coverage:</strong> <?= e($coverage) ?></p>
+    </section>
     <section class="stats-cards" aria-label="Traffic summaries">
         <article class="stats-card"><h2>Estimated visitors</h2><div class="stats-value"><?= $number($report['visitors']) ?></div><p><?= e($compare($report['visitors'], $report['previousVisitors'])) ?></p><p>Sum of daily visitor estimates. A returning browser can count again on another day; this is not unique people.</p></article>
         <article class="stats-card"><h2>Page views</h2><div class="stats-value"><?= $number($report['views']) ?></div><p><?= e($compare($report['views'], $report['previousViews'])) ?></p></article>

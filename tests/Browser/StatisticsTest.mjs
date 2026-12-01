@@ -24,6 +24,7 @@ for (const width of [390,1280]) {
         });
         await page.goto('https://statistics.example.test/services/10/statistics');
         assert.match(await page.locator('#statistics').innerText(),/Collection not connected/);
+        assert.match(await page.locator('#statistics-coverage').innerText(),/0 of 7 selected days have verified data/);
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
         assert.equal(await page.locator('tbody tr').count(),7);
         assert.equal(await page.locator('.stats-missing,.stats-chart').count(),0);
@@ -55,6 +56,7 @@ for (const width of [390,1280]) {
         await Promise.all([page.waitForURL('**/statistics?**'),page.keyboard.press('Enter')]);
         assert.equal(await page.locator('tbody tr').count(),3);
         assert.match(await page.locator('.stats-dates').innerText(),/America\/New_York/);
+        assert.match(await page.locator('#statistics-coverage').innerText(),/0 of 3 selected days have verified data/);
         const invalid=await page.goto('https://statistics.example.test/services/10/statistics?timezone[]=bad');
         assert.equal(invalid.status(),422);
         assert.match(await page.getByRole('alert').innerText(),/Showing the default last 7 completed days in UTC/);
@@ -63,6 +65,8 @@ for (const width of [390,1280]) {
             mode=state;
             await page.goto('https://statistics.example.test/services/10/statistics');
             assert.match(await page.locator('#statistics').innerText(),/Synthetic preview — not real traffic/);
+            const coverage = state === 'partial' ? '6 of 7 selected days' : '7 of 7 selected days';
+            assert.match(await page.locator('#statistics-coverage').innerText(),new RegExp(coverage + ' have verified data'));
             if(state==='ready') {
                 assert.deepEqual(await page.locator('.stats-value').allTextContents(),['20','40']);
                 assert.equal(await page.locator('ol li').count(),2);
