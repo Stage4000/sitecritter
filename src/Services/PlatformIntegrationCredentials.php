@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Application;
 use PDO;
+use PDOStatement;
 use RuntimeException;
 use Throwable;
 
@@ -141,7 +142,9 @@ final class PlatformIntegrationCredentials
     private function record(PDO $pdo): ?array
     {
         $query = $pdo->prepare('SELECT key_version, nonce_base64, ciphertext_base64 FROM platform_integration_credentials WHERE setting_name = ?');
-        $query->execute([self::PIXABAY]);
+        if (!$query instanceof PDOStatement || !$query->execute([self::PIXABAY])) {
+            throw new RuntimeException('Credential storage could not be read.');
+        }
         $row = $query->fetch(PDO::FETCH_ASSOC);
         return is_array($row) ? $row : null;
     }

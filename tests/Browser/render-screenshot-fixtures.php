@@ -136,6 +136,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         if ($view === 'admin/platform-settings') {
             $data['canManageGrants'] = true;
             $data['integrations'] = ['Stripe payments' => true, 'Domain registrar' => false];
+            $data['pixabayCredential'] = ['label' => 'Encrypted override configured · hidden', 'canReplace' => true];
             $data['platformName'] = 'Synthetic SiteCritter';
             $data['platformEnvironment'] = 'fixture';
         }

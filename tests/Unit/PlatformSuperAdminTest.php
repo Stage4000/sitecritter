@@ -149,6 +149,7 @@ return [
             test_assert_same('https://pixabay.com/api/',$endpoint->getValue($app->pixabay()));
             $screen = $body($controller->index($request));
             test_assert_true(str_contains($screen,'Encrypted override configured'));
+            test_assert_true(str_contains($screen,'action="/admin/platform-settings/pixabay-key"'));
             test_assert_true(!str_contains($screen,$params['replacement']) && !str_contains($screen,$syntheticMaster));
             $event = $app->audit()->recent()[0];
             test_assert_same('platform.integration_credential_replaced',$event['action']);
@@ -185,6 +186,7 @@ return [
             $db->exec('DROP TRIGGER fail_audit');
             $policy->changeGrant(2,false,'test only password');
             $identity->fresh = ['id' => 2,'name' => 'Revoked', 'roles' => ['admin']];
+            test_assert_same(403,$status($controller->replacePixabayKey($keyRequest($params+['_csrf'=>'fixture-csrf']))));
             test_assert_same(403,$status($controller->changeDisplayName($post(['_csrf'=>'fixture-csrf','display_name'=>'Revoked','current_password'=>'test only password']))));
             test_assert_same(403,$status($controller->index($request)));
             test_assert_throws(fn () => $app->audit()->recent(), RuntimeException::class);
