@@ -1,6 +1,6 @@
 /* Staff inbox only. Mirror the shared SiteCritter shell and dashboard tokens
    without loading its Bootstrap runtime or changing any visitor widget styles. */
-.support-inbox {
+:is(.support-inbox, .support-inbox-page) {
     --bg: #eef4f8;
     --panel: #fff;
     --text: #172c3a;
@@ -17,6 +17,20 @@
     --shadow: rgb(24 56 72 / .08);
     --radius: 1rem;
     overflow-wrap: anywhere;
+}
+
+
+/* Keep the host canvas and inbox components in the same color scheme, even
+   when the shared dashboard or Bootstrap defaults to light. */
+body:is(.support-inbox, .support-inbox-page) {
+    background: var(--bg);
+    color: var(--text);
+    color-scheme: light;
+}
+
+.support-inbox,
+.support-inbox :is(h1, h2, h3, label) {
+    color: var(--text);
 }
 
 .support-inbox .support-container {
@@ -272,7 +286,9 @@
 }
 
 @media (prefers-color-scheme: dark) {
-    .support-inbox {
+    body:is(.support-inbox, .support-inbox-page) { color-scheme: dark; }
+
+    :is(.support-inbox, .support-inbox-page) {
         --bg: #11232e;
         --panel: #192f3a;
         --text: #f0f7fb;

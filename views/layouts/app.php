@@ -7,10 +7,10 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="/assets/app.css" rel="stylesheet">
     <?php if (!empty($staffSupportInbox)): ?>
-        <link href="/support/inbox.css" rel="stylesheet">
+        <link href="/support/inbox.css?v=contrast-1" rel="stylesheet">
     <?php endif; ?>
 </head>
-<body>
+<body<?= !empty($staffSupportInbox) ? ' class="support-inbox-page"' : '' ?>>
     <a class="site-skip-link" href="#sitecritter-app-main">Skip to main content</a>
     <nav class="navbar navbar-expand-lg site-header" aria-label="Main navigation">
         <div class="container">

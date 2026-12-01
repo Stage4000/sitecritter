@@ -114,8 +114,31 @@ test('staff support uses the shared SiteCritter palette and accessible responsiv
                         });
                         assert.ok(locations.width <= locations.viewport, 'long synthetic names and messages must fit viewport');
                         assert.equal(locations.alignment, width === 390 ? 'stacked' : 'adjacent');
-                        if (!embedded) assert.equal(locations.canvas, colorScheme === 'dark' ? 'rgb(17, 35, 46)' : 'rgb(238, 244, 248)');
+                        assert.equal(locations.canvas, colorScheme === 'dark' ? 'rgb(17, 35, 46)' : 'rgb(238, 244, 248)');
                         assert.equal(locations.panel, colorScheme === 'dark' ? 'rgb(25, 47, 58)' : 'rgb(255, 255, 255)');
+                        assert.match(await page.locator('link[href*="inbox.css"]').getAttribute('href'), /[?]v=contrast-1$/);
+                        const contrast = await page.evaluate(() => {
+                            const luminance = value => {
+                                const channels = value.match(/[\d.]+/g).slice(0, 3).map(n => Number(n) / 255)
+                                    .map(n => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4);
+                                return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+                            };
+                            return Object.fromEntries([
+                                ['.support-intro h1', 'body'], ['.support-kicker', 'body'],
+                                ['.support-intro p:last-child', 'body'],
+                                ['label[for="workspace"]', '.support-panel'],
+                                ['.support-tickets h2', '.support-tickets'], ['.support-thread h2', '.support-thread'],
+                                ['label[for="body"]', '.support-thread'],
+                                ['#status', '#status'], ['.message .meta', '.message'],
+                            ].map(([fg, bg]) => {
+                                const values = [luminance(getComputedStyle(document.querySelector(fg)).color),
+                                    luminance(getComputedStyle(document.querySelector(bg)).backgroundColor)];
+                                return [fg, (Math.max(...values) + .05) / (Math.min(...values) + .05)];
+                            }));
+                        });
+                        for (const [selector, ratio] of Object.entries(contrast)) {
+                            assert.ok(ratio >= 4.5, `inbox contrast for ${selector}: ${ratio.toFixed(2)}`);
+                        }
                         for (const target of [ticket, workspace, reply, page.getByRole('button', { name: 'Open workspace' })]) {
                             assert.ok((await target.boundingBox()).height >= 44, 'action must have a comfortable touch target');
                         }
