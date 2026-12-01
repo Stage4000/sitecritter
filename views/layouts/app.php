@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e(!empty($staffSupportInbox) ? 'Support inbox | ' . ($platformDisplayName ?? $app->config('name')) : ($documentTitle ?? $app->config('name'))) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="/assets/app.css?v=notices-1" rel="stylesheet">
+    <link href="/assets/app.css?v=customer-management-1" rel="stylesheet">
     <?php if (!empty($staffSupportInbox)): ?>
         <link href="/support/inbox.css?v=contrast-1" rel="stylesheet">
     <?php endif; ?>
@@ -48,6 +48,9 @@
                             <?php endif; ?>
                         <?php else: ?>
                             <li class="nav-item"><a class="nav-link" href="/dashboard">Dashboard</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/dashboard#websites">Websites</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/dashboard#domains">Domains</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/dashboard#email">Email</a></li>
                             <li class="nav-item"><a class="nav-link" href="/catalog">Plans</a></li>
                             <li class="nav-item"><a class="nav-link" href="/account">Account</a></li>
                         <?php endif; ?>

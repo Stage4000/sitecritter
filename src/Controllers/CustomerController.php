@@ -27,22 +27,21 @@ class CustomerController
 
         $pdo = $this->app->db()->pdo();
         $inCustomerSupport = $this->app->auth()->inCustomerSupport();
-        if ($inCustomerSupport) {
+        if ($inCustomerSupport && ($user['support_mode'] ?? null) !== 'admin_switch') {
             $statement = $pdo->prepare(
                 'SELECT s.id, s.name, s.status, p.name AS product_name, pl.name AS plan_name
                  FROM services s JOIN plans pl ON pl.id = s.plan_id JOIN products p ON p.id = pl.product_id
                  WHERE s.customer_id = :customer_id ORDER BY s.id DESC'
             );
             $statement->execute(['customer_id' => $user['customer_id']]);
-            $supportOrdering = ($user['support_mode'] ?? null) === 'admin_switch';
             return $this->app->render('customer/dashboard', [
                 'inCustomerSupport' => true,
-                'support_ordering_enabled' => $supportOrdering,
+                'support_ordering_enabled' => false,
                 'services' => $statement->fetchAll(PDO::FETCH_ASSOC),
-                'invoices' => $supportOrdering ? $this->customerInvoices((int) $user['customer_id']) : [],
+                'invoices' => [],
                 'subscriptions' => [], 'notifications' => [],
                 'mailbox_metrics' => ['total_mailboxes' => 0, 'active_mailboxes' => 0],
-                'stripe_checkout_enabled' => $supportOrdering && $this->app->billing()->stripeCheckoutEnabled(),
+                'stripe_checkout_enabled' => false,
                 'dashboard_onboarding' => [],
             ]);
         }
@@ -73,18 +72,22 @@ class CustomerController
 
             if ($detail) {
                 $service['website'] = $detail['website'] ?? null;
+                if (($service['service_type'] ?? '') === 'website_hosting') {
+                    $service['dashboard_domains'] = array_column($detail['domains'] ?? [], 'domain_name');
+                }
                 $service['onboarding'] = $this->app->onboarding()->serviceChecklist($detail);
             }
         }
         unset($service);
 
         return $this->app->render('customer/dashboard', [
-            'inCustomerSupport' => false,
+            'inCustomerSupport' => $inCustomerSupport,
+            'support_ordering_enabled' => $inCustomerSupport,
             'services' => $services,
             'invoices' => $this->customerInvoices((int) $user['customer_id']),
-            'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
+            'subscriptions' => $inCustomerSupport ? [] : $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
             'mailbox_metrics' => $mailboxMetrics,
-            'notifications' => $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
+            'notifications' => $inCustomerSupport ? [] : $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
             'stripe_checkout_enabled' => $this->app->billing()->stripeCheckoutEnabled(),
             'dashboard_onboarding' => $this->app->onboarding()->dashboardSummary($services),
         ]);
