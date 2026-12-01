@@ -59,6 +59,16 @@ for (const width of [390, 1280]) {
             await page.getByLabel('Value 1',{exact:true}).last().fill('Wednesday');
             await page.getByRole('button',{name:'Move block 2 up',exact:true}).press('Enter');
             assert.deepEqual((await payload()).map(b=>b.facts[0].value),['Wednesday','Tuesday']);
+            await page.getByRole('button',{name:'Add block',exact:true}).press('Enter');
+            await page.getByRole('searchbox',{name:'Search blocks'}).fill('photo and text');
+            await page.getByRole('button',{name:/Photo and text Pair/}).press('Enter');
+            assert.deepEqual((await payload()).at(-1),{type:'content',heading:'',body:'',image_url:'',image_alt:'',
+                style:{tone:'tint',spacing:'normal',layout:'split'}});
+            const card=page.locator('.studio-card').last();
+            await card.getByLabel('Heading',{exact:true}).fill('Project notes');
+            await card.getByLabel('Body text',{exact:true}).fill('A before and after story.');
+            assert.equal((await payload()).at(-1).body,'A before and after story.');
+
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
             assert.deepEqual(issues,[]);
         } finally {

@@ -370,6 +370,7 @@
         ['hero', 'Photo hero', 'A side-by-side introduction', 'hero-split', {heading:'Start with a strong headline', subheading:'Introduce what you do.', image_url:'', button:{label:'',url:''}, style:{tone:'tint',spacing:'roomy',layout:'split'}}],
         ['hero', 'Centered hero', 'A bold, text-first opening', 'hero-dark', {heading:'Lead with your main message', body:'Make the next step clear for visitors.', style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
         ['content', 'Text section', 'An introduction or story', 'text', {heading:'Tell your story',body:'Use this space to say what makes your business different.'}],
+        ['content', 'Photo and text', 'Pair an image with a short introduction or project story', 'photo-text', {heading:'',body:'',image_url:'',image_alt:'',style:{tone:'tint',spacing:'normal',layout:'split'}}],
         ['features', 'Highlights', 'A short list of key points', 'features', {heading:'Why choose us',items:['Clear next steps','Personal service','Helpful follow-up'],style:{tone:'tint',spacing:'normal',layout:'split'}}],
         ['gallery', 'Photo grid', 'Even tiles for a set of photos', 'gallery', {heading:'Take a closer look', items:[]}],
         ['gallery', 'Project showcase', 'Lead with one image, then the supporting photos', 'showcase', {heading:'See the details', items:[],style:{tone:'light',spacing:'roomy',layout:'split'}}],

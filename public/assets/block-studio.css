@@ -78,6 +78,10 @@
 .studio-tile-hero-split i:nth-child(2) { grid-column: 2; grid-row: 1 / 3; width: 100%; height: 100%; background: #38676c url("/assets/builder-demos/studio-hero-thumb.webp") center / cover; border-radius: .25rem; }
 .studio-tile-hero-dark { background: #193742; justify-items: center; }
 .studio-tile-hero-dark i { background: #b6dcd2; }
+.studio-tile-photo-text { grid-template-columns: 1fr 1.1fr; grid-template-rows: 1rem .5rem; background: #f3e8da; }
+.studio-tile-photo-text i:first-child { grid-column: 1; grid-row: 1 / 3; width: 100%; height: 100%; border-radius: .35rem;
+    background: #9c765e url("/assets/builder-demos/auto-detail-thumb.webp") center / cover; }
+.studio-tile-photo-text i:nth-child(2), .studio-tile-photo-text i:nth-child(3) { grid-column: 2; background: #8b6654; }
 .studio-tile-features { grid-template-columns: repeat(3, 1fr); background: #faf1dd; }
 .studio-tile-features i, .studio-tile-gallery i { width: 100% !important; height: 1.45rem !important; border-radius: .25rem; background: #c9a365 !important; }
 .studio-tile-gallery { grid-template-columns: 1.3fr 1fr 1fr; background: #dee8f6; }
