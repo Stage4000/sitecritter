@@ -1,0 +1,107 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {createInterface} from 'node:readline';
+import {readFileSync,existsSync,mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {pathToFileURL,fileURLToPath} from 'node:url';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
+const origin='https://settings.example.test',path='/services/10/builder',assetRoot=new URL('../../public',import.meta.url);
+const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);let browser;
+before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
+after(async()=>browser?.close());
+async function environment(t,{width=390,theme='light',javascript=true,fetch=true,intercept,blockFirstEnhancement=false}={}){
+ const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./settings-save-fixture.php',import.meta.url))]);
+ const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');assert.equal(JSON.parse((await lines.next()).value).ready,true);
+ let pending=Promise.resolve();const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});pending=next.catch(()=>{});return next;};
+ const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:javascript,colorScheme:theme});
+ if(!fetch)await context.addInitScript(()=>{window.fetch=undefined;});
+ let documents=0;const posts=[],responses=[];
+ t.after(async()=>{for(const page of context.pages())await page.close();await context.unrouteAll({behavior:'wait'});await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);});
+ await context.route('**/*',async route=>{
+  const req=route.request(),url=new URL(req.url());
+  if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
+  assert.equal(url.origin,origin);
+  if(url.pathname==='/assets/settings-save.js'&&blockFirstEnhancement){blockFirstEnhancement=false;return route.abort();}
+  if(/^\/assets\/[a-z0-9.-]+$/.test(url.pathname)){const file=resolve(fileURLToPath(assetRoot),'.'+url.pathname);assert.ok(existsSync(file),file);return route.fulfill({contentType:url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':'image/webp',body:readFileSync(file)});}
+  if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+  const raw=req.postData()||'';const form=req.headers()['content-type']?.includes('multipart/form-data')?Object.fromEntries([...raw.matchAll(/name="([^"]+)"\r\n\r\n([\s\S]*?)\r\n--/g)].map(m=>[m[1],m[2]])):Object.fromEntries(new URLSearchParams(raw));
+  if(req.method()==='POST')posts.push(form);else ++documents;
+  const r=await fixture({method:req.method(),path:url.pathname,form,headers:{HTTP_ACCEPT:req.headers().accept||''}});responses.push(r);assert.deepEqual(r.state.published,['.','..']);assert.equal(JSON.stringify(r.state.session).includes('PRIVATE-SMTP'),false);
+  if(req.method()==='POST'&&intercept)return intercept(route,r,form,posts.length);
+  if(r.headers.Location){const destination=new URL(r.headers.Location,url);assert.equal(destination.origin,origin);return route.fulfill({status:200,headers:{refresh:`0; url=${destination.href}`},body:''});}
+  return route.fulfill({status:r.status,headers:r.headers,body:r.body});
+ });
+ const page=await context.newPage();page.setDefaultTimeout(5000);const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
+ await page.goto(origin+path);return {page,fixture,posts,responses,documents:()=>documents};
+}
+const save=page=>page.locator('#builder-site-settings button[type=submit]').click();
+const waitStatus=(page,text)=>page.waitForFunction(text=>document.getElementById('builder-settings-status').textContent.includes(text),text);
+const deliver=(route,r)=>route.fulfill({status:r.status,headers:r.headers,body:r.body});
+for(const width of [390,1440])for(const theme of ['light','dark'])test(`website settings save without reload at ${width}px ${theme}`,async t=>{
+ const {page,posts,responses,documents}=await environment(t,{width,theme});await page.locator('#builder-page-filter').fill('home');const before=await page.locator('[name=settings_version]').inputValue();
+ await page.getByLabel('Website name',{exact:true}).fill('  Saved website  ');await page.getByLabel('Footer text (optional)',{exact:true}).fill('Saved footer');await save(page);await waitStatus(page,'Settings saved. No unsaved');
+ assert.equal(documents(),1);assert.equal(await page.locator('#builder-page-filter').inputValue(),'home');assert.equal(await page.getByLabel('Website name',{exact:true}).inputValue(),'Saved website');assert.notEqual(await page.locator('[name=settings_version]').inputValue(),before);assert.equal(responses.at(-1).state.events,1);assert.equal(responses.at(-1).state.audits,1);assert.equal(posts.length,1);assert.equal(await page.locator('#builder-settings-feedback').getAttribute('role'),'status');
+ assert.equal(await page.locator('#builder-site-settings').getAttribute('aria-busy'),null);
+ assert.equal(await page.locator('[data-settings-site-name]').textContent(),'Saved website');
+ if(process.env.SETTINGS_INLINE_SCREENSHOTS){mkdirSync(process.env.SETTINGS_INLINE_SCREENSHOTS,{recursive:true});await page.locator('#builder-site-settings').screenshot({path:resolve(process.env.SETTINGS_INLINE_SCREENSHOTS,`settings-${width}-${theme}.png`)});}
+ const dialogs=[];page.on('dialog',async d=>{dialogs.push(d.type());await d.dismiss();});await page.goto(origin+path);assert.deepEqual(dialogs,[]);assert.equal(documents(),2);
+});
+
+test('pending settings save blocks duplicate submission, retains newer typing and leave protection',async t=>{
+ let release;const held=new Promise(r=>release=r);t.after(()=>release());
+ const {page,posts}=await environment(t,{intercept:async(route,r,form,count)=>{if(count===1)await held;return deliver(route,r);}});
+ await page.getByLabel('Website name',{exact:true}).fill('Earlier website');await save(page);await page.getByLabel('Website name',{exact:true}).fill('Newer website');await page.getByLabel('Website name',{exact:true}).press('Enter');assert.equal(posts.length,1);release();await waitStatus(page,'newer edits are unsaved');assert.equal(await page.getByLabel('Website name',{exact:true}).inputValue(),'Newer website');
+ const compact=page.locator('.site-navigation-compact');if(await compact.isVisible()&&await compact.getAttribute('open')===null)await compact.locator('summary').click();
+ const canceled=new Promise(resolve=>page.once('dialog',async d=>{assert.equal(d.type(),'beforeunload');await d.dismiss();resolve();}));await page.getByRole('link',{name:'Overview',exact:true}).filter({visible:true}).click({noWaitAfter:true});await canceled;await save(page);await waitStatus(page,'No unsaved settings');assert.equal(posts.length,2);
+});
+
+test('peer settings require visible comparison and another explicit save without overwriting a draft',async t=>{
+ const {page,fixture,posts}=await environment(t);await page.getByLabel('Website name',{exact:true}).fill('My website');await fixture({control:'peer'});await save(page);await waitStatus(page,'Compare before retrying');assert.equal(await page.getByLabel('Website name',{exact:true}).inputValue(),'My website');assert.equal(await page.locator('#builder-settings-comparison').isVisible(),true);assert.ok((await page.locator('#builder-settings-comparison').textContent()).includes('Peer website')||(await page.locator('#builder-settings-comparison').textContent()).includes('Peer site'));assert.equal(posts.length,1);await save(page);await waitStatus(page,'No unsaved settings');assert.equal(posts.length,2);
+});
+
+test('validation retains the original revision so an intervening peer save still conflicts',async t=>{
+ const {page,fixture}=await environment(t);const before=await page.locator('[name=settings_version]').inputValue();await page.locator('#builder-site-settings').evaluate(f=>f.noValidate=true);await page.getByLabel('Website name',{exact:true}).fill('');await save(page);await waitStatus(page,'settings edits are unsaved');assert.equal(await page.locator('[name=settings_version]').inputValue(),before);await fixture({control:'peer'});await page.getByLabel('Website name',{exact:true}).fill('Corrected draft');await save(page);await waitStatus(page,'Compare before retrying');
+});
+
+test('late audit failure rolls back every settings write and preserves the draft for retry',async t=>{
+ const {page,fixture,responses}=await environment(t);await fixture({control:'fail-audit'});await page.getByLabel('Website name',{exact:true}).fill('Retained website');await save(page);await waitStatus(page,'Save unconfirmed');assert.equal(responses.at(-1).state.name,'Synthetic Site');assert.equal(responses.at(-1).state.events,0);assert.equal(responses.at(-1).state.audits,0);assert.equal((await page.content()).includes('PRIVATE-DB-DETAIL'),false);await fixture({control:'audit-restored'});await save(page);await waitStatus(page,'No unsaved settings');
+});
+
+test('lost acknowledgement can be explicitly retried without a duplicate event or audit',async t=>{
+ const {page,responses,posts}=await environment(t,{intercept:(route,r,form,count)=>count===1?route.abort('failed'):deliver(route,r)});await page.getByLabel('Website name',{exact:true}).fill('Possibly saved');await save(page);await waitStatus(page,'Save unconfirmed');await save(page);await waitStatus(page,'No unsaved settings');assert.deepEqual(posts[0],posts[1]);assert.equal(responses.at(-1).state.events,1);assert.equal(responses.at(-1).state.audits,1);
+});
+for(const control of ['signed-out','changed-user','plan-revoked'])test(`${control} retains edits without acknowledging a different account or plan`,async t=>{
+ const {page,fixture,posts,responses}=await environment(t);const version=await page.locator('[name=settings_version]').inputValue();await page.getByLabel('Website name',{exact:true}).fill('Retained draft');await fixture({control});await save(page);await waitStatus(page,'settings edits are unsaved');assert.equal(await page.getByLabel('Website name',{exact:true}).inputValue(),'Retained draft');assert.equal(await page.locator('[name=settings_version]').inputValue(),version);assert.equal(posts.length,1);assert.equal(responses.at(-1).state.events,0);
+});
+for(const failure of ['wrong-identity','bad-version','html'])test(`malformed ${failure} acknowledgement retains the draft and original revision`,async t=>{
+ const {page,posts}=await environment(t,{intercept:(route,r)=>{
+  if(failure==='html')return route.fulfill({contentType:'text/html',body:'PRIVATE-RESPONSE-DETAIL'});
+  const body=JSON.parse(r.body);body.snapshot[failure==='wrong-identity'?'identity':'version']='invalid';return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
+ }});const version=await page.locator('[name=settings_version]').inputValue();await page.getByLabel('Website name',{exact:true}).fill('Retained draft');await save(page);await waitStatus(page,'Save unconfirmed');assert.equal(await page.locator('[name=settings_version]').inputValue(),version);assert.equal(await page.getByLabel('Website name',{exact:true}).inputValue(),'Retained draft');assert.equal((await page.content()).includes('PRIVATE-RESPONSE-DETAIL'),false);assert.equal(posts.length,1);
+});
+for(const fallback of ['javascript','fetch'])test(`native fallback without ${fallback} still saves with scope and version`,async t=>{
+ const {page,posts,documents}=await environment(t,{javascript:fallback!=='javascript',fetch:fallback!=='fetch'});const version=await page.locator('[name=settings_version]').inputValue();await page.getByLabel('Website name',{exact:true}).fill('Native saved');await save(page);await page.waitForFunction(version=>document.querySelector('[name=settings_version]').value!==version&&document.getElementById('builder-site-settings').dataset.unsaved==='false',version);assert.equal(posts.length,1);assert.equal(posts[0].settings_identity,'7:1:10:20');assert.match(posts[0].settings_version,/^[a-f0-9]{64}$/);assert.ok(documents()>1);
+});
+
+test('credential-bearing links are redacted on validation and never echoed in a receipt or session',async t=>{
+ const {page,responses}=await environment(t);await page.getByLabel('Social links',{exact:true}).fill('Safe | https://social.example.test/\nPrivate | https://u:PRIVATE-SMTP@example.test/');await save(page);await waitStatus(page,'settings edits are unsaved');assert.equal((await page.getByLabel('Social links',{exact:true}).inputValue()).includes('PRIVATE-SMTP'),false);assert.equal(JSON.stringify(responses.at(-1)).includes('PRIVATE-SMTP'),false);
+});
+
+test('CSRF rejection and form identity tampering preserve a draft without writes',async t=>{
+ const {page,responses}=await environment(t);await page.getByLabel('Website name',{exact:true}).fill('Scoped draft');await page.locator('#builder-site-settings [name=_csrf]').evaluate(el=>el.value='expired');await save(page);await waitStatus(page,'settings edits are unsaved');assert.equal(responses.at(-1).status,419);await page.locator('#builder-site-settings [name=_csrf]').evaluate(el=>el.value='synthetic-browser-token');await page.locator('[name=settings_identity]').evaluate(el=>el.value='8:2:10:20');await save(page);await page.waitForFunction(()=>!document.querySelector('#builder-site-settings button[type=submit]').disabled);assert.equal(responses.at(-1).status,403);assert.equal(responses.at(-1).state.events,0);
+});
+
+test('simulated restored settings page ignores an earlier pending acknowledgement and preserves newer edits',async t=>{
+ let release;const held=new Promise(resolve=>release=resolve);t.after(()=>release());
+ const {page}=await environment(t,{intercept:async(route,r,form,count)=>{if(count===1){await held;try{return await deliver(route,r);}catch{return;}}return deliver(route,r);}});
+ const version=await page.locator('[name=settings_version]').inputValue();await page.getByLabel('Website name',{exact:true}).fill('Earlier save');await save(page);
+ await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));await page.getByLabel('Website name',{exact:true}).fill('Restored newer draft');release();await page.waitForFunction(()=>!document.querySelector('#builder-site-settings button').disabled);
+ assert.equal(await page.locator('[name=settings_version]').inputValue(),version);assert.equal(await page.getByLabel('Website name',{exact:true}).inputValue(),'Restored newer draft');await save(page);await waitStatus(page,'Compare before retrying');
+});
+
+test('inline recovery clears a native validation error and its stale accessible description after success',async t=>{
+ const {page}=await environment(t,{blockFirstEnhancement:true});await page.locator('#builder-site-settings').evaluate(f=>f.noValidate=true);await page.getByLabel('Website name',{exact:true}).fill('');await save(page);await page.locator('#settings-name-error').waitFor();
+ await page.waitForFunction(()=>document.getElementById('builder-site-settings').dataset.inlineActive==='true');await page.getByLabel('Website name',{exact:true}).fill('Corrected website');await save(page);await waitStatus(page,'No unsaved settings');assert.equal(await page.locator('#settings-name-error').isVisible(),false);assert.equal(await page.getByLabel('Website name',{exact:true}).getAttribute('aria-invalid'),null);assert.equal(await page.getByLabel('Website name',{exact:true}).getAttribute('aria-describedby'),null);
+});

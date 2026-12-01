@@ -40,7 +40,10 @@ class BuilderSettingsSubmission
         }
         if (!isset($errors['website_name']) && trim($values['website_name'] ?? '') === '') {
             $errors['website_name'] = 'Enter a website name.';
+        } elseif (isset($values['website_name']) && mb_strlen(trim($values['website_name']), 'UTF-8') > 255) {
+            $errors['website_name'] = 'Use at most 255 characters for the website name.';
         }
+        if (isset($values['accent_color']) && BuilderSiteSettings::accentColor($values['accent_color']) === null) $errors['accent_color'] = 'Choose a valid accent color.';
         if (isset($values['business_email']) && trim($values['business_email']) !== ''
             && filter_var(trim($values['business_email']), FILTER_VALIDATE_EMAIL) === false) {
             $errors['business_email'] = 'Enter a valid public business email address.';

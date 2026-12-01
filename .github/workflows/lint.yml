@@ -152,6 +152,7 @@ jobs:
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test tests/Browser/BuilderEditorFormsTest.mjs
+          node --test tests/Browser/BuilderSettingsInlineTest.mjs
           node --test tests/Browser/BuilderQuickFactsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
           node --test tests/Browser/SignupFunnelTest.mjs

@@ -61,6 +61,15 @@ function builder_draft_request(BuilderDraftControllerApplication $app, string $p
         $statement->execute([(int) $match[1]]);
         $body['access_revision'] = (string) ($statement->fetchColumn() ?: 0);
     }
+    if ($method === 'POST' && preg_match('~\A/services/([0-9]+)/builder/settings\z~D', $path, $match) === 1
+        && (!array_key_exists('settings_identity', $body) || !array_key_exists('settings_version', $body))) {
+        try {
+            $user = $app->auth()->user();
+            $context = $app->builder()->websiteForCustomerService((int) ($user['customer_id'] ?? 0), (int) $match[1]);
+            $snapshot = \App\Services\BuilderSettingsSnapshot::forWebsite($context['website'], (int) $match[1]);
+            $body += ['settings_identity' => $user['id'] . ':' . $user['customer_id'] . ':' . $snapshot['identity'], 'settings_version' => $snapshot['version']];
+        } catch (RuntimeException) { /* Unauthorized form requests stay unauthorized. */ }
+    }
     return builder_draft_response($app->router()->dispatch(new Request($method, $path, [], $body, '', []), $app));
 }
 

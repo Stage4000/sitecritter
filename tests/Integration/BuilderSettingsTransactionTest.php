@@ -46,25 +46,37 @@ if (($argv[1] ?? '') === '--draft-race-worker') {
     exit(0);
 }
 
+if (($argv[1] ?? '') === '--settings-race-worker') {
+    [$database, $version, $name] = array_slice($argv, 2);
+    test_assert_true(preg_match('/\Asitecritter_settings_test_[a-f0-9]{16}\z/D', $database) === 1);
+    $app = builder_fixture_app($database, $dsn, $user, $password);
+    $app->db()->pdo()->exec('SET SESSION innodb_lock_wait_timeout = 12');
+    try {
+        $receipt = $app->builder()->updateWebsiteSettings(1, 10, ['website_name'=>$name], null, $version);
+        test_assert_same($name, $receipt['values']['website_name']);
+        echo 'saved:' . $name . "\n";
+    } catch (App\Services\BuilderSettingsConflict) { echo "conflict\n"; }
+    exit(0);
+}
+
 /** @param list<list<string>> $requests */
-function run_builder_draft_race(PDO $pdo, PDO $observer, string $database, array $requests): array
+function run_builder_draft_race(PDO $pdo, PDO $observer, string $database, array $requests, bool $settings = false): array
 {
     $workers = [];
     $pdo->beginTransaction();
     try {
         $pdo->query('SELECT id FROM websites WHERE id = 20 FOR UPDATE')->closeCursor();
         foreach ($requests as $request) {
-            $process = proc_open([PHP_BINARY, __FILE__, '--draft-race-worker', $database, ...$request],
+            $process = proc_open([PHP_BINARY, __FILE__, $settings ? '--settings-race-worker' : '--draft-race-worker', $database, ...$request],
                 [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $pipes);
             test_assert_true(is_resource($process), 'Could not start builder race worker.');
             fclose($pipes[0]);
             $workers[] = [$process, $pipes[1], $pipes[2]];
         }
-        $check = $observer->prepare("SELECT COUNT(*) FROM information_schema.PROCESSLIST
-            WHERE DB = ? AND INFO LIKE 'SELECT w.id FROM websites w INNER JOIN services s%FOR UPDATE'");
+        $check = $observer->prepare("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE DB = ? AND INFO LIKE ?");
         $deadline = microtime(true) + 8;
         do {
-            $check->execute([$database]);
+            $check->execute([$database, $settings ? 'SELECT w.id, w.name, w.theme_json FROM websites w JOIN services s%FOR UPDATE' : 'SELECT w.id FROM websites w INNER JOIN services s%FOR UPDATE']);
             $waiting = (int) $check->fetchColumn();
             $check->closeCursor();
             if ($waiting === count($requests)) { break; }
@@ -143,6 +155,23 @@ try {
     $pdo->rollBack();
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn());
     echo "[PASS] MariaDB ambient transaction remains owned by its caller\n"; $passed++;
+
+    $snapshot = App\Services\BuilderSettingsSnapshot::forWebsite($app->builder()->websiteForCustomerService(1,10)['website'],10);
+    $outcomes = run_builder_draft_race($pdo, $server, $database, [[$snapshot['version'],'First concurrent site'],[$snapshot['version'],'Second concurrent site']], settings:true);
+    test_assert_same(1, count(array_filter($outcomes, static fn($s)=>str_starts_with($s,'saved:'))));
+    test_assert_same(1, count(array_filter($outcomes, static fn($s)=>$s==='conflict')));
+    test_assert_same(1, (int)$pdo->query("SELECT COUNT(*) FROM service_events WHERE event_type='website_settings_updated'")->fetchColumn());
+    test_assert_same(1, (int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='builder.website_settings_updated'")->fetchColumn());
+    $savedName = $pdo->query('SELECT name FROM websites WHERE id=20')->fetchColumn();
+    $receipt = $app->builder()->updateWebsiteSettings(1,10,['website_name'=>$savedName],null,$snapshot['version']);
+    test_assert_same($savedName,$receipt['values']['website_name']);
+    $current = App\Services\BuilderSettingsSnapshot::forWebsite($app->builder()->websiteForCustomerService(1,10)['website'],10);
+    test_assert_same($current['version'],$receipt['version']);
+    test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+    test_assert_throws(static fn()=>$app->builder()->updateWebsiteSettings(1,10,['website_name'=>'Refused callback'],null,$current['version'],static function():void{throw new App\Services\BuilderSettingsAccessChanged();}),App\Services\BuilderSettingsAccessChanged::class);
+    test_assert_same($savedName,$pdo->query('SELECT name FROM websites WHERE id=20')->fetchColumn());test_assert_same(false,$pdo->inTransaction());
+    $pdo->exec("DELETE FROM service_events; DELETE FROM audit_logs; UPDATE websites SET name='Initial',theme_json='{}' WHERE id=20");
+    echo "[PASS] Concurrent settings saves serialize their revisions; identical uncertain retries are event-free and authorization failure rolls back\n"; $passed++;
 
     $page = $app->builder()->createPage(1, 10, ['title' => 'Original draft', 'slug' => '/original'], null);
     $version = (string) $pdo->query('SELECT current_revision_id FROM website_pages WHERE id = ' . $page)->fetchColumn();

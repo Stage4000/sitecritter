@@ -11,6 +11,7 @@ use RuntimeException;
 /** Settings metadata, event and audit SQL only; never file/provider work. */
 final class BuilderSettingsTransaction
 {
+    private const SETTINGS_TABLES = ['services', 'plans', 'websites', 'service_events', 'audit_logs'];
     private const RELEASE_CAPTURE_TABLES = [
         'services', 'plans', 'websites', 'domains', 'website_redirect_drafts',
         'website_builder_releases', 'website_pages', 'website_page_revisions',
@@ -33,27 +34,25 @@ final class BuilderSettingsTransaction
         if ($releaseCapture && $pdo->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
             throw new RuntimeException('Checked release backup capture requires database exception reporting.');
         }
-        if ($driver === 'mysql' && !$releaseCapture) {
-            $query = $pdo->query("SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('websites', 'service_events', 'audit_logs')");
-            if (!$query instanceof PDOStatement) {
-                throw new RuntimeException('Cannot verify website settings table engines.');
-            }
-            $tables = $query->fetchAll(PDO::FETCH_ASSOC);
-            if (count($tables) !== 3) {
-                throw new RuntimeException('Website settings require transactional database tables.');
-            }
-            foreach ($tables as $table) {
-                if (strtolower((string) ($table['ENGINE'] ?? '')) !== 'innodb') {
-                    throw new RuntimeException('Website settings require InnoDB database tables.');
-                }
-            }
-        }
         if (!$pdo->beginTransaction()) {
             throw new RuntimeException('Cannot begin website settings transaction.');
         }
         try {
             if ($driver === 'mysql' && $releaseCapture) {
                 self::pinReleaseCaptureTables($pdo);
+            } elseif ($driver === 'mysql') {
+                foreach (self::SETTINGS_TABLES as $table) {
+                    $query = $pdo->query('SELECT * FROM ' . $table . ' LIMIT 0 FOR UPDATE');
+                    if (!$query instanceof PDOStatement) throw new RuntimeException('Cannot pin website settings tables.');
+                    $query->closeCursor();
+                }
+                $query = $pdo->query("SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('services','plans','websites','service_events','audit_logs')");
+                if (!$query instanceof PDOStatement) throw new RuntimeException('Cannot verify website settings table engines.');
+                $tables = $query->fetchAll(PDO::FETCH_ASSOC);
+                if (count($tables) !== count(self::SETTINGS_TABLES)) throw new RuntimeException('Website settings require transactional database tables.');
+                foreach ($tables as $table) {
+                    if (strtolower((string) ($table['ENGINE'] ?? '')) !== 'innodb') throw new RuntimeException('Website settings require InnoDB database tables.');
+                }
             }
             $result = $write();
             if (!$pdo->commit()) {
