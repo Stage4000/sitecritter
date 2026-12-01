@@ -296,3 +296,50 @@ implementation against the published support/device source, not a byte-for-byte 
 about that missing artifact. Production review, approved privacy/session/retention
 choices, real supported-device install/update/relaunch, Builder integration, the actual
 multi-origin client/CSP matrix and broader support production acceptance remain open.
+
+## Cross-origin custom-site embed
+
+Support setup now supplies an ordinary new-tab contact link followed by the async
+embed script. Keep both. The link remains usable when JavaScript, the stylesheet,
+or native dialog support is unavailable. The enhanced launcher loads the widget
+iframe only when opened, with a labelled native dialog, a visible close control,
+keyboard focus containment and focus return. Escape inside the cross-origin frame
+uses a narrow message to close the owning dialog. Closing retains its in-memory
+draft; reopening a loaded frame does not recreate it or resend a command.
+
+The opted-in host must permit the support origin in its existing `script-src`,
+`style-src` and `frame-src` directives. For example, add only
+`https://support.example.com` to those directives for that integration. The embed
+does not require inline scripts/styles, a wildcard, an added parent `connect-src`
+permission, or a CORS exception. Retain the host's other CSP restrictions. A blocked
+frame or an unavailable widget shows a host-side loading failure with explicit
+retry and new-tab choices; the rest of the host page remains usable.
+
+The widget response independently restricts `frame-ancestors` to its configured
+exact HTTPS origin. A different parent cannot make itself supported by presenting
+the public site key. The frame uses scripts, same-origin access, forms and downloads;
+downloads allow user-initiated export of the private recovery code. Popups and top
+navigation are not granted. A same-origin parent is trusted with that origin and
+is not isolated from its iframe: untrusted customer pages must use a different
+origin from the platform. Origin allowlisting does not replace visitor credentials
+or per-operation tenant/membership checks.
+
+Parent/frame messages contain only the public site key and readiness, close or
+visibility state. Both sides bind messages to the exact origin, owning window,
+expected type and site. They never transfer a capability, recovery proof, draft,
+password or conversation history. Hidden embeds pause history polling; reopening
+only refreshes saved history. A failed message send stays unsent/uncertain in the
+frame until the visitor explicitly retries the same request identity.
+
+`tests/Browser/SupportEmbedTest.mjs` exercises real HTTPS documents at separate
+`client-a.test`, `client-b.test`, `in-house.test` and `support.test` origins, mapped
+only inside Chromium to loopback. The fixture uses disposable SQLite and explicit
+synthetic identities; it does not prove the platform login implementation. Its
+self-signed certificate is accepted only by that test browser, without DNS changes
+or a trust-store modification. The matrix covers 320/390/1280px, light/dark styling,
+branding/history/agent separation, denied visitor and foreign-agent reads, quota
+separation, host/ancestor CSP, no CORS relaxation, keyboard/draft behavior, recovery
+downloads, forged messages, offline/lost-response retry and unavailable resources.
+This is automated synthetic browser acceptance. Real customer activation, the
+Builder component, the supported-device/screen-reader matrix and production review
+remain separate requirements.

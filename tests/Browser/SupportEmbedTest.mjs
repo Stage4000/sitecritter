@@ -1,0 +1,231 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn,spawnSync} from 'node:child_process';
+import {once} from 'node:events';
+import {cpSync,mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
+
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
+const root=fileURLToPath(new URL('../..',import.meta.url));
+function contrast(a,b){
+ const luminance=rgb=>rgb.slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
+ const x=luminance(a),y=luminance(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+}
+let browser;
+before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium',args:[
+ '--ignore-certificate-errors','--no-proxy-server',
+ '--host-resolver-rules=MAP support.test 127.0.0.1, MAP client-a.test 127.0.0.1, MAP client-b.test 127.0.0.1, MAP in-house.test 127.0.0.1']})});
+after(async()=>{await browser?.close()});
+function command(args){const r=spawnSync('php',args,{encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout}
+async function freePort(){const s=net.createServer();s.listen(0,'127.0.0.1');await once(s,'listening');const port=s.address().port;await new Promise(r=>s.close(r));return port}
+
+async function environment(t,width=390,colorScheme='light'){
+ const directory=mkdtempSync(join(tmpdir(),'sc-support-embed-'));
+ writeFileSync(join(directory,'.support-browser-fixture'),'synthetic\n');mkdirSync(join(directory,'bootstrap'));mkdirSync(join(directory,'public'));
+ cpSync(join(root,'src/SupportDesk'),join(directory,'src/SupportDesk'),{recursive:true});cpSync(join(root,'public/support'),join(directory,'public/support'),{recursive:true});
+ for(const file of ['support-api.php','support-widget.php'])cpSync(join(root,'public',file),join(directory,'public',file));
+ const cert=spawnSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-subj','/CN=support.test','-days','1','-keyout',join(directory,'key.pem'),'-out',join(directory,'cert.pem')],{encoding:'utf8'});assert.equal(cert.status,0);
+ const backend=await freePort(),port=await freePort();
+ const support='https://support.test:'+port,origins=['client-a','client-b','in-house'].map(h=>'https://'+h+'.test:'+port);
+ command([join(root,'tests/Fixtures/SupportBrowser.php'),directory,'seed','https://localhost:'+port]);
+ const fixture=(...args)=>command([join(root,'tests/Fixtures/SupportEmbed.php'),directory,...args]);fixture('configure',...origins);
+ const child=spawn('php',['-d','display_errors=0','-d','session.save_path='+directory,'-S','127.0.0.1:'+backend,'-t',join(directory,'public')],
+  {env:{...process.env,SUPPORT_PUBLIC_ORIGIN:support,SUPPORT_TRUSTED_DEVICES_ENABLED:'0'},stdio:['ignore','ignore','pipe']});
+ let phpErrors='';child.stderr.on('data',v=>{phpErrors+=v});const exited=once(child,'exit');
+ let loseStart=false,unavailable=false;const traffic=[];
+ const proxy=https.createServer({key:readFileSync(join(directory,'key.pem')),cert:readFileSync(join(directory,'cert.pem'))},async(req,res)=>{
+  const host=req.headers.host?.split(':')[0],url=new URL(req.url,'https://'+req.headers.host);
+  if(host!=='support.test'){
+   const index=['client-a.test','client-b.test','in-house.test'].indexOf(host);if(index<0){res.writeHead(404);res.end();return}
+   const key='embed-site-00000'+(url.pathname==='/wrong-site'?1:index+1),widget=support+'/support-widget.php?site='+key;
+   const script=url.pathname==='/script-blocked'?"'none'":support;
+   const style=url.pathname==='/style-blocked'?"'none'":support;
+   const frames=url.pathname==='/frame-blocked'?"'none'":support;
+   res.writeHead(200,{'Content-Type':'text/html','Cache-Control':'no-store','Content-Security-Policy':`default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src ${script}; style-src ${style}; frame-src ${frames}`});
+   res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Synthetic client ${index+1}</title><h1>Client ${index+1} public content</h1><a href="#content">Outside dialog link</a><main id="content"><p>Independent custom site.</p></main><a data-sitecritter-support="${key}" href="${widget}" target="_blank" rel="noopener noreferrer">Contact support</a><script async src="${support}/support/embed.js" data-site="${key}"></script></html>`);return;
+  }
+  const chunks=[];for await(const chunk of req)chunks.push(chunk);const body=Buffer.concat(chunks);let action='';
+  if(url.pathname==='/support-api.php'&&body.length){try{action=JSON.parse(body).action}catch{}}
+  const record={path:url.pathname,site:url.searchParams.get('site'),action,method:req.method,origin:req.headers.origin,hasCookie:Boolean(req.headers.cookie)};traffic.push(record);
+  if(unavailable&&url.pathname==='/support-widget.php'){res.writeHead(503,{'Content-Type':'text/plain','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"});res.end('Synthetic outage');return}
+  const drop=loseStart&&action==='start';if(drop)loseStart=false;
+  const upstream=http.request({hostname:'127.0.0.1',port:backend,path:req.url,method:req.method,headers:req.headers},reply=>{
+   Object.assign(record,{responseStatus:reply.statusCode,csp:reply.headers['content-security-policy'],allowOrigin:reply.headers['access-control-allow-origin']});
+   const parts=[];reply.on('data',part=>parts.push(part));reply.on('end',()=>{if(drop){res.destroy();return}res.writeHead(reply.statusCode,reply.headers);res.end(Buffer.concat(parts))});
+  });upstream.on('error',()=>{res.writeHead(503);res.end()});upstream.end(body);
+ });proxy.listen(port,'127.0.0.1');await once(proxy,'listening');
+ const contexts=[];const failures=[];
+ const context=async(actor=0)=>{const c=await browser.newContext({viewport:{width,height:900},colorScheme,ignoreHTTPSErrors:true,
+  ...(actor?{extraHTTPHeaders:{'X-Fixture-Actor':String(actor)}}:{})});contexts.push(c);c.on('page',p=>p.on('pageerror',e=>failures.push(e.message)));return c};
+ t.after(async()=>{
+  for(const c of contexts)await c.close();child.kill();await exited;proxy.closeAllConnections();await new Promise(r=>proxy.close(r));rmSync(directory,{recursive:true,force:true});
+  assert.deepEqual(failures,[]);
+ });
+ for(let i=0;i<50;i++){
+  assert.equal(child.exitCode,null,phpErrors);
+  try{await new Promise((done,reject)=>http.get('http://127.0.0.1:'+backend+'/support-api.php',r=>{r.resume();r.on('end',done)}).on('error',reject));break}catch{}
+  if(i===49)assert.fail('Synthetic PHP server did not start');await new Promise(r=>setTimeout(r,30));
+ }
+ async function client(index=0,path='/',shared=null){const c=shared||await context(),page=await c.newPage();await page.goto(origins[index]+path);return {context:c,page}}
+ async function open(page){await page.getByRole('button',{name:'Contact support',exact:true}).click();const frame=page.frameLocator('dialog iframe');await frame.getByLabel('Topic',{exact:true}).waitFor();await page.waitForFunction(()=>document.querySelector('.sitecritter-support-status').textContent==='');return frame}
+ const rawRequest=(method,origin)=>new Promise((done,reject)=>{
+  const r=https.request({hostname:'127.0.0.1',port,servername:'support.test',rejectUnauthorized:false,path:'/support-api.php',method,
+   headers:{Host:'support.test:'+port,Origin:origin,'Content-Type':'application/json'}},response=>{
+   response.resume();response.on('end',()=>done({status:response.statusCode,allowOrigin:response.headers['access-control-allow-origin']}));
+  });r.on('error',reject);r.end(method==='POST'?'{}':undefined);
+ });
+ return {context,client,open,fixture,support,origins,traffic,directory,rawRequest,loseStart:()=>{loseStart=true},outage:()=>{unavailable=true}};
+}
+
+for(const [width,color] of [[320,'light'],[390,'dark'],[1280,'light']]){
+ test(`three distinct sites keep branding/history/agents isolated at ${width}px ${color}`,{timeout:60000},async t=>{
+  const e=await environment(t,width,color),saved=[],pages=[],frames=[],visitorContext=await e.context();
+  for(let i=0;i<3;i++){
+   const {page}=await e.client(i,'/',visitorContext);pages.push(page);
+   await page.getByRole('button',{name:'Contact support',exact:true}).waitFor();
+   assert.equal(e.traffic.filter(x=>x.path==='/support-widget.php').length,i,'Widget loads only after opening');
+   const frame=await e.open(page);frames.push(frame);
+   assert.equal(await frame.locator('header').evaluate(x=>getComputedStyle(x).backgroundColor),['rgb(0, 51, 102)','rgb(255, 245, 204)','rgb(23, 101, 75)'][i]);
+   const closeColors=await frame.getByRole('button',{name:'Close support',exact:true}).evaluate(button=>{
+    const numbers=value=>value.match(/[\d.]+/g).map(Number),style=getComputedStyle(button),bg=numbers(style.backgroundColor);
+    return{foreground:numbers(style.color),background:bg.length===4&&bg[3]===0?numbers(getComputedStyle(button.closest('header')).backgroundColor):bg,height:button.getBoundingClientRect().height};
+   });assert.ok(contrast(closeColors.foreground,closeColors.background)>=4.5);assert.ok(closeColors.height>=44);
+   await frame.getByLabel('Topic',{exact:true}).fill('Site '+i+' unique ticket');await frame.getByLabel('Message',{exact:true}).fill('Visitor '+i+' <script>bad()</script>');
+   await frame.getByRole('button',{name:'Send message',exact:true}).click();await frame.getByText('You: Visitor '+i+' <script>bad()</script>',{exact:true}).waitFor();
+   saved.push(await frame.locator('body').evaluate((_,key)=>JSON.parse(localStorage.getItem('sc-support:'+key)),'embed-site-00000'+(i+1)));
+   const agent=await e.context(i+1),inbox=await agent.newPage();await inbox.goto(e.support+'/support/?workspace='+(i+1));
+   const ticket=inbox.getByRole('button',{name:new RegExp('Site '+i+' unique ticket')});await ticket.waitFor();
+   const options=await inbox.getByLabel('Support workspace',{exact:true}).locator('option').allTextContents();assert.deepEqual(options,['Choose a support workspace',['Synthetic client','Other tenant','In-house workspace'][i]]);
+   await ticket.click();
+   await inbox.getByLabel('Internal note (agents only)').check();await inbox.getByLabel('Reply',{exact:true}).fill('PRIVATE '+i);
+   await inbox.getByRole('button',{name:'Send',exact:true}).click();await inbox.getByText('PRIVATE '+i,{exact:true}).waitFor();
+   await inbox.getByLabel('Internal note (agents only)').uncheck();await inbox.getByLabel('Reply',{exact:true}).fill('Only site '+i+' public reply');
+   await inbox.getByRole('button',{name:'Send',exact:true}).click();await frame.getByText('Support: Only site '+i+' public reply',{exact:true}).waitFor();
+   for(const other of [1,2,3].filter(x=>x!==i+1)){
+    const result=await inbox.evaluate(async w=>{const r=await fetch('/support-api.php?action=inbox&workspace='+w);return r.status},other);assert.equal(result,403);
+   }
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   assert.equal(await frame.locator('body').evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   const dialogBox=await page.getByRole('dialog').boundingBox(),closeBox=await page.getByRole('button',{name:'Close support',exact:true}).boundingBox();
+   assert.ok(closeBox.x>=dialogBox.x&&closeBox.x+closeBox.width<=dialogBox.x+dialogBox.width);assert.ok(closeBox.height>=44);
+   assert.equal(await page.getByRole('heading',{name:'Client '+(i+1)+' public content'}).evaluate(x=>getComputedStyle(x).fontSize),'32px');
+  }
+  for(let i=0;i<3;i++){
+   const frame=frames[i],text=await frame.locator('body').innerText();assert.doesNotMatch(text,/PRIVATE/);
+   for(let j=0;j<3;j++)if(i!==j){assert.ok(!text.includes('Only site '+j));const status=await frame.locator('body').evaluate(async(_,d)=>{
+    const r=await fetch('/support-api.php',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'visitor-history',workspace:d.target.workspace,conversation:d.target.conversation,capability:d.own.capability})});return r.status;
+   },{target:saved[j],own:saved[i]});assert.equal(status,404)}
+   assert.equal(await frame.locator('body').evaluate(async()=>{const r=await fetch('/support-api.php?action=workspaces',{credentials:'omit'});return r.status}),401);
+  }
+  assert.deepEqual(JSON.parse(e.fixture('counts')).conversations.map(x=>[Number(x.workspace_id),Number(x.total)]),[[1,1],[2,1],[3,1]]);
+  for(const request of e.traffic.filter(x=>['start','visitor-history','visitor-send','recover'].includes(x.action)))assert.equal(request.hasCookie,false);
+  for(const request of e.traffic.filter(x=>x.path==='/support-api.php'))assert.equal(request.allowOrigin,undefined);
+  for(let i=0;i<3;i++)assert.ok(e.traffic.find(x=>x.site==='embed-site-00000'+(i+1)).csp.endsWith('frame-ancestors '+e.origins[i]));
+  if(process.env.SUPPORT_SCREENSHOT_DIR){mkdirSync(process.env.SUPPORT_SCREENSHOT_DIR,{recursive:true});await pages[0].screenshot({path:join(process.env.SUPPORT_SCREENSHOT_DIR,'embed-'+width+'-'+color+'.png'),fullPage:true})}
+ });
+}
+
+test('cross-origin keyboard dialog closes from the frame and retains an unsent draft',{timeout:45000},async t=>{
+ const e=await environment(t,390),{page}=await e.client();const launcher=page.getByRole('button',{name:'Contact support',exact:true});
+ await launcher.focus();await page.keyboard.press('Enter');const frame=page.frameLocator('dialog iframe');await frame.getByLabel('Topic',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('dialog',{name:'Support conversation',exact:true}).count(),1);
+ for(let i=0;i<25&&!await frame.getByLabel('Message',{exact:true}).evaluate(x=>x===document.activeElement);i++){
+  await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>Boolean(document.activeElement.closest('dialog'))),true);
+ }
+ assert.equal(await frame.getByLabel('Message',{exact:true}).evaluate(x=>x===document.activeElement),true);
+ await page.keyboard.type('Keep this unsent draft');
+ for(const key of [...Array(35).fill('Tab'),...Array(15).fill('Shift+Tab')]){
+  await page.keyboard.press(key);const focus=await page.evaluate(()=>({inside:Boolean(document.activeElement.closest('dialog')),tag:document.activeElement.tagName,hasFocus:document.hasFocus()}));assert.equal(focus.inside,true,JSON.stringify({key,...focus}));
+ }
+ await frame.getByLabel('Message',{exact:true}).focus();
+ await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('dialog').open);
+ assert.equal(await launcher.evaluate(x=>x===document.activeElement),true);assert.equal(await launcher.getAttribute('aria-expanded'),'false');
+ await launcher.click();await frame.getByLabel('Message',{exact:true}).waitFor();assert.equal(await frame.getByLabel('Message',{exact:true}).inputValue(),'Keep this unsent draft');
+ assert.equal(e.traffic.filter(x=>x.path==='/support-widget.php').length,1);
+ await frame.getByRole('button',{name:'Close support',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('dialog').open);
+ assert.equal(await launcher.evaluate(x=>x===document.activeElement),true);
+});
+
+test('embedded recovery download works inside the restricted frame and messages disclose no credentials',{timeout:45000},async t=>{
+ const e=await environment(t),{page}=await e.client();
+ await page.addInitScript(()=>{window.__supportMessages=[];window.addEventListener('message',e=>window.__supportMessages.push(e.data))});await page.reload();
+ const frame=await e.open(page);await frame.getByText('Save or use a recovery code',{exact:true}).click();await frame.getByRole('button',{name:'Prepare a recovery code before the first message'}).click();
+ const kit=JSON.parse(await frame.getByLabel('Private recovery code',{exact:true}).inputValue());
+ const download=page.waitForEvent('download');await frame.getByRole('button',{name:'Download recovery code',exact:true}).click();
+ assert.deepEqual(JSON.parse(readFileSync(await (await download).path(),'utf8')),kit);
+ await page.evaluate(site=>window.postMessage({type:'sitecritter-support-close',site},location.origin),'embed-site-000001');
+ await page.evaluate(({site,origin})=>window.dispatchEvent(new MessageEvent('message',{origin,source:window,data:{type:'sitecritter-support-close',site}})),{site:'embed-site-000001',origin:e.support});
+ await frame.locator('body').evaluate((_,origin)=>parent.postMessage({type:'sitecritter-support-close',site:'embed-site-000002'},origin),e.origins[0]);
+ assert.equal(await page.getByRole('dialog').isVisible(),true);
+ await frame.getByRole('button',{name:'Close support',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('dialog').open);
+ const messages=await page.evaluate(()=>window.__supportMessages);assert.ok(messages.length>=2);
+ for(const message of messages){assert.deepEqual(Object.keys(message).sort(),['site','type']);assert.ok(!JSON.stringify(message).includes(kit.proof))}
+});
+
+test('offline and lost creation response retain one durable ticket after reconnect and reopening',{timeout:45000},async t=>{
+ const e=await environment(t),{page,context}=await e.client(),frame=await e.open(page);
+ await frame.getByLabel('Topic',{exact:true}).fill('Offline unique ticket');await frame.getByLabel('Message',{exact:true}).fill('Keep offline message');
+ await context.setOffline(true);await frame.getByRole('button',{name:'Send message',exact:true}).click();await frame.locator('#status').filter({hasText:'offline'}).waitFor();
+ assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);assert.equal(await frame.getByLabel('Message',{exact:true}).inputValue(),'Keep offline message');
+ await context.setOffline(false);e.loseStart();await frame.getByRole('button',{name:'Send message',exact:true}).click();
+ await frame.locator('#status').filter({hasText:'Your message remains here.'}).waitFor();assert.equal(JSON.parse(e.fixture('counts')).messages,1);
+ await frame.getByRole('button',{name:'Close support',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('dialog').open);
+ await page.getByRole('button',{name:'Contact support',exact:true}).click();assert.equal(await frame.getByLabel('Message',{exact:true}).inputValue(),'Keep offline message');
+ await frame.getByRole('button',{name:'Send message',exact:true}).click();await frame.getByText('You: Keep offline message',{exact:true}).waitFor();
+ assert.equal(JSON.parse(e.fixture('counts')).messages,1);assert.deepEqual(JSON.parse(e.fixture('counts')).conversations.map(x=>Number(x.total)),[1]);
+});
+
+test('host CSP and widget ancestor policy fail closed with an ordinary new-tab fallback',{timeout:45000},async t=>{
+ const e=await environment(t);
+ for(const path of ['/script-blocked','/style-blocked']){
+  const {page}=await e.client(0,path);const link=page.getByRole('link',{name:'Contact support',exact:true});await link.waitFor();
+  assert.equal(await link.getAttribute('target'),'_blank');assert.ok((await link.getAttribute('rel')).includes('noopener'));
+  assert.equal(await page.getByRole('button',{name:'Contact support',exact:true}).count(),0);
+  const popup=page.waitForEvent('popup');await link.click();const standalone=await popup;await standalone.getByLabel('Topic',{exact:true}).waitFor();
+  assert.equal(await standalone.evaluate(()=>window.opener),null);assert.equal(await standalone.evaluate(()=>document.referrer),'');await standalone.close();
+ }
+ for(const [index,path] of [[0,'/frame-blocked'],[1,'/wrong-site']]){
+  const {page}=await e.client(index,path);await page.clock.install();await page.getByRole('button',{name:'Contact support',exact:true}).click();
+  await page.clock.runFor(8500);await page.getByRole('status').filter({hasText:'Support could not be opened.'}).waitFor();
+  assert.equal(await page.frameLocator('dialog iframe').getByLabel('Topic',{exact:true}).count(),0);
+  await page.getByRole('button',{name:'Close support',exact:true}).click();
+ }
+ assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);
+ const wrongSite=e.traffic.filter(x=>x.path==='/support-widget.php').at(-1);assert.equal(wrongSite.responseStatus,200);assert.ok(wrongSite.csp.endsWith('frame-ancestors '+e.origins[0]));
+ assert.deepEqual(await e.rawRequest('POST',e.origins[0]),{status:403,allowOrigin:undefined});
+ assert.deepEqual(await e.rawRequest('OPTIONS',e.origins[0]),{status:405,allowOrigin:undefined});
+});
+
+test('a browser without native dialog keeps the contact link without loading a frame',{timeout:30000},async t=>{
+ const e=await environment(t),context=await e.context();await context.addInitScript(()=>{HTMLDialogElement.prototype.showModal=undefined});
+ const page=await context.newPage();await page.goto(e.origins[0]);await page.getByRole('link',{name:'Contact support',exact:true}).waitFor();
+ assert.equal(await page.locator('iframe').count(),0);assert.equal(await page.getByRole('button',{name:'Contact support',exact:true}).count(),0);
+ assert.equal(e.traffic.filter(x=>x.path==='/support-widget.php').length,0);
+});
+
+test('a noisy client start quota does not consume another client site quota',{timeout:30000},async t=>{
+ const e=await environment(t),a=await e.client(0),b=await e.client(1),frameA=await e.open(a.page),frameB=await e.open(b.page);
+ const start=async(frame,site)=>frame.locator('body').evaluate(async(_,site)=>{
+  const capability=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,'0')).join('');
+  const r=await fetch('/support-api.php',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({action:'start',site,capability,client_id:crypto.randomUUID(),subject:'Synthetic quota',body:'Synthetic quota message'})});return r.status;
+ },site);
+ for(let i=0;i<6;i++)assert.equal(await start(frameA,'embed-site-000001'),201);
+ assert.equal(await start(frameA,'embed-site-000001'),429);
+ assert.equal(await start(frameB,'embed-site-000002'),201);
+ assert.deepEqual(JSON.parse(e.fixture('counts')).conversations.map(x=>[Number(x.workspace_id),Number(x.total)]),[[1,6],[2,1]]);
+});
+
+test('an unavailable widget keeps host content usable and offers an explicit retry',{timeout:30000},async t=>{
+ const e=await environment(t),{page}=await e.client();e.outage();await page.clock.install();await page.getByRole('button',{name:'Contact support',exact:true}).click();
+ await page.clock.runFor(8500);await page.getByRole('status').filter({hasText:'Support could not be opened.'}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Retry opening support',exact:true}).isVisible(),true);
+ assert.equal(await page.getByRole('link',{name:'Open support in a new tab',exact:true}).isVisible(),true);
+ await page.getByRole('button',{name:'Close support',exact:true}).click();assert.equal(await page.getByRole('heading',{name:'Client 1 public content'}).isVisible(),true);
+ assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);
+});

@@ -30,7 +30,7 @@ async function load(keep=false){
 }
 function siteFields(){const s=detail?.sites.find(s=>String(s.id)===$('site').value);
  $('site-name').value=s?.name||'';$('origin').value=s?.origin||'';$('color').value=s?.color||'#17654b';$('site-enabled').checked=Boolean(Number(s?.enabled));
- $('embed').value=s?'<script async src="'+location.origin+'/support/embed.js" data-site="'+s.public_key+'"></script>':'';
+ $('embed').value=s?'<a data-sitecritter-support="'+s.public_key+'" href="'+location.origin+'/support-widget.php?site='+s.public_key+'" target="_blank" rel="noopener noreferrer">Contact support</a>\n<script async src="'+location.origin+'/support/embed.js" data-site="'+s.public_key+'"></script>':'';
  $('preview').hidden=!s||!Number(s.enabled)||!detail.workspace.enabled;
  if(s)$('preview').href='/support-widget.php?site='+encodeURIComponent(s.public_key);
  $('preview-note').textContent=s&&Number(s.enabled)&&detail.workspace.enabled?'This preview uses the same public widget as the embed.':'Enable both the workspace and the selected site before previewing the widget.';

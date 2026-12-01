@@ -1,4 +1,15 @@
 const $=id=>document.getElementById(id),site=new URL(location.href).searchParams.get('site'),storageKey='sc-support:'+site,retryKey='sc-support-recovery:'+site;
+const embedded=window.parent!==window,parentOrigin=document.body.dataset.parentOrigin;
+let embedVisible=true;
+const notifyParent=type=>{if(embedded)window.parent.postMessage({type,site},parentOrigin)};
+if(embedded){
+ $('close-embed').hidden=false;$('close-embed').onclick=()=>notifyParent('sitecritter-support-close');
+ window.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();notifyParent('sitecritter-support-close')}});
+ window.addEventListener('message',e=>{
+  const d=e.data;if(e.source!==window.parent||e.origin!==parentOrigin||!d||typeof d!=='object'||Array.isArray(d)||d.type!=='sitecritter-support-visibility'||d.site!==site||typeof d.open!=='boolean')return;
+  embedVisible=d.open;if(embedVisible)refresh();
+ });
+}
 const say=(s,error=false)=>{$('status').textContent=s;$('status').dataset.error=String(error)};
 const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join(''),secret=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
 const bytes=s=>{if(typeof s!=='string'||s.length%2||!s.match(/^[a-f0-9]+$/))throw Error('Recovery retry data is unavailable.');return Uint8Array.from(s.match(/../g),n=>parseInt(n,16))};
@@ -15,7 +26,7 @@ async function api(action,extra={}){
  const value=await r.json();if(!r.ok){const e=Error(value.error||'Support unavailable');e.status=r.status;throw e}return value;
 }
 async function refresh(){
- if(!saved?.conversation||busy)return;busy=true;const g=generation;
+ if(!saved?.conversation||busy||!embedVisible)return;busy=true;const g=generation;
  try{
   const h=await api('visitor-history',{after:cursor});if(g!==generation)return;
   for(const m of h.messages){if(rendered.has(String(m.id)))continue;rendered.add(String(m.id));const p=document.createElement('p');p.className='message';p.textContent=(m.author_kind==='agent'?'Support: ':'You: ')+m.body;$('messages').append(p)}
@@ -87,3 +98,4 @@ if(saved?.conversation){$('subject-label').hidden=true;$('subject').required=fal
 window.addEventListener('pagehide',()=>{hideKit();if($('old-kit'))$('old-kit').value='';$('body').value='';$('messages').replaceChildren()});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 setInterval(refresh,5000);
+notifyParent('sitecritter-support-ready');

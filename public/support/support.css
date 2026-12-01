@@ -7,3 +7,7 @@
 select{max-width:100%}
 
 #subject-label[hidden]{display:none}
+.support-widget-main input{max-width:100%;min-width:0}
+#subject-label input{display:block;width:100%}
+header #close-embed{background:transparent;color:inherit;border-color:currentColor;min-height:44px}
+header #close-embed:focus-visible{outline-color:currentColor}
