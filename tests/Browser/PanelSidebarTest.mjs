@@ -14,11 +14,11 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>{await browser?.close();});
 
-async function environment(t,{mode='customer',width=390,javascript=true,path='/dashboard',...data}={}){
+async function environment(t,{mode='customer',width=390,javascript=true,path='/dashboard',colorScheme='light',...data}={}){
     const rendered=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./panel-sidebar-fixture.php',import.meta.url))],{encoding:'utf8',input:JSON.stringify({mode,path,...data})+'\n'});
     assert.equal(rendered.status,0,rendered.stderr);
     const html=JSON.parse(rendered.stdout.trim()).html;
-    const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:javascript});
+    const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:javascript,colorScheme});
     t.after(()=>context.close());
     await context.route('**/*',route=>{
         const url=new URL(route.request().url());
@@ -135,3 +135,35 @@ for(const [mode,path,label]of [['owner','/admin/products/42','Products'],['staff
         assert.equal(await page.getByRole('main').evaluate(el=>el===document.activeElement),true);
     });
 }
+
+for(const surface of ['dashboard','catalog'])for(const width of [390,1440])for(const theme of ['light','dark'])for(const javascript of [true,false]){
+    test(`${surface} palette and focus survive the sidebar at ${width}px in ${theme} with JavaScript ${javascript}`,async t=>{
+        const {page}=await environment(t,{surface,width,javascript,path:surface==='dashboard'?'/dashboard':'/catalog',colorScheme:javascript?(theme==='dark'?'light':'dark'):theme});
+        if(javascript)await page.getByLabel('Appearance',{exact:true}).selectOption(theme);
+        const palette=await page.locator('body').evaluate(el=>{
+            const css=getComputedStyle(el);
+            return {background:css.backgroundColor,scheme:css.colorScheme,variables:['canvas','surface','ink','muted','edge','action','action-hover','on-action','next','scroll-thumb'].map(name=>css.getPropertyValue('--dash-'+name).trim())};
+        });
+        assert.ok(palette.variables.every(Boolean),'Every customer palette token remains defined in the real shell');
+        const dark=theme==='dark';
+        assert.equal(palette.background,dark?'rgb(17, 35, 46)':'rgb(238, 244, 248)');assert.equal(palette.scheme,theme);
+        const card=await page.getByRole('main').locator('.card').first().evaluate(el=>({background:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderTopColor}));
+        assert.deepEqual(card,{background:dark?'rgb(25, 47, 58)':'rgb(255, 255, 255)',border:dark?'rgb(77, 103, 118)':'rgb(201, 215, 223)'});
+        const action=page.getByRole('main').locator('.btn-primary').first();await action.focus();
+        const button=await action.evaluate(el=>{
+            const c=getComputedStyle(el),rgb=s=>s.match(/[\d.]+/g).slice(0,3).map(Number);
+            const luminance=values=>values.map(v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;}).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+            const ink=luminance(rgb(c.color)),paper=luminance(rgb(c.backgroundColor));
+            return {background:c.backgroundColor,outline:c.outlineColor,style:c.outlineStyle,contrast:(Math.max(ink,paper)+.05)/(Math.min(ink,paper)+.05)};
+        });
+        const accent=dark?'rgb(140, 229, 211)':'rgb(8, 103, 96)';
+        assert.equal(button.background,accent);assert.equal(button.outline,accent);assert.equal(button.style,'solid');assert.ok(button.contrast>=4.5);
+        await widthCheck(page);
+        if(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR,`${surface}-${width}-${theme}-${javascript?'js':'native'}.png`)});
+    });
+}
+
+test('staff pages retain their own canvas without customer palette tokens',async t=>{
+    const {page}=await environment(t,{mode:'staff',width:1440,path:'/admin/customers'});
+    assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).getPropertyValue('--dash-action').trim()),'');
+});

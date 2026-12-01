@@ -616,7 +616,7 @@ body:has(> #sitecritter-app-main > .site-auth) {
 }
 
 /* Customer dashboard and catalog: keep the palette local to these routes. */
-body:has(> #sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
+body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
     --dash-canvas: #eef4f8;
     --dash-surface: #fff;
     --dash-ink: #172c3a;
@@ -632,7 +632,7 @@ body:has(> #sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
 }
 
 @media (prefers-color-scheme: dark) {
-    :root:not([data-bs-theme]) body:has(> #sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
+    :root:not([data-bs-theme]) body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
         --dash-canvas: #11232e;
         --dash-surface: #192f3a;
         --dash-ink: #f0f7fb;
@@ -648,7 +648,7 @@ body:has(> #sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
 }
 
 
-    :root[data-bs-theme="dark"] body:has(> #sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
+    :root[data-bs-theme="dark"] body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
         --dash-canvas: #11232e;
         --dash-surface: #192f3a;
         --dash-ink: #f0f7fb;

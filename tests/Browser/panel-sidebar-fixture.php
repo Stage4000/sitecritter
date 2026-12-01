@@ -44,11 +44,25 @@ while (($line = fgets(STDIN)) !== false) {
         'roles' => in_array($mode, ['owner', 'staff'], true) ? ['admin'] : ['customer'],
     ];
     $_SERVER['REQUEST_URI'] = $input['path'] ?? '/dashboard';
+    $content = '<div class="container"><h1>Navigation fixture</h1><p>Isolated synthetic content.</p><a href="#last-section">Last section</a><div style="height:1200px"></div><h2 id="last-section">Last section</h2></div>';
+    if (($input['surface'] ?? '') === 'dashboard') {
+        $content = $app->view()->renderStandalone('customer/dashboard', [
+            'services' => [], 'invoices' => [], 'subscriptions' => [], 'notifications' => [],
+        ]);
+    } elseif (($input['surface'] ?? '') === 'catalog') {
+        $content = $app->view()->renderStandalone('customer/catalog', [
+            'plans' => [[
+                'id' => 1, 'service_type' => 'website_hosting', 'product_name' => 'Synthetic hosting',
+                'name' => 'Synthetic plan', 'price_monthly' => 10, 'storage_gb' => 1,
+                'email_accounts' => 0, 'builder_enabled' => false,
+            ]], 'email_parent_services' => [],
+        ]);
+    }
     $html = $app->view()->renderStandalone('layouts/app', [
         'app' => $app, 'authUser' => $app->sidebarUser, 'flashes' => [],
         'platformDisplayName' => $input['brand'] ?? 'SiteCritter',
         'staffSupportInbox' => !empty($input['staffInbox']),
-        'content' => '<div class="container"><h1>Navigation fixture</h1><p>Isolated synthetic content.</p><a href="#last-section">Last section</a><div style="height:1200px"></div><h2 id="last-section">Last section</h2></div>',
+        'content' => $content,
     ]);
     echo json_encode(['html' => $html], JSON_THROW_ON_ERROR) . "\n";
 }

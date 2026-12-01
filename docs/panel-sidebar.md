@@ -34,3 +34,9 @@ phone/desktop layouts, native no-JavaScript controls, resizing, current destinat
 skip focus, large text and forced colors. Both primary and compatibility CI run
 it. `PANEL_SIDEBAR_SCREENSHOT_DIR` retains synthetic captures. Real customer sign-in,
 supported-device/screen-reader and human novice acceptance remain separate.
+
+Dashboard and Plans palettes match their page containers through the signed-in
+shell. Rendered-page regressions cover both routes at phone/desktop widths,
+explicit Light/Dark against the opposite device setting, and no-JavaScript
+device colors. They check canvas/card/button colors, contrast and visible focus;
+an unrelated staff page keeps its own palette.
