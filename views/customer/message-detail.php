@@ -2,7 +2,8 @@
 $messageWorkspacePath = '/services/' . (string)$service['id'] . '/forms';
 $messageIsArchived = !empty($message['inbox_archived_at']);
 $messageArchiveView = !empty($archiveView);
-$messageListQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$before]);
+$messageListQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$before,
+    'alerts'=>!empty($alertAttention) ? 'attention' : null]);
 $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
 ?>
 <div class="site-workspace site-messages">

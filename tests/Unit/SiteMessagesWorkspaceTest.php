@@ -93,6 +93,28 @@ return [
             test_assert_same(57,(int)$app->forms()->workspace(1,10,null,57)['message']['id']);
         } finally {$fixture->cleanup();}
     },
+    'Alert attention filters scoped lists before paging and preserves the selected folder' => static function (): void {
+        [$fixture,$app,$pdo]=site_messages_fixture();
+        try {
+            $insert=$pdo->prepare("INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at) VALUES (?,20,10,1,'fixture@example.test',1,?,NOW(),NOW())");
+            for($id=1;$id<=30;$id++) { $insert->execute([$id,$id % 2 === 0 ? 'unknown' : 'failed_preflight']); }
+            $insert->execute([57,'accepted']);
+            $pdo->exec("UPDATE website_form_submissions SET inbox_archived_at='2026-12-01 00:00:00' WHERE id=30");
+            $forms=$app->forms();
+            $page=$forms->workspace(1,10, null, null, false, true);
+            test_assert_same(range(29,5), array_map('intval',array_column($page['messages'],'id')));
+            test_assert_same(5,$page['nextBefore']);
+            test_assert_same(range(4,1),array_map('intval',array_column($forms->workspace(1,10,5,null,false,true)['messages'],'id')));
+            test_assert_same([30],array_map('intval',array_column($forms->workspace(1,10,null,null,true,true)['messages'],'id')));
+            test_assert_same(57,(int)$forms->workspace(1,10,null,57,false,true)['message']['id']);
+            test_assert_throws(fn()=>$forms->workspace(2,10,null,null,false,true),RuntimeException::class);
+            extract($page);
+            ob_start(); require dirname(__DIR__,2).'/views/customer/messages-index.php'; $html=(string)ob_get_clean();
+            test_assert_true(str_contains($html,'before=5&amp;alerts=attention'));
+            test_assert_true(str_contains($html,'view=archived&amp;alerts=attention'));
+            test_assert_true(str_contains($html,'/forms/29?alerts=attention'));
+        } finally {$fixture->cleanup();}
+    },
     'Messages refuse foreign revoked absent and malformed page ownership without exposing submissions' => static function (): void {
         [$fixture,$app,$pdo]=site_messages_fixture();try {
             test_assert_throws(static fn()=>$app->forms()->workspace(2,10),RuntimeException::class);
