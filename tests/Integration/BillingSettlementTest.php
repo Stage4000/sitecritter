@@ -336,7 +336,7 @@ try {
                 : ['status' => 200, 'body' => '{"id":"cs_synthetic_currency","url":"https://fixture.invalid/checkout"}'];
         });
         $billing = new App\Services\BillingService($app, $stripe);
-        test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, $renewal, null), RuntimeException::class, 'Synthetic checkout');
+        test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, $renewal, null), RuntimeException::class, 'Stripe rejected the request.');
         test_assert_same('overdue', $pdo->query("SELECT status FROM invoices WHERE id=$renewal")->fetchColumn());
         $fail = false;
         test_assert_same('https://fixture.invalid/checkout', $billing->startStripeCheckoutForCustomer(1, $renewal, null));
