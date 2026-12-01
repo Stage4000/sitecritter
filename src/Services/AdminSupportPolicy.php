@@ -14,6 +14,13 @@ final class AdminSupportPolicy
         return (new PlatformSuperAdmin($app))->accessFor($actor) !== null;
     }
 
+    /** @param array<mixed> $actor */
+    public static function canOpenStaffInbox(Application $app, array $actor): bool
+    {
+        return PlatformSuperAdmin::isDirectSession()
+            && (in_array('admin', $actor['roles'] ?? [], true) || self::fullPanel($app, $actor));
+    }
+
     public static function isAdminPath(string $path): bool
     {
         return $path === '/admin' || str_starts_with($path, '/admin/');
@@ -22,7 +29,7 @@ final class AdminSupportPolicy
     public static function allows(string $method, string $route, string $path): bool
     {
         return match ($method . ' ' . $route) {
-            'GET /admin/customers', 'GET /admin/services', 'GET /admin/customer-preview',
+            'GET /admin/customers', 'GET /admin/services', 'GET /admin/customer-preview', 'GET /admin/support',
             'POST /admin/customer-preview/end', 'POST /admin/customer-support/end' => $route === $path,
             'GET /admin/customers/{id}', 'GET /admin/services/{id}',
             'POST /admin/customers/{id}/preview', 'POST /admin/customers/{id}/switch' => preg_match(

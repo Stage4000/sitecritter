@@ -4,7 +4,10 @@
             <h1 class="h3 mb-1">Admin dashboard</h1>
             <p class="text-muted mb-0">Operational overview for the Phase 1 foundation.</p>
         </div>
-        <a class="btn btn-outline-secondary" href="/admin/staff">Admin staff</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-primary" href="/admin/support">Support inbox</a>
+            <a class="btn btn-outline-secondary" href="/admin/staff">Admin staff</a>
+        </div>
     </div>
 
     <div class="row g-4 mb-4">

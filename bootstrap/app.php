@@ -91,6 +91,9 @@ $app->router()->post('/admin/dns/reconcile/run', [App\Controllers\AdminControlle
 $app->router()->post('/admin/mail/reconcile/run', [App\Controllers\AdminController::class, 'runMailboxReconciliationSweep']);
 $app->router()->post('/admin/alerts/{id}/acknowledge', [App\Controllers\AdminController::class, 'acknowledgeAlert']);
 $app->router()->get('/admin/customers', [App\Controllers\AdminController::class, 'customers']);
+$app->router()->get('/admin/support', static function (App\Http\Request $request, App\Application $app): App\Http\Response {
+    return (new App\Controllers\AdminSupportInboxController($app))->index();
+});
 $app->router()->get('/admin/customers/new', [App\Controllers\AdminCustomerController::class, 'create']);
 $app->router()->post('/admin/customers', [App\Controllers\AdminCustomerController::class, 'store']);
 $app->router()->get('/admin/customers/{id}', [App\Controllers\AdminController::class, 'customerDetail']);

@@ -3,9 +3,12 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= e($documentTitle ?? $app->config('name')) ?></title>
+    <title><?= e(!empty($staffSupportInbox) ? 'Support inbox | ' . ($platformDisplayName ?? $app->config('name')) : ($documentTitle ?? $app->config('name'))) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="/assets/app.css" rel="stylesheet">
+    <?php if (!empty($staffSupportInbox)): ?>
+        <link href="/support/inbox.css" rel="stylesheet">
+    <?php endif; ?>
 </head>
 <body>
     <a class="site-skip-link" href="#sitecritter-app-main">Skip to main content</a>
@@ -32,7 +35,9 @@
                             <?php endif; ?>
                             <li class="nav-item"><a class="nav-link" href="/admin/customers">Customers</a></li>
                             <li class="nav-item"><a class="nav-link" href="/admin/services">Services</a></li>
-                            <li class="nav-item"><a class="nav-link" href="/support/">Support inbox</a></li>
+                            <?php if (\App\Services\PlatformSuperAdmin::isDirectSession()): ?>
+                                <li class="nav-item"><a class="nav-link" href="/admin/support"<?= !empty($staffSupportInbox) ? ' aria-current="page"' : '' ?>>Support inbox</a></li>
+                            <?php endif; ?>
                             <?php if ($fullAdminPanel): ?>
                                 <li class="nav-item"><a class="nav-link" href="/admin/products">Products</a></li>
                                 <li class="nav-item"><a class="nav-link" href="/admin/templates">Templates</a></li>

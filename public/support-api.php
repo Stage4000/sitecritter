@@ -4,6 +4,7 @@ declare(strict_types=1);
 // Separate entrypoint avoids modifications to the actively maintained installer/router.
 session_start();
 $app = require dirname(__DIR__).'/bootstrap/app.php';
+use App\Services\AdminSupportPolicy;
 use App\SupportDesk\{Actor,Desk,DeviceSessions,Limiter,SupportError};
 
 header('Content-Type: application/json; charset=utf-8');
@@ -78,6 +79,14 @@ try {
     // direct PHP entrypoint or expand access beyond its router allowlist.
     if (isset($_SESSION['customer_support_session'])) {
         throw new SupportError('End the customer support session before opening the agent inbox.',403);
+    }
+    // The embedded admin page needs a live staff session on every request.
+    // This opt-in only narrows access: standalone and visitor clients are unchanged.
+    if (($_SERVER['HTTP_X_SITECRITTER_SUPPORT_SURFACE']??'')==='admin-panel') {
+        if ($user===null || $platformId===0) {throw new SupportError('Sign in required.',401);}
+        if (!AdminSupportPolicy::canOpenStaffInbox($app,$user)) {
+            throw new SupportError('The staff inbox is not available to your account.',403);
+        }
     }
     if ($platformId===0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')!=='1') {
         throw new SupportError('Sign in required.',401);
