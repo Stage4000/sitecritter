@@ -61,6 +61,7 @@ try {
         VALUES (3,NULL,'Ordinary admin','ordinary@example.invalid','fixture',1,NOW(),NOW());
         INSERT INTO user_roles(user_id,role_id,created_at) VALUES(3,1,NOW())");
     $app->router()->post('/admin/products/{id}/edit', [AdminController::class, 'updateProduct']);
+    $app->router()->post('/admin/products/{id}/remove-from-sale', [AdminController::class, 'removeProductFromSale']);
     $offer = ['product_name'=>'Fixture first', 'plan_name'=>'Fixture plan', 'description'=>'Original description','storage_gb'=>7,'email_accounts'=>5];
     $app->catalog()->createProductWithPlan($offer + ['service_type'=>'website_hosting','price_monthly'=>'19.00'], 1);
     $hostPlan = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
@@ -137,9 +138,58 @@ try {
     test_assert_same('23.00',$row($domain)['billing_unit_amount']);
     test_assert_same('0.00',$row($domain)['price_monthly']);
     echo "[PASS] Stale form refused, supported fields only, existing invoices and renewal snapshots unchanged, annual rate remains annual\n";
+
+    $product = $row($plan);
+    $pdo->exec("INSERT INTO plans (product_id,name,price_monthly,currency,storage_gb,email_accounts,builder_enabled,is_active,created_at,updated_at)
+        SELECT product_id,'Sibling plan',price_monthly,currency,storage_gb,email_accounts,builder_enabled,is_active,NOW(),NOW() FROM plans WHERE id=$plan");
+    $sibling = (int) $pdo->lastInsertId();
+    test_assert_same((int) $product['product_id'], (int) $row($sibling)['product_id']);
+    $pid = (int) $product['product_id'];
+    $removePath = '/admin/products/'.$pid.'/remove-from-sale';
+    $post = ['_csrf'=>'synthetic-catalog-csrf', 'confirm_remove'=>'1',
+        'removal_version'=>App\Services\CatalogService::productRemovalVersion($product)];
+    catalog_identity($app, 3);
+    test_assert_same(403, catalog_request($app, $removePath, $post)['status']);
+    catalog_identity($app, 1);
+    test_assert_same(403, catalog_request($app, $removePath, array_replace($post, ['_csrf'=>'bad']))['status']);
+    test_assert_same(422, catalog_request($app, $removePath, array_replace($post, ['confirm_remove'=>'0']))['status']);
+    $before = catalog_counts($pdo);
+    catalog_request($app, $removePath, array_replace($post, ['removal_version'=>str_repeat('0', 64)]));
+    test_assert_same($before, catalog_counts($pdo));
+    test_assert_same('6.43', $row($plan)['billing_unit_amount']);
+    $pdo->exec("CREATE TRIGGER fixture_reject_removal_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic audit failure'");
+    catalog_request($app, $removePath, $post);
+    $pdo->exec('DROP TRIGGER fixture_reject_removal_audit');
+    test_assert_same($before, catalog_counts($pdo));
+    test_assert_same('6.43', $row($plan)['billing_unit_amount']);
+    test_assert_same(303, catalog_request($app, $removePath, $post)['status']);
+    $visible = array_column($app->catalog()->listPlans(), null, 'id');
+    test_assert_true(!isset($visible[$plan], $visible[$sibling]) && isset($visible[$hostPlan]));
+    test_assert_true(!isset($visible[$plan]) && !isset($visible[$sibling]));
+    $after = catalog_counts($pdo);
+    $before['audit_logs']++;
+    test_assert_same($before, $after);
+    catalog_request($app, $removePath, $post);
+    try {
+        $app->billing()->createOrderWithInboxQuantity(1, $plan, 2, $host, '2');
+        throw new LogicException('A removed plan was ordered.');
+    } catch (RuntimeException $error) {
+        test_assert_same('The selected plan is not available.', $error->getMessage());
+    }
+    test_assert_same($after, catalog_counts($pdo));
+    test_assert_same('8.34', $pdo->query("SELECT total_amount FROM invoices WHERE id=$invoice")->fetchColumn());
+    test_assert_same('8.34', $pdo->query("SELECT current_amount FROM subscriptions WHERE service_id=$emailService")->fetchColumn());
+    $pdo->exec("UPDATE invoices i JOIN order_items oi ON oi.order_id=i.order_id
+                SET i.status='paid' WHERE oi.service_id=$emailService AND i.status IN ('unpaid','overdue');
+                UPDATE subscriptions SET next_invoice_at='2000-01-01 00:00:00' WHERE service_id=$emailService");
+    $priorInvoiceCount = catalog_counts($pdo)['invoices'];
+    $app->billing()->handleRenewalSweep([]);
+    test_assert_same($priorInvoiceCount + 1, catalog_counts($pdo)['invoices']);
+    test_assert_same('8.34', $pdo->query('SELECT total_amount FROM invoices ORDER BY id DESC LIMIT 1')->fetchColumn());
+    echo "[PASS] Scoped product removal blocks new orders, rolls back on audit faults, and preserves invoices and renewals\n";
 } finally {
     $_SESSION = $previous;
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE '.chr(96).$database.chr(96));
 }
-echo "Passed: 2; Failed: 0\n";
+echo "Passed: 3; Failed: 0\n";
