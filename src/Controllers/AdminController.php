@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\AdminPaymentHistory;
 use App\Services\BackupRecoveryScope;
 use App\Services\BuilderService;
 use App\Services\CheckedBuilderReleaseBackup;
@@ -27,9 +28,10 @@ class AdminController
             return $guard;
         }
 
-        $pdo = $this->app->db()->pdo();
+        $paymentHistory = (new AdminPaymentHistory($this->app))->recent();
 
-        return $this->app->render('admin/dashboard', [
+        $data = [
+            'paymentHistory' => $paymentHistory,
             'metrics' => [
                 'customers' => $this->countQuery('SELECT COUNT(*) FROM customers'),
                 'services' => $this->countQuery('SELECT COUNT(*) FROM services'),
@@ -62,6 +64,10 @@ class AdminController
             ],
             'jobs' => $this->app->queue()->recent(8),
             'alerts' => $this->app->alerts()->recent(8),
+        ];
+        return new Response($this->app->view()->render('admin/dashboard', $data), 200, [
+            'Content-Type' => 'text/html; charset=utf-8',
+            'Cache-Control' => 'private, no-store',
         ]);
     }
 
