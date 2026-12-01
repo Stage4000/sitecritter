@@ -503,6 +503,7 @@
                             <div class="small text-muted">POP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['pop_port']) ?></code></div>
                             <div class="small text-muted">Outgoing SMTP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['smtp_port']) ?></code></div>
                             <div class="small text-muted">Security: <?= e($service['mail_settings']['security']) ?></div>
+                            <?php require __DIR__ . '/partials/mail-connection-guide.php'; ?>
                         </section>
 
                         <div class="vstack gap-3">
