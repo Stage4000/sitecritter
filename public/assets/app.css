@@ -745,6 +745,14 @@ body:has(> #sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
     outline-offset: 2px;
 }
 
+.site-customer-nav .nav-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    max-width: 100%;
+    padding: .375rem .625rem;
+    overflow-wrap: anywhere;
+}
 .site-dashboard-management {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));

@@ -47,10 +47,8 @@
                                 <li class="nav-item"><a class="nav-link" href="/admin/platform-settings">Platform settings</a></li>
                             <?php endif; ?>
                         <?php else: ?>
+                            <?php $customerManagementNav = true; ?>
                             <li class="nav-item"><a class="nav-link" href="/dashboard">Dashboard</a></li>
-                            <li class="nav-item"><a class="nav-link" href="/dashboard#websites">Websites</a></li>
-                            <li class="nav-item"><a class="nav-link" href="/dashboard#domains">Domains</a></li>
-                            <li class="nav-item"><a class="nav-link" href="/dashboard#email">Email</a></li>
                             <li class="nav-item"><a class="nav-link" href="/catalog">Plans</a></li>
                             <li class="nav-item"><a class="nav-link" href="/account">Account</a></li>
                         <?php endif; ?>
@@ -77,6 +75,15 @@
             </div>
         </div>
     </nav>
+    <?php if (!empty($customerManagementNav)): ?>
+        <nav class="site-header site-customer-nav" aria-label="Customer management">
+            <div class="container d-flex flex-wrap gap-2">
+                <a class="nav-link" href="/dashboard#websites">Websites</a>
+                <a class="nav-link" href="/dashboard#domains">Domains</a>
+                <a class="nav-link" href="/dashboard#email">Email</a>
+            </div>
+        </nav>
+    <?php endif; ?>
 
     <main class="py-4" id="sitecritter-app-main" tabindex="-1">
         <div class="container">
