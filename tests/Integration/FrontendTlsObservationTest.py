@@ -331,6 +331,36 @@ class RealTlsTests(unittest.TestCase):
                 self.observer(server, namespace_reader=mock.Mock(side_effect=[actual, actual + 1])).observe(self.targets(server))
             opening.assert_not_called()
 
+    def test_second_listener_receipt_must_start_after_the_handshakes(self):
+        server = self.serve(); read = listener_reader(os.getpid(), [(server.address, server.port)])
+        cached = None
+        def reader():
+            nonlocal cached
+            if cached is not None: return cached
+            first = read(); cached = read()
+            self.assertGreater(cached['started_ns'], first['completed_ns'])
+            return first
+        with self.assertRaisesRegex(tls.admission.Denied, 'listener_changed'):
+            tls.TLSObservation(reader).observe(self.targets(server))
+
+    def test_certificate_expiry_during_final_listener_measurement_refuses(self):
+        server = self.serve(); read = listener_reader(os.getpid(), [(server.address, server.port)])
+        wall = int(time.time()); elapsed = 0; calls = 0; clock = tls.Clock()
+        clock.utc = lambda: wall + elapsed
+        def reader():
+            nonlocal elapsed, calls
+            value = read(); calls += 1
+            if calls == 2: elapsed = 1
+            return value
+        real_chain = tls.chain_facts
+        def expiring(*args):
+            value = real_chain(*args)
+            value['not_before_utc_s'] = wall - 1; value['not_after_utc_s'] = wall + 1
+            return value
+        with mock.patch.object(tls, 'chain_facts', side_effect=expiring):
+            with self.assertRaisesRegex(tls.admission.Denied, 'chain_expired'):
+                tls.TLSObservation(reader, clock=clock).observe(self.targets(server))
+
 
 class ContractTests(unittest.TestCase):
     def fake_socket(self, chain=None):

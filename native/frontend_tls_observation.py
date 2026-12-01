@@ -261,12 +261,15 @@ class TLSObservation:
                         if not result['not_before_utc_s'] <= wall <= utc < result['not_after_utc_s']:
                             refuse('chain_expired')
                         facts[target.sni] = result
+            before_boot, before_ns = self.clock.sample()
+            if before_boot != boot or not positive(before_ns) or not start <= before_ns < deadline:
+                refuse('expired')
             after = self.listeners()
             after_boot, after_ns = self.clock.sample()
             if after_boot != boot or not positive(after_ns) or not start <= after_ns < deadline:
                 refuse('expired')
             listener_rows(after, after_ns)
-            if after['started_ns'] <= listeners['completed_ns'] or after['facts'] != rows:
+            if after['started_ns'] < before_ns or after['started_ns'] <= listeners['completed_ns'] or after['facts'] != rows:
                 refuse('listener_changed')
             remaining()
             final_boot, end = self.clock.sample()
@@ -274,6 +277,8 @@ class TLSObservation:
             if (final_boot != boot or not positive(end) or not start <= end < deadline
                     or self.namespace() != current_namespace or type(utc) is not int or not wall <= utc <= wall + 6):
                 refuse('expired')
+            if any(not value['not_before_utc_s'] <= utc < value['not_after_utc_s'] for value in facts.values()):
+                refuse('chain_expired')
             return dict(started_ns=start, completed_ns=end, facts=facts)
         except (OSError, ssl.SSLError, ValueError) as error:
             raise admission.Denied('frontend_tls_unconfirmed') from error
