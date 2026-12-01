@@ -13,36 +13,36 @@ final class TemplatePreviewContent
     {
         return match (true) {
             preg_match('/automotive|vehicle|auto repair/i', $category) === 1 => [
-                'demo_variant' => 'auto', 'hero_alt' => 'A vintage car in a repair bay',
-                'detail_alt' => 'A work order and tools on a mechanic’s bench',
+                'demo_variant' => 'auto', 'hero_alt' => 'A blue car in a brightly lit repair bay',
+                'detail_alt' => 'A brake rotor and torque wrench on a mechanic’s bench',
                 'name' => 'Alder Street Auto (Demo)', 'tagline' => 'Straightforward maintenance and repair.',
                 'body' => 'From a warning light to routine maintenance, we explain what we find, share an estimate, and wait for your go-ahead before starting work.',
                 'highlights' => ['Routine maintenance', 'Diagnostics and inspections', 'Clear repair estimates'],
             ],
             preg_match('/lodging|hotel|travel|hospitality/i', $category) === 1 => [
-                'demo_variant' => 'stay', 'hero_alt' => 'A guesthouse with a garden path',
-                'detail_alt' => 'Guest room seating beside a large window',
+                'demo_variant' => 'stay', 'hero_alt' => 'A cedar guesthouse surrounded by trees and a garden',
+                'detail_alt' => 'A guest room with linen bedding and a reading chair',
                 'name' => 'Alder House Stay (Demo)', 'tagline' => 'A quiet place to slow down.',
                 'body' => 'Start the morning with coffee in the garden, then head out on foot to explore the neighborhood. Compare rooms and see what to know before you arrive.',
                 'highlights' => ['Sunny guest rooms', 'Arrival and check-in guide', 'Neighborhood walks'],
             ],
             preg_match('/consult|agency|professional|account|law/i', $category) === 1 => [
-                'demo_variant' => 'advisory', 'hero_alt' => 'Discussion cards and a strategy chart',
-                'detail_alt' => 'An advisory team’s project plan',
+                'demo_variant' => 'advisory', 'hero_alt' => 'A meeting table with notebooks and a wall of planning cards',
+                'detail_alt' => 'A workbook, pen and colored planning tiles',
                 'name' => 'Alder Advisory (Demo)', 'tagline' => 'Practical help for your next decision.',
                 'body' => 'We help small teams choose a direction, make a plan they can use, and track what changes. Start with a short conversation about what is getting in your way.',
                 'highlights' => ['Strategy sessions', 'Practical action plans', 'Progress check-ins'],
             ],
             preg_match('/restaurant|food|cafe|bakery/i', $category) === 1 => [
-                'demo_variant' => 'table', 'hero_alt' => 'A seasonal meal served on a wooden table',
-                'detail_alt' => 'Bread, fruit and a kitchen notebook',
+                'demo_variant' => 'table', 'hero_alt' => 'A neighborhood bistro with terracotta seating and pendant lights',
+                'detail_alt' => 'A plate of roasted vegetables and herbs',
                 'name' => 'Alder Table (Demo)', 'tagline' => 'Seasonal food, served simply.',
                 'body' => 'Drop in for a quick lunch or settle in for dinner. The kitchen builds a short seasonal menu, with a few favorites that stay all year.',
                 'highlights' => ['Seasonal menu', 'Vegetarian options', 'Room for small groups'],
             ],
             default => [
-                'demo_variant' => 'studio', 'hero_alt' => 'A neighborhood workshop and shopfront',
-                'detail_alt' => 'Materials and samples from the studio',
+                'demo_variant' => 'studio', 'hero_alt' => 'A creative studio with a curved desk and leafy plants',
+                'detail_alt' => 'Fabric samples, color swatches and a notebook on a studio desk',
                 'name' => 'Alder & Co. (Demo)', 'tagline' => 'Friendly service, one step at a time.',
                 'body' => 'Tell us what you need, and we will explain your options before you decide. We keep the process clear from your first question to the final handoff.',
                 'highlights' => ['Clear next steps', 'Flexible project options', 'Helpful follow-up'],
@@ -63,8 +63,8 @@ final class TemplatePreviewContent
             'auto', 'stay', 'advisory', 'table' => $profile['demo_variant'],
             default => 'studio',
         };
-        $heroArt = self::ART_BASE . $variant . '-hero.svg';
-        $detailArt = self::ART_BASE . $variant . '-detail.svg';
+        $heroArt = self::ART_BASE . $variant . '-hero.webp';
+        $detailArt = self::ART_BASE . $variant . '-detail.webp';
         $imageAlts = [$heroArt => $profile['hero_alt'], $detailArt => $profile['detail_alt']];
         $sample = [];
         $hasHero = false;

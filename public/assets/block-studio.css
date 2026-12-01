@@ -75,15 +75,15 @@
 .studio-preset-graphic i { width: 65%; height: .25rem; border-radius: 1rem; display: block; background: #579787; }
 .studio-preset-graphic i:first-child { width: 46%; height: .5rem; background: #286d62; }
 .studio-tile-hero-split { grid-template-columns: 1fr .8fr; grid-template-rows: 1rem .5rem; }
-.studio-tile-hero-split i:nth-child(2) { grid-column: 2; grid-row: 1 / 3; width: 100%; height: 100%; background: #38676c url("/assets/builder-demos/studio-hero.svg") center / cover; border-radius: .25rem; }
+.studio-tile-hero-split i:nth-child(2) { grid-column: 2; grid-row: 1 / 3; width: 100%; height: 100%; background: #38676c url("/assets/builder-demos/studio-hero-thumb.webp") center / cover; border-radius: .25rem; }
 .studio-tile-hero-dark { background: #193742; justify-items: center; }
 .studio-tile-hero-dark i { background: #b6dcd2; }
 .studio-tile-features { grid-template-columns: repeat(3, 1fr); background: #faf1dd; }
 .studio-tile-features i, .studio-tile-gallery i { width: 100% !important; height: 1.45rem !important; border-radius: .25rem; background: #c9a365 !important; }
 .studio-tile-gallery { grid-template-columns: 1.3fr 1fr 1fr; background: #dee8f6; }
-.studio-tile-gallery i { background: #7498bd url("/assets/builder-demos/stay-hero.svg") center / cover !important; }
-.studio-tile-gallery i:nth-child(2) { background-image:url("/assets/builder-demos/auto-detail.svg") !important; }
-.studio-tile-gallery i:nth-child(3) { background-image:url("/assets/builder-demos/table-detail.svg") !important; }
+.studio-tile-gallery i { background: #7498bd url("/assets/builder-demos/stay-hero-thumb.webp") center / cover !important; }
+.studio-tile-gallery i:nth-child(2) { background-image:url("/assets/builder-demos/auto-detail-thumb.webp") !important; }
+.studio-tile-gallery i:nth-child(3) { background-image:url("/assets/builder-demos/table-detail-thumb.webp") !important; }
 .studio-tile-form { background: #f2ebf7; }
 .studio-tile-form i { border: 1px solid #ab8ac0; min-height: .42rem; background: #fff; }
 .studio-card { margin: 0 0 .9rem; }
