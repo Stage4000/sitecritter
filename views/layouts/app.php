@@ -25,14 +25,22 @@
                     <?php if ($supportLayout): ?>
                         <li class="nav-item"><a class="nav-link" href="/dashboard">Customer dashboard</a></li>
                     <?php elseif ($authUser): ?>
-                        <?php if (in_array('admin', $authUser['roles'], true)): ?>
-                            <li class="nav-item"><a class="nav-link" href="/admin">Admin</a></li>
+                        <?php $fullAdminPanel = \App\Services\AdminSupportPolicy::fullPanel($app, $authUser); ?>
+                        <?php if ($fullAdminPanel || in_array('admin', $authUser['roles'], true)): ?>
+                            <?php if ($fullAdminPanel): ?>
+                                <li class="nav-item"><a class="nav-link" href="/admin">Admin</a></li>
+                            <?php endif; ?>
                             <li class="nav-item"><a class="nav-link" href="/admin/customers">Customers</a></li>
-                            <li class="nav-item"><a class="nav-link" href="/admin/products">Products</a></li>
-                            <li class="nav-item"><a class="nav-link" href="/admin/templates">Templates</a></li>
                             <li class="nav-item"><a class="nav-link" href="/admin/services">Services</a></li>
-                            <li class="nav-item"><a class="nav-link" href="/admin/jobs">Jobs</a></li>
-                            <li class="nav-item"><a class="nav-link" href="/admin/audit">Audit</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/support/">Support inbox</a></li>
+                            <?php if ($fullAdminPanel): ?>
+                                <li class="nav-item"><a class="nav-link" href="/admin/products">Products</a></li>
+                                <li class="nav-item"><a class="nav-link" href="/admin/templates">Templates</a></li>
+                                <li class="nav-item"><a class="nav-link" href="/admin/staff">Staff</a></li>
+                                <li class="nav-item"><a class="nav-link" href="/admin/jobs">Jobs</a></li>
+                                <li class="nav-item"><a class="nav-link" href="/admin/audit">Audit</a></li>
+                                <li class="nav-item"><a class="nav-link" href="/admin/platform-settings">Platform settings</a></li>
+                            <?php endif; ?>
                         <?php else: ?>
                             <li class="nav-item"><a class="nav-link" href="/dashboard">Dashboard</a></li>
                             <li class="nav-item"><a class="nav-link" href="/catalog">Plans</a></li>

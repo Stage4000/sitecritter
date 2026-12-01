@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http;
 
 use App\Application;
+use App\Services\AdminSupportPolicy;
 use App\Services\CustomerSupportGrants;
 use Throwable;
 
@@ -100,29 +101,55 @@ class Router
                 continue;
             }
 
-            $params = [];
-
-            foreach ($matches as $key => $value) {
-                if (!is_int($key)) {
-                    $params[$key] = $value;
+            if (AdminSupportPolicy::isAdminPath($request->path())) {
+                $headers = ['Cache-Control' => 'private, no-store, max-age=0'];
+                // Refresh the real actor; the existing switched-session dispatcher controls
+                // access before this point and sends only its end action to /admin.
+                try {
+                    $actor = $app->auth()->refreshRealUser();
+                } catch (Throwable) {
+                    return new Response('Admin access could not be verified.', 503, $headers);
                 }
+                // Keep each existing controller's signed-out behavior and its own checks.
+                if ($actor !== null && !AdminSupportPolicy::fullPanel($app, $actor)) {
+                    $isAdmin = in_array('admin', $actor['roles'] ?? [], true);
+                    if ($isAdmin && $route['method'] === 'GET' && $route['path'] === '/admin'
+                        && $request->path() === '/admin') {
+                        return new Response('', 303, ['Location' => '/admin/customers'] + $headers);
+                    }
+                    if (!$isAdmin || !AdminSupportPolicy::allows($route['method'], $route['path'], $request->path())) {
+                        return new Response('This admin page is not available to your account.', 403, $headers);
+                    }
+                }
+
+                return $this->invokeRoute($request, $app, $route['handler'], $matches)->withHeaders($headers);
             }
 
-            $request->setRouteParams($params);
-
-            $handler = $route['handler'];
-
-            if (is_array($handler) && is_string($handler[0])) {
-                $controller = $app->resolve($handler[0]);
-                $method = $handler[1];
-
-                return $controller->{$method}($request);
-            }
-
-            return $handler($request, $app);
+            return $this->invokeRoute($request, $app, $route['handler'], $matches);
         }
 
         return $app->render('errors/404', [], 404);
+    }
+
+    /** @param array<mixed> $matches */
+    private function invokeRoute(Request $request, Application $app, mixed $handler, array $matches): Response
+    {
+        $params = [];
+        foreach ($matches as $key => $value) {
+            if (!is_int($key)) {
+                $params[$key] = $value;
+            }
+        }
+        $request->setRouteParams($params);
+
+        if (is_array($handler) && is_string($handler[0])) {
+            $controller = $app->resolve($handler[0]);
+            $method = $handler[1];
+
+            return $controller->{$method}($request);
+        }
+
+        return $handler($request, $app);
     }
 
     private function compilePathToRegex(string $path): string
