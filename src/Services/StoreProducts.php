@@ -23,7 +23,7 @@ final class StoreProducts
     }
 
     /** @return array<mixed> */
-    public function workspace(int $customerId, int $serviceId, ?int $productId = null, ?int $before = null, bool $list = false): array
+    public function workspace(int $customerId, int $serviceId, ?int $productId = null, ?int $before = null, bool $list = false, string $search = ''): array
     {
         $site = $this->ownedSite($customerId, $serviceId);
         $websiteId = (int) $site['id'];
@@ -45,6 +45,12 @@ final class StoreProducts
                     throw new DomainException('Product draft unavailable.');
                 }
             } else {
+                if ($search !== '') {
+                    $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+                    $sql .= " AND (d.name LIKE :search_name ESCAPE '!' OR d.sku LIKE :search_sku ESCAPE '!')";
+                    $parameters['search_name'] = $pattern;
+                    $parameters['search_sku'] = $pattern;
+                }
                 if ($before !== null) {
                     $sql .= ' AND d.id < :before';
                     $parameters['before'] = $before;

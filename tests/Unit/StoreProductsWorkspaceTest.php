@@ -5,6 +5,32 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/Support/StoreProductsFixture.php';
 
 return [
+    'Product draft search preserves site scope and filters before paging' => static function (): void {
+        with_store_products_fixture(static function (callable $send): void {
+            $base = '/services/10/store/products';
+            for ($i = 1; $i <= 26; $i++) {
+                test_assert_same(302, $send('POST', $base . '/new', store_product_draft([
+                    'sku' => 'MATCH-' . $i, 'name' => 'Matching item ' . $i,
+                ]))['status']);
+            }
+            test_assert_same(302, $send('POST', $base . '/new', store_product_draft(['sku' => 'OTHER', 'name' => 'Last shown unfiltered']))['status']);
+            test_assert_same(302, $send('POST', '/services/11/store/products/new', store_product_draft([
+                'sku' => 'MATCH-SECRET', 'name' => 'Another website matching item',
+            ]))['status']);
+            $first = $send('GET', $base . '?q=match');
+            test_assert_same(200, $first['status']);
+            test_assert_true(str_contains($first['body'], 'q=match&amp;before=2'));
+            test_assert_true(!str_contains($first['body'], 'Another website matching item') && !str_contains($first['body'], 'Last shown unfiltered'));
+            $older = $send('GET', $base . '?q=match&before=2');
+            test_assert_true(str_contains($older['body'], 'MATCH-1') && !str_contains($older['body'], 'MATCH-2'));
+            test_assert_true(str_contains($older['body'], 'href="' . $base . '?q=match">Newest drafts'));
+            foreach (['%25', '%5F', '%21'] as $literal) {
+                test_assert_true(str_contains($send('GET', $base . '?q=' . $literal)['body'], 'No matching drafts'));
+            }
+            test_assert_same(422, $send('GET', $base . '?q%5B%5D=match')['status']);
+            test_assert_same(404, $send('GET', $base . '?q=match', [], 2)['status']);
+        });
+    },
     'Website overview leads to a private product draft list, save, edit and preview' => static function (): void {
         with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {
             $base = '/services/10/store/products';

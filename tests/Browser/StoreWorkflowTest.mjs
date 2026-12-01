@@ -23,7 +23,7 @@ let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
 
-async function environment(t, width) {
+async function environment(t, width, javaScriptEnabled = true) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./store-workflow-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
@@ -35,7 +35,7 @@ async function environment(t, width) {
         const next = pending.then(async () => { child.stdin.write(JSON.stringify(input) + '\n'); const line = await lines.next(); assert.equal(line.done, false, errors); return JSON.parse(line.value); });
         pending = next.catch(() => {}); return next;
     };
-    const context = await browser.newContext({ viewport: { width, height: 950 } });
+    const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled });
     t.after(() => context.close());
     const responses = [];
     await context.route('**/*', async route => {
@@ -74,6 +74,25 @@ async function keyboard(page, target) {
     await page.keyboard.press('Enter');
 }
 async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+test('product draft search works on a phone without JavaScript', async t => {
+    const { page, fixture } = await environment(t, 390, false);
+    assert.equal((await fixture({ method: 'POST', path: base + '/products/new', form: productFields })).status, 302);
+    assert.equal((await fixture({ method: 'POST', path: base + '/products/new', form: {
+        ...productFields, name: 'Canvas bag', sku: 'BAG-01',
+    } })).status, 302);
+    await page.goto(origin + base + '/products');
+    const search = page.getByRole('searchbox', { name: 'Find a product draft by name or SKU' });
+    await search.fill('mug-01');
+    await keyboard(page, page.getByRole('button', { name: 'Search', exact: true }));
+    await page.getByRole('link', { name: 'Studio mug', exact: true }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('q'), 'mug-01');
+    assert.equal(await page.getByRole('link', { name: 'Canvas bag', exact: true }).count(), 0);
+    await fits(page);
+    await keyboard(page, page.getByRole('link', { name: 'Clear search', exact: true }));
+    await page.getByRole('link', { name: 'Canvas bag', exact: true }).waitFor();
+    assert.equal(new URL(page.url()).search, '');
+});
+
 async function protectedEdits(page) {
     assert.ok(await page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), 'Retained edits must warn before leaving');
 }

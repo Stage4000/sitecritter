@@ -49,10 +49,14 @@ final class StoreProductsController
                 ? $this->number($request->route('productId'), 1) : null;
             $before = in_array($action, ['list', 'preview'], true) && $request->input('before') !== null
                 ? $this->number($request->input('before'), 1) : null;
+            $rawSearch = $action === 'list' ? $request->input('q') : null;
+            $invalidSearch = $rawSearch !== null && (!is_string($rawSearch) || !mb_check_encoding($rawSearch, 'UTF-8')
+                || mb_strlen($rawSearch, 'UTF-8') > 80 || preg_match('/[\x00-\x1F\x7F]/', $rawSearch) === 1);
+            $search = !$invalidSearch && is_string($rawSearch) ? trim($rawSearch) : '';
             $products = $this->app->storeProducts();
             $context = $action === 'preview'
                 ? $products->previewWorkspace($customerId, $serviceId, $productId ?? throw new DomainException('Product unavailable.'), $before)
-                : $products->workspace($customerId, $serviceId, $productId, $before, $action === 'list');
+                : $products->workspace($customerId, $serviceId, $productId, $before, $action === 'list', $search);
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
@@ -69,7 +73,9 @@ final class StoreProductsController
             if ($action === 'preview') {
                 $context['productPhoto'] = $this->photo($customerId, $serviceId, $actorId, $product['image_asset_id'] ?? null);
             }
-            return $this->app->render('customer/store-product-' . $action, $context);
+            $context['productSearch'] = $search;
+            $context['productSearchInvalid'] = $invalidSearch;
+            return $this->app->render('customer/store-product-' . $action, $context, $invalidSearch ? 422 : 200);
         }
         $values = $product ?? ['name' => '', 'sku' => '', 'description' => '', 'available' => 0];
         $values['image_asset_id'] = (string) ($product['image_asset_id'] ?? '');
