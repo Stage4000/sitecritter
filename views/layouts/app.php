@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e(!empty($staffSupportInbox) ? 'Support inbox | ' . ($platformDisplayName ?? $app->config('name')) : ($documentTitle ?? $app->config('name'))) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="/assets/app.css" rel="stylesheet">
+    <link href="/assets/app.css?v=notices-1" rel="stylesheet">
     <?php if (!empty($staffSupportInbox)): ?>
         <link href="/support/inbox.css?v=contrast-1" rel="stylesheet">
     <?php endif; ?>
@@ -78,7 +78,17 @@
     <main class="py-4" id="sitecritter-app-main" tabindex="-1">
         <div class="container">
             <?php foreach ($flashes as $flash): ?>
-                <div class="alert alert-<?= e($flash['type']) ?>"><?= e($flash['message']) ?></div>
+                <?php
+                [$noticeStyle, $noticeLabel, $noticeRole] = match ($flash['type'] ?? '') {
+                    'success' => ['success', 'Success', 'status'],
+                    'warning' => ['warning', 'Attention', 'alert'],
+                    'danger' => ['danger', 'Error', 'alert'],
+                    default => ['info', 'Notice', 'status'],
+                };
+                ?>
+                <div class="alert site-notice site-notice--<?= $noticeStyle ?>" role="<?= $noticeRole ?>">
+                    <strong><?= $noticeLabel ?>:</strong> <?= e($flash['message']) ?>
+                </div>
             <?php endforeach; ?>
         </div>
         <?= $content ?>
