@@ -48,6 +48,10 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
             <a href="/services/<?= (int) $service['id'] ?>/builder#builder-media" target="_blank" rel="noopener">Open the media library (new tab)</a>.
         <?php endif; ?>
     </p>
+    <details class="border rounded p-2 mb-3" data-stack-outline hidden>
+        <summary class="p-2" data-stack-outline-label>Page outline</summary>
+        <ol class="d-grid gap-2 mb-0 ps-4" data-stack-outline-list></ol>
+    </details>
     <div class="studio-list" data-stack-list></div>
     <p class="visually-hidden" role="status" aria-live="polite" data-stack-status></p>
     <div class="studio-bottom">
@@ -58,4 +62,4 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <noscript><p class="alert alert-info">This page uses the block editor. Turn on JavaScript to edit its blocks. Other page settings can still be saved.</p></noscript>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=6" defer></script>
+<script src="/assets/block-studio.js?v=7" defer></script>

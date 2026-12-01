@@ -68,6 +68,17 @@ for (const width of [390, 1280]) {
             await card.getByLabel('Heading',{exact:true}).fill('Project notes');
             await card.getByLabel('Body text',{exact:true}).fill('A before and after story.');
             assert.equal((await payload()).at(-1).body,'A before and after story.');
+            const outline=page.locator('[data-stack-outline]');
+            await outline.getByText('Page outline (3 blocks)',{exact:true}).press('Enter');
+            assert.deepEqual(await outline.getByRole('button').allTextContents(),
+                ['1. Quick facts','2. Quick facts','3. Text: Project notes']);
+            const previousPayload=await payload();
+            await outline.getByRole('button',{name:'3. Text: Project notes',exact:true}).press('Enter');
+            assert.equal(await card.locator('[data-card-focus]').evaluate(el=>el===document.activeElement),true);
+            assert.deepEqual(await payload(),previousPayload);
+            await page.getByRole('button',{name:'Move block 3 up',exact:true}).press('Enter');
+            assert.equal(await outline.getByRole('button',{name:'2. Text: Project notes',exact:true}).count(),1);
+
 
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
             assert.deepEqual(issues,[]);

@@ -6,6 +6,9 @@
     const mode = studio.querySelector('[data-stack-mode]');
     const payload = studio.querySelector('[data-stack-input]');
     const list = studio.querySelector('[data-stack-list]');
+    const outline = studio.querySelector('[data-stack-outline]');
+    const outlineLabel = studio.querySelector('[data-stack-outline-label]');
+    const outlineList = studio.querySelector('[data-stack-outline-list]');
     const status = studio.querySelector('[data-stack-status]');
     const palette = studio.querySelector('[data-palette]');
     const paletteHeading = studio.querySelector('[data-palette-heading]');
@@ -342,7 +345,11 @@
         const canvas = node('div', 'studio-canvas studio-' + block.type);
         Object.entries({...defaults, ...block.style}).forEach(([key, value]) => canvas.dataset[key] = value);
         const copyFields = node('div', 'studio-copy');
-        copyFields.append(field('Heading', block.heading, value => { block.heading = value; }, {className:'studio-heading-field', max:96, placeholder:'Add a heading'}));
+        copyFields.append(field('Heading', block.heading, value => {
+            block.heading = value;
+            const jump = outlineList.children[index]?.querySelector('button');
+            if (jump) jump.textContent = outlineText(block, index);
+        }, {className:'studio-heading-field', max:96, placeholder:'Add a heading'}));
         if (block.type === 'hero') copyFields.append(field('Subheading', block.subheading, value => { block.subheading = value; }, {max:220, placeholder:'A short introduction'}));
         if (block.type === 'hero' || block.type === 'content' || block.type === 'cta') copyFields.append(field('Body text', block.body, value => { block.body = value; }, {area:true,max:5000,placeholder:'Add your own text'}));
         if (block.type === 'cta') copyFields.append(
@@ -358,7 +365,27 @@
         card.append(bar, canvas, settings(block, canvas));
         return card;
     }
+    function outlineText(block, index) {
+        const type = names[block.type];
+        const title = typeof block.heading === 'string' ? block.heading.trim() : '';
+        return (index + 1) + '. ' + type + (title && title.toLowerCase() !== type.toLowerCase() ? ': ' + title : '');
+    }
+    function drawOutline() {
+        outline.hidden = stack.length === 0;
+        outlineLabel.textContent = 'Page outline (' + stack.length + (stack.length === 1 ? ' block)' : ' blocks)');
+        outlineList.replaceChildren();
+        stack.forEach((block, index) => {
+            const item = node('li');
+            const jump = button(outlineText(block, index), () => {
+                focusCard(index);
+                setStatus('Moved to block ' + (index + 1) + '.');
+            }, 'studio-button text-break text-start');
+            item.append(jump);
+            outlineList.append(item);
+        });
+    }
     function draw() {
+        drawOutline();
         list.replaceChildren();
         if (stack.length === 0) {
             const empty = node('div', 'studio-empty');
