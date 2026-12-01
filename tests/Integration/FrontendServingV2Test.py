@@ -292,6 +292,39 @@ class ServingTests(unittest.TestCase):
         self.assertEqual(1, len(self.queries)); self.assertNotIn('frontend_generation', self.queries[0])
         self.assertEqual(9, manifest['generation']); self.assertEqual(5, contexts[1]['fpm_binding']['generation'])
 
+    def test_cohort_component_output_enters_complete_proof_without_adapting_its_facts(self):
+        # Explicit kernel/probe fakes here; actual reload/drain is exercised by
+        # ApacheDeniedObservationTest. Other serving scopes remain fixture data.
+        c = v.cohort_observation
+        calls = []
+        def collected(rows):
+            process = rows['process']['facts']
+            parent = c.listener.Process(process['pid'], process['started_ticks'], process['uid'], 42,
+                                        process['executable_sha256'], process['argv_sha256'])
+            @contextlib.contextmanager
+            def opened(pid):
+                self.assertEqual(parent.pid, pid)
+                yield types.SimpleNamespace(process=lambda: parent)
+            facts = rows['cohort']['facts']
+            members = tuple(c.apache.Worker(w['pid'], w['started_ticks'], False, False) for w in facts['workers'])
+            report = c.apache.Cohort((BOOT, parent.pid, parent.started_ticks),
+                                     c.apache.DeniedWorker(9, facts['manifest_sha256'], members[0].pid, members[0].started),
+                                     0, members)
+            def probe(number, digest):
+                calls.append((number, digest))
+                return report
+            collector = c.CohortObservation(types.SimpleNamespace(observe=probe),
+                                            types.SimpleNamespace(open=opened), clock=self.clock)
+            rows.update(collector.observe(process, 9, facts['manifest_sha256'],
+                                           dict(generation=0, mpm_generation=0, workers=[], renewal=False), 0))
+            return rows
+        self.observer.transform = collected
+        snapshot = self.publish()
+        v.validate(snapshot, self.clock)
+        self.assertTrue(self.gate())
+        self.assertEqual(2, len(calls))
+        self.assertEqual(1, len(self.queries))
+
     def test_disabled_unavailable_and_v1_never_authorize(self):
         self.assertFalse(v.Admission().allow(b'{}'))
         with self.assertRaises(v.a.Denied): v.Producer().publish()

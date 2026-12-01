@@ -61,6 +61,18 @@ def role(name,io):
 
 
 class PolicyTest(unittest.TestCase):
+    def test_cohort_source_and_private_probe_are_required_in_serving_closure(self):
+        self.assertIn('frontend_cohort_observation', c._SERVING_MODULES)
+        self.assertIn('apache_denied_observation', c._SERVING_MODULES)
+        for change in ('missing', 'drift'):
+            io = IO()
+            if change == 'missing':
+                del io.accepted['files']['frontend_cohort_observation.py']; io.seal()
+            else:
+                io.data[c.BUNDLE + '/frontend_cohort_observation.py'] = b'changed'
+            with self.subTest(change=change), role('root', io), self.assertRaises(c.Unavailable):
+                c.Policy('root', io)
+
     def test_denied_observer_sources_are_mandatory_pinned_native_inventory(self):
         for name in ('apache_denied_observation.py','frontend_denied_observer.py'):
             for change in ('missing','drift'):
