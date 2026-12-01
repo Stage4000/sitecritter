@@ -961,3 +961,19 @@ profile/parser, current source/root leases and protected publication/activation
 remain open. Native defaults remain unavailable; no host change or appliance
 recovery acceptance is claimed. The changed bundle inventory requires fresh
 independent acceptance before any eventual installation or activation.
+
+## Same-handshake TLS observation source
+
+The pinned serving closure also supplies the
+[native frontend TLS measurement](native-frontend-tls-observation.md) component.
+It uses explicit CA bytes, verifies SNI/SAN names and the full path in one TLS
+handshake, records leaf/path/trust digests and the common validity interval, and
+brackets measurement with fresh kernel listener ownership. Actual owned TLS and
+rootless Apache tests exercise that finite scope, including expired intermediates
+and listener loss. Missing capabilities and failed measurements refuse.
+
+The supported Ubuntu24.04 AMD64 CPython3.12 TLS source/extension are newly pinned
+acceptance dependencies; internal chain APIs have no fallback. Old native
+acceptance manifests cannot authorize this changed bundle. Native defaults remain
+closed. The complete observer/profile/lease/publication/activation and authorized
+appliance recovery gates above remain open; component checks do not close them.

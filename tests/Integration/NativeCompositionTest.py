@@ -116,6 +116,24 @@ class PolicyTest(unittest.TestCase):
             self.assertEqual(2 if name=='root' else 1,len(credential_reads))
             self.assertIn('control_plane.py',policy.accepted['files'])
             self.assertTrue(all(path in policy.accepted['dependencies'] for path in c.EXTENSIONS))
+    def test_native_tls_python_files_are_pinned_readonly_before_loading(self):
+        expected = ['/usr/lib/python3.12/ssl.py', '/usr/lib/python3.12/lib-dynload/_ssl.cpython-312-x86_64-linux-gnu.so']
+        self.assertEqual(expected, list(c.PYTHON_TLS))
+        for name in ('root', 'db', 'admission'):
+            io = IO()
+            with role(name, io): c.Policy(name, io)
+            for path in expected: self.assertIn((path, 0o644, None), io.calls)
+        for path in expected:
+            for defect in ('missing pin', 'changed bytes'):
+                io = IO()
+                if defect == 'missing pin': del io.accepted['dependencies'][path]; io.seal()
+                else: io.data[path] = b'changed'
+                with self.subTest(path=path, defect=defect), role('root', io), \
+                        mock.patch.object(c.importlib.util, 'spec_from_file_location') as loading, \
+                        mock.patch.object(c.subprocess, 'Popen') as spawning:
+                    with self.assertRaises(c.Unavailable): c.Policy('root', io)
+                    loading.assert_not_called(); spawning.assert_not_called()
+
     def test_disabled_missing_malformed_and_expanded_acceptance_never_import_or_spawn(self):
         cases=[lambda io:io.config.update(enabled=False),lambda io:io.accepted.update(attestations=[]),lambda io:io.accepted['files'].update(extra='a'*64),lambda io:io.accepted.update(version=True),lambda io:io.accepted.update(purpose='install-disabled-native-source'),lambda io:io.config.update(uid_min=True),lambda io:io.config.update(max_services=65)]
         for change in cases:

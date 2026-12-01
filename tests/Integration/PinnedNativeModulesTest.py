@@ -112,12 +112,18 @@ if mode=='serving-foreign':sys.modules['frontend_serving_v2']=types.SimpleNamesp
 if mode=='serving-drift':bodies['frontend_serving_store.py']+=b'\nraise RuntimeError("unverified")'
 if mode=='serving-listener-foreign':sys.modules['frontend_listener_observation']=types.SimpleNamespace(__file__=str(root/'frontend_listener_observation.py'))
 if mode=='serving-listener-drift':bodies['frontend_listener_observation.py']+=b'\nraise RuntimeError("unverified")'
+if mode=='serving-tls-foreign':sys.modules['frontend_tls_observation']=types.SimpleNamespace(__file__=str(root/'frontend_tls_observation.py'))
+if mode=='serving-tls-drift':bodies['frontend_tls_observation.py']+=b'\nraise RuntimeError("unverified")'
 try:
  v,s=c.frontend_serving_modules(policy)
  assert mode in ('serving-root','serving-admission')
  assert s.v is v and v.a is c.modules(policy)['request_admission']
  assert v.listener_observation is sys.modules['frontend_listener_observation']
  assert v.listener_observation.admission is v.a
+ assert v.tls_observation is sys.modules['frontend_tls_observation'] and v.tls_observation.admission is v.a
+ try:v.tls_observation.TLSObservation().observe([])
+ except v.a.Denied:pass
+ else:raise AssertionError('default TLS collector available')
  again=c.frontend_serving_modules(policy);assert again==(v,s)
  assert v.Admission().allow(b'{}') is False
  try:v.Producer().publish()
@@ -154,7 +160,7 @@ class PinnedModules(unittest.TestCase):
 
     def test_serving_closure_rejects_roles_legacy_policy_ambient_modules_and_drift(self):
         for mode in ('serving-worker', 'serving-legacy', 'serving-uid', 'serving-foreign', 'serving-drift',
-                     'serving-listener-foreign', 'serving-listener-drift'):
+                     'serving-listener-foreign', 'serving-listener-drift', 'serving-tls-foreign', 'serving-tls-drift'):
             with self.subTest(mode=mode): self.assertTrue(self.run_case(mode)['refused'])
 
     def test_isolated_main_alias_uses_the_same_control_module(self):

@@ -31,14 +31,15 @@ ACCEPTED='/etc/sitecritter/native.accepted.json'
 CONTROL='/run/sitecritter-native/control.sock'
 READY='/var/lib/sitecritter/admission'
 FPM_STATE='/var/lib/sitecritter/fpm-state'
-FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','tenant_sql_socket.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php','frontend_inputs.py','frontend_transport.py','frontend_generation.py','frontend_renewal.py','frontend-activation.php','apache_denied_observation.py','frontend_denied_observer.py','frontend_listener_observation.py','frontend_serving_v2.py','frontend_serving_store.py')
+FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','tenant_sql_socket.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php','frontend_inputs.py','frontend_transport.py','frontend_generation.py','frontend_renewal.py','frontend-activation.php','apache_denied_observation.py','frontend_denied_observer.py','frontend_listener_observation.py','frontend_tls_observation.py','frontend_serving_v2.py','frontend_serving_store.py')
 EXTENSIONS=(
     '/usr/lib/php/20230831/mysqlnd.so',
     '/usr/lib/php/20230831/pdo.so',
     '/usr/lib/php/20230831/pdo_mysql.so',
     '/usr/lib/php/20230831/posix.so',
 )
-DEPENDENCIES=('/usr/bin/python3.12','/usr/bin/php8.3','/usr/bin/setpriv','/usr/bin/systemctl','/usr/sbin/php-fpm8.3','/usr/sbin/groupadd','/usr/sbin/useradd')+EXTENSIONS
+PYTHON_TLS=('/usr/lib/python3.12/ssl.py','/usr/lib/python3.12/lib-dynload/_ssl.cpython-312-x86_64-linux-gnu.so')
+DEPENDENCIES=('/usr/bin/python3.12','/usr/bin/php8.3','/usr/bin/setpriv','/usr/bin/systemctl','/usr/sbin/php-fpm8.3','/usr/sbin/groupadd','/usr/sbin/useradd')+EXTENSIONS+PYTHON_TLS
 ROLES={'admission':'sitecritter-admission','db':'sitecritter-native-db','worker':'sitecritter-worker'}
 INSTALLATION=tuple('/etc/systemd/system/sitecritter-native-'+name for name in ('control.socket','control.service','admission.socket','admission.service','monitor.service'))+('/usr/lib/tmpfiles.d/sitecritter-native.conf',)
 RENEWAL_OPERATIONS=('frontend-renewal-write','frontend-renewal-pending','frontend-renewal-current')
@@ -51,7 +52,7 @@ class Unavailable(RuntimeError):pass
 _BASE_MODULES=('preparation_broker','request_admission','fpm_lifecycle','fpm_artifacts','tenant_sql_socket')
 _FRONTEND_MODULES=('frontend_inputs','frontend_transport','frontend_generation','frontend_renewal')
 _DENIED_MODULES=_BASE_MODULES+_FRONTEND_MODULES[:3]+('apache_denied_observation','frontend_denied_observer')
-_SERVING_MODULES=_BASE_MODULES+('frontend_listener_observation','frontend_serving_v2','frontend_serving_store')
+_SERVING_MODULES=_BASE_MODULES+('frontend_listener_observation','frontend_tls_observation','frontend_serving_v2','frontend_serving_store')
 _MODULES={}
 _MODULE_LOCK=threading.RLock()
 _MODULE_UNCERTAIN=False
@@ -190,7 +191,7 @@ class Policy:
             if accepted['files'][name]!=hashlib.sha256(self.io.file(BUNDLE+'/'+name,limit=262144)).hexdigest():raise Unavailable('code')
         for path in DEPENDENCIES:
             # Distribution executable/library files must be immutable regular files.
-            mode=0o755 if path not in EXTENSIONS else 0o644
+            mode=0o644 if path in EXTENSIONS+PYTHON_TLS else 0o755
             if accepted['dependencies'][path]!=hashlib.sha256(self.io.file(path,mode,limit=64*1024*1024)).hexdigest():raise Unavailable('dependency')
         for path in INSTALLATION:
             if accepted['installation'][path]!=hashlib.sha256(self.io.file(path)).hexdigest():raise Unavailable('installation')
