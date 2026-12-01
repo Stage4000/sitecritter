@@ -24,7 +24,7 @@ foreach (array_slice((array) ($website['assets'] ?? []), 0, 75) as $asset) {
 }
 $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE;
 ?>
-<link rel="stylesheet" href="/assets/block-studio.css?v=4">
+<link rel="stylesheet" href="/assets/block-studio.css?v=5">
 <section id="block-studio" class="block-studio" aria-labelledby="block-studio-title" hidden>
     <input type="hidden" name="content_mode" data-stack-mode value="<?= $hasStack ? 'blocks' : '' ?>">
     <input type="hidden" name="block_stack_json" data-stack-input value="<?= e((string) json_encode($displayStack, $studioJson)) ?>">
@@ -53,4 +53,4 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <noscript><p class="alert alert-info">This page uses the block editor. Turn on JavaScript to edit its blocks. Other page settings can still be saved.</p></noscript>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=3" defer></script>
+<script src="/assets/block-studio.js?v=4" defer></script>

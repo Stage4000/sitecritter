@@ -12,7 +12,8 @@ final class BuilderBlockStack
     public const MAX_BLOCKS = 30;
     private const MAX_ITEMS = 12;
     private const MAX_FAQ_ENTRIES = 8;
-    private const TYPES = ['hero', 'content', 'features', 'gallery', 'form', 'cta', 'faq'];
+    private const MAX_FACTS = 6;
+    private const TYPES = ['hero', 'content', 'features', 'gallery', 'form', 'cta', 'faq', 'facts'];
 
     /** @param array<mixed> $schema
      * @return list<array<string, mixed>>|null */
@@ -117,6 +118,22 @@ final class BuilderBlockStack
                     ];
                 }
             }
+            if ($type === 'facts') {
+                $facts = $row->facts ?? [];
+                if (!is_array($facts) || count($facts) > self::MAX_FACTS) {
+                    self::invalid('Use up to ' . self::MAX_FACTS . ' quick facts in block ' . $position . '.');
+                }
+                $block['facts'] = [];
+                foreach ($facts as $fact) {
+                    if (!$fact instanceof \stdClass) {
+                        self::invalid('Enter a value and label for each quick fact in block ' . $position . '.');
+                    }
+                    $block['facts'][] = [
+                        'value' => self::text($fact->value ?? '', 120, $position),
+                        'label' => self::text($fact->label ?? '', 240, $position),
+                    ];
+                }
+            }
             if ($type === 'form') {
                 if ($hasForm) {
                     self::invalid('Add only one contact form to each page.');
@@ -205,6 +222,17 @@ final class BuilderBlockStack
                         $block['entries'][] = [
                             'question' => is_string($entry->question ?? null) ? $entry->question : '',
                             'answer' => is_string($entry->answer ?? null) ? $entry->answer : '',
+                        ];
+                    }
+                }
+            }
+            if ($row->type === 'facts' && is_array($row->facts ?? null)) {
+                $block['facts'] = [];
+                foreach (array_slice($row->facts, 0, self::MAX_FACTS) as $fact) {
+                    if ($fact instanceof \stdClass) {
+                        $block['facts'][] = [
+                            'value' => is_string($fact->value ?? null) ? $fact->value : '',
+                            'label' => is_string($fact->label ?? null) ? $fact->label : '',
                         ];
                     }
                 }

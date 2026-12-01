@@ -11,8 +11,8 @@
     const paletteHeading = studio.querySelector('[data-palette-heading]');
     const paletteOptions = studio.querySelector('[data-palette-options]');
     const undoButton = studio.querySelector('[data-undo-remove]');
-    const allowed = ['hero', 'content', 'features', 'gallery', 'cta', 'faq', 'form'];
-    const names = {hero: 'Hero', content: 'Text', features: 'Highlights', gallery: 'Gallery', cta: 'Call to action', faq: 'FAQ', form: 'Contact form'};
+    const allowed = ['hero', 'content', 'features', 'gallery', 'cta', 'faq', 'facts', 'form'];
+    const names = {hero: 'Hero', content: 'Text', features: 'Highlights', gallery: 'Gallery', cta: 'Call to action', faq: 'FAQ', facts: 'Quick facts', form: 'Contact form'};
     const defaults = {tone: 'light', spacing: 'normal', layout: 'stacked'};
     const parse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
     const lineList = value => value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
@@ -218,6 +218,36 @@
         render();
         return entries;
     }
+    function factsEditor(block) {
+        const editor = node('div', 'studio-facts');
+        if (!Array.isArray(block.facts)) block.facts = [];
+        const render = (focus = null) => {
+            editor.replaceChildren(node('p', 'studio-facts-note', 'Enter facts you can verify. A fact appears on the page only when both fields are filled in.'));
+            block.facts.forEach((fact, index) => {
+                const n = index + 1;
+                const group = node('fieldset', 'studio-fact-row');
+                group.append(node('legend', '', 'Fact ' + n),
+                    field('Value ' + n, fact.value, value => { fact.value = value; }, {max:30, placeholder:'e.g. 24 hours'}),
+                    field('Label ' + n, fact.label, value => { fact.label = value; }, {max:60, placeholder:'e.g. Typical turnaround'}),
+                    button('Remove fact ' + n, () => {
+                        block.facts.splice(index, 1); sync(); render(Math.min(index, block.facts.length - 1));
+                        setStatus('Quick fact removed.');
+                    })
+                );
+                editor.append(group);
+            });
+            const add = button('Add fact', () => {
+                if (block.facts.length >= 6) return;
+                block.facts.push({value:'',label:''});
+                sync(); render(block.facts.length - 1); setStatus('Quick fact added.');
+            });
+            add.disabled = block.facts.length >= 6;
+            editor.append(add);
+            if (focus !== null) (editor.querySelectorAll('fieldset input')[focus * 2] || add).focus();
+        };
+        render();
+        return editor;
+    }
     function settings(block, canvas) {
         const panel = node('details', 'studio-settings');
         panel.append(node('summary', '', 'Block settings'));
@@ -302,6 +332,7 @@
             field('Button link', block.button?.url, value => { block.button = {...block.button, url:value}; }, {max:1000,placeholder:'/contact or https://…'})
         );
         if (block.type === 'faq') copyFields.append(faqEditor(block));
+        if (block.type === 'facts') copyFields.append(factsEditor(block));
         if (block.type === 'features') copyFields.append(field('Bullet points, one per line (up to 12)', (block.items || []).join('\n'), value => { block.items = lineList(value); }, {area:true,max:2000,lines:4}));
         if (block.type === 'form') copyFields.append(field('Introduction', block.intro, value => { block.intro = value; }, {area:true,max:1000}), node('p', 'studio-form-example', 'Name · Email · Message'));
         canvas.append(copyFields);
@@ -326,6 +357,7 @@
         ['gallery', 'Project showcase', 'Lead with one image, then the supporting photos', 'showcase', {heading:'See the details', items:[],style:{tone:'light',spacing:'roomy',layout:'split'}}],
         ['cta', 'Call to action', 'An invitation with one clear button', 'cta', {heading:'Ready to get started?',body:'Tell visitors what happens when they take the next step.',button:{label:'Contact us',url:''},style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
         ['faq', 'Frequently asked questions', 'A list visitors can open one answer at a time', 'faq', {heading:'Frequently asked questions',entries:[{question:'How do I get started?',answer:'Tell us what you need and we’ll explain the next steps.'}],style:{tone:'tint',spacing:'normal',layout:'stacked'}}],
+        ['facts', 'Quick facts', 'Give key numbers or short facts their own cards', 'facts', {heading:'Quick facts',facts:[{value:'',label:''}],style:{tone:'tint',spacing:'compact',layout:'split'}}],
         ['form', 'Contact form', 'A message form for your visitors', 'form', {heading:'Get in touch',intro:'Tell us what you need and how we can help.',enabled:true,collect_phone:false,submit_label:'Send message',success_message:'Thanks for your message.',layout:'split',style:{tone:'light',spacing:'normal',layout:'split'}}],
     ];
     presets.forEach(([type, title, description, preview, content]) => {

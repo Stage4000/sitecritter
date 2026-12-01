@@ -1738,6 +1738,7 @@ HTML;
             'form' => $this->renderFormSectionHtml($section, $page, $website, $preview),
             'cta' => $blockHeading === null ? '' : $this->renderCallToActionBlock($section),
             'faq' => $blockHeading === null ? '' : $this->renderFaqBlock($section),
+            'facts' => $blockHeading === null ? '' : $this->renderFactsBlock($section),
             default => '',
         };
     }
@@ -2030,6 +2031,35 @@ HTML;
 HTML;
     }
 
+    /** @param array<mixed> $section */
+    private function renderFactsBlock(array $section): string
+    {
+        $heading = e(trim((string) ($section['heading'] ?? '')));
+        $items = '';
+        foreach ((array) ($section['facts'] ?? []) as $fact) {
+            if (!is_array($fact)) {
+                continue;
+            }
+            $value = e(trim((string) ($fact['value'] ?? '')));
+            $label = e(trim((string) ($fact['label'] ?? '')));
+            if ($value !== '' && $label !== '') {
+                $items .= '<li><strong>' . $value . '</strong><span>' . $label . '</span></li>';
+            }
+        }
+        if ($items === '') {
+            return '';
+        }
+        $headingHtml = $heading === '' ? '' : '<h2>' . $heading . '</h2>';
+        return <<<HTML
+        <section class="builder-facts">
+            <div class="shell">
+                {$headingHtml}
+                <ul class="builder-fact-list" role="list">{$items}</ul>
+            </div>
+        </section>
+HTML;
+    }
+
     private function blockStyles(): string
     {
         return <<<'CSS'
@@ -2045,6 +2075,11 @@ HTML;
         [data-builder-block] .builder-block-copy { min-width: 0; }
         .builder-cta > .shell { display: grid; gap: 1.25rem; justify-items: start; align-items: center; }
         .builder-cta .builder-cta-button { display: inline-flex; align-items: center; min-height: 44px; padding: .65rem 1.25rem; background: var(--accent); border-radius: .75rem; text-decoration: none; font-weight: 700; }
+        .builder-fact-list { display: grid; gap: .75rem; list-style: none; padding: 0; margin: 0; }
+        .builder-fact-list li { min-width: 0; border: 1px solid currentColor; border-radius: .9rem; padding: clamp(.85rem, 3vw, 1.5rem); }
+        .builder-fact-list li strong, .builder-fact-list li span { display: block; }
+        .builder-fact-list li strong { font-size: clamp(1.55rem, 5vw, 2.65rem); line-height: 1.12; }
+        .builder-fact-list li span { margin-top: .45rem; }
         .builder-faq-entries { display: grid; gap: .65rem; align-items: start; }
         .builder-faq details { border: 1px solid currentColor; border-radius: .75rem; min-width: 0; padding-inline: 1rem; }
         .builder-faq summary { cursor: pointer; min-height: 44px; padding-block: .75rem; font-weight: 650; }
@@ -2056,6 +2091,7 @@ HTML;
             }
             [data-builder-block][data-layout="split"] > .shell > .hero-image { margin-top: 0; }
             .builder-cta[data-layout="split"] > .shell:has(> .builder-cta-button) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+            .builder-facts[data-layout="split"] .builder-fact-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
             [data-builder-block][data-layout="split"] .builder-faq-entries,
             [data-builder-block][data-layout="split"] .feature-list,
             [data-builder-block][data-layout="split"] .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

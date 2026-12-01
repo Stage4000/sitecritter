@@ -92,7 +92,14 @@
 .studio-faq { display:grid; gap:.6rem; }
 .studio-faq-row { min-width:0; margin:0; padding:.6rem; border:1px solid var(--canvas-outline); border-radius:.5rem; }
 .studio-faq-row legend { float:none; width:auto; padding:0 .35rem; font-size:.85rem; margin:0; }
-.studio-faq > .studio-button { justify-self:start; }
+.studio-faq > .studio-button, .studio-facts > .studio-button { justify-self:start; }
+.studio-tile-facts { grid-template-columns:repeat(3,1fr); gap:.3rem; background:#e6f1f8; }
+.studio-tile-facts i { width:100% !important; height:1.25rem !important; background:#5684a2 !important; border-radius:.3rem; }
+.studio-facts { display:grid; gap:.65rem; }
+.studio-facts-note { margin:0; }
+.studio-fact-row { display:grid; gap:.45rem; min-width:0; margin:0; padding:.6rem; border:1px solid var(--canvas-outline); border-radius:.55rem; }
+.studio-fact-row legend { float:none; width:auto; padding:0 .35rem; font-size:.85rem; margin:0; }
+.studio-fact-row .studio-button { justify-self:start; }
 .studio-tile-form { background: #f2ebf7; }
 .studio-tile-form i { border: 1px solid #ab8ac0; min-height: .42rem; background: #fff; }
 .studio-card { margin: 0 0 .9rem; }

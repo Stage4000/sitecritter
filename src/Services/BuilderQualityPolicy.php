@@ -147,7 +147,7 @@ class BuilderQualityPolicy
             if ($type === 'form' && empty($block['enabled'])) {
                 continue;
             }
-            $faqText = [];
+            $pairedText = [];
             if ($type === 'faq') {
                 foreach ((array) ($block['entries'] ?? []) as $entry) {
                     $question = trim((string) ($entry['question'] ?? ''));
@@ -158,16 +158,31 @@ class BuilderQualityPolicy
                         }
                         continue;
                     }
-                    $faqText[] = $question;
-                    $faqText[] = $answer;
+                    $pairedText[] = $question;
+                    $pairedText[] = $answer;
+                }
+            }
+            if ($type === 'facts') {
+                foreach ((array) ($block['facts'] ?? []) as $fact) {
+                    if (!is_array($fact)) {
+                        continue;
+                    }
+                    $value = trim((string) ($fact['value'] ?? ''));
+                    $name = trim((string) ($fact['label'] ?? ''));
+                    if ($value !== '' && $name !== '') {
+                        $pairedText[] = $value;
+                        $pairedText[] = $name;
+                    } elseif ($value !== '' || $name !== '') {
+                        $warnings[] = $label . ': quick facts need both a value and a label to appear.';
+                    }
                 }
             }
             $cta = $type === 'cta' && trim((string) ($block['button']['label'] ?? '')) !== ''
                 && trim((string) ($block['button']['url'] ?? '')) !== '';
-            // Headings are optional in a stack. Useful copy, media, FAQ pairs,
+            // Headings are optional in a stack. Useful copy, media, paired text,
             // actions, and forms count without a mandatory hero.
             $meaningful = $meaningful || $body !== '' || $subheading !== '' || $intro !== ''
-                || $image !== '' || $items !== [] || $cta || $faqText !== [] || ($type === 'form' && !empty($block['enabled']));
+                || $image !== '' || $items !== [] || $cta || $pairedText !== [] || ($type === 'form' && !empty($block['enabled']));
             if ($type === 'hero' && strlen($heading) > 96) {
                 $errors[] = $label . ': keep the hero headline under 96 characters.';
             }
@@ -177,7 +192,7 @@ class BuilderQualityPolicy
             if (($type === 'features' && count($items) > 6) || ($type === 'gallery' && count($items) > 8)) {
                 $warnings[] = $label . ': a large list or gallery may feel crowded on phones.';
             }
-            foreach ([$heading, $subheading, $body, $intro, ...($type === 'features' ? $items : []), ...$faqText] as $text) {
+            foreach ([$heading, $subheading, $body, $intro, ...($type === 'features' ? $items : []), ...$pairedText] as $text) {
                 $length = $this->longestTokenLength((string) $text);
                 if ($length > 80) {
                     $errors[] = $label . ': add spaces to very long words to prevent mobile overflow.';
