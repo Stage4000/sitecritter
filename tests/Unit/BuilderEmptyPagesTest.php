@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'Builder Pages offers a scoped first-page action only when empty' => static function (): void {
+        $render = static function (array $pages): string {
+            $service = ['id' => 317, 'product_name' => 'Website hosting', 'service_type' => 'website_hosting'];
+            $website = [
+                'name' => 'Fixture website', 'publish_status' => 'draft', 'published_at' => null,
+                'pages' => $pages, 'theme' => ['business_name' => ''], 'assets' => [], 'import_jobs' => [],
+                'recent_submissions' => [], 'available_templates' => [],
+            ];
+            $authUser = ['roles' => ['customer']];
+            ob_start();
+            require dirname(__DIR__, 2) . '/views/customer/builder-index.php';
+            return (string) ob_get_clean();
+        };
+        $empty = $render([]);
+        test_assert_same(1, substr_count($empty, 'data-builder-empty-pages'));
+        test_assert_true(str_contains($empty, 'Start with a homepage'));
+        test_assert_true(str_contains($empty, 'Saving does not change the live site.'));
+        test_assert_true(str_contains($empty, 'href="/services/317/builder/pages/create">Create your first page</a>'));
+
+        $populated = $render([['id' => 11, 'title' => 'About <Us>', 'slug' => 'about', 'is_homepage' => 0,
+            'is_published' => 0, 'updated_at' => '2026-12-01 01:02:03']]);
+        test_assert_true(!str_contains($populated, 'data-builder-empty-pages'));
+        test_assert_true(str_contains($populated, 'About &lt;Us&gt;'));
+        test_assert_true(str_contains($populated, 'href="/services/317/builder/pages/11">Edit</a>'));
+    },
+];
