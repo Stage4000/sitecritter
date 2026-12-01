@@ -36,10 +36,10 @@ class BillingRenewalApplication extends Application
     public FakeAuditService $auditLog;
     public BillingRenewalNotifications $messages;
 
-    public function __construct(bool $includeUnenrolled = false)
+    public function __construct(bool $includeUnenrolled = false, string $url = 'https://fixture.invalid')
     {
         parent::__construct([
-            'url' => 'https://fixture.invalid',
+            'url' => $url,
             'db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '', 'options' => [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
@@ -54,7 +54,8 @@ class BillingRenewalApplication extends Application
 
         $pdo = $this->db()->pdo();
         $pdo->sqliteCreateFunction('NOW', static fn (): string => date('Y-m-d H:i:s'));
-        $pdo->exec('CREATE TABLE orders (id INTEGER PRIMARY KEY, currency TEXT DEFAULT "USD", total_amount NUMERIC DEFAULT 90, customer_id INTEGER, order_type TEXT, status TEXT, paid_at TEXT, updated_at TEXT);
+        $pdo->exec('CREATE TABLE platform_integration_credentials (setting_name TEXT PRIMARY KEY, key_version TEXT, nonce_base64 TEXT, ciphertext_base64 TEXT);
+            CREATE TABLE orders (id INTEGER PRIMARY KEY, currency TEXT DEFAULT "USD", total_amount NUMERIC DEFAULT 90, customer_id INTEGER, order_type TEXT, status TEXT, paid_at TEXT, updated_at TEXT);
             CREATE TABLE invoices (id INTEGER PRIMARY KEY, order_id INTEGER, customer_id INTEGER DEFAULT 1, currency TEXT DEFAULT "USD", status TEXT, total_amount INTEGER, paid_at TEXT, updated_at TEXT);
             CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
             CREATE TABLE services (customer_id INTEGER DEFAULT 1, parent_hold_service_id INTEGER NULL,id INTEGER PRIMARY KEY, status TEXT, suspension_reason TEXT, billing_status TEXT, updated_at TEXT);

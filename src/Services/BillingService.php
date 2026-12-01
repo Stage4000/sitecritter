@@ -249,6 +249,9 @@ class BillingService
         }
 
         $event = $stripe->verifyAndParseWebhook($payload, $signatureHeader);
+        if ($this->isSiteCritterDev() && ($event['livemode'] ?? null) !== false) {
+            throw new RuntimeException('This development site accepts only Stripe test-mode events.');
+        }
         $eventType = (string) ($event['type'] ?? '');
 
         if (!in_array($eventType, ['checkout.session.completed', 'checkout.session.async_payment_succeeded'], true)) {
@@ -987,8 +990,21 @@ class BillingService
         return $date->format('Y-m-d H:i:s');
     }
 
+    private function isSiteCritterDev(): bool
+    {
+        $host = parse_url((string) $this->app->config('url', ''), PHP_URL_HOST);
+        return is_string($host) && rtrim(strtolower($host), '.') === 'test.sitecritter.com';
+    }
+
     private function stripe(): StripeService
     {
-        return $this->stripeService ?? StripeService::fromConfig((array) $this->app->config('stripe', []));
+        if ($this->stripeService !== null) {
+            return $this->stripeService;
+        }
+        $config = (new PlatformIntegrationCredentials($this->app))->stripeConfig();
+        if ($this->isSiteCritterDev() && preg_match('/\A(?:sk|rk)_test_/', trim($config['secret_key'])) !== 1) {
+            $config['secret_key'] = '';
+        }
+        return StripeService::fromConfig($config);
     }
 }

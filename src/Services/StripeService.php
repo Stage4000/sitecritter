@@ -232,7 +232,11 @@ class StripeService
         ];
 
         if ($this->httpClient !== null) {
-            $response = ($this->httpClient)('POST', $url, $headers, $body);
+            try {
+                $response = ($this->httpClient)('POST', $url, $headers, $body);
+            } catch (\Throwable) {
+                throw new RuntimeException('Stripe request could not be completed.');
+            }
 
             if (!is_array($response)) {
                 throw new RuntimeException('Stripe HTTP client did not return an array response.');
@@ -257,11 +261,10 @@ class StripeService
 
             $rawBody = curl_exec($curl);
             $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
-            $error = curl_error($curl);
             curl_close($curl);
 
             if ($rawBody === false) {
-                throw new RuntimeException('Stripe request failed: ' . $error);
+                throw new RuntimeException('Stripe request could not be completed.');
             }
 
             if (!is_string($rawBody)) {
@@ -276,8 +279,7 @@ class StripeService
         }
 
         if ($status < 200 || $status > 299) {
-            $message = (string) ($decoded['error']['message'] ?? 'Stripe request failed.');
-            throw new RuntimeException($message);
+            throw new RuntimeException('Stripe rejected the request.');
         }
 
         return $decoded;
