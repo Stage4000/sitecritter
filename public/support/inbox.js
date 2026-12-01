@@ -213,11 +213,17 @@ if(initial&&/^[0-9]+$/.test(initial))workspace=Number(initial);
  try{
   const result=await api('workspaces',{},true);choices('workspace',result.workspaces,'Choose a support workspace');
   activeUser=Number(result.user_id);csrf=result.csrf;deviceControls(result);
-  if(initial&&result.workspaces.some(row=>String(row.id)===initial)){
-   $('workspace').value=initial;$('workspace-form').requestSubmit();
+  const legacy=result.legacy_workspace_setup===true;
+  $('workspace-form').hidden=!legacy;
+  const selected=legacy?(initial&&result.workspaces.some(row=>String(row.id)===initial)?initial:'')
+                       :(result.workspaces.length===1?String(result.workspaces[0].id):'');
+  if(selected){
+   $('workspace').value=selected;$('workspace-form').requestSubmit();
+  }else if(legacy&&result.workspaces.length){
+   state('Choose a support workspace.');
   }else{
-   if(!result.workspaces.length)$('subject').textContent='Support access unavailable';
-   state(result.workspaces.length?'Choose a support workspace.':'No support workspace is available for this account.');
+   $('subject').textContent='Support access unavailable';
+   state(result.workspaces.length?'The right inbox could not be identified. Contact SiteCritter for help.':'No support inbox is available for this account.');
   }
  }catch(error){state(error.message,true)}
 })();

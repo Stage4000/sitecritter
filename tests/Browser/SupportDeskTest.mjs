@@ -31,7 +31,7 @@ async function freePort() {
     const server = net.createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening');
     const port = server.address().port; await new Promise(resolve => server.close(resolve)); return port;
 }
-async function environment(t, width, remember=false) {
+async function environment(t, width, remember=false, legacySetup=true) {
     const directory = mkdtempSync(join(tmpdir(), 'sc-support-browser-'));
     writeFileSync(join(directory, '.support-browser-fixture'), 'synthetic\n');
     mkdirSync(join(directory, 'bootstrap')); mkdirSync(join(directory, 'public'));
@@ -52,7 +52,7 @@ async function environment(t, width, remember=false) {
     const fixture = (...args) => command(php, [join(root, 'tests/Fixtures/SupportBrowser.php'), directory, ...args]);
     fixture('seed', origin);
     const child = spawn(php, ['-d', 'display_errors=0', '-d', 'session.save_path=' + directory, '-S', '127.0.0.1:' + backend, '-t', join(directory, 'public')],
-        { env: { ...process.env, SUPPORT_PUBLIC_ORIGIN: origin, SUPPORT_TRUSTED_DEVICES_ENABLED: remember?'1':'0' }, stdio: ['ignore', 'ignore', 'pipe'] });
+        { env: { ...process.env, SUPPORT_PUBLIC_ORIGIN: origin, SUPPORT_TRUSTED_DEVICES_ENABLED: remember?'1':'0', SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED: legacySetup?'1':'0' }, stdio: ['ignore', 'ignore', 'pipe'] });
     let errors = ''; child.stderr.on('data', value => { errors += value; });
     const exit = once(child, 'exit');
     const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce' });
@@ -74,6 +74,22 @@ async function environment(t, width, remember=false) {
     await visitor.goto(origin + '/support-widget.php?site=browser-site-000001');
     return { context, visitor, agent, origin, fixture };
 }
+test('regular support access does not expose the legacy setup screen or API', { timeout: 30000 }, async t => {
+    const { context, agent, origin } = await environment(t, 390, false, false);
+    await agent.goto(origin + '/support/');
+    await agent.waitForURL(origin + '/support/?workspace=1');
+    assert.equal(await agent.getByLabel('Support workspace',{exact:true}).isVisible(), false);
+    assert.equal(await agent.getByRole('link', { name:'Support setup', exact:true }).count(), 0);
+    const settings = await context.request.get(origin + '/support/settings/');
+    const api = await context.request.get(origin + '/support-api.php?action=setup-workspaces');
+    assert.equal(settings.status(), 404);
+    assert.equal(api.status(), 404);
+    assert.equal((await api.json()).error, 'Support setup is unavailable.');
+    const inbox = await context.request.get(origin + '/support-api.php?action=inbox&workspace=1');
+    assert.equal(inbox.status(), 200);
+    assert.ok(Array.isArray((await inbox.json()).tickets));
+});
+
 async function keyboard(page, target) {
     for (let i = 0; i < 40 && !await target.evaluate(el => el === document.activeElement); i++) await page.keyboard.press('Tab');
     assert.equal(await target.evaluate(el => el === document.activeElement), true);

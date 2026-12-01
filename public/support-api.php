@@ -107,6 +107,7 @@ try {
         throw new SupportError('Account changed. Reload support before continuing.',401);
     }
     if (str_starts_with($action,'setup-')) {
+        if (getenv('SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED')!=='1') {throw new SupportError('Support setup is unavailable.',404);}
         if (!$platformId) {throw new SupportError('Sign in to SiteCritter to manage support settings.',403);}
         $settings=new Settings($db);
         if ($action==='setup-workspaces') {support_reply(['workspaces'=>$settings->workspaces($userId),'csrf'=>$csrf,'user_id'=>$userId]);}
@@ -125,6 +126,7 @@ try {
     };
     if ($action==='workspaces') {
         support_reply(['workspaces'=>$workspaces(),'csrf'=>$csrf,'user_id'=>$userId,'persistent'=>$platformId===0,
+            'legacy_workspace_setup'=>getenv('SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED')==='1',
             'remember_enabled'=>$platformId>0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')==='1']);
     }
     if ($action==='bootstrap' || $action==='inbox') {
