@@ -10,9 +10,13 @@ try {
     // Explicit expected identity is required. Use stdin for the sign-in address.
     $app = require dirname(__DIR__) . '/bootstrap/app.php';
     $mode = $argv[1] ?? '';
+    if ($mode === 'inspect' && $argc === 2) {
+        echo json_encode(PlatformSuperAdmin::firstAccountStatus($app->db()->pdo()), JSON_THROW_ON_ERROR) . PHP_EOL;
+        exit;
+    }
     $id = PlatformSuperAdmin::id($argv[2] ?? null);
     if (!in_array($mode, ['check', 'adopt'], true) || $id === null || $argc !== 3) {
-        throw new RuntimeException('Usage: platform-owner.php check|adopt EXPECTED_USER_ID (verified sign-in email on stdin).');
+        throw new RuntimeException('Usage: platform-owner.php inspect OR check|adopt EXPECTED_USER_ID (verified sign-in email on stdin).');
     }
     $email = InitialAdmin::email(stream_get_contents(STDIN, 1024));
     $pdo = $app->db()->pdo();

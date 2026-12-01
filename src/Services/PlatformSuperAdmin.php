@@ -82,6 +82,28 @@ final class PlatformSuperAdmin
         return self::id($pdo->query('SELECT user_id FROM platform_owner WHERE singleton = 1' . $suffix)->fetchColumn());
     }
 
+    /** @return array{first_user_id:?int,active:bool,admin:bool,binding:string} */
+    public static function firstAccountStatus(PDO $pdo): array
+    {
+        $row = $pdo->query("SELECT u.id, u.is_active, EXISTS (
+            SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+            WHERE ur.user_id = u.id AND r.name = 'admin'
+        ) AS is_admin FROM users u ORDER BY u.id LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        $firstId = is_array($row) ? self::id($row['id']) : null;
+        try {
+            $ownerId = self::ownerId($pdo);
+            $binding = $ownerId === null ? 'unbound' : ($ownerId === $firstId ? 'bound-to-first' : 'mismatch');
+        } catch (RuntimeException) {
+            $binding = 'unavailable';
+        }
+        return [
+            'first_user_id' => $firstId,
+            'active' => is_array($row) && (bool) $row['is_active'],
+            'admin' => is_array($row) && (bool) $row['is_admin'],
+            'binding' => $binding,
+        ];
+    }
+
     /** Called only in the private installation transaction or confirmed CLI adoption. */
     public static function bindFirstActiveAdmin(PDO $pdo, int $expectedId, string $expectedEmail, bool $apply): void
     {

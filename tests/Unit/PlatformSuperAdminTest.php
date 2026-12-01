@@ -20,6 +20,8 @@ return [
             INSERT INTO roles VALUES (1,'admin');
             INSERT INTO users VALUES (10,'first@example.test',1),(11,'second@example.test',1);
             INSERT INTO user_roles VALUES (10,1),(11,1);");
+        test_assert_same(['first_user_id'=>10,'active'=>true,'admin'=>true,'binding'=>'unbound'],
+            PlatformSuperAdmin::firstAccountStatus($db));
         $db->beginTransaction();
         test_assert_throws(fn () => PlatformSuperAdmin::bindFirstActiveAdmin($db, 11, 'second@example.test', true), RuntimeException::class);
         test_assert_throws(fn () => PlatformSuperAdmin::bindFirstActiveAdmin($db, 10, 'wrong@example.test', true), RuntimeException::class);
@@ -30,6 +32,7 @@ return [
         test_assert_same(null, PlatformSuperAdmin::ownerId($db));
         PlatformSuperAdmin::bindFirstActiveAdmin($db, 10, 'first@example.test', true);
         test_assert_same(10, PlatformSuperAdmin::ownerId($db));
+        test_assert_same('bound-to-first', PlatformSuperAdmin::firstAccountStatus($db)['binding']);
         test_assert_throws(fn () => PlatformSuperAdmin::bindFirstActiveAdmin($db, 11, 'second@example.test', true), RuntimeException::class);
         $db->commit();
     },
