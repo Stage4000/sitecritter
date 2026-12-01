@@ -309,6 +309,7 @@ test('phone-sized no-JavaScript journey submits a message and distinguishes a he
     const owner = await context.newPage();
     await owner.goto(inbox);
     const mainNavigation = owner.getByRole('navigation', { name: 'Main navigation' });
+    await owner.emulateMedia({ colorScheme: 'dark' });
     const menuItems = await mainNavigation.getByRole('link').evaluateAll(links => links
         .filter(link => ['Dashboard', 'Plans', 'Account'].includes(link.textContent.trim()))
         .map(link => ({ top: link.getBoundingClientRect().top, height: link.getBoundingClientRect().height })));
@@ -319,10 +320,18 @@ test('phone-sized no-JavaScript journey submits a message and distinguishes a he
     assert.equal(await messages.getByRole('listitem').count(), 1);
     const row = messages.getByRole('link', { name: /Phone sample sender.*Read message/s });
     assert.match(await row.innerText(), /Email alert: Saved; email sending is paused/);
-    await row.click();
+    await row.focus();
+    assert.deepEqual(await row.evaluate(el => {
+        const [card, label, surface, current] = [el, el.querySelector('span'), el.closest('.site-messages'), document.querySelector('[aria-label="Message folders"] [aria-current]')].map(e => getComputedStyle(e));
+        return [card.color,card.backgroundColor,label.color,surface.backgroundColor,current.backgroundColor,card.outlineColor];
+    }), ['rgb(238, 248, 255)','rgb(33, 56, 74)','rgb(200, 224, 237)','rgb(23, 39, 53)','rgb(55, 86, 112)','rgb(181, 229, 255)']);
+    await row.press('Enter');
     await owner.waitForURL(inbox + '/1');
     assert.equal(await owner.locator('.message-body').innerText(), message);
     assert.match(await owner.locator('main').innerText(), /Saved; email sending is paused/);
+    assert.deepEqual(await owner.locator('.message-body').evaluate(el => [getComputedStyle(el).color,getComputedStyle(el).backgroundColor]), ['rgb(238, 248, 255)','rgb(33, 56, 74)']);
+    await owner.emulateMedia({ colorScheme: 'light' });
+    assert.deepEqual(await owner.locator('.message-body').evaluate(el => [getComputedStyle(el).color,getComputedStyle(el).backgroundColor]), ['rgb(24, 34, 48)','rgb(243, 245, 247)']);
     assert.equal(await owner.getByRole('button', { name: 'Try this email alert' }).count(), 0);
     await checkWidth(owner);
     if (process.env.FORMS_TEST_SCREENSHOT) {

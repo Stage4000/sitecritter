@@ -5,7 +5,7 @@ $messageFolderStart = $messageWorkspacePath . ($messageArchiveView ? '?view=arch
 $messageListQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$before]);
 $messageNextQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$nextBefore]);
 ?>
-<div class="site-workspace">
+<div class="site-workspace site-messages">
     <p><?= e($website['name']) ?></p>
     <h1>Website messages</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>

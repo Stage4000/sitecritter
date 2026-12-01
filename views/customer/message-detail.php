@@ -5,7 +5,7 @@ $messageArchiveView = !empty($archiveView);
 $messageListQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$before]);
 $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
 ?>
-<div class="site-workspace">
+<div class="site-workspace site-messages">
     <p><?= e($website['name']) ?></p>
     <h1>Message from <?= e($message['submitted_name']) ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
