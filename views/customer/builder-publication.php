@@ -42,7 +42,18 @@
                 <p>No link issues found on the <?= (int) $report['scanned_pages'] ?> saved <?= $report['scanned_pages'] === 1 ? 'page' : 'pages' ?> checked. This is not a check of the live site.</p>
             <?php endif; ?>
         <?php endif; ?>
-        <?php foreach (($report['issues'] ?? []) as $issue): ?><div class="alert alert-warning"><strong><?= e($issue['page_title']) ?></strong> (<?= e($issue['path']) ?>): <?= e($issue['destination']) ?> · <?= e($issue['reason']) ?> <?= e($issue['repair']) ?> <a href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $issue['page_id']) ?>">Edit source page</a></div><?php endforeach; ?>
+        <?php if (($report['issues'] ?? []) !== []): ?>
+            <ul class="list-unstyled" role="list">
+                <?php foreach ($report['issues'] as $issue): ?>
+                    <li class="alert alert-warning">
+                        <p class="mb-1"><strong><?= e($issue['page_title']) ?></strong> (<code><?= e($issue['path']) ?></code>)</p>
+                        <p class="mb-1">Link: <code><?= e($issue['destination']) ?></code></p>
+                        <p class="mb-1"><?= e($issue['reason']) ?> <?= e($issue['repair']) ?></p>
+                        <a class="d-inline-flex align-items-center" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $issue['page_id']) ?>">Edit <?= e($issue['page_title']) ?> (<?= e($issue['path']) ?>)</a>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
         <?php if (($release_error ?? null) !== null): ?><p role="alert" class="alert alert-warning"><?= e($release_error) ?></p><?php endif; ?>
     </section>
     <?php if (($candidate ?? null) !== null): ?><form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/releases">
