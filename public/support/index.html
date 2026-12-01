@@ -1,32 +1,116 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; script-src 'self'; style-src 'self'; connect-src 'self'"><title>SiteCritter Support</title><meta name="theme-color" content="#17654b">
-<link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="support.css"></head>
-<body><a class="support-skip" href="#support-main">Skip to support</a><header><a href="/dashboard">SiteCritter</a><h1>Support inbox</h1><a href="settings/">Support setup</a>
-<button id="remember" type="button" disabled title="Remembered support sessions are not available here.">Remember this device</button><button id="forget" type="button">Forget device</button>
-<a id="support-signin" href="/login" hidden>Sign in to SiteCritter</a><button id="manage-devices" type="button" disabled>Manage remembered devices</button>
-<button id="notify" type="button">Enable notifications</button><button id="quiet" type="button" aria-pressed="false">Quiet mode</button></header>
-<p id="status" role="status" aria-live="polite">Connecting…</p>
-<form id="workspace-form"><label for="workspace">Support workspace</label><select id="workspace" required><option value="">Choose a support workspace</option></select><button>Open workspace</button></form>
-<main id="support-main" tabindex="-1"><nav aria-label="Support tickets"><h2>Tickets</h2><div id="inbox"></div></nav>
-<section aria-labelledby="subject"><h2 id="subject">Select a ticket</h2>
-<div id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
-<form id="reply"><label>Reply <textarea id="body" maxlength="12000" required></textarea></label>
-<label><input type="checkbox" id="internal"> Internal note (agents only)</label><button>Send</button></form>
-<form id="ticket-form"><label for="ticket-status">Status</label><select id="ticket-status"><option>open</option><option>pending</option><option>resolved</option></select>
-<label for="assigned">Assigned agent</label><select id="assigned"><option value="">Unassigned</option></select><button>Update ticket</button>
-<button id="refresh-ticket" type="button" hidden>Reload ticket settings</button></form>
-<p>Attachments are not available in this version. Browser notifications are foreground-only; the inbox is authoritative.</p></section>
-<section id="devices" class="devices" aria-labelledby="devices-title" hidden>
-<h2 id="devices-title" tabindex="-1">Your remembered support devices</h2>
-<p>These devices access support only. Signing out of SiteCritter revokes all your remembered support devices. Your other SiteCritter logins are separate.</p>
-<p>Confirm your current password for each change. It is cleared immediately after submission. This page does not store it.</p>
-<form id="device-form"><label for="device-password">Current password</label><input id="device-password" type="password" autocomplete="current-password" maxlength="1024" required>
-<button id="enroll-device" type="submit" disabled>Confirm remember device</button></form>
-<p id="device-status" role="status" aria-live="polite"></p><ul id="device-list"></ul>
-<button id="other-devices" type="button">Sign out other remembered devices</button>
-<p>If this browser has no recognized remembered device, this signs out all your remembered support devices. Your current SiteCritter login continues.</p>
-<button id="first-devices" type="button">Refresh device list</button><button id="more-devices" type="button" hidden>More devices</button>
-<button id="close-devices" type="button">Close device controls</button>
-</section></main>
-<script type="module" src="inbox.js"></script></body></html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; script-src 'self'; style-src 'self'; connect-src 'self'">
+    <title>SiteCritter Support</title>
+    <meta name="theme-color" content="#eef4f8" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#11232e" media="(prefers-color-scheme: dark)">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="stylesheet" href="support.css">
+    <link rel="stylesheet" href="inbox.css?v=contrast-1">
+</head>
+<body class="support-inbox">
+    <a class="support-skip" href="#support-main">Skip to support</a>
+    <header class="support-header">
+        <div class="support-container support-header-content">
+            <a class="support-brand" href="/dashboard" aria-label="SiteCritter dashboard">
+                <span class="support-brand-mark" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" focusable="false">
+                        <path d="m8.5 7-5 5 5 5m7-10 5 5-5 5M13 6l-2 12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </span>
+                <span>SiteCritter</span>
+            </a>
+            <a class="support-back" href="/dashboard">Back to dashboard</a>
+            <a class="support-back" href="settings/">Support setup</a>
+            <a id="support-signin" class="support-button support-primary" href="/login" hidden>Sign in to SiteCritter</a>
+        </div>
+    </header>
+    <main id="support-main" class="support-container" tabindex="-1">
+        <!-- support-inbox-content:start -->
+        <div class="support-intro">
+            <p class="support-kicker">Your SiteCritter workspace</p>
+            <h1>Support inbox</h1>
+            <p>Review incoming tickets, reply to customers, and track who is handling each conversation.</p>
+        </div>
+        <div class="support-toolbar support-panel">
+            <form id="workspace-form">
+                <div class="support-field">
+                    <label for="workspace">Support workspace</label>
+                    <select id="workspace" required><option value="">Choose a support workspace</option></select>
+                </div>
+                <button class="support-primary">Open workspace</button>
+            </form>
+            <p id="status" role="status" aria-live="polite">Connecting…</p>
+            <div class="support-preferences" role="group" aria-label="Inbox preferences">
+                <p class="support-preference-label">Inbox preferences</p>
+                <div class="support-preference-actions">
+                    <button id="remember" type="button" disabled title="Remembered support sessions are not available here.">Remember this device</button>
+                    <button id="manage-devices" type="button" disabled>Manage remembered devices</button>
+                    <button id="forget" type="button">Forget device</button>
+                    <button id="notify" type="button">Enable notifications</button>
+                    <button id="quiet" type="button" aria-pressed="false">Quiet mode</button>
+                </div>
+            </div>
+        </div>
+        <div class="support-grid">
+            <nav class="support-panel support-tickets" aria-label="Support tickets">
+                <h2>Tickets</h2>
+                <div id="inbox"></div>
+            </nav>
+            <section class="support-panel support-thread" aria-labelledby="subject">
+                <h2 id="subject">Select a ticket</h2>
+                <div id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+                <form id="reply">
+                    <label for="body">Reply</label>
+                    <textarea id="body" maxlength="12000" required></textarea>
+                    <div class="support-reply-actions">
+                        <label class="support-check" for="internal"><input type="checkbox" id="internal"> Internal note (agents only)</label>
+                        <button class="support-primary">Send</button>
+                    </div>
+                </form>
+                <form id="ticket-form">
+                    <div class="support-field">
+                        <label for="ticket-status">Status</label>
+                        <select id="ticket-status"><option>open</option><option>pending</option><option>resolved</option></select>
+                    </div>
+                    <div class="support-field">
+                        <label for="assigned">Assigned agent</label>
+                        <select id="assigned"><option value="">Unassigned</option></select>
+                    </div>
+                    <div class="support-ticket-actions">
+                        <button>Update ticket</button>
+                        <button id="refresh-ticket" type="button" hidden>Reload ticket settings</button>
+                    </div>
+                </form>
+                <p class="support-hint">Attachments are not available in this version. Browser notifications are foreground-only; the inbox is authoritative.</p>
+            </section>
+        </div>
+        <section id="devices" class="devices support-panel" aria-labelledby="devices-title" hidden>
+            <h2 id="devices-title" tabindex="-1">Your remembered support devices</h2>
+            <p>These devices access support only. Signing out of SiteCritter revokes all your remembered support devices. Your other SiteCritter logins are separate.</p>
+            <p>Confirm your current password for each change. It is cleared immediately after submission. This page does not store it.</p>
+            <form id="device-form">
+                <div class="support-field">
+                    <label for="device-password">Current password</label>
+                    <input id="device-password" type="password" autocomplete="current-password" maxlength="1024" required>
+                </div>
+                <button id="enroll-device" class="support-primary" type="submit" disabled>Confirm remember device</button>
+            </form>
+            <p id="device-status" role="status" aria-live="polite"></p>
+            <ul id="device-list"></ul>
+            <button id="other-devices" type="button">Sign out other remembered devices</button>
+            <p>If this browser has no recognized remembered device, this signs out all your remembered support devices. Your current SiteCritter login continues.</p>
+            <div class="support-device-actions">
+                <button id="first-devices" type="button">Refresh device list</button>
+                <button id="more-devices" type="button" hidden>More devices</button>
+                <button id="close-devices" type="button">Close device controls</button>
+            </div>
+        </section>
+        <!-- support-inbox-content:end -->
+    </main>
+    <script type="module" src="inbox.js"></script>
+</body>
+</html>

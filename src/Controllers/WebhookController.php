@@ -26,8 +26,10 @@ class WebhookController
 
         try {
             $this->app->billing()->handleStripeWebhook($payload, $signature);
-        } catch (RuntimeException $exception) {
-            return new Response($exception->getMessage(), 400, ['Content-Type' => 'text/plain']);
+        } catch (RuntimeException) {
+            return new Response('Stripe webhook was rejected.', 400, ['Content-Type' => 'text/plain']);
+        } catch (\Throwable) {
+            return new Response('Stripe webhook could not be processed.', 503, ['Content-Type' => 'text/plain']);
         }
 
         return new Response('ok', 200, ['Content-Type' => 'text/plain']);

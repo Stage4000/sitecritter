@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Application;
 use PDO;
+use RuntimeException;
 
 class AuditService
 {
@@ -36,6 +37,9 @@ class AuditService
      */
     public function recent(int $limit = 25): array
     {
+        if ((new PlatformSuperAdmin($this->app))->currentAccess() === null) {
+            throw new RuntimeException('Super admin access required.');
+        }
         $statement = $this->app->db()->pdo()->prepare(
             'SELECT al.*, u.name AS actor_name
              FROM audit_logs al

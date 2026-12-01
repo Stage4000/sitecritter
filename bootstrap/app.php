@@ -38,6 +38,11 @@ $app->router()->post('/logout', [App\Controllers\AuthController::class, 'logout'
 $app->router()->get('/dashboard', [App\Controllers\CustomerController::class, 'dashboard']);
 $app->router()->get('/account', [App\Controllers\ProfileController::class, 'show']);
 $app->router()->post('/account', [App\Controllers\ProfileController::class, 'save']);
+$app->router()->get('/support/services/{id}', [App\Controllers\CustomerSupportController::class, 'service']);
+$app->router()->get('/support/services/{id}/pages/{pageId}', [App\Controllers\CustomerSupportController::class, 'draft']);
+$app->router()->post('/support/services/{id}/pages/{pageId}', [App\Controllers\CustomerSupportController::class, 'draft']);
+$app->router()->get('/templates/{id}/preview', static fn (App\Http\Request $request, App\Application $app) =>
+    (new App\Controllers\TemplatePreviewController($app))->show($request));
 $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'catalog']);
 $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);
@@ -79,6 +84,7 @@ $app->router()->post('/services/{id}/builder/unpublish', [App\Controllers\Builde
 $app->router()->post('/forms/submit/{websiteId}/{pageId}', [App\Controllers\PublicFormController::class, 'submit']);
 $app->router()->post('/webhooks/stripe', [App\Controllers\WebhookController::class, 'stripe']);
 
+$app->router()->get('/admin/staff', [App\Controllers\AdminStaffController::class, 'index']);
 $app->router()->get('/admin', [App\Controllers\AdminController::class, 'dashboard']);
 $app->router()->post('/admin/billing/renewals/run', [App\Controllers\AdminController::class, 'runRenewalSweep']);
 $app->router()->post('/admin/billing/collections/run', [App\Controllers\AdminController::class, 'runCollectionsSweep']);
@@ -89,14 +95,20 @@ $app->router()->post('/admin/dns/reconcile/run', [App\Controllers\AdminControlle
 $app->router()->post('/admin/mail/reconcile/run', [App\Controllers\AdminController::class, 'runMailboxReconciliationSweep']);
 $app->router()->post('/admin/alerts/{id}/acknowledge', [App\Controllers\AdminController::class, 'acknowledgeAlert']);
 $app->router()->get('/admin/customers', [App\Controllers\AdminController::class, 'customers']);
+$app->router()->get('/admin/support', static function (App\Http\Request $request, App\Application $app): App\Http\Response {
+    return (new App\Controllers\AdminSupportInboxController($app))->index();
+});
 $app->router()->get('/admin/customers/new', [App\Controllers\AdminCustomerController::class, 'create']);
 $app->router()->post('/admin/customers', [App\Controllers\AdminCustomerController::class, 'store']);
 $app->router()->get('/admin/customers/{id}', [App\Controllers\AdminController::class, 'customerDetail']);
 $app->router()->post('/admin/customers/{id}/preview', [App\Controllers\AdminCustomerPreviewController::class, 'start']);
 $app->router()->get('/admin/customer-preview', [App\Controllers\AdminCustomerPreviewController::class, 'show']);
 $app->router()->post('/admin/customer-preview/end', [App\Controllers\AdminCustomerPreviewController::class, 'end']);
+$app->router()->post('/admin/customers/{id}/switch', [App\Controllers\CustomerSupportController::class, 'switchAdmin']);
+$app->router()->post('/admin/customer-support/end', [App\Controllers\CustomerSupportController::class, 'end']);
 $app->router()->get('/admin/products', [App\Controllers\AdminController::class, 'products']);
 $app->router()->post('/admin/products', [App\Controllers\AdminController::class, 'storeProduct']);
+$app->router()->post('/admin/products/{id}/edit', [App\Controllers\AdminController::class, 'updateProduct']);
 $app->router()->get('/admin/templates', [App\Controllers\AdminController::class, 'templates']);
 $app->router()->post('/admin/templates', [App\Controllers\AdminController::class, 'storeTemplate']);
 $app->router()->get('/admin/services', [App\Controllers\AdminController::class, 'services']);
@@ -107,6 +119,15 @@ $app->router()->post('/admin/services/{id}/backups/{backupId}/restore', [App\Con
 $app->router()->get('/admin/jobs', [App\Controllers\AdminController::class, 'jobs']);
 $app->router()->get('/admin/jobs/{id}', [App\Controllers\AdminController::class, 'jobDetail']);
 $app->router()->post('/admin/jobs/{id}/registrar-review', [App\Controllers\AdminController::class, 'reviewRegistrarOperation']);
+$app->router()->post('/admin/platform-settings/namesilo-markup', [App\Controllers\PlatformSuperAdminController::class, 'changeNameSiloMarkup']);
+$app->router()->get('/admin/platform-settings', [App\Controllers\PlatformSuperAdminController::class, 'index']);
+$app->router()->post('/admin/platform-settings/save', [App\Controllers\PlatformSuperAdminController::class, 'save']);
+$app->router()->post('/admin/platform-settings/display-name', [App\Controllers\PlatformSuperAdminController::class, 'changeDisplayName']);
+$app->router()->post('/admin/platform-settings/pixabay-key', [App\Controllers\PlatformSuperAdminController::class, 'replacePixabayKey']);
+$app->router()->post('/admin/platform-settings/namesilo-key', [App\Controllers\PlatformSuperAdminController::class, 'replaceNameSiloKey']);
+$app->router()->post('/admin/platform-settings/stripe-payment-key', [App\Controllers\PlatformSuperAdminController::class, 'replaceStripeSecretKey']);
+$app->router()->post('/admin/platform-settings/stripe-webhook-secret', [App\Controllers\PlatformSuperAdminController::class, 'replaceStripeWebhookSecret']);
+$app->router()->post('/admin/platform-settings/super-admins', [App\Controllers\PlatformSuperAdminController::class, 'changeGrant']);
 $app->router()->get('/admin/audit', [App\Controllers\AdminController::class, 'audit']);
 
 

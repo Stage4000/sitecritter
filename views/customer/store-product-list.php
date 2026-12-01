@@ -7,14 +7,22 @@
         <div class="d-flex flex-wrap align-items-center gap-2">
             <a class="site-link" href="<?= e($storeSettingsPath) ?>">Store settings</a>
             <a class="site-link" href="/services/<?= e((string) $service['id']) ?>/store/quotes">Checkout drafts</a>
-            <a class="btn btn-primary text-white text-decoration-none d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productsPath) ?>/new">Add product</a>
+            <?php if ($products !== [] || $before !== null): ?>
+                <a class="btn btn-primary text-white text-decoration-none d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productsPath) ?>/new">Add product</a>
+            <?php endif; ?>
         </div>
     </div>
     <?php if ($products === []): ?>
         <div class="card">
             <div class="card-body p-4">
                 <h3 class="h5">No product drafts<?= $before === null ? ' yet' : ' on this page' ?></h3>
-                <?php if ($before === null): ?><p class="mb-0">Add a product to prepare its details and preview how it reads.</p><?php endif; ?>
+                <?php if ($before === null): ?>
+                    <p>Add your first product and save it as a draft. You can preview it privately. Saving a draft doesn’t publish it.</p>
+                    <a class="btn btn-primary text-white text-decoration-none d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productsPath) ?>/new">Add product</a>
+                <?php else: ?>
+                    <p>There aren’t any older drafts here. Return to the newest drafts to keep working.</p>
+                    <a class="site-link" href="<?= e($productsPath) ?>">Newest drafts</a>
+                <?php endif; ?>
             </div>
         </div>
     <?php else: ?>
@@ -32,7 +40,7 @@
             <?php endforeach; ?>
         </ul>
     <?php endif; ?>
-    <?php if ($nextBefore !== null || $before !== null): ?>
+    <?php if ($products !== [] && ($nextBefore !== null || $before !== null)): ?>
         <nav aria-label="Product draft pages">
             <?php if ($before !== null): ?><a class="site-link" href="<?= e($productsPath) ?>">Newest drafts</a><?php endif; ?>
             <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($productsPath) ?>?before=<?= e((string) $nextBefore) ?>">Older drafts</a><?php endif; ?>

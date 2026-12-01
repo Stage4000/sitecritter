@@ -276,6 +276,9 @@ class ServiceQueryService
      */
     private function hydrateDetail(array $service, bool $inboxSummary): array
     {
+        if (($service['service_type'] ?? null) === 'email_service' && ($service['purchased_mailbox_slots'] ?? null) !== null) {
+            $service['email_accounts'] = (int) $service['purchased_mailbox_slots'];
+        }
         $hierarchy = new ServiceHierarchyPolicy();
         $domainAuthorityServiceId = $hierarchy->domainAuthorityServiceId($service);
 

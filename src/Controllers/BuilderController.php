@@ -10,6 +10,7 @@ use App\Http\Response;
 use App\Services\BuilderPageSubmission;
 use App\Services\BuilderSettingsSubmission;
 use App\Services\BuilderPageValidationException;
+use App\Services\CustomerSupportGrants;
 use RuntimeException;
 
 class BuilderController
@@ -232,9 +233,9 @@ class BuilderController
         }
         try {
             if ($mode === 'create') {
-                $pageId = $this->app->builder()->createPage((int) $user['customer_id'], $serviceId, $submission['values'], (int) $user['id']);
+                $pageId = $this->app->builder()->createPage((int) $user['customer_id'], $serviceId, $submission['values'], $this->editorActor($user));
             } else {
-                $this->app->builder()->saveDraft((int) $user['customer_id'], $serviceId, $pageId, $submission['values'], (int) $user['id']);
+                $this->app->builder()->saveDraft((int) $user['customer_id'], $serviceId, $pageId, $submission['values'], $this->editorActor($user));
             }
         } catch (BuilderPageValidationException $exception) {
             return $this->pageSubmissionFailure($context, $submission['values'], $exception->errors, 422);
@@ -317,7 +318,7 @@ class BuilderController
                 (int) $user['customer_id'],
                 (int) $request->route('id'),
                 (int) $request->input('template_id'),
-                (int) $user['id']
+                $this->editorActor($user)
             );
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
@@ -352,7 +353,7 @@ class BuilderController
             return $this->settingsSubmissionFailure($context, $submission['values'], $submission['errors'], $submission['too_large'] ? 413 : 422);
         }
         try {
-            $this->app->builder()->updateWebsiteSettings((int) $user['customer_id'], $serviceId, $submission['values'], (int) $user['id']);
+            $this->app->builder()->updateWebsiteSettings((int) $user['customer_id'], $serviceId, $submission['values'], $this->editorActor($user));
         } catch (RuntimeException) {
             return $this->settingsSubmissionFailure($context, $submission['values'], ['_form' => 'The save could not be confirmed. Review the saved settings before trying again.'], 503);
         }
@@ -427,7 +428,7 @@ class BuilderController
         }
 
         try {
-            $this->app->builder()->publishWebsite((int) $user['customer_id'], (int) $request->route('id'), (int) $user['id']);
+            $this->app->builder()->publishWebsite((int) $user['customer_id'], (int) $request->route('id'), $this->editorActor($user));
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
 
@@ -453,7 +454,7 @@ class BuilderController
         }
 
         try {
-            $this->app->builder()->unpublishWebsite((int) $user['customer_id'], (int) $request->route('id'), (int) $user['id']);
+            $this->app->builder()->unpublishWebsite((int) $user['customer_id'], (int) $request->route('id'), $this->editorActor($user));
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
 
@@ -463,6 +464,26 @@ class BuilderController
         flash('success', 'Website unpublished.');
 
         return $this->app->redirect('/services/' . $request->route('id') . '/builder');
+    }
+
+    /** @param array<mixed> $effective */
+    private function editorActor(array $effective): int
+    {
+        $auth = $this->app->auth();
+        if (!$auth->inCustomerSupport()) {
+            return (int) $effective['id'];
+        }
+        $session = CustomerSupportGrants::session();
+        $real = $auth->refreshRealUser();
+        $admin = CustomerSupportGrants::id($real['id'] ?? null);
+        if (!$session || !$admin || $session['admin_id'] !== $admin
+            || $session['customer_id'] !== CustomerSupportGrants::id($effective['customer_id'] ?? null)
+            || ($effective['support_mode'] ?? null) !== 'admin_switch'
+            || !in_array('admin', (array) ($real['roles'] ?? []), true)
+            || !(new CustomerSupportGrants($this->app))->admit($session, $admin)) {
+            throw new RuntimeException('This customer workspace is no longer authorized.');
+        }
+        return $admin;
     }
 
     /**

@@ -1,4 +1,5 @@
 const $=id=>document.getElementById(id);
+const panelSurface=document.querySelector('[data-support-surface=admin-panel]')!==null;
 let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch=0,notify=false,quiet=false,known=new Map(),booted=false,pending=null,activeUser=0,rendered=new Set();
 let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false;
@@ -10,6 +11,7 @@ async function api(action,data={},get=false){
  let url='/support-api.php';
  if(get)url+='?'+new URLSearchParams(payload);
  else Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,'X-Support-User':String(activeUser)},body:JSON.stringify(payload)});
+ if(panelSurface)options.headers={...options.headers,'X-SiteCritter-Support-Surface':'admin-panel'};
  const response=await fetch(url,options);const result=await response.json();
  if(!response.ok){
  if(response.status===401||response.status===403){
@@ -219,7 +221,7 @@ if(initial&&/^[0-9]+$/.test(initial))workspace=Number(initial);
   }
  }catch(error){state(error.message,true)}
 })();
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(!panelSurface&&'serviceWorker'in navigator)navigator.serviceWorker.register('/support/sw.js',{scope:'/support/'}).catch(()=>{});
 
 // Remove private DOM/password/draft snapshots before history navigation. Network-only SW caches are separate from browser back/forward snapshots.
 window.addEventListener('pagehide',()=>clearPrivate('Sign in to continue'));

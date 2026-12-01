@@ -17,6 +17,7 @@ class BuilderPageSubmission
         'form_enabled', 'form_heading', 'form_intro', 'form_submit_label',
         'form_success_message', 'form_layout', 'form_phone', 'section_order',
         'access_visibility', 'access_offer', 'access_visitor_copy', 'access_revision',
+        'content_mode', 'block_stack_json',
     ];
 
     /**
@@ -49,6 +50,12 @@ class BuilderPageSubmission
                 $errors[$required] = 'Enter a page ' . $required . '.';
             }
         }
+        if (isset($values['content_mode']) && !in_array($values['content_mode'], ['', 'blocks'], true)) {
+            $errors['block_stack_json'] = 'This editor mode is not recognized. Reload the page and try again.';
+        }
+        if (($values['content_mode'] ?? '') === 'blocks' && !isset($values['block_stack_json'])) {
+            $errors['block_stack_json'] = 'The block stack is missing from this save. Reload the page and try again.';
+        }
         if (isset($values['form_layout']) && !in_array($values['form_layout'], ['split', 'stacked'], true)) {
             $errors['form_layout'] = 'Choose a contact form layout.';
         }
@@ -79,6 +86,10 @@ class BuilderPageSubmission
         $context['editor'] = array_replace((array) $context['editor'], array_intersect_key($values, (array) $context['editor']));
         if (isset($context['access_editor'])) {
             $context['access_editor'] = array_replace((array) $context['access_editor'], array_intersect_key($values, (array) $context['access_editor']));
+        }
+        if (($values['content_mode'] ?? null) === 'blocks' && isset($values['block_stack_json'])) {
+            $context['block_stack_submitted_json'] = $values['block_stack_json'];
+            $context['block_stack'] = BuilderBlockStack::recover($values['block_stack_json']) ?? ($context['block_stack'] ?? null);
         }
         $context['draft_errors'] = $errors;
         $context['draft_unsaved'] = true;

@@ -1,8 +1,12 @@
 <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
         <div>
             <h1 class="h3 mb-1">Admin dashboard</h1>
             <p class="text-muted mb-0">Operational overview for the Phase 1 foundation.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-primary" href="/admin/support">Support inbox</a>
+            <a class="btn btn-outline-secondary" href="/admin/staff">Admin staff</a>
         </div>
     </div>
 
@@ -53,6 +57,41 @@
             <div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Open operator alerts</div><div class="display-6 fw-bold"><?= e((string) $metrics['open_operator_alerts']) ?></div></div></div>
         </div>
     </div>
+
+    <?php if (($paymentHistory ?? null) !== null): ?>
+        <section class="card table-card mb-4" aria-labelledby="admin-payment-history-title">
+            <div class="card-body">
+                <h2 id="admin-payment-history-title" class="h5 mb-2">Recorded Stripe payments (USD)</h2>
+                <p class="text-muted small">Gross USD invoice payments recorded by SiteCritter in the last six billing-calendar months. The current month is partial. Excludes test and unclassified sessions; does not account for refunds, disputes, fees, or payouts.</p>
+                <?php if (!$paymentHistory['available']): ?>
+                    <p class="mb-0">Payment history is temporarily unavailable.</p>
+                <?php elseif (max(array_column($paymentHistory['rows'], 'payment_count')) === 0): ?>
+                    <p class="mb-0">No eligible payments were recorded for this period.</p>
+                <?php else: ?>
+                    <?php $largestMonth = max(array_column($paymentHistory['rows'], 'amount_cents')); ?>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <caption class="visually-hidden">Monthly recorded Stripe payments in USD</caption>
+                            <thead><tr><th scope="col">Recorded month</th><th scope="col">Payments</th><th scope="col">Gross amount</th></tr></thead>
+                            <tbody>
+                            <?php foreach ($paymentHistory['rows'] as $month): ?>
+                                <?php $amount = $month['amount_cents']; ?>
+                                <tr>
+                                    <th scope="row"><time datetime="<?= e($month['month']) ?>"><?= e($month['label']) ?></time></th>
+                                    <td><?= e((string) $month['payment_count']) ?></td>
+                                    <td>
+                                        <span class="d-inline-block text-nowrap me-2"><?= e((string) intdiv($amount, 100) . '.' . str_pad((string) ($amount % 100), 2, '0', STR_PAD_LEFT)) ?></span>
+                                        <meter class="align-middle" min="0" max="<?= e((string) $largestMonth) ?>" value="<?= e((string) $amount) ?>" aria-hidden="true"></meter>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
+            </div>
+        </section>
+    <?php endif; ?>
 
     <div class="card table-card mb-4">
         <div class="card-body">

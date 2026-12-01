@@ -1,3 +1,4 @@
+<?php $fullAdminPanel = \App\Services\AdminSupportPolicy::fullPanel($app, $authUser); ?>
 <?php if (($service['status'] ?? '') === 'runtime_ready'): ?>
 <div class="alert alert-warning">Runtime ready. Public delivery is held pending frontend acceptance.</div>
 <?php endif; ?>
@@ -30,6 +31,7 @@
                         <div class="small text-muted">Suspended at <?= e((string) $service['suspended_at']) ?></div>
                     <?php endif; ?>
                 </div>
+                <?php if ($fullAdminPanel): ?>
                 <div class="col-lg-5">
                     <?php if (!in_array($service['status'], ['suspended', 'suspending'], true)): ?>
                         <form method="post" action="/admin/services/<?= e((string) $service['id']) ?>/suspend">
@@ -45,6 +47,7 @@
                         </form>
                     <?php endif; ?>
                 </div>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -261,12 +264,12 @@
                                 <?php if ($legacyRestore && $backup['status'] === 'completed' && !\App\Services\BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)): ?>
                                     <p class="small text-warning mt-2 mb-0">Verification metadata unavailable. Create a new backup before restoring.</p>
                                 <?php endif; ?>
-                                <?php if ($legacyRestore && $backup['status'] === 'completed' && !empty($summary['has_website']) && \App\Services\BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)): ?>
+                                <?php if ($fullAdminPanel && $legacyRestore && $backup['status'] === 'completed' && !empty($summary['has_website']) && \App\Services\BackupSnapshotIntegrity::isVerifiable($summary['integrity'] ?? null)): ?>
                                     <form class="mt-3" method="post" action="/admin/services/<?= e((string) $service['id']) ?>/backups/<?= e((string) $backup['id']) ?>/restore">
                                         <?= csrf_input() ?>
                                         <button class="btn btn-outline-primary btn-sm" type="submit">Restore builder content and settings</button>
                                     </form>
-                                <?php elseif ($format === 2 && $backup['status'] === 'completed'): ?>
+                                <?php elseif ($fullAdminPanel && $format === 2 && $backup['status'] === 'completed'): ?>
                                     <?php if (empty($checkedReleaseBinding) || $releaseId === null): ?>
                                         <p class="small text-warning-emphasis mt-2 mb-0">Repair requires the original website binding and complete verification details.</p>
                                     <?php elseif ($releaseId === ($selectedCheckedRelease ?? null)): ?>

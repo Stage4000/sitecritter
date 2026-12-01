@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="art-title">
+<title id="art-title">Illustration of bread, fruit and a kitchen notebook</title>
+<defs><linearGradient id="scene" x2="1" y2="1"><stop stop-color="#a35d49"/><stop offset="1" stop-color="#e3b885"/></linearGradient></defs>
+<path fill="url(#scene)" d="M0 0h960v600H0z"/><path d="M0 443h960m-960 90h960" stroke="#8c513b" stroke-width="6"/><path d="M98 156h493l98 293H149z" fill="#8d4b3b"/><path d="M209 350q-26-123 86-146 122-21 173 87 44 92-68 110H281q-48 0-72-51z" fill="#dd9f58"/><path d="m259 282 87-36m-65 90 96-42m-66 87 97-41" stroke="#9a633e" stroke-width="11"/><g fill="#9f413b"><circle cx="680" cy="178" r="58"/><circle cx="769" cy="229" r="55"/></g><path d="M670 131q41-73 106-65-10 58-66 65" fill="#637d4c"/><path d="M629 330h235v167H629z" fill="#f3dec0"/><path d="M666 383h158m-158 41h127m-127 41h137" stroke="#9a7361" stroke-width="8"/>
+</svg>

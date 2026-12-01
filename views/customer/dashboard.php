@@ -1,5 +1,6 @@
 <?php
 $inCustomerSupport = !empty($inCustomerSupport);
+$canOrder = !$inCustomerSupport || !empty($support_ordering_enabled);
 $websiteServices = array_filter($services, static fn (array $service): bool => ($service['service_type'] ?? '') === 'website_hosting');
 $activeWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => ($service['status'] ?? '') === 'active'));
 $attentionWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => in_array($service['status'] ?? '', ['failed', 'suspended'], true)));
@@ -10,9 +11,19 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
         <p class="site-dashboard-kicker">Your SiteCritter workspace</p>
         <h1>Dashboard</h1>
         <?php if ($inCustomerSupport): ?>
-            <p>Customer support view. Service information is read-only.</p>
+            <p>You’re acting in this customer’s workspace. Your actions are recorded under your admin account.</p>
+            <?php if ($canOrder): ?>
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" href="/catalog">Add a service</a>
+                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#invoices">View invoices</a>
+                </div>
+            <?php endif; ?>
         <?php else: ?>
             <p>Manage your websites, domains, email and billing from one place.</p>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" href="/catalog">Add a service</a>
+                <span class="small text-muted">Choose a plan, then pay its invoice to start setup.</span>
+            </div>
             <nav class="site-dashboard-links" aria-label="Dashboard shortcuts">
                 <a href="#services">Services</a>
                 <a href="#subscriptions">Subscriptions</a>
@@ -66,7 +77,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
     <?php endif; ?>
 
     <div class="row g-4">
-        <div class="<?= $inCustomerSupport ? 'col-12' : 'col-lg-7' ?>">
+        <div class="<?= $canOrder ? 'col-lg-7' : 'col-12' ?>">
             <div class="card table-card">
                 <div class="card-body">
                     <div class="site-dashboard-service-head mb-3">
@@ -88,7 +99,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                 $hasWebsite = $type === 'website_hosting' && is_array($service['website'] ?? null);
                                 $builderAvailable = $status === 'active' && \App\Services\BuilderEnrollmentPolicy::allows($service);
                                 $primaryLinks = $type === 'website_hosting'
-                                    ? ['#website' => 'Website setup', '#primary-domain' => 'Manage domains']
+                                    ? ['#site-health' => 'Launch checklist', '#website' => 'Website setup', '#primary-domain' => 'Manage domains']
                                     : ($type === 'email_service' ? ['' => 'Manage mailboxes', '#forwarders' => 'Email forwarders'] : []);
                                 if ($hasWebsite && $status === 'active') {
                                     $primaryLinks += ['/forms' => 'Messages', '/statistics' => 'Statistics'];
@@ -103,7 +114,15 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                     <span class="<?= e(status_class($status)) ?>"><?= e($status) ?></span>
                                 </div>
                                 <?php if ($inCustomerSupport): ?>
-                                    <div class="site-dashboard-links"><a href="<?= e($serviceBase) ?>">View service overview</a></div>
+                                    <div class="site-dashboard-links">
+                                        <?php if ($canOrder): ?>
+                                            <a href="/services/<?= $serviceId ?>">Open service workspace</a>
+                                            <?php if ($type === 'website_hosting'): ?>
+                                                <a href="/services/<?= $serviceId ?>#site-health">Launch checklist</a>
+                                            <?php endif; ?>
+                                        <?php endif; ?>
+                                        <a href="<?= e($serviceBase) ?>">View service overview</a>
+                                    </div>
                                 <?php else: ?>
                                     <div class="small text-muted">Billing: <?= e((string) $service['billing_status']) ?></div>
                                     <div class="site-dashboard-links" role="group" aria-label="Service tools">
@@ -136,7 +155,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                                 <a href="<?= e((string) $nextStep['action_url']) ?>"><?= e((string) $nextStep['action_label']) ?></a>
                                             <?php endif; ?>
                                         <?php elseif (!empty($service['onboarding']['total']) && ($service['onboarding']['completed'] ?? 0) === $service['onboarding']['total']): ?>
-                                            <span class="text-muted">Launch checklist complete.</span>
+                                            <span class="text-muted">Saved setup steps complete.</span>
                                         <?php else: ?>
                                             <a href="<?= e($serviceBase) ?>">Review setup details</a>
                                         <?php endif; ?>
@@ -148,10 +167,11 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                 </div>
             </div>
         </div>
-        <?php if (!$inCustomerSupport): ?>
+        <?php if ($canOrder): ?>
         <div class="col-lg-5">
             <div class="card table-card">
                 <div class="card-body">
+                    <?php if (!$inCustomerSupport): ?>
                     <h2 class="h5 mb-3" id="subscriptions" tabindex="-1">Subscriptions</h2>
                     <div class="vstack gap-3 mb-4">
                         <?php if (empty($subscriptions)): ?>
@@ -172,13 +192,14 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                         <?php endforeach; ?>
                     </div>
 
+                    <?php endif; ?>
                     <h2 class="h5 mb-3" id="invoices" tabindex="-1">Invoices</h2>
                     <div class="vstack gap-3">
                         <?php if (!$invoices): ?>
                             <p class="text-muted mb-0">No invoices yet.</p>
                         <?php endif; ?>
                         <?php foreach ($invoices as $invoice): ?>
-                            <div class="border rounded p-3 site-dashboard-record">
+                            <div class="border rounded p-3 site-dashboard-record" id="invoice-<?= (int) $invoice['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold">Invoice #<?= e((string) $invoice['id']) ?></div>
@@ -209,6 +230,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                 </div>
             </div>
 
+            <?php if (!$inCustomerSupport): ?>
             <div class="card table-card mt-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3" id="updates" tabindex="-1">Recent updates</h2>
@@ -228,6 +250,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                     </div>
                 </div>
             </div>
+            <?php endif; ?>
         </div>
         <?php endif; ?>
     </div>

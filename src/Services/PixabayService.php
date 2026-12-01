@@ -68,7 +68,7 @@ class PixabayService
         if (!$this->enabled()) {
             return [
                 'query' => $query,
-                'error' => 'Pixabay is not configured. Set PIXABAY_API_KEY to enable image search.',
+                'error' => 'Pixabay image search is unavailable.',
                 'results' => [],
             ];
         }
@@ -85,10 +85,10 @@ class PixabayService
 
         try {
             $response = $this->request('GET', $url, [], '');
-        } catch (RuntimeException $exception) {
+        } catch (\Throwable) {
             return [
                 'query' => $query,
-                'error' => 'Pixabay request failed: ' . $exception->getMessage(),
+                'error' => 'Pixabay request could not be completed.',
                 'results' => [],
             ];
         }
@@ -170,7 +170,7 @@ class PixabayService
             }
 
             curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($curl, CURLOPT_FOLLOWLOCATION, true);
+            curl_setopt($curl, CURLOPT_FOLLOWLOCATION, false);
             curl_setopt($curl, CURLOPT_TIMEOUT, 20);
             curl_setopt($curl, CURLOPT_CUSTOMREQUEST, strtoupper($method));
 
@@ -184,10 +184,9 @@ class PixabayService
 
             $responseBody = curl_exec($curl);
             if ($responseBody === false) {
-                $error = curl_error($curl);
                 curl_close($curl);
 
-                throw new RuntimeException('cURL request failed: ' . $error);
+                throw new RuntimeException('Pixabay transport failed.');
             }
 
             $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
@@ -206,6 +205,7 @@ class PixabayService
                 'content' => $body,
                 'timeout' => 20,
                 'ignore_errors' => true,
+                'follow_location' => 0,
             ],
         ]);
 

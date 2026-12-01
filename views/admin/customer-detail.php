@@ -5,7 +5,13 @@
             <p class="text-muted mb-0"><?= e($customer['billing_email']) ?></p>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <?php if (($customer['status'] ?? null) === 'active'): ?>
+            <?php if (!empty($supportEnabled)): ?>
+                <form method="post" action="/admin/customers/<?= e((string) $customer['id']) ?>/switch">
+                    <?= csrf_input() ?>
+                    <input type="hidden" name="customer_workspace" value="1">
+                    <button type="submit" class="btn btn-primary">Sign in as customer</button>
+                </form>
+            <?php elseif (($customer['status'] ?? null) === 'active'): ?>
                 <form method="post" action="/admin/customers/<?= e((string) $customer['id']) ?>/preview">
                     <?= csrf_input() ?>
                     <button type="submit" class="btn btn-outline-primary">Preview dashboard (read-only)</button>
@@ -14,6 +20,10 @@
             <a class="btn btn-outline-secondary" href="/admin/customers">Back to customers</a>
         </div>
     </div>
+
+    <?php if (!empty($supportEnabled)): ?>
+        <p class="text-muted mb-4">Open this customer's workspace for up to 10 minutes. No customer login is needed. Open sites, edit supported drafts, order services, and view invoices from the customer’s workspace.</p>
+    <?php endif; ?>
 
     <div class="row g-4">
         <div class="col-lg-6">

@@ -3,6 +3,7 @@ $siteNavigationBase = '/services/' . (string) $service['id'];
 $siteNavigationSection = $workspaceSection ?? 'messages';
 $siteNavigationItems = [
     'overview' => ['', 'Overview', false, false],
+    'health' => ['#site-health', 'Launch checklist', false, false],
     'builder' => ['/builder', 'Edit website', true, !empty($workspaceBuilderEditor)],
     'messages' => ['/forms', 'Messages', false, ($message ?? null) !== null],
     'statistics' => ['/statistics', 'Statistics', false, false],
@@ -16,6 +17,9 @@ $siteNavigationItems = [
 $siteNavigationLinks = '';
 $siteNavigationCurrent = '';
 foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $descendant]) {
+    if ($section === 'health' && ($service['service_type'] ?? '') !== 'website_hosting') {
+        continue;
+    }
     $ownerModule = in_array($section, ['statistics', 'redirects', 'articles', 'forum', 'paid-access'], true);
     if ($ownerModule && isset($authUser) && (!in_array('customer', (array) ($authUser['roles'] ?? []), true) || in_array('admin', (array) ($authUser['roles'] ?? []), true))) {
         continue;

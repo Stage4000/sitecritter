@@ -3,6 +3,7 @@
 declare(strict_types=1);
 namespace App\Installer;
 
+use App\Services\PlatformSuperAdmin;
 use PDO;
 use RuntimeException;
 
@@ -61,7 +62,8 @@ final class InitialAdmin
             $q = $pdo->prepare("INSERT INTO user_roles (user_id,role_id,created_at) SELECT ?, id, NOW() FROM roles WHERE name IN ('admin','staff')");
             $q->execute([$userId]);
             if ($q->rowCount() !== 2) { throw new RuntimeException('Initial administrator role assignment failed.'); }
-            $pdo->commit();
+            PlatformSuperAdmin::bindFirstActiveAdmin($pdo, $userId, $identity['email'], true);
+            if (!$pdo->commit()) { throw new RuntimeException('Initial account commit not confirmed.'); }
         } catch (\Throwable $error) {
             if ($pdo->inTransaction()) { $pdo->rollBack(); }
             throw $error;
