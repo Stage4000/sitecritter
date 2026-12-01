@@ -11,6 +11,8 @@ class AuthService
 {
     /** @var array<mixed> */
     private ?array $user = null;
+    /** @var array<mixed>|null */
+    private ?array $supportUser = null;
 
     public function __construct(private readonly Application $app)
     {
@@ -20,6 +22,12 @@ class AuthService
      * @return array<mixed>
      */
     public function user(): ?array
+    {
+        return $this->supportUser ?? $this->realUser();
+    }
+
+    /** @return array<mixed>|null */
+    private function realUser(): ?array
     {
         if ($this->user !== null) {
             return $this->user;
@@ -45,7 +53,7 @@ class AuthService
         $user = $statement->fetch(PDO::FETCH_ASSOC);
 
         if (!$user || !(bool) $user['is_active']) {
-            unset($_SESSION['auth_user_id'], $_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce']);
+            unset($_SESSION['auth_user_id'], $_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce'], $_SESSION[CustomerSupportGrants::SESSION_KEY]);
 
             return null;
         }
@@ -73,6 +81,32 @@ class AuthService
         return $this->user();
     }
 
+    /** @return array<mixed>|null */
+    public function refreshRealUser(): ?array
+    {
+        $this->user = null;
+        return $this->realUser();
+    }
+
+    public function inCustomerSupport(): bool
+    {
+        return $this->supportUser !== null;
+    }
+
+    /** @param array<mixed> $customer @param callable():\App\Http\Response $operation */
+    public function renderInCustomerSupport(array $customer, callable $operation): \App\Http\Response
+    {
+        if ($this->supportUser !== null || ($customer['roles'] ?? null) !== ['customer']) {
+            throw new \LogicException('Invalid support identity.');
+        }
+        $this->supportUser = $customer;
+        try {
+            return $operation();
+        } finally {
+            $this->supportUser = null;
+        }
+    }
+
     public function hasRole(string $role): bool
     {
         return in_array($role, $this->user()['roles'] ?? [], true);
@@ -94,7 +128,7 @@ class AuthService
             return false;
         }
 
-        unset($_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce']);
+        unset($_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce'], $_SESSION[CustomerSupportGrants::SESSION_KEY]);
         $_SESSION['auth_user_id'] = (int) $user['id'];
         $this->user = null;
 
@@ -109,7 +143,7 @@ class AuthService
                 (new \App\SupportDesk\DeviceSessions($this->app->db()->pdo()))->revokeForPlatformLogout($userId);
             }
         } finally {
-            unset($_SESSION['auth_user_id'], $_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce']);
+            unset($_SESSION['auth_user_id'], $_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce'], $_SESSION[CustomerSupportGrants::SESSION_KEY]);
             $this->user = null;
         }
     }
@@ -182,7 +216,7 @@ class AuthService
             throw $throwable;
         }
 
-        unset($_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce']);
+        unset($_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce'], $_SESSION[CustomerSupportGrants::SESSION_KEY]);
         $_SESSION['auth_user_id'] = $userId;
         $this->user = null;
 
