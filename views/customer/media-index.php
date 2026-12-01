@@ -1,0 +1,88 @@
+<?php
+$mediaBase = '/services/' . (int) $service['id'] . '/media';
+$picker = !empty($picker);
+$nativeProduct = $nativeProduct ?? null;
+$pageQuery = ['q' => $search];
+if ($picker) { $pageQuery['pick'] = '1'; }
+if ($nativeProduct !== null) { $pageQuery['native_product'] = $nativeProduct['id']; }
+$freshMedia = $mediaBase . ($nativeProduct !== null ? '?native_product=' . (int) $nativeProduct['id'] : ($picker ? '?pick=1' : ''));
+?>
+<section class="site-workspace media-workspace" aria-labelledby="media-heading" data-media-library data-service-id="<?= e((string) $service['id']) ?>">
+    <p class="text-body-secondary"><?= e((string) $website['name']) ?></p>
+    <h1 id="media-heading">Media</h1>
+    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <p>Upload an image once, then use it in this website’s page design, articles and product drafts. Adding an image does not save or publish that content.</p>
+    <p class="media-public-note"><strong>Website images are public files.</strong> Upload images you have permission to share. Do not upload private documents or personal records.</p>
+    <?php if ($notice !== ''): ?><div role="alert" class="alert alert-warning"><?= e($notice) ?></div><?php endif; ?>
+    <?php if (!empty($checkLatest)): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($mediaBase) ?>">Check latest images (new tab)</a><?php endif; ?>
+    <?php if ($picker): ?>
+        <p data-media-picker-status role="status">Choose an image below to return it to your editor. Your other edits stay in the editor.</p>
+        <noscript><p>The image chooser needs JavaScript. You can still upload here. Save your editor draft, then reopen it to see newly uploaded images.</p></noscript>
+    <?php endif; ?>
+    <?php if ($nativeProduct !== null): ?>
+        <p>Choose a photo for <strong><?= e($nativeProduct['name']) ?></strong>. This opens its saved product draft in this tab. Save that draft to keep the photo. Save any product text before opening Media.</p>
+    <?php endif; ?>
+    <details class="media-upload" <?= $notice !== '' || ($assets === [] && $search === '') ? 'open' : '' ?>>
+        <summary>Add an image</summary>
+        <form method="post" action="<?= e($mediaBase) ?>" enctype="multipart/form-data" data-media-upload <?= $notice !== '' && $description !== '' ? 'data-workspace-unsaved="true"' : '' ?>>
+            <?= csrf_input() ?>
+            <?php if ($nativeProduct !== null): ?><input type="hidden" name="native_product" value="<?= e((string) $nativeProduct['id']) ?>"><?php endif; ?>
+            <label for="media-file">Image file</label>
+            <input class="form-control" id="media-file" type="file" name="asset" accept="image/jpeg,image/png,image/gif,image/webp" required aria-describedby="media-file-help">
+            <small id="media-file-help">JPG, PNG, GIF or WebP, up to 2 MB. Images stay in this website’s library.</small>
+            <label for="media-description">Image description (optional)</label>
+            <input class="form-control" id="media-description" type="text" name="alt_text" maxlength="255" value="<?= e($description) ?>" aria-describedby="media-description-help">
+            <small id="media-description-help">Describe useful details for someone who cannot see the image. You can write a different description each time you use it.</small>
+            <button class="btn btn-primary" type="submit">Upload image</button>
+        </form>
+    </details>
+    <form method="get" action="<?= e($mediaBase) ?>" class="media-search" data-media-search>
+        <?php if ($picker): ?><input type="hidden" name="pick" value="1"><?php endif; ?>
+        <?php if ($nativeProduct !== null): ?><input type="hidden" name="native_product" value="<?= e((string) $nativeProduct['id']) ?>"><?php endif; ?>
+        <label for="media-search">Search image names and descriptions</label>
+        <input class="form-control" type="search" id="media-search" name="q" maxlength="120" value="<?= e($search) ?>">
+        <button class="btn btn-secondary" type="submit">Search images</button>
+        <?php if ($search !== ''): ?><a class="site-link" data-media-page-link href="<?= e($freshMedia) ?>">Clear search</a><?php endif; ?>
+    </form>
+    <?php if ($assets === []): ?>
+        <div class="media-empty">
+            <h2><?= $search !== '' ? 'No matching images' : 'No images here yet' ?></h2>
+            <p><?= $search !== '' ? 'Try a shorter name or clear the search to see this website’s images.' : 'Add your first image above. It will be ready to choose in Builder and Articles.' ?></p>
+        </div>
+    <?php else: ?>
+        <ul class="media-grid" aria-label="Images on this website">
+        <?php foreach ($assets as $asset): ?>
+            <li class="media-card">
+                <?php if ($asset['available']): ?>
+                    <img src="<?= e($mediaBase . '/' . (int) $asset['id'] . '/image') ?>" alt="" width="320" height="220" loading="lazy" decoding="async">
+                <?php else: ?><p class="media-preview-missing">Image preview unavailable</p><?php endif; ?>
+                <h2><?= e((string) $asset['original_name']) ?></h2>
+                <?php if ($asset['alt_text'] !== ''): ?><p><?= e((string) $asset['alt_text']) ?></p><?php endif; ?>
+                <p class="text-body-secondary"><?= e(number_format((int) $asset['size_bytes'] / 1024, 1)) ?> KB</p>
+                <?php if ($picker && $asset['available'] && $asset['public_path'] !== null): ?>
+                    <button class="btn btn-primary" type="button" data-media-select disabled data-asset-id="<?= e((string) $asset['id']) ?>" data-asset-path="<?= e($asset['public_path']) ?>" data-asset-name="<?= e((string) $asset['original_name']) ?>" data-asset-alt="<?= e((string) $asset['alt_text']) ?>">Choose this image<span class="visually-hidden">: <?= e((string) $asset['original_name']) ?></span></button>
+                <?php endif; ?>
+                <?php if ($nativeProduct !== null && $asset['available'] && $asset['public_path'] !== null): ?>
+                    <form method="get" action="<?= e($nativeProduct['path']) ?>">
+                        <input type="hidden" name="photo" value="<?= e((string) $asset['id']) ?>">
+                        <button class="btn btn-primary" type="submit">Use this photo<span class="visually-hidden">: <?= e((string) $asset['original_name']) ?></span></button>
+                    </form>
+                <?php endif; ?>
+                <?php if ($asset['available'] && $asset['public_path'] !== null): ?>
+                    <details class="media-address"><summary>Image address</summary>
+                        <p>For Builder’s image URL field, copy this address. Save any current draft before reopening an editor.</p>
+                        <label class="visually-hidden" for="media-address-<?= e((string) $asset['id']) ?>">Image address for <?= e((string) $asset['original_name']) ?></label>
+                        <input class="form-control" id="media-address-<?= e((string) $asset['id']) ?>" type="text" readonly value="<?= e($asset['public_path']) ?>">
+                    </details>
+                <?php endif; ?>
+            </li>
+        <?php endforeach; ?>
+        </ul>
+    <?php endif; ?>
+    <nav class="media-pages" aria-label="Image pages">
+        <?php if ($nextBefore !== null): ?><a class="site-link" data-media-page-link href="<?= e($mediaBase . '?' . http_build_query($pageQuery + ['before' => $nextBefore], '', '&', PHP_QUERY_RFC3986)) ?>">Older images</a><?php endif; ?>
+        <a class="site-link" data-media-page-link href="<?= e($freshMedia) ?>">Newest images</a>
+    </nav>
+</section>
+<link rel="stylesheet" href="/assets/media-library.css">
+<script src="/assets/media-picker.js" defer></script>

@@ -57,6 +57,14 @@ return [
             ob_start(); require dirname(__DIR__, 2) . '/views/customer/message-detail.php'; $detail = (string)ob_get_clean();
             test_assert_true(str_contains($detail, 'Restore to inbox') && str_contains($detail, 'view=archived&amp;before=58'));
             test_assert_true(str_contains($detail, 'The original page has been removed or replaced.'));
+            $messageHeading = strpos($detail, '<h2 id="submitted-website-message">Message</h2>');
+            $contacts = strpos($detail, '<dt>Email address</dt>');
+            $archiveAction = strpos($detail, 'Restore to inbox');
+            $emailStatus = strpos($detail, '<h2>Email alert status</h2>');
+            test_assert_true($messageHeading !== false && $contacts !== false && $archiveAction !== false && $emailStatus !== false
+                && $messageHeading < $contacts && $contacts < $archiveAction && $archiveAction < $emailStatus);
+            test_assert_true(str_contains($detail, 'aria-labelledby="submitted-website-message"'));
+
             $pdo->exec("CREATE TRIGGER reject_archive_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'fixture fault'); END");
             test_assert_throws(fn () => $forms->changeInboxStatus(1, 10, 57, 1, 1, false), RuntimeException::class);
             test_assert_same(1, (int)$forms->workspace(1, 10, null, 57)['message']['inbox_revision']);

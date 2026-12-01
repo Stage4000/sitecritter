@@ -1,0 +1,295 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use JsonException;
+
+final class BuilderBlockStack
+{
+    public const VERSION = 2;
+    public const MAX_BLOCKS = 30;
+    private const MAX_ITEMS = 12;
+    private const MAX_FAQ_ENTRIES = 8;
+    private const MAX_FACTS = 6;
+    private const TYPES = ['hero', 'content', 'features', 'gallery', 'form', 'cta', 'faq', 'facts'];
+
+    /** @param array<mixed> $schema
+     * @return list<array<string, mixed>>|null */
+    public static function stored(array $schema): ?array
+    {
+        if (($schema['version'] ?? null) !== self::VERSION
+            || !is_array($schema['sections'] ?? null)
+            || !array_is_list($schema['sections'])) {
+            return null;
+        }
+        return $schema['sections'];
+    }
+
+    /** @param array<mixed> $assets
+     * @return list<array<string, mixed>> */
+    public static function parse(mixed $raw, array $assets, string $platformUrl): array
+    {
+        if (!is_string($raw) || strlen($raw) > BuilderPageSubmission::MAX_BYTES) {
+            self::invalid('The block stack could not be read. Keep the editor open and try again.');
+        }
+        try {
+            $rows = json_decode($raw, false, 16, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            self::invalid('The block stack could not be read. Keep the editor open and try again.');
+        }
+        if (!is_array($rows) || count($rows) > self::MAX_BLOCKS) {
+            self::invalid('Use no more than ' . self::MAX_BLOCKS . ' blocks on a page.');
+        }
+
+        $owned = [];
+        foreach ($assets as $asset) {
+            $path = is_array($asset) ? ($asset['public_path'] ?? null) : null;
+            if (is_string($path) && str_starts_with($path, '/uploads/')) {
+                $owned[$path] = true;
+                $owned[rtrim($platformUrl, '/') . $path] = true;
+            }
+        }
+
+        $blocks = [];
+        $hasForm = false;
+        foreach ($rows as $index => $row) {
+            $position = $index + 1;
+            if (!$row instanceof \stdClass || !in_array($row->type ?? null, self::TYPES, true)) {
+                self::invalid('Choose a supported type for block ' . $position . '.');
+            }
+            $type = $row->type;
+            $style = self::options(isset($row->style) && $row->style instanceof \stdClass ? (array) $row->style : []);
+            $block = [
+                'type' => $type,
+                'heading' => self::text($row->heading ?? '', 300, $position),
+                'style' => $style,
+            ];
+            if ($type === 'hero' || $type === 'content' || $type === 'cta') {
+                $block['body'] = self::text($row->body ?? '', 16000, $position);
+            }
+            if ($type === 'hero' || $type === 'content') {
+                $block['image_url'] = self::image($row->image_url ?? '', $owned, $platformUrl, $position);
+                if (property_exists($row, 'image_alt')) {
+                    $block['image_alt'] = self::text($row->image_alt, 400, $position);
+                }
+            }
+            if ($type === 'hero') {
+                $block['subheading'] = self::text($row->subheading ?? '', 800, $position);
+            }
+            if ($type === 'hero' || $type === 'cta') {
+                $button = $row->button ?? new \stdClass();
+                if (!$button instanceof \stdClass) {
+                    self::invalid('Enter a button label and link in block ' . $position . '.');
+                }
+                $buttonUrl = self::text($button->url ?? '', 2048, $position);
+                if ($buttonUrl !== '' && !self::safeLink($buttonUrl)) {
+                    self::invalid('Use a valid web link, page path, email address, or phone link in block ' . $position . '.');
+                }
+                $block['button'] = ['label' => self::text($button->label ?? '', 120, $position), 'url' => $buttonUrl];
+            }
+            if ($type === 'features' || $type === 'gallery') {
+                $items = $row->items ?? [];
+                if (!is_array($items) || count($items) > self::MAX_ITEMS) {
+                    self::invalid('Use up to ' . self::MAX_ITEMS . ' items in block ' . $position . '.');
+                }
+                $block['items'] = [];
+                foreach ($items as $item) {
+                    $value = $type === 'features' ? self::text($item, 500, $position) : self::image($item, $owned, $platformUrl, $position);
+                    if ($value !== '') {
+                        $block['items'][] = $value;
+                    }
+                }
+            }
+            if ($type === 'faq') {
+                $entries = $row->entries ?? [];
+                if (!is_array($entries) || count($entries) > self::MAX_FAQ_ENTRIES) {
+                    self::invalid('Use up to ' . self::MAX_FAQ_ENTRIES . ' questions in block ' . $position . '.');
+                }
+                $block['entries'] = [];
+                foreach ($entries as $entry) {
+                    if (!$entry instanceof \stdClass) {
+                        self::invalid('Enter a question and answer for each FAQ entry in block ' . $position . '.');
+                    }
+                    $block['entries'][] = [
+                        'question' => self::text($entry->question ?? '', 240, $position),
+                        'answer' => self::text($entry->answer ?? '', 6000, $position),
+                    ];
+                }
+            }
+            if ($type === 'facts') {
+                $facts = $row->facts ?? [];
+                if (!is_array($facts) || count($facts) > self::MAX_FACTS) {
+                    self::invalid('Use up to ' . self::MAX_FACTS . ' quick facts in block ' . $position . '.');
+                }
+                $block['facts'] = [];
+                foreach ($facts as $fact) {
+                    if (!$fact instanceof \stdClass) {
+                        self::invalid('Enter a value and label for each quick fact in block ' . $position . '.');
+                    }
+                    $block['facts'][] = [
+                        'value' => self::text($fact->value ?? '', 120, $position),
+                        'label' => self::text($fact->label ?? '', 240, $position),
+                    ];
+                }
+            }
+            if ($type === 'form') {
+                if ($hasForm) {
+                    self::invalid('Add only one contact form to each page.');
+                }
+                $hasForm = true;
+                $block['enabled'] = self::flag($row->enabled ?? false, $position);
+                $block['collect_phone'] = self::flag($row->collect_phone ?? true, $position);
+                $block['layout'] = in_array($row->layout ?? null, ['stacked', 'split'], true) ? $row->layout : $style['layout'];
+                $block['intro'] = self::text($row->intro ?? '', 4000, $position);
+                $block['submit_label'] = self::text($row->submit_label ?? '', 120, $position) ?: 'Send message';
+                $block['success_message'] = self::text($row->success_message ?? '', 1200, $position) ?: 'Thanks. Your submission was received.';
+            }
+            $blocks[] = $block;
+        }
+        return $blocks;
+    }
+
+    /** Only fixed tokens are ever used to construct attributes or CSS selectors.
+     * @param array<mixed> $raw
+     * @return array{layout:string,tone:string,spacing:string} */
+    public static function options(array $raw): array
+    {
+        return [
+            'layout' => in_array($raw['layout'] ?? null, ['stacked', 'split'], true) ? $raw['layout'] : 'stacked',
+            'tone' => in_array($raw['tone'] ?? null, ['light', 'tint', 'dark'], true) ? $raw['tone'] : 'light',
+            'spacing' => in_array($raw['spacing'] ?? null, ['compact', 'normal', 'roomy'], true) ? $raw['spacing'] : 'normal',
+        ];
+    }
+
+    /** @param list<array<string, mixed>> $blocks */
+    public static function hasPublicOnlyContent(array $blocks): bool
+    {
+        foreach ($blocks as $block) {
+            if (!empty($block['image_url']) || ($block['type'] === 'gallery' && !empty($block['items']))
+                || ($block['type'] === 'form' && !empty($block['enabled'])) || !empty($block['button']['url'])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Request-local editor recovery; only controlled types and scalar fields are retained.
+     * @return list<array<string,mixed>>|null */
+    public static function recover(string $raw): ?array
+    {
+        try {
+            $rows = json_decode($raw, false, 16, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return null;
+        }
+        if (!is_array($rows)) {
+            return null;
+        }
+        $result = [];
+        foreach (array_slice($rows, 0, self::MAX_BLOCKS) as $row) {
+            if (!$row instanceof \stdClass || !in_array($row->type ?? null, self::TYPES, true)) {
+                continue;
+            }
+            $block = ['type' => $row->type, 'style' => self::options(($row->style ?? null) instanceof \stdClass ? (array) $row->style : [])];
+            foreach (['heading', 'body', 'subheading', 'image_url', 'image_alt', 'intro', 'submit_label', 'success_message'] as $key) {
+                if (is_string($row->{$key} ?? null)) {
+                    $block[$key] = $row->{$key};
+                }
+            }
+            foreach (['enabled', 'collect_phone'] as $key) {
+                if (is_bool($row->{$key} ?? null)) {
+                    $block[$key] = $row->{$key};
+                }
+            }
+            if (in_array($row->layout ?? null, ['stacked', 'split'], true)) {
+                $block['layout'] = $row->layout;
+            }
+            if (($row->button ?? null) instanceof \stdClass) {
+                $block['button'] = [
+                    'label' => is_string($row->button->label ?? null) ? $row->button->label : '',
+                    'url' => is_string($row->button->url ?? null) ? $row->button->url : '',
+                ];
+            }
+            if (is_array($row->items ?? null)) {
+                $block['items'] = array_values(array_filter($row->items, is_string(...)));
+            }
+            if ($row->type === 'faq' && is_array($row->entries ?? null)) {
+                $block['entries'] = [];
+                foreach (array_slice($row->entries, 0, self::MAX_FAQ_ENTRIES) as $entry) {
+                    if ($entry instanceof \stdClass) {
+                        $block['entries'][] = [
+                            'question' => is_string($entry->question ?? null) ? $entry->question : '',
+                            'answer' => is_string($entry->answer ?? null) ? $entry->answer : '',
+                        ];
+                    }
+                }
+            }
+            if ($row->type === 'facts' && is_array($row->facts ?? null)) {
+                $block['facts'] = [];
+                foreach (array_slice($row->facts, 0, self::MAX_FACTS) as $fact) {
+                    if ($fact instanceof \stdClass) {
+                        $block['facts'][] = [
+                            'value' => is_string($fact->value ?? null) ? $fact->value : '',
+                            'label' => is_string($fact->label ?? null) ? $fact->label : '',
+                        ];
+                    }
+                }
+            }
+            $result[] = $block;
+        }
+        return $result;
+    }
+
+    private static function text(mixed $value, int $max, int $position): string
+    {
+        if (!is_string($value) || strlen($value) > $max || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value) === 1) {
+            self::invalid('Shorten or correct the text in block ' . $position . '.');
+        }
+        return trim($value);
+    }
+
+    private static function flag(mixed $value, int $position): bool
+    {
+        if (!is_bool($value)) {
+            self::invalid('Check the contact form settings in block ' . $position . '.');
+        }
+        return $value;
+    }
+
+    /** @param array<string,true> $owned */
+    private static function image(mixed $value, array $owned, string $platformUrl, int $position): string
+    {
+        $value = self::text($value, 2048, $position);
+        if ($value === '' || isset($owned[$value])) {
+            return $value;
+        }
+        $parts = parse_url($value);
+        $platformHost = parse_url($platformUrl, PHP_URL_HOST);
+        if (!is_array($parts) || strtolower($parts['scheme'] ?? '') !== 'https' || empty($parts['host'])
+            || isset($parts['user']) || isset($parts['pass'])
+            || strcasecmp(rtrim($parts['host'], '.'), rtrim(is_string($platformHost) ? $platformHost : '', '.')) === 0
+            || preg_match('/[\x00-\x20\x7f\\\\]/', $value) === 1
+            || filter_var($value, FILTER_VALIDATE_URL) === false) {
+            self::invalid('Choose an uploaded image for this website or enter a valid HTTPS image URL in block ' . $position . '.');
+        }
+        return $value;
+    }
+
+    private static function safeLink(string $url): bool
+    {
+        if (str_starts_with($url, '//') || preg_match('/[\x00-\x20\x7f\\\\]/', $url) === 1) {
+            return false;
+        }
+        if (preg_match('#^https?://#i', $url) === 1) {
+            return filter_var($url, FILTER_VALIDATE_URL) !== false;
+        }
+        return preg_match('/^(mailto:|tel:)/i', $url) === 1 || preg_match('/^[^\/?#]*:/', $url) !== 1;
+    }
+
+    private static function invalid(string $message): never
+    {
+        throw new BuilderPageValidationException(['block_stack_json' => $message]);
+    }
+}

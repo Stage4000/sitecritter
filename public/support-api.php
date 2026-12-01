@@ -1,0 +1,197 @@
+<?php
+declare(strict_types=1);
+
+// Separate entrypoint avoids modifications to the actively maintained installer/router.
+session_start();
+$app = require dirname(__DIR__).'/bootstrap/app.php';
+use App\Services\AdminSupportPolicy;
+use App\SupportDesk\{Actor,Desk,DeviceSessions,Limiter,SupportError,Settings,Recovery};
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, private');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: no-referrer');
+
+function support_reply(array $data,int $status=200): never {
+    http_response_code($status);echo json_encode($data,JSON_THROW_ON_ERROR|JSON_INVALID_UTF8_SUBSTITUTE);exit;
+}
+function support_string(array $input,string $name,string $default=''): string {
+    $v=$input[$name]??$default;if (!is_string($v)) {throw new SupportError('Invalid '.$name);}
+    return $v;
+}
+function support_int(array $input,string $name,int $default=0): int {
+    $v=$input[$name]??$default;
+    if (!(is_int($v) || (is_string($v)&&preg_match('/^[0-9]{1,15}$/D',$v))) || (int)$v<0) {
+        throw new SupportError('Invalid '.$name);
+    } return (int)$v;
+}
+try {
+    // Must be configured explicitly: no trusting a caller-controlled Host or forwarded header.
+    $origin=(string)getenv('SUPPORT_PUBLIC_ORIGIN');
+    if (!preg_match('#^https://[a-z0-9.-]+(?::[0-9]+)?$#D',$origin)) {
+        throw new SupportError('Support is not configured.',503);
+    }
+    $method=$_SERVER['REQUEST_METHOD']??'GET';
+    if (!in_array($method,['GET','POST'],true)) {throw new SupportError('Method not allowed.',405);}
+    if ($method==='POST') {
+        if (($_SERVER['HTTP_ORIGIN']??'')!==$origin) {throw new SupportError('Origin denied.',403);}
+        if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE']??''),'application/json')) {
+            throw new SupportError('JSON required.',415);
+        }
+        $raw=file_get_contents('php://input',false,null,0,16385);
+        if ($raw===false || strlen($raw)>16384) {throw new SupportError('Request too large.',413);}
+        $input=json_decode($raw,true,32,JSON_THROW_ON_ERROR);
+        if (!is_array($input)||array_is_list($input)) {throw new SupportError('Object required.');}
+    } else { $input=$_GET; }
+    $action=support_string($input,'action','bootstrap');
+    $workspace=support_int($input,'workspace');
+    $db=$app->db()->pdo();$desk=new Desk($db);$devices=new DeviceSessions($db);$limits=new Limiter($db);
+    $remote=(string)($_SERVER['REMOTE_ADDR']??'unknown');
+    $limits->take('support-ip:'.$remote,180);
+    $user=$app->auth()->refreshUser();
+    $cookie=$_COOKIE['__Secure-sc-support']??'';
+    $device=is_string($cookie)?$cookie:'';
+    $platformId=$user===null?0:(int)$user['id'];
+
+    if ($action==='recover') {
+        if ($method!=='POST') {throw new SupportError('POST required.',405);}
+        $site=support_string($input,'site');$limits->take('visitor-recovery:'.$remote.':'.$site,6,3600);
+        support_reply((new Recovery($db))->recover($site,support_string($input,'creation_id'),support_string($input,'proof'),
+            support_string($input,'operation_id'),support_string($input,'replacement_capability'),support_string($input,'replacement_proof')));
+    }
+    if ($action==='start' || $action==='visitor-history' || $action==='visitor-send') {
+        $capability=support_string($input,'capability');
+        $visitor=Actor::visitor($capability);
+        if ($action==='start') {
+            if ($method!=='POST') {throw new SupportError('POST required.',405);}
+            $site=support_string($input,'site');
+            $limits->take('site-start:'.$site,30,3600);
+            $limits->take('visitor-start:'.$remote.':'.$site,6,3600);
+            support_reply($desk->start($site,support_string($input,'client_id'),$capability,
+                support_string($input,'subject'),support_string($input,'body'),support_string($input,'recovery_hash')),201);
+        }
+        // Capability must never occur in a URL, including GET query strings.
+        if ($method!=='POST') {throw new SupportError('POST required.',405);}
+        $conversation=support_int($input,'conversation');
+        if ($action==='visitor-history') {
+            support_reply($desk->history($workspace,$conversation,$visitor,support_int($input,'after')));
+        }
+        $limits->take('visitor-send:'.$workspace.':'.$conversation.':'.hash('sha256',$capability),20);
+        support_reply($desk->send($workspace,$conversation,$visitor,support_string($input,'client_id'),support_string($input,'body')));
+    }
+
+    // Existing platform session takes precedence. Switching accounts must not inherit a prior device.
+    // The separate customer-consented read-only session does not authorize this
+    // direct PHP entrypoint or expand access beyond its router allowlist.
+    if (isset($_SESSION['customer_support_session'])||isset($_SESSION['admin_customer_preview'])) {
+        throw new SupportError('End the customer preview or support session before opening the agent inbox.',403);
+    }
+    // The embedded admin page needs a live staff session on every request.
+    // This opt-in only narrows access: standalone and visitor clients are unchanged.
+    if (($_SERVER['HTTP_X_SITECRITTER_SUPPORT_SURFACE']??'')==='admin-panel') {
+        if ($user===null || $platformId===0) {throw new SupportError('Sign in required.',401);}
+        if (!AdminSupportPolicy::canOpenStaffInbox($app,$user)) {
+            throw new SupportError('The staff inbox is not available to your account.',403);
+        }
+    }
+    if ($platformId===0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')!=='1') {
+        throw new SupportError('Sign in required.',401);
+    }
+    $userId=$platformId>0?$platformId:$devices->authenticate($device,$workspace);
+    $actor=Actor::agent($userId);
+    $csrf=$platformId>0?csrf_token():hash_hmac('sha256','support-csrf',$device);
+    if ($method==='POST' && !hash_equals($csrf,(string)($_SERVER['HTTP_X_CSRF_TOKEN']??''))) {
+        throw new SupportError('Session verification failed.',403);
+    }
+    if ($method==='POST' && (string)($_SERVER['HTTP_X_SUPPORT_USER']??'')!==(string)$userId) {
+        throw new SupportError('Account changed. Reload support before continuing.',401);
+    }
+    if (str_starts_with($action,'setup-')) {
+        if (!$platformId) {throw new SupportError('Sign in to SiteCritter to manage support settings.',403);}
+        $settings=new Settings($db);
+        if ($action==='setup-workspaces') {support_reply(['workspaces'=>$settings->workspaces($userId),'csrf'=>$csrf,'user_id'=>$userId]);}
+        if ($action==='setup-detail') {support_reply($settings->detail($userId,$workspace)+['user_id'=>$userId]);}
+        if ($method!=='POST') {throw new SupportError('POST required.',405);}
+        $limits->take('support-setup-security:'.$userId,30,900);
+        $data=$input['data']??null;
+        if (!is_array($data)||array_is_list($data)) {throw new SupportError('Settings values required.');}
+        support_reply($settings->change($userId,support_string($input,'password'),support_string($input,'operation_id'),
+            substr($action,6),$workspace,support_int($input,'version'),$data));
+    }
+    $workspaces=static function () use ($desk,$actor,$platformId,$workspace): array {
+        $rows=$desk->workspaces($actor);
+        // A remembered device is scoped to one workspace, not the user's other teams.
+        return $platformId>0?$rows:array_values(array_filter($rows,static fn(array $row): bool=>(int)$row['id']===$workspace));
+    };
+    if ($action==='workspaces') {
+        support_reply(['workspaces'=>$workspaces(),'csrf'=>$csrf,'user_id'=>$userId,'persistent'=>$platformId===0,
+            'remember_enabled'=>$platformId>0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')==='1']);
+    }
+    if ($action==='bootstrap' || $action==='inbox') {
+        $inbox=$desk->inbox($workspace,$actor,support_int($input,'before',PHP_INT_MAX));
+        support_reply(['tickets'=>$inbox,'csrf'=>$csrf,'user_id'=>$userId,'persistent'=>$platformId===0,
+            'remember_enabled'=>$platformId>0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')==='1',
+            'workspaces'=>$workspaces(),'agents'=>$desk->agents($workspace,$actor)]);
+    }
+    if ($action==='history') {
+        support_reply($desk->history($workspace,support_int($input,'conversation'),$actor,support_int($input,'after')));
+    }
+    if ($action==='devices') {
+        if (!$platformId) {throw new SupportError('Sign in to SiteCritter to manage remembered devices.',403);}
+        support_reply($devices->listing($userId,$device,support_string($input,'before'))+['user_id'=>$userId]);
+    }
+    if ($method!=='POST') {throw new SupportError('POST required.',405);}
+    if (in_array($action,['remember','revoke-device','revoke-other-devices'],true)) {
+        if (!$platformId) {throw new SupportError('Sign in to SiteCritter to manage remembered devices.',403);}
+        $limits->take('support-device-security:'.$userId,10,900);
+    }
+    if ($action==='revoke-device') {
+        $selector=support_string($input,'device');
+        $devices->revokeOwned($userId,$selector,support_string($input,'password'));
+        if (str_starts_with($device,$selector.'.')) {header('Set-Cookie: '.DeviceSessions::CLEAR_COOKIE);}
+        support_reply(['revoked'=>true]);
+    }
+    if ($action==='revoke-other-devices') {
+        $count=$devices->revokeOthers($userId,$device,support_string($input,'password'));
+        support_reply(['revoked_count'=>$count]);
+    }
+    if ($action==='remember') {
+        if (getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')!=='1') {throw new SupportError('Remembered devices are not enabled.',503);}
+        if (!$platformId) {throw new SupportError('Sign in again to remember a device.',401);}
+        $token=$devices->enroll($userId,$workspace,support_string($input,'password'));
+        setcookie('__Secure-sc-support',$token,['expires'=>time()+2592000,'path'=>'/support-api.php','secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
+        support_reply(['remembered'=>true,'absolute_days'=>30,'idle_days'=>7]);
+    }
+    if ($action==='logout-device') {
+        $devices->revoke($device);
+        setcookie('__Secure-sc-support','',['expires'=>1,'path'=>'/support-api.php','secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
+        support_reply(['revoked'=>true,'note'=>'The platform login remains separate.']);
+    }
+    if ($action==='send' || $action==='note') {
+        $limits->take('agent-send:'.$workspace.':'.$userId,60);
+        support_reply($desk->send($workspace,support_int($input,'conversation'),$actor,
+            support_string($input,'client_id'),support_string($input,'body'),$action==='note'));
+    }
+    if ($action==='update') {
+        $assigned=isset($input['assigned'])?support_int($input,'assigned'):null;
+        support_reply($desk->update($workspace,support_int($input,'conversation'),$actor,
+            support_int($input,'version'),support_string($input,'status'),$assigned));
+    }
+    if ($action==='read') {
+        $desk->markRead($workspace,support_int($input,'conversation'),$actor,support_int($input,'message'));
+        support_reply(['read'=>true]);
+    }
+    throw new SupportError('Unknown support action.',404);
+} catch (SupportError $e) {
+    if ($e->status===429) {header('Retry-After: 60');}
+    support_reply(['error'=>$e->getMessage()],$e->status);
+} catch (JsonException) {
+    support_reply(['error'=>'Invalid JSON.'],400);
+} catch (Throwable $e) {
+    // Avoid SQL details, message contents or credentials in responses and logs.
+    error_log('Support request failed: '.$e::class);
+    $message=in_array($action??'',['remember','revoke-device','revoke-other-devices'],true)
+        ? 'Device change could not be confirmed. Refresh your device list before trying again.'
+        : 'Request could not be confirmed. Retry using the same operation ID.';
+    support_reply(['error'=>$message],503);
+}

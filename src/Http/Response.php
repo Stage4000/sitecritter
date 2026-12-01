@@ -16,6 +16,12 @@ class Response
     ) {
     }
 
+    /** @param array<string,string> $headers */
+    public function withHeaders(array $headers): self
+    {
+        return new self($this->body, $this->status, $headers + $this->headers);
+    }
+
     public function send(): void
     {
         http_response_code($this->status);

@@ -118,11 +118,14 @@ return [
             $app->identity->admin = true;
             $response = auth_privacy_response($app, '/login', auth_private_input());
             test_assert_same('/admin', $response['headers']['Location']);
+            test_assert_same(App\SupportDesk\DeviceSessions::CLEAR_COOKIE,$response['headers']['Set-Cookie']);
             $response = auth_privacy_response($app, '/register', auth_private_input());
             test_assert_same('/catalog', $response['headers']['Location']);
+            test_assert_same(App\SupportDesk\DeviceSessions::CLEAR_COOKIE,$response['headers']['Set-Cookie']);
             test_assert_same(false, isset($_SESSION['_old_input']));
             remember_input(['email' => 'other-tab@example.invalid']);
-            auth_privacy_response($app, '/logout', ['_csrf' => 'synthetic-auth-csrf']);
+            $logout=auth_privacy_response($app, '/logout', ['_csrf' => 'synthetic-auth-csrf']);
+            test_assert_same(App\SupportDesk\DeviceSessions::CLEAR_COOKIE,$logout['headers']['Set-Cookie']);
             test_assert_same(false, isset($_SESSION['_old_input']));
             test_assert_same(false, isset($_SESSION['auth_user_id']));
             auth_assert_private_session();

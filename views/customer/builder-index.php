@@ -77,7 +77,15 @@
                     <thead><tr><th>Page</th><th>Slug</th><th>Homepage</th><th>Published</th><th>Quality</th><th>Updated</th><th></th></tr></thead>
                     <tbody>
                         <?php if (!$website['pages']): ?>
-                            <tr><td colspan="7" class="text-muted">No pages yet.</td></tr>
+                            <tr>
+                                <td colspan="7">
+                                    <div class="py-3" data-builder-empty-pages>
+                                        <p class="fw-semibold mb-1">Start with a homepage</p>
+                                        <p class="text-muted mb-2">Create a page and save it as a draft. Saving does not change the live site. Preview the page before you publish.</p>
+                                        <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create your first page</a>
+                                    </div>
+                                </td>
+                            </tr>
                         <?php endif; ?>
                         <?php foreach ($website['pages'] as $page): ?>
                             <?php
@@ -250,35 +258,12 @@
                 </div>
             </div>
 
-            <div class="card table-card">
+            <?php if (!empty($support_widget_enabled)) { require __DIR__ . '/builder-support-widget.php'; } ?>
+            <div class="card table-card" id="builder-media">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Media library</h2>
-                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/assets" enctype="multipart/form-data" class="mb-4">
-                        <?= csrf_input() ?>
-                        <div class="mb-3">
-                            <label class="form-label">Image file</label>
-                            <input class="form-control" type="file" name="asset" accept=".jpg,.jpeg,.png,.gif,.webp,image/*" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Alt text</label>
-                            <input class="form-control" type="text" name="alt_text" placeholder="Describe the image">
-                        </div>
-                        <button class="btn btn-primary" type="submit">Upload image</button>
-                    </form>
-                    <div class="vstack gap-3">
-                        <?php if (!$website['assets']): ?>
-                            <p class="text-muted mb-0">No uploaded assets yet.</p>
-                        <?php endif; ?>
-                        <?php foreach ($website['assets'] as $asset): ?>
-                            <div class="border rounded p-3 bg-white">
-                                <div class="fw-semibold"><?= e($asset['original_name']) ?></div>
-                                <div class="small text-muted"><code><?= e($asset['public_path']) ?></code></div>
-                                <?php if ($asset['alt_text']): ?>
-                                    <div class="small text-muted"><?= e($asset['alt_text']) ?></div>
-                                <?php endif; ?>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
+                    <p>Upload, preview and find this website’s images in the shared Media workspace. The same images are available in page design and Articles.</p>
+                    <?php if (!isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?><a class="btn btn-outline-primary" href="/services/<?= e((string) $service['id']) ?>/media">Open Media</a><?php else: ?><p>Image uploads are available when the customer signs in directly.</p><?php endif; ?>
                 </div>
             </div>
 
@@ -341,7 +326,11 @@
         <div class="col-lg-7">
             <div class="card table-card mb-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Starter templates</h2>
+                    <h2 class="h5 mb-2">Start with blocks</h2>
+                    <p class="text-muted">Create a page, choose structured blocks, then edit the text, images, and style.</p>
+                    <a class="btn btn-primary mb-3" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Build a page with blocks</a>
+                    <details>
+                    <summary class="fw-semibold mb-3">Optional: use a full-site starter</summary>
                     <div class="vstack gap-3">
                         <?php if (!$website['available_templates']): ?>
                             <p class="text-muted mb-0">No templates available yet.</p>
@@ -357,6 +346,9 @@
                                     <span class="badge text-bg-light"><?= e((string) ($template['theme']['accent'] ?? '#0d6efd')) ?></span>
                                 </div>
                                 <p class="small text-muted mb-3"><?= e((string) $template['description']) ?></p>
+                                <?php if ($templatePageOptions !== []): ?>
+                                    <p class="mb-3"><a class="btn btn-sm btn-outline-primary" href="/templates/<?= (int) $template['id'] ?>/preview" target="_blank" rel="noopener" aria-label="Preview <?= e($template['name']) ?> with sample content (opens in a new tab)">Preview with sample content</a></p>
+                                <?php endif; ?>
                                 <?php if ($templatePageOptions !== []): ?>
                                     <div class="small text-muted mb-2">Page starters</div>
                                     <div class="d-flex flex-wrap gap-2 mb-3">
@@ -379,6 +371,7 @@
                             </div>
                         <?php endforeach; ?>
                     </div>
+                    </details>
                 </div>
             </div>
 

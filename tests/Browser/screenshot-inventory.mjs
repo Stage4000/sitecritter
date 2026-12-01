@@ -7,9 +7,15 @@ const binaryDownloadHandlers = new Map([
     ['/my-access/{portalKey}/downloads/{assetId}', 'download'],
     ['/my-access/{portalKey}/pages/{pageId}/attachments/{generation}', 'pageAttachment'],
 ]);
+const jsonHandlers = new Map([
+    ['/services/{id}/builder/support', ['BuilderController', 'supportWidget']],
+]);
+const imageHandlers = new Map([
+    ['/services/{id}/media/{assetId}/image', ['MediaController', 'image']],
+]);
 
 export function isHtmlRoute({ method, route }) {
-    return method === 'GET' && !binaryDownloadHandlers.has(route);
+    return method === 'GET' && !binaryDownloadHandlers.has(route) && !jsonHandlers.has(route) && !imageHandlers.has(route);
 }
 
 export function sourceInventory(root) {
@@ -54,6 +60,20 @@ export function routeInventory(source) {
             );
             assert.equal(handler?.[2], binaryHandler, 'Binary download route handler changed; review exclusion');
         }
+        const jsonHandler = jsonHandlers.get(route);
+        if (jsonHandler && /^GET$/i.test(method)) {
+            const handler = remainder.slice((added ?? declaration)[0].length).match(
+                /^\s*\[\s*App\\Controllers\\(\w+)\s*::\s*class\s*,\s*(['"])(\w+)\2\s*,?\s*\]\s*,?\s*\)/,
+            );
+            assert.deepEqual(handler && [handler[1], handler[3]], jsonHandler, 'JSON route handler changed; review exclusion');
+        }
+        const imageHandler = imageHandlers.get(route);
+        if (imageHandler && /^GET$/i.test(method)) {
+            const handler = remainder.slice((added ?? declaration)[0].length).match(
+                /^\s*\[\s*App\\Controllers\\(\w+)\s*::\s*class\s*,\s*(['"])(\w+)\2\s*,?\s*\]\s*,?\s*\)/,
+            );
+            assert.deepEqual(handler && [handler[1], handler[3]], imageHandler, 'Image route handler changed; review exclusion');
+        }
         return { method: method.toUpperCase(), route };
     });
     assert.equal(new Set(routes.map(r => `${r.method} ${r.route}`)).size, routes.length, 'Duplicate route declaration');
@@ -94,7 +114,9 @@ export function validateCoverage(inventory, manifest) {
         }
     }
     assert.ok(manifest.entries.every(e => e.kind !== 'template' || manifest.templates.some(t => t.id === e.template_id)), 'Unknown template');
-    return inventory.routes.filter(r => !isHtmlRoute(r)).map(r => ({ ...r, status: r.method === 'GET' ? 'excluded-binary-download' : r.method === 'HEAD' ? 'excluded-head-no-body' : 'excluded-action-not-page', reason: r.method === 'GET' ? 'Private PDF byte response, not an HTML page; admission and bytes require separate download tests.' : r.method === 'HEAD' ? 'HEAD has no response body to screenshot; authorization and headers require separate tests.' : 'No form submission, provider call or state mutation in screenshot capture.' }));
+    return inventory.routes.filter(r => !isHtmlRoute(r)).map(r => ({ ...r,
+        status: r.method === 'GET' ? (jsonHandlers.has(r.route) ? 'excluded-json-api' : imageHandlers.has(r.route) ? 'excluded-image-preview' : 'excluded-binary-download') : r.method === 'HEAD' ? 'excluded-head-no-body' : 'excluded-action-not-page',
+        reason: r.method === 'GET' ? (jsonHandlers.has(r.route) ? 'JSON configuration API; real controller/browser authorization is covered separately by SupportBuilderTest.' : imageHandlers.has(r.route) ? 'Private image bytes; actual HTTP admission, MIME and body are tested by MediaWorkspaceTest.' : 'Private PDF byte response, not an HTML page; admission and bytes require separate download tests.') : r.method === 'HEAD' ? 'HEAD has no response body to screenshot; authorization and headers require separate tests.' : 'No form submission, provider call or state mutation in screenshot capture.' }));
 }
 
 export function sha256(bytes) { return createHash('sha256').update(bytes).digest('hex'); }

@@ -139,18 +139,27 @@ jobs:
           CHROMIUM_BIN: /usr/bin/google-chrome
           BUILDER_RELEASE_SCREENSHOTS: ${{ runner.temp }}/builder-release-renders
           CONTEXT_GUIDE_SCREENSHOTS: ${{ runner.temp }}/sitecritter-context-guide
+          STORE_MEDIA_SCREENSHOT_DIR: ${{ runner.temp }}/sitecritter-store-media
+          MEDIA_SCREENSHOT_DIR: ${{ runner.temp }}/sitecritter-media
           STATISTICS_SCREENSHOT_DIR: ${{ runner.temp }}/sitecritter-statistics
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test tests/Browser/BuilderEditorFormsTest.mjs
+          node --test tests/Browser/BuilderQuickFactsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
+          mkdir -p "$MEDIA_SCREENSHOT_DIR"
+          node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test tests/Browser/StoreMediaTest.mjs
           php tests/Browser/render-forum-fixtures.php "$FORUM_TEST_HTML_DIR"
           node --test tests/Browser/ForumCategoryTest.mjs
           node --test tests/Browser/ForumThreadTest.mjs
           node --test tests/Browser/ForumReplyTest.mjs
           node --test tests/Browser/ForumModerationTest.mjs
           node --test tests/Browser/WorkspaceNavigationTest.mjs
+          node --test tests/Browser/SupportDeskTest.mjs
+          node --test tests/Browser/SupportSetupScopeTest.mjs
+          node --test tests/Browser/SupportBuilderTest.mjs
           node --test tests/Browser/SiteHealthTest.mjs
           mkdir -p "$STATISTICS_SCREENSHOT_DIR"
           node --test tests/Browser/StatisticsTest.mjs
@@ -173,6 +182,24 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Retain Store product photo evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-store-media-${{ github.sha }}
+          path: ${{ runner.temp }}/sitecritter-store-media
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Retain shared Media rendering evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-media-${{ github.sha }}
+          path: ${{ runner.temp }}/sitecritter-media
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Retain synthetic statistics rendering evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -190,6 +217,20 @@ jobs:
           path: ${{ runner.temp }}/sitecritter-context-guide
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Verify shared Media with native MariaDB and two HTTP workers
+        env:
+          SITECRITTER_MEDIA_MYSQL: '1'
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: |
+          node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test tests/Browser/StoreMediaTest.mjs
 
       - name: Run real MariaDB migration CLI regressions
         env:
@@ -268,6 +309,16 @@ jobs:
           php tests/Integration/FormsDeliveryWorkflowTest.php
           php tests/Integration/NotificationDeliveryWorkflowTest.php
 
+      - name: Run support persistence, concurrent writers and revocation regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: |
+          php tests/Integration/SupportDeskWorkflowTest.php
+          php tests/Integration/SupportBuilderWidgetTest.php
+
       - name: Run MariaDB article draft and rollback regressions
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
@@ -315,6 +366,13 @@ jobs:
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/CatalogPriceTest.php
+      - name: Verify owned catalog edit transactions and storage faults
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/CatalogEditWorkflowTest.php
 
       - name: Run customer profile authorization and atomic save regressions
         env:

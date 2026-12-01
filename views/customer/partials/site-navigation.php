@@ -3,6 +3,8 @@ $siteNavigationBase = '/services/' . (string) $service['id'];
 $siteNavigationSection = $workspaceSection ?? 'messages';
 $siteNavigationItems = [
     'overview' => ['', 'Overview', false, false],
+    'health' => ['#site-health', 'Launch checklist', false, false],
+    'media' => ['/media', 'Media', true, false],
     'builder' => ['/builder', 'Edit website', true, !empty($workspaceBuilderEditor)],
     'messages' => ['/forms', 'Messages', false, ($message ?? null) !== null],
     'statistics' => ['/statistics', 'Statistics', false, false],
@@ -16,7 +18,11 @@ $siteNavigationItems = [
 $siteNavigationLinks = '';
 $siteNavigationCurrent = '';
 foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $descendant]) {
-    $ownerModule = in_array($section, ['statistics', 'redirects', 'articles', 'forum', 'paid-access'], true);
+    if ($section === 'media' && isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])) { continue; }
+    if ($section === 'health' && ($service['service_type'] ?? '') !== 'website_hosting') {
+        continue;
+    }
+    $ownerModule = in_array($section, ['media', 'statistics', 'redirects', 'articles', 'forum', 'paid-access'], true);
     if ($ownerModule && isset($authUser) && (!in_array('customer', (array) ($authUser['roles'] ?? []), true) || in_array('admin', (array) ($authUser['roles'] ?? []), true))) {
         continue;
     }
@@ -61,6 +67,31 @@ foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $
 .site-workspace .email-retry-button { font: inherit; min-height: 48px; padding: 10px 16px; background: #124a83; color: #fff; border: 2px solid #124a83; border-radius: 6px; cursor: pointer; }
 .site-workspace .email-retry-button:focus-visible { outline: 3px solid #182230; outline-offset: 4px; }
 .site-workspace dt { font-weight: 700; margin-top: 12px; }.site-workspace dd { margin-left: 0; overflow-wrap: anywhere; }
+@media (prefers-color-scheme: dark) {
+    .site-workspace.site-messages {
+        color: #e9f3f9;
+        background: #172735;
+        border-radius: .75rem;
+    }
+    .site-messages .message-card,
+    .site-messages .message-body {
+        color: #eef8ff;
+        background: #21384a;
+        border-color: #7898ae;
+    }
+    .site-messages .message-card span { color: #c8e0ed; }
+    .site-messages .site-link,
+    .site-messages .site-navigation-compact summary,
+    .site-messages .email-retry-button,
+    .site-messages .btn-outline-primary {
+        color: #d6eeff;
+        background: #20394c;
+        border-color: #7898ae;
+    }
+    .site-messages .site-link[aria-current] { color: #eaf8ff; background: #375670 !important; }
+    .site-messages :is(a, button, summary):focus-visible { outline: 3px solid #b5e5ff; outline-offset: 3px; }
+    .site-messages :is(.email-retry-button, .btn-outline-primary):hover { color: #fff; background: #36516b; }
+}
 </style>
 <nav class="site-navigation" aria-label="Website navigation">
     <div class="site-navigation-links site-navigation-wide"><?= $siteNavigationLinks ?></div>

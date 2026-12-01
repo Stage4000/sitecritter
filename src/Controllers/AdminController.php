@@ -7,9 +7,11 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\AdminPaymentHistory;
 use App\Services\BackupRecoveryScope;
 use App\Services\BuilderService;
 use App\Services\CheckedBuilderReleaseBackup;
+use App\Services\CustomerSupportGrants;
 use App\Services\RegistrarOperationLedger;
 use PDO;
 use RuntimeException;
@@ -27,9 +29,10 @@ class AdminController
             return $guard;
         }
 
-        $pdo = $this->app->db()->pdo();
+        $paymentHistory = (new AdminPaymentHistory($this->app))->recent();
 
-        return $this->app->render('admin/dashboard', [
+        $data = [
+            'paymentHistory' => $paymentHistory,
             'metrics' => [
                 'customers' => $this->countQuery('SELECT COUNT(*) FROM customers'),
                 'services' => $this->countQuery('SELECT COUNT(*) FROM services'),
@@ -62,6 +65,10 @@ class AdminController
             ],
             'jobs' => $this->app->queue()->recent(8),
             'alerts' => $this->app->alerts()->recent(8),
+        ];
+        return new Response($this->app->view()->render('admin/dashboard', $data), 200, [
+            'Content-Type' => 'text/html; charset=utf-8',
+            'Cache-Control' => 'private, no-store',
         ]);
     }
 
@@ -100,9 +107,18 @@ class AdminController
             return $this->app->redirect('/admin/customers');
         }
 
-        return $this->app->render('admin/customer-detail', [
-            'customer' => $customer,
-        ]);
+        $supportEnabled = $this->app->config('customer_support_enabled', false) === true && $customer['status'] === 'active';
+        $supportUnavailable = false;
+        $supportTargets = [];
+        if ($supportEnabled) {
+            try {
+                $supportTargets = (new CustomerSupportGrants($this->app))->switchTargets((int) $customer['id']);
+            } catch (\Throwable) {
+                $supportUnavailable = true;
+            }
+        }
+        $response = $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets'));
+        return $supportEnabled ? $response->withHeaders(['Cache-Control' => 'private, no-store, max-age=0']) : $response;
     }
 
     public function products(Request $request): Response
@@ -114,6 +130,7 @@ class AdminController
 
         return $this->app->render('admin/products', [
             'plans' => $this->app->catalog()->listPlans(),
+            'canEditProducts' => (new \App\Services\PlatformSuperAdmin($this->app))->currentAccess() !== null,
         ]);
     }
 
@@ -141,6 +158,37 @@ class AdminController
         flash('success', 'Product and plan created.');
 
         return $this->app->redirect('/admin/products');
+    }
+
+
+    public function updateProduct(Request $request): Response
+    {
+        $policy = new \App\Services\PlatformSuperAdmin($this->app);
+        if ($policy->currentAccess() === null) {
+            return new Response('Super admin access required.', 403, ['Cache-Control' => 'private, no-store']);
+        }
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !verify_csrf($token)) {
+            return new Response('Invalid session token.', 403, ['Cache-Control' => 'private, no-store']);
+        }
+        $planId = \App\Services\PlatformSuperAdmin::id($request->route('id'));
+        $actorId = \App\Services\PlatformSuperAdmin::id($this->app->auth()->user()['id'] ?? null);
+        if ($planId === null || $actorId === null) {
+            return new Response('Plan not found.', 404, ['Cache-Control' => 'private, no-store']);
+        }
+        $input = [];
+        foreach (['product_name', 'description', 'plan_name', 'price', 'edit_version'] as $key) {
+            $input[$key] = $request->bodyInput($key);
+        }
+        try {
+            $changed = $this->app->catalog()->updateProductPlan($planId, $input, $actorId);
+            flash($changed ? 'success' : 'info', $changed ? 'Product and plan updated.' : 'No changes to save.');
+        } catch (\PDOException) {
+            flash('danger', 'Product changes could not be saved. Reload and try again.');
+        } catch (RuntimeException $error) {
+            flash('danger', $error->getMessage());
+        }
+        return new Response('', 303, ['Location' => '/admin/products', 'Cache-Control' => 'private, no-store']);
     }
 
     public function templates(Request $request): Response
@@ -565,13 +613,14 @@ class AdminController
 
     public function audit(Request $request): Response
     {
-        $guard = $this->requireAdmin();
-        if ($guard instanceof Response) {
-            return $guard;
+        try {
+            $entries = $this->app->audit()->recent(50);
+        } catch (RuntimeException) {
+            return new Response('Super admin access required.', 403, ['Cache-Control' => 'private, no-store']);
         }
 
-        return $this->app->render('admin/audit', [
-            'entries' => $this->app->audit()->recent(50),
+        return new Response($this->app->view()->render('admin/audit', compact('entries')), 200, [
+            'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store, max-age=0',
         ]);
     }
 

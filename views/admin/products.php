@@ -1,51 +1,82 @@
+<?php
+$productTypes = [
+    'website_hosting' => [
+        'label' => 'Website hosting',
+        'description' => 'Set a monthly hosting price, storage, and whether this plan includes the website builder.',
+        'priceLabel' => 'Monthly hosting price (USD)',
+        'mailLabel' => 'Included email accounts',
+        'mailDefault' => 1,
+    ],
+    'email_service' => [
+        'label' => 'Business email',
+        'description' => 'Set the monthly price for one inbox and the maximum a customer may order. The invoice is the price per inbox multiplied by the number purchased.',
+        'priceLabel' => 'Price per inbox per month (USD)',
+        'mailLabel' => 'Maximum inboxes per order',
+        'mailDefault' => 1,
+    ],
+    'domain_service' => [
+        'label' => 'Domain service',
+        'description' => 'Record the annual catalog rate. Registrations and renewals use the separate domain workflow; this is not a standalone checkout.',
+        'priceLabel' => 'Annual domain rate (USD)',
+        'mailLabel' => '',
+        'mailDefault' => 0,
+    ],
+];
+?>
 <div class="container py-4">
     <div class="row g-4">
         <div class="col-lg-5">
             <div class="card table-card">
                 <div class="card-body">
-                    <h1 class="h4 mb-3">Create product and plan</h1>
-                    <form method="post" action="/admin/products">
-                        <?= csrf_input() ?>
-                        <div class="mb-3">
-                            <label class="form-label">Product name</label>
-                            <input class="form-control" type="text" name="product_name" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Description</label>
-                            <textarea class="form-control" name="description" rows="3"></textarea>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Service type</label>
-                            <select class="form-select" name="service_type">
-                                <option value="website_hosting">Website hosting</option>
-                                <option value="email_service">Email service</option>
-                                <option value="domain_service">Domain service</option>
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Plan name</label>
-                            <input class="form-control" type="text" name="plan_name" required>
-                        </div>
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-6">
-                                <label class="form-label">Monthly price (USD)</label>
-                                <input class="form-control" type="number" step="0.01" min="0" max="99999999.99" name="price_monthly" required>
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label">Storage (GB)</label>
-                                <input class="form-control" type="number" min="1" name="storage_gb" value="10" required>
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Email accounts</label>
-                            <input class="form-control" type="number" min="0" name="email_accounts" value="1" required>
-                        </div>
-                        <div class="form-check mb-4">
-                            <input class="form-check-input" type="checkbox" name="builder_enabled" id="builder_enabled" value="1" checked>
-                            <label class="form-check-label" for="builder_enabled">Enable website builder</label>
-                        </div>
-                        <button class="btn btn-primary w-100" type="submit">Create product</button>
-                    </form>
+                    <h1 class="h4 mb-2">Create product and plan</h1>
+                    <p class="mb-3">Choose a service type to see its form.</p>
+                    <?php foreach ($productTypes as $type => $productType): ?>
+                        <?php $prefix = 'product-' . $type; ?>
+                        <details class="border rounded p-3 mb-3"<?= $type === 'website_hosting' ? ' open' : '' ?>>
+                            <summary class="fw-semibold"><?= e($productType['label']) ?></summary>
+                            <form class="mt-3" method="post" action="/admin/products" aria-label="Create <?= e($productType['label']) ?> plan">
+                                <?= csrf_input() ?>
+                                <input type="hidden" name="service_type" value="<?= e($type) ?>">
+                                <p id="<?= e($prefix) ?>-price-help" class="small"><?= e($productType['description']) ?></p>
+                                <div class="mb-3">
+                                    <label class="form-label" for="<?= e($prefix) ?>-name">Product name</label>
+                                    <input class="form-control" id="<?= e($prefix) ?>-name" type="text" name="product_name" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label" for="<?= e($prefix) ?>-description">Description</label>
+                                    <textarea class="form-control" id="<?= e($prefix) ?>-description" name="description" rows="2"></textarea>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label" for="<?= e($prefix) ?>-plan">Plan name</label>
+                                    <input class="form-control" id="<?= e($prefix) ?>-plan" type="text" name="plan_name" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label" for="<?= e($prefix) ?>-price"><?= e($productType['priceLabel']) ?></label>
+                                    <input class="form-control" id="<?= e($prefix) ?>-price" type="number" step="0.01" min="0" max="99999999.99" name="<?= $type === 'website_hosting' ? 'price_monthly' : 'billing_unit_amount' ?>" aria-describedby="<?= e($prefix) ?>-price-help" required>
+                                </div>
+                                <?php if ($type !== 'domain_service'): ?>
+                                    <div class="mb-3">
+                                        <label class="form-label" for="<?= e($prefix) ?>-storage">Storage (GB)</label>
+                                        <input class="form-control" id="<?= e($prefix) ?>-storage" type="number" min="1" name="storage_gb" value="10" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label" for="<?= e($prefix) ?>-inboxes"><?= e($productType['mailLabel']) ?></label>
+                                        <input class="form-control" id="<?= e($prefix) ?>-inboxes" type="number" min="<?= $type === 'email_service' ? 1 : 0 ?>" <?= $type === 'email_service' ? 'max="1000"' : '' ?> name="email_accounts" value="<?= e((string) $productType['mailDefault']) ?>" required>
+                                    </div>
+                                <?php else: ?>
+                                    <input type="hidden" name="storage_gb" value="1">
+                                    <input type="hidden" name="email_accounts" value="0">
+                                <?php endif; ?>
+                                <?php if ($type === 'website_hosting'): ?>
+                                    <div class="form-check mb-3">
+                                        <input class="form-check-input" type="checkbox" name="builder_enabled" id="<?= e($prefix) ?>-builder" value="1" checked>
+                                        <label class="form-check-label" for="<?= e($prefix) ?>-builder">Enable website builder</label>
+                                    </div>
+                                <?php endif; ?>
+                                <button class="btn btn-primary w-100" type="submit">Create <?= e(strtolower($productType['label'])) ?> plan</button>
+                            </form>
+                        </details>
+                    <?php endforeach; ?>
                 </div>
             </div>
         </div>
@@ -55,15 +86,52 @@
                     <h2 class="h5 mb-3">Existing plans</h2>
                     <div class="table-responsive">
                         <table class="table align-middle mb-0">
-                            <thead><tr><th>Product</th><th>Plan</th><th>Price</th><th>Service type</th></tr></thead>
+                            <thead><tr><th scope="col">Product</th><th scope="col">Plan</th><th scope="col">Price and terms</th><th scope="col">Service type</th></tr></thead>
                             <tbody>
                                 <?php foreach ($plans as $plan): ?>
                                     <tr>
                                         <td><?= e($plan['product_name']) ?></td>
                                         <td><?= e($plan['name']) ?></td>
-                                        <td><?= format_money($plan['price_monthly']) ?></td>
-                                        <td><?= e($plan['service_type']) ?></td>
+                                        <td><?= format_money($plan['billing_unit_amount'] ?? $plan['price_monthly']) ?>
+                                            <?= e(match ($plan['billing_model'] ?? null) {
+                                                'email_per_inbox_month' => 'per inbox / month',
+                                                'domain_annual' => 'per year (catalog only)',
+                                                default => ($plan['service_type'] ?? '') === 'website_hosting' ? 'per month' : 'legacy flat / month',
+                                            }) ?></td>
+                                        <td><?= e($productTypes[$plan['service_type']]['label'] ?? $plan['service_type']) ?></td>
                                     </tr>
+                                    <?php if (!empty($canEditProducts)): ?>
+                                        <tr>
+                                            <td colspan="4">
+                                                <details class="p-2">
+                                                    <summary><span class="text-primary">Edit <?= e($plan['product_name']) ?> / <?= e($plan['name']) ?></span></summary>
+                                                    <form class="row g-2 mt-2" method="post" action="/admin/products/<?= e((string) $plan['id']) ?>/edit">
+                                                        <?= csrf_input() ?>
+                                                        <input type="hidden" name="edit_version" value="<?= e(\App\Services\CatalogService::productEditVersion($plan)) ?>">
+                                                        <label class="col-md-6 form-label">Product name
+                                                            <input class="form-control" name="product_name" value="<?= e($plan['product_name']) ?>" maxlength="255" required>
+                                                        </label>
+                                                        <label class="col-md-6 form-label">Plan name
+                                                            <input class="form-control" name="plan_name" value="<?= e($plan['name']) ?>" maxlength="255" required>
+                                                        </label>
+                                                        <label class="col-12 form-label">Description
+                                                            <textarea class="form-control" name="description" rows="2" maxlength="2000"><?= e((string) ($plan['product_description'] ?? '')) ?></textarea>
+                                                        </label>
+                                                        <label class="col-md-6 form-label"><?= e(match ($plan['billing_model'] ?? null) {
+                                                            'email_per_inbox_month' => 'Price per inbox per month (USD)',
+                                                            'domain_annual' => 'Catalog rate per year (USD)',
+                                                            default => 'Flat price per month (USD)',
+                                                        }) ?>
+                                                            <input class="form-control" name="price" type="number" min="0" step="0.01" max="99999999.99" value="<?= e((string) ($plan['billing_unit_amount'] ?? $plan['price_monthly'])) ?>" required>
+                                                        </label>
+                                                        <div class="col-12"><p class="form-text mb-2">Price changes apply only to new orders. Existing subscription prices and billing terms are unchanged. Product names and descriptions are shared by any other plans for the same product.</p>
+                                                            <button class="btn btn-outline-primary" type="submit">Save changes</button>
+                                                        </div>
+                                                    </form>
+                                                </details>
+                                            </td>
+                                        </tr>
+                                    <?php endif; ?>
                                 <?php endforeach; ?>
                             </tbody>
                         </table>

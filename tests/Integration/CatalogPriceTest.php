@@ -56,6 +56,9 @@ try {
         (2,1,'Synthetic customer','customer@example.invalid','unused-synthetic-hash',1,NOW(),NOW());
         INSERT INTO user_roles(user_id,role_id,created_at) VALUES(1,1,NOW()),(2,2,NOW())");
     $app->router()->post('/admin/products', [AdminController::class, 'storeProduct']);
+    $pdo->beginTransaction();
+    \App\Services\PlatformSuperAdmin::bindFirstActiveAdmin($pdo, 1, 'admin@example.invalid', true);
+    $pdo->commit();
     $app->router()->post('/orders', [CustomerController::class, 'createOrder']);
     $input = ['_csrf' => 'synthetic-catalog-csrf', 'product_name' => 'Synthetic product', 'description' => 'Synthetic catalog',
         'service_type' => 'website_hosting', 'plan_name' => 'Synthetic plan', 'price_monthly' => '19.99', 'storage_gb' => '10', 'email_accounts' => '1'];
@@ -63,7 +66,8 @@ try {
     foreach ([null, 2] as $user) {
         catalog_identity($app, $user);
         $response = catalog_request($app, '/admin/products', $input);
-        test_assert_true($response['headers']['Location'] !== '/admin/products' || $response['status'] === 403);
+        test_assert_true(in_array($response['status'], [302,303,403], true));
+        test_assert_true(($response['headers']['Location'] ?? null) !== '/admin/products');
         test_assert_same($before, catalog_counts($pdo));
     }
     catalog_identity($app, 1);
@@ -99,7 +103,10 @@ try {
     catalog_identity($app, 2);
     $plan = $plans['19.99'];
     $response = catalog_request($app, '/orders', ['_csrf' => 'synthetic-catalog-csrf', 'plan_id' => (string) $plan, 'price_monthly' => '0.01', 'currency' => 'JPY']);
-    test_assert_same('/dashboard', $response['headers']['Location']);
+    $invoiceId = (int)$pdo->query('SELECT id FROM invoices WHERE customer_id=1 ORDER BY id DESC LIMIT 1')->fetchColumn();
+    test_assert_true($invoiceId > 0);
+    test_assert_same(303, $response['status']);
+    test_assert_same('/dashboard#invoice-'.$invoiceId, $response['headers']['Location']);
     foreach (['orders' => 'total_amount', 'order_items' => 'unit_amount', 'invoices' => 'total_amount', 'invoice_items' => 'amount', 'subscriptions' => 'current_amount'] as $table => $field) {
         test_assert_same('19.99', $pdo->query("SELECT $field FROM $table ORDER BY id DESC LIMIT 1")->fetchColumn());
     }

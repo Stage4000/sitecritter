@@ -123,11 +123,25 @@ for (const width of [390, 1440]) {
 }
 test('offer saving and review work without JavaScript', { timeout: 30000 }, async t => {
     const { page, ready, responses } = await environment(t, 390, false);
-    await page.goto(origin + base + '/new');
+    await page.goto(origin + base);
+    const start = page.getByRole('region', { name: 'Create your first offer draft' });
+    await start.getByText(/Choose the pages to include, set a price/).waitFor();
+    await page.getByText(/does not publish it or enable checkout/).waitFor();
+    assert.equal(await page.getByRole('link', { name: 'New offer', exact: true }).count(), 1);
+    assert.equal(responses.at(-1).state.revisions.length, 0);
+    const newOffer = start.getByRole('link', { name: 'New offer', exact: true });
+    assert.equal(await newOffer.getAttribute('href'), base + '/new');
+    await fits(page);
+    await keyboard(page, newOffer);
+    await page.waitForURL(origin + base + '/new');
     await page.getByLabel('Offer name', { exact: true }).fill('No script offer');
     await page.getByLabel('Price in USD', { exact: true }).fill('5.00');
     await page.locator(`input[name="pages[]"][value="${ready.home}"]`).check();
     await keyboard(page, page.getByRole('button', { name: 'Save and review draft', exact: true }));
     await page.waitForURL(origin + base + '/1/review'); await page.getByText('5.00 USD', { exact: true }).waitFor();
     assert.equal(responses.at(-1).state.revisions.length, 1); await page.getByText(/Checkout is unavailable/).waitFor(); await fits(page);
+    await page.goto(origin + base);
+    await page.getByRole('link', { name: 'No script offer', exact: true }).waitFor();
+    assert.equal(await start.count(), 0);
+    assert.equal(await page.getByRole('link', { name: 'New offer', exact: true }).count(), 1);
 });

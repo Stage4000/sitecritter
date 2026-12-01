@@ -32,6 +32,16 @@
         <button class="btn btn-outline-secondary" type="submit" name="action" value="revert">Restore selected redirect draft</button>
     </form>
     <section><h2>Saved link checks</h2><p>Only saved, selected public Builder pages are checked. External websites are not fetched.</p>
+        <?php if (isset($report) && ($report['complete'] ?? false) !== true): ?>
+            <p>The link check did not finish. It may have missed issues.</p>
+        <?php elseif (isset($report) && ($report['errors'] ?? null) === [] && ($report['issues'] ?? null) === []): ?>
+            <?php if (($report['scanned_pages'] ?? null) === 0): ?>
+                <p>No pages were checked. Save a public page in Builder and make sure it’s not left out of the next release.</p>
+                <a class="d-inline-flex align-items-center" href="/services/<?= e((string) $service['id']) ?>/builder">Open this site’s Builder</a>
+            <?php elseif (($release_error ?? null) === null && ($report['scanned_pages'] ?? 0) > 0): ?>
+                <p>No link issues found on the <?= (int) $report['scanned_pages'] ?> saved <?= $report['scanned_pages'] === 1 ? 'page' : 'pages' ?> checked. This is not a check of the live site.</p>
+            <?php endif; ?>
+        <?php endif; ?>
         <?php foreach (($report['issues'] ?? []) as $issue): ?><div class="alert alert-warning"><strong><?= e($issue['page_title']) ?></strong> (<?= e($issue['path']) ?>): <?= e($issue['destination']) ?> · <?= e($issue['reason']) ?> <?= e($issue['repair']) ?> <a href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $issue['page_id']) ?>">Edit source page</a></div><?php endforeach; ?>
         <?php if (($release_error ?? null) !== null): ?><p role="alert" class="alert alert-warning"><?= e($release_error) ?></p><?php endif; ?>
     </section>

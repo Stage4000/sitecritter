@@ -2,6 +2,62 @@ body {
     background: #f5f7fb;
 }
 
+/* Feedback after a panel action: explicit labels work without color or JS. */
+.alert.site-notice {
+    --notice-bg: #edf5fd;
+    --notice-ink: #173c61;
+    --notice-edge: #4580a9;
+    margin-block: 0 .875rem;
+    padding: .75rem 1rem;
+    border: 1px solid var(--notice-edge);
+    border-inline-start-width: .25rem;
+    border-radius: .75rem;
+    color: var(--notice-ink);
+    background: var(--notice-bg);
+    overflow-wrap: anywhere;
+}
+
+.alert.site-notice--success {
+    --notice-bg: #e4f6ed;
+    --notice-ink: #174d36;
+    --notice-edge: #378064;
+}
+
+.alert.site-notice--warning {
+    --notice-bg: #fdf2d6;
+    --notice-ink: #583815;
+    --notice-edge: #99702a;
+}
+
+.alert.site-notice--danger {
+    --notice-bg: #fce9e9;
+    --notice-ink: #772d33;
+    --notice-edge: #b5555e;
+}
+
+@media (prefers-color-scheme: dark) {
+    .alert.site-notice {
+        --notice-bg: #182d42;
+        --notice-ink: #d6edff;
+        --notice-edge: #7fb8e1;
+    }
+    .alert.site-notice--success {
+        --notice-bg: #19372c;
+        --notice-ink: #d0f5e3;
+        --notice-edge: #78caa8;
+    }
+    .alert.site-notice--warning {
+        --notice-bg: #3c301d;
+        --notice-ink: #fff1c9;
+        --notice-edge: #dfba68;
+    }
+    .alert.site-notice--danger {
+        --notice-bg: #42262b;
+        --notice-ink: #ffdedf;
+        --notice-edge: #eb939e;
+    }
+}
+
 .site-skip-link {
     position: fixed;
     z-index: 1055;

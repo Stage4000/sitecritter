@@ -23,6 +23,7 @@ use App\Services\CatalogService;
 use App\Services\BuilderService;
 use App\Services\DnsService;
 use App\Services\DomainService;
+use App\Services\RegistrarService;
 use App\Services\EmailService;
 use App\Services\FormService;
 use App\Services\ImportService;
@@ -31,6 +32,7 @@ use App\Services\NotificationService;
 use App\Services\OnboardingService;
 use App\Services\OperatorAlertService;
 use App\Services\PixabayService;
+use App\Services\PlatformIntegrationCredentials;
 use App\Services\ProvisioningService;
 use App\Services\HostingRuntimeService;
 use App\Hosting\HostingRuntimeAdapter;
@@ -240,6 +242,11 @@ class Application
         return $this->services;
     }
 
+    public function registrar(): RegistrarService
+    {
+        return RegistrarService::fromConfig((new PlatformIntegrationCredentials($this))->registrarConfig());
+    }
+
     public function domains(): DomainService
     {
         if ($this->domains === null) {
@@ -438,7 +445,7 @@ class Application
     public function pixabay(): PixabayService
     {
         if ($this->pixabay === null) {
-            $this->pixabay = PixabayService::fromConfig((array) $this->config('pixabay', []));
+            $this->pixabay = PixabayService::fromConfig((new PlatformIntegrationCredentials($this))->pixabayConfig());
         }
 
         return $this->pixabay;
@@ -452,6 +459,7 @@ class Application
             CustomerController::class => new CustomerController($this),
             \App\Controllers\StatisticsController::class => new \App\Controllers\StatisticsController($this),
             ProfileController::class => new ProfileController($this),
+            \App\Controllers\MediaController::class => new \App\Controllers\MediaController($this),
             BuilderController::class => new BuilderController($this),
             \App\Controllers\BuilderPublicationController::class => new \App\Controllers\BuilderPublicationController($this),
             \App\Controllers\BlogReleaseController::class => new \App\Controllers\BlogReleaseController($this),
@@ -468,9 +476,12 @@ class Application
             \App\Controllers\MemberDownloadController::class => new \App\Controllers\MemberDownloadController($this),
             \App\Controllers\PrivatePageController::class => new \App\Controllers\PrivatePageController($this),
             \App\Controllers\SiteWorkspaceController::class => new \App\Controllers\SiteWorkspaceController($this),
+            \App\Controllers\AdminStaffController::class => new \App\Controllers\AdminStaffController($this),
+            \App\Controllers\PlatformSuperAdminController::class => new \App\Controllers\PlatformSuperAdminController($this),
             AdminController::class => new AdminController($this),
             \App\Controllers\AdminCustomerController::class => new \App\Controllers\AdminCustomerController($this),
             \App\Controllers\AdminCustomerPreviewController::class => new \App\Controllers\AdminCustomerPreviewController($this),
+            \App\Controllers\CustomerSupportController::class => new \App\Controllers\CustomerSupportController($this),
             PublicFormController::class => new PublicFormController($this),
             WebhookController::class => new WebhookController($this),
             default => throw new RuntimeException('Unable to resolve class: ' . $class),

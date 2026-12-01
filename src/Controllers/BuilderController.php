@@ -10,6 +10,7 @@ use App\Http\Response;
 use App\Services\BuilderPageSubmission;
 use App\Services\BuilderSettingsSubmission;
 use App\Services\BuilderPageValidationException;
+use App\Services\CustomerSupportGrants;
 use RuntimeException;
 
 class BuilderController
@@ -61,40 +62,7 @@ class BuilderController
 
     public function uploadAsset(Request $request): Response
     {
-        $user = $this->requireCustomer();
-        if ($user instanceof Response) {
-            return $user;
-        }
-
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
-
-            return $this->app->redirect('/services/' . $request->route('id') . '/builder');
-        }
-
-        try {
-            $file = $request->file('asset');
-
-            if ($file === null) {
-                throw new RuntimeException('Choose an image file to upload.');
-            }
-
-            $this->app->builder()->uploadAsset(
-                (int) $user['customer_id'],
-                (int) $request->route('id'),
-                $file,
-                (string) $request->input('alt_text'),
-                (int) $user['id']
-            );
-        } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
-
-            return $this->app->redirect('/services/' . $request->route('id') . '/builder');
-        }
-
-        flash('success', 'Image uploaded to the media library.');
-
-        return $this->app->redirect('/services/' . $request->route('id') . '/builder');
+        return (new MediaController($this->app))->upload($request, true);
     }
 
     public function uploadImport(Request $request): Response
@@ -232,9 +200,9 @@ class BuilderController
         }
         try {
             if ($mode === 'create') {
-                $pageId = $this->app->builder()->createPage((int) $user['customer_id'], $serviceId, $submission['values'], (int) $user['id']);
+                $pageId = $this->app->builder()->createPage((int) $user['customer_id'], $serviceId, $submission['values'], $this->editorActor($user));
             } else {
-                $this->app->builder()->saveDraft((int) $user['customer_id'], $serviceId, $pageId, $submission['values'], (int) $user['id']);
+                $this->app->builder()->saveDraft((int) $user['customer_id'], $serviceId, $pageId, $submission['values'], $this->editorActor($user));
             }
         } catch (BuilderPageValidationException $exception) {
             return $this->pageSubmissionFailure($context, $submission['values'], $exception->errors, 422);
@@ -317,7 +285,7 @@ class BuilderController
                 (int) $user['customer_id'],
                 (int) $request->route('id'),
                 (int) $request->input('template_id'),
-                (int) $user['id']
+                $this->editorActor($user)
             );
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
@@ -352,12 +320,50 @@ class BuilderController
             return $this->settingsSubmissionFailure($context, $submission['values'], $submission['errors'], $submission['too_large'] ? 413 : 422);
         }
         try {
-            $this->app->builder()->updateWebsiteSettings((int) $user['customer_id'], $serviceId, $submission['values'], (int) $user['id']);
+            $this->app->builder()->updateWebsiteSettings((int) $user['customer_id'], $serviceId, $submission['values'], $this->editorActor($user));
         } catch (RuntimeException) {
             return $this->settingsSubmissionFailure($context, $submission['values'], ['_form' => 'The save could not be confirmed. Review the saved settings before trying again.'], 503);
         }
         flash('success', 'Website settings updated.');
         return $this->app->redirect('/services/' . $serviceId . '/builder');
+    }
+
+    public function supportWidget(Request $request): Response
+    {
+        $reply = static fn (array $body, int $status = 200): Response => new Response(json_encode($body, JSON_THROW_ON_ERROR), $status,
+            ['Content-Type' => 'application/json; charset=utf-8', 'Cache-Control' => 'private, no-store']);
+        try {
+            if (isset($_SESSION['customer_support_session']) || isset($_SESSION['admin_customer_preview'])) {
+                throw new \App\SupportDesk\SupportError('Use your own customer account to configure support.', 403);
+            }
+            $this->app->auth()->refreshUser();
+            $user = $this->requireCustomer();
+            if ($user instanceof Response) { return $reply(['error' => 'Sign in with your customer account to configure support.'], 401); }
+            $service = filter_var($request->route('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($service === false) { throw new \App\SupportDesk\SupportError('Website unavailable.', 404); }
+            $actor = (int) $user['id']; $customer = (int) $user['customer_id'];
+            $widget = new \App\SupportDesk\BuilderWidget($this->app->db()->pdo(), $this->app->config('support_builder_enabled', false) === true,
+                (string) $this->app->config('support_public_origin', ''));
+            if ($request->method() === 'POST') {
+                $token = $request->bodyInput('_csrf');
+                if ($request->header('Origin') !== rtrim((string) $this->app->config('url'), '/') || !is_string($token) || !verify_csrf($token)) {
+                    throw new \App\SupportDesk\SupportError('Session verification failed. Reload Builder before saving.', 403);
+                }
+                if (!str_starts_with(strtolower((string) $request->header('Content-Type')), 'application/json') || strlen($request->rawBody()) > 16384) {
+                    throw new \App\SupportDesk\SupportError('Use the Builder widget settings form.', 400);
+                }
+                if ($request->header('X-Support-User') !== (string) $actor) { throw new \App\SupportDesk\SupportError('Account changed. Reload Builder.', 401); }
+                $version = $request->bodyInput('version');
+                $site = $request->bodyInput('site');
+                $password = $request->bodyInput('password'); $operation = $request->bodyInput('operation');
+                if (!is_int($version) || $version < 0 || !is_int($site) || $site < 0 || !is_string($password) || !is_string($operation)) {
+                    throw new \App\SupportDesk\SupportError('Review the widget choice and confirm your current password.', 400);
+                }
+                $widget->change($customer, $service, $actor, $password, $operation, $version, $site);
+            } elseif ($request->method() !== 'GET') { throw new \App\SupportDesk\SupportError('Method not allowed.', 405); }
+            return $reply($widget->state($customer, $service, $actor) + ['csrf' => csrf_token()]);
+        } catch (\App\SupportDesk\SupportError $error) { return $reply(['error' => $error->getMessage()], $error->status); }
+        catch (\Throwable) { return $reply(['error' => 'The widget settings could not be verified. Review the saved settings before retrying.'], 503); }
     }
 
     /**
@@ -389,7 +395,7 @@ class BuilderController
         }
 
         try {
-            $this->app->builder()->publishWebsite((int) $user['customer_id'], (int) $request->route('id'), (int) $user['id']);
+            $this->app->builder()->publishWebsite((int) $user['customer_id'], (int) $request->route('id'), $this->editorActor($user));
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
 
@@ -415,7 +421,7 @@ class BuilderController
         }
 
         try {
-            $this->app->builder()->unpublishWebsite((int) $user['customer_id'], (int) $request->route('id'), (int) $user['id']);
+            $this->app->builder()->unpublishWebsite((int) $user['customer_id'], (int) $request->route('id'), $this->editorActor($user));
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
 
@@ -425,6 +431,26 @@ class BuilderController
         flash('success', 'Website unpublished.');
 
         return $this->app->redirect('/services/' . $request->route('id') . '/builder');
+    }
+
+    /** @param array<mixed> $effective */
+    private function editorActor(array $effective): int
+    {
+        $auth = $this->app->auth();
+        if (!$auth->inCustomerSupport()) {
+            return (int) $effective['id'];
+        }
+        $session = CustomerSupportGrants::session();
+        $real = $auth->refreshRealUser();
+        $admin = CustomerSupportGrants::id($real['id'] ?? null);
+        if (!$session || !$admin || $session['admin_id'] !== $admin
+            || $session['customer_id'] !== CustomerSupportGrants::id($effective['customer_id'] ?? null)
+            || ($effective['support_mode'] ?? null) !== 'admin_switch'
+            || !in_array('admin', (array) ($real['roles'] ?? []), true)
+            || !(new CustomerSupportGrants($this->app))->admit($session, $admin)) {
+            throw new RuntimeException('This customer workspace is no longer authorized.');
+        }
+        return $admin;
     }
 
     /**

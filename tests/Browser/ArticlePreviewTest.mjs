@@ -21,6 +21,12 @@ for (const width of [390, 720, 1440]) {
         t.after(() => context.close());
         const page = await context.newPage();
         await page.setContent(html);
+        const index = page.getByRole('link', { name: 'Preview article list', exact: true });
+        assert.equal(await index.getAttribute('href'), '/services/10/builder/blog-layout/preview');
+        assert.ok((await index.boundingBox()).height >= 44);
+        assert.equal(await index.getAttribute('target'), null);
+        await index.focus();
+        assert.ok(await index.evaluate(el => el === document.activeElement));
         const summary = page.getByText('Checks for this saved draft', { exact: true });
         assert.ok((await summary.boundingBox()).height >= 44);
         const search = page.getByText('Search appearance preview', { exact: true });

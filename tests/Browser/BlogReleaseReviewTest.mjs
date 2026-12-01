@@ -75,6 +75,7 @@ for (const width of [390, 1440]) {
                 return route.fulfill({ contentType: 'text/css', body: bootstrap });
             }
             assert.equal(url.origin, origin);
+            if (url.pathname === '/assets/media-picker.js') return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
             if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appStyles });
             if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
             if (url.pathname === '/uploads/service-10/photo.png') return route.fulfill({ status: 204 });
@@ -119,7 +120,7 @@ for (const width of [390, 1440]) {
             await tabTo(page, button);
             assert.ok((await button.boundingBox()).height >= 44);
             await page.keyboard.press('Enter');
-            await main.getByText(nextMessage, { exact: true }).waitFor();
+            await main.getByRole('status').filter({ hasText: nextMessage }).waitFor();
         }
 
         await openReview(first);
@@ -172,7 +173,7 @@ for (const width of [390, 1440]) {
         await page.keyboard.press('Space');
         await tabTo(page, main.getByRole('button', { name: 'Save layout' }));
         await page.keyboard.press('Enter');
-        await main.getByText('Blog layout saved. Open an article preview to see it.').waitFor();
+        await main.getByRole('status').filter({ hasText: 'Blog layout saved. Open an article preview to see it.' }).waitFor();
         assert.deepEqual(await request({ op: 'delivery' }), initialDelivery);
         await openReview(second);
         assert.match(await prepared.innerText(), /Spring notes/);
@@ -232,7 +233,7 @@ for (const width of [390, 1440]) {
         await tabTo(page, scheduleButton);
         assert.ok((await scheduleButton.boundingBox()).height >= 44);
         await page.keyboard.press('Enter');
-        await main.getByText('Blog release scheduled.', { exact: true }).waitFor();
+        await main.getByRole('status').filter({ hasText: 'Blog release scheduled.' }).waitFor();
         await main.getByRole('region', { name: 'Scheduled release' }).getByText(/This release is scheduled for/).waitFor();
         assert.deepEqual(await request({ op: 'delivery' }), initialDelivery);
         assert.deepEqual(await request({ op: 'publish-due', clock: '2099-05-05T10:05:00Z' }), { selected: 1, review: 0 });

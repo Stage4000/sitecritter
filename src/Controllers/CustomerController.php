@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderEnrollmentService;
+use App\Services\CustomerSupportGrants;
 use PDO;
 use RuntimeException;
 
@@ -25,6 +26,26 @@ class CustomerController
         }
 
         $pdo = $this->app->db()->pdo();
+        $inCustomerSupport = $this->app->auth()->inCustomerSupport();
+        if ($inCustomerSupport) {
+            $statement = $pdo->prepare(
+                'SELECT s.id, s.name, s.status, p.name AS product_name, pl.name AS plan_name
+                 FROM services s JOIN plans pl ON pl.id = s.plan_id JOIN products p ON p.id = pl.product_id
+                 WHERE s.customer_id = :customer_id ORDER BY s.id DESC'
+            );
+            $statement->execute(['customer_id' => $user['customer_id']]);
+            $supportOrdering = ($user['support_mode'] ?? null) === 'admin_switch';
+            return $this->app->render('customer/dashboard', [
+                'inCustomerSupport' => true,
+                'support_ordering_enabled' => $supportOrdering,
+                'services' => $statement->fetchAll(PDO::FETCH_ASSOC),
+                'invoices' => $supportOrdering ? $this->customerInvoices((int) $user['customer_id']) : [],
+                'subscriptions' => [], 'notifications' => [],
+                'mailbox_metrics' => ['total_mailboxes' => 0, 'active_mailboxes' => 0],
+                'stripe_checkout_enabled' => $supportOrdering && $this->app->billing()->stripeCheckoutEnabled(),
+                'dashboard_onboarding' => [],
+            ]);
+        }
 
         $serviceStatement = $pdo->prepare(
             'SELECT s.*, p.name AS product_name, pl.name AS plan_name, pl.builder_enabled
@@ -35,15 +56,6 @@ class CustomerController
              ORDER BY s.id DESC'
         );
         $serviceStatement->execute(['customer_id' => $user['customer_id']]);
-
-        $invoiceStatement = $pdo->prepare(
-            'SELECT i.*, o.order_type
-             FROM invoices i
-             INNER JOIN orders o ON o.id = i.order_id
-             WHERE i.customer_id = :customer_id
-             ORDER BY i.id DESC'
-        );
-        $invoiceStatement->execute(['customer_id' => $user['customer_id']]);
 
         $mailboxStatement = $pdo->prepare(
             'SELECT COUNT(*) AS total_mailboxes,
@@ -67,8 +79,9 @@ class CustomerController
         unset($service);
 
         return $this->app->render('customer/dashboard', [
+            'inCustomerSupport' => false,
             'services' => $services,
-            'invoices' => $invoiceStatement->fetchAll(PDO::FETCH_ASSOC),
+            'invoices' => $this->customerInvoices((int) $user['customer_id']),
             'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
             'mailbox_metrics' => $mailboxMetrics,
             'notifications' => $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
@@ -103,22 +116,30 @@ class CustomerController
             return $this->app->redirect('/catalog');
         }
 
+        $actor = $this->purchaseActor($user);
+        if ($actor === null) {
+            return new Response('Customer ordering is no longer authorized.', 403);
+        }
+
         try {
-            $this->app->billing()->createOrderFromPlan(
-                (int) $user['customer_id'],
-                (int) $request->input('plan_id'),
-                (int) $user['id'],
-                $request->input('parent_service_id') !== null ? (int) $request->input('parent_service_id') : null
-            );
+            $billing = $this->app->billing();
+            $customerId = (int) $user['customer_id'];
+            $planId = (int) $request->input('plan_id');
+            $parentInput = $request->input('parent_service_id');
+            $parent = $parentInput !== null ? (int) $parentInput : null;
+            $inboxQuantity = $request->bodyInput('inbox_quantity');
+            $invoiceId = $inboxQuantity === null
+                ? $billing->createOrderFromPlan($customerId, $planId, $actor, $parent)
+                : $billing->createOrderWithInboxQuantity($customerId, $planId, $actor, $parent, $inboxQuantity);
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
 
             return $this->app->redirect('/catalog');
         }
 
-        flash('success', 'Order created. Pay the invoice to start provisioning.');
+        flash('success', 'Order created. Pay the invoice below to start setting up your service.');
 
-        return $this->app->redirect('/dashboard');
+        return $this->app->redirect('/dashboard#invoice-' . $invoiceId, 303);
     }
 
     public function startStripeCheckout(Request $request): Response
@@ -134,11 +155,16 @@ class CustomerController
             return $this->app->redirect('/dashboard');
         }
 
+        $actor = $this->purchaseActor($user);
+        if ($actor === null) {
+            return new Response('Customer ordering is no longer authorized.', 403);
+        }
+
         try {
             $url = $this->app->billing()->startStripeCheckoutForCustomer(
                 (int) $user['customer_id'],
                 (int) $request->input('invoice_id'),
-                (int) $user['id']
+                $actor
             );
 
             return $this->app->redirect($url, 303);
@@ -147,6 +173,39 @@ class CustomerController
 
             return $this->app->redirect('/dashboard');
         }
+    }
+
+    /** @return list<array<mixed>> */
+    private function customerInvoices(int $customer): array
+    {
+        $statement = $this->app->db()->pdo()->prepare(
+            'SELECT i.*, o.order_type
+             FROM invoices i
+             INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id
+             WHERE i.customer_id = :customer_id
+             ORDER BY i.id DESC'
+        );
+        $statement->execute(['customer_id' => $customer]);
+        return array_values($statement->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /** @param array<mixed> $effectiveUser */
+    private function purchaseActor(array $effectiveUser): ?int
+    {
+        $auth = $this->app->auth();
+        if (!$auth->inCustomerSupport()) {
+            return CustomerSupportGrants::id($effectiveUser['id'] ?? null);
+        }
+        $session = CustomerSupportGrants::session();
+        $real = $auth->refreshRealUser();
+        $actor = CustomerSupportGrants::id($real['id'] ?? null);
+        if (($effectiveUser['support_mode'] ?? null) !== 'admin_switch' || !$session || !$actor
+            || $session['admin_id'] !== $actor
+            || $session['customer_id'] !== CustomerSupportGrants::id($effectiveUser['customer_id'] ?? null)
+            || !in_array('admin', (array) ($real['roles'] ?? []), true)) {
+            return null;
+        }
+        return $actor;
     }
 
     public function serviceDetail(Request $request): Response

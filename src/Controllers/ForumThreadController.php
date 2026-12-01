@@ -68,6 +68,9 @@ final class ForumThreadController
             $context += ['workspaceSection' => 'forum', 'workspaceForumEditor' => true];
 
             if ($screen === 'list') {
+                $directory = $this->app->forumCategories()->workspace($customerId, $serviceId);
+                $context['threadCategoryLinks'] = $directory['categories'];
+                $context['threadCategoryLinksMore'] = $directory['nextBefore'] !== null;
                 return $this->app->render('customer/forum-threads', $context);
             }
             if ($screen === 'move') {

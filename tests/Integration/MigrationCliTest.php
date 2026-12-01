@@ -61,6 +61,58 @@ function run_migration_cli(string $root): array
 }
 
 $tests = [
+    'product photo upgrade preserves populated product stock and image records before adding the site constraint' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
+        migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function ($root, PDO $pdo) use ($sourceRoot): void {
+            $photoMigration = '061_store_product_media.sql';
+            foreach (glob($sourceRoot . '/migrations/*.sql') ?: [] as $file) {
+                if (basename($file) !== $photoMigration) { copy($file, $root . '/migrations/' . basename($file)); }
+            }
+            [$status, $output] = run_migration_cli($root); test_assert_same(0, $status, $output);
+            $pdo->exec(<<<'SQL'
+                INSERT INTO customers(id,name,billing_email,created_at,updated_at)
+                VALUES(1,'Photo upgrade fixture','photo-upgrade@example.invalid',NOW(),NOW());
+                INSERT INTO products(id,name,service_type,created_at,updated_at)
+                VALUES(1,'Photo upgrade hosting','website_hosting',NOW(),NOW());
+                INSERT INTO plans(id,product_id,name,price_monthly,builder_enabled,created_at,updated_at)
+                VALUES(1,1,'Photo upgrade plan',12.00,1,NOW(),NOW());
+                INSERT INTO services(id,customer_id,plan_id,name,service_type,status,billing_status,created_at,updated_at)
+                VALUES(10,1,1,'First fixture','website_hosting','active','paid',NOW(),NOW()),
+                      (11,1,1,'Second fixture','website_hosting','active','paid',NOW(),NOW());
+                INSERT INTO websites(id,service_id,name,site_path,theme_json,builder_enrolled,publish_status,created_at,updated_at)
+                VALUES(20,10,'First fixture','/synthetic/photo-upgrade-1','{}',1,'draft',NOW(),NOW()),
+                      (21,11,'Second fixture','/synthetic/photo-upgrade-2','{}',1,'draft',NOW(),NOW());
+                INSERT INTO website_store_products(id,website_id,revision,name,sku,description,price_usd,available,created_at,updated_at)
+                VALUES(1,20,4,'Existing mug','MUG-UPGRADE','Existing description','19.90',1,NOW(),NOW());
+                INSERT INTO website_store_variants(id,website_id,product_id,revision,name,sku,stock_quantity,available,created_at,updated_at)
+                VALUES(1,20,1,2,'Existing blue option','MUG-UPGRADE-BLUE',7,1,NOW(),NOW());
+                INSERT INTO website_assets(id,website_id,original_name,stored_name,mime_type,size_bytes,public_path,alt_text,created_at,updated_at)
+                VALUES(1,20,'Existing own photo','own.png','image/png',100,'/uploads/service-10/own.png','Original own description',NOW(),NOW()),
+                      (2,21,'Existing second-site photo','other.png','image/png',100,'/uploads/service-11/other.png','Original other description',NOW(),NOW());
+                SQL);
+            $before = [];
+            foreach (['website_store_products','website_store_variants','website_assets'] as $table) {
+                $before[$table] = $pdo->query('SELECT * FROM ' . $table . ' ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+            }
+            copy($sourceRoot . '/migrations/' . $photoMigration, $root . '/migrations/' . $photoMigration);
+            [$status, $output] = run_migration_cli($root); test_assert_same(0, $status, $output);
+            test_assert_true(str_contains($output, 'Applied migration: ' . $photoMigration));
+            $product = $pdo->query('SELECT * FROM website_store_products WHERE id=1')->fetch(PDO::FETCH_ASSOC);
+            test_assert_same(null, $product['image_asset_id']); test_assert_same('', $product['image_alt_text']);
+            unset($product['image_asset_id'], $product['image_alt_text']);
+            test_assert_same($before['website_store_products'][0], $product);
+            foreach (['website_store_variants','website_assets'] as $table) {
+                test_assert_same($before[$table], $pdo->query('SELECT * FROM ' . $table . ' ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
+            }
+            $pdo->exec('UPDATE website_store_products SET image_asset_id=1 WHERE id=1');
+            try {
+                $pdo->exec('UPDATE website_store_products SET image_asset_id=2 WHERE id=1');
+                throw new RuntimeException('Cross-website image binding was accepted after upgrade.');
+            } catch (PDOException $error) { test_assert_same('23000', $error->getCode()); }
+            test_assert_same(1, (int) $pdo->query('SELECT image_asset_id FROM website_store_products WHERE id=1')->fetchColumn());
+            [$status, $output] = run_migration_cli($root); test_assert_same(0, $status, $output);
+            test_assert_true(!str_contains($output, 'Applied migration:'));
+        });
+    },
     'fresh MariaDB install applies every repository migration and repeat execution is a no-op' => static function () use ($server, $dsn, $user, $password, $sourceRoot): void {
         migration_fixture($server, $dsn, $user, $password, $sourceRoot, static function ($root, $pdo) use ($sourceRoot, $dsn, $user, $password): void {
             $files = glob($sourceRoot . '/migrations/*.sql');

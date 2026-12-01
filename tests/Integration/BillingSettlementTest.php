@@ -45,6 +45,14 @@ if (($argv[1] ?? '') === '--worker') {
         settlement_deliver($app, $input['invoice'], $input['customer']);
         echo "SETTLED\n";
     } catch (PDOException $error) {
+        // MariaDB 11.8 enables snapshot isolation by default. Error 1020
+        // aborts the whole transaction; model a later signed webhook delivery
+        // rather than acknowledging that failed delivery as settled.
+        if (($input['signal'] ?? false) && ($error->errorInfo[1] ?? null) === 1020) {
+            test_assert_same(false, $pdo->inTransaction());
+            echo "RETRY\n";
+            exit(0);
+        }
         if (($error->errorInfo[1] ?? null) !== 1205) { throw $error; }
         test_assert_same(false, $pdo->inTransaction());
         echo "LOCKED\n";
@@ -252,10 +260,11 @@ try {
     $locker->beginTransaction();
     $locker->query("SELECT id FROM services WHERE id=$service FOR UPDATE")->fetchColumn();
     $competing = [];
+    $retryInvoices = [];
     try {
         foreach ($renewals as $renewal) {
             $process = proc_open([PHP_BINARY, __FILE__, '--worker'], [['pipe','r'], ['pipe','w'], ['pipe','w']], $pipes);
-            test_assert_true(is_resource($process)); $competing[] = [$process, $pipes];
+            test_assert_true(is_resource($process)); $competing[] = [$process, $pipes, $renewal];
             fwrite($pipes[0], json_encode(['dsn' => $fixtureDsn, 'invoice' => $renewal, 'customer' => 1, 'signal' => true], JSON_THROW_ON_ERROR)); fclose($pipes[0]);
             stream_set_timeout($pipes[1], 8); stream_set_timeout($pipes[2], 8);
             $ready = fgets($pipes[1]);
@@ -272,10 +281,16 @@ try {
             test_assert_true($waiting, 'Synthetic renewal did not reach the shared service lock: ' . json_encode($observed));
         }
         $locker->rollBack();
-        foreach ($competing as [$process, $pipes]) {
+        foreach ($competing as [$process, $pipes, $renewal]) {
             $output = stream_get_contents($pipes[1]); $error = stream_get_contents($pipes[2]);
-            test_assert_same("SETTLED\n", $output, $error);
+            test_assert_true(in_array($output, ["SETTLED\n", "RETRY\n"], true), $error);
             fclose($pipes[1]); fclose($pipes[2]); test_assert_same(0, proc_close($process), $error);
+            if ($output === "RETRY\n") {
+                test_assert_same('overdue', $pdo->query("SELECT status FROM invoices WHERE id=$renewal")->fetchColumn());
+                test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM payments WHERE invoice_id=$renewal")->fetchColumn());
+                test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='billing.invoice_paid' AND entity_id=$renewal")->fetchColumn());
+                $retryInvoices[] = $renewal;
+            }
         }
     } finally {
         if ($locker->inTransaction()) { $locker->rollBack(); }
@@ -284,6 +299,9 @@ try {
             if (is_resource($process)) { proc_terminate($process); proc_close($process); }
         }
     }
+    foreach ($retryInvoices as $renewal) {
+        test_assert_same('SETTLED', settlement_worker($fixtureDsn, $renewal, 1));
+    }
     test_assert_count(1, settlement_reactivation_jobs($pdo, $service));
     test_assert_same('2099-03-01 00:00:00', $pdo->query("SELECT current_period_ends_at FROM subscriptions WHERE service_id=$service")->fetchColumn());
     foreach ($renewals as $renewal) {
@@ -291,7 +309,7 @@ try {
         settlement_deliver($app, $renewal, 1);
     }
     test_assert_count(1, settlement_reactivation_jobs($pdo, $service));
-    echo "[PASS] Different concurrent paid renewals serialize the shared service and subscription and queue one reactivation\n";
+    echo "[PASS] Concurrent paid renewals settle exactly once after retryable snapshot conflicts and queue one reactivation\n";
 
     foreach (['native', 'manual', 'active'] as $policy) {
         $service = settlement_suspended_service($pdo, $policy === 'native' ? 'website_hosting' : 'email_service');
@@ -336,7 +354,7 @@ try {
                 : ['status' => 200, 'body' => '{"id":"cs_synthetic_currency","url":"https://fixture.invalid/checkout"}'];
         });
         $billing = new App\Services\BillingService($app, $stripe);
-        test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, $renewal, null), RuntimeException::class, 'Synthetic checkout');
+        test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, $renewal, null), RuntimeException::class, 'Stripe rejected the request.');
         test_assert_same('overdue', $pdo->query("SELECT status FROM invoices WHERE id=$renewal")->fetchColumn());
         $fail = false;
         test_assert_same('https://fixture.invalid/checkout', $billing->startStripeCheckoutForCustomer(1, $renewal, null));

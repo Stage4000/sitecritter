@@ -7,7 +7,10 @@ $rootPath = dirname(__DIR__);
 return [
     'name' => env('APP_NAME', 'Unified Hosting Platform'),
     'env' => env('APP_ENV', 'local'),
+    'customer_support_enabled' => env('CUSTOMER_SUPPORT_ENABLED', '0') === '1',
     'url' => env('APP_URL', 'http://localhost:8000'),
+    'support_builder_enabled' => env('SUPPORT_BUILDER_WIDGETS_ENABLED', '0') === '1',
+    'support_public_origin' => env('SUPPORT_PUBLIC_ORIGIN', ''),
     'billing' => [
         'invoice_due_days' => (int) env('BILLING_INVOICE_DUE_DAYS', '1'),
         'suspension_grace_days' => (int) env('BILLING_SUSPENSION_GRACE_DAYS', '7'),

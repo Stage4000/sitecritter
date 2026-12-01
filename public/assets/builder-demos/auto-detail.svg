@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="art-title">
+<title id="art-title">Illustration of tools and a work order on a mechanic’s bench</title>
+<defs><linearGradient id="scene" x2="1" y2="1"><stop stop-color="#1a2931"/><stop offset="1" stop-color="#344c59"/></linearGradient></defs>
+<path fill="url(#scene)" d="M0 0h960v600H0z"/><path d="M0 485h960m-960 51h960" stroke="#58636a" stroke-width="7"/><g transform="rotate(-9 491 320)"><rect x="280" y="140" width="390" height="375" rx="24" fill="#151c21"/><rect x="305" y="158" width="340" height="330" rx="9" fill="#e1c6a1"/><rect x="389" y="127" width="173" height="55" rx="12" fill="#ab573c"/><path d="M385 254h181m-181 47h181m-181 47h181m-181 47h132" stroke="#866c55" stroke-width="10"/><path d="m337 249 12 12 22-28m-34 62 12 12 22-28" stroke="#33594e" stroke-width="7" fill="none"/></g><path d="M170 176c-47 24-46 74-11 105l-73 163a20 20 0 0 0 36 17l78-156c47 7 77-26 68-71l-55 33-42-20z" fill="#cb8461"/><path d="m754 369 93-123 22 15-88 127a23 23 0 0 1-27-19z" fill="#8ba4a5"/><path d="m716 434 60-84 34 25-60 84z" fill="#d3914f"/>
+</svg>

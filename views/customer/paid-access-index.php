@@ -3,14 +3,24 @@
     <p class="text-muted mb-1"><?= e((string) $website['name']) ?></p>
     <h1>Paid access</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
-    <p>Prepare one-time and subscription offers for pages on this website. Saved offers stay private.</p>
+    <p>Prepare one-time and subscription offers for pages on this website. Saving a draft does not publish it or enable checkout.</p>
     <div class="d-flex flex-wrap gap-2 mb-3">
-        <a class="site-link" href="<?= e($offersPath) ?>/new">New offer</a>
+        <?php if ($offers !== [] || $before !== null): ?>
+            <a class="site-link" href="<?= e($offersPath) ?>/new">New offer</a>
+        <?php endif; ?>
         <a class="site-link" href="<?= e($offersPath) ?>/member-downloads">Member downloads</a>
         <a class="site-link" href="<?= e($offersPath) ?>/private-pages">Private pages</a>
     </div>
     <?php if ($offers === []): ?>
-        <p><?= $before === null ? 'You have no offer drafts yet.' : 'There are no older offer drafts.' ?></p>
+        <?php if ($before === null): ?>
+            <section class="card card-body p-3 mb-3" aria-labelledby="first-offer-heading">
+                <h2 class="h4" id="first-offer-heading">Create your first offer draft</h2>
+                <p>Choose the pages to include, set a price, and decide whether members would pay once or subscribe. You can review the draft before sharing anything.</p>
+                <div><a class="site-link" href="<?= e($offersPath) ?>/new">New offer</a></div>
+            </section>
+        <?php else: ?>
+            <p>There are no older offer drafts.</p>
+        <?php endif; ?>
     <?php else: ?>
         <h2 class="h4">Offer drafts</h2>
         <ul class="list-unstyled">

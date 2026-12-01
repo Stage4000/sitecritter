@@ -28,6 +28,7 @@ for (const [width, javaScriptEnabled] of [[390, true], [1440, true], [390, false
             if (req.method() !== 'GET') writes++;
             const url = new URL(req.url());
             assert.equal(url.origin, 'https://time.example.test');
+            if (url.pathname === '/assets/media-picker.js') return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
             if (url.pathname === '/assets/article-draft.js') return route.fulfill({ contentType: 'text/javascript', body: script });
             const preview = url.pathname === '/services/10/articles/time-preview';
             assert.ok(preview || url.pathname === '/services/10/articles/1');

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="art-title">
+<title id="art-title">Illustration of a neighborhood studio and shopfront</title>
+<defs><linearGradient id="scene" x2="1" y2="1"><stop stop-color="#b0c9c9"/><stop offset="1" stop-color="#e6d9ba"/></linearGradient></defs>
+<path fill="url(#scene)" d="M0 0h960v600H0z"/><circle cx="755" cy="154" r="73" fill="#e6bd79"/><path d="M0 451h960v149H0z" fill="#8eaa96"/><path d="M189 153h617v322H189z" fill="#6a8787"/><path d="M153 135h617v359H153z" fill="#e1bb92"/><path d="M128 185h668l-61 92H188z" fill="#9f6757"/><path d="M213 185h89l-10 92h-91zm201 0h89l3 92h-89zm198 0h88l29 92h-89z" fill="#ead8b1"/><path d="M224 307h248v143H224zm298 0h130v180H522z" fill="#4c7776"/><path d="M349 307v144m-125-72h248" stroke="#adc3aa" stroke-width="9"/><path d="M556 364h62v51h-62z" fill="#dba972"/><path d="M752 484v-124m8 39q54-71 98-20-44 53-98 35" fill="none" stroke="#638762" stroke-width="13"/><path d="M720 441h79l-14 57h-51zm-638 29h56l-10 42h-36z" fill="#ab7b59"/>
+</svg>

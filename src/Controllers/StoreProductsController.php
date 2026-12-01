@@ -9,12 +9,13 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\StoreProductConflict;
 use App\Services\StoreWritePermissionChanged;
+use App\Services\WebsiteMedia;
 use DomainException;
 use Throwable;
 
 final class StoreProductsController
 {
-    private const FIELDS = ['name', 'sku', 'description', 'price', 'available'];
+    private const FIELDS = ['name', 'sku', 'description', 'price', 'available', 'image_asset_id', 'image_alt_text'];
     private const VARIANT_FIELDS = ['name', 'sku', 'stock_quantity', 'available'];
 
     public function __construct(private readonly Application $app)
@@ -48,10 +49,14 @@ final class StoreProductsController
                 ? $this->number($request->route('productId'), 1) : null;
             $before = in_array($action, ['list', 'preview'], true) && $request->input('before') !== null
                 ? $this->number($request->input('before'), 1) : null;
+            $rawSearch = $action === 'list' ? $request->input('q') : null;
+            $invalidSearch = $rawSearch !== null && (!is_string($rawSearch) || !mb_check_encoding($rawSearch, 'UTF-8')
+                || mb_strlen($rawSearch, 'UTF-8') > 80 || preg_match('/[\x00-\x1F\x7F]/', $rawSearch) === 1);
+            $search = !$invalidSearch && is_string($rawSearch) ? trim($rawSearch) : '';
             $products = $this->app->storeProducts();
             $context = $action === 'preview'
                 ? $products->previewWorkspace($customerId, $serviceId, $productId ?? throw new DomainException('Product unavailable.'), $before)
-                : $products->workspace($customerId, $serviceId, $productId, $before, $action === 'list');
+                : $products->workspace($customerId, $serviceId, $productId, $before, $action === 'list', $search);
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
@@ -65,18 +70,44 @@ final class StoreProductsController
         $context['productsPath'] = $productsPath;
         $context['storeSettingsPath'] = '/services/' . $serviceId . '/store/settings';
         if ($action === 'list' || $action === 'preview') {
-            return $this->app->render('customer/store-product-' . $action, $context);
+            if ($action === 'preview') {
+                $context['productPhoto'] = $this->photo($customerId, $serviceId, $actorId, $product['image_asset_id'] ?? null);
+            }
+            $context['productSearch'] = $search;
+            $context['productSearchInvalid'] = $invalidSearch;
+            return $this->app->render('customer/store-product-' . $action, $context, $invalidSearch ? 422 : 200);
         }
         $values = $product ?? ['name' => '', 'sku' => '', 'description' => '', 'available' => 0];
+        $values['image_asset_id'] = (string) ($product['image_asset_id'] ?? '');
+        $values['image_alt_text'] = (string) ($product['image_alt_text'] ?? '');
         $values['price'] = $product['price_usd'] ?? '';
         $revision = (int) ($product['revision'] ?? 0);
         $notice = '';
         $status = 200;
         $recovery = false;
+        $photoSelectionPending = false;
+
+        if (in_array($action, ['create', 'edit'], true) && $request->input('photo') !== null) {
+            $selected = $this->photo($customerId, $serviceId, $actorId, $request->input('photo'));
+            if ($selected === null || !$selected['available']) {
+                $notice = 'That photo is unavailable for this website. Choose another image in Media.';
+                $status = 422;
+            } else {
+                $values['image_asset_id'] = (string) $selected['id'];
+                $description = (string) $selected['alt_text'];
+                if (trim($values['image_alt_text']) === '' && strlen($description) <= 255
+                    && !preg_match('/[\x00-\x1F\x7F]/', $description)) { $values['image_alt_text'] = $description; }
+                $photoSelectionPending = true;
+            }
+        }
 
         if ($action === 'store' || $action === 'update') {
             $raw = $request->only(self::FIELDS);
             $values = array_map(static fn (mixed $value): string => is_string($value) ? $value : '', $raw);
+            if (($raw['image_asset_id'] ?? null) === null) {
+                $values['image_asset_id'] = (string) ($product['image_asset_id'] ?? '');
+                $values['image_alt_text'] = (string) ($product['image_alt_text'] ?? '');
+            }
             $expected = null;
             try {
                 $expected = $this->number($request->input('revision'), 0);
@@ -106,7 +137,21 @@ final class StoreProductsController
 
         return $this->app->render('customer/store-product-editor', $context + [
             'values' => $values, 'revision' => $revision, 'notice' => $notice, 'recovery' => $recovery,
+            'productPhoto' => $this->photo($customerId, $serviceId, $actorId, $values['image_asset_id']),
+            'photoSelectionPending' => $photoSelectionPending,
+            'canChooseProductPhoto' => in_array('customer', (array) ($this->app->auth()->user()['roles'] ?? []), true)
+                && !$this->app->auth()->inCustomerSupport(),
         ], $status);
+    }
+
+    /** No unverified library metadata is projected into the product editor.
+     * @return array{id:int,original_name:string,public_path:string,alt_text:string,available:bool}|null
+     */
+    private function photo(int $customer, int $service, int $actor, mixed $id): ?array
+    {
+        if ($id === null || $id === '') { return null; }
+        try { return (new WebsiteMedia($this->app))->reference($customer, $service, $actor, $this->number($id, 1)); }
+        catch (Throwable) { return null; }
     }
 
     private function handleVariant(Request $request, string $action): Response
@@ -259,7 +304,7 @@ final class StoreProductsController
 
     private function verifyForm(Request $request): void
     {
-        $token = $request->input('_csrf');
+        $token = $request->bodyInput('_csrf');
         if (!is_string($token) || !verify_csrf($token)) {
             throw new DomainException('Your session needs refreshing. Review your edits and save again.');
         }

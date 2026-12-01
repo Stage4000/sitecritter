@@ -1,0 +1,412 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {environment, png, webp, browser, fits} from './media-workspace-environment.mjs';
+
+test('real multipart upload records actual image bytes and reuses the existing collection', {timeout: 30000}, async t => {
+    const {page, context, control, origin, upload} = await environment(t);
+    const before = await control({op: 'state'});
+    assert.equal((await page.goto(origin + '/services/10/media')).status(), 200);
+    await page.getByRole('heading', {name: 'No images here yet'}).waitFor();
+    await page.getByText('Website images are public files.', {exact: true}).waitFor();
+    const result = await upload({name: 'Photo.php', mimeType: 'application/x-php', extra: {customer_id: '2', website_id: '22'}});
+    assert.equal(result.status(), 303);
+    assert.equal(result.headers().location, '/services/10/media');
+    const state = await control({op: 'state'});
+    assert.equal(state.assets.length, 1); assert.equal(state.assets[0].website_id, 20);
+    assert.equal(state.assets[0].original_name, 'Photo.php');
+    assert.match(state.assets[0].public_path, /^\/uploads\/service-10\/[a-f0-9]{40}\.png$/);
+    assert.equal(state.events, 1); assert.equal(state.audits, 1); assert.equal(state.jobs, before.jobs);
+    assert.equal(state.revisions, before.revisions); assert.deepEqual(state.published, before.published);
+    await page.reload();
+    await page.getByRole('status').filter({hasText: 'Image added to this website’s media library.'}).waitFor();
+    await page.getByRole('heading', {name: 'Photo.php', exact: true}).waitFor();
+    const image = await context.request.get(origin + '/services/10/media/' + state.assets[0].id + '/image');
+    assert.equal(image.status(), 200); assert.equal(image.headers()['content-type'], 'image/png');
+    assert.match(image.headers()['cache-control'], /private, no-store/);
+    assert.equal(image.headers()['x-content-type-options'], 'nosniff');
+    assert.equal(image.headers()['cross-origin-resource-policy'], 'same-origin');
+    assert.deepEqual(await image.body(), png);
+    await page.goto(origin + '/services/10/articles/new');
+    assert.equal(await page.getByLabel('Photo from this website', {exact: true}).getByRole('option', {name: 'Photo.php'}).count(), 1);
+    await fits(page);
+});
+
+test('invalid image content size and CSRF leave no asset file or success receipt', {timeout: 30000}, async t => {
+    const {control, upload, csrf} = await environment(t);
+    const before = await control({op: 'state'});
+    for (const input of [
+        {name: 'looks-like.png', mimeType: 'image/png', bytes: Buffer.from('<?php echo "not an image";')},
+        {name: 'vector.png', mimeType: 'image/png', bytes: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')},
+        {bytes: Buffer.alloc(2097153, 65)}, {token: ''}, {token: 'wrong-token'},
+    ]) {
+        const result = await upload(input); assert.equal(result.status(), 422);
+        assert.ok(!(await result.text()).includes('Image added to this website'));
+        assert.deepEqual(await control({op: 'state'}), before);
+    }
+    assert.ok(await csrf());
+});
+
+test('a late audit fault rolls back metadata and cleans only the new file', {timeout: 30000}, async t => {
+    const {page, control, origin, upload} = await environment(t);
+    await control({op: 'seed', service: 10, name: 'Keep this image.png'});
+    const before = await control({op: 'state'});
+    await control({op: 'audit-fault', enabled: true});
+    const result = await upload({description: 'Keep this description after a failed save.'});
+    assert.equal(result.status(), 503);
+    const html = await result.text();
+    assert.ok(!html.includes('synthetic-media-audit-fault') && !html.includes('sitecritter-social-links-'));
+    assert.deepEqual(await control({op: 'state'}), before);
+    await control({op: 'audit-fault', enabled: false});
+    await page.goto(origin + '/services/10/media');
+    assert.equal(await page.getByRole('heading', {name: 'Keep this image.png', exact: true}).count(), 1);
+});
+
+test('an uncertain commit preserves an acknowledged database image for manual checking', {timeout: 30000}, async t => {
+    const {control, context, origin, upload} = await environment(t);
+    await control({op: 'commit-fault', enabled: true});
+    const result = await upload(); assert.equal(result.status(), 503);
+    const html = await result.text(); assert.ok(!html.includes('Synthetic post-commit'));
+    const state = await control({op: 'state'});
+    assert.equal(state.assets.length, 1); assert.equal(state.events, 1); assert.equal(state.audits, 1); assert.equal(state.files.length, 1);
+    await control({op: 'commit-fault', enabled: false});
+    assert.equal((await context.request.get(origin + '/services/10/media/' + state.assets[0].id + '/image')).status(), 200);
+    assert.equal((await control({op: 'state'})).assets.length, 1, 'Checking must not retry the upload.');
+});
+
+test('fresh actor enrollment and site ownership protect list image and upload endpoints', {timeout: 40000}, async t => {
+    const {control, context, origin, upload, login, csrf} = await environment(t);
+    const asset = await control({op: 'seed', service: 10});
+    const foreign = await control({op: 'seed', service: 12, name: 'Foreign image.png'});
+    assert.equal((await context.request.get(origin + '/services/10/media/' + foreign.id + '/image')).status(), 404);
+    assert.equal((await context.request.get(origin + '/services/12/media')).status(), 404);
+    const before = await control({op: 'state'});
+    for (const change of ['inactive', 'role', 'admin', 'customer']) {
+        await control({op: 'actor', change: 'reset'}); await login(); const token = await csrf();
+        await control({op: 'actor', change});
+        for (const path of ['/services/10/media', '/services/10/media/' + asset.id + '/image']) {
+            assert.ok([302, 404].includes((await context.request.get(origin + path, {maxRedirects: 0})).status()));
+        }
+        assert.ok([302, 404].includes((await upload({token})).status()));
+        assert.deepEqual(await control({op: 'state'}), before);
+    }
+    await control({op: 'actor', change: 'reset'}); await login(); const token = await csrf();
+    await control({op: 'enrollment', enabled: false});
+    assert.equal((await context.request.get(origin + '/services/10/media')).status(), 404);
+    assert.equal((await upload({token})).status(), 404);
+    assert.deepEqual(await control({op: 'state'}), before);
+});
+
+test('the library searches literal names paginates and keeps two same-owner sites separate without JavaScript', {timeout: 35000}, async t => {
+    const {page, control, origin} = await environment(t, {javaScriptEnabled: false});
+    for (let n = 0; n < 27; n++) await control({op: 'seed', service: 10, name: 'Sample ' + String(n).padStart(2, '0') + '.png'});
+    await control({op: 'seed', service: 10, name: '100%_literal.png'});
+    await control({op: 'seed', service: 11, name: 'Only the second website.png'});
+    const before = await control({op: 'state'});
+    await page.goto(origin + '/services/10/media');
+    assert.equal(await page.locator('.media-card').count(), 24);
+    assert.equal(await page.getByText('Only the second website.png', {exact: true}).count(), 0);
+    await page.getByRole('link', {name: 'Older images', exact: true}).press('Enter');
+    assert.equal(await page.locator('.media-card').count(), 4);
+    await page.getByRole('link', {name: 'Newest images', exact: true}).press('Enter');
+    await page.getByLabel('Search image names and descriptions', {exact: true}).fill('100%_');
+    await page.getByRole('button', {name: 'Search images', exact: true}).press('Enter');
+    assert.equal(await page.locator('.media-card').count(), 1);
+    await page.getByRole('heading', {name: '100%_literal.png', exact: true}).waitFor();
+    await page.getByLabel('Search image names and descriptions', {exact: true}).fill('not found');
+    await page.getByRole('button', {name: 'Search images', exact: true}).press('Enter');
+    await page.getByRole('heading', {name: 'No matching images'}).waitFor();
+    await page.getByRole('link', {name: 'Clear search', exact: true}).press('Enter');
+    await fits(page);
+    await page.goto(origin + '/services/11/media');
+    assert.equal(await page.locator('.media-card').count(), 1);
+    await page.getByRole('heading', {name: 'Only the second website.png', exact: true}).waitFor();
+    assert.deepEqual(await control({op: 'state'}), before);
+});
+
+test('storage allowance and a replaced upload directory refuse before any file or database effects', {timeout: 30000}, async t => {
+    const {control, upload} = await environment(t);
+    const before = await control({op: 'state'});
+    await control({op: 'quota', full: true});
+    const full = await upload(); assert.equal(full.status(), 422);
+    assert.match(await full.text(), /image storage allowance is full/);
+    assert.deepEqual(await control({op: 'state'}), before);
+    await control({op: 'quota', full: false});
+    await control({op: 'symlink'});
+    const linked = await control({op: 'state'});
+    const result = await upload(); assert.equal(result.status(), 503);
+    assert.deepEqual(await control({op: 'state'}), linked);
+});
+
+for (const width of [390, 1440]) {
+    test(`native file form and image previews work without JavaScript at ${width}px`, {timeout: 30000}, async t => {
+        const {page, control, origin} = await environment(t, {javaScriptEnabled: false, colorScheme: 'dark', viewport: {width, height: 950}});
+        const before = await control({op: 'state'});
+        await page.goto(origin + '/services/10/media');
+        await page.getByLabel('Image file', {exact: true}).setInputFiles({name: 'Native image.webp', mimeType: 'image/webp', buffer: webp});
+        await page.getByLabel('Image description (optional)', {exact: true}).fill('The image description stays readable.');
+        const button = page.getByRole('button', {name: 'Upload image', exact: true});
+        for (let n = 0; n < 12 && !(await button.evaluate(el => el === document.activeElement)); n++) await page.keyboard.press('Tab');
+        assert.ok(await button.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44 && getComputedStyle(el).outlineStyle !== 'none'));
+        await page.keyboard.press('Enter');
+        await page.getByRole('heading', {name: 'Native image.webp', exact: true}).waitFor();
+        assert.equal(await page.locator('.media-card img').evaluate(img => img.complete && img.naturalWidth > 0), true);
+        await fits(page);
+        assert.equal(await page.locator('.media-workspace').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(20, 40, 50)');
+        if (process.env.MEDIA_SCREENSHOT_DIR) {
+            mkdirSync(process.env.MEDIA_SCREENSHOT_DIR, {recursive: true});
+            await page.screenshot({path: resolve(process.env.MEDIA_SCREENSHOT_DIR, `media-dark-${width}.png`), fullPage: true});
+            await page.emulateMedia({colorScheme: 'light'});
+            await page.screenshot({path: resolve(process.env.MEDIA_SCREENSHOT_DIR, `media-light-${width}.png`), fullPage: true});
+        }
+        const after = await control({op: 'state'});
+        assert.equal(after.assets.length, 1); assert.equal(after.audits, 1); assert.equal(after.events, 1);
+        assert.equal(after.jobs, before.jobs); assert.equal(after.revisions, before.revisions); assert.deepEqual(after.published, before.published);
+    });
+}
+
+for (const width of [390, 1440]) {
+    test(`article image selection retains edits and saves only on explicit submit at ${width}px`, {timeout: 40000}, async t => {
+        const {page, context, control, origin} = await environment(t, {viewport: {width, height: 950}});
+        const before = await control({op: 'state'});
+        await page.goto(origin + '/services/10/articles/new');
+        await page.getByLabel('Article title', {exact: true}).fill('Keep my unfinished article');
+        await page.getByLabel('Your article', {exact: true}).fill('These edits must stay in this tab.');
+        await page.getByText('Photo and article details', {exact: true}).press('Enter');
+        const [picker] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', {name: 'Choose or upload an image (new tab)', exact: true}).press('Enter')]);
+        await picker.waitForLoadState();
+        await picker.getByLabel('Image file', {exact: true}).setInputFiles({name: 'Garden image.png', mimeType: 'image/png', buffer: png});
+        await picker.getByLabel('Image description (optional)', {exact: true}).fill('A spring garden.');
+        await picker.getByRole('button', {name: 'Upload image', exact: true}).press('Enter');
+        await picker.getByRole('heading', {name: 'Garden image.png', exact: true}).waitFor();
+        const asset = (await control({op: 'state'})).assets[0];
+        const choose = picker.getByRole('button', {name: /^Choose this image\s*:\s*Garden image[.]png$/});
+        assert.ok((await choose.boundingBox()).height >= 44);
+        await choose.press('Enter');
+        await picker.getByRole('status').filter({hasText: 'Image selected. Return to your editor and save the draft'}).waitFor();
+        assert.equal(await page.getByLabel('Photo from this website', {exact: true}).inputValue(), String(asset.id));
+        assert.equal(await page.getByLabel('Article title', {exact: true}).inputValue(), 'Keep my unfinished article');
+        assert.equal(await page.getByLabel('Your article', {exact: true}).inputValue(), 'These edits must stay in this tab.');
+        assert.equal(await page.getByLabel('Describe the photo for someone who cannot see it', {exact: true}).inputValue(), 'A spring garden.');
+        const chosen = await control({op: 'state'});
+        assert.equal(chosen.assets.length, 1); assert.equal(chosen.articles, before.articles);
+        assert.equal(chosen.article_revisions, before.article_revisions); assert.equal(chosen.revisions, before.revisions);
+        assert.equal(chosen.jobs, before.jobs); assert.deepEqual(chosen.published, before.published);
+        await fits(page); await fits(picker);
+        if (width < 768) await page.getByRole('navigation', {name: 'Website navigation'}).locator('summary').press('Enter');
+        const dialog = page.waitForEvent('dialog').then(d => d.dismiss());
+        await page.getByRole('navigation', {name: 'Website navigation'}).getByRole('link', {name: 'Overview', exact: true}).filter({visible: true}).press('Enter');
+        await dialog;
+        await page.getByRole('button', {name: 'Save draft', exact: true}).press('Enter');
+        await page.waitForURL(/\/services\/10\/articles\/[1-9][0-9]*$/);
+        await page.getByRole('status').filter({hasText: 'Article draft saved.'}).waitFor();
+        assert.equal(await page.getByLabel('Photo from this website', {exact: true}).inputValue(), String(asset.id));
+        const after = await control({op: 'state'});
+        assert.equal(after.assets.length, 1); assert.equal(after.jobs, before.jobs); assert.deepEqual(after.published, before.published);
+    });
+}
+
+
+test('untrusted image names and descriptions render as literal text', {timeout: 30000}, async t => {
+    const {page, origin, upload} = await environment(t);
+    const name = '<img src=x onerror=window.mediaInjected=true>.png';
+    const description = '</script><script>window.mediaInjected=true</script>';
+    assert.equal((await upload({name, description})).status(), 303);
+    await page.goto(origin + '/services/10/media');
+    await page.getByRole('heading', {name, exact: true}).waitFor();
+    assert.equal(await page.getByText(description, {exact: true}).count(), 1);
+    assert.equal(await page.evaluate(() => window.mediaInjected), undefined);
+    assert.equal(await page.locator('img[src=x]').count(), 0);
+});
+
+test('picker messages require the actual window origin nonce and website; saves still enforce asset ownership', {timeout: 30000}, async t => {
+    const {page, context, control, origin} = await environment(t);
+    const asset = await control({op: 'seed', service: 10});
+    const foreign = await control({op: 'seed', service: 11});
+    await page.addInitScript(() => {
+        const open = window.open;
+        window.open = function (...args) { const popup = open.apply(window, args); window.fixtureMediaPopup = popup; return popup; };
+    });
+    await page.goto(origin + '/services/10/articles/new');
+    await page.getByLabel('Article title', {exact: true}).fill('An unsaved article');
+    await page.getByLabel('Your article', {exact: true}).fill('Keep this draft.');
+    await page.getByText('Photo and article details', {exact: true}).press('Enter');
+    const [picker] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', {name: 'Choose or upload an image (new tab)', exact: true}).press('Enter')]);
+    await picker.waitForLoadState();
+    await page.evaluate(asset => {
+        const token = new URLSearchParams(window.fixtureMediaPopup.location.hash.slice(1)).get('request');
+        const data = {type: 'sitecritter:media-selected', token, service: 10,
+            asset: {...asset, original_name: 'Sample image.png', alt_text: 'A sample image.'}};
+        for (const message of [
+            {origin: 'https://foreign.example.test', source: window.fixtureMediaPopup, data},
+            {origin: location.origin, source: window, data},
+            {origin: location.origin, source: window.fixtureMediaPopup, data: {...data, token: '0'.repeat(32)}},
+            {origin: location.origin, source: window.fixtureMediaPopup, data: {...data, service: 11}},
+            {origin: location.origin, source: window.fixtureMediaPopup, data: {...data, asset: {...data.asset, public_path: '/uploads/service-11/foreign.png'}}},
+        ]) window.dispatchEvent(new MessageEvent('message', message));
+    }, asset);
+    assert.equal(await page.getByLabel('Photo from this website', {exact: true}).inputValue(), '');
+    const fields = await page.locator('form.article-form').evaluate(form => Object.fromEntries(new FormData(form)));
+    const denied = await context.request.post(origin + '/services/10/articles/new', {form: {...fields, asset_id: String(foreign.id)}, maxRedirects: 0});
+    assert.equal(denied.status(), 422);
+    assert.equal((await control({op: 'state'})).articles, 0);
+    await picker.getByRole('button', {name: /^Choose this image/}).press('Enter');
+    await picker.getByRole('status').filter({hasText: 'Image selected.'}).waitFor();
+    assert.equal(await page.getByLabel('Photo from this website', {exact: true}).inputValue(), String(asset.id));
+});
+
+if (process.env.SITECRITTER_MEDIA_MYSQL === '1') {
+    test('MyISAM storage refuses an upload before creating any file or receipt', {timeout: 30000}, async t => {
+        const {control, upload} = await environment(t);
+        const before = await control({op: 'state'});
+        await control({op: 'unsafe-storage', enabled: true});
+        assert.equal((await upload()).status(), 503);
+        assert.deepEqual(await control({op: 'state'}), before);
+        await control({op: 'unsafe-storage', enabled: false});
+    });
+
+    test('a real held actor lock serializes revocation and prevents a cached private error response', {timeout: 30000}, async t => {
+        const {control, upload, csrf} = await environment(t);
+        await control({op: 'seed', service: 10, name: 'Private image before revocation.png'});
+        const token = await csrf(); const before = await control({op: 'state'});
+        await control({op: 'hold-actor'});
+        const posting = upload({token});
+        assert.equal(await control({op: 'wait-actor'}), true);
+        await control({op: 'revoke-held'});
+        const result = await posting;
+        assert.equal(result.status(), 404);
+        assert.ok(!(await result.text()).includes('Private image before revocation.png'));
+        assert.deepEqual(await control({op: 'state'}), before);
+    });
+
+    test('two real HTTP workers serialize the last image-storage slot', {timeout: 30000}, async t => {
+        const {context, control, origin, ready, csrf, upload} = await environment(t);
+        assert.equal(ready.database, 'mysql'); assert.ok(ready.secondaryOrigin);
+        await control({op: 'seed', service: 10}); await control({op: 'near-quota'});
+        const colleague = await browser.newContext(); t.after(() => colleague.close());
+        const loginPage = await colleague.request.get(ready.secondaryOrigin + '/login');
+        const token = (await loginPage.text()).match(/name="_csrf" value="([a-f0-9]+)"/)[1];
+        assert.equal((await colleague.request.post(ready.secondaryOrigin + '/login', {form: {_csrf: token, email: 'media-colleague@example.test', password: 'media-fixture-password'}, maxRedirects: 0})).status(), 302);
+        const otherMedia = await colleague.request.get(ready.secondaryOrigin + '/services/10/media');
+        const otherToken = (await otherMedia.text()).match(/name="_csrf" value="([a-f0-9]+)"/)[1];
+        const ownerToken = await csrf(); const before = await control({op: 'state'});
+        const results = await Promise.all([upload({token: ownerToken}), colleague.request.post(ready.secondaryOrigin + '/services/10/media', {
+            multipart: {_csrf: otherToken, alt_text: 'Concurrent image', asset: {name: 'Concurrent.png', mimeType: 'image/png', buffer: png}}, maxRedirects: 0,
+        })]);
+        assert.deepEqual(results.map(result => result.status()).sort(), [303, 422]);
+        const after = await control({op: 'state'});
+        assert.equal(after.assets.length, before.assets.length + 1); assert.equal(after.files.length, before.files.length + 1);
+        assert.equal(after.audits, before.audits + 1); assert.equal(after.events, before.events + 1);
+        assert.equal(after.jobs, before.jobs); assert.deepEqual(after.published, before.published);
+    });
+}
+
+
+for (const width of [390, 1440]) {
+    test(`enhanced Builder accepts a newly uploaded image while keeping page edits at ${width}px`, {timeout: 35000}, async t => {
+        const {page, context, control, origin} = await environment(t, {viewport: {width, height: 950}});
+        const editor = origin + '/services/10/builder/pages/1';
+        const before = await control({op: 'state'});
+        await page.goto(editor);
+        await page.locator('#builder-editor-form input[name="title"]').fill('Keep my page title');
+        const studio = page.locator('#block-studio'); await studio.waitFor({state: 'visible'});
+        const imageControls = studio.locator('.studio-media-controls').first();
+        await imageControls.locator('summary').press('Enter');
+        const [picker] = await Promise.all([context.waitForEvent('page'), imageControls.getByRole('link', {name: 'Choose or upload an image (new tab)', exact: true}).press('Enter')]);
+        await picker.waitForLoadState();
+        await picker.getByLabel('Image file', {exact: true}).setInputFiles({name: 'New page photo.png', mimeType: 'image/png', buffer: png});
+        await picker.getByLabel('Image description (optional)', {exact: true}).fill('An authored page image description.');
+        await picker.getByRole('button', {name: 'Upload image', exact: true}).press('Enter');
+        await picker.getByRole('heading', {name: 'New page photo.png', exact: true}).waitFor();
+        const asset = (await control({op: 'state'})).assets[0];
+        await picker.getByRole('button', {name: /^Choose this image/}).press('Enter');
+        await picker.getByRole('status').filter({hasText: 'Image selected.'}).waitFor();
+        assert.equal(await page.locator('#builder-editor-form input[name="title"]').inputValue(), 'Keep my page title');
+        const stack = JSON.parse(await studio.locator('[data-stack-input]').inputValue());
+        assert.ok(stack.some(block => block.image_url === asset.public_path && block.image_alt === 'An authored page image description.'));
+        const chosen = await control({op: 'state'});
+        assert.equal(chosen.revisions, before.revisions); assert.equal(chosen.jobs, before.jobs); assert.deepEqual(chosen.published, before.published);
+        const saved = page.waitForResponse(r => r.url() === editor && r.request().method() === 'GET');
+        await page.locator('#builder-save-button').press('Enter'); await saved;
+        assert.equal(await page.locator('#builder-editor-form input[name="title"]').inputValue(), 'Keep my page title');
+        assert.ok(JSON.parse(await studio.locator('[data-stack-input]').inputValue()).some(block => block.image_url === asset.public_path));
+        const after = await control({op: 'state'});
+        assert.equal(after.revisions, before.revisions + 1); assert.equal(after.assets.length, 1); assert.equal(after.jobs, before.jobs);
+        assert.deepEqual(after.published, before.published);
+        const preview = await context.request.get(editor + '/preview'); assert.equal(preview.status(), 200);
+        const html = await preview.text();
+        assert.ok(html.includes(asset.public_path)); assert.ok(html.includes('alt="An authored page image description."'));
+        await fits(page); await fits(picker);
+    });
+}
+
+test('a Builder gallery keeps image order and avoids duplicates across repeated Media choices', {timeout: 35000}, async t => {
+    const {page, context, control, origin} = await environment(t);
+    const first = await control({op: 'seed', service: 10, name: 'First gallery image.png'});
+    const editor = origin + '/services/10/builder/pages/1';
+    const before = await control({op: 'state'});
+    await page.goto(editor);
+    await page.locator('#builder-editor-form input[name="title"]').fill('Keep this gallery title');
+    const studio = page.locator('#block-studio'); await studio.waitFor({state: 'visible'});
+    await studio.locator('[data-open-palette]').first().press('Enter');
+    await studio.getByRole('button', {name: /^Photo grid/}).press('Enter');
+    const gallery = studio.locator('.studio-card').filter({has: page.getByRole('heading', {name: /\. Gallery$/})}).last();
+    const controls = gallery.locator('.studio-media-controls');
+    await controls.locator('summary').press('Enter');
+    await controls.getByLabel('Image URLs, one per line (up to 12)', {exact: true}).fill(first.public_path);
+    const browse = controls.getByRole('link', {name: 'Choose or upload an image (new tab)', exact: true});
+    const [picker] = await Promise.all([context.waitForEvent('page'), browse.press('Enter')]);
+    await picker.waitForLoadState();
+    await picker.getByText('Add an image', {exact: true}).press('Enter');
+    await picker.getByLabel('Image file', {exact: true}).setInputFiles({name: 'Second gallery image.png', mimeType: 'image/png', buffer: png});
+    await picker.getByRole('button', {name: 'Upload image', exact: true}).press('Enter');
+    await picker.getByRole('heading', {name: 'Second gallery image.png', exact: true}).waitFor();
+    const second = (await control({op: 'state'})).assets.find(asset => asset.original_name === 'Second gallery image.png');
+    await picker.getByRole('button', {name: /^Choose this image.*Second gallery image/}).press('Enter');
+    await picker.getByRole('status').filter({hasText: 'Image selected.'}).waitFor();
+    const [again] = await Promise.all([context.waitForEvent('page'), browse.press('Enter')]);
+    await again.waitForLoadState();
+    await again.getByRole('button', {name: /^Choose this image.*Second gallery image/}).press('Enter');
+    await again.getByRole('status').filter({hasText: 'Image selected.'}).waitFor();
+    const stack = () => studio.locator('[data-stack-input]').inputValue().then(JSON.parse);
+    assert.deepEqual((await stack()).filter(block => block.type === 'gallery').at(-1).items, [first.public_path, second.public_path]);
+    const chosen = await control({op: 'state'});
+    assert.equal(chosen.revisions, before.revisions); assert.equal(chosen.jobs, before.jobs); assert.deepEqual(chosen.published, before.published);
+    const saved = page.waitForResponse(r => r.url() === editor && r.request().method() === 'GET');
+    await page.locator('#builder-save-button').press('Enter'); await saved;
+    assert.equal(await page.locator('#builder-editor-form input[name="title"]').inputValue(), 'Keep this gallery title');
+    assert.deepEqual((await stack()).filter(block => block.type === 'gallery').at(-1).items, [first.public_path, second.public_path]);
+    const after = await control({op: 'state'});
+    assert.equal(after.revisions, before.revisions + 1); assert.equal(after.jobs, before.jobs); assert.deepEqual(after.published, before.published);
+    await fits(page); await fits(again);
+});
+
+test('unavailable authentication storage still returns a safe usable 503 page', {timeout: 30000}, async t => {
+    const {page, context, control, origin} = await environment(t);
+    await control({op: 'seed', service: 10, name: 'Private filename must stay hidden.png'});
+    await control({op: 'auth-storage-fault'});
+    const result = await context.request.get(origin + '/services/10/media');
+    assert.equal(result.status(), 503);
+    const html = await result.text();
+    assert.ok(!/SQLSTATE|sitecritter-social-links-|Uncaught|Private filename/.test(html));
+    assert.equal((await page.goto(origin + '/services/10/media')).status(), 503);
+    await page.getByRole('heading', {name: 'Media unavailable', exact: true}).waitFor();
+    assert.equal(await page.getByRole('main').count(), 1);
+    assert.ok((await page.getByRole('link', {name: 'Return to your dashboard'}).boundingBox()).height >= 44);
+    await fits(page);
+});
+
+test('private library and previews reauthorize after logout and restored history', {timeout: 30000}, async t => {
+    const {page, context, control, origin, csrf} = await environment(t);
+    const image = await control({op: 'seed', service: 10, name: 'Private media before logout.png'});
+    await page.goto(origin + '/services/10/media');
+    await page.getByRole('heading', {name: 'Private media before logout.png', exact: true}).waitFor();
+    const token = await csrf();
+    assert.equal((await context.request.post(origin + '/logout', {form: {_csrf: token}, maxRedirects: 0})).status(), 302);
+    const preview = await context.request.get(origin + '/services/10/media/' + image.id + '/image', {maxRedirects: 0});
+    assert.equal(preview.status(), 302); assert.equal(preview.headers().location, '/login');
+    await page.goto(origin + '/login'); await page.goBack();
+    await page.getByRole('heading', {name: /Sign in/i}).waitFor();
+    assert.equal(await page.getByRole('heading', {name: 'Private media before logout.png', exact: true}).count(), 0);
+});

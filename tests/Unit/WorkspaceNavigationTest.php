@@ -55,7 +55,7 @@ return [
     },
     'All module routes offer same-site entry and return links without writes' => static function (): void {
         with_workspace_navigation(static function ($app, $pdo, $send, $fixture): void {
-            $paths = ['', '/builder', '/forms', '/forms/email-settings', '/statistics', '/articles', '/forum', '/store/products', '/paid-access', '/builder/releases'];
+            $paths = ['', '/builder', '/media', '/forms', '/forms/email-settings', '/statistics', '/articles', '/forum', '/store/products', '/paid-access', '/builder/releases'];
             $before = $pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn();
             foreach ([10, 11] as $site) {
                 foreach ($paths as $path) {
@@ -75,7 +75,7 @@ return [
     },
     'Workspace destinations retain tenant actor and enrollment fences' => static function (): void {
         with_workspace_navigation(static function ($app, $pdo, $send): void {
-            $paths = ['', '/builder', '/forms', '/forms/email-settings', '/statistics', '/articles', '/forum', '/store/products', '/paid-access', '/builder/releases'];
+            $paths = ['', '/builder', '/media', '/forms', '/forms/email-settings', '/statistics', '/articles', '/forum', '/store/products', '/paid-access', '/builder/releases'];
             foreach ($paths as $path) {
                 foreach ([null, ['id'=>7,'customer_id'=>2,'roles'=>['customer']], ['id'=>7,'customer_id'=>1,'roles'=>['admin']]] as $user) {
                     $app->signedIn = $user;
@@ -91,7 +91,7 @@ return [
                 test_assert_same(200, $response['status']);
                 preg_match('/<nav class="site-navigation"[^>]*>(.*?)<\/nav>/s', $response['body'], $nav);
                 test_assert_true(str_contains($nav[1], '/services/10/statistics'));
-                foreach (['/builder', '/articles', '/forum', '/store/products', '/paid-access'] as $restricted) {
+                foreach (['/media', '/builder', '/articles', '/forum', '/store/products', '/paid-access'] as $restricted) {
                     test_assert_true(!str_contains($nav[1], 'href="/services/10' . $restricted . '"'));
                 }
             }
@@ -100,7 +100,7 @@ return [
             $response = $send('/services/10/store/products');
             test_assert_same(200, $response['status'], 'Existing customer-scoped catalog reads remain unchanged');
             preg_match('/<nav class="site-navigation"[^>]*>(.*?)<\/nav>/s', $response['body'], $nav);
-            foreach (['/statistics','/articles','/forum','/paid-access','/builder/releases'] as $restricted) {
+            foreach (['/media','/statistics','/articles','/forum','/paid-access','/builder/releases'] as $restricted) {
                 test_assert_true(!str_contains($nav[1], 'href="/services/10' . $restricted . '"'));
                 test_assert_true($send('/services/10' . $restricted)['status'] >= 300);
             }

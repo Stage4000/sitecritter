@@ -20,6 +20,7 @@ $servicePath = '/services/' . (int) $service['id'];
         <?php if ($releaseReviewAvailable ?? false): ?>
             <a class="site-link" href="<?= e($servicePath . '/articles/' . (int) $article['id'] . '/release') ?>">Review Blog release</a>
         <?php endif; ?>
+        <a class="site-link" href="<?= e($servicePath . '/builder/blog-layout/preview') ?>">Preview article list</a>
         <a class="site-link" href="<?= e($servicePath . '/builder/blog-layout') ?>">Change Blog layout</a>
     </div>
 

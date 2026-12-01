@@ -1,0 +1,171 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/bootstrap.php';
+require_once dirname(__DIR__) . '/Support/WebsiteMediaFixture.php';
+
+if (PHP_SAPI === 'cli-server') {
+    $root = getenv('SITECRITTER_MEDIA_FIXTURE_ROOT');
+    $origin = getenv('SITECRITTER_MEDIA_FIXTURE_ORIGIN');
+    if (!is_string($root) || !is_string($origin) || !str_starts_with($origin, 'http://127.0.0.1:')
+        || ($_SERVER['REMOTE_ADDR'] ?? '') !== '127.0.0.1' || ($_SERVER['HTTP_HOST'] ?? '') !== substr($origin, 7)) {
+        http_response_code(404); exit;
+    }
+    $app = WebsiteMediaFixture::open($root, $origin);
+    $request = App\Http\Request::capture();
+    $path = $request->path();
+    $assets = ['app.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js'];
+    if (str_starts_with($path, '/assets/') && in_array(substr($path, 8), $assets, true)) {
+        header('Content-Type: ' . (str_ends_with($path, '.js') ? 'text/javascript' : 'text/css'));
+        readfile(dirname(__DIR__, 2) . '/public' . $path); exit;
+    }
+    if ($path === '/favicon.ico') { http_response_code(204); exit; }
+    if (preg_match('~\A/uploads/service-(?:10|11|12)/[a-f0-9]+\.(?:png|jpg|gif|webp)\z~D', $path)) {
+        $disk = $root . $path;
+        if (is_file($disk) && !is_link($disk)) { header('Content-Type: ' . (new finfo(FILEINFO_MIME_TYPE))->file($disk)); readfile($disk); }
+        else { http_response_code(404); }
+        exit;
+    }
+    if (str_starts_with($path, '/assets/builder-demos/')) {
+        $base = realpath(dirname(__DIR__, 2) . '/public/assets/builder-demos');
+        $disk = realpath(dirname(__DIR__, 2) . '/public' . $path);
+        if ($base !== false && $disk !== false && str_starts_with($disk, $base . '/') && is_file($disk)) {
+            header('Content-Type: image/webp'); readfile($disk);
+        } else { http_response_code(404); }
+        exit;
+    }
+    session_start();
+    $router = (static fn () => (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router())();
+    $router->dispatch($request, $app)->send();
+    exit;
+}
+
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+$fixture = new WebsiteMediaFixture(getenv('SITECRITTER_MEDIA_MYSQL') === '1');
+function media_fixture_http(WebsiteMediaFixture $fixture): array
+{
+    $socket = stream_socket_server('tcp://127.0.0.1:0', $number, $reason);
+    if ($socket === false) { throw new RuntimeException('Disposable HTTP fixture cannot reserve a port.'); }
+    $address = stream_socket_get_name($socket, false); fclose($socket);
+    $origin = 'http://' . $address;
+    $environment = array_merge(getenv(), ['SITECRITTER_MEDIA_FIXTURE_ROOT' => $fixture->root, 'SITECRITTER_MEDIA_FIXTURE_ORIGIN' => $origin]);
+    $process = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'log_errors=0', '-d', 'upload_max_filesize=3M',
+        '-d', 'post_max_size=4M', '-d', 'session.save_path=' . $fixture->root . '/sessions', '-S', $address, __FILE__],
+        [['pipe','r'], ['file',$fixture->root . '/http-output.log','a'], ['file',$fixture->root . '/http-error.log','a']], $pipes, null, $environment);
+    if (!is_resource($process)) { throw new RuntimeException('Disposable HTTP fixture cannot start.'); }
+    for ($attempt = 0; $attempt < 100; $attempt++) {
+        $connection = @stream_socket_client('tcp://' . $address, $error, $message, 0.1);
+        if (is_resource($connection)) { fclose($connection); return [$process,$pipes,$origin]; }
+        if (!proc_get_status($process)['running']) { break; }
+        usleep(20000);
+    }
+    fclose($pipes[0]); proc_terminate($process); proc_close($process);
+    throw new RuntimeException('Disposable HTTP fixture stopped.');
+}
+$servers = [];
+try {
+    $servers[] = media_fixture_http($fixture);
+    if (getenv('SITECRITTER_MEDIA_MYSQL') === '1') { $servers[] = media_fixture_http($fixture); }
+    echo json_encode(['ready' => true, 'origin' => $servers[0][2], 'secondaryOrigin' => $servers[1][2] ?? null,
+        'page' => $fixture->builder->contactPageId, 'database' => $fixture->source->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME)], JSON_THROW_ON_ERROR) . "\n"; flush();
+    while (($line = fgets(STDIN)) !== false) {
+        $command = json_decode($line, true, 16, JSON_THROW_ON_ERROR);
+        $pdo = $fixture->source->db()->pdo();
+        $result = null;
+        switch ($command['op'] ?? '') {
+            case 'state': $result = $fixture->state(); break;
+            case 'seed':
+                $result = $fixture->seed((int) $command['service'], $command['name'] ?? 'Sample image.png', $command['description'] ?? 'A sample image.'); break;
+            case 'actor':
+                $pdo->exec(match ($command['change']) {
+                    'inactive' => 'UPDATE users SET is_active=0 WHERE id=7',
+                    'role' => 'DELETE FROM user_roles WHERE user_id=7',
+                    'admin' => 'INSERT INTO user_roles(user_id,role_id,created_at) VALUES(7,2,NOW())',
+                    'customer' => 'UPDATE users SET customer_id=2 WHERE id=7',
+                    'reset' => 'UPDATE users SET is_active=1,customer_id=1 WHERE id=7;DELETE FROM user_roles WHERE user_id=7;INSERT INTO user_roles(user_id,role_id,created_at) VALUES(7,1,NOW())',
+                    default => throw new RuntimeException('Unknown fixture actor state.'),
+                }); break;
+            case 'audit-fault':
+                $pdo->exec(!empty($command['enabled'])
+                    ? ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+                        ? "CREATE TRIGGER media_reject_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic-media-audit-fault'"
+                        : "CREATE TRIGGER media_reject_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'synthetic-media-audit-fault'); END")
+                    : 'DROP TRIGGER media_reject_audit'); break;
+            case 'commit-fault':
+                if (!empty($command['enabled'])) { file_put_contents($fixture->root . '/commit-fault', '1'); }
+                else { unlink($fixture->root . '/commit-fault'); } break;
+            case 'auth-storage-fault': $pdo->exec('ALTER TABLE users RENAME TO held_media_users'); break;
+            case 'quota': $pdo->exec('UPDATE plans SET storage_gb=' . (empty($command['full']) ? '5' : '0') . ' WHERE id=1'); break;
+            case 'symlink':
+                mkdir($fixture->root . '/uploads', 0700, true); mkdir($fixture->root . '/outside', 0700);
+                file_put_contents($fixture->root . '/outside/keep.txt', 'Keep existing data');
+                symlink($fixture->root . '/outside', $fixture->root . '/uploads/service-10'); break;
+            case 'near-quota':
+                $pdo->exec('UPDATE plans SET storage_gb=1 WHERE id=1');
+                $pdo->exec('UPDATE website_assets SET size_bytes=1073741824-size_bytes WHERE website_id=20'); break;
+            case 'unsafe-storage':
+                if (!empty($command['enabled'])) {
+                    $pdo->exec('RENAME TABLE service_events TO held_media_events');
+                    $pdo->exec('CREATE TABLE service_events LIKE held_media_events');
+                    $pdo->exec('INSERT INTO service_events SELECT * FROM held_media_events');
+                    $pdo->exec('ALTER TABLE service_events ENGINE=MyISAM');
+                } else { $pdo->exec('DROP TABLE service_events'); $pdo->exec('RENAME TABLE held_media_events TO service_events'); }
+                break;
+            case 'remove-image':
+                $asset = $pdo->query('SELECT stored_name FROM website_assets WHERE id=' . (int) $command['id'] . ' AND website_id=20')->fetchColumn();
+                if (!is_string($asset) || basename($asset) !== $asset) { throw new RuntimeException('Unknown owned fixture image.'); }
+                if (!unlink($fixture->root . '/uploads/service-10/' . $asset)) { throw new RuntimeException('Fixture image removal failed.'); }
+                break;
+            case 'hold-image':
+                $pdo->beginTransaction();
+                $q = $pdo->prepare('SELECT id FROM website_assets WHERE id=? AND website_id=20 FOR UPDATE');
+                $q->execute([(int) $command['id']]);
+                if (!$q->fetch()) { throw new RuntimeException('Unknown held fixture image.'); }
+                break;
+            case 'wait-image':
+                $deadline = microtime(true) + 5;
+                do {
+                    $blocked = (int) $pdo->query("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID<>CONNECTION_ID() AND COMMAND IN ('Query','Execute') AND INFO LIKE '%FROM website_assets WHERE id=%FOR UPDATE%' AND TIME_MS>=50")->fetchColumn();
+                    if (!$blocked) { usleep(20000); }
+                } while (!$blocked && microtime(true) < $deadline);
+                if (!$blocked) { throw new RuntimeException('The product save did not reach its held image lock.'); }
+                $result = true; break;
+            case 'break-held-image':
+                $pdo->exec("UPDATE website_assets SET public_path='/uploads/service-10/missing-after-lock.png' WHERE id=" . (int) $command['id'] . ' AND website_id=20');
+                $pdo->commit(); break;
+            case 'foreign-photo-constraint':
+                if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') { throw new RuntimeException('Native constraint proof requires MariaDB.'); }
+                try {
+                    $pdo->exec('UPDATE website_store_products SET image_asset_id=' . (int) $command['id'] . ' WHERE id=1 AND website_id=20');
+                    $result = false;
+                } catch (PDOException $error) {
+                    if ($error->getCode() !== '23000') { throw $error; }
+                    $result = true;
+                }
+                break;
+            case 'hold-actor':
+                $pdo->beginTransaction(); $pdo->query('SELECT id FROM users WHERE id=7 FOR UPDATE')->fetchColumn(); break;
+            case 'wait-actor':
+                $deadline = microtime(true) + 4;
+                do {
+                    $rows = $pdo->query('SELECT INFO,COMMAND,TIME_MS FROM information_schema.PROCESSLIST WHERE DB=DATABASE()')->fetchAll(PDO::FETCH_ASSOC);
+                    $blocked = array_filter($rows, static fn (array $row): bool => in_array($row['COMMAND'], ['Query','Execute'], true)
+                        && (float)$row['TIME_MS'] >= 50 && str_starts_with((string)$row['INFO'], 'SELECT id FROM users WHERE id')
+                        && str_contains((string)$row['INFO'], 'FOR UPDATE'));
+                    if (!$blocked) { usleep(20000); }
+                } while (!$blocked && microtime(true) < $deadline);
+                if (!$blocked) { throw new RuntimeException('The real media upload did not reach its held actor lock.'); }
+                $result = true; break;
+            case 'revoke-held': $pdo->exec('DELETE FROM user_roles WHERE user_id=7'); $pdo->commit(); break;
+            case 'enrollment': $pdo->exec('UPDATE websites SET builder_enrolled=' . (!empty($command['enabled']) ? '1' : '0') . ' WHERE service_id=10'); break;
+            default: throw new RuntimeException('Unknown fixture operation.');
+        }
+        echo json_encode(['result' => $result], JSON_THROW_ON_ERROR) . "\n"; flush();
+    }
+} finally {
+    if ($fixture->source->db()->pdo()->inTransaction()) { $fixture->source->db()->pdo()->rollBack(); }
+    foreach ($servers as [$process,$pipes]) { fclose($pipes[0]); proc_terminate($process); proc_close($process); }
+    foreach (glob($fixture->root . '/uploads/service-*') ?: [] as $directory) { if (is_link($directory)) { unlink($directory); } }
+    $fixture->cleanup();
+}

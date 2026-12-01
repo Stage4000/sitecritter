@@ -23,7 +23,7 @@ final class StoreProducts
     }
 
     /** @return array<mixed> */
-    public function workspace(int $customerId, int $serviceId, ?int $productId = null, ?int $before = null, bool $list = false): array
+    public function workspace(int $customerId, int $serviceId, ?int $productId = null, ?int $before = null, bool $list = false, string $search = ''): array
     {
         $site = $this->ownedSite($customerId, $serviceId);
         $websiteId = (int) $site['id'];
@@ -31,7 +31,7 @@ final class StoreProducts
         $products = [];
         $nextBefore = null;
         if ($productId !== null || $list) {
-            $sql = 'SELECT d.id, d.revision, d.name, d.sku, d.description, d.price_usd, d.available
+            $sql = 'SELECT d.id, d.revision, d.name, d.sku, d.description, d.price_usd, d.available, d.image_asset_id, d.image_alt_text
                 FROM website_store_products d
                 INNER JOIN websites w ON w.id = d.website_id
                 INNER JOIN services s ON s.id = w.service_id
@@ -45,6 +45,12 @@ final class StoreProducts
                     throw new DomainException('Product draft unavailable.');
                 }
             } else {
+                if ($search !== '') {
+                    $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+                    $sql .= " AND (d.name LIKE :search_name ESCAPE '!' OR d.sku LIKE :search_sku ESCAPE '!')";
+                    $parameters['search_name'] = $pattern;
+                    $parameters['search_sku'] = $pattern;
+                }
                 if ($before !== null) {
                     $sql .= ' AND d.id < :before';
                     $parameters['before'] = $before;
@@ -93,10 +99,12 @@ final class StoreProducts
     {
         $this->verifyRevision($productId, $revision);
         $fields = $this->fields($input);
-        return $this->writeForOwnedSite($customerId, $serviceId, $actorId, self::CATALOG_TABLES, function (PDO $pdo, int $websiteId) use ($fields, $productId, $revision, $actorId): int {
+        $photo = $this->photoFields($input);
+        return $this->writeForOwnedSite($customerId, $serviceId, $actorId, [...self::CATALOG_TABLES, 'website_assets'], function (PDO $pdo, int $websiteId) use ($fields, $photo, $productId, $revision, $actorId, $customerId, $serviceId): int {
             $fields['website'] = $websiteId;
+            $product = null;
             if ($productId !== null) {
-                $product = $this->rows('SELECT revision FROM website_store_products WHERE id = :id AND website_id = :website' . $this->currentRead(),
+                $product = $this->rows('SELECT revision,image_asset_id,image_alt_text FROM website_store_products WHERE id = :id AND website_id = :website' . $this->currentRead(),
                     ['id' => $productId, 'website' => $fields['website']])[0] ?? null;
                 if ($product === null) {
                     throw new DomainException('Product draft unavailable.');
@@ -105,17 +113,24 @@ final class StoreProducts
                     throw new StoreProductConflict('This product changed in another tab.');
                 }
             }
+            $fields['image'] = $photo['supplied'] ? $photo['id'] : ($product['image_asset_id'] ?? null);
+            $fields['image_alt'] = $photo['supplied'] ? $photo['description'] : (string) ($product['image_alt_text'] ?? '');
+            if ($photo['supplied'] && $photo['id'] !== null) {
+                $reference = (new WebsiteMedia($this->app))->reference($customerId, $serviceId, $actorId, $photo['id'], true);
+                if (!$reference['available']) { throw new DomainException('This photo is unavailable. Choose another image in Media or select No photo.'); }
+            }
+            if ($fields['image'] === null) { $fields['image_alt'] = ''; }
             $this->verifyAvailableSku($websiteId, $fields['sku'], $productId, null);
 
             if ($productId === null) {
                 $insert = $pdo->prepare('INSERT INTO website_store_products
-                    (website_id, revision, name, sku, description, price_usd, available, created_at, updated_at)
-                    VALUES (:website, 1, :name, :sku, :description, :price, :available, NOW(), NOW())');
+                    (website_id, revision, name, sku, description, price_usd, available, image_asset_id, image_alt_text, created_at, updated_at)
+                    VALUES (:website, 1, :name, :sku, :description, :price, :available, :image, :image_alt, NOW(), NOW())');
                 $insert->execute($fields);
                 $productId = (int) $pdo->lastInsertId();
             } else {
                 $update = $pdo->prepare('UPDATE website_store_products SET name = :name, sku = :sku,
-                    description = :description, price_usd = :price, available = :available,
+                    description = :description, price_usd = :price, available = :available, image_asset_id = :image, image_alt_text = :image_alt,
                     revision = revision + 1, updated_at = NOW()
                     WHERE website_id = :website AND id = :product AND revision = :revision');
                 $update->execute($fields + ['product' => $productId, 'revision' => $revision]);
@@ -417,6 +432,22 @@ final class StoreProducts
         }
         $available = $this->availability($input['available'] ?? null);
         return ['name' => $name, 'sku' => $sku, 'description' => $description, 'price' => $price, 'available' => $available];
+    }
+
+    /** Older forms that omit both photo fields keep the existing reference.
+     * @param array<mixed> $input
+     * @return array{supplied:bool,id:?int,description:string}
+     */
+    private function photoFields(array $input): array
+    {
+        $value = $input['image_asset_id'] ?? null;
+        if ($value === null) { return ['supplied' => false, 'id' => null, 'description' => '']; }
+        if (!is_string($value)) { throw new DomainException('Choose a photo from this website’s Media library.'); }
+        $id = $value === '' ? null : filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false) { throw new DomainException('Choose a photo from this website’s Media library.'); }
+        $description = $this->plainText($input['image_alt_text'] ?? '', 255, 'Use a shorter photo description.');
+        if (preg_match('/[\x00-\x1F\x7F]/', $description)) { throw new DomainException('Use a one-line photo description.'); }
+        return ['supplied' => true, 'id' => $id, 'description' => $description];
     }
 
     private function normalizeSku(mixed $value): string

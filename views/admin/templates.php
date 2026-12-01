@@ -72,7 +72,7 @@
                     <h2 class="h5 mb-3">Existing templates</h2>
                     <div class="table-responsive">
                         <table class="table align-middle mb-0">
-                            <thead><tr><th>Name</th><th>Category</th><th>Pages</th><th>Status</th></tr></thead>
+                            <thead><tr><th>Name</th><th>Category</th><th>Pages</th><th>Status</th><th>Preview</th></tr></thead>
                             <tbody>
                                 <?php foreach ($templates as $template): ?>
                                     <tr>
@@ -83,6 +83,13 @@
                                         <td><?= e($template['category']) ?></td>
                                         <td><?= e((string) $template['page_count']) ?></td>
                                         <td><?= (int) $template['is_active'] === 1 ? 'Active' : 'Inactive' ?></td>
+                                        <td>
+                                            <?php if ((int) $template['page_count'] > 0): ?>
+                                                <a class="btn btn-sm btn-outline-secondary" href="/templates/<?= (int) $template['id'] ?>/preview" target="_blank" rel="noopener" aria-label="Preview <?= e($template['name']) ?> (opens in a new tab)">Preview</a>
+                                            <?php else: ?>
+                                                <span class="text-muted small">No pages</span>
+                                            <?php endif; ?>
+                                        </td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>

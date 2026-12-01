@@ -8,6 +8,11 @@
     <article class="store-product-preview__card card card-body p-4 mb-4" aria-labelledby="store-preview-name">
         <p class="text-body-secondary small mb-1">SKU <?= e($product['sku']) ?></p>
         <h2 id="store-preview-name"><?= e($product['name']) ?></h2>
+        <?php if (($product['image_asset_id'] ?? null) !== null): ?>
+            <?php if (!empty($productPhoto['available'])): ?>
+                <img src="<?= e('/services/' . (int) $service['id'] . '/media/' . (int) $product['image_asset_id'] . '/image') ?>" alt="<?= e((string) $product['image_alt_text']) ?>" width="640" height="360" style="max-width:100%;width:auto;height:auto;max-height:360px;object-fit:contain" class="my-3">
+            <?php else: ?><p>Saved photo unavailable. Open the product draft to choose another image.</p><?php endif; ?>
+        <?php endif; ?>
         <p class="fw-semibold fs-4 mb-2"><?= e($product['price_usd']) ?> USD per unit</p>
         <p>Product availability: <?= (int) $product['available'] === 1 ? 'Available' : 'Unavailable' ?></p>
         <?php if ($product['description'] !== ''): ?>

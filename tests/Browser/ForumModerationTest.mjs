@@ -107,7 +107,7 @@ for (const width of [390, 1280]) {
         await keyboard(page, page.getByRole('link', { name: 'Cancel and return to replies', exact: true })); await cancel;
         assert.match(await reason.inputValue(), /Remove private details/);
         await keyboard(page, page.getByRole('button', { name: 'Hide reply', exact: true }));
-        await page.getByText('Reply hidden. Its saved text and history were kept.', { exact: true }).waitFor();
+        await page.getByRole('status').filter({ hasText: 'Reply hidden. Its saved text and history were kept.' }).waitFor();
         await page.getByText('Hidden', { exact: true }).waitFor();
         assert.equal(await page.getByRole('list', { name: 'Decision history', exact: true }).locator('li').count(), 1);
         await keyboard(page, page.getByRole('link', { name: 'Back to private replies', exact: true }));
@@ -150,7 +150,7 @@ for (const width of [390, 1280]) {
         const [recovery] = await Promise.all([context.waitForEvent('page'), keyboard(page, page.getByRole('link', { name: 'Open a fresh copy in a new tab' }))]);
         await recovery.getByLabel('Decision reason', { exact: true }).fill('Reviewed while locked and archived');
         await keyboard(recovery, recovery.getByRole('button', { name: 'Hide reply', exact: true }));
-        await recovery.getByText('Reply hidden. Its saved text and history were kept.', { exact: true }).waitFor();
+        await recovery.getByRole('status').filter({ hasText: 'Reply hidden. Its saved text and history were kept.' }).waitFor();
         assert.equal(await reason.inputValue(), 'Keep my interrupted decision reason'); await recovery.close();
         await page.goto(origin + path); await fits(page);
         assert.equal(await page.getByRole('list', { name: 'Decision history', exact: true }).locator('li').count(), 3);

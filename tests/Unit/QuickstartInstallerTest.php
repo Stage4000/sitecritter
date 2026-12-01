@@ -18,6 +18,8 @@ function quickstartFixture(): PDO
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
     $pdo->sqliteCreateFunction('NOW', static fn (): string => '2026-01-01 00:00:00');
     $pdo->exec('CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT, billing_email TEXT, status TEXT, created_at TEXT, updated_at TEXT);
+        CREATE TABLE platform_owner (singleton INTEGER PRIMARY KEY, user_id INTEGER, bound_at TEXT);
+        INSERT INTO platform_owner VALUES (1,NULL,NULL);
         CREATE TABLE users (id INTEGER PRIMARY KEY, customer_id INTEGER, name TEXT, email TEXT UNIQUE, password_hash TEXT, is_active INTEGER, created_at TEXT, updated_at TEXT);
         CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT UNIQUE);
         CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, created_at TEXT, UNIQUE(user_id,role_id));');
@@ -30,6 +32,7 @@ return [
         InitialAdmin::create($pdo, $identity);
         test_assert_same(1, (int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn());
         test_assert_same(2, (int)$pdo->query('SELECT COUNT(*) FROM user_roles')->fetchColumn());
+        test_assert_same(1, (int)$pdo->query('SELECT user_id FROM platform_owner WHERE singleton=1')->fetchColumn());
         test_assert_same($identity['password_hash'], $pdo->query('SELECT password_hash FROM users')->fetchColumn());
         test_assert_throws(static fn () => InitialAdmin::create($pdo, $identity), RuntimeException::class, 'already exist');
         test_assert_same(1, (int)$pdo->query('SELECT COUNT(*) FROM customers')->fetchColumn());
@@ -38,7 +41,19 @@ return [
         test_assert_throws(static fn () => InitialAdmin::create($broken, $identity), PDOException::class);
         test_assert_same(0, (int)$broken->query('SELECT COUNT(*) FROM users')->fetchColumn());
         test_assert_same(0, (int)$broken->query('SELECT COUNT(*) FROM customers')->fetchColumn());
+        test_assert_same(null, $broken->query('SELECT user_id FROM platform_owner WHERE singleton=1')->fetchColumn());
         test_assert_true(!$broken->inTransaction());
+    },
+    'initial account and roles roll back when the owner binding cannot be saved' => static function (): void {
+        $pdo = quickstartFixture();
+        $pdo->exec("CREATE TRIGGER reject_owner BEFORE UPDATE ON platform_owner BEGIN SELECT RAISE(ABORT,'synthetic owner storage failure'); END");
+        $identity = ['email'=>'admin@example.test','password_hash'=>InitialAdmin::hash('Synthetic account test!')];
+        test_assert_throws(static fn () => InitialAdmin::create($pdo, $identity), PDOException::class);
+        foreach (['users','customers','roles','user_roles'] as $table) {
+            test_assert_same(0, (int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn());
+        }
+        test_assert_same(null, $pdo->query('SELECT user_id FROM platform_owner WHERE singleton=1')->fetchColumn());
+        test_assert_true(!$pdo->inTransaction());
     },
     'quickstart identity validates sign-in email and bounded password' => static function (): void {
         test_assert_same('admin@example.test', InitialAdmin::email(' Admin@Example.test '));

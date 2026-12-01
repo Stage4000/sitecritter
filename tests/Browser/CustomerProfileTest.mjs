@@ -27,7 +27,7 @@ async function profile(t, mode = 'profile') {
 test('profile native validation and Enter submit send only scoped names and form tokens', { timeout: 20000 }, async t => {
     const { page, posts } = await profile(t);
     await page.locator('[name=full_name]').fill('');
-    await page.getByRole('button', { name: 'Save account' }).click();
+    await page.getByRole('button', { name: 'Save names', exact: true }).click();
     assert.equal(posts.length, 0);
     await page.locator('[name=full_name]').fill('Edited Owner');
     await page.locator('[name=company_name]').press('Enter');
@@ -50,7 +50,7 @@ for (const mode of ['profile', 'profile-failed']) {
         assert.equal(await page.locator('[name=full_name]').inputValue(), mode === 'profile' ? 'Unsaved Owner' : 'Synthetic Owner');
         assert.deepEqual(dialogs, ['beforeunload']);
         page.on('dialog', async dialog => { dialogs.push(dialog.type()); await dialog.dismiss(); });
-        await page.getByRole('button', { name: 'Save account' }).click();
+        await page.getByRole('button', { name: 'Save names', exact: true }).click();
         await page.getByText('Saved synthetic account').waitFor();
         assert.equal(posts.length, 1); assert.equal(dialogs.length, 1);
     });

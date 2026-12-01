@@ -1,20 +1,80 @@
 <?php
 $healthChecks = (new \App\Services\SiteHealthChecklist())->checks($service);
 $healthSetup = $onboarding['steps'][0] ?? null;
+$reviewFirst = null;
+$reviewPriority = ['failed' => 4, 'withdrawn' => 3, 'stale' => 2, 'pending' => 1];
+$highest = 0;
+foreach ($healthChecks as $check) {
+    $rank = $reviewPriority[$check['state']] ?? 0;
+    if ($rank > $highest) {
+        $highest = $rank;
+        $reviewFirst = $check;
+    }
+}
 ?>
-<section class="card mb-4 site-health" aria-labelledby="site-health-heading" id="site-health">
+<section class="card mb-4 site-health" aria-labelledby="site-health-heading" id="site-health" tabindex="-1">
     <div class="card-body">
         <h2 class="h5" id="site-health-heading">Launch checklist</h2>
-        <p>Review the saved evidence for this website. Opening this checklist only reads records. It does not run live checks or make changes.</p>
-        <p class="small">Healthy means a recent completed backup has coverage and checksum details on record. Pending needs another step or a result. Failed needs attention. Unknown means verification is unavailable; stale means the record is old. No overall launch approval is implied.</p>
-        <ul class="list-unstyled mb-0">
-            <?php foreach ($healthChecks as $check): ?>
+        <p>See what’s on record for your domain, HTTPS, publication, and backups. This checklist does not test your live site or change anything.</p>
+        <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Withdrawn means a publication withdrawal is on record. These statuses don’t confirm that your site is ready to launch.</p>
+        <?php if ($reviewFirst !== null): ?>
+            <section class="border rounded p-3 mb-4" aria-labelledby="site-health-review-first">
+                <h3 class="h6" id="site-health-review-first">Review first: <?= e($reviewFirst['title']) ?></h3>
+                <p class="mb-1">Recorded status: <strong><?= e(ucfirst((string) $reviewFirst['state'])) ?></strong>. This is not a live test.</p>
+                <a class="health-next" href="<?= e($reviewFirst['action_url']) ?>"><?= e($reviewFirst['action_label']) ?></a>
+            </section>
+        <?php endif; ?>
+        <nav class="mb-3" aria-label="Jump to a recorded check">
+            <ul class="list-unstyled d-flex flex-wrap gap-2 mb-0">
+                <?php foreach ($healthChecks as $healthCheckIndex => $check): ?>
+                    <li><a class="health-next border rounded px-2" href="#site-health-check-<?= (int) $healthCheckIndex ?>"><?= e($check['title']) ?>: <?= e(ucfirst((string) $check['state'])) ?></a></li>
+                <?php endforeach; ?>
+            </ul>
+        </nav>
+        <details class="border rounded p-3 mb-4">
+            <summary class="health-manual-summary">Check your site before sharing it</summary>
+            <p class="mt-2">Do these checks yourself. SiteCritter does not run them or record the results here.</p>
+            <ol class="mb-0">
+                <li class="mb-2">
+                    Open your public website address in a private browser window. Make sure the address is the one you expect
+                    and starts with <strong>https://</strong>. If the browser shows a security warning, stop and don’t continue.
+                    <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#domains">Find this site’s domain</a>
+                    <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#ssl">Review this site’s HTTPS details</a>
+                </li>
+                <li class="mb-2">
+                    On your phone, open the home page and a few important pages, such as Contact. Check that your menu, text,
+                    and images are easy to use without signing in. If you see an old page or a draft, review what is published.
+                    <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#website">Review this site’s publication</a>
+                </li>
+                <li>
+                    Before changing or sharing the site, review the latest backup’s date and what it covers.
+                    A saved backup record is not proof that a restore will work.
+                    <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#backups">Review this site’s backups</a>
+                </li>
+            </ol>
+        </details>
+        <ul class="list-unstyled mb-0" aria-label="Recorded check details">
+            <?php foreach ($healthChecks as $healthCheckIndex => $check): ?>
                 <li class="border rounded p-3 mb-3">
-                    <h3 class="h6"><?= e($check['title']) ?> <span class="badge text-bg-light border"><?= e(ucfirst((string) $check['state'])) ?></span></h3>
+                    <h3 class="h6 health-check-target" id="site-health-check-<?= (int) $healthCheckIndex ?>" tabindex="-1"><?= e($check['title']) ?> <span class="badge text-bg-light border"><?= e(ucfirst((string) $check['state'])) ?></span></h3>
                     <p><?= e($check['description']) ?></p>
                     <p class="small mb-1">Last verification: <?= e($check['verified_at'] ?: 'Not verified here') ?></p>
                     <?php if ($check['recorded_at']): ?><p class="small mb-1"><?= e($check['record_label']) ?>: <?= e($check['recorded_at']) ?></p><?php endif; ?>
                     <a class="health-next" href="<?= e($check['action_url']) ?>"><?= e($check['action_label']) ?></a>
+                    <?php if ($check['title'] === 'Domain and DNS'): ?>
+                        <details class="health-dns-guide border rounded px-3 mt-2">
+                            <summary class="health-manual-summary">Help: read your DNS check</summary>
+                            <div class="d-flex flex-column flex-sm-row align-items-start gap-2 mt-2">
+                                <img class="flex-shrink-0" src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy" decoding="async">
+                                <ol class="mb-2 ps-3">
+                                    <li>Look at <strong>Last delegation check</strong>. If a date is shown, that’s when your domain’s nameservers were last checked. It doesn’t tell you whether they’re correct today.</li>
+                                    <li>Open this website’s domain settings and compare the nameservers listed there with the ones at your domain registrar, the company where you manage the domain.</li>
+                                    <li>When you’re ready, use the check on the domain page if it’s available. Check HTTPS and publication separately before sharing the site.</li>
+                                </ol>
+                            </div>
+                            <a class="health-manual-next" href="<?= e($check['action_url']) ?>">Open this site’s domain settings</a>
+                        </details>
+                    <?php endif; ?>
                 </li>
             <?php endforeach; ?>
         </ul>
@@ -27,8 +87,34 @@ $healthSetup = $onboarding['steps'][0] ?? null;
     </div>
 </section>
 <style>
-.site-health { overflow-wrap: anywhere; }
+.site-health { overflow-wrap: anywhere; scroll-margin-top: 5rem; }
+.site-health .health-check-target { scroll-margin-top: 5rem; }
+.site-health:target:focus-visible, .site-health .health-check-target:target:focus-visible { outline: 3px solid var(--health-focus, #124a83); outline-offset: 3px; }
 .site-health .badge { white-space: normal; }
-.site-health .health-next { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 2px; text-decoration: underline; }
-.site-health .health-next:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
+.site-health .health-next, .site-health .health-manual-next { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 2px; text-decoration: underline; }
+.site-health .health-manual-summary { min-height: 44px; padding: 8px 2px; cursor: pointer; font-weight: 600; }
+.site-health .health-next:focus-visible,
+.site-health .health-manual-next:focus-visible,
+.site-health .health-manual-summary:focus-visible { outline: 3px solid var(--health-focus, #124a83); outline-offset: 3px; }
+
+/* Keep this read-only checklist legible without changing other workspace panels. */
+@media (prefers-color-scheme: dark) {
+    .site-health.card {
+        --bs-border-color: #63808d;
+        --bs-card-border-color: var(--bs-border-color);
+        --health-focus: #8ce5d3;
+        color: #f0f7fb;
+        background-color: #192f3a;
+    }
+    .site-health :is(.health-next, .health-manual-next) {
+        color: #8ce5d3;
+    }
+    .site-health :is(.health-next, .health-manual-next):hover {
+        color: #b0f1e3;
+    }
+    .site-health .badge.text-bg-light {
+        --bs-light-rgb: 36, 61, 70;
+        color: #f0f7fb !important; /* Match Bootstrap's text-bg utility priority. */
+    }
+}
 </style>

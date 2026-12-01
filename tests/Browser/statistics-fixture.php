@@ -17,11 +17,20 @@ try {
         public function auth():App\Services\AuthService{return $this->fake;}
         public function db():App\Database\Database{return $this->database;}
         public function render(string $template,array $data=[],int $status=200):App\Http\Response {
-            if ($template === 'customer/statistics' && in_array($this->mode,['ready','empty','partial','stale'],true)) {
-                $f=statistics_fixture($this->mode);$data['period']=$f['period'];$data['report']=$f['report'];$data['syntheticPreview']=true;
+            if ($template === 'customer/statistics' && in_array($this->mode,['ready','empty','partial','stale','tiny-change','zero-baseline'],true)) {
+                $f=statistics_fixture(in_array($this->mode,['tiny-change','zero-baseline'],true) ? 'ready' : $this->mode);$data['period']=$f['period'];$data['report']=$f['report'];$data['syntheticPreview']=true;
+                if ($this->mode === 'tiny-change') {
+                    $data['report'] = array_replace($data['report'], ['visitors'=>10001,'previousVisitors'=>10000,'views'=>990,'previousViews'=>1000]);
+                }
+                if ($this->mode === 'zero-baseline') {
+                    $data['report'] = array_replace($data['report'], ['visitors'=>2,'previousVisitors'=>0,'views'=>4,'previousViews'=>4]);
+                }
             }
             $html=(new App\View\View(dirname(__DIR__,2).'/views',$this))->renderStandalone($template,$data);
-            $html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Statistics synthetic fixture</title><style>body{margin:0;background:#f8fafc;font-family:system-ui,sans-serif}</style></head><body>'.$html.'</body></html>';
+            $bootstrap = getenv('FORMS_BOOTSTRAP_CSS');
+            if (!$bootstrap || !is_readable($bootstrap)) { throw new RuntimeException('Real Bootstrap fixture stylesheet is required.'); }
+            $styles = file_get_contents($bootstrap) . "\n" . file_get_contents(dirname(__DIR__,2).'/public/assets/app.css');
+            $html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Statistics synthetic fixture</title><style>'.$styles.'</style></head><body>'.$html.'</body></html>';
             echo json_encode(['html'=>$html,'status'=>$status],JSON_THROW_ON_ERROR);
             return new App\Http\Response('');
         }

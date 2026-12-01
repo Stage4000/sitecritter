@@ -17,13 +17,23 @@ class BillingService
 
     public function createOrderFromPlan(int $customerId, int $planId, ?int $actorUserId, ?int $parentServiceId = null): int
     {
+        return $this->createOrder($customerId, $planId, $actorUserId, $parentServiceId, null);
+    }
+
+    public function createOrderWithInboxQuantity(int $customerId, int $planId, ?int $actorUserId, ?int $parentServiceId, mixed $quantity): int
+    {
+        return $this->createOrder($customerId, $planId, $actorUserId, $parentServiceId, RecurringPrice::seats($quantity));
+    }
+
+    private function createOrder(int $customerId, int $planId, ?int $actorUserId, ?int $parentServiceId, ?int $quantity): int
+    {
         $pdo = $this->app->db()->pdo();
 
         $planStatement = $pdo->prepare(
             'SELECT pl.*, p.name AS product_name, p.service_type
              FROM plans pl
              INNER JOIN products p ON p.id = pl.product_id
-             WHERE pl.id = :id AND pl.is_active = 1'
+             WHERE pl.id = :id AND pl.is_active = 1 AND p.is_active = 1'
         );
         $planStatement->execute(['id' => $planId]);
         $plan = $planStatement->fetch(PDO::FETCH_ASSOC);
@@ -33,8 +43,12 @@ class BillingService
         }
         // Reject imported/corrupted or unpayable prices before any order, service
         // or invoice exists. Never silently repair or reprice stored plans.
-        UsdAmount::minorUnits($plan['price_monthly'], $plan['currency']);
-        $plan['price_monthly'] = UsdAmount::decimal($plan['price_monthly'], $plan['currency']);
+        $price = RecurringPrice::forOrder($plan, $quantity);
+        $seatPlan = ($plan['billing_model'] ?? null) === RecurringPrice::EMAIL;
+        $description = $plan['product_name'] . ' / ' . $plan['name'];
+        if ($seatPlan) {
+            $description .= sprintf(' (%d × $%s per inbox/month)', $price['quantity'], $price['unit']);
+        }
 
         $parentService = $this->resolveOrderParentService(
             $customerId,
@@ -53,7 +67,7 @@ class BillingService
                 'customer_id' => $customerId,
                 'order_type' => 'initial',
                 'status' => 'pending',
-                'total_amount' => $plan['price_monthly'],
+                'total_amount' => $price['total'],
                 'currency' => $plan['currency'],
             ]);
 
@@ -78,26 +92,34 @@ class BillingService
             ]);
 
             $serviceId = (int) $pdo->lastInsertId();
+            if ($seatPlan) {
+                $seats = $pdo->prepare('UPDATE services SET purchased_mailbox_slots = :slots WHERE id = :service_id AND customer_id = :customer_id');
+                $seats->execute(['slots' => $price['quantity'], 'service_id' => $serviceId, 'customer_id' => $customerId]);
+                if ($seats->rowCount() !== 1) {
+                    throw new RuntimeException('Purchased mailbox allowance could not be recorded.');
+                }
+            }
 
             $orderItemStatement = $pdo->prepare(
                 'INSERT INTO order_items (order_id, service_id, description, unit_amount, quantity, total_amount, created_at)
-                 VALUES (:order_id, :service_id, :description, :unit_amount, 1, :total_amount, NOW())'
+                 VALUES (:order_id, :service_id, :description, :unit_amount, :quantity, :total_amount, NOW())'
             );
             $orderItemStatement->execute([
                 'order_id' => $orderId,
                 'service_id' => $serviceId,
-                'description' => $plan['product_name'] . ' / ' . $plan['name'],
-                'unit_amount' => $plan['price_monthly'],
-                'total_amount' => $plan['price_monthly'],
+                'description' => $description,
+                'unit_amount' => $price['unit'],
+                'quantity' => $price['quantity'],
+                'total_amount' => $price['total'],
             ]);
 
             $invoiceId = $this->insertInvoice(
                 $pdo,
                 $customerId,
                 $orderId,
-                (string) $plan['product_name'] . ' / ' . $plan['name'],
+                $description,
                 (string) $plan['currency'],
-                (string) $plan['price_monthly'],
+                (string) $price['total'],
                 $this->invoiceDueAt()
             );
 
@@ -113,9 +135,21 @@ class BillingService
                 'status' => 'pending_activation',
                 'billing_interval' => 'month',
                 'interval_count' => 1,
-                'current_amount' => $plan['price_monthly'],
+                'current_amount' => $price['total'],
                 'currency' => $plan['currency'],
             ]);
+
+            if ($seatPlan) {
+                $snapshot = $pdo->prepare(
+                    'UPDATE subscriptions SET billing_model = :model, billing_unit_amount = :amount, billing_quantity = :quantity
+                     WHERE service_id = :service_id AND customer_id = :customer_id'
+                );
+                $snapshot->execute(['model' => RecurringPrice::EMAIL, 'amount' => $price['unit'], 'quantity' => $price['quantity'],
+                    'service_id' => $serviceId, 'customer_id' => $customerId]);
+                if ($snapshot->rowCount() !== 1) {
+                    throw new RuntimeException('Subscription inbox pricing could not be recorded.');
+                }
+            }
 
             $serviceEventStatement = $pdo->prepare(
                 'INSERT INTO service_events (service_id, event_type, message, created_at)
@@ -249,6 +283,9 @@ class BillingService
         }
 
         $event = $stripe->verifyAndParseWebhook($payload, $signatureHeader);
+        if ($this->isSiteCritterDev() && ($event['livemode'] ?? null) !== false) {
+            throw new RuntimeException('This development site accepts only Stripe test-mode events.');
+        }
         $eventType = (string) ($event['type'] ?? '');
 
         if (!in_array($eventType, ['checkout.session.completed', 'checkout.session.async_payment_succeeded'], true)) {
@@ -714,8 +751,8 @@ class BillingService
      */
     private function createRenewalInvoice(array $subscription): void
     {
-        UsdAmount::minorUnits($subscription['current_amount'], $subscription['currency']);
-        $subscription['current_amount'] = UsdAmount::decimal($subscription['current_amount'], $subscription['currency']);
+        $price = RecurringPrice::forRenewal($subscription);
+        $subscription['current_amount'] = $price['total'];
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
 
@@ -734,15 +771,19 @@ class BillingService
             $orderId = (int) $pdo->lastInsertId();
 
             $description = 'Renewal - ' . $subscription['product_name'] . ' / ' . $subscription['plan_name'];
+            if (($subscription['billing_model'] ?? null) === RecurringPrice::EMAIL) {
+                $description .= sprintf(' (%d × $%s per inbox/month)', $price['quantity'], $price['unit']);
+            }
             $orderItem = $pdo->prepare(
                 'INSERT INTO order_items (order_id, service_id, description, unit_amount, quantity, total_amount, created_at)
-                 VALUES (:order_id, :service_id, :description, :unit_amount, 1, :total_amount, NOW())'
+                 VALUES (:order_id, :service_id, :description, :unit_amount, :quantity, :total_amount, NOW())'
             );
             $orderItem->execute([
                 'order_id' => $orderId,
                 'service_id' => $subscription['service_id'],
                 'description' => $description,
-                'unit_amount' => $subscription['current_amount'],
+                'unit_amount' => $price['unit'],
+                'quantity' => $price['quantity'],
                 'total_amount' => $subscription['current_amount'],
             ]);
 
@@ -987,8 +1028,21 @@ class BillingService
         return $date->format('Y-m-d H:i:s');
     }
 
+    private function isSiteCritterDev(): bool
+    {
+        $host = parse_url((string) $this->app->config('url', ''), PHP_URL_HOST);
+        return is_string($host) && rtrim(strtolower($host), '.') === 'test.sitecritter.com';
+    }
+
     private function stripe(): StripeService
     {
-        return $this->stripeService ?? StripeService::fromConfig((array) $this->app->config('stripe', []));
+        if ($this->stripeService !== null) {
+            return $this->stripeService;
+        }
+        $config = (new PlatformIntegrationCredentials($this->app))->stripeConfig();
+        if ($this->isSiteCritterDev() && preg_match('/\A(?:sk|rk)_test_/', trim($config['secret_key'])) !== 1) {
+            $config['secret_key'] = '';
+        }
+        return StripeService::fromConfig($config);
     }
 }

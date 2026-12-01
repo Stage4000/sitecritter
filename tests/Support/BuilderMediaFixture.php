@@ -22,17 +22,20 @@ function with_builder_media_fixture(callable $test): void
 
 function upload_builder_media_fixture(BuilderSocialLinksFixture $fixture, string $description): string
 {
-    $file = $fixture->root . '/upload-' . bin2hex(random_bytes(4)) . '.png';
+    // Seed an already uploaded image for renderer/alternative-text tests.
+    // Actual multipart upload and failure cleanup are exercised by MediaWorkspaceTest.
+    $directory = $fixture->root . '/uploads/service-10';
+    if (!is_dir($directory)) { mkdir($directory, 0700, true); }
+    $stored = bin2hex(random_bytes(12)) . '.png';
+    $file = $directory . '/' . $stored;
     file_put_contents($file, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1cAAAAASUVORK5CYII=', true));
-    $app = $fixture->application();
-    $id = $app->builder()->uploadAsset(1, 10, ['error' => UPLOAD_ERR_OK, 'name' => 'unrelated-filename.png', 'tmp_name' => $file,
-        'type' => 'image/png', 'size' => filesize($file)], $description, null);
-    $query = $app->db()->pdo()->prepare('SELECT public_path FROM website_assets WHERE id = :id');
-    $query->execute(['id' => $id]);
-    return (string) $query->fetchColumn();
+    $path = '/uploads/service-10/' . $stored;
+    $query = $fixture->application()->db()->pdo()->prepare('INSERT INTO website_assets (website_id,original_name,stored_name,mime_type,size_bytes,public_path,alt_text) VALUES(20,?,?,?,?,?,?)');
+    $query->execute(['unrelated-filename.png',$stored,'image/png',filesize($file),$path,$description]);
+    return $path;
 }
 
-/** Real upload/DB/create/preview/publish, with only local synthetic image bytes. */
+/** Real DB/create/preview/publish with a seeded local synthetic image. */
 function builder_media_outputs(BuilderSocialLinksFixture $fixture): array
 {
     $description = 'A "quoted" & <authored> image';

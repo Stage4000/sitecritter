@@ -26,6 +26,7 @@ function screenshot_workspace_context(string $view, string $route, array $base):
       'destinations'=>['before'=>null,'nextBefore'=>null,'categories'=>[array_replace($category,['id'=>2,'name'=>'Questions'])]],
       'reports'=>[$report],'report'=>$report,'resolved'=>false,'newReport'=>false,'decisions'=>[], 'submittedDecision'=>'','submittedAction'=>'','currentStatus'=>true,
       'productsPath'=>$prefix.'/store/products','product'=>$product,'products'=>[$product],'previewAccent'=>'#124a83',
+      'canChooseProductPhoto'=>true,'productPhoto'=>null,'photoSelectionPending'=>false,
       'productPath'=>$prefix.'/store/products/1','variantsPath'=>$prefix.'/store/products/1/variants','variant'=>$variant,'variants'=>[$variant],
       'storeSettingsPath'=>$prefix.'/store/settings','settingsPath'=>$prefix.'/store/settings','threshold'=>'3','lowStockThreshold'=>3,
       'quotesPath'=>$prefix.'/store/quotes','drafts'=>[],'draft'=>['id'=>1,'product_name'=>$product['name'],'variant_name'=>null,'sku'=>$product['sku'],'quantity'=>2,'unit_price_minor'=>1250,'subtotal_minor'=>2500,'currency'=>'USD'],
@@ -103,5 +104,7 @@ function screenshot_workspace_context(string $view, string $route, array $base):
       $data['report']=App\Services\StatisticsAggregate::unavailable($data['period']);
     }
     if($view==='customer/statistics-error')$data['status']=503;
+    if($view==='customer/media-index'){$data['workspaceSection']='media';$data['search']='';$data['description']='';$data['picker']=false;$data['assets']=[];}
+    if($view==='customer/media-unavailable')$data['temporarilyUnavailable']=true;
     return $data;
 }

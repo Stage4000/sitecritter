@@ -1,9 +1,9 @@
             <?php $manualBackupPending = !empty($manual_backup_pending); ?>
-            <div class="card table-card mb-4" id="backups">
+            <div class="card table-card mb-4 site-backup-panel" id="backups">
                 <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div class="d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-2 mb-3">
                         <h2 class="h5 mb-0">Backups</h2>
-                        <form method="post" action="/services/<?= e((string) $service['id']) ?>/backups" class="m-0">
+                        <form method="post" action="/services/<?= e((string) $service['id']) ?>/backups" class="m-0 d-grid d-sm-block">
                             <?= csrf_input() ?>
                             <button class="btn btn-primary btn-sm" style="min-height:44px" type="submit"<?= $manualBackupPending ? ' disabled aria-describedby="backup-request-status"' : '' ?>>Back up builder content and settings</button>
                         </form>
@@ -11,30 +11,56 @@
                     <?php if ($manualBackupPending): ?><p id="backup-request-status" role="status">A manual backup is queued or running. No new request is needed. Refresh this page to check its status.</p><?php endif; ?>
                     <div class="vstack gap-3">
                         <?php if (!$service['backups']): ?>
-                            <p class="text-muted mb-0">No backups yet.</p>
+                            <p class="site-backup-muted mb-0">No backups yet.</p>
                         <?php endif; ?>
-                        <p class="small text-muted"><?= e(\App\Services\BackupRecoveryScope::DESCRIPTION) ?></p>
+                        <p class="small site-backup-muted"><?= e(\App\Services\BackupRecoveryScope::DESCRIPTION) ?></p>
                         <?php foreach ($service['backups'] as $backup): ?>
-                            <div class="border rounded p-3 bg-white">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
+                            <div class="rounded p-3 site-backup-record">
+                                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($backup['backup_type']) ?> backup</div>
-                                        <div class="small text-muted"><?= e((string) $backup['created_at']) ?></div>
+                                        <div class="small site-backup-muted"><?= e((string) $backup['created_at']) ?></div>
                                     </div>
                                     <span class="<?= e(status_class($backup['status'])) ?>"><?= e($backup['status']) ?></span>
                                 </div>
                                 <?php if ($backup['storage_path']): ?>
-                                    <div class="small text-muted">Stored at <code><?= e($backup['storage_path']) ?></code></div>
+                                    <div class="small site-backup-muted">Stored at <code class="site-backup-path text-break"><?= e($backup['storage_path']) ?></code></div>
                                 <?php endif; ?>
                                 <?php if ($backup['size_bytes']): ?>
-                                    <div class="small text-muted">Size <?= e((string) $backup['size_bytes']) ?> bytes</div>
+                                    <div class="small site-backup-muted">Size <?= e((string) $backup['size_bytes']) ?> bytes</div>
                                 <?php endif; ?>
                                 <?php if ($backup['last_error']): ?>
-                                    <div class="small text-danger"><?= e($backup['last_error']) ?></div>
+                                    <div class="small site-backup-error text-break"><?= e($backup['last_error']) ?></div>
                                 <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
                     </div>
                 </div>
             </div>
-
+<style>
+.site-backup-panel.card {
+    --backup-panel: #fff;
+    --backup-record: #f4f7fb;
+    --backup-edge: #cad5de;
+    --backup-ink: #182230;
+    --backup-muted: #455467;
+    --backup-error: #9d2538;
+    color: var(--backup-ink);
+    background: var(--backup-panel);
+    border-color: var(--backup-edge);
+}
+.site-backup-panel .site-backup-record { background: var(--backup-record); border: 1px solid var(--backup-edge); }
+.site-backup-panel .site-backup-muted,
+.site-backup-panel .site-backup-path { color: var(--backup-muted); }
+.site-backup-panel .site-backup-error { color: var(--backup-error); }
+@media (prefers-color-scheme: dark) {
+    .site-backup-panel.card {
+        --backup-panel: #192f3a;
+        --backup-record: #243e4a;
+        --backup-edge: #4d6776;
+        --backup-ink: #f0f7fb;
+        --backup-muted: #c5d7e2;
+        --backup-error: #ffbdc6;
+    }
+}
+</style>

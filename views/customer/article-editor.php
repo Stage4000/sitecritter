@@ -21,7 +21,8 @@ $savedTopic = $article['content']['category'] ?? '';
 <label for="article-summary">Short introduction (optional)</label><textarea id="article-summary" name="summary" maxlength="500"><?= e((string)($values['summary']??'')) ?></textarea>
 <details><summary>Photo and article details</summary>
 <label for="article-photo">Photo from this website</label><select id="article-photo" name="asset_id"><option value="">No photo</option><?php foreach($assets as $asset): ?><option value="<?= e((string)$asset['id']) ?>" <?= (string)($values['asset_id']??'')===(string)$asset['id']?'selected':'' ?>><?= e((string)$asset['original_name']) ?></option><?php endforeach; ?></select>
-<small>Only this website’s existing photos are listed. To add a photo, open Edit website in a new tab and use its media library.</small>
+<?php if (!$recoveryRequired): ?><p><a class="site-link" href="/services/<?= e((string) $service['id']) ?>/media" target="_blank" rel="noopener" data-media-picker data-media-service="<?= e((string) $service['id']) ?>" data-media-input="article-photo" data-media-alt="article-alt_text">Choose or upload an image (new tab)</a></p><?php endif; ?>
+<small>Choose from this website’s Media library while your article edits stay here. Save this draft after choosing an image. Without JavaScript, save your draft before opening Media, then reopen the draft to choose a newly uploaded image.</small>
 <?php foreach(['alt_text'=>['Describe the photo for someone who cannot see it',255],'author_name'=>['Author name (optional)',120],'category'=>['Topic (optional)',80]] as $field=>$info): ?><label for="article-<?= e($field) ?>"><?= e($info[0]) ?></label><input id="article-<?= e($field) ?>" name="<?= e($field) ?>" maxlength="<?= e((string)$info[1]) ?>" value="<?= e((string)($values[$field]??'')) ?>"<?= $field === 'category' ? ' aria-describedby="article-topic-help"' : '' ?>><?php endforeach; ?>
 <small id="article-topic-help">Use the same spelling and capitalization to group drafts in a topic archive.</small>
 </details>
@@ -48,3 +49,5 @@ $savedTopic = $article['content']['category'] ?? '';
 <?php endif; ?>
 <?php if(($revisions??[])!==[]): ?><details><summary>Saved versions</summary><p>The 50 most recent versions are shown. Open a version to review it before restoring. Times use server time.</p><ul><?php foreach($revisions as $saved): ?><li><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/versions/'.(int)$saved['revision']) ?>">Review version <?= e((string)$saved['revision']) ?> (new tab)</a> · <?= e((string)$saved['created_at']) ?></li><?php endforeach; ?></ul></details><?php endif; ?>
 </div><script src="/assets/article-draft.js" defer></script>
+
+<script src="/assets/media-picker.js" defer></script>
