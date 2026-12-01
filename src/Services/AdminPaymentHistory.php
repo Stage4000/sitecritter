@@ -28,7 +28,11 @@ final class AdminPaymentHistory
             $pdo = $this->app->db()->pdo();
             // Settlement writes paid_at using the database clock. Interpret it as a
             // calendar label, without assigning it a time zone or converting it.
-            $now = $pdo->query('SELECT CURRENT_TIMESTAMP')->fetchColumn();
+            $clock = $pdo->query('SELECT CURRENT_TIMESTAMP');
+            if (!$clock instanceof \PDOStatement) {
+                throw new RuntimeException('Billing calendar is unavailable.');
+            }
+            $now = $clock->fetchColumn();
             if (!is_string($now) || !preg_match('/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\z/D', $now)) {
                 throw new RuntimeException('Billing calendar is unavailable.');
             }

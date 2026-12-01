@@ -62,7 +62,7 @@ class CatalogService
             $engineCount = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES
                 WHERE TABLE_SCHEMA = DATABASE() AND ENGINE = 'InnoDB'
                 AND TABLE_NAME IN ('products','plans','platform_owner','platform_super_admin_grants','users','roles','user_roles','audit_logs')");
-            if ((int) $engineCount->fetchColumn() !== 8 || PlatformSuperAdmin::ownerId($pdo, true) === null
+            if (!$engineCount instanceof \PDOStatement || (int) $engineCount->fetchColumn() !== 8 || PlatformSuperAdmin::ownerId($pdo, true) === null
                 || (new PlatformSuperAdmin($this->app))->currentAccess() === null
                 || PlatformSuperAdmin::id($this->app->auth()->user()['id'] ?? null) !== $actorId) {
                 throw new \RuntimeException('Product editing is not currently authorized.');
@@ -119,10 +119,16 @@ class CatalogService
             }
             return true;
         } catch (\Throwable $error) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
+            self::rollbackIfOpen($pdo);
             throw $error;
+        }
+    }
+
+    /** Re-read mutable transaction state after a statement or commit failure. */
+    private static function rollbackIfOpen(PDO $pdo): void
+    {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
         }
     }
 

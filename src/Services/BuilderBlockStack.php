@@ -14,7 +14,8 @@ final class BuilderBlockStack
     private const MAX_FAQ_ENTRIES = 8;
     private const TYPES = ['hero', 'content', 'features', 'gallery', 'form', 'cta', 'faq'];
 
-    /** @return list<array<string, mixed>>|null */
+    /** @param array<mixed> $schema
+     * @return list<array<string, mixed>>|null */
     public static function stored(array $schema): ?array
     {
         if (($schema['version'] ?? null) !== self::VERSION
@@ -25,7 +26,8 @@ final class BuilderBlockStack
         return $schema['sections'];
     }
 
-    /** @return list<array<string, mixed>> */
+    /** @param array<mixed> $assets
+     * @return list<array<string, mixed>> */
     public static function parse(mixed $raw, array $assets, string $platformUrl): array
     {
         if (!is_string($raw) || strlen($raw) > BuilderPageSubmission::MAX_BYTES) {
@@ -132,7 +134,9 @@ final class BuilderBlockStack
         return $blocks;
     }
 
-    /** Only fixed tokens are ever used to construct attributes or CSS selectors. */
+    /** Only fixed tokens are ever used to construct attributes or CSS selectors.
+     * @param array<mixed> $raw
+     * @return array{layout:string,tone:string,spacing:string} */
     public static function options(array $raw): array
     {
         return [
@@ -154,7 +158,8 @@ final class BuilderBlockStack
         return false;
     }
 
-    /** Request-local editor recovery; only controlled types and scalar fields are retained. */
+    /** Request-local editor recovery; only controlled types and scalar fields are retained.
+     * @return list<array<string,mixed>>|null */
     public static function recover(string $raw): ?array
     {
         try {
@@ -225,6 +230,7 @@ final class BuilderBlockStack
         return $value;
     }
 
+    /** @param array<string,true> $owned */
     private static function image(mixed $value, array $owned, string $platformUrl, int $position): string
     {
         $value = self::text($value, 2048, $position);

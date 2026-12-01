@@ -6,6 +6,14 @@ return [
     'admin service detail renders provisioning steps when present' => static function (): void {
         $_SESSION = [];
 
+        $app = new \App\Application(['db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '',
+            'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]]]);
+        $app->db()->pdo()->exec('CREATE TABLE platform_owner (singleton INTEGER PRIMARY KEY, user_id INTEGER);
+            INSERT INTO platform_owner VALUES (1,1);
+            CREATE TABLE users (id INTEGER PRIMARY KEY, is_active INTEGER);
+            INSERT INTO users VALUES (1,1);');
+        $authUser = ['id' => 1, 'roles' => ['admin']];
+
         $service = [
             'id' => 21,
             'customer_name' => 'Bright Oak Services',
@@ -85,5 +93,17 @@ return [
             test_assert_same($selectedCheckedRelease === null, str_contains($output, 'Repair saved release data'));
             test_assert_same($selectedCheckedRelease === $releaseId, str_contains($output, 'withdraw this release or select another one'));
         }
+
+        $app->db()->pdo()->exec("INSERT INTO users VALUES(2,1);
+            CREATE TABLE roles(id INTEGER PRIMARY KEY,name TEXT);INSERT INTO roles VALUES(1,'admin');
+            CREATE TABLE user_roles(user_id INTEGER,role_id INTEGER);INSERT INTO user_roles VALUES(2,1);
+            CREATE TABLE platform_super_admin_grants(user_id INTEGER PRIMARY KEY)");
+        $authUser = ['id'=>2,'roles'=>['admin']];
+        ob_start();
+        try { require dirname(__DIR__, 2) . '/views/admin/service-detail.php'; $output = (string)ob_get_contents(); }
+        finally { ob_end_clean(); }
+        test_assert_true(str_contains($output, 'Provisioning steps'));
+        test_assert_true(!str_contains($output, '/backups/1/restore'));
+        test_assert_true(!str_contains($output, '/admin/services/21/suspend'));
     },
 ];

@@ -1790,6 +1790,7 @@ HTML;
 
     /**
      * @param array<mixed> $section
+     * @param array<mixed>|null $website
      */
     private function renderTextSectionHtml(array $section, ?array $website = null): string
     {

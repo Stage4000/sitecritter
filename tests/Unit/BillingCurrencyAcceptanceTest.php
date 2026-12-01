@@ -50,7 +50,7 @@ return [
             $app = new BillingRenewalApplication(); $requests = []; $fail = true;
             $billing = currency_billing($app, $requests, $fail); $pdo = $app->db()->pdo();
             $pdo->exec("UPDATE invoices SET total_amount=$decimal,currency='usd'; UPDATE orders SET total_amount=$decimal,currency='USD'");
-            test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, 1, null), RuntimeException::class, 'Synthetic provider');
+            test_assert_throws(static fn() => $billing->startStripeCheckoutForCustomer(1, 1, null), RuntimeException::class, 'Stripe rejected the request.');
             test_assert_same('overdue', $pdo->query('SELECT status FROM invoices')->fetchColumn());
             test_assert_same([], $app->auditLog->logs); $fail = false;
             test_assert_same('https://fixture.invalid/checkout', $billing->startStripeCheckoutForCustomer(1, 1, null));

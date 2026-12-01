@@ -70,6 +70,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $routes = [
         ['/', 'home', 'public'], ['/login', 'auth/login', 'public'], ['/register', 'auth/register', 'public'],
         ['/dashboard', 'customer/dashboard', 'customer'], ['/account', 'customer/profile', 'customer'], ['/catalog', 'customer/catalog', 'customer'],
+        ['/support/services/{id}', 'support/service', 'customer'],
+        ['/support/services/{id}/pages/{pageId}', 'support/draft', 'customer'],
+        ['/templates/{id}/preview', 'builder-preview', 'customer'],
+        ['/admin/staff', 'admin/staff', 'admin'], ['/admin/support', 'admin/support-inbox', 'admin'],
+        ['/admin/platform-settings', 'admin/platform-settings', 'admin'],
         ['/services/{id}', 'customer/service-detail', 'customer'], ['/services/{id}/builder', 'customer/builder-index', 'customer'],
         ['/services/{id}/builder/releases', 'customer/builder-publication', 'customer'],
         ['/services/{id}/builder/pages/create', 'customer/builder-page-form', 'customer'],
@@ -139,6 +144,33 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'completed_at' => null, 'notes' => null, 'last_error' => null,
             ]];
         }
+        if ($view === 'support/service') {
+            $data = array_merge($data, ['service' => ['name' => 'Synthetic website', 'product_name' => 'Website hosting', 'plan_name' => 'Starter', 'status' => 'active'],
+                'switched' => true, 'pages' => [['id' => 1, 'title' => 'Synthetic homepage']], 'serviceId' => 1]);
+        }
+        if ($view === 'support/draft') {
+            $data = array_merge($data, ['serviceId' => 1, 'pageId' => 1, 'editor' => [
+                'title' => 'Synthetic homepage', 'revision' => 1, 'fields' => ['fixture-title' => ['label' => 'Heading', 'value' => 'Synthetic heading', 'limit' => 80]],
+            ]]);
+        }
+        if ($view === 'admin/staff') {
+            $data = array_merge($data, ['staff'=>[['id'=>1,'name'=>'Synthetic owner','email'=>'owner@example.invalid','staff_role'=>'Original owner','is_active'=>1]],
+                'unavailable'=>false,'after'=>0,'next'=>null]);
+        }
+        if ($view === 'admin/platform-settings') {
+            $state = ['label'=>'Not configured · synthetic fixture','canReplace'=>true];
+            $data = array_merge($data, ['platformName'=>'Synthetic SiteCritter','platformEnvironment'=>'fixture','namesiloMarkup'=>'','namesiloExampleRates'=>[],
+                'canManageGrants'=>true,'pixabayCredential'=>$state,'namesiloCredential'=>$state,'stripePaymentsCredential'=>$state,'stripeWebhookCredential'=>$state]);
+        }
+        if ($view === 'admin/support-inbox') {
+            $shell = file_get_contents($root.'/public/support/index.html');
+            if (!is_string($shell) || substr_count($shell,'<!-- support-inbox-content:start -->')!==1 || substr_count($shell,'<!-- support-inbox-content:end -->')!==1) {
+                throw new RuntimeException('Shipped support shell markers missing.');
+            }
+            $start = strpos($shell,'<!-- support-inbox-content:start -->')+strlen('<!-- support-inbox-content:start -->');
+            $data['supportInboxMarkup'] = substr($shell,$start,strpos($shell,'<!-- support-inbox-content:end -->')-$start);
+            $data['staffSupportInbox'] = true;
+        }
         if ($view === 'admin/customer-new') {
             $data = array_merge($data, ['name' => '', 'billingEmail' => '', 'errors' => [], 'customerFormNonce' => 'synthetic-form-marker']);
         }
@@ -158,13 +190,25 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         }
         $metadata = ['kind' => 'route', 'route' => $route, 'view' => $view, 'role' => $role, 'authentication' => 'injected-view-role-not-login-proof'];
         if ($view === 'builder-preview') {
-            $html = $builder->previewHtml(1, (int) $service['id'], $fixture->homePageId);
+            if ($route === '/templates/{id}/preview') {
+                $template = $app->templates()->activeTemplates()[0];
+                $template = $app->templates()->templateWithPages((int)$template['id']);
+                if (!is_array($template)) { throw new RuntimeException('Synthetic template unavailable.'); }
+                $html = $builder->templatePreview($template,null);
+                if (!is_string($html)) { throw new RuntimeException('Synthetic template preview unavailable.'); }
+                $metadata['renderer'] = 'actual-templatePreview; view fixture, no controller authorization claim';
+            } else {
+                $html = $builder->previewHtml(1, (int) $service['id'], $fixture->homePageId);
+            }
             $metadata['preview_path'] = strtr($route, ['{id}' => (string) $service['id'], '{pageId}' => (string) $fixture->homePageId]);
         } else {
             $html = $render($view, $data, $role);
         }
         $save('page-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $html, $metadata);
     }
+    $save('state-dormant-support-consent', $render('support/consent', ['grants'=>[],'now'=>1], 'customer'), ['kind'=>'error','view'=>'support/consent','role'=>'customer']);
+    $save('state-support-code', $render('support/code', ['code'=>'synthetic-example-not-a-live-code','customerId'=>1], 'admin'), ['kind'=>'error','view'=>'support/code','role'=>'admin']);
+    $save('state-support-unavailable', $render('support/unavailable', ['canEnd'=>true], 'admin'), ['kind'=>'error','view'=>'support/unavailable','role'=>'admin']);
     $save('error-404', $render('errors/404', $base, 'public'), ['kind' => 'error', 'route' => '/missing-fixture-page', 'view' => 'errors/404', 'role' => 'public']);
     foreach (['articles-unavailable','forum-unavailable','messages-unavailable','paid-access-unavailable','store-products-unavailable','store-quote-variant-picker','statistics-error','builder-support-widget'] as $name) {
         $view = 'customer/' . $name;
