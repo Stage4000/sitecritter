@@ -402,3 +402,23 @@ changes. It does not prove production authentication. Run
 concurrent changes and duplicate retries, atomic audit failure, publication capture
 locking and refusal of nontransactional tables. Supported-device/screen-reader and
 real-client pilot acceptance still remain separate gates.
+
+## Assigned staff and client inbox regression coverage
+
+The normal Support entry opens an account's sole authorized inbox without a
+workspace picker. In-house staff and clients retain separate inboxes and existing
+membership checks. An explicit workspace URL cannot select another account's
+inbox. Missing or ambiguous assignments remain unavailable; no membership or
+conversation is created, moved or combined by opening Support. Generic setup is
+available only through the explicit legacy opt-in described by the API flag
+`SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED`; these tests do not enable it on a server.
+
+`node --test tests/Browser/SupportDeskTest.mjs` includes three default-mode
+regressions alongside its explicitly enabled legacy fixtures. Using real Chromium,
+the existing loopback HTTPS fixture and SQLite persistence, the cases exercise
+in-house staff and two clients, a private client visitor ticket, all six opposing
+inbox requests, denied preview/delegated sessions, and missing or ambiguous inbox
+assignments even when a workspace URL is supplied. They check both the rendered
+entry flow and the direct API boundary. The authentication adapter is a fixture;
+these checks do not establish real platform login, supported-device acceptance,
+automatic provisioning or production rollout readiness.
