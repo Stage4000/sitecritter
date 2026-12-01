@@ -12,7 +12,7 @@ async function api(action,data={},get=false){
  if(!navigator.onLine)throw Error('You are offline. Reconnect before saving or reloading settings.');
  const response=await fetch('/support-api.php'+(get?'?'+new URLSearchParams({action,workspace,...data}):''),{credentials:'same-origin',cache:'no-store',...(get?{}:{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,'X-Support-User':String(user)},body:JSON.stringify({action,workspace,...data})})});
  const result=await response.json();
- if(!response.ok){if([401,403].includes(response.status)){clear();try{sessionStorage.removeItem(retryKey)}catch{}}const e=Error(result.error||'Support settings are unavailable.');e.status=response.status;throw e}
+ if(!response.ok){if([401,403].includes(response.status))clear();const e=Error(result.error||'Support settings are unavailable.');e.status=response.status;throw e}
  if(result.user_id&&user&&Number(result.user_id)!==user){clear();try{sessionStorage.removeItem(retryKey)}catch{}throw Error('Account changed. Reload this page before continuing.')}
  return result;
 }
@@ -44,10 +44,11 @@ function siteFields(){const s=detail?.sites.find(s=>String(s.id)===$('site').val
 async function digest(value){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value))))].map(n=>n.toString(16).padStart(2,'0')).join('')}
 async function change(action,data,form){
  if(saving)return;if(action!=='create-workspace'&&(!workspace||loadedWorkspace!==workspace||$('detail').hidden)){say('Open the selected workspace before saving its settings.',true);return}if(needsReload){say('Reload current settings before saving again. Your inputs are kept.',true);return}if(!$('password').reportValidity())return;
- const password=$('password').value;$('password').value='';saving=true;let sent=false;const generation=epoch;
+ const password=$('password').value;$('password').value='';saving=true;let sent=false,retrying=false;const generation=epoch;
  try{
   let pending=null;try{pending=JSON.parse(sessionStorage.getItem(retryKey)||'null')}catch{throw Error('Retry storage is unavailable. Enable temporary browser storage before changing settings.')}
   if(pending&&pending.user!==user){sessionStorage.removeItem(retryKey);pending=null;}
+  retrying=pending!==null;
   const requestVersion=pending?pending.version:action==='create-workspace'?0:version;
   const hash=await digest([action,workspace,requestVersion,data]);
   if(pending&&(pending.hash!==hash||pending.action!==action||pending.workspace!==workspace)){throw Error('An uncertain request has different inputs. Retry it unchanged, or clear its retry record and review the saved settings before making a new change.')}
@@ -55,7 +56,7 @@ async function change(action,data,form){
   sent=true;const result=await api('setup-'+action,{data,version:requestVersion,operation_id:pending.id,password});if(generation!==epoch)return;
   sessionStorage.removeItem(retryKey);dirty.delete(form);if(action==='create-workspace')$('create-name').value='';workspace=Number(result.workspace_id);history.replaceState(null,'','?workspace='+workspace);
   const rows=await list();if(rows.some(w=>Number(w.id)===workspace)){await load(true);if(result.site_id){$('site').value=String(result.site_id);siteFields();}say('Saved. Current settings are shown.');}else{clear();await list();say('Saved. Your manager access changed; choose another workspace.');}
- }catch(e){if(e.status>=400&&e.status<500){try{sessionStorage.removeItem(retryKey)}catch{}if(e.status===409&&e.message.startsWith('Settings changed.'))needsReload=true;}if(generation===epoch)say((!sent||e.status?e.message:'Save could not be confirmed. Your inputs and retry identity are kept. Retry the unchanged request.') ,true);else say(e.message,true);}
+ }catch(e){if(e.status>=400&&e.status<500){if(sent&&!retrying){try{sessionStorage.removeItem(retryKey)}catch{}}if(e.status===409&&e.message.startsWith('Settings changed.'))needsReload=true;}if(generation===epoch)say((!sent||e.status?e.message:'Save could not be confirmed. Your inputs and retry identity are kept. Retry the unchanged request.') ,true);else say(e.message,true);}
  finally{saving=false}
 }
 $('choose').onsubmit=async e=>{
