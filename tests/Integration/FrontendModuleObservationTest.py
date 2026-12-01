@@ -105,7 +105,7 @@ class ContractTests(unittest.TestCase):
 
     def test_complete_scope_has_v2_shape_and_only_measured_module_facts(self):
         files=Files();result=self.observe(files=files)
-        self.assertEqual({'started_ns':100,'completed_ns':101,'facts':MODULES},result)
+        self.assertEqual({'started_ns':100,'completed_ns':101,'facts':{'modules':MODULES,'executable_images_sha256':observed.image_digest(IMAGES)}},result)
         self.assertEqual(sorted(IMAGES),[p for action,p in files.calls if action=='open'])
         self.assertEqual(sorted(IMAGES),[p for action,p in files.calls if action=='verify'])
 
@@ -213,7 +213,8 @@ class ContractTests(unittest.TestCase):
             with original(path) as image:yield image
         files.open=changed
         result=self.observe(files=files,process=process,modules=modules,images=images)
-        self.assertEqual(MODULES,result['facts'])
+        self.assertEqual(MODULES,result['facts']['modules'])
+        self.assertEqual(observed.image_digest(IMAGES),result['facts']['executable_images_sha256'])
 
     def test_default_observer_has_no_approval_and_direct_cli_exits_unavailable(self):
         with self.assertRaises(observed.admission.Denied):observed.ModuleObservation().observe({}, {}, {})
@@ -324,8 +325,9 @@ class RealApacheTests(unittest.TestCase):
         with apache() as (child,process):
             modules,images=fixture_policy(child.pid)
             result=observed.ModuleObservation().observe(process,modules,images)
-            self.assertEqual(modules,result['facts'])
-            self.assertEqual(set(BASE),{Path(p).stem.removeprefix('mod_') for p in result['facts']})
+            self.assertEqual(modules,result['facts']['modules'])
+            self.assertEqual(observed.image_digest(images),result['facts']['executable_images_sha256'])
+            self.assertEqual(set(BASE),{Path(p).stem.removeprefix('mod_') for p in result['facts']['modules']})
 
     def test_an_extra_actually_loaded_module_cannot_hide_as_an_unrelated_dependency(self):
         with apache() as (child,_):modules,images=fixture_policy(child.pid)

@@ -20,6 +20,7 @@ ACCEPTED = '/etc/sitecritter/frontend-serving-v2.accepted.json'
 PROFILE = '/etc/sitecritter/frontend-serving-v2.profile.json'
 LIMIT = 4 * 1024 * 1024
 SCOPES = {'process', 'modules', 'listeners', 'cohort', 'drain', 'cutover', 'tls', 'routing'}
+PROFILE_VERSION = 3
 CONTEXT_KEYS = {'activation_id', 'service_id', 'customer_id', 'job_id', 'attempt_id', 'runtime_job_id',
                 'runtime_attempt_id', 'epoch_before', 'epoch_after', 'payload', 'origin', 'pins',
                 'fpm_binding', 'notice_activation_id'}
@@ -295,8 +296,8 @@ class Snapshot:
 def profile(snapshot):
     accepted, value = decode(snapshot.acceptance, 8192), decode(snapshot.profile)
     keys(accepted, {'version', 'purpose', 'profile_sha256', 'bundle_sha256', 'source_sha256', 'producer_sha256', 'boot_id', 'minimum_generation', 'evidence_sha256'})
-    keys(value, {'version', 'purpose', 'panel_host', 'bootstrap_mpm_generation', 'expected'})
-    if (type(accepted['version']) is not int or accepted['version'] != 2 or value['version'] != 2 or type(value['version']) is not int
+    keys(value, {'version', 'purpose', 'panel_host', 'bootstrap_mpm_generation', 'executable_images', 'expected'})
+    if (type(accepted['version']) is not int or accepted['version'] != PROFILE_VERSION or value['version'] != PROFILE_VERSION or type(value['version']) is not int
             or accepted['purpose'] != 'native-frontend-serving-acceptance' or value['purpose'] != 'frontend-serving-profile'
             or accepted['profile_sha256'] != digest(snapshot.profile)
             or type(accepted['boot_id']) is not str or re.fullmatch('[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}', accepted['boot_id']) is None):
@@ -305,6 +306,14 @@ def profile(snapshot):
         sha(accepted[key])
     identity(accepted['minimum_generation']); counter(value['bootstrap_mpm_generation']); a.hostname(value['panel_host'])
     keys(value['expected'], SCOPES - {'cohort', 'drain'})
+    process = value['expected']['process']
+    keys(process, {'pid', 'started_ticks', 'uid', 'executable_sha256', 'argv_sha256', 'config_sha256'})
+    modules = value['expected']['modules']
+    keys(modules, {'modules', 'executable_images_sha256'})
+    module_observation.image_approval(modules['modules'], value['executable_images'], process['executable_sha256'])
+    if (value['executable_images'].get('/usr/sbin/apache2') != process['executable_sha256']
+            or modules['executable_images_sha256'] != module_observation.image_digest(value['executable_images'])):
+        refuse('image_approval')
     return accepted, value
 
 
@@ -337,6 +346,45 @@ def resolve(value, bindings):
     if type(value) not in (str, int) or type(value) is int and not 0 <= value <= a.MAX_ID:
         refuse('profile_value')
     return value
+
+
+class ProfileModuleObservation:
+    """Read the accepted image policy before/after its actual kernel measurement.
+
+    Approval is an explicitly supplied protected reader (for example the owned
+    PublicationStore inputs capability), never a request or discovered inventory.
+    This is a component, not a full observer or authority to activate a profile.
+    """
+    def __init__(self, approval=None, collector=None, clock=None):
+        self.approval = approval
+        self.clock = clock if clock is not None else Clock()
+        self.collector = collector if collector is not None else module_observation.ModuleObservation(clock=self.clock)
+
+    def observe(self, accepted_raw, profile_raw, bindings=None):
+        if self.approval is None:
+            refuse('module_approval_unavailable')
+        boot, start = self.clock.sample()
+        if type(start) is not int or not 0 < start <= a.MAX_ID:
+            refuse('module_observation_time')
+        expected = (accepted_raw, profile_raw)
+        if self.approval.inputs() != expected:
+            refuse('module_approval_changed')
+        accepted, plan = profile(Snapshot(accepted_raw, profile_raw, b'', b'', b'', b''))
+        if accepted['boot_id'] != boot:
+            refuse('module_approval_boot')
+        process = resolve(plan['expected']['process'], {} if bindings is None else bindings)
+        measured = self.collector.observe(process, plan['expected']['modules']['modules'], plan['executable_images'])
+        keys(measured, {'started_ns', 'completed_ns', 'facts'})
+        if canonical(measured['facts']) != canonical(plan['expected']['modules']):
+            refuse('module_images')
+        if self.approval.inputs() != expected:
+            refuse('module_approval_changed')
+        end_boot, end = self.clock.sample()
+        before, after = measured['started_ns'], measured['completed_ns']
+        if (end_boot != boot or type(end) is not int or type(before) is not int or type(after) is not int
+                or not 0 < start <= before <= after <= end < start + a.LEASE_NS):
+            refuse('module_observation_time')
+        return dict(started_ns=start, completed_ns=end, facts=measured['facts'])
 
 
 def validate(snapshot, clock, *, _historical=False):
@@ -424,7 +472,11 @@ def validate(snapshot, clock, *, _historical=False):
     identity(process['pid']); identity(process['started_ticks']); counter(process['uid'])
     for key in ('executable_sha256', 'argv_sha256', 'config_sha256'):
         sha(process[key])
-    modules = measured['modules']
+    module_facts = measured['modules']
+    keys(module_facts, {'modules', 'executable_images_sha256'})
+    if module_facts['executable_images_sha256'] != module_observation.image_digest(plan['executable_images']):
+        refuse('image_approval')
+    modules = module_facts['modules']
     if type(modules) is not dict or not 1 <= len(modules) <= 128:
         refuse('modules')
     for path, value in modules.items():

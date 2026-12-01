@@ -10,6 +10,7 @@ if __name__ == '__main__':
 import contextlib
 import dataclasses
 import hashlib
+import json
 import os
 import re
 import stat
@@ -35,6 +36,20 @@ def image_path(value):
     return (type(value) is str and len(value) <= 240 and value.startswith('/usr/')
             and re.fullmatch(r'/[A-Za-z0-9_./+-]+', value) is not None
             and all(part not in ('', '.', '..') for part in value[1:].split('/')))
+
+
+def image_digest(images):
+    return hashlib.sha256(json.dumps(images,sort_keys=True,separators=(',',':'),ensure_ascii=True,allow_nan=False).encode()).hexdigest()
+
+
+def image_approval(modules, images, executable_sha256):
+    if (type(modules) is not dict or not 1 <= len(modules) <= 128
+            or any(type(p) is not str or MODULE.fullmatch(p) is None or not listener.sha(h) for p,h in modules.items())
+            or type(images) is not dict or not 1 <= len(images) <= MAX_IMAGES
+            or any(not image_path(p) or not listener.sha(h) for p,h in images.items())
+            or {p:h for p,h in images.items() if p.startswith(MODULE_ROOT)} != modules
+            or not listener.sha(executable_sha256) or executable_sha256 not in images.values()):
+        refuse('input')
 
 
 @dataclasses.dataclass(frozen=True)
@@ -206,14 +221,9 @@ class ModuleObservation:
         if (type(process) is not dict or set(process) != required or not listener.positive(process['pid'])
                 or not listener.positive(process['started_ticks']) or type(process['uid']) is not int
                 or not 0 <= process['uid'] <= admission.MAX_ID
-                or any(not listener.sha(process[k]) for k in ('executable_sha256','argv_sha256','config_sha256'))
-                or type(modules) is not dict or not 1 <= len(modules) <= 128
-                or any(type(p) is not str or MODULE.fullmatch(p) is None or not listener.sha(h) for p,h in modules.items())
-                or type(images) is not dict or not 1 <= len(images) <= MAX_IMAGES
-                or any(not image_path(p) or not listener.sha(h) for p,h in images.items())
-                or {p:h for p,h in images.items() if p.startswith(MODULE_ROOT)} != modules
-                or process['executable_sha256'] not in images.values()):
+                or any(not listener.sha(process[k]) for k in ('executable_sha256','argv_sha256','config_sha256'))):
             refuse('input')
+        image_approval(modules,images,process['executable_sha256'])
         boot,start=self.clock.sample()
         if type(start) is not int or not 0 < start <= admission.MAX_ID:
             refuse('clock')
@@ -227,11 +237,12 @@ class ModuleObservation:
                 module_paths={r.path for r in rows if r.path.startswith(MODULE_ROOT)}
                 if executable != set(images) or module_paths != set(modules):
                     refuse('image_inventory')
-                opened={};total=0
+                opened={};measured_images={};total=0
                 for path in sorted(images):
                     image=held.enter_context(self.files.open(path))
                     data=image.read(MAX_IMAGE);total+=len(data)
-                    if total > MAX_TOTAL or hashlib.sha256(data).hexdigest() != images[path]:
+                    measured_images[path]=hashlib.sha256(data).hexdigest()
+                    if total > MAX_TOTAL or measured_images[path] != images[path]:
                         refuse('image_digest')
                     device,inode=image.identity[:2]
                     if any((r.major,r.minor,r.inode) != (os.major(device),os.minor(device),inode) for r in rows if r.path==path):
@@ -246,6 +257,8 @@ class ModuleObservation:
                 end_boot,end=self.clock.sample()
                 if (end_boot != boot or type(end) is not int or not start <= end < start+admission.LEASE_NS):
                     refuse('expired')
-                return dict(started_ns=start,completed_ns=end,facts=dict(sorted(modules.items())))
+                return dict(started_ns=start,completed_ns=end,
+                            facts=dict(modules={p:measured_images[p] for p in sorted(modules)},
+                                       executable_images_sha256=image_digest(measured_images)))
         except (OSError, ValueError, UnicodeError) as error:
             raise admission.Denied('frontend_modules_unavailable') from error
