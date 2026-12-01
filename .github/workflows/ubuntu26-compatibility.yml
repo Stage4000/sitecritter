@@ -131,6 +131,7 @@ jobs:
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test tests/Browser/StoreMediaTest.mjs
           node --test tests/Browser/SupportDeskTest.mjs
+          node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
 
       - name: Verify shared Media with native MariaDB and two HTTP workers
