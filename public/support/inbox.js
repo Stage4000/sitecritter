@@ -97,8 +97,8 @@ async function poll(){
  try{await loadInbox();await loadHistory()}catch(e){state(e.message,true)}finally{busy=false}
 }
 async function ticketPage(before){
- if(busy)return;busy=true;const previous=inboxBefore;inboxBefore=before;epoch++;
- try{await loadInbox()}catch(error){inboxBefore=previous;state(error.message,true)}finally{busy=false}
+ if(busy)return;busy=true;const previous=inboxBefore,wasBooted=booted;inboxBefore=before;booted=false;epoch++;
+ try{await loadInbox()}catch(error){inboxBefore=previous;booted=wasBooted;state(error.message,true)}finally{busy=false}
 }
 $('older-tickets').onclick=()=>{if(nextInboxBefore)ticketPage(nextInboxBefore)};
 $('newest-tickets').onclick=()=>ticketPage(0);

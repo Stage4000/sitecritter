@@ -97,12 +97,21 @@ async function open(agent, origin) {
 
 test('older support tickets remain reachable and newest navigation returns to the first page', {timeout:30000}, async t=>{
     const {agent,origin,fixture}=await environment(t,390);fixture('many-tickets');
+    await agent.addInitScript(()=>{
+        window.supportNotices=[];
+        class FixtureNotification {static permission='granted';static async requestPermission(){return 'granted'}constructor(title){window.supportNotices.push(title)}close(){}}
+        Object.defineProperty(window,'Notification',{value:FixtureNotification,configurable:true});
+    });
     await agent.goto(origin+'/support/?workspace=1');
     await agent.getByRole('button',{name:/Paged ticket 100/}).waitFor();
     assert.equal(await agent.locator('#inbox button').count(),100);
+    await agent.getByRole('button',{name:'Enable notifications',exact:true}).click();
     await agent.getByRole('button',{name:'Older tickets',exact:true}).click();
     await agent.getByRole('button',{name:/Paged ticket 0 ·/}).waitFor();
     assert.equal(await agent.locator('#inbox button').count(),1);
+    assert.deepEqual(await agent.evaluate(()=>window.supportNotices),[]);
+    fixture('page-reply');
+    await agent.waitForFunction(()=>window.supportNotices.length===1);
     await agent.getByRole('button',{name:/Paged ticket 0 ·/}).click();
     await agent.getByRole('heading',{name:'Paged ticket 0',exact:true}).waitFor();
     await agent.getByRole('button',{name:'Newest tickets',exact:true}).click();
