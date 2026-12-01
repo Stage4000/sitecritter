@@ -104,7 +104,15 @@ try {
     $pdo->exec("UPDATE plans SET billing_unit_amount=99.99, email_accounts=1 WHERE id=$email");
     $pdo->exec("UPDATE invoices SET status='paid' WHERE id=$invoice; UPDATE subscriptions SET status='active',next_invoice_at='2000-01-01 00:00:00' WHERE service_id=$service");
     $app->billing()->handleRenewalSweep([]);
-    $line = $pdo->query("SELECT quantity,unit_amount,total_amount FROM order_items WHERE service_id=$service ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    $renewals = $pdo->query("SELECT oi.quantity, oi.unit_amount, oi.total_amount, i.id AS invoice_id, i.total_amount AS invoice_total
+        FROM order_items oi
+        JOIN orders o ON o.id = oi.order_id
+        JOIN invoices i ON i.order_id = o.id
+        WHERE oi.service_id=$service AND o.order_type='renewal'")->fetchAll(PDO::FETCH_ASSOC);
+    test_assert_same(1, count($renewals), 'The sweep must create one distinct renewal invoice.');
+    $line = $renewals[0];
+    test_assert_true((int) $line['invoice_id'] > $invoice);
+    test_assert_same('12.51', $line['invoice_total']);
     test_assert_same(3, (int) $line['quantity']);
     test_assert_same('4.17', $line['unit_amount']);
     test_assert_same('12.51', $line['total_amount']);
