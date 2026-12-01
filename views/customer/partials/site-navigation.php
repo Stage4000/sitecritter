@@ -44,6 +44,7 @@ foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $
     --site-link-current: #eaf3fc;
 }
 
+.site-workspace.site-messages { color: #182230; }
 .site-workspace { max-width: 960px; margin: 0 auto; padding: 24px 16px; color: var(--bs-body-color, #182230); font-size: 1.125rem; line-height: 1.6; overflow-wrap: anywhere; }
 .site-workspace a:not(.btn) { color: var(--site-link-ink, #124a83); text-decoration: underline; }
 .site-workspace a:focus-visible { outline: 3px solid var(--site-link-ink, #124a83); outline-offset: 3px; }
@@ -69,7 +70,7 @@ foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $
 }
 .site-workspace .message-card { display: block; padding: 16px; margin: 12px 0; border: 1px solid #63758a; border-radius: 8px; overflow-wrap: anywhere; }
 .site-workspace .message-card span { display: block; color: var(--bs-secondary-color, #344054); }
-.site-workspace .message-body { white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; background: var(--bs-tertiary-bg, #f3f5f7); border-radius: 8px; }
+.site-workspace .message-body { white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; background: #f3f5f7; border-radius: 8px; }
 .site-workspace .email-retry-button { font: inherit; min-height: 48px; padding: 10px 16px; background: #124a83; color: #fff; border: 2px solid var(--site-link-ink, #124a83); border-radius: 6px; cursor: pointer; }
 .site-workspace .email-retry-button:focus-visible { outline: 3px solid var(--bs-emphasis-color, #182230); outline-offset: 4px; }
 .site-workspace dt { font-weight: 700; margin-top: 12px; }.site-workspace dd { margin-left: 0; overflow-wrap: anywhere; }
