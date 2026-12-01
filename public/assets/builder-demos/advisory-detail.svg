@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-labelledby="art-title">
+<title id="art-title">Illustration of an advisory team’s simple project plan</title>
+<defs><linearGradient id="scene" x2="1" y2="1"><stop stop-color="#233e3d"/><stop offset="1" stop-color="#67877f"/></linearGradient></defs>
+<path fill="url(#scene)" d="M0 0h960v600H0z"/><g transform="rotate(7 481 300)"><rect x="169" y="97" width="614" height="421" rx="12" fill="#e9e0c5"/><path d="M223 174h346m-346 42h177" stroke="#6f8c79" stroke-width="16"/><g fill="#668a79"><circle cx="240" cy="294" r="18"/><circle cx="240" cy="362" r="18"/><circle cx="240" cy="430" r="18"/></g><path d="M285 294h278m-278 68h350m-350 68h224" stroke="#79897b" stroke-width="13"/><rect x="618" y="129" width="122" height="108" rx="5" fill="#cf926c"/><path d="M641 168h76m-76 24h53" stroke="#724e48" stroke-width="9"/></g><path d="m779 396 27 15-76 139-32 18 4-39z" fill="#e4b270"/>
+</svg>

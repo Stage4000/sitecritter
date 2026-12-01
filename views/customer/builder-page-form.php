@@ -40,9 +40,9 @@
     ?>
 
     <?php if ($mode === 'create'): ?>
-        <div class="card table-card mb-4">
-            <div class="card-body">
-                <h2 class="h5 mb-3">Start From A Template Page</h2>
+        <details class="card table-card mb-4"<?= $selectedTemplatePage !== null ? ' open' : '' ?>>
+            <summary class="card-body fw-semibold">Optional: start from a sample page</summary>
+            <div class="card-body pt-0">
                 <form method="get" action="/services/<?= e((string) $service['id']) ?>/builder/pages/create" class="row g-3 align-items-end">
                     <div class="col-md-8">
                         <label class="form-label">Template page</label>
@@ -70,7 +70,7 @@
                     </div>
                 <?php endif; ?>
             </div>
-        </div>
+        </details>
     <?php endif; ?>
 
     <?php $draftErrors = (array) ($draft_errors ?? []); ?>
@@ -180,11 +180,17 @@
             </div>
         </div>
 
+        <?php require __DIR__ . '/partials/block-studio.php'; ?>
+
         <div class="row g-4">
             <div class="col-lg-4">
                 <div class="card table-card mb-4">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Page settings</h2>
+                        <div class="mb-3">
+                            <label class="form-label" for="page-accent">Accent color</label>
+                            <input class="form-control form-control-color" type="color" id="page-accent" name="accent_color" value="<?= e((string) $editor['accent_color']) ?>">
+                        </div>
                         <div class="mb-3">
                             <label class="form-label">Title</label>
                             <input class="form-control" type="text" name="title" value="<?= e((string) $page['title']) ?>" required <?= isset($draftErrors['title']) ? 'aria-invalid="true" aria-describedby="draft-title-error"' : '' ?>>
@@ -252,7 +258,7 @@
                     </section>
                 <?php endif; ?>
 
-                <div class="card table-card mb-4 builder-shortcuts">
+                <div class="card table-card mb-4 builder-shortcuts legacy-builder-controls">
                     <div class="card-body">
                         <h2 class="h6 text-uppercase text-muted mb-3">Editor shortcuts</h2>
                         <div class="d-grid gap-2">
@@ -267,7 +273,7 @@
                     </div>
                 </div>
 
-                <div class="card table-card mb-4">
+                <div class="card table-card mb-4 legacy-builder-controls">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Visual Section Layout</h2>
                         <p class="text-muted small mb-3">Drag blocks or use the move buttons to reorder this page. Save the draft to update preview and publish output.</p>
@@ -391,13 +397,10 @@
                     </div>
                 <?php endif; ?>
 
-                <div class="card table-card mb-4" id="section-hero">
+                <div class="card table-card mb-4 legacy-builder-controls" id="section-hero">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Hero section</h2>
-                        <div class="mb-3">
-                            <label class="form-label">Accent color</label>
-                            <input class="form-control form-control-color" type="color" name="accent_color" value="<?= e((string) $editor['accent_color']) ?>">
-                        </div>
+
                         <div class="mb-3">
                             <label class="form-label" for="hero_heading">Headline</label>
                             <input
@@ -464,7 +467,7 @@
                     </div>
                 </div>
 
-                <div class="card table-card mb-4" id="section-content">
+                <div class="card table-card mb-4 legacy-builder-controls" id="section-content">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Content section</h2>
                         <div class="mb-3">
@@ -478,7 +481,7 @@
                     </div>
                 </div>
 
-                <div class="card table-card" id="section-features">
+                <div class="card table-card legacy-builder-controls" id="section-features">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Features and gallery</h2>
                         <div class="mb-3">
@@ -577,7 +580,7 @@
                     </div>
                 </div>
 
-                <div class="card table-card mt-4" id="section-form">
+                <div class="card table-card mt-4 legacy-builder-controls" id="section-form">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Contact form</h2>
                         <div class="form-check mb-3">
@@ -908,6 +911,8 @@
         if (dirty) {
             setSaveState('dirty');
         }
+
+        form.addEventListener('builder:block-change', markDirty);
 
         // Section order is a hidden field changed by drag and move controls.
         const sectionOrderInput = document.getElementById('section_order');

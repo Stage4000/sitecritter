@@ -1,0 +1,286 @@
+(() => {
+    'use strict';
+    const studio = document.getElementById('block-studio');
+    const form = document.getElementById('builder-editor-form');
+    if (!studio || !form) return;
+    const mode = studio.querySelector('[data-stack-mode]');
+    const payload = studio.querySelector('[data-stack-input]');
+    const list = studio.querySelector('[data-stack-list]');
+    const status = studio.querySelector('[data-stack-status]');
+    const palette = studio.querySelector('[data-palette]');
+    const paletteHeading = studio.querySelector('[data-palette-heading]');
+    const paletteOptions = studio.querySelector('[data-palette-options]');
+    const undoButton = studio.querySelector('[data-undo-remove]');
+    const allowed = ['hero', 'content', 'features', 'gallery', 'form'];
+    const names = {hero: 'Hero', content: 'Text', features: 'Highlights', gallery: 'Gallery', form: 'Contact form'};
+    const defaults = {tone: 'light', spacing: 'normal', layout: 'stacked'};
+    const parse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
+    const lineList = value => value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    const assets = parse(studio.querySelector('[data-studio-media]').textContent, []);
+    let stack = parse(payload.value, []);
+    if (!Array.isArray(stack)) return;
+    stack = stack.filter(item => item && allowed.includes(item.type));
+    let lastRemoved = null;
+    let reorderTarget = null;
+    let dragFrom = null;
+    let paletteButton = null;
+
+    const node = (tag, className = '', text = '') => {
+        const element = document.createElement(tag);
+        element.className = className;
+        if (text) element.textContent = text;
+        return element;
+    };
+    function button(label, fn, className = 'studio-button') {
+        const el = node('button', className, label);
+        el.type = 'button';
+        el.addEventListener('click', fn);
+        return el;
+    }
+    function setStatus(message) { status.textContent = message; }
+    function sync(changed = true) {
+        payload.value = JSON.stringify(stack);
+        if (changed) {
+            mode.value = 'blocks';
+            form.dispatchEvent(new Event('builder:block-change'));
+        }
+        undoButton.hidden = !lastRemoved;
+        undoButton.disabled = stack.length >= 30;
+        paletteOptions.querySelectorAll('[data-insert]').forEach(option => {
+            option.disabled = stack.length >= 30 || (option.dataset.insert === 'form' && stack.some(block => block.type === 'form'));
+        });
+    }
+    function move(index, target) {
+        if (index === target || !stack[index] || target < 0 || target >= stack.length) return;
+        const [block] = stack.splice(index, 1);
+        stack.splice(target, 0, block);
+        sync();
+        draw();
+        focusCard(target);
+        setStatus(names[block.type] + ' moved to position ' + (target + 1) + '.');
+    }
+    function focusCard(index) { list.children[index]?.querySelector('[data-card-focus]')?.focus(); }
+    function setPalette(open, initiator = null) {
+        palette.hidden = !open;
+        if (open) {
+            paletteButton = initiator;
+            paletteHeading.focus();
+        } else {
+            paletteButton?.focus();
+        }
+    }
+    function field(title, value, change, { area = false, max = 160, className = '', placeholder = '', lines = 0 } = {}) {
+        const label = node('label', 'studio-field ' + className);
+        label.append(node('span', 'studio-label', title));
+        const input = node(area ? 'textarea' : 'input');
+        if (area) input.rows = lines || 3;
+        else input.type = 'text';
+        input.maxLength = max;
+        input.value = value || '';
+        if (placeholder) input.placeholder = placeholder;
+        input.addEventListener('input', () => { change(input.value); sync(); });
+        label.append(input);
+        return label;
+    }
+    function select(title, value, options, change) {
+        const label = node('label', 'studio-field');
+        label.append(node('span', 'studio-label', title));
+        const control = node('select');
+        options.forEach(([key, caption]) => {
+            const option = node('option', '', caption);
+            option.value = key;
+            control.append(option);
+        });
+        control.value = options.some(([key]) => key === value) ? value : options[0][0];
+        control.addEventListener('change', () => { change(control.value); sync(); });
+        label.append(control);
+        return label;
+    }
+    function check(title, checked, change) {
+        const label = node('label', 'studio-check');
+        const input = node('input');
+        input.type = 'checkbox';
+        input.checked = checked;
+        input.addEventListener('change', () => { change(input.checked); sync(); });
+        label.append(input, document.createTextNode(title));
+        return label;
+    }
+    function sameOriginImage(value) {
+        try {
+            const url = new URL(value, window.location.href);
+            return url.origin === window.location.origin && /^\/(?:uploads|assets\/builder-demos)\//.test(url.pathname)
+                && !url.pathname.toLowerCase().endsWith('.svg') ? url.pathname : '';
+        } catch { return ''; }
+    }
+    function galleryThumbs(block, tray) {
+        const photos = block.type !== 'gallery' ? [block.image_url] : (Array.isArray(block.items) ? block.items.slice(0, 4) : []);
+        tray.replaceChildren();
+        photos.filter(Boolean).forEach(path => {
+            const safe = sameOriginImage(path);
+            if (!safe) return;
+            const photo = node('img');
+            photo.src = safe;
+            photo.alt = '';
+            photo.loading = 'lazy';
+            tray.append(photo);
+        });
+        if (!tray.childNodes.length) tray.append(node('div', 'studio-visual-placeholder', 'Image area'));
+    }
+    function mediaEditor(block) {
+        const target = node('div', 'studio-media');
+        const thumbnails = node('div', 'studio-images');
+        const controls = node('details', 'studio-media-controls');
+        controls.append(node('summary', '', block.type !== 'gallery' ? 'Edit image' : 'Edit gallery images'));
+        const multi = block.type === 'gallery';
+        const setImages = value => { if (multi) block.items = lineList(value); else block.image_url = value; galleryThumbs(block, thumbnails); };
+        const inputLabel = field(multi ? 'Image URLs, one per line (up to 12)' : 'Image URL', multi ? (block.items || []).join('\n') : block.image_url, setImages,
+            {area: multi, max: multi ? 12000 : 1000, placeholder: '/uploads/… or https://…'});
+        const input = inputLabel.querySelector('input,textarea');
+        controls.append(inputLabel);
+        if (assets.length) {
+            controls.append(select('Choose from your media library', '', [['', 'Choose an uploaded image'], ...assets.map(asset => [asset.path, asset.label])], path => {
+                if (!path) return;
+                if (multi && lineList(input.value).length >= 12) { setStatus('A gallery can hold up to 12 images.'); return; }
+                input.value = multi && input.value.trim() ? input.value.trim() + '\n' + path : path;
+                setImages(input.value);
+            }));
+        }
+        if (!multi) controls.append(field('Image description (alt text)', block.image_alt, value => { block.image_alt = value; }, {max: 180, placeholder: 'Describe useful details for people who cannot see the image'}));
+        galleryThumbs(block, thumbnails);
+        target.append(thumbnails, controls);
+        return target;
+    }
+    function settings(block, canvas) {
+        const panel = node('details', 'studio-settings');
+        panel.append(node('summary', '', 'Block settings'));
+        const grid = node('div', 'studio-settings-grid');
+        const update = (key, value) => {
+            block.style = {...defaults, ...block.style, [key]: value};
+            if (block.type === 'form' && key === 'layout') block.layout = value;
+            canvas.dataset[key] = value;
+        };
+        grid.append(
+            select('Background', block.style?.tone || defaults.tone, [['light','White'],['tint','Soft tint'],['dark','Dark']], value => update('tone', value)),
+            select('Spacing', block.style?.spacing || defaults.spacing, [['normal','Standard'],['compact','Compact'],['roomy','Roomy']], value => update('spacing', value)),
+            select('Layout', block.style?.layout || (block.type === 'form' ? block.layout : defaults.layout), [['stacked','Stacked'],['split','Split']], value => update('layout', value))
+        );
+        if (block.type === 'hero') {
+            grid.append(field('Button text', block.button?.label, value => { block.button = {...block.button, label: value}; }, {max: 26}),
+                field('Button link', block.button?.url, value => { block.button = {...block.button, url: value}; }, {max: 1000}));
+        }
+        if (block.type === 'form') {
+            grid.append(check('Show this contact form', block.enabled !== false, value => { block.enabled = value; }),
+                check('Include an optional phone field', block.collect_phone !== false, value => { block.collect_phone = value; }),
+                field('Submit button text', block.submit_label, value => { block.submit_label = value; }, {max: 60}),
+                field('After-submit message', block.success_message, value => { block.success_message = value; }, {area: true, max: 500}));
+        }
+        panel.append(grid);
+        return panel;
+    }
+    function createCard(block, index) {
+        const card = node('article', 'studio-card');
+        card.addEventListener('dragover', event => {
+            if (dragFrom === null || dragFrom === index) return;
+            event.preventDefault();
+            reorderTarget?.classList.remove('studio-drop');
+            reorderTarget = card;
+            card.classList.add('studio-drop');
+        });
+        card.addEventListener('drop', event => {
+            if (dragFrom === null) return;
+            event.preventDefault();
+            move(dragFrom, index);
+        });
+        const bar = node('div', 'studio-toolbar');
+        const header = node('h3', '', (index + 1) + '. ' + names[block.type]);
+        header.tabIndex = -1;
+        header.dataset.cardFocus = '';
+        const controls = node('div', 'studio-actions');
+        const drag = node('span', 'studio-grip', '⠿');
+        drag.draggable = true;
+        drag.title = 'Drag to reorder. Keyboard controls: Up or Down.';
+        drag.setAttribute('aria-hidden', 'true');
+        drag.addEventListener('dragstart', event => { dragFrom = index; event.dataTransfer.setData('text/plain', 'SiteCritter block'); event.dataTransfer.effectAllowed = 'move'; });
+        drag.addEventListener('dragend', () => { dragFrom = null; reorderTarget?.classList.remove('studio-drop'); reorderTarget = null; });
+        const up = button('↑ Up', () => move(index, index - 1));
+        const down = button('↓ Down', () => move(index, index + 1));
+        up.disabled = index === 0;
+        down.disabled = index + 1 >= stack.length;
+        up.setAttribute('aria-label', 'Move block ' + (index + 1) + ' up');
+        down.setAttribute('aria-label', 'Move block ' + (index + 1) + ' down');
+        const copy = button('Duplicate', () => {
+            const cloned = JSON.parse(JSON.stringify(block));
+            stack.splice(index + 1, 0, cloned);
+            sync(); draw(); focusCard(index + 1); setStatus('Block duplicated.');
+        });
+        copy.disabled = block.type === 'form' || stack.length >= 30;
+        const remove = button('Remove', () => {
+            lastRemoved = {block: stack.splice(index, 1)[0], index};
+            sync(); draw();
+            if (stack.length) focusCard(Math.min(index, stack.length - 1));
+            else studio.querySelector('[data-open-palette]').focus();
+            setStatus('Block removed. Undo is available before saving.');
+        });
+        controls.append(up, down, copy, remove);
+        bar.append(drag, header, controls);
+        const canvas = node('div', 'studio-canvas studio-' + block.type);
+        Object.entries({...defaults, ...block.style}).forEach(([key, value]) => canvas.dataset[key] = value);
+        const copyFields = node('div', 'studio-copy');
+        copyFields.append(field('Heading', block.heading, value => { block.heading = value; }, {className:'studio-heading-field', max:96, placeholder:'Add a heading'}));
+        if (block.type === 'hero') copyFields.append(field('Subheading', block.subheading, value => { block.subheading = value; }, {max:220, placeholder:'A short introduction'}));
+        if (block.type === 'hero' || block.type === 'content') copyFields.append(field('Body text', block.body, value => { block.body = value; }, {area:true,max:5000,placeholder:'Add your own text'}));
+        if (block.type === 'features') copyFields.append(field('Bullet points, one per line (up to 12)', (block.items || []).join('\n'), value => { block.items = lineList(value); }, {area:true,max:2000,lines:4}));
+        if (block.type === 'form') copyFields.append(field('Introduction', block.intro, value => { block.intro = value; }, {area:true,max:1000}), node('p', 'studio-form-example', 'Name · Email · Message'));
+        canvas.append(copyFields);
+        if (block.type === 'hero' || block.type === 'content' || block.type === 'gallery') canvas.append(mediaEditor(block));
+        card.append(bar, canvas, settings(block, canvas));
+        return card;
+    }
+    function draw() {
+        list.replaceChildren();
+        if (stack.length === 0) {
+            const empty = node('div', 'studio-empty');
+            empty.append(node('strong', '', 'Your page is empty'), node('p', '', 'Start with a hero, a photo gallery, or a simple text block.'));
+            list.append(empty);
+        } else stack.forEach((block, index) => list.append(createCard(block, index)));
+    }
+    const presets = [
+        ['hero', 'Photo hero', 'A side-by-side introduction', 'hero-split', {heading:'Start with a strong headline', subheading:'Introduce what you do.', image_url:'', button:{label:'',url:''}, style:{tone:'tint',spacing:'roomy',layout:'split'}}],
+        ['hero', 'Centered hero', 'A bold, text-first opening', 'hero-dark', {heading:'Lead with your main message', body:'Make the next step clear for visitors.', style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
+        ['content', 'Text section', 'An introduction or story', 'text', {heading:'Tell your story',body:'Use this space to say what makes your business different.'}],
+        ['features', 'Highlights', 'A short list of key points', 'features', {heading:'Why choose us',items:['Clear next steps','Personal service','Helpful follow-up'],style:{tone:'tint',spacing:'normal',layout:'split'}}],
+        ['gallery', 'Photo gallery', 'A grid of your own images', 'gallery', {heading:'Take a closer look', items:[]}],
+        ['form', 'Contact form', 'A message form for your visitors', 'form', {heading:'Get in touch',intro:'Tell us what you need and how we can help.',enabled:true,collect_phone:false,submit_label:'Send message',success_message:'Thanks for your message.',layout:'split',style:{tone:'light',spacing:'normal',layout:'split'}}],
+    ];
+    presets.forEach(([type, title, description, preview, content]) => {
+        const item = button('', () => {
+            if (stack.length >= 30 || (type === 'form' && stack.some(block => block.type === 'form'))) return;
+            stack.push({type, ...JSON.parse(JSON.stringify(content))});
+            setPalette(false); sync(); draw(); focusCard(stack.length - 1);
+            setStatus(title + ' added at position ' + stack.length + '.');
+        }, 'studio-preset');
+        item.dataset.insert = type;
+        const graphic = node('span', 'studio-preset-graphic studio-tile-' + preview);
+        graphic.setAttribute('aria-hidden', 'true');
+        for (let i = 0; i < 3; i++) graphic.append(node('i'));
+        item.append(graphic, node('strong', '', title), node('small', '', description));
+        paletteOptions.append(item);
+    });
+    studio.querySelectorAll('[data-open-palette]').forEach(control => control.addEventListener('click', () => setPalette(true, control)));
+    studio.querySelector('[data-close-palette]').addEventListener('click', () => setPalette(false));
+    palette.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); setPalette(false); } });
+    undoButton.addEventListener('click', () => {
+        if (!lastRemoved || stack.length >= 30) return;
+        const {block, index} = lastRemoved;
+        if (block.type === 'form' && stack.some(current => current.type === 'form')) { setStatus('Remove the current contact form before restoring the previous one.'); return; }
+        lastRemoved = null;
+        stack.splice(index, 0, block);
+        sync(); draw(); focusCard(Math.min(index, stack.length - 1));
+        setStatus('Block restored.');
+    });
+    form.classList.add('is-using-stack');
+    studio.hidden = false;
+    if (form.action.endsWith('/builder/pages')) mode.value = 'blocks';
+    sync(false);
+    draw();
+})();

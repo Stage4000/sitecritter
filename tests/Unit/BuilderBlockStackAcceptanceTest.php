@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\BuilderBlockStack;
+use App\Services\BuilderPageSubmission;
+use App\Services\BuilderPageValidationException;
+use App\Services\BuilderQualityPolicy;
+
+require_once dirname(__DIR__) . '/Support/BuilderMediaFixture.php';
+
+return [
+    'block draft persists repeated types and ordered layout through real preview and publish' => static function (): void {
+        with_builder_media_fixture(static function ($fixture): void {
+            $image = upload_builder_media_fixture($fixture, 'Library alternative');
+            $builder = $fixture->application()->builder();
+            $raw = [
+                ['type' => 'hero', 'heading' => 'First headline', 'body' => 'Start with text.',
+                    'style' => ['layout' => 'split', 'tone' => 'dark', 'spacing' => 'roomy'], 'image_url' => $image, 'image_alt' => 'Author "alternative"'],
+                ['type' => 'content', 'heading' => 'Second block', 'body' => 'A <script> tag is text, not markup.'],
+                ['type' => 'hero', 'heading' => 'Third headline', 'body' => 'Another hero below the first.'],
+                ['type' => 'content', 'heading' => 'Fourth block', 'body' => 'Another text block.'],
+                ['type' => 'form', 'heading' => 'Contact us', 'enabled' => true, 'collect_phone' => false, 'layout' => 'stacked'],
+            ];
+            $input = [
+                'title' => 'Block stack',
+                'slug' => '/blocks',
+                'content_mode' => 'blocks',
+                'block_stack_json' => json_encode($raw, JSON_THROW_ON_ERROR),
+            ];
+            $id = $builder->createPage(1, 10, $input, null);
+            $page = $builder->pageForCustomerService(1, 10, $id);
+            test_assert_same(2, $page['page']['current_content']['version']);
+            test_assert_same(['hero', 'content', 'hero', 'content', 'form'], array_column($page['block_stack'], 'type'));
+
+            $builder->saveDraft(1, 10, $id, [
+                'title' => 'Renamed block stack',
+                'slug' => '/blocks',
+                'access_revision' => (string) $page['page']['current_revision_id'],
+            ], null);
+            $saved = $builder->pageForCustomerService(1, 10, $id);
+            test_assert_same($page['block_stack'], $saved['block_stack'], 'A no-marker save must not flatten existing blocks.');
+            test_assert_throws(
+                static fn () => $builder->saveDraft(1, 10, $id, $input + ['access_revision' => (string) $page['page']['current_revision_id']], null),
+                BuilderPageValidationException::class
+            );
+            $preview = $builder->previewHtml(1, 10, $id);
+            $builder->publishWebsite(1, 10, null);
+            $published = $fixture->publishedHtml('blocks/index.html');
+
+            foreach ([$preview, $published] as $html) {
+                test_assert_same(1, substr_count($html, '<h1>'));
+                test_assert_true(str_contains($html, '<h1>First headline</h1>'));
+                test_assert_true(str_contains($html, '<h2>Third headline</h2>'));
+                test_assert_true(strpos($html, 'Second block') < strpos($html, 'Third headline'));
+                test_assert_true(strpos($html, 'Third headline') < strpos($html, 'Fourth block'));
+                test_assert_true(str_contains($html, 'data-layout="split" data-tone="dark" data-spacing="roomy"'));
+                test_assert_true(str_contains($html, 'alt="Author &quot;alternative&quot;"'));
+                test_assert_true(str_contains($html, '&lt;script&gt;'));
+                test_assert_true(!str_contains($html, '<script>'));
+                test_assert_same(1, substr_count($html, 'id="contact"'));
+                test_assert_true(!str_contains($html, 'name="phone"'));
+            }
+            test_assert_true(!str_contains($preview, '<form'));
+            test_assert_true(str_contains($published, '/forms/submit/20/' . $id));
+        });
+    },
+    'block input is bounded allowlisted and request-local recovery preserves the submitted order' => static function (): void {
+        $input = ['title' => 'Text', 'slug' => '/text', 'content_mode' => 'blocks'];
+        foreach (['{}', '[null]', '[{"type":"html"}]', '[{"type":"form"},{"type":"form"}]',
+            '[{"type":"hero","button":{"url":"javascript:alert(1)"}}]',
+            '[{"type":"content","image_url":"//example.test/a.png"}]',
+            '[{"type":"content","image_url":"https://platform.example.test/uploads/service-99/private.png"}]',
+            '[{"type":"content","image_url":"/uploads/service-99/private.png"}]',
+            '[{"type":"form","enabled":"yes"}]'] as $json) {
+            test_assert_throws(static fn () => BuilderBlockStack::parse($json, [], 'https://platform.example.test'), BuilderPageValidationException::class);
+        }
+        test_assert_same(false, BuilderBlockStack::parse('[{"type":"form"}]', [], 'https://platform.example.test')[0]['enabled']);
+        $submission = new BuilderPageSubmission();
+        test_assert_true($submission->read($input + ['block_stack_json' => str_repeat(' ', BuilderPageSubmission::MAX_BYTES)])['too_large']);
+        $raw = '[{"type":"content","heading":"Second","image_url":"https://images.example.test/a.png","style":{"tone":"unsafe-css"}},{"type":"content","heading":"First"}]';
+        $read = $submission->read($input + ['block_stack_json' => $raw]);
+        $recovery = $submission->restore(['page' => [], 'editor' => [], 'block_stack' => null], $read['values'], ['slug' => 'Conflict']);
+        test_assert_same(['Second', 'First'], array_column($recovery['block_stack'], 'heading'));
+        test_assert_same($raw, $recovery['block_stack_submitted_json']);
+        test_assert_same('light', $recovery['block_stack'][0]['style']['tone']);
+    },
+    'protected draft checks all v2 block positions and quality no longer needs a hero' => static function (): void {
+        $quality = new BuilderQualityPolicy();
+        $blocks = BuilderBlockStack::parse('[{"type":"content","body":"An independent intro, without a hero."},{"type":"gallery","items":["https://images.example.test/a.png"]}]', [], 'https://platform.example.test');
+        test_assert_true(BuilderBlockStack::hasPublicOnlyContent($blocks));
+        test_assert_true(!BuilderBlockStack::hasPublicOnlyContent([$blocks[0]]));
+        test_assert_true(!$quality->evaluatePage([], ['version' => 2, 'sections' => [$blocks[0]]])['publish_blocked']);
+        test_assert_true($quality->evaluatePage([], ['version' => 2, 'sections' => []])['publish_blocked']);
+        test_assert_true($quality->evaluatePage([], ['version' => 1, 'sections' => [$blocks[0]]])['publish_blocked']);
+    },
+];

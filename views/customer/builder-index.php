@@ -250,7 +250,7 @@
                 </div>
             </div>
 
-            <div class="card table-card">
+            <div class="card table-card" id="builder-media">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Media library</h2>
                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/assets" enctype="multipart/form-data" class="mb-4">
@@ -341,7 +341,11 @@
         <div class="col-lg-7">
             <div class="card table-card mb-4">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Starter templates</h2>
+                    <h2 class="h5 mb-2">Start with blocks</h2>
+                    <p class="text-muted">Create a page, choose structured blocks, then edit the text, images, and style.</p>
+                    <a class="btn btn-primary mb-3" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Build a page with blocks</a>
+                    <details>
+                    <summary class="fw-semibold mb-3">Optional: use a full-site starter</summary>
                     <div class="vstack gap-3">
                         <?php if (!$website['available_templates']): ?>
                             <p class="text-muted mb-0">No templates available yet.</p>
@@ -382,6 +386,7 @@
                             </div>
                         <?php endforeach; ?>
                     </div>
+                    </details>
                 </div>
             </div>
 

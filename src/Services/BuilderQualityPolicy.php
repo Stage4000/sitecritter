@@ -13,6 +13,11 @@ class BuilderQualityPolicy
      */
     public function evaluatePage(array $page, array $schema, string $uploadsRoot = ''): array
     {
+        $blocks = BuilderBlockStack::stored($schema);
+        if ($blocks !== null) {
+            return $this->evaluateBlocks($blocks, $uploadsRoot);
+        }
+
         $errors = [];
         $warnings = [];
 
@@ -114,6 +119,67 @@ class BuilderQualityPolicy
             $this->evaluateImageQuality($galleryImage, 'Gallery image', $warnings, $uploadsRoot, false);
         }
 
+        return [
+            'errors' => array_values(array_unique($errors)),
+            'warnings' => array_values(array_unique($warnings)),
+            'publish_blocked' => $errors !== [],
+        ];
+    }
+
+    /**
+     * @param list<array<string, mixed>> $blocks
+     * @return array{errors: list<string>, warnings: list<string>, publish_blocked: bool}
+     */
+    private function evaluateBlocks(array $blocks, string $uploadsRoot): array
+    {
+        $errors = [];
+        $warnings = [];
+        $meaningful = false;
+        foreach ($blocks as $index => $block) {
+            $label = 'Block ' . ($index + 1);
+            $type = ($block['type'] ?? '');
+            $heading = trim((string) ($block['heading'] ?? ''));
+            $subheading = trim((string) ($block['subheading'] ?? ''));
+            $body = trim((string) ($block['body'] ?? ''));
+            $intro = trim((string) ($block['intro'] ?? ''));
+            $image = (string) ($block['image_url'] ?? '');
+            $items = (array) ($block['items'] ?? []);
+            if ($type === 'form' && empty($block['enabled'])) {
+                continue;
+            }
+            // Headings are optional in a stack. A useful image, list, copy or
+            // working contact form counts toward content without a mandatory hero.
+            $meaningful = $meaningful || $body !== '' || $subheading !== '' || $intro !== ''
+                || $image !== '' || $items !== [] || ($type === 'form' && !empty($block['enabled']));
+            if ($type === 'hero' && strlen($heading) > 96) {
+                $errors[] = $label . ': keep the hero headline under 96 characters.';
+            }
+            if ($type === 'hero' && strlen($subheading) > 220) {
+                $errors[] = $label . ': keep the hero subheading under 220 characters.';
+            }
+            if (($type === 'features' && count($items) > 6) || ($type === 'gallery' && count($items) > 8)) {
+                $warnings[] = $label . ': a large list or gallery may feel crowded on phones.';
+            }
+            foreach ([$heading, $subheading, $body, $intro, ...($type === 'features' ? $items : [])] as $text) {
+                $length = $this->longestTokenLength((string) $text);
+                if ($length > 80) {
+                    $errors[] = $label . ': add spaces to very long words to prevent mobile overflow.';
+                } elseif ($length > 46) {
+                    $warnings[] = $label . ': a long unbroken word may wrap on smaller screens.';
+                }
+            }
+            if ($image !== '') {
+                $this->evaluateImageQuality($image, $label . ' image', $warnings, $uploadsRoot, $type === 'hero');
+            }
+            if ($type === 'gallery') {
+                foreach ($items as $imagePath) {
+                    $this->evaluateImageQuality($imagePath, $label . ' gallery image', $warnings, $uploadsRoot, false);
+                }
+            }
+        }
+        if (!$meaningful) {
+            $errors[] = 'Add at least one block with text, an image, a list, or a contact form before publishing.';
+        }
         return [
             'errors' => array_values(array_unique($errors)),
             'warnings' => array_values(array_unique($warnings)),

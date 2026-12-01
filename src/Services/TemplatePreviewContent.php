@@ -6,33 +6,43 @@ namespace App\Services;
 
 final class TemplatePreviewContent
 {
-    private const ART = '/assets/template-preview.svg';
+    private const ART_BASE = '/assets/builder-demos/';
 
-    /** @return array{name:string,tagline:string,body:string,highlights:list<string>} */
+    /** @return array{name:string,tagline:string,body:string,highlights:list<string>,demo_variant:string,hero_alt:string,detail_alt:string} */
     public static function profile(string $category): array
     {
         return match (true) {
             preg_match('/automotive|vehicle|auto repair/i', $category) === 1 => [
+                'demo_variant' => 'auto', 'hero_alt' => 'A vintage car in a repair bay',
+                'detail_alt' => 'A work order and tools on a mechanic’s bench',
                 'name' => 'Alder Street Auto (Demo)', 'tagline' => 'Straightforward maintenance and repair.',
                 'body' => 'From a warning light to routine maintenance, we explain what we find, share an estimate, and wait for your go-ahead before starting work.',
                 'highlights' => ['Routine maintenance', 'Diagnostics and inspections', 'Clear repair estimates'],
             ],
             preg_match('/lodging|hotel|travel|hospitality/i', $category) === 1 => [
+                'demo_variant' => 'stay', 'hero_alt' => 'A guesthouse with a garden path',
+                'detail_alt' => 'Guest room seating beside a large window',
                 'name' => 'Alder House Stay (Demo)', 'tagline' => 'A quiet place to slow down.',
                 'body' => 'Start the morning with coffee in the garden, then head out on foot to explore the neighborhood. Compare rooms and see what to know before you arrive.',
                 'highlights' => ['Sunny guest rooms', 'Arrival and check-in guide', 'Neighborhood walks'],
             ],
             preg_match('/consult|agency|professional|account|law/i', $category) === 1 => [
+                'demo_variant' => 'advisory', 'hero_alt' => 'Discussion cards and a strategy chart',
+                'detail_alt' => 'An advisory team’s project plan',
                 'name' => 'Alder Advisory (Demo)', 'tagline' => 'Practical help for your next decision.',
                 'body' => 'We help small teams choose a direction, make a plan they can use, and track what changes. Start with a short conversation about what is getting in your way.',
                 'highlights' => ['Strategy sessions', 'Practical action plans', 'Progress check-ins'],
             ],
             preg_match('/restaurant|food|cafe|bakery/i', $category) === 1 => [
+                'demo_variant' => 'table', 'hero_alt' => 'A seasonal meal served on a wooden table',
+                'detail_alt' => 'Bread, fruit and a kitchen notebook',
                 'name' => 'Alder Table (Demo)', 'tagline' => 'Seasonal food, served simply.',
                 'body' => 'Drop in for a quick lunch or settle in for dinner. The kitchen builds a short seasonal menu, with a few favorites that stay all year.',
                 'highlights' => ['Seasonal menu', 'Vegetarian options', 'Room for small groups'],
             ],
             default => [
+                'demo_variant' => 'studio', 'hero_alt' => 'A neighborhood workshop and shopfront',
+                'detail_alt' => 'Materials and samples from the studio',
                 'name' => 'Alder & Co. (Demo)', 'tagline' => 'Friendly service, one step at a time.',
                 'body' => 'Tell us what you need, and we will explain your options before you decide. We keep the process clear from your first question to the final handoff.',
                 'highlights' => ['Clear next steps', 'Flexible project options', 'Helpful follow-up'],
@@ -41,14 +51,24 @@ final class TemplatePreviewContent
     }
 
     /**
-     * Replace real copy and URLs while keeping the template's section types and order.
+     * Replace real copy and URLs, preserving the relative order of existing blocks.
+     * A supplementary image block is preview-only and is never applied to a site.
      * @param array<mixed> $schema
-     * @param array{name:string,tagline:string,body:string,highlights:list<string>} $profile
+     * @param array{name:string,tagline:string,body:string,highlights:list<string>,demo_variant:string,hero_alt:string,detail_alt:string} $profile
      * @return array<mixed>
      */
     public static function schema(array $schema, array $profile, string $title, bool $home, string $next): array
     {
+        $variant = match ($profile['demo_variant']) {
+            'auto', 'stay', 'advisory', 'table' => $profile['demo_variant'],
+            default => 'studio',
+        };
+        $heroArt = self::ART_BASE . $variant . '-hero.svg';
+        $detailArt = self::ART_BASE . $variant . '-detail.svg';
+        $imageAlts = [$heroArt => $profile['hero_alt'], $detailArt => $profile['detail_alt']];
         $sample = [];
+        $hasHero = false;
+        $hasGallery = false;
         foreach ((array) ($schema['sections'] ?? []) as $section) {
             if (!is_array($section)) {
                 continue;
@@ -60,14 +80,17 @@ final class TemplatePreviewContent
                     'subheading' => $home ? 'Get to know ' . str_replace(' (Demo)', '', $profile['name']) . '.' : $profile['tagline'],
                     'body' => $profile['body'],
                     'button' => ['label' => 'Explore the demo', 'url' => $next],
-                    'image_url' => !empty($section['image_url']) ? self::ART : '',
+                    'image_url' => $home ? $heroArt : $detailArt,
+                    'image_alt' => $home ? $profile['hero_alt'] : $profile['detail_alt'],
                 ],
                 'content' => [
                     'heading' => 'What to expect',
                     'body' => 'Start with a quick look at the options. Then choose what fits and make a plan for the next step.',
                 ],
                 'features' => ['heading' => 'A few highlights', 'items' => $profile['highlights']],
-                'gallery' => ['heading' => 'Sample gallery', 'items' => array_fill(0, max(1, min(4, count((array) ($section['items'] ?? [])))), self::ART)],
+                'gallery' => [
+                    'heading' => 'A closer look', 'items' => [$heroArt, $detailArt], 'image_alts' => $imageAlts,
+                ],
                 'form' => [
                     'enabled' => !empty($section['enabled']), 'heading' => 'Get in touch',
                     'intro' => 'This example shows where a customer could send a question. Nothing is sent in the demo.',
@@ -78,13 +101,33 @@ final class TemplatePreviewContent
                 default => [],
             };
             if ($content !== []) {
+                $hasHero = $hasHero || $type === 'hero';
+                $hasGallery = $hasGallery || $type === 'gallery';
                 $sample[] = ['type' => $type] + $content;
             }
         }
+        if ($sample === []) {
+            $sample[] = [
+                'type' => 'hero', 'heading' => $title, 'body' => $profile['body'],
+                'image_url' => $heroArt, 'image_alt' => $profile['hero_alt'],
+            ];
+            $hasHero = true;
+        }
+        if (!$hasHero && !$hasGallery) {
+            $sample[] = [
+                'type' => 'gallery', 'heading' => 'A closer look', 'items' => [$heroArt, $detailArt],
+                'image_alts' => $imageAlts,
+            ];
+        } elseif (!$hasGallery) {
+            $sample[] = [
+                'type' => 'gallery', 'heading' => 'A closer look', 'items' => [$home ? $detailArt : $heroArt],
+                'image_alts' => $imageAlts,
+            ];
+        }
         $theme = (array) ($schema['theme'] ?? []);
         return [
-            'theme' => ['accent' => $theme['accent'] ?? null],
-            'sections' => $sample ?: [['type' => 'hero', 'heading' => $title, 'body' => $profile['body']]],
+            'theme' => ['accent' => $theme['accent'] ?? null, 'demo_variant' => $variant],
+            'sections' => $sample,
         ];
     }
 }

@@ -93,7 +93,7 @@ namespace {
     $headers = $metadata->getValue($response);
     $second = $run($customer, 'GET', '1', '72')[1];
     foreach (['Alder Street Auto (Demo)', 'Fictional sample content', '/templates/1/preview?page=72',
-        'Sending is off in preview', 'href="/templates/1/preview"', '/assets/template-preview.svg'] as $expected) {
+        'Sending is off in preview', 'href="/templates/1/preview"', '/assets/builder-demos/auto-hero.svg', '/assets/builder-demos/auto-detail.svg', 'template-demo--auto'] as $expected) {
         if (!str_contains($home, $expected)) {
             throw new RuntimeException('Missing expected preview content: ' . $expected);
         }
