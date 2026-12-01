@@ -48,6 +48,7 @@ return [
             ],
             'domains' => [[
                 'id' => 1,
+                'is_primary' => 1,
                 'status' => 'dns_ready',
             ]],
             'mailboxes' => [],
@@ -58,5 +59,45 @@ return [
 
         test_assert_same('Create your first mailbox', $checklist['next_step']['title']);
         test_assert_same('/services/77#business-email', $checklist['next_step']['action_url']);
+    },
+    'the dashboard moves past DNS and SSL for the saved primary domain' => static function (): void {
+        $onboarding = new OnboardingService();
+        $service = ['id' => 44, 'name' => 'Website', 'service_type' => 'website_hosting',
+            'status' => 'active', 'builder_enabled' => 0,
+            'domains' => [['id' => 23, 'is_primary' => 0, 'status' => 'pending_dns'],
+                ['id' => 12, 'is_primary' => '1', 'status' => 'ssl_active']],
+            'certificates' => [['domain_id' => 23, 'status' => 'pending'],
+                ['domain_id' => '12', 'status' => 'active']]];
+        $service['onboarding'] = $checklist = $onboarding->serviceChecklist($service);
+        test_assert_same('complete', $checklist['steps'][1]['status']);
+        test_assert_same('complete', $checklist['steps'][2]['status']);
+        test_assert_same('/services/44#website', $onboarding->dashboardSummary([$service])['action_url']);
+    },
+    'hosting does not count pending or active certificates on other domains' => static function (): void {
+        $onboarding = new OnboardingService();
+        $service = ['id' => 44, 'service_type' => 'website_hosting', 'status' => 'active',
+            'domains' => [['id' => 23, 'is_primary' => 0, 'status' => 'ssl_active'],
+                ['id' => 12, 'is_primary' => 1, 'status' => 'dns_ready']],
+            'certificates' => [['domain_id' => 23, 'status' => 'active'],
+                ['domain_id' => 23, 'status' => 'pending'], ['status' => 'active']]];
+        test_assert_same('/services/44#ssl', $onboarding->serviceChecklist($service)['next_step']['action_url']);
+        $service['certificates'][] = ['domain_id' => 12, 'status' => 'pending'];
+        test_assert_same('waiting', $onboarding->serviceChecklist($service)['steps'][2]['status']);
+        $service['domains'][1]['status'] = 'pending_dns';
+        test_assert_same('/services/44#domains', $onboarding->serviceChecklist($service)['next_step']['action_url']);
+        test_assert_same('blocked', $onboarding->serviceChecklist($service)['steps'][2]['status']);
+    },
+    'email setup uses the primary hosting domain and does not repeat finished DNS' => static function (): void {
+        $onboarding = new OnboardingService();
+        $service = ['id' => 77, 'service_type' => 'email_service', 'status' => 'active',
+            'parent_service' => ['id' => 44],
+            'domains' => [['id' => 23, 'is_primary' => 0, 'status' => 'pending_dns'],
+                ['id' => 12, 'is_primary' => 1, 'status' => 'ssl_active']]];
+        test_assert_same('/services/77#business-email', $onboarding->serviceChecklist($service)['next_step']['action_url']);
+        $service['domains'][0]['status'] = 'ssl_active';
+        $service['domains'][1]['status'] = 'pending_dns';
+        test_assert_same('/services/44#domains', $onboarding->serviceChecklist($service)['next_step']['action_url']);
+        $service['domains'][1]['is_primary'] = 0;
+        test_assert_same('/services/44#primary-domain', $onboarding->serviceChecklist($service)['next_step']['action_url']);
     },
 ];
