@@ -34,9 +34,10 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
 @media(prefers-reduced-motion:reduce){.stats *{scroll-behavior:auto;animation:none;transition:none}}
 .stats-empty-chart{margin:18px 0;padding:16px 18px;border:1px solid #c5d7e3;border-radius:10px;background:#f4f8fb;color:#25455c}.stats-empty-chart strong{display:block;color:#153c59}.stats-empty-chart p{margin:4px 0 0}
 @media(prefers-color-scheme:dark){
-.stats{color:#e2eaf4}
+.stats{color:#e2eaf4;background:#101c2c}
 .stats-head a{color:#a4d8ff}
 .stats :is(a,input,select,button,summary):focus-visible{outline-color:#a4d8ff}
+.stats .site-navigation :is(a,summary):focus-visible{outline-color:#a4d8ff}
 .stats :is(.stats-kicker,.stats-sub,.stats-dates,.stats-card p,.stats-range,.stats-note,caption){color:#bacbdd}
 .stats :is(.stats-state,.stats-filters,.stats-card,.stats-empty-chart){background:#182637;border-color:#486079}
 .stats .stats-state{border-left-color:#75c3d7}

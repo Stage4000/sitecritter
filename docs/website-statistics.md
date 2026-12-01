@@ -1,4 +1,4 @@
-# Website statistics: source-only first slice
+# Website statistics: display and collection limits
 
 The website overview links to `/services/{id}/statistics`, outside the builder.
 The controller refreshes the actor on every GET, requires the customer role and
@@ -71,9 +71,23 @@ retry behavior, and has no asynchronous partial update or local persistence.
 Reload/opening from the dashboard recovers an interrupted request. Site lookup
 failures render a generic 503 recovery page, not an empty report. Unauthorized
 requests show generic 404 without site names. No request is retried in background.
-The bar chart has labels and a default-open exact daily table. Missing days are
+The bar chart has labels and an expandable exact daily table. Missing days are
 hatched; zero is explicitly numeric. Phone/wide layouts, keyboard focus/filter
 submission, no-JavaScript rendering and invalid-filter recovery are browser-tested.
+
+Statistics supplies an opaque dark surface so headings, dates, methodology and
+overview links do not inherit the light application canvas behind dark-mode
+text. Recovery pages use explicit readable text/link colors in both schemes;
+navigation and recovery outlines remain visible against the surrounding surface.
+The browser fixture loads the same Bootstrap and shared application CSS as the
+app. Its contrast checks resolve transparent ancestor backgrounds before comparing
+visible text colors, including outside-card content, expanded methodology,
+navigation, forms and recovery states at390/1280px with JavaScript disabled.
+Sampled text must reach4.5:1 and sampled focus outlines3:1, using the
+[W3C contrast calculation](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html).
+Background images or opacity effects in sampled ancestry are refused rather
+than silently treated as solid colors. These targeted computed-color checks
+and screenshot inspection do not establish whole-site WCAG or human acceptance.
 
 Live collection remains a separate owner-approved design and acceptance gate:
 verify source/origin binding, current tenant/role/public-page identity, daily token
@@ -85,5 +99,6 @@ fingerprinting, replay, cross-site profiling or sensitive paths are authorized.
 Actual visitors, live history and runtime collection remain unavailable.
 
 Migration 043 pause, 044/045 production gates and all existing backup, restore,
-release and owner/live acceptance safeguards are unaffected. This slice authorizes
-no merge, production schema change, deployment or collection activation.
+release and owner/live acceptance safeguards are unaffected. Development preview
+and test results do not authorize main merge, production schema changes or
+collection activation.
