@@ -95,6 +95,16 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
             assert.equal(await page.locator('script[data-workspace-navigation]').count(),1);
             if(process.env.STATISTICS_SCREENSHOT_DIR) await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-${state}-${width}-${colorScheme}.png`),fullPage:true});
         }
+        const comparisons = page.locator('.stats-cards .stats-card p:first-of-type');
+        for (const [scenario, expected] of [
+            ['tiny-change', ['1 more vs previous period (less than 0.1% increase)', '10 fewer vs previous period (1% decrease)']],
+            ['zero-baseline', ['2 more vs previous period (which was zero)', 'No change vs previous period']],
+            ['unavailable', ['Previous period unavailable', 'Previous period unavailable']],
+        ]) {
+            mode=scenario;
+            await page.goto('https://statistics.example.test/services/10/statistics');
+            assert.deepEqual(await comparisons.allTextContents(),expected);
+        }
         mode='error';
         assert.equal((await page.goto('https://statistics.example.test/services/10/statistics')).status(),503);
         assert.match(await page.locator('#statistics-error').innerText(),/Try opening it again/);

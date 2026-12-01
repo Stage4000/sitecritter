@@ -3,9 +3,14 @@
 $number = static fn($value): string => $value === null ? '—' : number_format($value);
 $compare = static function ($current, $previous): string {
     if ($current === null || $previous === null) { return 'Previous period unavailable'; }
-    if ($previous === 0) { return $current === 0 ? 'No change from zero' : 'Previous period was zero; percentage unavailable'; }
-    $change = round(($current - $previous) / $previous * 100);
-    return ($change > 0 ? '+' : '') . $change . '% vs previous period';
+    if ($current === $previous) { return $current === 0 ? 'No change from zero' : 'No change vs previous period'; }
+    $difference = $current - $previous;
+    $direction = $difference > 0 ? 'more' : 'fewer';
+    $absolute = number_format(abs($difference)) . ' ' . $direction;
+    if ($previous === 0) { return $absolute . ' vs previous period (which was zero)'; }
+    $percentage = abs($difference) / $previous * 100;
+    $relative = $percentage < 0.1 ? 'less than 0.1%' : rtrim(rtrim(number_format($percentage, 1, '.', ','), '0'), '.') . '%';
+    return $absolute . ' vs previous period (' . $relative . ($difference > 0 ? ' increase)' : ' decrease)');
 };
 $state = $report['state'];
 $messages = [
