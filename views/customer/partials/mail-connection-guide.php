@@ -1,4 +1,4 @@
-<details class="border rounded px-3 mt-3">
+<details class="border rounded bg-body text-body px-3 mt-3">
     <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Help: choose settings in your mail app</summary>
     <div class="d-flex flex-column flex-sm-row gap-2 align-items-start mt-2">
         <img class="flex-shrink-0" src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy" decoding="async">
