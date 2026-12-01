@@ -191,6 +191,37 @@ class AdminController
         return new Response('', 303, ['Location' => '/admin/products', 'Cache-Control' => 'private, no-store']);
     }
 
+    public function removeProductFromSale(Request $request): Response
+    {
+        $policy = new \App\Services\PlatformSuperAdmin($this->app);
+        $headers = ['Cache-Control' => 'private, no-store'];
+        if ($policy->currentAccess() === null) {
+            return new Response('Super admin access required.', 403, $headers);
+        }
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !verify_csrf($token)) {
+            return new Response('Invalid session token.', 403, $headers);
+        }
+        $productId = \App\Services\PlatformSuperAdmin::id($request->route('id'));
+        $actorId = \App\Services\PlatformSuperAdmin::id($this->app->auth()->user()['id'] ?? null);
+        if ($productId === null || $actorId === null) {
+            return new Response('Product not found.', 404, $headers);
+        }
+        $version = $request->bodyInput('removal_version');
+        if ($request->bodyInput('confirm_remove') !== '1' || !is_string($version)) {
+            return new Response('Confirm removal from sale before continuing.', 422, $headers);
+        }
+        try {
+            $this->app->catalog()->removeProductFromSale($productId, $version, $actorId);
+            flash('success', 'Product removed from sale. Existing services and billing were not changed.');
+        } catch (\PDOException) {
+            flash('danger', 'The removal could not be confirmed. Reload the catalog before retrying.');
+        } catch (RuntimeException $error) {
+            flash('danger', $error->getMessage());
+        }
+        return new Response('', 303, $headers + ['Location' => '/admin/products']);
+    }
+
     public function templates(Request $request): Response
     {
         $guard = $this->requireAdmin();

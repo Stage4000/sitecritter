@@ -141,6 +141,58 @@ class CatalogService
         }
     }
 
+    /** @param array<mixed> $product */
+    public static function productRemovalVersion(array $product): string
+    {
+        return hash('sha256', serialize([
+            (string) $product['product_id'], (string) $product['product_name'],
+            (string) ($product['product_description'] ?? ''), (string) $product['service_type'],
+        ]));
+    }
+
+    public function removeProductFromSale(int $productId, string $version, int $actorId): void
+    {
+        if (preg_match('/\A[a-f0-9]{64}\z/D', $version) !== 1) {
+            throw new \RuntimeException('Reload the product before removing it.');
+        }
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql' || $pdo->inTransaction() || !$pdo->beginTransaction()) {
+            throw new \RuntimeException('Product removal requires transactional catalog storage.');
+        }
+
+        try {
+            $engineCount = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES
+                WHERE TABLE_SCHEMA = DATABASE() AND ENGINE = 'InnoDB'
+                AND TABLE_NAME IN ('products','plans','platform_owner','platform_super_admin_grants','users','roles','user_roles','audit_logs')");
+            if (!$engineCount instanceof \PDOStatement || (int) $engineCount->fetchColumn() !== 8
+                || PlatformSuperAdmin::ownerId($pdo, true) === null
+                || (new PlatformSuperAdmin($this->app))->currentAccess() === null
+                || PlatformSuperAdmin::id($this->app->auth()->user()['id'] ?? null) !== $actorId) {
+                throw new \RuntimeException('Product removal is not currently authorized.');
+            }
+            $query = $pdo->prepare('SELECT id AS product_id, name AS product_name, description AS product_description, service_type
+                FROM products WHERE id = ? AND is_active = 1 FOR UPDATE');
+            $query->execute([$productId]);
+            $product = $query->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($product) || !hash_equals(self::productRemovalVersion($product), $version)) {
+                throw new \RuntimeException('This product changed or is already removed. Reload the catalog before trying again.');
+            }
+            $query = $pdo->prepare('UPDATE products SET is_active = 0, updated_at = NOW() WHERE id = ? AND is_active = 1');
+            $query->execute([$productId]);
+            if ($query->rowCount() !== 1) {
+                throw new \RuntimeException('The product could not be removed.');
+            }
+            // Preserve product, plan, order, service and recurring snapshots.
+            $this->app->audit()->log($actorId, 'catalog.product_removed_from_sale', 'product', $productId, []);
+            if (!$pdo->commit()) {
+                throw new \RuntimeException('The change could not be confirmed. Reload the catalog before retrying.');
+            }
+        } catch (\Throwable $error) {
+            self::rollbackIfOpen($pdo);
+            throw $error;
+        }
+    }
+
     /** Re-read mutable transaction state after a statement or commit failure. */
     private static function rollbackIfOpen(PDO $pdo): void
     {

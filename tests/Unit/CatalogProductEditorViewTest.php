@@ -20,6 +20,10 @@ return [
         test_assert_true(!str_contains($render(false), '/admin/products/41/edit'));
         $html = $render(true);
         test_assert_true(str_contains($html,'/admin/products/41/edit'));
+        test_assert_true(!str_contains($render(false), '/remove-from-sale'));
+        test_assert_true(str_contains($html, '/admin/products/1/remove-from-sale'));
+        test_assert_true(str_contains($html, 'name="confirm_remove" value="1" required'));
+        test_assert_true(str_contains($html, 'Remove &lt;Mailbox&gt; from sale'));
         test_assert_true(str_contains($html,'/admin/products/42/edit'));
         test_assert_same(2,substr_count($html,'name="edit_version"'));
         test_assert_true(str_contains($html,'Edit &lt;Mailbox&gt; / Team &amp; Mail'));

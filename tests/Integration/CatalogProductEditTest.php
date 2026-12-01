@@ -61,6 +61,7 @@ try {
         VALUES (3,NULL,'Ordinary admin','ordinary@example.invalid','fixture',1,NOW(),NOW());
         INSERT INTO user_roles(user_id,role_id,created_at) VALUES(3,1,NOW())");
     $app->router()->post('/admin/products/{id}/edit', [AdminController::class, 'updateProduct']);
+    $app->router()->post('/admin/products/{id}/remove-from-sale', [AdminController::class, 'removeProductFromSale']);
     $offer = ['product_name'=>'Fixture first', 'plan_name'=>'Fixture plan', 'description'=>'Original description','storage_gb'=>7,'email_accounts'=>5];
     $app->catalog()->createProductWithPlan($offer + ['service_type'=>'website_hosting','price_monthly'=>'19.00'], 1);
     $hostPlan = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
@@ -137,9 +138,134 @@ try {
     test_assert_same('23.00',$row($domain)['billing_unit_amount']);
     test_assert_same('0.00',$row($domain)['price_monthly']);
     echo "[PASS] Stale form refused, supported fields only, existing invoices and renewal snapshots unchanged, annual rate remains annual\n";
+
+    $product = $row($plan);
+    $pdo->exec("INSERT INTO plans (product_id,name,price_monthly,currency,storage_gb,email_accounts,builder_enabled,is_active,created_at,updated_at)
+        SELECT product_id,'Sibling plan',price_monthly,currency,storage_gb,email_accounts,builder_enabled,is_active,NOW(),NOW() FROM plans WHERE id=$plan");
+    $sibling = (int) $pdo->lastInsertId();
+    test_assert_same((int) $product['product_id'], (int) $row($sibling)['product_id']);
+    $pid = (int) $product['product_id'];
+    $removePath = '/admin/products/'.$pid.'/remove-from-sale';
+    $post = ['_csrf'=>'synthetic-catalog-csrf', 'confirm_remove'=>'1',
+        'removal_version'=>App\Services\CatalogService::productRemovalVersion($product)];
+    catalog_identity($app, 3);
+    test_assert_same(403, catalog_request($app, $removePath, $post)['status']);
+    catalog_identity($app, 1);
+    test_assert_same(403, catalog_request($app, $removePath, array_replace($post, ['_csrf'=>'bad']))['status']);
+    test_assert_same(422, catalog_request($app, $removePath, array_replace($post, ['confirm_remove'=>'0']))['status']);
+    $before = catalog_counts($pdo);
+    catalog_request($app, $removePath, array_replace($post, ['removal_version'=>str_repeat('0', 64)]));
+    test_assert_same($before, catalog_counts($pdo));
+    test_assert_same('6.43', $row($plan)['billing_unit_amount']);
+    $pdo->exec("CREATE TRIGGER fixture_reject_removal_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic audit failure'");
+    catalog_request($app, $removePath, $post);
+    $pdo->exec('DROP TRIGGER fixture_reject_removal_audit');
+    test_assert_same($before, catalog_counts($pdo));
+    test_assert_same('6.43', $row($plan)['billing_unit_amount']);
+    test_assert_same(303, catalog_request($app, $removePath, $post)['status']);
+    $visible = array_column($app->catalog()->listPlans(), null, 'id');
+    test_assert_true(!isset($visible[$plan], $visible[$sibling]) && isset($visible[$hostPlan]));
+    test_assert_true(!isset($visible[$plan]) && !isset($visible[$sibling]));
+    $after = catalog_counts($pdo);
+    $before['audit_logs']++;
+    test_assert_same($before, $after);
+    catalog_request($app, $removePath, $post);
+    try {
+        $app->billing()->createOrderWithInboxQuantity(1, $plan, 2, $host, '2');
+        throw new LogicException('A removed plan was ordered.');
+    } catch (RuntimeException $error) {
+        test_assert_same('The selected plan is not available.', $error->getMessage());
+    }
+    test_assert_same($after, catalog_counts($pdo));
+    test_assert_same('8.34', $pdo->query("SELECT total_amount FROM invoices WHERE id=$invoice")->fetchColumn());
+    test_assert_same('8.34', $pdo->query("SELECT current_amount FROM subscriptions WHERE service_id=$emailService")->fetchColumn());
+    $pdo->exec("UPDATE invoices i JOIN order_items oi ON oi.order_id=i.order_id
+                SET i.status='paid' WHERE oi.service_id=$emailService AND i.status IN ('unpaid','overdue');
+                UPDATE subscriptions SET next_invoice_at='2000-01-01 00:00:00' WHERE service_id=$emailService");
+    $priorInvoiceCount = catalog_counts($pdo)['invoices'];
+    $app->billing()->handleRenewalSweep([]);
+    test_assert_same($priorInvoiceCount + 1, catalog_counts($pdo)['invoices']);
+    test_assert_same('8.34', $pdo->query('SELECT total_amount FROM invoices ORDER BY id DESC LIMIT 1')->fetchColumn());
+    echo "[PASS] Scoped product removal blocks new orders, rolls back on audit faults, and preserves invoices and renewals\n";
+    // Assert both actual transaction orderings. A trigger pauses the first writer
+    // after it holds the catalog row; the other writer must wait on that row.
+    $barrier = 'fixture_catalog_race_' . bin2hex(random_bytes(6));
+    $childCode = <<<'CHILD'
+require $argv[1];
+$app = new App\Application(['url'=>'https://fixture.invalid', 'db'=>['dsn'=>$argv[2],
+    'user'=>(string)getenv('MIGRATION_TEST_USER'),'pass'=>(string)getenv('MIGRATION_TEST_PASSWORD'),
+    'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]],
+    'notifications'=>['email_transport'=>'log']]);
+$_SESSION=['auth_user_id'=>1];
+try {
+    if ($argv[3]==='remove') {
+        $app->catalog()->removeProductFromSale((int)$argv[4], $argv[6], 1);
+        echo 'removed';
+    } else {
+        $app->billing()->createOrderFromPlan(1, (int)$argv[5], 2);
+        echo 'ordered';
+    }
+} catch (RuntimeException $e) {
+    if ($argv[3]==='order' && $e->getMessage()==='The selected plan is not available.') { echo 'unavailable'; exit(0); }
+    fwrite(STDERR,$e->getMessage()); exit(1);
+}
+CHILD;
+    $spawn = static function (string $task, int $pid, int $plan, string $version) use ($childCode,$dsn,$database): array {
+        $proc = proc_open([PHP_BINARY,'-r',$childCode,dirname(__DIR__).'/bootstrap.php',$dsn.';dbname='.$database,$task,(string)$pid,(string)$plan,$version],
+            [0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
+        if (!is_resource($proc)) throw new RuntimeException('Synthetic worker could not start.');
+        fclose($pipes[0]);
+        return [$proc,$pipes];
+    };
+    $read = static function (array $worker): string {
+        [$p,$pipes]=$worker;
+        $out=stream_get_contents($pipes[1]); $err=stream_get_contents($pipes[2]);
+        fclose($pipes[1]); fclose($pipes[2]);
+        if (proc_close($p)!==0) throw new RuntimeException('Synthetic worker error: '.$err);
+        return (string)$out;
+    };
+    $waitFor = static function (string $sql) use ($pdo): void {
+        for ($i=0;$i<100;++$i) {
+            if ((int)$pdo->query($sql)->fetchColumn()>0) return;
+            usleep(50000);
+        }
+        throw new RuntimeException('Synthetic lock barrier did not become observable.');
+    };
+    foreach (['remove','order'] as $first) {
+        $app->catalog()->createProductWithPlan($offer + ['service_type'=>'website_hosting','price_monthly'=>'16.73'],1);
+        $racePlan=(int)$pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
+        $raceProduct=$row($racePlan); $racePid=(int)$raceProduct['product_id'];
+        $raceVersion=App\Services\CatalogService::productRemovalVersion($raceProduct);
+        $ordersBefore=catalog_counts($pdo)['orders'];
+        $where=$first==='remove' ? "ON products FOR EACH ROW BEGIN IF OLD.id=$racePid AND NEW.is_active=0" : "ON orders FOR EACH ROW BEGIN IF NEW.customer_id=1";
+        $event=$first==='remove' ? 'UPDATE' : 'INSERT';
+        $pdo->exec("CREATE TRIGGER fixture_pause_race BEFORE $event $where THEN DO GET_LOCK('$barrier',15); DO RELEASE_LOCK('$barrier'); END IF; END");
+        test_assert_same(1,(int)$pdo->query("SELECT GET_LOCK('$barrier',1)")->fetchColumn());
+        $workers=[];
+        try {
+            $workers[$first]=$spawn($first,$racePid,$racePlan,$raceVersion);
+            $waitFor("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID<>CONNECTION_ID() AND STATE='User lock'");
+            $second=$first==='remove'?'order':'remove';
+            $workers[$second]=$spawn($second,$racePid,$racePlan,$raceVersion);
+            // The second writer must remain inside its catalog locking read
+            // while the first holds the row, not merely complete afterwards.
+            $prefix = $second==='order' ? 'SELECT p.id FROM products' : 'SELECT id AS product_id';
+            $waitFor("SELECT COUNT(*) FROM information_schema.PROCESSLIST
+                WHERE ID<>CONNECTION_ID() AND TIME>=1 AND INFO LIKE '$prefix%' AND INFO LIKE '%FOR UPDATE%'");
+        } finally {
+            $pdo->query("SELECT RELEASE_LOCK('$barrier')");
+        }
+        test_assert_same('removed',$read($workers['remove']));
+        test_assert_same($first==='remove'?'unavailable':'ordered',$read($workers['order']));
+        $pdo->exec('DROP TRIGGER fixture_pause_race');
+        test_assert_same($ordersBefore+($first==='order'?1:0),catalog_counts($pdo)['orders']);
+        test_assert_same(0,(int)$pdo->query("SELECT is_active FROM products WHERE id=$racePid")->fetchColumn());
+    }
+    echo "[PASS] Order and product removal serialize in both transaction orderings\n";
+
 } finally {
     $_SESSION = $previous;
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
     $server->exec('DROP DATABASE '.chr(96).$database.chr(96));
 }
-echo "Passed: 2; Failed: 0\n";
+echo "Passed: 4; Failed: 0\n";
