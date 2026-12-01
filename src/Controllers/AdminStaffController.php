@@ -7,6 +7,7 @@ namespace App\Controllers;
 use App\Application;
 use App\Http\Request;
 use App\Http\Response;
+use App\Services\PlatformSuperAdmin;
 use PDO;
 use PDOStatement;
 use RuntimeException;
@@ -59,6 +60,28 @@ final class AdminStaffController
             return $this->render([], $after, null, true);
         }
 
+        // Labels are descriptive; only the policy and its fresh checks confer access.
+        $ownerId = null;
+        $delegatedIds = [];
+        try {
+            $pdo = $this->app->db()->pdo();
+            $ownerId = PlatformSuperAdmin::ownerId($pdo);
+            $visible = array_map(static fn (array $row): int => (int) $row['id'], array_slice($staff, 0, self::PAGE_SIZE));
+            if ($visible !== []) {
+                $placeholders = implode(',', array_fill(0, count($visible), '?'));
+                $query = $pdo->prepare("SELECT user_id FROM platform_super_admin_grants WHERE user_id IN ($placeholders)");
+                $query->execute($visible);
+                $delegatedIds = array_map('intval', $query->fetchAll(PDO::FETCH_COLUMN));
+            }
+        } catch (RuntimeException) {
+            // Staff listing is usable even before the owner migration is applied.
+        }
+        foreach ($staff as &$account) {
+            $id = (int) $account['id'];
+            $account['staff_role'] = $id === $ownerId ? 'Original owner'
+                : (in_array($id, $delegatedIds, true) ? 'Super admin' : 'Administrator');
+        }
+        unset($account);
         $next = count($staff) > self::PAGE_SIZE ? (int) $staff[self::PAGE_SIZE - 1]['id'] : null;
         return $this->render(array_slice($staff, 0, self::PAGE_SIZE), $after, $next);
     }

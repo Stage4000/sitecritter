@@ -76,6 +76,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/builder/pages/{pageId}', 'customer/builder-page-form', 'customer'],
         ['/services/{id}/builder/pages/{pageId}/preview', 'builder-preview', 'customer'],
         ['/admin/staff', 'admin/staff', 'admin'],
+        ['/admin/platform-settings', 'admin/platform-settings', 'admin'],
         ['/admin', 'admin/dashboard', 'admin'], ['/admin/customers', 'admin/customers', 'admin'],
         ['/admin/customers/new', 'admin/customer-new', 'admin'], ['/admin/customers/{id}', 'admin/customer-detail', 'admin'],
         ['/admin/customer-preview', 'admin/customer-preview', 'admin'], ['/admin/products', 'admin/products', 'admin'],
@@ -132,6 +133,12 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ];
     foreach ($routes as $i => [$route, $view, $role]) {
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($view === 'admin/platform-settings') {
+            $data['canManageGrants'] = true;
+            $data['integrations'] = ['Stripe payments' => true, 'Domain registrar' => false];
+            $data['platformName'] = 'Synthetic SiteCritter';
+            $data['platformEnvironment'] = 'fixture';
+        }
         if ($view === 'admin/staff') {
             $data['staff'] = [['id' => 1, 'name' => 'Synthetic administrator', 'email' => 'admin@example.test', 'is_active' => 1]];
             $data['after'] = 0;

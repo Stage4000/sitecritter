@@ -1,0 +1,51 @@
+<div class="container py-4">
+    <h1 class="h3 mb-3">Platform settings</h1>
+    <p class="text-muted">These settings apply to the whole platform, not just one customer.</p>
+
+    <section class="card mb-4" aria-labelledby="platform-summary">
+        <div class="card-body">
+            <h2 class="h5" id="platform-summary">Platform configuration</h2>
+            <dl class="mb-0">
+                <dt>Name</dt><dd><?= e($platformName) ?></dd>
+                <dt>Environment</dt><dd><?= e($platformEnvironment) ?></dd>
+            </dl>
+        </div>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="platform-integrations">
+        <div class="card-body">
+            <h2 class="h5" id="platform-integrations">Integrations</h2>
+            <p>Credential values are never displayed. Configuration changes currently require the server’s deployment tooling.</p>
+            <dl class="mb-0">
+                <?php foreach ($integrations as $name => $configured): ?>
+                    <dt><?= e($name) ?></dt><dd><?= $configured ? 'Configured · hidden' : 'Not configured' ?></dd>
+                <?php endforeach; ?>
+            </dl>
+        </div>
+    </section>
+
+    <?php if ($canManageGrants): ?>
+        <section class="card mb-4" aria-labelledby="platform-super-admins">
+            <div class="card-body">
+                <h2 class="h5" id="platform-super-admins">Manage Super admins</h2>
+                <p>Only the original owner can grant or revoke access. An existing active administrator is required for a grant. The original owner cannot be changed here.</p>
+                <p>Find an account ID in <a href="/admin/staff">Admin staff</a>.</p>
+                <form method="post" action="/admin/platform-settings/super-admins">
+                    <?= csrf_input() ?>
+                    <div class="mb-3">
+                        <label class="form-label" for="super-admin-user-id">Staff account ID</label>
+                        <input class="form-control" id="super-admin-user-id" name="user_id" type="text" inputmode="numeric" pattern="[1-9][0-9]*" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="super-admin-owner-password">Your current password</label>
+                        <input class="form-control" id="super-admin-owner-password" name="owner_password" type="password" autocomplete="current-password" maxlength="1024" required>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button class="btn btn-primary" type="submit" name="decision" value="grant">Grant Super admin</button>
+                        <button class="btn btn-outline-danger" type="submit" name="decision" value="revoke">Revoke Super admin</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+    <?php endif; ?>
+</div>

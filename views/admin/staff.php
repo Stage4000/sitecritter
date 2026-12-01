@@ -14,12 +14,14 @@
                 <div class="table-responsive">
                     <table class="table align-middle mb-0">
                         <caption class="visually-hidden">Administrator accounts</caption>
-                        <thead><tr><th scope="col">Name</th><th scope="col">Sign-in email</th><th scope="col">Status</th></tr></thead>
+                        <thead><tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Sign-in email</th><th scope="col">Role</th><th scope="col">Status</th></tr></thead>
                         <tbody>
                             <?php foreach ($staff as $account): ?>
                                 <tr>
+                                    <td><?= (int) $account['id'] ?></td>
                                     <th scope="row"><?= e((string) $account['name']) ?></th>
                                     <td class="text-break"><?= e((string) $account['email']) ?></td>
+                                    <td><?= e((string) ($account['staff_role'] ?? 'Administrator')) ?></td>
                                     <td><?= (bool) $account['is_active'] ? 'Active' : 'Inactive' ?></td>
                                 </tr>
                             <?php endforeach; ?>

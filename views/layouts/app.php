@@ -29,7 +29,10 @@
                             <li class="nav-item"><a class="nav-link" href="/admin/templates">Templates</a></li>
                             <li class="nav-item"><a class="nav-link" href="/admin/services">Services</a></li>
                             <li class="nav-item"><a class="nav-link" href="/admin/jobs">Jobs</a></li>
-                            <li class="nav-item"><a class="nav-link" href="/admin/audit">Audit</a></li>
+                            <?php if ((new \App\Services\PlatformSuperAdmin($app))->accessFor($authUser) !== null): ?>
+                                <li class="nav-item"><a class="nav-link" href="/admin/audit">Audit</a></li>
+                                <li class="nav-item"><a class="nav-link" href="/admin/platform-settings">Platform settings</a></li>
+                            <?php endif; ?>
                         <?php else: ?>
                             <li class="nav-item"><a class="nav-link" href="/dashboard">Dashboard</a></li>
                             <li class="nav-item"><a class="nav-link" href="/catalog">Plans</a></li>

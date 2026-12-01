@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Application;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\PlatformSuperAdmin;
+use RuntimeException;
+
+final class PlatformSuperAdminController
+{
+    public function __construct(private readonly Application $app)
+    {
+    }
+
+    public function index(Request $request): Response
+    {
+        $access = (new PlatformSuperAdmin($this->app))->currentAccess();
+        if ($access === null) {
+            return $this->denied();
+        }
+        $credentialKeys = ['Stripe payments' => 'stripe.secret_key', 'Stripe webhooks' => 'stripe.webhook_secret',
+            'Domain registrar' => 'registrar.api_key', 'Pixabay' => 'pixabay.api_key'];
+        $integrations = [];
+        foreach ($credentialKeys as $label => $key) {
+            $integrations[$label] = trim((string) $this->app->config($key, '')) !== '';
+        }
+        $data = [
+            'canManageGrants' => $access === PlatformSuperAdmin::OWNER,
+            'integrations' => $integrations,
+            'platformName' => (string) $this->app->config('name', 'SiteCritter'),
+            'platformEnvironment' => (string) $this->app->config('env', ''),
+        ];
+        return new Response($this->app->view()->render('admin/platform-settings', $data), 200, [
+            'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store, max-age=0',
+        ]);
+    }
+
+    public function changeGrant(Request $request): Response
+    {
+        $roles = new PlatformSuperAdmin($this->app);
+        if ($roles->currentAccess() !== PlatformSuperAdmin::OWNER) {
+            return $this->denied();
+        }
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || $token === '' || !verify_csrf($token)) {
+            return $this->denied();
+        }
+        $target = PlatformSuperAdmin::id($request->bodyInput('user_id'));
+        $password = $request->bodyInput('owner_password');
+        $action = $request->bodyInput('decision');
+        if ($target === null || !is_string($password) || !in_array($action, ['grant', 'revoke'], true)) {
+            flash('danger', 'Enter a staff account ID, select a role action, and confirm with your current password.');
+            return $this->app->redirect('/admin/platform-settings', 303);
+        }
+        try {
+            $roles->changeGrant($target, $action === 'grant', $password);
+            flash('success', 'Super admin access updated.');
+        } catch (RuntimeException) {
+            flash('danger', 'The role change could not be confirmed. Check your password and the staff account, then verify its current role.');
+        }
+        return $this->app->redirect('/admin/platform-settings', 303);
+    }
+
+    private function denied(): Response
+    {
+        return new Response('Super admin access required.', 403, ['Cache-Control' => 'private, no-store']);
+    }
+}

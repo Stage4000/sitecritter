@@ -469,6 +469,7 @@ class Application
             \App\Controllers\PrivatePageController::class => new \App\Controllers\PrivatePageController($this),
             \App\Controllers\SiteWorkspaceController::class => new \App\Controllers\SiteWorkspaceController($this),
             \App\Controllers\AdminStaffController::class => new \App\Controllers\AdminStaffController($this),
+            \App\Controllers\PlatformSuperAdminController::class => new \App\Controllers\PlatformSuperAdminController($this),
             AdminController::class => new AdminController($this),
             \App\Controllers\AdminCustomerController::class => new \App\Controllers\AdminCustomerController($this),
             \App\Controllers\AdminCustomerPreviewController::class => new \App\Controllers\AdminCustomerPreviewController($this),

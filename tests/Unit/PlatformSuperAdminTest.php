@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Application;
+use App\Controllers\PlatformSuperAdminController;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\AuthService;
+use App\Services\PlatformSuperAdmin;
+
+return [
+    'platform owner adoption is explicit first-active-admin only and immutable' => static function (): void {
+        $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $db->exec("CREATE TABLE users (id INTEGER PRIMARY KEY,email TEXT,is_active INTEGER);
+            CREATE TABLE platform_owner (singleton INTEGER PRIMARY KEY,user_id INTEGER,bound_at TEXT);
+            INSERT INTO platform_owner VALUES (1,NULL,NULL);
+            CREATE TABLE roles (id INTEGER PRIMARY KEY,name TEXT);
+            CREATE TABLE user_roles (user_id INTEGER,role_id INTEGER);
+            INSERT INTO roles VALUES (1,'admin');
+            INSERT INTO users VALUES (10,'first@example.test',1),(11,'second@example.test',1);
+            INSERT INTO user_roles VALUES (10,1),(11,1);");
+        $db->beginTransaction();
+        test_assert_throws(fn () => PlatformSuperAdmin::bindFirstActiveAdmin($db, 11, 'second@example.test', true), RuntimeException::class);
+        test_assert_throws(fn () => PlatformSuperAdmin::bindFirstActiveAdmin($db, 10, 'wrong@example.test', true), RuntimeException::class);
+        $db->exec('UPDATE users SET is_active=0 WHERE id=10');
+        test_assert_throws(fn () => PlatformSuperAdmin::bindFirstActiveAdmin($db, 11, 'second@example.test', true), RuntimeException::class);
+        $db->exec('UPDATE users SET is_active=1 WHERE id=10');
+        PlatformSuperAdmin::bindFirstActiveAdmin($db, 10, 'first@example.test', false);
+        test_assert_same(null, PlatformSuperAdmin::ownerId($db));
+        PlatformSuperAdmin::bindFirstActiveAdmin($db, 10, 'first@example.test', true);
+        test_assert_same(10, PlatformSuperAdmin::ownerId($db));
+        test_assert_throws(fn () => PlatformSuperAdmin::bindFirstActiveAdmin($db, 11, 'second@example.test', true), RuntimeException::class);
+        $db->commit();
+    },
+
+    'super admin gate protects settings and audit while only the direct owner can manage grants' => static function (): void {
+        $identity = new class extends AuthService {
+            public ?array $fresh = null;
+            public function __construct() {}
+            public function user(): ?array { return $this->fresh; }
+            public function refreshUser(): ?array { return $this->fresh; }
+        };
+        $app = new class($identity) extends Application {
+            public function __construct(private readonly AuthService $identity) {
+                parent::__construct([
+                    'name' => 'Synthetic platform',
+                    'stripe' => ['secret_key' => 'SYNTHETIC_SECRET_DO_NOT_RENDER'],
+                    'paths' => ['views' => dirname(__DIR__, 2) . '/views'],
+                    'db' => ['dsn' => 'sqlite::memory:', 'user' => null, 'pass' => null,
+                        'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]],
+                ]);
+            }
+            public function auth(): AuthService { return $this->identity; }
+        };
+        $db = $app->db()->pdo();
+        $db->sqliteCreateFunction('NOW', static fn (): string => '2026-12-01 00:00:00');
+        $db->exec("CREATE TABLE users (id INTEGER PRIMARY KEY,name TEXT,email TEXT,is_active INTEGER,password_hash TEXT);
+            CREATE TABLE platform_owner (singleton INTEGER PRIMARY KEY,user_id INTEGER,bound_at TEXT);
+            CREATE TABLE platform_super_admin_grants (user_id INTEGER PRIMARY KEY,granted_at TEXT);
+            CREATE TABLE roles (id INTEGER PRIMARY KEY,name TEXT);
+            CREATE TABLE user_roles (user_id INTEGER,role_id INTEGER);
+            CREATE TABLE audit_logs (id INTEGER PRIMARY KEY,actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
+            INSERT INTO platform_owner VALUES (1,NULL,NULL);
+            INSERT INTO roles VALUES (1,'admin'),(2,'customer');
+            INSERT INTO user_roles VALUES (1,1),(2,1),(3,1),(4,2);");
+        $insert = $db->prepare('INSERT INTO users VALUES (?,?,?,?,?)');
+        foreach ([1,2,3,4] as $id) { $insert->execute([$id,'Synthetic person','a'.$id.'@example.test',1,password_hash('test only password', PASSWORD_DEFAULT)]); }
+        $policy = new PlatformSuperAdmin($app);
+        $controller = new PlatformSuperAdminController($app);
+        $request = new Request('GET','/admin/platform-settings',[],[],'',[]);
+        $status = static fn (Response $r): int => (new ReflectionProperty(Response::class, 'status'))->getValue($r);
+        $body = static fn (Response $r): string => (new ReflectionProperty(Response::class, 'body'))->getValue($r);
+        $prior = $_SESSION ?? [];
+        try {
+            $_SESSION = [];
+            $identity->fresh = ['id' => 1, 'name' => 'First', 'roles' => ['admin']];
+            test_assert_same(403, $status($controller->index($request)));
+            test_assert_throws(fn () => $app->audit()->recent(), RuntimeException::class);
+            $db->beginTransaction();
+            PlatformSuperAdmin::bindFirstActiveAdmin($db,1,'a1@example.test',true);
+            $db->commit();
+            $summary = $controller->index($request);
+            test_assert_same(200, $status($summary));
+            test_assert_true(str_contains($body($summary),'Configured'));
+            test_assert_true(!str_contains($body($summary),'SYNTHETIC_SECRET_DO_NOT_RENDER'));
+            test_assert_true(str_contains($body($summary),'Grant Super admin'));
+            test_assert_same(403, $status($controller->changeGrant(new Request('POST','/admin/platform-settings/super-admins',[],[],'',[]))));
+            test_assert_throws(fn () => $policy->changeGrant(1,false,'test only password'), RuntimeException::class);
+            test_assert_throws(fn () => $policy->changeGrant(2,true,'wrong'), RuntimeException::class);
+            test_assert_throws(fn () => $policy->changeGrant(4,true,'test only password'), RuntimeException::class);
+            $policy->changeGrant(2,true,'test only password');
+            $identity->fresh = ['id' => 2,'name' => 'Delegate', 'roles' => ['admin']];
+            test_assert_same(PlatformSuperAdmin::DELEGATE,$policy->currentAccess());
+            test_assert_true(!str_contains($body($controller->index($request)),'Grant Super admin'));
+            test_assert_same('platform.super_admin_granted',$app->audit()->recent()[0]['action']);
+            test_assert_throws(fn () => $policy->changeGrant(3,true,'test only password'), RuntimeException::class);
+            $_SESSION['customer_support_session'] = ['test' => true];
+            test_assert_same(403,$status($controller->index($request)));
+            test_assert_throws(fn () => $app->audit()->recent(), RuntimeException::class);
+            unset($_SESSION['customer_support_session']);
+            $identity->fresh = ['id' => 1,'name' => 'Owner', 'roles' => ['admin']];
+            $db->exec("CREATE TRIGGER fail_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'synthetic unavailable audit'); END");
+            test_assert_throws(fn () => $policy->changeGrant(2,false,'test only password'), RuntimeException::class);
+            test_assert_same(1,(int)$db->query('SELECT COUNT(*) FROM platform_super_admin_grants')->fetchColumn());
+            $db->exec('DROP TRIGGER fail_audit');
+            $policy->changeGrant(2,false,'test only password');
+            $identity->fresh = ['id' => 2,'name' => 'Revoked', 'roles' => ['admin']];
+            test_assert_same(403,$status($controller->index($request)));
+            test_assert_throws(fn () => $app->audit()->recent(), RuntimeException::class);
+        } finally {
+            $_SESSION = $prior;
+        }
+    },
+];

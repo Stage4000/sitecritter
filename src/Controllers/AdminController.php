@@ -565,13 +565,14 @@ class AdminController
 
     public function audit(Request $request): Response
     {
-        $guard = $this->requireAdmin();
-        if ($guard instanceof Response) {
-            return $guard;
+        try {
+            $entries = $this->app->audit()->recent(50);
+        } catch (RuntimeException) {
+            return new Response('Super admin access required.', 403, ['Cache-Control' => 'private, no-store']);
         }
 
-        return $this->app->render('admin/audit', [
-            'entries' => $this->app->audit()->recent(50),
+        return new Response($this->app->view()->render('admin/audit', compact('entries')), 200, [
+            'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store, max-age=0',
         ]);
     }
 
