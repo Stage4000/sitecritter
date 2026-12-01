@@ -22,6 +22,7 @@ from unittest import mock
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'native'))
 import apache_denied_observation as observation
+import frontend_listener_observation as listener_observation
 
 
 FIRST = hashlib.sha256(b'first immutable manifest').hexdigest()
@@ -262,6 +263,19 @@ class RealApacheObservationTest(unittest.TestCase):
                     observer.observe_cohort(1, FIRST, '0' * 64)
                 previous = self.wait_observed(lambda: observer.observe_cohort(1, FIRST, cohort_key), process)
                 self.assertFalse(any(worker.old for worker in previous.workers))
+                # Actual Apache master descriptors, independently of the denied
+                # worker marker. Both fixture ports are plain HTTP; this is not
+                # TLS or complete positive v2 serving acceptance.
+                with listener_observation.LinuxProc().open(process.pid) as entry:
+                    parent = entry.process()
+                parent_facts = {key: getattr(parent, key) for key in
+                                ('pid', 'started_ticks', 'uid', 'executable_sha256', 'argv_sha256')}
+                parent_facts['config_sha256'] = hashlib.sha256(config.read_bytes()).hexdigest()
+                expected_listeners = [dict(address='127.0.0.1', port=number, protocol='http',
+                                           namespace_inode=parent.namespace_inode, owner_pid=parent.pid,
+                                           owner_started_ticks=parent.started_ticks) for number in sorted((port, paused_port))]
+                measured = listener_observation.ListenerObservation().observe(parent_facts, expected_listeners)
+                self.assertEqual(expected_listeners, measured['facts'])
 
                 request = cleanup.enter_context(socket.create_connection(('127.0.0.1', paused_port), timeout=3))
                 request.sendall(b'GET /hold HTTP/1.0\r\nHost: apache-drain-test.invalid\r\nConnection: close\r\n\r\n')
@@ -297,6 +311,8 @@ class RealApacheObservationTest(unittest.TestCase):
                 )
                 self.assertTrue(drained.workers)
                 self.assertFalse({worker.pid for worker in draining} & {worker.pid for worker in drained.workers})
+                self.assertEqual(expected_listeners, listener_observation.ListenerObservation().observe(
+                    parent_facts, expected_listeners)['facts'])
 
                 log.rename(root / 'previous.log')
                 log.symlink_to('previous.log')
