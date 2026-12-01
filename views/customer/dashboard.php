@@ -134,6 +134,9 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                         <?php endforeach; ?>
                                         <?php if ($builderAvailable): ?>
                                             <a href="<?= e($serviceBase . '/builder') ?>">Open builder</a>
+                                            <?php if ($hasWebsite && !isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?>
+                                                <a href="<?= e($serviceBase . '/media') ?>">Media library</a>
+                                            <?php endif; ?>
                                         <?php endif; ?>
                                     </div>
                                     <?php if ($builderAvailable): ?>
