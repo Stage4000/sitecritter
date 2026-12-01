@@ -17,6 +17,8 @@ disabled, the control stays hidden and the existing CSS device preference still
 applies. If browser storage is blocked, changing appearance still works in the
 current tab. Customer-owned public website themes and standalone support widget
 branding are separate from this panel preference.
+Revised stylesheet URLs keep new page loads from reusing the earlier panel,
+Media or inbox styles from the browser cache.
 
 `tests/Browser/WorkspaceNavigationTest.mjs` exercises the real rendered panel in
 Chromium at 390px and 1440px. Its five appearance cases cover keyboard selection,
