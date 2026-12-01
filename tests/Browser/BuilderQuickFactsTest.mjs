@@ -103,6 +103,21 @@ for (const width of [390, 1280]) {
             assert.equal(await outline.getByRole('button',{name:'2. Text: Project notes',exact:true}).count(),1);
 
 
+            const beforeNewPresets=await payload();
+            for (const [title, expected] of [
+                ['Photo hero', {type:'hero',heading:'',subheading:'',image_url:'',button:{label:'',url:''},style:{tone:'tint',spacing:'roomy',layout:'split'}}],
+                ['Centered hero', {type:'hero',heading:'',body:'',style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
+                ['Text section', {type:'content',heading:'',body:''}],
+                ['Highlights', {type:'features',heading:'',items:[],style:{tone:'tint',spacing:'normal',layout:'split'}}],
+            ]) {
+                await topPicker.press('Enter');
+                await search.fill(title);
+                await page.getByRole('button',{name:new RegExp('^'+title+' ')}).press('Enter');
+                assert.deepEqual((await payload()).at(-1),expected);
+                assert.equal(await page.locator('.studio-card').last().getByLabel('Heading',{exact:true}).inputValue(),'');
+            }
+            assert.deepEqual((await payload()).slice(0,beforeNewPresets.length),beforeNewPresets);
+            assert.equal(await page.locator('#builder-editor-form').getAttribute('data-submit-attempted'),null);
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
             assert.deepEqual(issues,[]);
         } finally {

@@ -360,7 +360,7 @@
         );
         if (block.type === 'faq') copyFields.append(faqEditor(block));
         if (block.type === 'facts') copyFields.append(factsEditor(block));
-        if (block.type === 'features') copyFields.append(field('Bullet points, one per line (up to 12)', (block.items || []).join('\n'), value => { block.items = lineList(value); }, {area:true,max:2000,lines:4}));
+        if (block.type === 'features') copyFields.append(field('Bullet points, one per line (up to 12)', (block.items || []).join('\n'), value => { block.items = lineList(value); }, {area:true,max:2000,lines:4,placeholder:'Add a key point on each line'}));
         if (block.type === 'form') copyFields.append(field('Introduction', block.intro, value => { block.intro = value; }, {area:true,max:1000}), node('p', 'studio-form-example', 'Name · Email · Message'));
         canvas.append(copyFields);
         if (block.type === 'hero' || block.type === 'content' || block.type === 'gallery') canvas.append(mediaEditor(block));
@@ -396,11 +396,11 @@
         } else stack.forEach((block, index) => list.append(createCard(block, index)));
     }
     const presets = [
-        ['hero', 'Photo hero', 'A side-by-side introduction', 'hero-split', {heading:'Start with a strong headline', subheading:'Introduce what you do.', image_url:'', button:{label:'',url:''}, style:{tone:'tint',spacing:'roomy',layout:'split'}}],
-        ['hero', 'Centered hero', 'A bold, text-first opening', 'hero-dark', {heading:'Lead with your main message', body:'Make the next step clear for visitors.', style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
-        ['content', 'Text section', 'An introduction or story', 'text', {heading:'Tell your story',body:'Use this space to say what makes your business different.'}],
+        ['hero', 'Photo hero', 'A side-by-side introduction', 'hero-split', {heading:'', subheading:'', image_url:'', button:{label:'',url:''}, style:{tone:'tint',spacing:'roomy',layout:'split'}}],
+        ['hero', 'Centered hero', 'A bold, text-first opening', 'hero-dark', {heading:'', body:'', style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
+        ['content', 'Text section', 'An introduction or story', 'text', {heading:'',body:''}],
         ['content', 'Photo and text', 'Pair an image with a short introduction or project story', 'photo-text', {heading:'',body:'',image_url:'',image_alt:'',style:{tone:'tint',spacing:'normal',layout:'split'}}],
-        ['features', 'Highlights', 'A short list of key points', 'features', {heading:'Why choose us',items:['Clear next steps','Personal service','Helpful follow-up'],style:{tone:'tint',spacing:'normal',layout:'split'}}],
+        ['features', 'Highlights', 'A short list of key points', 'features', {heading:'',items:[],style:{tone:'tint',spacing:'normal',layout:'split'}}],
         ['gallery', 'Photo grid', 'Even tiles for a set of photos', 'gallery', {heading:'Take a closer look', items:[]}],
         ['gallery', 'Project showcase', 'Lead with one image, then the supporting photos', 'showcase', {heading:'See the details', items:[],style:{tone:'light',spacing:'roomy',layout:'split'}}],
         ['cta', 'Call to action', 'An invitation with one clear button', 'cta', {heading:'Ready to get started?',body:'Tell visitors what happens when they take the next step.',button:{label:'Contact us',url:''},style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
