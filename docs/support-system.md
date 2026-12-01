@@ -343,3 +343,62 @@ downloads, forged messages, offline/lost-response retry and unavailable resource
 This is automated synthetic browser acceptance. Real customer activation, the
 Builder component, the supported-device/screen-reader matrix and production review
 remain separate requirements.
+
+## Optional support widget in Builder
+
+After a private database backup, run `php bin/support-install.php --install-schema`
+to add `support_builder_widgets` and `support_builder_operations`. Existing support
+tables are retained. Set `SUPPORT_PUBLIC_ORIGIN` to the trusted HTTPS support-panel
+origin and explicitly set `SUPPORT_BUILDER_WIDGETS_ENABLED=1` to show the controls.
+The rollout switch defaults to 0; existing deployments make no new Builder support
+queries until enabled. Every website's widget choice starts Off. This switch does
+not activate a customer website, change DNS, select a published release or enable
+any support workspace/site.
+
+On an enrolled Builder website, the Support widget card lists sites belonging to
+the customer's organization for which the current user is an explicit active
+support manager. The support site's configured HTTPS origin must match the
+website's unique, customer-owned primary domain. Platform administrator status
+alone grants no support-manager authority. The Builder route uses the existing
+customer-account entry guard; customer support sessions and administrator preview
+sessions cannot change this setting. Every save rechecks live account activation,
+ownership, Builder enrollment/entitlement and current password, plus origin, CSRF
+and displayed actor. An owned website's editor can remove a widget after their
+support-manager membership ends. Removing it never grants access to its inbox.
+
+The binding is website metadata independent of a selected template or page draft.
+Saving records an audit event and retry receipt in the same transaction. Conflicts
+keep the unsaved choice and require a reload. An uncertain response can be retried
+with the same operation identity after reload; session storage retains only actor,
+site, version and operation IDs. Passwords clear before submission and are never
+stored by this component. Review the current setting before explicitly clearing an
+uncertain retry record. This metadata workflow sends no customer/provider message.
+
+Normal Builder publishing applies the setting to generated public Builder pages.
+The renderer captures the owned exact-origin configuration once per candidate,
+while holding the website lock shared by configuration writers. The same fallback
+link and lazy `/support/embed.js` used by custom sites become immutable release
+bytes. A change that affects those bytes invalidates an earlier release review.
+Previews show an inert placeholder and optional new-tab widget link; previewing a
+page does not automatically start a visitor conversation. Member portals are not
+given this public widget. Custom-site embed instructions remain unchanged.
+
+Turning the Builder choice Off takes effect in website HTML on the next ordinary
+publish. Existing selected artifacts and rollbacks keep their captured bytes.
+Disable the support site/workspace in Support setup to deny widget/API access
+immediately, including for an older artifact. Current branding and service
+availability are evaluated by the shared support backend. Configure the customer's
+existing CSP for the support origin as described above; no global policy is relaxed.
+
+`tests/Unit/SupportBuilderWidgetTest.php` covers ownership, exact origins, manager
+revocation, audit rollback, caller-transaction ownership and actual checked Builder
+release identity/immutability. `node --test tests/Browser/SupportBuilderTest.mjs`
+uses a disposable loopback fixture with an explicit authentication seam and the real
+controller, partial, browser script and SQLite state. It checks responsive controls,
+password clearing, retry after a lost response, conflicts and account/session
+changes. It does not prove production authentication. Run
+`php tests/Integration/SupportBuilderWidgetTest.php` only with the disposable
+`MIGRATION_TEST_*` authority described above. Its real MariaDB checks include
+concurrent changes and duplicate retries, atomic audit failure, publication capture
+locking and refusal of nontransactional tables. Supported-device/screen-reader and
+real-client pilot acceptance still remain separate gates.

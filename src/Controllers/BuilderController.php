@@ -360,6 +360,44 @@ class BuilderController
         return $this->app->redirect('/services/' . $serviceId . '/builder');
     }
 
+    public function supportWidget(Request $request): Response
+    {
+        $reply = static fn (array $body, int $status = 200): Response => new Response(json_encode($body, JSON_THROW_ON_ERROR), $status,
+            ['Content-Type' => 'application/json; charset=utf-8', 'Cache-Control' => 'private, no-store']);
+        try {
+            if (isset($_SESSION['customer_support_session']) || isset($_SESSION['admin_customer_preview'])) {
+                throw new \App\SupportDesk\SupportError('Use your own customer account to configure support.', 403);
+            }
+            $this->app->auth()->refreshUser();
+            $user = $this->requireCustomer();
+            if ($user instanceof Response) { return $reply(['error' => 'Sign in with your customer account to configure support.'], 401); }
+            $service = filter_var($request->route('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($service === false) { throw new \App\SupportDesk\SupportError('Website unavailable.', 404); }
+            $actor = (int) $user['id']; $customer = (int) $user['customer_id'];
+            $widget = new \App\SupportDesk\BuilderWidget($this->app->db()->pdo(), $this->app->config('support_builder_enabled', false) === true,
+                (string) $this->app->config('support_public_origin', ''));
+            if ($request->method() === 'POST') {
+                $token = $request->bodyInput('_csrf');
+                if ($request->header('Origin') !== rtrim((string) $this->app->config('url'), '/') || !is_string($token) || !verify_csrf($token)) {
+                    throw new \App\SupportDesk\SupportError('Session verification failed. Reload Builder before saving.', 403);
+                }
+                if (!str_starts_with(strtolower((string) $request->header('Content-Type')), 'application/json') || strlen($request->rawBody()) > 16384) {
+                    throw new \App\SupportDesk\SupportError('Use the Builder widget settings form.', 400);
+                }
+                if ($request->header('X-Support-User') !== (string) $actor) { throw new \App\SupportDesk\SupportError('Account changed. Reload Builder.', 401); }
+                $version = $request->bodyInput('version');
+                $site = $request->bodyInput('site');
+                $password = $request->bodyInput('password'); $operation = $request->bodyInput('operation');
+                if (!is_int($version) || $version < 0 || !is_int($site) || $site < 0 || !is_string($password) || !is_string($operation)) {
+                    throw new \App\SupportDesk\SupportError('Review the widget choice and confirm your current password.', 400);
+                }
+                $widget->change($customer, $service, $actor, $password, $operation, $version, $site);
+            } elseif ($request->method() !== 'GET') { throw new \App\SupportDesk\SupportError('Method not allowed.', 405); }
+            return $reply($widget->state($customer, $service, $actor) + ['csrf' => csrf_token()]);
+        } catch (\App\SupportDesk\SupportError $error) { return $reply(['error' => $error->getMessage()], $error->status); }
+        catch (\Throwable) { return $reply(['error' => 'The widget settings could not be verified. Review the saved settings before retrying.'], 503); }
+    }
+
     /**
      * @param array<mixed> $context
      * @param array<string, string> $values

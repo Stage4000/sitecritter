@@ -70,6 +70,12 @@ final class Schema
                 access_expires BIGINT NOT NULL, created_at BIGINT NOT NULL, PRIMARY KEY(conversation_id,operation_id))",
             "CREATE TABLE IF NOT EXISTS support_limits (
                 scope_key VARCHAR(64) PRIMARY KEY,hits BIGINT NOT NULL,expires_at BIGINT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS support_builder_widgets (
+                website_id BIGINT PRIMARY KEY,site_id BIGINT NULL,version BIGINT NOT NULL,updated_at BIGINT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS support_builder_operations (
+                user_id BIGINT NOT NULL,operation_id VARCHAR(64) NOT NULL,request_hash VARCHAR(64) NOT NULL,
+                website_id BIGINT NOT NULL,result_json TEXT NOT NULL,created_at BIGINT NOT NULL,
+                PRIMARY KEY(user_id,operation_id))",
         ];
         foreach ($tables as $sql) { $db->exec($sql . ($mysql ? ' ENGINE=InnoDB' : '')); }
     }

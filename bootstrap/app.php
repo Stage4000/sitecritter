@@ -70,6 +70,8 @@ $app->router()->post('/services/{id}/builder/pages/{pageId}', [App\Controllers\B
 $app->router()->get('/services/{id}/builder/pages/{pageId}/preview', [App\Controllers\BuilderController::class, 'previewPage']);
 $app->router()->post('/services/{id}/builder/templates/apply', [App\Controllers\BuilderController::class, 'applyTemplate']);
 $app->router()->post('/services/{id}/builder/settings', [App\Controllers\BuilderController::class, 'updateSettings']);
+$app->router()->get('/services/{id}/builder/support', [App\Controllers\BuilderController::class, 'supportWidget']);
+$app->router()->post('/services/{id}/builder/support', [App\Controllers\BuilderController::class, 'supportWidget']);
 $app->router()->post('/services/{id}/builder/publish', [App\Controllers\BuilderController::class, 'publish']);
 $app->router()->get('/services/{id}/builder/releases', [App\Controllers\BuilderPublicationController::class, 'show']);
 $app->router()->post('/services/{id}/builder/releases', [App\Controllers\BuilderPublicationController::class, 'update']);

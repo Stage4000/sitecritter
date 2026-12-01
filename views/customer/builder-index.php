@@ -250,6 +250,7 @@
                 </div>
             </div>
 
+            <?php if (!empty($support_widget_enabled)) { require __DIR__ . '/builder-support-widget.php'; } ?>
             <div class="card table-card">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Media library</h2>

@@ -126,6 +126,7 @@ jobs:
           node --test tests/Browser/BuilderEditorFormsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
           node --test tests/Browser/SupportDeskTest.mjs
+          node --test tests/Browser/SupportBuilderTest.mjs
 
       - name: Run real MariaDB migration CLI regressions
         env:
@@ -176,7 +177,9 @@ jobs:
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
-        run: php tests/Integration/SupportDeskWorkflowTest.php
+        run: |
+          php tests/Integration/SupportDeskWorkflowTest.php
+          php tests/Integration/SupportBuilderWidgetTest.php
 
       - name: Verify missing CLI arguments fail before application bootstrap
         run: python3 tests/Integration/HostingConfigCliArgumentsTest.py

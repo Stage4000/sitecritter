@@ -152,6 +152,7 @@ jobs:
           node --test tests/Browser/ForumModerationTest.mjs
           node --test tests/Browser/WorkspaceNavigationTest.mjs
           node --test tests/Browser/SupportDeskTest.mjs
+          node --test tests/Browser/SupportBuilderTest.mjs
           node --test tests/Browser/SiteHealthTest.mjs
           mkdir -p "$STATISTICS_SCREENSHOT_DIR"
           node --test tests/Browser/StatisticsTest.mjs
@@ -275,7 +276,9 @@ jobs:
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
-        run: php tests/Integration/SupportDeskWorkflowTest.php
+        run: |
+          php tests/Integration/SupportDeskWorkflowTest.php
+          php tests/Integration/SupportBuilderWidgetTest.php
 
       - name: Run MariaDB article draft and rollback regressions
         env:

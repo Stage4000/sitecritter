@@ -58,6 +58,7 @@ class BuilderService
         return [
             'service' => $service,
             'website' => $website,
+            'support_widget_enabled' => $this->app->config('support_builder_enabled', false) === true,
         ];
     }
 
@@ -771,6 +772,7 @@ class BuilderService
     public function previewHtml(int $customerId, int $serviceId, int $pageId, string $accessPreview = 'visitor', bool $allowAccessSimulation = false): string
     {
         $context = $this->pageForCustomerService($customerId, $serviceId, $pageId);
+        $context['website']['support_component'] = $this->supportWidgetSnapshot($customerId, $serviceId, (int) $context['website']['id']);
         $page = $context['page'];
         $schema = $page['current_content'];
         $gate = $context['access_policy'];
@@ -842,6 +844,7 @@ class BuilderService
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
         $website = $context['website'];
+        $website['support_component'] = $this->supportWidgetSnapshot($customerId, $serviceId, (int) $website['id'], $canonicalOrigin);
         $name = $this->renderSiteName($website, $context['service']);
         $website['pages'] = array_values(array_filter($website['pages'], static fn (array $page): bool => !in_array((int) $page['id'], $omitted, true)));
         $blockingIssues = $this->collectPublishBlockingIssues($website['pages']);
@@ -1360,6 +1363,7 @@ class BuilderService
         if (!$pages) {
             return;
         }
+        $website['support_component'] = $this->supportWidgetSnapshot((int) ($service['customer_id'] ?? 0), (int) $service['id'], (int) $website['id']);
         foreach ($pages as $page) {
             BuilderPageAccess::assertPublic($page['published_content']);
         }
@@ -1424,6 +1428,7 @@ class BuilderService
         string $canonical = ''
     ): string
     {
+        $supportComponent = \App\SupportDesk\BuilderWidget::html(isset($website['support_component']) && is_array($website['support_component']) ? $website['support_component'] : null, $preview);
         $websiteTheme = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
         $metadata = $this->siteSettings()->pageMetadata($page, $websiteTheme);
         $accent = BuilderSiteSettings::accentColor($schema['theme']['accent'] ?? $websiteTheme['accent'] ?? null) ?? '#0d6efd';
@@ -1595,9 +1600,18 @@ HTML;
         {$sectionsHtml}
     </main>
     {$footerHtml}
+    {$supportComponent}
 </body>
 </html>
 HTML;
+    }
+
+    /** @return array{site:string,support_origin:string,origin:string,enabled:bool}|null */
+    private function supportWidgetSnapshot(int $customer, int $service, int $website, ?string $canonical = null): ?array
+    {
+        if ($this->app->config('support_builder_enabled', false) !== true) { return null; }
+        return (new \App\SupportDesk\BuilderWidget($this->app->db()->pdo(), true, (string) $this->app->config('support_public_origin', '')))
+            ->snapshot($customer, $service, $website, $canonical);
     }
 
     /**

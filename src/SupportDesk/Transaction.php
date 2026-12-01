@@ -22,7 +22,8 @@ final class Transaction
     {
         if ($tables === [] || array_diff($tables, [...self::TABLES, 'support_devices', 'roles', 'user_roles',
             'support_workspace_settings', 'support_site_settings', 'support_admin_operations', 'support_admin_events',
-            'support_requester_keys', 'support_recovery_operations']) !== []) {
+            'support_requester_keys', 'support_recovery_operations','support_builder_widgets','support_builder_operations',
+            'websites','services','plans','domains','audit_logs']) !== []) {
             throw new RuntimeException('Unsupported support transaction participants.');
         }
         $driver = $db->getAttribute(PDO::ATTR_DRIVER_NAME);

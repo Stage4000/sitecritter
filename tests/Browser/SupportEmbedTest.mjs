@@ -37,7 +37,7 @@ async function environment(t,width=390,colorScheme='light'){
  const child=spawn('php',['-d','display_errors=0','-d','session.save_path='+directory,'-S','127.0.0.1:'+backend,'-t',join(directory,'public')],
   {env:{...process.env,SUPPORT_PUBLIC_ORIGIN:support,SUPPORT_TRUSTED_DEVICES_ENABLED:'0'},stdio:['ignore','ignore','pipe']});
  let phpErrors='';child.stderr.on('data',v=>{phpErrors+=v});const exited=once(child,'exit');
- let loseStart=false,unavailable=false;const traffic=[];
+ let loseStart=false,unavailable=false,lostStartResolve;const traffic=[];
  const proxy=https.createServer({key:readFileSync(join(directory,'key.pem')),cert:readFileSync(join(directory,'cert.pem'))},async(req,res)=>{
   const host=req.headers.host?.split(':')[0],url=new URL(req.url,'https://'+req.headers.host);
   if(host!=='support.test'){
@@ -56,7 +56,7 @@ async function environment(t,width=390,colorScheme='light'){
   const drop=loseStart&&action==='start';if(drop)loseStart=false;
   const upstream=http.request({hostname:'127.0.0.1',port:backend,path:req.url,method:req.method,headers:req.headers},reply=>{
    Object.assign(record,{responseStatus:reply.statusCode,csp:reply.headers['content-security-policy'],allowOrigin:reply.headers['access-control-allow-origin']});
-   const parts=[];reply.on('data',part=>parts.push(part));reply.on('end',()=>{if(drop){res.destroy();return}res.writeHead(reply.statusCode,reply.headers);res.end(Buffer.concat(parts))});
+   const parts=[];reply.on('data',part=>parts.push(part));reply.on('end',()=>{if(drop){res.destroy();lostStartResolve?.();return}res.writeHead(reply.statusCode,reply.headers);res.end(Buffer.concat(parts))});
   });upstream.on('error',()=>{res.writeHead(503);res.end()});upstream.end(body);
  });proxy.listen(port,'127.0.0.1');await once(proxy,'listening');
  const contexts=[];const failures=[];
@@ -79,7 +79,7 @@ async function environment(t,width=390,colorScheme='light'){
    response.resume();response.on('end',()=>done({status:response.statusCode,allowOrigin:response.headers['access-control-allow-origin']}));
   });r.on('error',reject);r.end(method==='POST'?'{}':undefined);
  });
- return {context,client,open,fixture,support,origins,traffic,directory,rawRequest,loseStart:()=>{loseStart=true},outage:()=>{unavailable=true}};
+ return {context,client,open,fixture,support,origins,traffic,directory,rawRequest,loseStart:()=>new Promise(resolve=>{loseStart=true;lostStartResolve=resolve}),outage:()=>{unavailable=true}};
 }
 
 for(const [width,color] of [[320,'light'],[390,'dark'],[1280,'light']]){
@@ -172,7 +172,7 @@ test('offline and lost creation response retain one durable ticket after reconne
  await frame.getByLabel('Topic',{exact:true}).fill('Offline unique ticket');await frame.getByLabel('Message',{exact:true}).fill('Keep offline message');
  await context.setOffline(true);await frame.getByRole('button',{name:'Send message',exact:true}).click();await frame.locator('#status').filter({hasText:'offline'}).waitFor();
  assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);assert.equal(await frame.getByLabel('Message',{exact:true}).inputValue(),'Keep offline message');
- await context.setOffline(false);e.loseStart();await frame.getByRole('button',{name:'Send message',exact:true}).click();
+ await context.setOffline(false);const lost=e.loseStart();await frame.getByRole('button',{name:'Send message',exact:true}).click();await lost;
  await frame.locator('#status').filter({hasText:'Your message remains here.'}).waitFor();assert.equal(JSON.parse(e.fixture('counts')).messages,1);
  await frame.getByRole('button',{name:'Close support',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('dialog').open);
  await page.getByRole('button',{name:'Contact support',exact:true}).click();assert.equal(await frame.getByLabel('Message',{exact:true}).inputValue(),'Keep offline message');
