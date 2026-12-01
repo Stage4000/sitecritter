@@ -63,6 +63,23 @@ class EmailService
         $pdo->beginTransaction();
 
         try {
+            if (($service['purchased_mailbox_slots'] ?? null) !== null) {
+                // Serialize seat consumption before any write/dispatch under MariaDB.
+                if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+                    throw new RuntimeException('Purchased mailbox limits require transactional row locks.');
+                }
+                $locked = $pdo->prepare(
+                    "SELECT purchased_mailbox_slots FROM services
+                     WHERE id = :service AND customer_id = :customer AND service_type = 'email_service' AND status = 'active' FOR UPDATE"
+                );
+                $locked->execute(['service' => $serviceId, 'customer' => $customerId]);
+                $slotLimit = $locked->fetchColumn();
+                $count->execute(['service_id' => $serviceId]);
+                if ((int) $slotLimit < 1 || (int) $count->fetchColumn() >= (int) $slotLimit) {
+                    throw new RuntimeException('This service has reached its purchased mailbox limit.');
+                }
+            }
+
             $insert = $pdo->prepare(
                 'INSERT INTO mailboxes
                     (service_id, domain_id, local_part, email_address, display_name, password_hash, quota_mb, status,

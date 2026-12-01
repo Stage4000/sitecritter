@@ -9,15 +9,15 @@ $productTypes = [
     ],
     'email_service' => [
         'label' => 'Business email',
-        'description' => 'Set the monthly total and the inboxes it includes. This price is for the whole plan; it is not multiplied by the inbox count.',
-        'priceLabel' => 'Monthly email plan total (USD)',
-        'mailLabel' => 'Included inboxes',
+        'description' => 'Set the monthly price for one inbox and the maximum a customer may order. The invoice is the price per inbox multiplied by the number purchased.',
+        'priceLabel' => 'Price per inbox per month (USD)',
+        'mailLabel' => 'Maximum inboxes per order',
         'mailDefault' => 1,
     ],
     'domain_service' => [
         'label' => 'Domain service',
-        'description' => 'This form creates a monthly catalog plan only. Annual domain billing is not available here.',
-        'priceLabel' => 'Monthly domain plan price (USD)',
+        'description' => 'Record the annual catalog rate. Registrations and renewals use the separate domain workflow; this is not a standalone checkout.',
+        'priceLabel' => 'Annual domain rate (USD)',
         'mailLabel' => '',
         'mailDefault' => 0,
     ],
@@ -52,7 +52,7 @@ $productTypes = [
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label" for="<?= e($prefix) ?>-price"><?= e($productType['priceLabel']) ?></label>
-                                    <input class="form-control" id="<?= e($prefix) ?>-price" type="number" step="0.01" min="0" max="99999999.99" name="price_monthly" aria-describedby="<?= e($prefix) ?>-price-help" required>
+                                    <input class="form-control" id="<?= e($prefix) ?>-price" type="number" step="0.01" min="0" max="99999999.99" name="<?= $type === 'website_hosting' ? 'price_monthly' : 'billing_unit_amount' ?>" aria-describedby="<?= e($prefix) ?>-price-help" required>
                                 </div>
                                 <?php if ($type !== 'domain_service'): ?>
                                     <div class="mb-3">
@@ -61,7 +61,7 @@ $productTypes = [
                                     </div>
                                     <div class="mb-3">
                                         <label class="form-label" for="<?= e($prefix) ?>-inboxes"><?= e($productType['mailLabel']) ?></label>
-                                        <input class="form-control" id="<?= e($prefix) ?>-inboxes" type="number" min="0" name="email_accounts" value="<?= e((string) $productType['mailDefault']) ?>" required>
+                                        <input class="form-control" id="<?= e($prefix) ?>-inboxes" type="number" min="<?= $type === 'email_service' ? 1 : 0 ?>" <?= $type === 'email_service' ? 'max="1000"' : '' ?> name="email_accounts" value="<?= e((string) $productType['mailDefault']) ?>" required>
                                     </div>
                                 <?php else: ?>
                                     <input type="hidden" name="storage_gb" value="1">
@@ -86,13 +86,18 @@ $productTypes = [
                     <h2 class="h5 mb-3">Existing plans</h2>
                     <div class="table-responsive">
                         <table class="table align-middle mb-0">
-                            <thead><tr><th scope="col">Product</th><th scope="col">Plan</th><th scope="col">Monthly price</th><th scope="col">Service type</th></tr></thead>
+                            <thead><tr><th scope="col">Product</th><th scope="col">Plan</th><th scope="col">Price and terms</th><th scope="col">Service type</th></tr></thead>
                             <tbody>
                                 <?php foreach ($plans as $plan): ?>
                                     <tr>
                                         <td><?= e($plan['product_name']) ?></td>
                                         <td><?= e($plan['name']) ?></td>
-                                        <td><?= format_money($plan['price_monthly']) ?></td>
+                                        <td><?= format_money($plan['billing_unit_amount'] ?? $plan['price_monthly']) ?>
+                                            <?= e(match ($plan['billing_model'] ?? null) {
+                                                'email_per_inbox_month' => 'per inbox / month',
+                                                'domain_annual' => 'per year (catalog only)',
+                                                default => ($plan['service_type'] ?? '') === 'website_hosting' ? 'per month' : 'legacy flat / month',
+                                            }) ?></td>
                                         <td><?= e($productTypes[$plan['service_type']]['label'] ?? $plan['service_type']) ?></td>
                                     </tr>
                                 <?php endforeach; ?>

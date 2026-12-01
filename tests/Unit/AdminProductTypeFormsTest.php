@@ -20,7 +20,7 @@ return [
             test_assert_true(str_contains($form, 'method="post" action="/admin/products"'));
             test_assert_true(str_contains($form, 'name="_csrf"'));
             test_assert_true(str_contains($form, 'name="service_type" value="' . $type . '"'));
-            foreach (['product_name', 'plan_name', 'description', 'price_monthly', 'storage_gb', 'email_accounts'] as $field) {
+            foreach (['product_name', 'plan_name', 'description', $type === 'website_hosting' ? 'price_monthly' : 'billing_unit_amount', 'storage_gb', 'email_accounts'] as $field) {
                 test_assert_true(str_contains($form, 'name="' . $field . '"'));
             }
             preg_match_all('/<(?:input|textarea)\b[^>]*\bid="([^"]+)"/', $form, $inputs);
@@ -33,9 +33,9 @@ return [
         test_assert_true(str_contains($hosting, 'name="builder_enabled"'));
         test_assert_true(!str_contains($email, 'name="builder_enabled"'));
         test_assert_true(!str_contains($domain, 'name="builder_enabled"'));
-        test_assert_true(str_contains($email, 'not multiplied by the inbox count'));
-        test_assert_true(str_contains($domain, 'Annual domain billing is not available'));
-        test_assert_true(str_contains($html, '>Monthly price<'));
+        test_assert_true(str_contains($email, 'Price per inbox per month (USD)'));
+        test_assert_true(str_contains($domain, 'Annual domain rate (USD)'));
+        test_assert_true(str_contains($html, '>Price and terms<'));
         test_assert_true(str_contains($html, '&lt;Sample&gt;'));
     },
 ];
