@@ -4,6 +4,31 @@ import {mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {environment, png, webp, browser, fits} from './media-workspace-environment.mjs';
 
+test('a chooser rejects controls replaced by a Builder redraw without changing the draft', {timeout:30000},async t=>{
+    const {page,context,control,origin}=await environment(t);
+    await control({op:'seed',service:10});await page.goto(origin+'/services/10/builder/pages/1');
+    const studio=page.locator('#block-studio'),controls=studio.locator('.studio-media-controls').first();
+    await controls.locator('summary').click();
+    const [picker]=await Promise.all([context.waitForEvent('page'),controls.getByRole('link',{name:'Choose or upload an image (new tab)',exact:true}).click()]);
+    await picker.waitForLoadState();
+    await studio.getByRole('button',{name:'Duplicate',exact:true}).first().click();
+    const draft=await studio.locator('[data-stack-input]').inputValue();
+    await picker.getByRole('button',{name:/^Choose this image/}).first().click();
+    await picker.getByRole('status').filter({hasText:'The editor could not accept this image'}).waitFor();
+    assert.equal(await studio.locator('[data-stack-input]').inputValue(),draft);
+});
+
+test('Media navigation pairs readable dark surfaces and keyboard outlines at both widths',{timeout:30000},async t=>{
+    const {page,origin}=await environment(t);await page.emulateMedia({colorScheme:'dark'});
+    for(const width of [390,1280]){
+        await page.setViewportSize({width,height:950});await page.goto(origin+'/services/10/media');
+        const nav=page.getByRole('navigation',{name:'Website navigation'});
+        if(width===390)await nav.locator('summary').click();
+        const link=nav.getByRole('link',{name:'Media',exact:true}).filter({visible:true});await page.keyboard.press('Tab');await link.focus();
+        assert.deepEqual(await link.evaluate(el=>{const s=getComputedStyle(el);return[s.color,s.backgroundColor,s.outlineColor]}),['rgb(255, 255, 255)','rgb(41, 68, 80)','rgb(166, 219, 255)']);
+    }
+});
+
 test('real multipart upload records actual image bytes and reuses the existing collection', {timeout: 30000}, async t => {
     const {page, context, control, origin, upload} = await environment(t);
     const before = await control({op: 'state'});
@@ -176,6 +201,12 @@ for (const width of [390, 1440]) {
         await page.getByText('Photo and article details', {exact: true}).press('Enter');
         const [picker] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', {name: 'Choose or upload an image (new tab)', exact: true}).press('Enter')]);
         await picker.waitForLoadState();
+        await picker.getByLabel('Image file', {exact: true}).setInputFiles({name:'Invalid.png',mimeType:'image/png',buffer:Buffer.from('invalid image bytes')});
+        const rejected=picker.waitForResponse(r=>r.request().method()==='POST');
+        await picker.getByRole('button',{name:'Upload image',exact:true}).press('Enter');
+        assert.equal((await rejected).status(),422);
+        assert.match(new URL(picker.url()).hash,/^#request=[a-f0-9]{32}$/);
+        await picker.locator('input[name="picker_token"]').waitFor({state:'attached'});
         await picker.getByLabel('Image file', {exact: true}).setInputFiles({name: 'Garden image.png', mimeType: 'image/png', buffer: png});
         await picker.getByLabel('Image description (optional)', {exact: true}).fill('A spring garden.');
         await picker.getByRole('button', {name: 'Upload image', exact: true}).press('Enter');

@@ -93,7 +93,12 @@ return [
         test_assert_same(1,(int)$db->query('SELECT COUNT(*) FROM support_recovery_operations')->fetchColumn());
         test_assert_same(3,(int)$db->query('SELECT COUNT(*) FROM support_events')->fetchColumn());
         test_assert_same(hash('sha256',$replacement),$db->query('SELECT proof_hash FROM support_requester_keys')->fetchColumn());
-        $now+=86401;$ack2=$r->recover('setup-client-a-0001','recovery-start-0001',$replacement,'recover-operation-02',str_repeat('e',64),str_repeat('f',64));
+        $now+=86401;
+        test_assert_same($ack,$r->recover('setup-client-a-0001','recovery-start-0001',$proof,'recover-operation-01',$new,$replacement));
+        support_setup_denied(fn()=>$desk->history(1,$c['id'],Actor::visitor($new)),404);
+        test_assert_same(1,(int)$db->query('SELECT COUNT(*) FROM support_recovery_operations')->fetchColumn());
+        $ack2=$r->recover('setup-client-a-0001','recovery-start-0001',$replacement,'recover-operation-02',str_repeat('e',64),str_repeat('f',64));
+        support_setup_denied(fn()=>$r->recover('setup-client-a-0001','recovery-start-0001',$proof,'recover-operation-01',$new,$replacement),404);
         test_assert_same($ack['recovery_expires'],$ack2['recovery_expires']);
         $now=$ack['recovery_expires'];support_setup_denied(fn()=>$r->recover('setup-client-a-0001','recovery-start-0001',str_repeat('f',64),'recover-operation-03',$old,$proof),404);
     },

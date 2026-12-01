@@ -3,6 +3,7 @@ const panelSurface=document.querySelector('[data-support-surface=admin-panel]')!
 let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch=0,notify=false,quiet=false,known=new Map(),booted=false,pending=null,activeUser=0,rendered=new Set();
 let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false;
+let inboxBefore=0,nextInboxBefore=0;
 const state=(text,error=false)=>{$('status').textContent=text;$('status').dataset.error=String(error)};
 async function api(action,data={},get=false){
  if(navigator.onLine===false)throw Error('You are offline. Reconnect before sending or loading support updates.');
@@ -29,7 +30,7 @@ function choices(id,rows,empty,force=false){
  select.value=selected;
 }
 async function loadInbox(){
- const generation=epoch,result=await api('inbox',{},true);
+ const generation=epoch,result=await api('inbox',inboxBefore?{before:inboxBefore}:{},true);
  if(generation!==epoch)return;
  const changedUser=activeUser&&activeUser!==Number(result.user_id);
  if(changedUser)clearPrivate('Select a ticket');
@@ -37,6 +38,8 @@ async function loadInbox(){
  choices('workspace',result.workspaces,'Choose a support workspace',changedUser);if(changedUser)$('workspace').value=String(workspace);
  choices('assigned',result.agents,'Unassigned',changedUser);
  deviceControls(result);
+ nextInboxBefore=result.tickets.length===100?Math.min(...result.tickets.map(ticket=>Number(ticket.id))):0;
+ $('older-tickets').disabled=!nextInboxBefore;$('newest-tickets').disabled=!inboxBefore;
  csrf=result.csrf;const previousButtons=new Map([...$('inbox').children].map(button=>[button.dataset.ticketId,button])),buttons=[];
  for(const ticket of result.tickets){
   const key=String(ticket.id),button=previousButtons.get(key)||node('button','');
@@ -93,10 +96,16 @@ async function poll(){
  if(busy)return;busy=true;
  try{await loadInbox();await loadHistory()}catch(e){state(e.message,true)}finally{busy=false}
 }
+async function ticketPage(before){
+ if(busy)return;busy=true;const previous=inboxBefore,wasBooted=booted;inboxBefore=before;booted=false;epoch++;
+ try{await loadInbox()}catch(error){inboxBefore=previous;booted=wasBooted;state(error.message,true)}finally{busy=false}
+}
+$('older-tickets').onclick=()=>{if(nextInboxBefore)ticketPage(nextInboxBefore)};
+$('newest-tickets').onclick=()=>ticketPage(0);
 $('workspace-form').onsubmit=async e=>{
  e.preventDefault();
  if(!canLeave()){$('workspace').value=workspace?String(workspace):'';return}
- clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;
+ clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;inboxBefore=0;nextInboxBefore=0;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('internal').checked=false;$('subject').textContent='Select a ticket';
  workspace=Number($('workspace').value);if(!Number.isSafeInteger(workspace)||workspace<1)return;
@@ -107,13 +116,15 @@ $('reply').onsubmit=async e=>{
  e.preventDefault();if(!conversation)return;
  // Keep operation identity across an ambiguous send. New input requires explicit retry/cancel.
  const draft={conversation,body:$('body').value,internal:$('internal').checked};
+ if(!draft.body.trim()||new TextEncoder().encode(draft.body.trim()).length>12000){state('Enter a message of at most 12,000 UTF-8 bytes.',true);return}
  if(pending&&JSON.stringify(pending.draft)!==JSON.stringify(draft)){state('Retry the unchanged message first, or reload to abandon the uncertain send.',true);return}
+ const retrying=pending!==null;
  pending??={draft,client_id:crypto.randomUUID()};
  const button=e.submitter;button.disabled=true;
  try{
   await api(draft.internal?'note':'send',{conversation:draft.conversation,body:draft.body,client_id:pending.client_id});
-  pending=null;$('body').value='';await poll();
- }catch(error){state(error.message+' Your text is kept; Retry uses the same message ID.',true)}
+  pending=null;if($('body').value===draft.body)$('body').value='';await poll();
+ }catch(error){if(!retrying&&[400,422].includes(error.status))pending=null;state(error.message+' Your text is kept; Retry uses the same message ID.',true)}
  finally{button.disabled=false}
 };
 $('ticket-form').onsubmit=async e=>{
@@ -145,7 +156,7 @@ function deviceControls(result){
  $('support-signin').hidden=result.persistent===false;
 }
 function clearPrivate(heading){
- epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;activeUser=0;
+ epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;activeUser=0;inboxBefore=0;nextInboxBefore=0;
  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('subject').textContent=heading;
  $('workspace').replaceChildren(option('','Choose a support workspace'));$('assigned').replaceChildren(option('','Unassigned'));
@@ -213,8 +224,9 @@ if(initial&&/^[0-9]+$/.test(initial))workspace=Number(initial);
  try{
   const result=await api('workspaces',{},true);choices('workspace',result.workspaces,'Choose a support workspace');
   activeUser=Number(result.user_id);csrf=result.csrf;deviceControls(result);
-  if(initial&&result.workspaces.some(row=>String(row.id)===initial)){
-   $('workspace').value=initial;$('workspace-form').requestSubmit();
+  const selected=initial||(result.persistent===true&&result.workspaces.length===1?String(result.workspaces[0].id):'');
+  if(selected&&result.workspaces.some(row=>String(row.id)===selected)){
+   $('workspace').value=selected;$('workspace-form').requestSubmit();
   }else{
    if(!result.workspaces.length)$('subject').textContent='Support access unavailable';
    state(result.workspaces.length?'Choose a support workspace.':'No support workspace is available for this account.');

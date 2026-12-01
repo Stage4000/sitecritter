@@ -95,6 +95,51 @@ async function open(agent, origin) {
     await agent.getByRole('heading', { name: 'Synthetic browser ticket' }).waitFor();
 }
 
+test('older support tickets remain reachable and newest navigation returns to the first page', {timeout:30000}, async t=>{
+    const {agent,origin,fixture}=await environment(t,390);fixture('many-tickets');
+    await agent.addInitScript(()=>{
+        window.supportNotices=[];
+        class FixtureNotification {static permission='granted';static async requestPermission(){return 'granted'}constructor(title){window.supportNotices.push(title)}close(){}}
+        Object.defineProperty(window,'Notification',{value:FixtureNotification,configurable:true});
+    });
+    await agent.goto(origin+'/support/?workspace=1');
+    await agent.getByRole('button',{name:/Paged ticket 100/}).waitFor();
+    assert.equal(await agent.locator('#inbox button').count(),100);
+    await agent.getByRole('button',{name:'Enable notifications',exact:true}).click();
+    await agent.getByRole('button',{name:'Older tickets',exact:true}).click();
+    await agent.getByRole('button',{name:/Paged ticket 0 ·/}).waitFor();
+    assert.equal(await agent.locator('#inbox button').count(),1);
+    assert.deepEqual(await agent.evaluate(()=>window.supportNotices),[]);
+    fixture('page-reply');
+    await agent.waitForFunction(()=>window.supportNotices.length===1);
+    await agent.getByRole('button',{name:/Paged ticket 0 ·/}).click();
+    await agent.getByRole('heading',{name:'Paged ticket 0',exact:true}).waitFor();
+    await agent.getByRole('button',{name:'Newest tickets',exact:true}).click();
+    await agent.getByRole('button',{name:/Paged ticket 100/}).waitFor();
+});
+
+test('rejected message drafts can be corrected and a saved reply never clears newer edits', {timeout:45000},async t=>{
+    const {context,visitor,agent,origin}=await environment(t,1280);await create(visitor);await open(agent,origin);
+    for(const [page,label,button,action] of [[agent,'Reply','Send','send'],[visitor,'Message','Send message','visitor-send']]){
+        const input=page.getByLabel(label,{exact:true}),submit=page.getByRole('button',{name:button,exact:true});
+        for(const invalid of ['   ','😀'.repeat(4000)]){
+            await input.fill(invalid);await submit.click();
+            await page.locator('#status').filter({hasText:'Enter a message of at most'}).waitFor();
+        }
+        let release,started;const sent=new Promise(r=>{started=r}),gate=new Promise(r=>{release=r});
+        await context.route('**/support-api.php',async route=>{
+            if(route.request().method()==='POST'&&route.request().postDataJSON()?.action===action){
+                const response=await route.fetch();started();await gate;return route.fulfill({response});
+            }return route.continue();
+        });
+        await input.fill('Confirmed original '+action);await submit.click();await sent;
+        await input.fill('Newer unsent '+action);release();
+        await page.getByText((action==='send'?'':'You: ')+'Confirmed original '+action,{exact:true}).waitFor();
+        assert.equal(await input.inputValue(),'Newer unsent '+action);
+        await input.fill('');await context.unrouteAll({behavior:'wait'});
+    }
+});
+
 for (const width of [390, 1280]) {
     test(`support visitor/agent keyboard workflow, privacy and revocation at ${width}px`, { timeout: 60000 }, async t => {
         const { visitor, agent, origin, fixture } = await environment(t, width);
@@ -343,6 +388,11 @@ test('fresh enrollment sets protected bounded cookies and sign-out-others revoke
     const other=await browser.newContext({ignoreHTTPSErrors:true});t.after(()=>other.close());
     await other.addCookies([{...cookie,value:oldToken}]);
     fixture('signout');
+    const discovered=await other.request.get(origin+'/support-api.php?action=workspaces');
+    assert.equal(discovered.status(),200);assert.deepEqual((await discovered.json()).workspaces.map(w=>Number(w.id)),[1]);
+    const launched=await other.newPage();await launched.goto(origin+'/support/');
+    await launched.waitForURL('**/support/?workspace=1');
+    assert.equal((await other.request.get(origin+'/support-api.php?workspace=2')).status(),401);
     const remembered=await other.request.get(origin+'/support-api.php?workspace=1');assert.equal(remembered.status(),200);assert.equal((await remembered.json()).persistent,true);
     assert.equal((await other.request.get(origin+'/support-api.php?action=devices&workspace=1')).status(),403);
     fixture('signin');

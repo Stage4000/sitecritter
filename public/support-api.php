@@ -97,7 +97,12 @@ try {
     if ($platformId===0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')!=='1') {
         throw new SupportError('Sign in required.',401);
     }
-    $userId=$platformId>0?$platformId:$devices->authenticate($device,$workspace);
+    if ($platformId===0 && $workspace===0 && $method==='GET' && $action==='workspaces') {
+        $discovered=$devices->discover($device);
+        $workspace=$discovered['workspace_id'];$userId=$discovered['user_id'];
+    } else {
+        $userId=$platformId>0?$platformId:$devices->authenticate($device,$workspace);
+    }
     $actor=Actor::agent($userId);
     $csrf=$platformId>0?csrf_token():hash_hmac('sha256','support-csrf',$device);
     if ($method==='POST' && !hash_equals($csrf,(string)($_SERVER['HTTP_X_CSRF_TOKEN']??''))) {

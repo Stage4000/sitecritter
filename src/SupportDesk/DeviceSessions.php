@@ -75,6 +75,18 @@ final class DeviceSessions
         return $result;
     }
 
+    /** Discover only the workspace already bound to a fully revalidated device.
+     * @return array{user_id:int,workspace_id:int}
+     */
+    public function discover(string $token): array
+    {
+        $parts = $this->parts($token);
+        $row = $this->device($parts[0]);
+        if ($row === null) { throw new SupportError('Sign in required.', 401); }
+        $workspace = (int) $row['workspace_id'];
+        return ['user_id' => $this->authenticate($token, $workspace), 'workspace_id' => $workspace];
+    }
+
     /** Public handles and timestamps only; no secrets, hashes, user IDs or foreign workspace names.
      * @return array{devices:list<array<string,mixed>>,has_more:bool,cursor:string}
      */

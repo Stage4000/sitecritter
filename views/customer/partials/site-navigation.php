@@ -89,7 +89,7 @@ foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $
         border-color: #7898ae;
     }
     .site-messages .site-link[aria-current] { color: #eaf8ff; background: #375670 !important; }
-    .site-messages :is(a, button, summary):focus-visible { outline: 3px solid #b5e5ff; outline-offset: 3px; }
+    .site-workspace.site-messages :is(a, button, summary):focus-visible { outline: 3px solid #b5e5ff; outline-offset: 3px; }
     .site-messages :is(.email-retry-button, .btn-outline-primary):hover { color: #fff; background: #36516b; }
 }
 </style>

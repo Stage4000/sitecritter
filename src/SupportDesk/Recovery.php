@@ -47,7 +47,7 @@ final class Recovery
             $s->execute([$c['id'],$operation]);$prior=$s->fetch(PDO::FETCH_ASSOC);
             if($prior){
                 if(!hash_equals((string)$prior['request_hash'],$digest)||!hash_equals((string)$c['requester_hash'],hash('sha256',$capability))
-                    ||!hash_equals((string)$c['proof_hash'],hash('sha256',$replacement))||(int)$c['requester_expires']<=$now) {throw new SupportError('Recovery code was not accepted.',404);}
+                    ||!hash_equals((string)$c['proof_hash'],hash('sha256',$replacement))) {throw new SupportError('Recovery code was not accepted.',404);}
                 $expires=(int)$prior['access_expires'];
             }else{
                 if(!hash_equals((string)$c['proof_hash'],hash('sha256',$proof))){throw new SupportError('Recovery code was not accepted.',404);}
