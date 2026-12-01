@@ -907,7 +907,7 @@ body:has(> #sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
 .site-appearance select:focus-visible { outline: 3px solid var(--site-nav-focus); outline-offset: 2px; }
 
 /* Native scrolling keeps the platform width, hit targets and OS behavior. */
-:root {
+:root[data-site-panel] {
     --site-scroll-thumb: #637d8b;
     --site-scroll-track: #eef4f8;
     scrollbar-color: var(--site-scroll-thumb) var(--site-scroll-track);
@@ -915,13 +915,13 @@ body:has(> #sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
 }
 
 @media (prefers-color-scheme: dark) {
-    :root:not([data-bs-theme]) {
+    :root[data-site-panel]:not([data-bs-theme]) {
         --site-scroll-thumb: #8ca8b8;
         --site-scroll-track: #11232e;
     }
 }
 
-:root[data-bs-theme="dark"] {
+:root[data-site-panel][data-bs-theme="dark"] {
     --site-scroll-thumb: #8ca8b8;
     --site-scroll-track: #11232e;
 }

@@ -385,8 +385,9 @@ for (const width of [390, 1440]) {
         assert.equal(await choice.inputValue(), 'system');
         const theme = () => page.locator('html').getAttribute('data-bs-theme');
         assert.equal(await theme(), 'dark');
-        const header = () => page.locator('.site-header').evaluate(el => getComputedStyle(el).backgroundColor);
+        const header = () => page.getByRole('navigation', { name: 'Main navigation', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor);
         assert.equal(await header(), 'rgb(17, 35, 46)');
+        assert.equal(await page.getByRole('navigation', { name: 'Customer management', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(17, 35, 46)');
         const contrast = await page.locator('a.btn-outline-secondary').first().evaluate(el => {
             const rgb = text => text.match(/[\d.]+/g).slice(0, 3).map(Number);
             const luminance = values => values.map(v => { const s = v / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
@@ -405,6 +406,7 @@ for (const width of [390, 1440]) {
         assert.equal(await choice.inputValue(), 'light');
         assert.equal(await theme(), 'light');
         assert.equal(await header(), 'rgb(255, 255, 255)');
+        assert.equal(await page.getByRole('navigation', { name: 'Customer management', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
         await page.waitForFunction(() => getComputedStyle(document.querySelector('a.btn-outline-secondary')).color === 'rgb(108, 117, 125)');
         if (process.env.PANEL_APPEARANCE_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PANEL_APPEARANCE_SCREENSHOT_DIR, `panel-light-${width}.png`) });
         await page.reload();
@@ -447,7 +449,7 @@ test('without JavaScript the appearance control stays hidden and CSS follows the
     await page.goto(origin + editor);
     assert.equal(await page.getByLabel('Appearance', { exact: true }).isVisible(), false);
     assert.equal(await page.locator('html').getAttribute('data-bs-theme'), null);
-    assert.equal(await page.locator('.site-header').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(17, 35, 46)');
+    assert.equal(await page.getByRole('navigation', { name: 'Main navigation', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(17, 35, 46)');
 });
 
 test('explicit appearance overrides the device across the site panels and article controls', { timeout: 60000 }, async t => {
