@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-site-panel>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -40,9 +40,9 @@
     </script>
     <title><?= e(!empty($staffSupportInbox) ? 'Support inbox | ' . ($platformDisplayName ?? $app->config('name')) : ($documentTitle ?? $app->config('name'))) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="/assets/app.css?v=appearance-customer-management-1" rel="stylesheet">
+    <link href="/assets/app.css?v=scrollbars-1" rel="stylesheet">
     <?php if (!empty($staffSupportInbox)): ?>
-        <link href="/support/inbox.css?v=appearance-1" rel="stylesheet">
+        <link href="/support/inbox.css?v=scrollbars-1" rel="stylesheet">
     <?php endif; ?>
 </head>
 <body<?= !empty($staffSupportInbox) ? ' class="support-inbox-page"' : '' ?>>
