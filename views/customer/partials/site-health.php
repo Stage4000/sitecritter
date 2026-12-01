@@ -64,7 +64,7 @@ foreach ($healthChecks as $check) {
                     <?php if ($check['title'] === 'Domain and DNS'): ?>
                         <details class="health-dns-guide border rounded px-3 mt-2">
                             <summary class="health-manual-summary">Help: read your DNS check</summary>
-                            <ol class="mb-2 ps-3">
+                            <ol class="mt-2 mb-2 ps-3">
                                 <li>Look at <strong>Last delegation check</strong>. If a date is shown, that’s when your domain’s nameservers were last checked. It doesn’t tell you whether they’re correct today.</li>
                                 <li>Open this website’s domain settings and compare the nameservers listed there with the ones at your domain registrar, the company where you manage the domain.</li>
                                 <li>When you’re ready, use the check on the domain page if it’s available. Check HTTPS and publication separately before sharing the site.</li>
