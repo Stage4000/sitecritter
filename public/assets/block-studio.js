@@ -11,6 +11,7 @@
     const outlineList = studio.querySelector('[data-stack-outline-list]');
     const status = studio.querySelector('[data-stack-status]');
     const palette = studio.querySelector('[data-palette]');
+    const paletteTriggers = studio.querySelectorAll('[data-open-palette]');
     const paletteHeading = studio.querySelector('[data-palette-heading]');
     const paletteOptions = studio.querySelector('[data-palette-options]');
     const paletteSearch = studio.querySelector('[data-palette-search]');
@@ -81,13 +82,14 @@
     }
     function setPalette(open, initiator = null) {
         palette.hidden = !open;
+        paletteTriggers.forEach(trigger => trigger.setAttribute('aria-expanded', String(open)));
         if (open) {
             paletteButton = initiator;
             paletteSearch.value = '';
             filterPalette();
             paletteHeading.focus();
         } else {
-            paletteButton?.focus();
+            (initiator || paletteButton)?.focus();
         }
     }
     function field(title, value, change, { area = false, max = 160, className = '', placeholder = '', lines = 0 } = {}) {
@@ -421,7 +423,7 @@
         item.append(graphic, node('strong', '', title), node('small', '', description));
         paletteOptions.append(item);
     });
-    studio.querySelectorAll('[data-open-palette]').forEach(control => control.addEventListener('click', () => setPalette(true, control)));
+    paletteTriggers.forEach(control => control.addEventListener('click', () => setPalette(palette.hidden, control)));
     studio.querySelector('[data-close-palette]').addEventListener('click', () => setPalette(false));
     paletteSearch.addEventListener('input', () => filterPalette(true));
     // The picker lives inside the draft form. Searching must never submit it.

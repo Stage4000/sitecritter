@@ -32,9 +32,9 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
     <div class="studio-intro">
         <div><p class="studio-kicker">SiteCritter Builder</p><h2 id="block-studio-title">Build with blocks</h2>
             <p>Add a design, then click its text or image to make it yours. Drag blocks to reorder on desktop, or use the move buttons.</p></div>
-        <button class="studio-button studio-primary" type="button" data-open-palette>Add block</button>
+        <button class="studio-button studio-primary" type="button" aria-controls="block-studio-palette" aria-expanded="false" data-open-palette>Add block</button>
     </div>
-    <div class="studio-palette" data-palette hidden>
+    <div class="studio-palette" id="block-studio-palette" data-palette hidden>
         <div class="studio-palette-head"><h3 tabindex="-1" data-palette-heading>Choose a block</h3><button class="studio-button" type="button" data-close-palette>Close</button></div>
         <label class="studio-field">
             <span class="studio-label">Search blocks</span>
@@ -55,11 +55,11 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
     <div class="studio-list" data-stack-list></div>
     <p class="visually-hidden" role="status" aria-live="polite" data-stack-status></p>
     <div class="studio-bottom">
-        <button class="studio-button studio-primary" type="button" data-open-palette>Add another block</button>
+        <button class="studio-button studio-primary" type="button" aria-controls="block-studio-palette" aria-expanded="false" data-open-palette>Add another block</button>
         <button class="studio-button" type="button" data-undo-remove hidden>Undo remove</button>
     </div>
 </section>
 <?php if ($hasStack): ?>
     <noscript><p class="alert alert-info">This page uses the block editor. Turn on JavaScript to edit its blocks. Other page settings can still be saved.</p></noscript>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=7" defer></script>
+<script src="/assets/block-studio.js?v=8" defer></script>
