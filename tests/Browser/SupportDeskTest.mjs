@@ -72,7 +72,7 @@ async function environment(t, width, remember=false, legacySetup=true) {
     for (const page of pages) page.on('pageerror', error => { pageErrors.push(error.message); });
     t.after(() => { assert.deepEqual(pageErrors, []); });
     await visitor.goto(origin + '/support-widget.php?site=browser-site-000001');
-    return { context, visitor, agent, origin, fixture };
+    return { context, visitor, agent, origin, fixture, directory };
 }
 test('regular support access does not expose the legacy setup screen or API', { timeout: 30000 }, async t => {
     const { context, agent, origin } = await environment(t, 390, false, false);
@@ -587,3 +587,49 @@ test('uncertain configuration creation resumes the same password-confirmed opera
     assert.equal(JSON.parse(fixture('setup-counts')).operations,1);assert.equal(JSON.parse(fixture('setup-counts')).workspaces,4);
     assert.equal(await agent.getByLabel('Enable this workspace',{exact:true}).isChecked(),false);
 });
+
+// Product-scope acceptance uses the same isolated authentication seam as the suite.
+test('default assigned inbox isolates in-house staff and both clients without workspace selection', {timeout:60000}, async t=>{
+ const {context,visitor,agent,origin,fixture}=await environment(t,390,false,false);
+ await visitor.getByLabel('Topic').fill('Client one private ticket');
+ await visitor.getByLabel('Message',{exact:true}).fill('Synthetic client one visitor message');
+ await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+ await visitor.getByText('You: Synthetic client one visitor message',{exact:true}).waitFor();
+ for(const [actor,id] of [['signin',1],['switch',2],['admin',3]]){
+  fixture(actor);
+  await agent.goto(origin+'/support/?workspace='+(id===1?2:1));
+  await agent.waitForURL(origin+'/support/?workspace='+id);
+  assert.equal(await agent.getByLabel('Support workspace',{exact:true}).isVisible(),false);
+  assert.equal(await agent.getByRole('link',{name:'Support setup',exact:true}).count(),0);
+  const listing=await context.request.get(origin+'/support-api.php?action=workspaces');
+  assert.deepEqual((await listing.json()).workspaces.map(w=>Number(w.id)),[id]);
+  for(const target of [1,2,3]){
+   const inbox=await context.request.get(origin+'/support-api.php?action=inbox&workspace='+target);
+   assert.equal(inbox.status(),target===id?200:403);
+   if(target===id){const tickets=(await inbox.json()).tickets;assert.equal(tickets.length,id===1?1:0);}
+  }
+  const setup=await context.request.get(origin+'/support-api.php?action=setup-workspaces');
+  assert.equal(setup.status(),404);
+  if(id!==1)assert.doesNotMatch(await agent.locator('body').innerText(),/Client one private ticket|Synthetic client one visitor message/);
+ }
+ for(const mode of ['preview','delegated']){
+  fixture(mode);
+  const result=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1');
+  assert.equal(result.status(),403);
+ }
+});
+
+for(const ambiguous of [false,true]){
+ test('default inbox refuses '+(ambiguous?'ambiguous':'missing')+' assignment even with an explicit URL', {timeout:30000},async t=>{
+  const {context,agent,origin,fixture,directory}=await environment(t,390,false,false);
+  if(ambiguous){
+   command(php,['-r',`$db=new PDO('sqlite:'.$argv[1].'/fixture.sqlite');$db->exec("INSERT INTO support_workspaces VALUES(4,1,'Second authorized client inbox',1,0);INSERT INTO support_members VALUES(4,1,'agent',1)");`,directory]);
+  }else{fixture('revoke');}
+  await agent.goto(origin+'/support/?workspace=1');
+  await agent.getByRole('heading',{name:'Support access unavailable',exact:true}).waitFor();
+  assert.equal(await agent.getByLabel('Support workspace',{exact:true}).isVisible(),false);
+  await agent.getByText(ambiguous?'The right inbox could not be identified. Contact SiteCritter for help.':'No support inbox is available for this account.',{exact:true}).waitFor();
+  assert.equal(await agent.locator('#inbox button').count(),0);
+  assert.equal(await agent.locator('#messages').innerText(),'');
+ });
+}

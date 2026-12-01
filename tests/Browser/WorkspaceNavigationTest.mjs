@@ -449,3 +449,32 @@ test('without JavaScript the appearance control stays hidden and CSS follows the
     assert.equal(await page.locator('html').getAttribute('data-bs-theme'), null);
     assert.equal(await page.locator('.site-header').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(17, 35, 46)');
 });
+
+test('explicit appearance overrides the device across the site panels and article controls', { timeout: 60000 }, async t => {
+    const { page } = await environment(t, 390);
+    const panels = [
+        [root, '.site-health', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
+        [root, '.site-backup-panel', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
+        [root + '/media', '.media-workspace', 'rgb(20, 40, 50)', 'rgb(255, 255, 255)'],
+        [root + '/statistics', '.stats', 'rgb(16, 28, 44)', 'rgba(0, 0, 0, 0)'],
+        ['/services/999/statistics', '#statistics-error', 'rgb(16, 28, 44)', 'rgb(245, 247, 251)'],
+        [root + '/forms', '.site-messages', 'rgb(23, 39, 53)', 'rgba(0, 0, 0, 0)'],
+        [root + '/articles/new', '.article-form input:not([type="hidden"])', 'rgb(33, 37, 41)', 'rgb(255, 255, 255)'],
+    ];
+    for (const [path, selector, dark, light] of panels) {
+        await page.emulateMedia({ colorScheme: 'light' });
+        await page.goto(origin + path);
+        await page.getByLabel('Appearance', { exact: true }).selectOption('dark');
+        const surface = page.locator(selector).first();
+        assert.equal(await surface.evaluate(el => getComputedStyle(el).backgroundColor), dark, path + ' uses explicit dark');
+        if (path.endsWith('/articles/new')) assert.equal(await surface.evaluate(el => getComputedStyle(el).color), 'rgb(222, 226, 230)');
+        const captureName = path.split('/').filter(Boolean).join('-') + (selector.includes('backup') ? '-backups' : '');
+        if (process.env.PANEL_COMPONENT_SCREENSHOT_DIR) await surface.screenshot({ path: resolve(process.env.PANEL_COMPONENT_SCREENSHOT_DIR, captureName + '-dark.png') });
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await page.getByLabel('Appearance', { exact: true }).selectOption('light');
+        assert.equal(await surface.evaluate(el => getComputedStyle(el).backgroundColor), light, path + ' uses explicit light');
+        if (path.endsWith('/articles/new')) assert.equal(await surface.evaluate(el => getComputedStyle(el).color), 'rgb(33, 37, 41)');
+        if (process.env.PANEL_COMPONENT_SCREENSHOT_DIR) await surface.screenshot({ path: resolve(process.env.PANEL_COMPONENT_SCREENSHOT_DIR, captureName + '-light.png') });
+        await fits(page);
+    }
+});

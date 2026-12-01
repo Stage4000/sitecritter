@@ -38,23 +38,23 @@ foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $
 }
 ?>
 <style>
-.site-workspace { max-width: 960px; margin: 0 auto; padding: 24px 16px; color: #182230; font-size: 1.125rem; line-height: 1.6; overflow-wrap: anywhere; }
-.site-workspace a { color: #124a83; text-decoration: underline; }
-.site-workspace a:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
+.site-workspace { max-width: 960px; margin: 0 auto; padding: 24px 16px; color: var(--bs-body-color, #182230); font-size: 1.125rem; line-height: 1.6; overflow-wrap: anywhere; }
+.site-workspace a { color: var(--bs-link-color, #124a83); text-decoration: underline; }
+.site-workspace a:focus-visible { outline: 3px solid var(--bs-link-color, #124a83); outline-offset: 3px; }
 .site-navigation, .site-workspace nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 24px; }
 .site-navigation-links { display: flex; flex-wrap: wrap; gap: 8px; }
 .site-navigation-compact { display: none; }
 .site-navigation .site-link, .site-workspace .site-link { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid #63758a; border-radius: 6px; }
-.site-navigation .site-link { color: #124a83; background: #fff; text-decoration: none; }
+.site-navigation .site-link { color: var(--bs-link-color, #124a83); background: var(--bs-body-bg, #fff); text-decoration: none; }
 .site-navigation .site-link:hover { text-decoration: underline; }
-.site-navigation .site-link:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
-.site-navigation .site-link[aria-current] { background: #eaf3fc; border-color: #124a83; font-weight: 650; }
+.site-navigation .site-link:focus-visible { outline: 3px solid var(--bs-link-color, #124a83); outline-offset: 3px; }
+.site-navigation .site-link[aria-current] { background: var(--bs-tertiary-bg, #eaf3fc); border-color: var(--bs-link-color, #124a83); font-weight: 650; }
 @media (max-width: 767.98px) {
     .site-navigation-wide { display: none; }
     .site-navigation-compact { display: block; width: 100%; min-width: 0; }
-    .site-navigation-compact summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; list-style: none; min-height: 44px; padding: 8px 14px; border: 1px solid #63758a; border-radius: 6px; background: #fff; color: #124a83; cursor: pointer; }
+    .site-navigation-compact summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; list-style: none; min-height: 44px; padding: 8px 14px; border: 1px solid #63758a; border-radius: 6px; background: var(--bs-body-bg, #fff); color: var(--bs-link-color, #124a83); cursor: pointer; }
     .site-navigation-compact summary::-webkit-details-marker { display: none; }
-    .site-navigation-compact summary:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
+    .site-navigation-compact summary:focus-visible { outline: 3px solid var(--bs-link-color, #124a83); outline-offset: 3px; }
     .site-navigation-current { display: inline-flex; align-items: center; column-gap: 12px; }
     .site-navigation-current::after { content: ''; display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
     .site-navigation-compact[open] .site-navigation-current::after { transform: rotate(225deg); }
@@ -62,36 +62,61 @@ foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $
     .site-navigation-compact .site-link { overflow-wrap: anywhere; }
 }
 .site-workspace .message-card { display: block; padding: 16px; margin: 12px 0; border: 1px solid #63758a; border-radius: 8px; overflow-wrap: anywhere; }
-.site-workspace .message-card span { display: block; color: #344054; }
-.site-workspace .message-body { white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; background: #f3f5f7; border-radius: 8px; }
-.site-workspace .email-retry-button { font: inherit; min-height: 48px; padding: 10px 16px; background: #124a83; color: #fff; border: 2px solid #124a83; border-radius: 6px; cursor: pointer; }
-.site-workspace .email-retry-button:focus-visible { outline: 3px solid #182230; outline-offset: 4px; }
+.site-workspace .message-card span { display: block; color: var(--bs-secondary-color, #344054); }
+.site-workspace .message-body { white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; background: var(--bs-tertiary-bg, #f3f5f7); border-radius: 8px; }
+.site-workspace .email-retry-button { font: inherit; min-height: 48px; padding: 10px 16px; background: #124a83; color: #fff; border: 2px solid var(--bs-link-color, #124a83); border-radius: 6px; cursor: pointer; }
+.site-workspace .email-retry-button:focus-visible { outline: 3px solid var(--bs-emphasis-color, #182230); outline-offset: 4px; }
 .site-workspace dt { font-weight: 700; margin-top: 12px; }.site-workspace dd { margin-left: 0; overflow-wrap: anywhere; }
 @media (prefers-color-scheme: dark) {
-    .site-workspace.site-messages {
+:root:not([data-bs-theme]) .site-workspace.site-messages{
         color: #e9f3f9;
         background: #172735;
         border-radius: .75rem;
     }
-    .site-messages .message-card,
-    .site-messages .message-body {
+:root:not([data-bs-theme]) .site-messages .message-card,
+:root:not([data-bs-theme]) .site-messages .message-body{
         color: #eef8ff;
         background: #21384a;
         border-color: #7898ae;
     }
-    .site-messages .message-card span { color: #c8e0ed; }
-    .site-messages .site-link,
-    .site-messages .site-navigation-compact summary,
-    .site-messages .email-retry-button,
-    .site-messages .btn-outline-primary {
+:root:not([data-bs-theme]) .site-messages .message-card span{ color: #c8e0ed; }
+:root:not([data-bs-theme]) .site-messages .site-link,
+:root:not([data-bs-theme]) .site-messages .site-navigation-compact summary,
+:root:not([data-bs-theme]) .site-messages .email-retry-button,
+:root:not([data-bs-theme]) .site-messages .btn-outline-primary{
         color: #d6eeff;
         background: #20394c;
         border-color: #7898ae;
     }
-    .site-messages .site-link[aria-current] { color: #eaf8ff; background: #375670 !important; }
-    .site-workspace.site-messages :is(a, button, summary):focus-visible { outline: 3px solid #b5e5ff; outline-offset: 3px; }
-    .site-messages :is(.email-retry-button, .btn-outline-primary):hover { color: #fff; background: #36516b; }
+:root:not([data-bs-theme]) .site-messages .site-link[aria-current]{ color: #eaf8ff; background: #375670 !important; }
+:root:not([data-bs-theme]) .site-workspace.site-messages :is(a, button, summary):focus-visible{ outline: 3px solid #b5e5ff; outline-offset: 3px; }
+:root:not([data-bs-theme]) .site-messages :is(.email-retry-button, .btn-outline-primary):hover{ color: #fff; background: #36516b; }
 }
+
+:root[data-bs-theme="dark"] .site-workspace.site-messages{
+        color: #e9f3f9;
+        background: #172735;
+        border-radius: .75rem;
+    }
+:root[data-bs-theme="dark"] .site-messages .message-card,
+:root[data-bs-theme="dark"] .site-messages .message-body{
+        color: #eef8ff;
+        background: #21384a;
+        border-color: #7898ae;
+    }
+:root[data-bs-theme="dark"] .site-messages .message-card span{ color: #c8e0ed; }
+:root[data-bs-theme="dark"] .site-messages .site-link,
+:root[data-bs-theme="dark"] .site-messages .site-navigation-compact summary,
+:root[data-bs-theme="dark"] .site-messages .email-retry-button,
+:root[data-bs-theme="dark"] .site-messages .btn-outline-primary{
+        color: #d6eeff;
+        background: #20394c;
+        border-color: #7898ae;
+    }
+:root[data-bs-theme="dark"] .site-messages .site-link[aria-current]{ color: #eaf8ff; background: #375670 !important; }
+:root[data-bs-theme="dark"] .site-workspace.site-messages :is(a, button, summary):focus-visible{ outline: 3px solid #b5e5ff; outline-offset: 3px; }
+:root[data-bs-theme="dark"] .site-messages :is(.email-retry-button, .btn-outline-primary):hover{ color: #fff; background: #36516b; }
+
 </style>
 <nav class="site-navigation" aria-label="Website navigation">
     <div class="site-navigation-links site-navigation-wide"><?= $siteNavigationLinks ?></div>
