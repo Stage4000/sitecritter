@@ -6,10 +6,26 @@
         <div>
             <p class="text-muted small mb-1"><?= e($service['product_name']) ?></p>
             <h1 class="h3 mb-1"><?= e($service['name']) ?></h1>
-            <p class="text-muted mb-0">Service lifecycle, website output, and connected domains in one place.</p>
+            <p class="text-muted mb-0"><?= $service['service_type'] === 'email_service' ? 'Manage mailboxes and forwarding for this email service.' : 'Manage hosting, domains, SSL and linked services.' ?></p>
         </div>
         <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/dashboard">Back to dashboard</a>
     </div>
+    <?php
+        $isEmailService = $service['service_type'] === 'email_service';
+        $isWebsiteService = $service['service_type'] === 'website_hosting';
+        $sectionLinks = $isEmailService
+            ? ['business-email' => 'Mailboxes', 'forwarders' => 'Forwarders', 'dns-records' => 'DNS records', 'ssl' => 'SSL certificates']
+            : ['website' => 'Website setup', 'primary-domain' => 'Connect a domain', 'domains' => 'Connected domains',
+                'dns-records' => 'DNS records', 'ssl' => 'SSL certificates', 'backups' => 'Backups'];
+        if ($isWebsiteService) {
+            $sectionLinks = ['site-health' => 'Launch checklist'] + $sectionLinks + ['business-email' => 'Linked email'];
+        }
+    ?>
+    <nav class="site-service-jump d-flex flex-wrap gap-2 mb-4" aria-label="Service sections">
+        <?php foreach ($sectionLinks as $section => $label): ?>
+            <a class="btn btn-outline-secondary d-inline-flex align-items-center" href="#<?= e($section) ?>"><?= e($label) ?></a>
+        <?php endforeach; ?>
+    </nav>
     <?php if ($service['service_type'] === 'website_hosting' && is_array($service['website'] ?? null)): ?>
         <?php
             $canEdit = \App\Services\BuilderEnrollmentPolicy::allows($service);
@@ -92,7 +108,7 @@
 
     <div class="row g-4">
         <div class="col-lg-7">
-            <div class="card table-card mb-4" id="website">
+            <div class="card table-card mb-4" id="website" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Website</h2>
                     <?php if (\App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
@@ -179,7 +195,7 @@
         </div>
 
         <div class="col-lg-5">
-            <div class="card table-card mb-4" id="primary-domain">
+            <div class="card table-card mb-4" id="primary-domain" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Primary domain</h2>
                     <?php if ($service['service_type'] === 'website_hosting'): ?>
@@ -243,7 +259,7 @@
                 </div>
             </div>
 
-            <div class="card table-card" id="domains">
+            <div class="card table-card" id="domains" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Domains</h2>
                     <div class="vstack gap-3">
@@ -308,7 +324,7 @@
                 </div>
             </div>
 
-            <div class="card table-card mt-4" id="ssl">
+            <div class="card table-card mt-4" id="dns-records" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">DNS records</h2>
                     <div class="table-responsive">
@@ -332,7 +348,7 @@
                 </div>
             </div>
 
-            <div class="card table-card mt-4" id="business-email">
+            <div class="card table-card mt-4" id="ssl" tabindex="-1">
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center mb-3">
                         <h2 class="h5 mb-0">SSL certificates</h2>
@@ -371,10 +387,10 @@
                 </div>
             </div>
 
-            <div class="card table-card mt-4">
+            <div class="card table-card mt-4" id="business-email" tabindex="-1">
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h2 class="h5 mb-0">Business email</h2>
+                        <h2 class="h5 mb-0"><?= $isEmailService ? 'Mailboxes' : 'Linked email services' ?></h2>
                         <?php if ($service['service_type'] === 'email_service'): ?>
                             <span class="small text-muted"><?= e((string) count($service['mailboxes'])) ?> / <?= e((string) $service['email_accounts']) ?> mailboxes used</span>
                         <?php endif; ?>
@@ -501,7 +517,7 @@
             </div>
 
             <?php if ($service['service_type'] === 'email_service'): ?>
-            <div class="card table-card mt-4" id="forwarders">
+            <div class="card table-card mt-4" id="forwarders" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Forwarders</h2>
                     <?php if (!$service['domains']): ?>

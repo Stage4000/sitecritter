@@ -2,6 +2,15 @@
 $inCustomerSupport = !empty($inCustomerSupport);
 $canOrder = !$inCustomerSupport || !empty($support_ordering_enabled);
 $websiteServices = array_filter($services, static fn (array $service): bool => ($service['service_type'] ?? '') === 'website_hosting');
+$canNavigate = !$inCustomerSupport || $canOrder;
+$emailServices = array_filter($services, static fn (array $service): bool => ($service['service_type'] ?? '') === 'email_service');
+$otherServices = array_diff_key($services, $websiteServices, $emailServices);
+$serviceGroups = $canNavigate ? [
+    ['websites', 'Your websites', $websiteServices, 'No website hosting yet. Choose a hosting plan to get started.'],
+    ['email', 'Your email services', $emailServices, 'No email services yet. Add business email from Plans after your website hosting is active.'],
+    ['other-services', 'Other services', $otherServices, ''],
+] : [['service-overviews', 'Service overviews', $services, 'No services yet.']];
+$domainCount = array_sum(array_map(static fn (array $service): int => count($service['dashboard_domains'] ?? []), $websiteServices));
 $activeWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => ($service['status'] ?? '') === 'active'));
 $attentionWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => in_array($service['status'] ?? '', ['failed', 'suspended'], true)));
 $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => in_array($service['status'] ?? '', ['pending', 'awaiting_payment', 'queued', 'provisioning', 'runtime_ready'], true)));
@@ -33,6 +42,13 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
             </nav>
         <?php endif; ?>
     </header>
+    <?php if ($canNavigate): ?>
+        <nav class="site-dashboard-management" aria-label="Manage your services">
+            <a href="#websites"><strong>Websites</strong><span><?= count($websiteServices) ?> hosting <?= count($websiteServices) === 1 ? 'service' : 'services' ?> · Setup, content and backups</span></a>
+            <a href="#domains"><strong>Domains</strong><span><?= $inCustomerSupport ? 'By website' : $domainCount . ' connected ' . ($domainCount === 1 ? 'domain' : 'domains') ?> · DNS and certificates</span></a>
+            <a href="#email"><strong>Email</strong><span><?= count($emailServices) ?> email <?= count($emailServices) === 1 ? 'service' : 'services' ?> · Mailboxes and forwarders</span></a>
+        </nav>
+    <?php endif; ?>
     <?php if (!$inCustomerSupport): ?>
     <div class="row g-4 mb-4">
         <div class="col-md-4">
@@ -58,7 +74,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                         <a class="btn btn-outline-primary btn-sm" href="/catalog">Explore website plans</a>
                     <?php else: ?>
                         <p class="mb-3 text-muted"><?= $activeWebsiteCount ?> active &middot; <?= $settingUpWebsiteCount ?> in setup &middot; <?= $attentionWebsiteCount ?> need attention</p>
-                        <a class="btn btn-outline-primary btn-sm" href="#services">Review your services</a>
+                        <a class="btn btn-outline-primary btn-sm" href="#websites">Manage websites</a>
                     <?php endif; ?>
                 </div>
             </div>
@@ -68,7 +84,8 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                 <div class="card-body">
                     <p class="text-muted small mb-1">Business email</p>
                     <h2 class="h5 mb-2"><?= e((string) ($mailbox_metrics['active_mailboxes'] ?? 0)) ?> active mailboxes</h2>
-                    <p class="mb-0 text-muted"><?= e((string) ($mailbox_metrics['total_mailboxes'] ?? 0)) ?> mailboxes across your email services. Open an email service below for setup and connection details.</p>
+                    <p class="mb-0 text-muted"><?= e((string) ($mailbox_metrics['total_mailboxes'] ?? 0)) ?> mailboxes across your email services.</p>
+                    <a class="btn btn-outline-primary btn-sm mt-2" href="#email">Manage email services</a>
                 </div>
             </div>
         </div>
@@ -86,11 +103,15 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                             <a class="btn btn-sm btn-primary" href="/catalog"><?= $services ? 'Add service' : 'Choose a plan' ?></a>
                         <?php endif; ?>
                     </div>
-                    <?php if (!$services): ?>
-                        <p class="text-muted mb-0">No services yet.<?= $inCustomerSupport ? '' : ' Choose a plan to get started.' ?></p>
+                    <?php foreach ($serviceGroups as [$sectionId, $sectionTitle, $sectionServices, $emptyCopy]): ?>
+                    <?php if ($sectionId === 'other-services' && !$sectionServices) { continue; } ?>
+                    <section class="site-dashboard-group" aria-labelledby="<?= e($sectionId) ?>">
+                    <h3 class="h6 mb-2" id="<?= e($sectionId) ?>" tabindex="-1"><?= e($sectionTitle) ?></h3>
+                    <?php if (!$sectionServices): ?>
+                        <p class="text-muted mb-2"><?= e($emptyCopy) ?></p>
                     <?php endif; ?>
                     <div class="site-dashboard-service-list">
-                        <?php foreach ($services as $service): ?>
+                        <?php foreach ($sectionServices as $service): ?>
                             <?php
                                 $serviceId = (int) $service['id'];
                                 $serviceBase = ($inCustomerSupport ? '/support/services/' : '/services/') . $serviceId;
@@ -99,8 +120,8 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                 $hasWebsite = $type === 'website_hosting' && is_array($service['website'] ?? null);
                                 $builderAvailable = $status === 'active' && \App\Services\BuilderEnrollmentPolicy::allows($service);
                                 $primaryLinks = $type === 'website_hosting'
-                                    ? ['#site-health' => 'Launch checklist', '#website' => 'Website setup', '#primary-domain' => 'Manage domains']
-                                    : ($type === 'email_service' ? ['' => 'Manage mailboxes', '#forwarders' => 'Email forwarders'] : []);
+                                    ? ['#site-health' => 'Launch checklist', '#website' => 'Website setup', '#primary-domain' => 'Manage domains', '#backups' => 'Backups']
+                                    : ($type === 'email_service' ? ['#business-email' => 'Manage mailboxes', '#forwarders' => 'Email forwarders'] : []);
                                 if ($hasWebsite && $status === 'active') {
                                     $primaryLinks += ['/forms' => 'Messages', '/statistics' => 'Statistics'];
                                 }
@@ -109,7 +130,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                 <div class="site-dashboard-service-head">
                                     <div>
                                         <p class="text-muted small mb-1"><?= e($service['product_name']) ?> · <?= e($service['plan_name']) ?></p>
-                                        <h3 class="h6 mb-1" id="dashboard-service-<?= $serviceId ?>"><?= e((string) ($service['name'] ?? $service['product_name'])) ?></h3>
+                                        <h4 class="h6 mb-1" id="dashboard-service-<?= $serviceId ?>"><?= e((string) ($service['name'] ?? $service['product_name'])) ?></h4>
                                     </div>
                                     <span class="<?= e(status_class($status)) ?>"><?= e($status) ?></span>
                                 </div>
@@ -117,18 +138,18 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                     <div class="site-dashboard-links">
                                         <?php if ($canOrder): ?>
                                             <a href="/services/<?= $serviceId ?>">Open service workspace</a>
-                                            <?php if ($type === 'website_hosting'): ?>
-                                                <a href="/services/<?= $serviceId ?>#site-health">Launch checklist</a>
-                                            <?php endif; ?>
+                                            <?php foreach ($primaryLinks as $fragment => $label): ?>
+                                                <?php if ($fragment === '/forms') { continue; } ?>
+                                                <a href="/services/<?= $serviceId . e($fragment) ?>"><?= e($label) ?></a>
+                                            <?php endforeach; ?>
+                                            <?php if ($builderAvailable): ?><a href="/services/<?= $serviceId ?>/builder">Open builder</a><?php endif; ?>
                                         <?php endif; ?>
                                         <a href="<?= e($serviceBase) ?>">View service overview</a>
                                     </div>
                                 <?php else: ?>
                                     <div class="small text-muted">Billing: <?= e((string) $service['billing_status']) ?></div>
                                     <div class="site-dashboard-links" role="group" aria-label="Service tools">
-                                        <?php if ($type !== 'email_service'): ?>
-                                            <a href="<?= e($serviceBase) ?>">View details</a>
-                                        <?php endif; ?>
+                                        <a href="<?= e($serviceBase) ?>"><?= $type === 'email_service' ? 'Connection and service details' : 'View details' ?></a>
                                         <?php foreach ($primaryLinks as $fragment => $label): ?>
                                             <a href="<?= e($serviceBase . $fragment) ?>"><?= e($label) ?></a>
                                         <?php endforeach; ?>
@@ -143,7 +164,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                         <details class="site-dashboard-more">
                                             <summary>More website tools</summary>
                                             <div class="site-dashboard-links">
-                                                <?php foreach (['/articles' => 'Articles', '/forum' => 'Forum', '/store/products' => 'Products', '/paid-access' => 'Paid access', '/builder/releases' => 'Redirects and releases', '#backups' => 'Backups'] as $path => $label): ?>
+                                                <?php foreach (['/articles' => 'Articles', '/forum' => 'Forum', '/store/products' => 'Products', '/paid-access' => 'Paid access', '/builder/releases' => 'Redirects and releases'] as $path => $label): ?>
                                                     <a href="<?= e($serviceBase . $path) ?>"><?= e($label) ?></a>
                                                 <?php endforeach; ?>
                                             </div>
@@ -167,6 +188,33 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                             </article>
                         <?php endforeach; ?>
                     </div>
+                    </section>
+                    <?php if ($sectionId === 'websites'): ?>
+                        <section class="site-dashboard-group" aria-labelledby="domains">
+                            <h3 class="h6 mb-2" id="domains" tabindex="-1">Your domains</h3>
+                            <?php if (!$websiteServices): ?><p class="text-muted mb-2">Connect a domain from a website hosting service.</p><?php endif; ?>
+                            <div class="site-dashboard-service-list">
+                            <?php foreach ($websiteServices as $websiteService): ?>
+                                <?php $destination = '/services/' . (int) $websiteService['id']; ?>
+                                <article class="site-dashboard-service">
+                                    <h4 class="h6"><?= e((string) ($websiteService['name'] ?? $websiteService['product_name'])) ?></h4>
+                                    <?php if (!empty($websiteService['dashboard_domains'])): ?>
+                                        <ul class="mb-2 ps-4"><?php foreach ($websiteService['dashboard_domains'] as $domain): ?><li><?= e((string) $domain) ?></li><?php endforeach; ?></ul>
+                                    <?php else: ?>
+                                        <p class="small text-muted mb-2"><?= $inCustomerSupport ? 'Open the service to review its domains.' : 'No domains connected.' ?></p>
+                                    <?php endif; ?>
+                                    <div class="site-dashboard-links">
+                                        <a href="<?= e($destination) ?>#primary-domain">Connect or register a domain</a>
+                                        <a href="<?= e($destination) ?>#domains">Manage connected domains</a>
+                                        <a href="<?= e($destination) ?>#dns-records">View DNS records</a>
+                                        <a href="<?= e($destination) ?>#ssl">Manage SSL</a>
+                                    </div>
+                                </article>
+                            <?php endforeach; ?>
+                            </div>
+                        </section>
+                    <?php endif; ?>
+                    <?php endforeach; ?>
                 </div>
             </div>
         </div>

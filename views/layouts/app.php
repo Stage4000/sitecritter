@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e(!empty($staffSupportInbox) ? 'Support inbox | ' . ($platformDisplayName ?? $app->config('name')) : ($documentTitle ?? $app->config('name'))) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="/assets/app.css?v=notices-1" rel="stylesheet">
+    <link href="/assets/app.css?v=customer-management-1" rel="stylesheet">
     <?php if (!empty($staffSupportInbox)): ?>
         <link href="/support/inbox.css?v=contrast-1" rel="stylesheet">
     <?php endif; ?>
@@ -47,6 +47,7 @@
                                 <li class="nav-item"><a class="nav-link" href="/admin/platform-settings">Platform settings</a></li>
                             <?php endif; ?>
                         <?php else: ?>
+                            <?php $customerManagementNav = true; ?>
                             <li class="nav-item"><a class="nav-link" href="/dashboard">Dashboard</a></li>
                             <li class="nav-item"><a class="nav-link" href="/catalog">Plans</a></li>
                             <li class="nav-item"><a class="nav-link" href="/account">Account</a></li>
@@ -74,6 +75,15 @@
             </div>
         </div>
     </nav>
+    <?php if (!empty($customerManagementNav)): ?>
+        <nav class="site-header site-customer-nav" aria-label="Customer management">
+            <div class="container d-flex flex-wrap gap-2">
+                <a class="nav-link" href="/dashboard#websites">Websites</a>
+                <a class="nav-link" href="/dashboard#domains">Domains</a>
+                <a class="nav-link" href="/dashboard#email">Email</a>
+            </div>
+        </nav>
+    <?php endif; ?>
 
     <main class="py-4" id="sitecritter-app-main" tabindex="-1">
         <div class="container">
