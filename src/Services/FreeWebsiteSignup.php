@@ -23,6 +23,25 @@ final class FreeWebsiteSignup
             && ($plan['billing_unit_amount'] ?? null) === null;
     }
 
+    /** @param array<mixed> $service */
+    public function grantedTo(array $service): bool
+    {
+        if (($service['service_type'] ?? null) !== 'website_hosting'
+            || ($service['billing_status'] ?? null) !== 'not_required') {
+            return false;
+        }
+        $pdo = $this->app->db()->pdo();
+        $query = $pdo->prepare("SELECT pl.price_monthly, pl.currency, pl.billing_model, pl.billing_unit_amount,
+                pl.free_website_signup, p.service_type
+            FROM services s JOIN plans pl ON pl.id = s.plan_id JOIN products p ON p.id = pl.product_id
+            WHERE s.id = ? AND s.customer_id = ? AND s.plan_id = ? AND s.service_type = 'website_hosting'
+                AND s.billing_status = 'not_required'
+                AND EXISTS (SELECT 1 FROM service_events e WHERE e.service_id = s.id AND e.event_type = 'free_website_granted')");
+        $query->execute([(int) ($service['id'] ?? 0), (int) ($service['customer_id'] ?? 0), (int) ($service['plan_id'] ?? 0)]);
+        $terms = $query->fetch(PDO::FETCH_ASSOC);
+        return is_array($terms) && self::eligible($terms);
+    }
+
     public function start(int $customerId, int $planId, int $actorUserId): int
     {
         if (min($customerId, $planId, $actorUserId) < 1) {
@@ -67,7 +86,7 @@ final class FreeWebsiteSignup
             $create->execute([$customerId, $planId, $plan['product_name'] . ' - ' . $plan['plan_name']]);
             $serviceId = (int) $pdo->lastInsertId();
             $event = $pdo->prepare("INSERT INTO service_events (service_id, event_type, message, created_at)
-                VALUES (?, 'queued', 'Free website queued for provisioning. No payment required.', NOW())");
+                VALUES (?, 'free_website_granted', 'Free website queued for provisioning. No payment required.', NOW())");
             $event->execute([$serviceId]);
             $this->app->queue()->dispatch('service.provision', ['service_id' => $serviceId, 'expected_customer_id' => $customerId], $actorUserId);
             $this->app->audit()->log($actorUserId, 'catalog.free_website_started', 'service', $serviceId, ['plan_id' => $planId]);

@@ -71,7 +71,7 @@ class Router
                 && preg_match('#\A/support/services/[1-9][0-9]*/pages/[1-9][0-9]*\z#', $path) === 1;
             $ordering = ($customer['support_mode'] ?? null) === 'admin_switch'
                 && (($method === 'GET' && $path === '/catalog')
-                    || ($method === 'POST' && in_array($path, ['/orders', '/billing/checkout'], true)));
+                    || ($method === 'POST' && in_array($path, ['/orders', '/orders/free-website', '/billing/checkout'], true)));
             $builderWork = ($customer['support_mode'] ?? null) === 'admin_switch' && (
                 ($method === 'GET' && preg_match('#\A/services/[1-9][0-9]*(?:/builder(?:/pages/(?:create|[1-9][0-9]*(?:/preview)?))?|/statistics)?\z#D', $path) === 1)
                 || ($method === 'POST' && preg_match('#\A/services/[1-9][0-9]*/builder(?:/(?:pages(?:/[1-9][0-9]*)?|settings|templates/apply|publish|unpublish))?\z#D', $path) === 1)

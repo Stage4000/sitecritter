@@ -301,7 +301,8 @@ final class BuilderRedirectPublication
     private function origin(array $context, bool $pinDomain = false, ?array $observedDomains = null): string
     {
         $service = $context['service'];
-        if ($service['status'] !== 'active' || $service['billing_status'] !== 'paid' || !empty($service['parent_hold_service_id'])) {
+        if ($service['status'] !== 'active' || !empty($service['parent_hold_service_id'])
+            || ($service['billing_status'] !== 'paid' && !(new FreeWebsiteSignup($this->app))->grantedTo($service))) {
             throw new RuntimeException('This website is held or inactive. Publication is unavailable.');
         }
         $bindings = $this->app->config('builder.release_bindings', []);

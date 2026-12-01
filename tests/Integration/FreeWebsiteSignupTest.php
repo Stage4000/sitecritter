@@ -78,6 +78,31 @@ try {
     foreach (['orders','invoices','payments','subscriptions'] as $table) {
         test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn());
     }
+    $prior = $pdo->query('SELECT * FROM services WHERE customer_id=1 AND plan_id='.$free)->fetch(PDO::FETCH_ASSOC);
+    $grant = new FreeWebsiteSignup($app);
+    test_assert_true($grant->grantedTo($prior));
+    test_assert_same(false, $grant->grantedTo(array_replace($prior, ['customer_id'=>2])));
+    test_assert_same(false, $grant->grantedTo(array_replace($prior, ['plan_id'=>$legacy])));
+    $pdo->exec("UPDATE service_events SET event_type='other' WHERE service_id=".(int)$prior['id']);
+    test_assert_same(false, $grant->grantedTo($prior));
+    $pdo->exec("UPDATE service_events SET event_type='free_website_granted' WHERE service_id=".(int)$prior['id']);
+    $pdo->exec("UPDATE services SET status='active' WHERE id=".(int)$prior['id']);
+    $prior['status']='active';
+    $publication = new App\Services\BuilderRedirectPublication($app);
+    $origin = new ReflectionMethod($publication, 'origin');
+    $context = ['service'=>$prior, 'website'=>['id'=>100]];
+    try {
+        $origin->invoke($publication, $context);
+        throw new LogicException('Missing origin binding was admitted.');
+    } catch (RuntimeException $error) {
+        test_assert_true(str_contains($error->getMessage(), 'not bound a checked-release destination'));
+    }
+    try {
+        $origin->invoke($publication, ['service'=>array_replace($prior, ['status'=>'suspended']), 'website'=>['id'=>100]]);
+        throw new LogicException('Suspended site made it through the payment gate.');
+    } catch (RuntimeException $error) {
+        test_assert_true(str_contains($error->getMessage(), 'held or inactive'));
+    }
     $role(3);
     $pdo->exec("CREATE TRIGGER fixture_refuse_free_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Fixture error'");
     test_assert_same('/catalog',$dispatch($free)[1]['Location']);
