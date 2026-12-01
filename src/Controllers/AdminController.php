@@ -271,8 +271,39 @@ class AdminController
             'service' => $service,
             'legacyBackupRestoreBlocked' => $checked || $this->app->backups()->hasCheckedReleaseHistory($id),
             'checkedReleaseBinding' => $checked,
+            'initialWaiverInvoice' => $this->app->billing()->initialWaiverCandidate($id),
             'selectedCheckedRelease' => $checked ? $this->app->backups()->selectedCheckedRelease($id) : null,
         ]);
+    }
+
+    public function waiveInitialInvoice(Request $request): Response
+    {
+        $policy = new \App\Services\PlatformSuperAdmin($this->app);
+        $headers = ['Cache-Control' => 'private, no-store'];
+        if ($policy->currentAccess() === null) {
+            return new Response('Super admin access required.', 403, $headers);
+        }
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !verify_csrf($token)) {
+            return new Response('Invalid session token.', 403, $headers);
+        }
+        $serviceId = \App\Services\PlatformSuperAdmin::id($request->route('id'));
+        $invoiceId = \App\Services\PlatformSuperAdmin::id($request->bodyInput('invoice_id'));
+        $actorId = \App\Services\PlatformSuperAdmin::id($this->app->auth()->user()['id'] ?? null);
+        $reason = $request->bodyInput('reason');
+        if ($serviceId === null || $invoiceId === null || $actorId === null || !is_string($reason)
+            || $request->bodyInput('confirm_waiver') !== '1') {
+            return new Response('Confirm the invoice waiver and enter a reason.', 422, $headers);
+        }
+        try {
+            $this->app->billing()->waiveInitialInvoice($serviceId, $invoiceId, $actorId, $reason);
+            flash('success', 'Initial invoice waived. No payment was recorded. Service setup was queued.');
+        } catch (\PDOException) {
+            flash('danger', 'The waiver could not be confirmed. Reload before retrying.');
+        } catch (RuntimeException $error) {
+            flash('danger', $error->getMessage());
+        }
+        return new Response('', 303, $headers + ['Location' => '/admin/services/' . $serviceId]);
     }
 
     public function suspendService(Request $request): Response

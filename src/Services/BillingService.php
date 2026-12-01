@@ -120,7 +120,8 @@ class BillingService
                 $description,
                 (string) $plan['currency'],
                 (string) $price['total'],
-                $this->invoiceDueAt()
+                $this->invoiceDueAt(),
+                $this->app->config('billing.initial_invoice_waivers_enabled', false) === true ? 0 : null
             );
 
             $subscriptionStatement = $pdo->prepare(
@@ -257,6 +258,8 @@ class BillingService
             throw new RuntimeException('Application URL is required to create Stripe checkout sessions.');
         }
 
+        // Commit the durable exposure claim before starting any provider request.
+        $this->claimStripeCheckoutExposure($customerId, $invoiceId);
         $session = $stripe->createCheckoutSession(
             (int) $invoice['id'],
             $customerId,
@@ -272,6 +275,134 @@ class BillingService
         ]);
 
         return (string) $session['url'];
+    }
+
+    private function claimStripeCheckoutExposure(int $customerId, int $invoiceId): void
+    {
+        $pdo = $this->app->db()->pdo();
+        $driver = (string) $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($pdo->inTransaction() || !in_array($driver, ['mysql', 'sqlite'], true)) {
+            throw new RuntimeException('Checkout requires a committed invoice reservation.');
+        }
+        $pdo->beginTransaction();
+        try {
+            if ($driver === 'sqlite') {
+                $reserve = $pdo->prepare('UPDATE invoices SET id = id WHERE id = ? AND customer_id = ?');
+                $reserve->execute([$invoiceId, $customerId]);
+            }
+            $locked = $pdo->prepare('SELECT status FROM invoices WHERE id = ? AND customer_id = ?' . ($driver === 'mysql' ? ' FOR UPDATE' : ''));
+            $locked->execute([$invoiceId, $customerId]);
+            if (!in_array($locked->fetchColumn(), ['unpaid', 'overdue'], true)) {
+                throw new RuntimeException('Invoice is not awaiting payment.');
+            }
+            // Repeat checkout attempts may start, but none can undo exposure.
+            $write = $pdo->prepare('UPDATE invoices SET stripe_checkout_exposure = 1 WHERE id = ? AND customer_id = ?');
+            $write->execute([$invoiceId, $customerId]);
+            if (!$pdo->commit()) {
+                throw new RuntimeException('Checkout reservation could not be confirmed.');
+            }
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            throw $error;
+        }
+    }
+
+    /** @return array<mixed>|null */
+    public function initialWaiverCandidate(int $serviceId): ?array
+    {
+        if ($this->app->config('billing.initial_invoice_waivers_enabled', false) !== true
+            || (new PlatformSuperAdmin($this->app))->currentAccess() === null) {
+            return null;
+        }
+        $statement = $this->app->db()->pdo()->prepare(
+            "SELECT i.id, i.total_amount FROM invoices i
+             INNER JOIN orders o ON o.id = i.order_id
+             INNER JOIN order_items oi ON oi.order_id = o.id
+             INNER JOIN services s ON s.id = oi.service_id
+             WHERE s.id = ? AND s.status = 'awaiting_payment' AND s.billing_status = 'unpaid'
+               AND s.customer_id = o.customer_id AND o.customer_id = i.customer_id
+               AND o.order_type = 'initial' AND o.status = 'pending'
+               AND i.status = 'unpaid' AND i.stripe_checkout_exposure = 0
+               AND (SELECT COUNT(*) FROM order_items WHERE order_id = o.id) = 1
+               AND (SELECT COUNT(*) FROM invoices WHERE order_id = o.id) = 1
+             LIMIT 2"
+        );
+        $statement->execute([$serviceId]);
+        $invoices = $statement->fetchAll(PDO::FETCH_ASSOC);
+        return count($invoices) === 1 ? $invoices[0] : null;
+    }
+
+    public function waiveInitialInvoice(int $serviceId, int $invoiceId, int $actorId, string $reason): void
+    {
+        $reason = trim($reason);
+        if ($reason === '' || strlen($reason) > 280 || preg_match('/[\x00-\x1f\x7f]/u', $reason) !== 0
+            || $this->app->config('billing.initial_invoice_waivers_enabled', false) !== true) {
+            throw new RuntimeException('A valid administrative waiver reason is required.');
+        }
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->inTransaction() || $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+            throw new RuntimeException('Invoice waiver requires transactional storage.');
+        }
+        $engines = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+            AND ENGINE = 'InnoDB' AND TABLE_NAME IN ('invoices','orders','order_items','payments','services','subscriptions',
+                'service_events','audit_logs','notifications','jobs','platform_owner','platform_super_admin_grants','users','roles','user_roles')");
+        if (!$engines instanceof \PDOStatement || (int) $engines->fetchColumn() !== 15 || !$pdo->beginTransaction()) {
+            throw new RuntimeException('Invoice waiver requires transactional storage.');
+        }
+        try {
+            if (PlatformSuperAdmin::ownerId($pdo, true) === null
+                || (new PlatformSuperAdmin($this->app))->currentAccess() === null
+                || PlatformSuperAdmin::id($this->app->auth()->user()['id'] ?? null) !== $actorId) {
+                throw new RuntimeException('Invoice waiver is not authorized.');
+            }
+            // Lock the same invoice row that a Checkout request must reserve.
+            $query = $pdo->prepare('SELECT i.*, o.customer_id AS order_customer_id, o.order_type,
+                o.status AS order_status, o.paid_at AS order_paid_at, o.currency AS order_currency, o.total_amount AS order_total_amount
+                FROM invoices i INNER JOIN orders o ON o.id = i.order_id WHERE i.id = ? FOR UPDATE');
+            $query->execute([$invoiceId]);
+            $invoice = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$invoice || $invoice['stripe_checkout_exposure'] === null || (string) $invoice['stripe_checkout_exposure'] !== '0'
+                || $invoice['status'] !== 'unpaid' || $invoice['paid_at'] !== null
+                || $invoice['order_type'] !== 'initial' || $invoice['order_status'] !== 'pending' || $invoice['order_paid_at'] !== null
+                || (int) $invoice['customer_id'] !== (int) $invoice['order_customer_id']) {
+                throw new RuntimeException('This invoice is not eligible for a waiver.');
+            }
+            $this->invoiceMinorUnits($invoice, $this->stripe());
+            $orderId = (int) $invoice['order_id'];
+            $query = $pdo->prepare('SELECT oi.service_id, s.customer_id, s.status, s.billing_status
+                FROM order_items oi INNER JOIN services s ON s.id = oi.service_id WHERE oi.order_id = ? FOR UPDATE');
+            $query->execute([$orderId]);
+            $items = $query->fetchAll(PDO::FETCH_ASSOC);
+            $item = $items[0] ?? null;
+            $query = $pdo->prepare('SELECT id FROM invoices WHERE order_id = ? FOR UPDATE');
+            $query->execute([$orderId]);
+            $invoices = $query->fetchAll(PDO::FETCH_COLUMN);
+            $query = $pdo->prepare('SELECT id FROM payments WHERE invoice_id = ? LIMIT 1 FOR UPDATE');
+            $query->execute([$invoiceId]);
+            if (count($invoices) !== 1 || $query->fetchColumn() !== false || count($items) !== 1 || $item === null
+                || (int) $item['service_id'] !== $serviceId || (int) $item['customer_id'] !== (int) $invoice['customer_id']
+                || $item['status'] !== 'awaiting_payment' || $item['billing_status'] !== 'unpaid') {
+                throw new RuntimeException('This invoice does not belong to one eligible service.');
+            }
+            $this->assertCheckoutSubscriptions($orderId, (int) $invoice['customer_id'], $this->stripe());
+            $subscription = $this->requireSubscription($pdo, $serviceId);
+            if ($subscription['status'] !== 'pending_activation' || $subscription['activated_at'] !== null) {
+                throw new RuntimeException('This service has already entered its billing cycle.');
+            }
+            $pdo->prepare("UPDATE invoices SET status = 'waived', updated_at = NOW() WHERE id = ?")->execute([$invoiceId]);
+            $pdo->prepare("UPDATE orders SET status = 'waived', updated_at = NOW() WHERE id = ?")->execute([$orderId]);
+            $this->app->serviceLifecycle()->queueProvisioning($serviceId, $actorId, true);
+            $this->activateSubscription($pdo, $serviceId, $invoiceId);
+            $this->app->audit()->log($actorId, 'billing.initial_invoice_waived', 'invoice', $invoiceId, [
+                'order_id' => $orderId, 'service_id' => $serviceId, 'reason' => $reason,
+            ]);
+            if (!$pdo->commit()) {
+                throw new RuntimeException('Invoice waiver could not be confirmed.');
+            }
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            throw $error;
+        }
     }
 
     public function handleStripeWebhook(string $payload, string $signatureHeader): void
@@ -957,11 +1088,12 @@ class BillingService
         string $description,
         string $currency,
         string $amount,
-        string $dueAt
+        string $dueAt,
+        ?int $checkoutExposure = null
     ): int {
         $invoiceStatement = $pdo->prepare(
-            'INSERT INTO invoices (customer_id, order_id, status, total_amount, currency, due_at, created_at, updated_at)
-             VALUES (:customer_id, :order_id, :status, :total_amount, :currency, :due_at, NOW(), NOW())'
+            'INSERT INTO invoices (customer_id, order_id, status, total_amount, currency, due_at, stripe_checkout_exposure, created_at, updated_at)
+             VALUES (:customer_id, :order_id, :status, :total_amount, :currency, :due_at, :checkout_exposure, NOW(), NOW())'
         );
         $invoiceStatement->execute([
             'customer_id' => $customerId,
@@ -970,6 +1102,7 @@ class BillingService
             'total_amount' => $amount,
             'currency' => $currency,
             'due_at' => $dueAt,
+            'checkout_exposure' => $checkoutExposure,
         ]);
 
         $invoiceId = (int) $pdo->lastInsertId();

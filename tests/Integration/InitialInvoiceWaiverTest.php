@@ -1,0 +1,121 @@
+<?php
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/bootstrap.php';
+
+use App\Application;
+use App\Services\BillingService;
+use App\Services\StripeService;
+use App\Controllers\AdminController;
+use App\Http\Request;
+use App\Http\Response;
+
+$dsn = getenv('MIGRATION_TEST_DSN');
+if (getenv('MIGRATION_TEST_ALLOW_CREATE') !== '1' || !is_string($dsn) || $dsn === '' || preg_match('/(?:^|;)dbname\s*=/i', $dsn)) {
+    throw new RuntimeException('Explicit disposable MariaDB fixture configuration required.');
+}
+$user = (string) getenv('MIGRATION_TEST_USER');
+$password = (string) getenv('MIGRATION_TEST_PASSWORD');
+$options = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC];
+$server = new PDO($dsn, $user, $password, $options);
+$database = 'sitecritter_waiver_fixture_' . bin2hex(random_bytes(8));
+$server->exec('CREATE DATABASE ' . $database);
+$originalSession = $_SESSION ?? [];
+try {
+    $config = ['url' => 'https://fixture.invalid', 'db' => [
+        'dsn' => $dsn . ';dbname=' . $database, 'user' => $user, 'pass' => $password, 'options' => $options],
+        'notifications' => ['email_transport' => 'log']];
+    $disabled = new Application($config);
+    $pdo = $disabled->db()->pdo();
+    foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $file) {
+        $sql = file_get_contents($file);
+        test_assert_true(is_string($sql));
+        $pdo->exec($sql);
+    }
+    $pdo->exec("INSERT INTO roles(id,name) VALUES(1,'admin'),(2,'customer');
+        INSERT INTO customers(id,name,billing_email,created_at,updated_at) VALUES(1,'Synthetic','fixture@example.invalid',NOW(),NOW());
+        INSERT INTO users(id,customer_id,name,email,password_hash,is_active,created_at,updated_at) VALUES
+        (1,NULL,'Owner fixture','owner@example.invalid','unused',1,NOW(),NOW()),
+        (2,1,'Customer fixture','customer@example.invalid','unused',1,NOW(),NOW()),
+        (3,NULL,'Ordinary admin fixture','staff@example.invalid','unused',1,NOW(),NOW());
+        INSERT INTO user_roles(user_id,role_id,created_at) VALUES(1,1,NOW()),(2,2,NOW()),(3,1,NOW());
+        UPDATE platform_owner SET user_id=1,bound_at=NOW() WHERE singleton=1;
+        INSERT INTO products(id,name,service_type,created_at,updated_at) VALUES(1,'Synthetic hosting','website_hosting',NOW(),NOW());
+        INSERT INTO plans(id,product_id,name,price_monthly,currency,created_at,updated_at) VALUES(1,1,'Synthetic hosting',90,'USD',NOW(),NOW())");
+    $app = new Application($config + ['billing' => ['initial_invoice_waivers_enabled' => true]]);
+    $competing = new Application($config + ['billing' => ['initial_invoice_waivers_enabled' => true]]);
+    $_SESSION = ['auth_user_id' => 1];
+    $serviceOf = static function (int $invoice) use ($pdo): int {
+        return (int) $pdo->query('SELECT oi.service_id FROM order_items oi JOIN invoices i ON i.order_id=oi.order_id WHERE i.id='.$invoice)->fetchColumn();
+    };
+    $legacy = $disabled->billing()->createOrderFromPlan(1, 1, 2);
+    test_assert_same(null, $pdo->query('SELECT stripe_checkout_exposure FROM invoices WHERE id='.$legacy)->fetchColumn());
+    test_assert_same(null, $app->billing()->initialWaiverCandidate($serviceOf($legacy)));
+    test_assert_throws(fn() => $app->billing()->waiveInitialInvoice($serviceOf($legacy), $legacy, 1, 'Legacy fixture'), RuntimeException::class, 'not eligible');
+    $invoice = $app->billing()->createOrderFromPlan(1, 1, 2);
+    $service = $serviceOf($invoice);
+    test_assert_same($invoice, (int) $app->billing()->initialWaiverCandidate($service)['id']);
+    test_assert_same(null, $disabled->billing()->initialWaiverCandidate($service));
+    $_SESSION = ['auth_user_id' => 3];
+    test_assert_throws(fn() => $app->billing()->waiveInitialInvoice($service, $invoice, 3, 'Ordinary admin'), RuntimeException::class, 'not authorized');
+    $_SESSION = ['auth_user_id' => 1];
+    test_assert_throws(fn() => $app->billing()->waiveInitialInvoice($service, $invoice, 1, ''), RuntimeException::class, 'valid');
+    test_assert_throws(fn() => $app->billing()->waiveInitialInvoice($service + 100, $invoice, 1, 'Wrong service'), RuntimeException::class, 'eligible service');
+    $pdo->exec("CREATE TRIGGER reject_waiver_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Fixture audit failure'");
+    test_assert_throws(fn() => $app->billing()->waiveInitialInvoice($service, $invoice, 1, 'Rollback proof'), PDOException::class);
+    $pdo->exec('DROP TRIGGER reject_waiver_audit');
+    test_assert_same('unpaid', $pdo->query('SELECT status FROM invoices WHERE id='.$invoice)->fetchColumn());
+    test_assert_same('awaiting_payment', $pdo->query('SELECT status FROM services WHERE id='.$service)->fetchColumn());
+    test_assert_same(0, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
+
+    $calls = 0;
+    $checkoutService = null;
+    $checkout = new BillingService($app, new StripeService('sk_test_fixture', 'whsec_fixture', static function () use (&$calls, &$checkoutService, $competing, $pdo): array {
+        $calls++;
+        [$svc, $invoice] = $checkoutService;
+        test_assert_same(1, (int) $pdo->query('SELECT stripe_checkout_exposure FROM invoices WHERE id='.$invoice)->fetchColumn());
+        // This uses a second DB connection while the synthetic provider is still in flight.
+        test_assert_throws(fn() => $competing->billing()->waiveInitialInvoice($svc, $invoice, 1, 'Concurrent request'), RuntimeException::class, 'not eligible');
+        return ['status' => 503, 'body' => '{"error":{"message":"Synthetic outage"}}'];
+    }));
+    $_SESSION['_csrf_token'] = 'fixture-admin-waiver';
+    $app->router()->post('/admin/services/{id}/waive-initial-invoice', [AdminController::class, 'waiveInitialInvoice']);
+    $submit = static function (array $body) use ($app, $service): int {
+        $request = new Request('POST', '/admin/services/' . $service . '/waive-initial-invoice', [], $body, '', ['REMOTE_ADDR' => '192.0.2.10']);
+        $response = $app->router()->dispatch($request, $app);
+        return (int) (new ReflectionProperty(Response::class, 'status'))->getValue($response);
+    };
+    $request = ['_csrf' => 'fixture-admin-waiver', 'invoice_id' => (string) $invoice, 'confirm_waiver' => '1', 'reason' => 'Fixture initial waiver'];
+    test_assert_same(403, $submit(array_replace($request, ['_csrf' => 'wrong'])));
+    test_assert_same(422, $submit(array_replace($request, ['confirm_waiver' => '0'])));
+    test_assert_same('unpaid', $pdo->query('SELECT status FROM invoices WHERE id='.$invoice)->fetchColumn());
+    test_assert_same(303, $submit($request));
+    test_assert_same(null, $app->billing()->initialWaiverCandidate($service));
+    test_assert_throws(fn() => $checkout->startStripeCheckoutForCustomer(1, $invoice, 2), RuntimeException::class, 'not awaiting payment');
+    test_assert_same(0, $calls);
+    test_assert_throws(fn() => $app->billing()->waiveInitialInvoice($service, $invoice, 1, 'Duplicate'), RuntimeException::class, 'not eligible');
+    $ledger = $pdo->query('SELECT i.status,i.paid_at,i.total_amount,o.status AS order_status,o.paid_at AS order_paid_at FROM invoices i JOIN orders o ON o.id=i.order_id WHERE i.id='.$invoice)->fetch(PDO::FETCH_ASSOC);
+    test_assert_same(['status'=>'waived','paid_at'=>null,'total_amount'=>'90.00','order_status'=>'waived','order_paid_at'=>null], $ledger);
+    $sub = $pdo->query('SELECT status,current_amount,billing_interval,next_invoice_at FROM subscriptions WHERE service_id='.$service)->fetch(PDO::FETCH_ASSOC);
+    test_assert_same('active', $sub['status']);
+    test_assert_same('90.00', $sub['current_amount']);
+    test_assert_same('month', $sub['billing_interval']);
+    test_assert_true(is_string($sub['next_invoice_at']) && $sub['next_invoice_at'] !== '');
+    test_assert_same('queued', $pdo->query('SELECT status FROM services WHERE id='.$service)->fetchColumn());
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='billing.initial_invoice_waived' AND actor_user_id=1")->fetchColumn());
+
+    $outageInvoice = $app->billing()->createOrderFromPlan(1, 1, 2);
+    $checkoutService = [$serviceOf($outageInvoice), $outageInvoice];
+    test_assert_throws(fn() => $checkout->startStripeCheckoutForCustomer(1, $outageInvoice, 2), RuntimeException::class, 'Stripe rejected');
+    test_assert_same(1, $calls);
+    test_assert_same(null, $app->billing()->initialWaiverCandidate($checkoutService[0]));
+    test_assert_throws(fn() => $app->billing()->waiveInitialInvoice($checkoutService[0], $outageInvoice, 1, 'Post-outage retry'), RuntimeException::class, 'not eligible');
+    test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
+    echo "[PASS] Legacy and exposed refusal, role/scope, audit rollback, waived ledger, renewal unchanged, Checkout-before-waiver fence across connections\n";
+} finally {
+    $_SESSION = $originalSession;
+    if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }
+    $server->exec('DROP DATABASE ' . $database);
+}
