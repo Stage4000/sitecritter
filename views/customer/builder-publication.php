@@ -34,11 +34,11 @@
     <section><h2>Saved link checks</h2><p>Only saved, selected public Builder pages are checked. External websites are not fetched.</p>
         <?php if (isset($report) && ($report['complete'] ?? false) !== true): ?>
             <p>The link check did not finish. It may have missed issues.</p>
-        <?php elseif (($release_error ?? null) === null && isset($report) && ($report['errors'] ?? null) === [] && ($report['issues'] ?? null) === []): ?>
+        <?php elseif (isset($report) && ($report['errors'] ?? null) === [] && ($report['issues'] ?? null) === []): ?>
             <?php if (($report['scanned_pages'] ?? null) === 0): ?>
                 <p>No pages were checked. Save a public page in Builder and make sure it’s not left out of the next release.</p>
                 <a class="d-inline-flex align-items-center" href="/services/<?= e((string) $service['id']) ?>/builder">Open this site’s Builder</a>
-            <?php elseif (($report['scanned_pages'] ?? 0) > 0): ?>
+            <?php elseif (($release_error ?? null) === null && ($report['scanned_pages'] ?? 0) > 0): ?>
                 <p>No link issues found on the <?= (int) $report['scanned_pages'] ?> saved <?= $report['scanned_pages'] === 1 ? 'page' : 'pages' ?> checked. This is not a check of the live site.</p>
             <?php endif; ?>
         <?php endif; ?>

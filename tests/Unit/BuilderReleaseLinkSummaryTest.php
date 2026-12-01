@@ -20,6 +20,9 @@ return [
         test_assert_true(str_contains($zero, 'No pages were checked.'));
         test_assert_true(str_contains($zero, 'href="/services/317/builder">Open this site’s Builder</a>'));
         test_assert_true(!str_contains($zero, 'No link issues found'));
+        $zeroWithError = $render($base + ['scanned_pages' => 0], 'A release needs a public page.');
+        test_assert_true(str_contains($zeroWithError, 'No pages were checked.'));
+        test_assert_true(!str_contains($zeroWithError, 'No link issues found'));
         $checked = $render($base + ['scanned_pages' => 1]);
         test_assert_true(str_contains($checked, 'No link issues found on the 1 saved page checked. This is not a check of the live site.'));
         $incomplete = $render(['complete' => false] + $base + ['scanned_pages' => 2]);
