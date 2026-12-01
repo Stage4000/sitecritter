@@ -38,23 +38,29 @@ foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $
 }
 ?>
 <style>
+:is(.site-workspace, .site-navigation) {
+    --site-link-ink: #124a83;
+    --site-link-paper: #fff;
+    --site-link-current: #eaf3fc;
+}
+
 .site-workspace { max-width: 960px; margin: 0 auto; padding: 24px 16px; color: var(--bs-body-color, #182230); font-size: 1.125rem; line-height: 1.6; overflow-wrap: anywhere; }
-.site-workspace a { color: var(--bs-link-color, #124a83); text-decoration: underline; }
-.site-workspace a:focus-visible { outline: 3px solid var(--bs-link-color, #124a83); outline-offset: 3px; }
+.site-workspace a:not(.btn) { color: var(--site-link-ink, #124a83); text-decoration: underline; }
+.site-workspace a:focus-visible { outline: 3px solid var(--site-link-ink, #124a83); outline-offset: 3px; }
 .site-navigation, .site-workspace nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 24px; }
 .site-navigation-links { display: flex; flex-wrap: wrap; gap: 8px; }
 .site-navigation-compact { display: none; }
 .site-navigation .site-link, .site-workspace .site-link { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid #63758a; border-radius: 6px; }
-.site-navigation .site-link { color: var(--bs-link-color, #124a83); background: var(--bs-body-bg, #fff); text-decoration: none; }
+.site-navigation .site-link { color: var(--site-link-ink, #124a83); background: var(--site-link-paper, #fff); text-decoration: none; }
 .site-navigation .site-link:hover { text-decoration: underline; }
-.site-navigation .site-link:focus-visible { outline: 3px solid var(--bs-link-color, #124a83); outline-offset: 3px; }
-.site-navigation .site-link[aria-current] { background: var(--bs-tertiary-bg, #eaf3fc); border-color: var(--bs-link-color, #124a83); font-weight: 650; }
+.site-navigation .site-link:focus-visible { outline: 3px solid var(--site-link-ink, #124a83); outline-offset: 3px; }
+.site-navigation .site-link[aria-current] { background: var(--site-link-current, #eaf3fc); border-color: var(--site-link-ink, #124a83); font-weight: 650; }
 @media (max-width: 767.98px) {
     .site-navigation-wide { display: none; }
     .site-navigation-compact { display: block; width: 100%; min-width: 0; }
-    .site-navigation-compact summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; list-style: none; min-height: 44px; padding: 8px 14px; border: 1px solid #63758a; border-radius: 6px; background: var(--bs-body-bg, #fff); color: var(--bs-link-color, #124a83); cursor: pointer; }
+    .site-navigation-compact summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; list-style: none; min-height: 44px; padding: 8px 14px; border: 1px solid #63758a; border-radius: 6px; background: var(--site-link-paper, #fff); color: var(--site-link-ink, #124a83); cursor: pointer; }
     .site-navigation-compact summary::-webkit-details-marker { display: none; }
-    .site-navigation-compact summary:focus-visible { outline: 3px solid var(--bs-link-color, #124a83); outline-offset: 3px; }
+    .site-navigation-compact summary:focus-visible { outline: 3px solid var(--site-link-ink, #124a83); outline-offset: 3px; }
     .site-navigation-current { display: inline-flex; align-items: center; column-gap: 12px; }
     .site-navigation-current::after { content: ''; display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
     .site-navigation-compact[open] .site-navigation-current::after { transform: rotate(225deg); }
@@ -64,10 +70,11 @@ foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $
 .site-workspace .message-card { display: block; padding: 16px; margin: 12px 0; border: 1px solid #63758a; border-radius: 8px; overflow-wrap: anywhere; }
 .site-workspace .message-card span { display: block; color: var(--bs-secondary-color, #344054); }
 .site-workspace .message-body { white-space: pre-wrap; overflow-wrap: anywhere; padding: 16px; background: var(--bs-tertiary-bg, #f3f5f7); border-radius: 8px; }
-.site-workspace .email-retry-button { font: inherit; min-height: 48px; padding: 10px 16px; background: #124a83; color: #fff; border: 2px solid var(--bs-link-color, #124a83); border-radius: 6px; cursor: pointer; }
+.site-workspace .email-retry-button { font: inherit; min-height: 48px; padding: 10px 16px; background: #124a83; color: #fff; border: 2px solid var(--site-link-ink, #124a83); border-radius: 6px; cursor: pointer; }
 .site-workspace .email-retry-button:focus-visible { outline: 3px solid var(--bs-emphasis-color, #182230); outline-offset: 4px; }
 .site-workspace dt { font-weight: 700; margin-top: 12px; }.site-workspace dd { margin-left: 0; overflow-wrap: anywhere; }
 @media (prefers-color-scheme: dark) {
+:root:not([data-bs-theme]) :is(.site-workspace, .site-navigation) { --site-link-ink: #a6dbff; --site-link-paper: #203844; --site-link-current: #294450; }
 :root:not([data-bs-theme]) .site-workspace.site-messages{
         color: #e9f3f9;
         background: #172735;
@@ -93,6 +100,7 @@ foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $
 :root:not([data-bs-theme]) .site-messages :is(.email-retry-button, .btn-outline-primary):hover{ color: #fff; background: #36516b; }
 }
 
+:root[data-bs-theme="dark"] :is(.site-workspace, .site-navigation) { --site-link-ink: #a6dbff; --site-link-paper: #203844; --site-link-current: #294450; }
 :root[data-bs-theme="dark"] .site-workspace.site-messages{
         color: #e9f3f9;
         background: #172735;
