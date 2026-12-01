@@ -27,9 +27,11 @@ def documents(process=None, modules=None, images=None, boot=BOOT):
     images = copy.deepcopy(fixture.IMAGES if images is None else images)
     expected = {scope: {} for scope in v.SCOPES - {'cohort', 'drain'}}
     expected.update(process=process, modules=dict(modules=modules, executable_images_sha256=v.module_observation.image_digest(images)))
-    profile = v.canonical(dict(version=3, purpose='frontend-serving-profile', panel_host='panel.example.invalid',
-                               bootstrap_mpm_generation=0, executable_images=images, expected=expected))
-    acceptance = v.canonical(dict(version=3, purpose='native-frontend-serving-acceptance', profile_sha256=v.digest(profile),
+    configuration = dict(files={v.process_observation.LAYOUT.master:H}, environment_sha256=H,
+                         cohort_key_sha256=H, worker_uid=33, probe_port=990)
+    profile = v.canonical(dict(version=4, purpose='frontend-serving-profile', panel_host='panel.example.invalid',
+                               bootstrap_mpm_generation=0, executable_images=images, apache_configuration=configuration, expected=expected))
+    acceptance = v.canonical(dict(version=4, purpose='native-frontend-serving-acceptance', profile_sha256=v.digest(profile),
                                   bundle_sha256=H, source_sha256=H, producer_sha256=H, boot_id=boot,
                                   minimum_generation=1, evidence_sha256=H))
     return acceptance, profile
@@ -76,13 +78,13 @@ class ProfileTests(unittest.TestCase):
     def test_exact_complete_image_policy_is_bound_to_acceptance(self):
         raws = documents()
         acceptance, plan = self.check(raws)
-        self.assertEqual(3, acceptance['version'])
+        self.assertEqual(4, acceptance['version'])
         self.assertEqual(fixture.IMAGES, plan['executable_images'])
         self.assertEqual(v.digest(raws[1]), acceptance['profile_sha256'])
 
     def test_legacy_mixed_boolean_and_unknown_versions_refuse(self):
         for part in ('acceptance', 'profile'):
-            for version in (2, True, 4, '3'):
+            for version in (2, 3, True, 5, '4'):
                 with self.subTest(part=part, version=version), self.assertRaises(v.a.Denied):
                     self.check(change(documents(), part, lambda value: value.update(version=version)))
         raws = change(documents(), 'profile', lambda value: value.update(version=2))
@@ -127,7 +129,7 @@ class ProfileTests(unittest.TestCase):
     def test_duplicate_keys_and_unbound_profile_bytes_refuse(self):
         acceptance, profile = documents()
         with self.assertRaises(v.a.Denied):
-            self.check((acceptance, profile.replace(b'{', b'{"version":3,', 1)))
+            self.check((acceptance, profile.replace(b'{', b'{"version":4,', 1)))
         with self.assertRaises(v.a.Denied):
             self.check((acceptance, profile + b'\n'))
 

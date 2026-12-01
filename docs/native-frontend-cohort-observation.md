@@ -61,10 +61,10 @@ Other tests exercise missing/foreign/drifted pinned modules, default refusal and
 direct use of the resulting scopes by the complete v2 producer/validator/gate.
 The latter uses explicit kernel/probe fakes; its other scopes are also fixtures.
 
-The pinned native inventory is now26 files. The serving import closure includes
+The pinned native inventory is now27 files with protected process capture. The serving import closure includes
 both this component and its private Apache observer with shared admission/listener
-types. Existing25-file acceptance cannot authorize the changed source. Profile
-and acceptance format3 and artifact/manifest/proof/floor format2 are unchanged.
+types. Existing26-file acceptance cannot authorize the changed source. Profile
+and acceptance require format4; artifact/manifest/proof/floor format2 is unchanged.
 
 These measurements do not prove that arbitrary on-disk configuration is loaded,
 that directives/handlers are safe, or that TLS/FPM/routing/legacy-cutover scopes

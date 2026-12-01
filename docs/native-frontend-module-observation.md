@@ -54,11 +54,12 @@ Memory maps describe mapped objects, not Apache's active module registry.
 Apache module. These facts measure approved backing-file bytes and mapped-image
 coverage; they do not prove registration, directives, private copy-on-write memory
 integrity or functional handlers. Built-in code is bound through the independently
-verified executable digest. Version-3 serving approval now binds the complete
+verified executable digest. Serving approval binds the complete
 image list and digest; the optional `ProfileModuleObservation` component reads
 that exact protected policy before/after measurement, derives its inputs from
 the profile and brackets the entire operation in the lease. Older profile and
-acceptance versions refuse; existing artifact/proof/floor formats remain v2.
+acceptance versions refuse; current profile/acceptance format4 also binds protected
+configuration provenance. Existing artifact/proof/floor formats remain v2.
 This component supplies only the mapped-image scope. Accepted full config/profile
 parsing, current worker
 cohort/drain, cutover, listener/TLS/routing probes and all root/source leases remain
@@ -66,8 +67,8 @@ mandatory. This does not replace those scopes or defend against hostile root/ker
 changes after the snapshot. No target memory is read, no `apache2 -M` subprocess
 is invoked, and no customer HTTP request is sent.
 
-The new file changes the native bundle to 25 files and changes the pinned launcher.
-Old 24-file acceptance documents cannot authorize this bundle. Import is through
+The mapped-image collector is part of the current27-file pinned native inventory.
+Old26-file acceptance documents cannot authorize this changed bundle. Import is through
 the verified serving closure, preserving shared admission/listener types and
 refusing ambient/replaced module bytes. No service entry chooses this collector.
 Fresh independent acceptance and the original protected disposable Apache/FPM

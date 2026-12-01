@@ -53,7 +53,7 @@ or FPM-only fallback.
 
 Owned acceptance/profile files use fixed paths under
 `/etc/sitecritter/frontend-serving-v2.*.json`. Acceptance and profile now require
-version **3**; older/mixed versions refuse without migration or fallback. Artifact,
+version **4**; older/mixed versions refuse without migration or fallback. Artifact,
 manifest, proof and floor wire versions remain **2**, as do the fixed filenames.
 Acceptance binds profile, bundle,
 source, producer, boot ID, minimum generation and acceptance evidence. The
@@ -78,7 +78,7 @@ Producer and request gate share one validator for eight scopes:
 The optional [mapped-image collector](native-frontend-module-observation.md)
 provides the backing-code measurement for the module scope. It requires an
 independently approved complete executable-image closure in addition to module
-paths. The version-3 profile binds `executable_images`, an exact canonical map of
+paths. The profile binds `executable_images`, an exact canonical map of
 all approved executable-image paths to static SHA256 digests, including
 `/usr/sbin/apache2`. The module scope contains `modules` plus
 `executable_images_sha256`, the SHA256 of that sorted canonical ASCII JSON map.
@@ -95,6 +95,19 @@ five-second lease. Its default refuses before clock/filesystem access. It does
 not select a full observer or create acceptance from discovered maps.
 Mapped bytes do not establish module registration/configuration;
 the accepted full profile and remaining behavioral scopes are still required.
+
+The optional [process/configuration capture](native-frontend-process-observation.md)
+binds the complete protected static include tree, derived selector/fragment bytes,
+approved environment and private probe template/key to the current frame.
+Version4 requires static `apache_configuration` policy. Its canonical provenance
+digest includes the actual measured files and a secret-redacted probe descriptor,
+avoiding a self-reference between profile and manifest. It replaces the old
+candidate-only process config hash. `$configuration_sha256` is derived from exact
+accepted policy and current immutable artifact/manifest, and both producer and
+request gate require it. The private probe remains inside the held capture; the
+process scope is unavailable until final file/policy checks complete. This does
+not prove a past reload: controlled test/reload execution and the full observer
+with root/source leases and functional probes remain required.
 
 Successful tenant probes require the intended FPM tenant and current server-set
 authorizer generation. Wrong-SNI probes must present a different SNI; old
