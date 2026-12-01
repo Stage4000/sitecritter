@@ -31,7 +31,9 @@ $passed = [];
 
 function real_auth_request(Application $app, string $path, array $input = [], string $method = 'POST'): array
 {
-    $response = $app->router()->dispatch(new Request($method, $path, [], $input, '', ['REMOTE_ADDR' => '192.0.2.88']), $app);
+    $url = parse_url($path); parse_str($url['query'] ?? '', $query);
+    $_SERVER['REQUEST_URI'] = $path;
+    $response = $app->router()->dispatch(new Request($method, $url['path'], $query, $input, '', ['REMOTE_ADDR' => '192.0.2.88']), $app);
     $field = static fn(string $name): mixed => (new ReflectionProperty(Response::class, $name))->getValue($response);
     return ['body' => $field('body'), 'headers' => $field('headers'), 'status' => $field('status')];
 }
@@ -56,11 +58,16 @@ try {
         $app->router()->post($path, [AuthController::class, $post]);
     }
     $app->router()->post('/logout', [AuthController::class, 'logout']);
+    $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'catalog']);
     $pdo = $app->db()->pdo();
     foreach (glob(dirname(__DIR__, 2) . '/migrations/*.sql') ?: [] as $migration) {
         $sql = file_get_contents($migration); test_assert_true(is_string($sql)); $pdo->exec($sql);
     }
     $pdo->exec("INSERT INTO roles(name) VALUES('customer'),('admin')");
+    $pdo->exec("INSERT INTO products(id,name,description,service_type,is_active,created_at,updated_at) VALUES
+        (50,'Synthetic Hosting','Fixture','website_hosting',1,NOW(),NOW()),(51,'Synthetic Email','Fixture','email_service',1,NOW(),NOW());
+        INSERT INTO plans(id,product_id,name,price_monthly,currency,storage_gb,email_accounts,builder_enabled,is_active,created_at,updated_at) VALUES
+        (501,50,'Signup plan','12.00','USD',10,0,1,1,NOW(),NOW()),(502,51,'Email add-on','2.00','USD',1,5,0,1,NOW(),NOW())");
     $input = ['_csrf' => 'synthetic-auth-csrf', 'company_name' => 'Synthetic business', 'full_name' => 'Owner <script>private</script>',
         'email' => 'OWNER@EXAMPLE.INVALID', 'password' => $private, 'password_confirmation' => $private, 'arbitrary_secret' => $private];
 
@@ -125,6 +132,50 @@ try {
     }
     test_assert_same(false, str_contains(json_encode($pdo->query('SELECT * FROM audit_logs')->fetchAll(), JSON_THROW_ON_ERROR), $private));
     $passed[] = 'Wrong-password retry real password verification and logout preserve unrelated session state without password persistence or log exposure';
+
+    $view = real_auth_request($app, '/register?plan=501', [], 'GET')['body'];
+    test_assert_true(str_contains($view, 'name="plan" value="501"'));
+    test_assert_true(str_contains($view, '/login?plan=501'));
+    test_assert_true(str_contains($view, 'Signup plan'));
+    $selected = array_replace($input, ['plan' => '501']);
+    test_assert_same('/register?plan=501', real_auth_request($app, '/register', array_replace($selected, ['password' => 'short']))['headers']['Location']);
+    test_assert_same('/register?plan=501', real_auth_request($app, '/register', $selected)['headers']['Location']);
+    test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn());
+    test_assert_same('/login?plan=501', real_auth_request($app, '/login', ['_csrf'=>'synthetic-auth-csrf','plan'=>'501','email'=>'owner@example.invalid','password'=>'wrong'])['headers']['Location']);
+    $response = real_auth_request($app, '/login', ['_csrf'=>'synthetic-auth-csrf','plan'=>'501','email'=>'owner@example.invalid','password'=>$private,'return_to'=>'https://evil.example']);
+    test_assert_same('/catalog?plan=501#plan-501', $response['headers']['Location']);
+    real_auth_request($app, '/logout', ['_csrf'=>'synthetic-auth-csrf']);
+    $response = real_auth_request($app, '/register', array_replace($selected, ['email'=>'selected@example.invalid']));
+    test_assert_same('/catalog?plan=501#plan-501', $response['headers']['Location']);
+    test_assert_same(2, (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn());
+    real_auth_private_session($sessionFile, $private);
+    foreach (['services','invoices','jobs'] as $table) { test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn()); }
+    $passed[] = 'Real signup and existing-customer login preserve a bounded plan hint through validation and duplicate retries without creating orders services jobs or retaining secrets';
+
+    $pdo->exec("UPDATE plans SET price_monthly='17.75' WHERE id=501");
+    $view = real_auth_request($app, '/catalog?plan=501', [], 'GET')['body'];
+    test_assert_true(str_contains($view, 'data-signup-choice')); test_assert_true(str_contains($view, '$17.75'));
+    test_assert_same(false, str_contains($view, '$12.00'));
+    $pdo->exec('UPDATE plans SET is_active=0 WHERE id=501');
+    $view = real_auth_request($app, '/catalog?plan=501', [], 'GET')['body'];
+    test_assert_true(str_contains($view, 'Your earlier plan choice is no longer available.'));
+    test_assert_same(false, str_contains($view, 'data-signup-choice'));
+    $count = (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn();
+    test_assert_same('/catalog?plan=501#plan-501', real_auth_request($app, '/register?plan=501', [], 'GET')['headers']['Location']);
+    test_assert_same('/catalog?plan=501#plan-501', real_auth_request($app, '/register', array_replace($selected, ['email'=>'stale-tab@example.invalid']))['headers']['Location']);
+    test_assert_same($count, (int) $pdo->query('SELECT COUNT(*) FROM users')->fetchColumn());
+    real_auth_request($app, '/logout', ['_csrf'=>'synthetic-auth-csrf']);
+    foreach (['501','502','999'] as $id) {
+        $view = real_auth_request($app, '/register?plan=' . $id, [], 'GET')['body'];
+        test_assert_true(str_contains($view, 'That plan can’t be confirmed right now.'));
+    }
+    foreach (['plan[]=501','plan=001','plan=https%3A%2F%2Fevil.example'] as $query) {
+        $view = real_auth_request($app, '/register?' . $query, [], 'GET')['body'];
+        test_assert_same(false, str_contains($view, 'name="plan"'));
+    }
+    foreach (['services','invoices','jobs'] as $table) { test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn()); }
+    real_auth_private_session($sessionFile, $private);
+    $passed[] = 'Current MariaDB catalog governs signup review after price changes or withdrawal and refuses retired email unknown structured and redirect-shaped hints without automatic ordering';
 } finally {
     if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
     if (isset($pdo) && $pdo->inTransaction()) { $pdo->rollBack(); }

@@ -14,10 +14,12 @@ if ($websiteHint === null && count($emailParents) === 1) {
     }
 }
 $hostingPlanId = null;
+$signupPlanId = $signup_plan_id ?? null;
+$signupPlan = null;
 foreach ($plans as $plan) {
     if ($plan['service_type'] === 'website_hosting') {
-        $hostingPlanId = $plan['id'];
-        break;
+        $hostingPlanId ??= $plan['id'];
+        if ((string) $plan['id'] === $signupPlanId) $signupPlan = $plan;
     }
 }
 ?>
@@ -30,6 +32,18 @@ foreach ($plans as $plan) {
         </div>
         <a class="btn btn-outline-secondary" href="/dashboard">Back to dashboard</a>
     </div>
+
+    <?php if ($signupPlanId !== null): ?>
+        <div class="site-catalog-choice" role="status">
+            <?php if ($signupPlan !== null): ?>
+                <strong>Your plan choice: <?= e($signupPlan['product_name']) ?> · <?= e($signupPlan['name']) ?>.</strong>
+                Review the current price and details below. An invoice is created only when you choose Create order.
+                <a href="#<?= e('plan-' . $signupPlanId) ?>">Review your plan</a>
+            <?php else: ?>
+                Your earlier plan choice is no longer available. Choose from the current plans below.
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
 
     <?php if (!$plans): ?>
         <p class="site-catalog-empty">No plans are available right now. You can still manage existing services from your dashboard.</p>
@@ -48,9 +62,10 @@ foreach ($plans as $plan) {
                 $canConfigureEmail = $hasEmailHosting && (!$perInbox || ($inboxLimit > 0 && $rateReady));
                 $planFragment = 'plan-' . (string) $plan['id'];
             ?>
-            <div class="col-md-4" id="<?= e($planFragment) ?>">
+            <div class="col-md-4" id="<?= e($planFragment) ?>"<?= $signupPlan !== null && (string) $plan['id'] === $signupPlanId ? ' data-signup-choice' : '' ?>>
                 <div class="card metric-card h-100">
                     <div class="card-body">
+                        <?php if ($signupPlan !== null && (string) $plan['id'] === $signupPlanId): ?><p class="site-catalog-choice-label">Your plan choice</p><?php endif; ?>
                         <p class="text-muted small mb-1"><?= e($plan['product_name']) ?></p>
                         <h2 class="h4"><?= e($plan['name']) ?></h2>
                         <?php if ((!$isDomain && !$perInbox) || (($annualDomain || $perInbox) && $rateReady)): ?>

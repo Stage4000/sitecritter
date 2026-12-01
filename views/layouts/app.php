@@ -56,7 +56,7 @@
     </script>
     <title><?= e(!empty($staffSupportInbox) ? 'Support inbox | ' . ($platformDisplayName ?? $app->config('name')) : ($documentTitle ?? $app->config('name'))) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="/assets/app.css?v=sidebar-2" rel="stylesheet">
+    <link href="/assets/app.css?v=signup-1" rel="stylesheet">
     <?php if (!empty($staffSupportInbox)): ?>
         <link href="/support/inbox.css?v=scrollbars-1" rel="stylesheet">
     <?php endif; ?>
@@ -152,8 +152,9 @@
                             <button type="submit" class="btn btn-outline-secondary btn-sm">Sign out</button>
                         </form>
                     <?php else: ?>
-                        <a class="btn btn-outline-primary btn-sm" href="/login">Sign in</a>
-                        <a class="btn btn-primary btn-sm" href="/register">Create account</a>
+                        <?php $entryPlan = \App\Services\CatalogService::signupPlanId($signup_plan_id ?? null); $entryQuery = $entryPlan !== null ? '?plan=' . $entryPlan : ''; ?>
+                        <a class="btn btn-outline-primary btn-sm" href="/login<?= e($entryQuery) ?>">Sign in</a>
+                        <a class="btn btn-primary btn-sm" href="/register<?= e($entryQuery) ?>">Create account</a>
                     <?php endif; ?>
                 </div>
         </div>

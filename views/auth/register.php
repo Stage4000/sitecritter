@@ -2,9 +2,11 @@
     <section class="site-auth-card" aria-labelledby="register-heading">
         <p class="site-auth-eyebrow">SiteCritter account</p>
         <h1 id="register-heading">Create your customer account</h1>
-        <p class="site-auth-intro">Set up your SiteCritter customer account.</p>
+        <p class="site-auth-intro">Start with your account. You’ll review your plan before placing an order.</p>
+        <?php require __DIR__ . '/partials/plan-choice.php'; ?>
         <form class="site-auth-form" method="post" action="/register">
             <?= csrf_input() ?>
+            <?php if (isset($signup_plan_id)): ?><input type="hidden" name="plan" value="<?= e($signup_plan_id) ?>"><?php endif; ?>
             <div class="mb-3">
                 <label class="form-label" for="register-company-name">Business name</label>
                 <input class="form-control" type="text" id="register-company-name" name="company_name" autocomplete="organization" value="<?= e(old('company_name')) ?>" required>
@@ -19,11 +21,12 @@
             </div>
             <div class="mb-4">
                 <label class="form-label" for="register-password">Password</label>
-                <input class="form-control" type="password" id="register-password" name="password" autocomplete="new-password" aria-describedby="register-password-hint" required>
+                <input class="form-control" type="password" id="register-password" name="password" autocomplete="new-password" minlength="10" aria-describedby="register-password-hint" required>
                 <div class="form-text" id="register-password-hint">Use at least 10 characters.</div>
             </div>
+            <p class="site-auth-reassurance">Creating an account does not place an order or charge you.</p>
             <button class="btn site-auth-submit w-100" type="submit">Create account</button>
         </form>
-        <p class="site-auth-alternate">Already have an account? <a href="/login">Sign in</a></p>
+        <p class="site-auth-alternate">Already have an account? <a href="/login<?= isset($signup_plan_id) ? '?plan=' . e($signup_plan_id) : '' ?>">Sign in</a></p>
     </section>
 </div>

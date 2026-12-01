@@ -1,0 +1,139 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {createInterface} from 'node:readline';
+import {readFileSync,mkdirSync} from 'node:fs';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {resolve} from 'node:path';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
+const origin='https://signup.example.test';
+const css=readFileSync(new URL('../../public/assets/app.css',import.meta.url));
+const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
+let browser;
+before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
+after(async()=>browser?.close());
+async function environment(t,{width=390,theme='light',javascript=true}={}) {
+ const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./signup-funnel-fixture.php',import.meta.url))]);
+ const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');
+ assert.equal(JSON.parse((await lines.next()).value).ready,true);
+ let pending=Promise.resolve();
+ const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});pending=next.catch(()=>{});return next;};
+ const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:javascript,colorScheme:javascript?(theme==='light'?'dark':'light'):theme});
+ if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
+ t.after(async()=>{for(const p of context.pages())await p.close();await context.unrouteAll({behavior:'wait'});await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);});
+ const requests=[],responses=[];
+ await context.route('**/*',async route=>{
+  const request=route.request(),url=new URL(request.url());
+  if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
+  assert.equal(url.origin,origin,'No external traffic');
+  if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:css});
+  if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+  if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+  assert.ok(['/','/register','/login','/catalog','/dashboard'].includes(url.pathname),url.pathname);
+  const form=Object.fromEntries(new URLSearchParams(request.postData()||''));requests.push({method:request.method(),path:url.pathname,form});
+  const r=await fixture({method:request.method(),path:url.pathname+url.search,form});responses.push(r);
+  assert.equal(r.session_retains_password,false);assert.equal(r.state.invoices,0);assert.equal(r.state.jobs,0);assert.equal(r.state.services,1);
+  if(r.headers.Location){
+   assert.ok([302,303].includes(r.status));const destination=new URL(r.headers.Location,url);assert.equal(destination.origin,origin);
+   // Chromium bypasses route interception after a fulfilled HTTP redirect.
+   // Preserve the real controller result above; refresh starts an intercepted
+   // native navigation, as in the existing Forms/Workspace browser fixtures.
+   return route.fulfill({status:200,headers:{'Content-Type':'text/html; charset=utf-8',refresh:`0; url=${destination.href}`},body:''});
+  }
+  return route.fulfill({status:r.status,headers:{'Content-Type':'text/html; charset=utf-8',...r.headers},body:r.body});
+ });
+ const page=await context.newPage();page.setDefaultTimeout(5000);page.setDefaultNavigationTimeout(5000);const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
+ return {page,fixture,requests,responses};
+}
+async function register(page,email='new@example.invalid') {
+ await page.getByLabel('Business name',{exact:true}).fill('Synthetic Business');
+ await page.getByLabel('Full name',{exact:true}).fill('Synthetic Owner');
+ await page.getByLabel('Email',{exact:true}).fill(email);
+ await page.getByLabel('Password',{exact:true}).fill('SYNTHETIC-FUNNEL-PASSWORD');
+ await page.getByRole('button',{name:'Create account',exact:true}).click();
+}
+const noOverflow=async page=>{
+ const result=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,widths:[document.documentElement.scrollWidth,innerWidth],offenders:[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width&&r.right>innerWidth+.01 || el.scrollWidth>el.clientWidth+1; }).map(el=>({tag:el.tagName,class:el.className,right:el.getBoundingClientRect().right})).slice(0,12)}));
+ assert.equal(result.fits,true,'No horizontal overflow: '+JSON.stringify(result));
+};
+async function contrast(page) {
+ const ratios=await page.evaluate(()=>{
+  const luminance=color=>{const values=color.match(/[\d.]+/g).slice(0,3).map(Number).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return values[0]*.2126+values[1]*.7152+values[2]*.0722;};
+  const ratio=(a,b)=>{const values=[luminance(a),luminance(b)].sort((a,b)=>b-a);return (values[0]+.05)/(values[1]+.05);};
+  const button=getComputedStyle(document.querySelector('.site-home-button')),lead=getComputedStyle(document.querySelector('.site-home-lead')),home=getComputedStyle(document.querySelector('.site-home'));
+  return [ratio(button.color,button.backgroundColor),ratio(lead.color,home.backgroundColor)];
+ });
+ for(const ratio of ratios)assert.ok(ratio>=4.5,'Normal-size action and paragraph contrast >= 4.5:1');
+}
+for(const width of [390,1440])for(const theme of ['light','dark'])test(`home through signup to chosen plan at ${width}px ${theme}`,async t=>{
+ const {page,responses,requests}=await environment(t,{width,theme});await page.goto(origin);
+ assert.equal(await page.getByRole('heading',{level:1}).count(),1);await noOverflow(page);await contrast(page);
+ assert.equal(await page.locator('.site-home-plan').count(),2);
+ assert.equal(await page.getByText('Included vertical slice',{exact:true}).count(),0);
+ if(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR){mkdirSync(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR,`home-${width}-${theme}.png`),fullPage:true});}
+ await page.getByRole('link',{name:'Explore website plans'}).click();await page.getByRole('link',{name:'Choose Starter',exact:true}).click();
+ await page.waitForURL(origin+'/register?plan=22');assert.equal(await page.locator('.site-auth-plan').textContent().then(s=>s.includes('$12.00')),true);
+ assert.equal(await page.locator('[name=plan]').inputValue(),'22');await noOverflow(page);
+ if(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.SIGNUP_FUNNEL_SCREENSHOT_DIR,`register-${width}-${theme}.png`),fullPage:true});
+ await register(page);await page.waitForURL(origin+'/catalog?plan=22#plan-22');
+ assert.equal(await page.locator('[data-signup-choice]').getAttribute('id'),'plan-22');assert.equal(await page.locator('#plan-22 [name=plan_id]').inputValue(),'22');
+ assert.equal(responses.at(-1).state.users,2);assert.equal(requests.filter(r=>r.method==='POST').length,1);await noOverflow(page);
+
+});
+
+for(const entry of ['header','inline'])test(`${entry} existing-customer sign-in and wrong-password retry retain plan without another account or automatic order`,async t=>{
+ const {page,responses}=await environment(t);await page.goto(origin+'/register?plan=23');
+ assert.equal(await page.locator('nav a[href^="/register"]').getAttribute('href'),'/register?plan=23');
+ const links=page.getByRole('link',{name:'Sign in',exact:true});await (entry==='header'?links.first():links.last()).click();
+ await page.waitForURL(origin+'/login?plan=23');await page.getByLabel('Email',{exact:true}).fill('existing@example.invalid');await page.getByLabel('Password',{exact:true}).fill('wrong');await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await page.getByRole('alert').filter({hasText:'Invalid email or password.'}).waitFor();assert.equal(await page.locator('[name=plan]').inputValue(),'23');assert.equal(await page.getByLabel('Password',{exact:true}).inputValue(),'');
+ await page.getByLabel('Password',{exact:true}).fill('SYNTHETIC-FUNNEL-PASSWORD');await page.getByRole('button',{name:'Sign in',exact:true}).click();await page.waitForURL(origin+'/catalog?plan=23#plan-23');
+ assert.equal(responses.at(-1).state.users,1);assert.equal(await page.locator('[data-signup-choice]').getAttribute('id'),'plan-23');
+});
+
+test('native password limits and duplicate registration keep choice and escaped identity while clearing the password',async t=>{
+ const {page,requests,responses}=await environment(t);await page.goto(origin+'/register?plan=22');
+ await page.getByLabel('Business name',{exact:true}).fill('Synthetic Business');await page.getByLabel('Full name',{exact:true}).fill('<script>Draft Owner</script>');await page.getByLabel('Email',{exact:true}).fill('existing@example.invalid');await page.getByLabel('Password',{exact:true}).fill('short');await page.getByRole('button',{name:'Create account',exact:true}).click();assert.equal(requests.filter(r=>r.method==='POST').length,0);
+ await page.getByLabel('Password',{exact:true}).fill('SYNTHETIC-FUNNEL-PASSWORD');await page.getByRole('button',{name:'Create account',exact:true}).click();await page.getByRole('alert').filter({hasText:'An account with that email already exists.'}).waitFor();
+ assert.equal(await page.locator('[name=plan]').inputValue(),'22');assert.equal(await page.getByLabel('Full name',{exact:true}).inputValue(),'<script>Draft Owner</script>');assert.equal(await page.getByLabel('Password',{exact:true}).inputValue(),'');assert.equal(responses.at(-1).state.users,1);
+});
+for(const control of ['price','remove-plan'])test(`catalog revalidates ${control} during signup`,async t=>{
+ const {page,fixture}=await environment(t);await page.goto(origin+'/register?plan=22');await fixture({control});await register(page);await page.waitForURL(origin+'/catalog?plan=22#plan-22');
+ if(control==='price'){assert.equal(await page.locator('#plan-22').textContent().then(s=>s.includes('$19.25')),true);assert.equal(await page.locator('#plan-22').textContent().then(s=>s.includes('$12.00')),false);}
+ else {await page.getByText('Your earlier plan choice is no longer available.',{exact:false}).waitFor();assert.equal(await page.locator('[data-signup-choice]').count(),0);assert.equal(await page.locator('#plan-22').count(),0);}
+});
+
+test('native no-JavaScript signup carries plan and current catalog without a client-side cart',async t=>{
+ const {page}=await environment(t,{javascript:false,theme:'dark'});await page.goto(origin);await noOverflow(page);await page.getByRole('link',{name:'Choose Starter',exact:true}).click();await register(page);await page.waitForURL(origin+'/catalog?plan=22#plan-22');assert.equal(await page.locator('[data-signup-choice]').getAttribute('id'),'plan-22');
+});
+
+for(const input of ['plan=22%2F%2Fevil.example','plan=001','plan%5Bx%5D=22','plan=-1','return_to=https%3A%2F%2Fevil.example'])test(`untrusted signup navigation ${input} cannot set a plan or redirect destination`,async t=>{
+ const {page}=await environment(t);await page.goto(origin+'/register?'+input);assert.equal(await page.locator('[name=plan]').count(),0);await register(page);await page.waitForURL(origin+'/catalog');assert.equal(await page.locator('[data-signup-choice]').count(),0);
+});
+
+test('inactive and non-website choices disclose unavailability without selecting an add-on or retired plan',async t=>{
+ const {page}=await environment(t);
+ for(const id of [24,25,26,27,999]){await page.goto(origin+'/register?plan='+id);await page.getByText('That plan can’t be confirmed right now.',{exact:false}).waitFor();assert.equal(await page.locator('.site-auth-plan-name').count(),0);}
+});
+
+test('narrow large-text home escapes long plan names and retains keyboard targets',async t=>{
+ const {page,fixture}=await environment(t,{width:320});await fixture({control:'long-name'});await page.goto(origin);await page.addStyleTag({content:'html { font-size: 200%; }'});await noOverflow(page);assert.equal(await page.evaluate(()=>!!window.badPlan),false);
+ const link=page.locator('.site-home-plan a').first();await link.focus();assert.equal(await link.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');assert.ok((await link.boundingBox()).height>=44);
+});
+
+test('a signed-in customer proceeds to plan review and a stale signup tab cannot create another identity',async t=>{
+ const {page,fixture}=await environment(t);await page.goto(origin+'/register?plan=22');await register(page);await page.waitForURL(origin+'/catalog?plan=22#plan-22');
+ await page.goto(origin+'/register?plan=23');await page.waitForURL(origin+'/catalog?plan=23#plan-23');
+ const result=await fixture({method:'POST',path:'/register',form:{_csrf:'synthetic-signup-csrf',plan:'22',company_name:'Stale Business',full_name:'Stale Owner',email:'stale@example.invalid',password:'SYNTHETIC-FUNNEL-PASSWORD'}});
+ assert.equal(result.headers.Location,'/catalog?plan=22#plan-22');assert.equal(result.state.users,2);assert.equal(result.state.customers,2);assert.equal(result.state.invoices,0);assert.equal(result.state.jobs,0);assert.equal(result.session_retains_password,false);
+});
+
+test('expired CSRF returns to the chosen-plan signup without creating an account or retaining a password',async t=>{
+ const {page,responses}=await environment(t);await page.goto(origin+'/register?plan=22');await page.locator('[name=_csrf]').evaluate(el=>el.value='expired');await register(page);
+ await page.getByRole('alert').filter({hasText:'Your session expired.'}).waitFor();assert.equal(await page.locator('[name=plan]').inputValue(),'22');assert.equal(await page.getByLabel('Password',{exact:true}).inputValue(),'');assert.equal(responses.at(-1).state.users,1);
+});
+
+test('an empty website catalog offers account setup without advertising email as standalone hosting',async t=>{
+ const {page,fixture}=await environment(t);await fixture({control:'remove-all-plans'});await page.goto(origin);await page.getByRole('heading',{name:'Website plans aren’t available right now.'}).waitFor();assert.equal(await page.locator('.site-home-plan').count(),0);assert.equal(await page.locator('.site-home-empty a').getAttribute('href'),'/register');await noOverflow(page);
+});

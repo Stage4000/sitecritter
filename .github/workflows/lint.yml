@@ -154,6 +154,7 @@ jobs:
           node --test tests/Browser/BuilderEditorFormsTest.mjs
           node --test tests/Browser/BuilderQuickFactsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
+          node --test tests/Browser/SignupFunnelTest.mjs
           mkdir -p "$MEDIA_SCREENSHOT_DIR"
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test tests/Browser/StoreMediaTest.mjs
