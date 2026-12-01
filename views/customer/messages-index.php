@@ -1,6 +1,7 @@
 <?php
 $messageWorkspacePath = '/services/' . (string)$service['id'] . '/forms';
 $messageArchiveView = !empty($archiveView);
+$messageFolderStart = $messageWorkspacePath . ($messageArchiveView ? '?view=archived' : '');
 $messageListQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$before]);
 $messageNextQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$nextBefore]);
 ?>
@@ -8,7 +9,7 @@ $messageNextQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' :
     <p><?= e($website['name']) ?></p>
     <h1>Website messages</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
-    <p>Messages sent through your website’s contact form are saved here.</p>
+    <p>Contact form messages are saved here even if an email alert is delayed, turned off, or not sent.</p>
     <p>Keep messages that need attention in the inbox. You can restore archived messages at any time.</p>
     <nav aria-label="Message folders">
         <a class="site-link<?= !$messageArchiveView ? ' fw-semibold bg-light' : '' ?>" href="<?= e($messageWorkspacePath) ?>" <?= !$messageArchiveView ? 'aria-current="page"' : '' ?>>Inbox</a>
@@ -16,9 +17,22 @@ $messageNextQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' :
     </nav>
     <p>Times are shown as recorded. This screen does not show a timezone.</p>
     <?php if ($messages === []): ?>
-        <h2><?= $before !== null ? 'No older messages' : ($messageArchiveView ? 'No archived messages' : 'No messages yet') ?></h2>
-        <p><?= $before !== null ? 'You have reached the end of this folder.' : ($messageArchiveView ? 'Messages you archive will appear here.' : 'New contact form messages appear here. You can find earlier messages in the archive.') ?></p>
-        <a class="site-link" href="/services/<?= e((string)$service['id']) ?>">Website overview</a>
+        <section class="border rounded p-3 mb-3" aria-labelledby="messages-empty-heading">
+            <h2 id="messages-empty-heading"><?= $before !== null ? 'No older messages' : ($messageArchiveView ? 'No archived messages' : 'No messages yet') ?></h2>
+            <?php if ($before !== null): ?>
+                <p>You’ve reached the end of this folder. Go back to see its newest messages.</p>
+                <a class="site-link" href="<?= e($messageFolderStart) ?>">Newest messages</a>
+            <?php elseif ($messageArchiveView): ?>
+                <p>Messages moved out of the inbox will appear here. Archiving does not delete them.</p>
+                <a class="site-link" href="<?= e($messageWorkspacePath) ?>">Return to inbox</a>
+            <?php else: ?>
+                <p>When someone submits a form on this website, you’ll see their message here.</p>
+                <?php if (!empty($canEdit)): ?>
+                    <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/builder">Edit website forms in Builder</a>
+                <?php endif; ?>
+                <a class="site-link" href="/services/<?= e((string)$service['id']) ?>">Website overview</a>
+            <?php endif; ?>
+        </section>
     <?php else: ?>
         <h2><?= $before !== null ? 'Older messages' : ($messageArchiveView ? 'Archived messages' : 'Newest messages') ?></h2>
         <?php foreach ($messages as $item): ?>
@@ -30,8 +44,10 @@ $messageNextQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' :
             </a>
         <?php endforeach; ?>
     <?php endif; ?>
-    <nav aria-label="Message pages">
-        <?php if ($before !== null): ?><a class="site-link" href="<?= e($messageWorkspacePath . ($messageArchiveView ? '?view=archived' : '')) ?>">Newest messages</a><?php endif; ?>
-        <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($messageWorkspacePath . '?' . $messageNextQuery) ?>">Older messages</a><?php endif; ?>
-    </nav>
+    <?php if ($messages !== [] && ($before !== null || $nextBefore !== null)): ?>
+        <nav aria-label="Message pages">
+            <?php if ($before !== null): ?><a class="site-link" href="<?= e($messageFolderStart) ?>">Newest messages</a><?php endif; ?>
+            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($messageWorkspacePath . '?' . $messageNextQuery) ?>">Older messages</a><?php endif; ?>
+        </nav>
+    <?php endif; ?>
 </div>
