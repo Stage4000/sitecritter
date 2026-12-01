@@ -905,3 +905,27 @@ body:has(> #sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
 .site-appearance:not([hidden]) { display: grid; gap: .125rem; }
 .site-header .site-appearance select { min-height: 44px; max-width: 10rem; color: var(--site-nav-text); background-color: var(--site-nav-bg); border-color: var(--site-nav-muted); }
 .site-appearance select:focus-visible { outline: 3px solid var(--site-nav-focus); outline-offset: 2px; }
+
+/* Native scrolling keeps the platform width, hit targets and OS behavior. */
+:root {
+    --site-scroll-thumb: #637d8b;
+    --site-scroll-track: #eef4f8;
+    scrollbar-color: var(--site-scroll-thumb) var(--site-scroll-track);
+    scrollbar-gutter: stable;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-bs-theme]) {
+        --site-scroll-thumb: #8ca8b8;
+        --site-scroll-track: #11232e;
+    }
+}
+
+:root[data-bs-theme="dark"] {
+    --site-scroll-thumb: #8ca8b8;
+    --site-scroll-track: #11232e;
+}
+
+@media (forced-colors: active) {
+    :root, .site-dashboard-services { scrollbar-color: auto; }
+}
