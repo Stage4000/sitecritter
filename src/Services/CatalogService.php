@@ -37,7 +37,7 @@ class CatalogService
     {
         $statement = $this->app->db()->query(
             'SELECT p.id AS product_id, p.name AS product_name, p.description AS product_description, p.service_type, p.is_active,
-                    pl.id, pl.name, pl.price_monthly, pl.billing_model, pl.billing_unit_amount, pl.currency, pl.storage_gb, pl.email_accounts, pl.builder_enabled
+                    pl.id, pl.name, pl.price_monthly, pl.billing_model, pl.billing_unit_amount, pl.currency, pl.storage_gb, pl.email_accounts, pl.builder_enabled, pl.free_website_signup
              FROM plans pl
              INNER JOIN products p ON p.id = pl.product_id
              WHERE p.is_active = 1 AND pl.is_active = 1
@@ -85,7 +85,7 @@ class CatalogService
                 throw new \RuntimeException('Product editing is not currently authorized.');
             }
             $statement = $pdo->prepare('SELECT p.id AS product_id, p.name AS product_name, p.description AS product_description,
-                    p.service_type, pl.id, pl.name, pl.price_monthly, pl.billing_model, pl.billing_unit_amount, pl.currency, pl.email_accounts
+                    p.service_type, pl.id, pl.name, pl.price_monthly, pl.billing_model, pl.billing_unit_amount, pl.currency, pl.email_accounts, pl.free_website_signup
                 FROM plans pl INNER JOIN products p ON p.id = pl.product_id
                 WHERE pl.id = ? AND pl.is_active = 1 AND p.is_active = 1 FOR UPDATE');
             $statement->execute([$planId]);
@@ -107,6 +107,10 @@ class CatalogService
                 $priceColumn = 'billing_unit_amount';
             } else {
                 throw new \RuntimeException('This plan has billing terms that cannot be edited here.');
+            }
+
+            if (FreeWebsiteSignup::eligible($plan) && $price !== '0.00') {
+                throw new \RuntimeException('Create a separate paid plan instead of changing a free website plan.');
             }
 
             $changed = [];
@@ -190,10 +194,19 @@ class CatalogService
             $price = UsdAmount::decimal($input['price_monthly'] ?? null, $currency);
             $model = null;
         }
+        $freeSignup = ($input['free_website_signup'] ?? null) === '1';
+        if ($freeSignup && ($type !== 'website_hosting' || $price !== '0.00' || $currency !== 'USD')) {
+            throw new \RuntimeException('Free signup requires a $0.00 USD website hosting plan.');
+        }
         $pdo = $this->app->db()->pdo();
         $pdo->beginTransaction();
 
         try {
+            if ($freeSignup && ($actorUserId === null || PlatformSuperAdmin::ownerId($pdo, true) === null
+                || (new PlatformSuperAdmin($this->app))->currentAccess() === null
+                || PlatformSuperAdmin::id($this->app->auth()->user()['id'] ?? null) !== $actorUserId)) {
+                throw new \RuntimeException('Super admin access is required to offer free website signup.');
+            }
             $productStatement = $pdo->prepare(
                 'INSERT INTO products (name, description, service_type, is_active, created_at, updated_at)
                  VALUES (:name, :description, :service_type, 1, NOW(), NOW())'
@@ -223,6 +236,9 @@ class CatalogService
             ]);
 
             $planId = (int) $pdo->lastInsertId();
+            if ($freeSignup) {
+                $pdo->prepare('UPDATE plans SET free_website_signup = 1 WHERE id = ?')->execute([$planId]);
+            }
             if ($model !== null) {
                 $term = $pdo->prepare('UPDATE plans SET billing_model = :model, billing_unit_amount = :amount WHERE id = :id');
                 $term->execute(['model' => $model, 'amount' => $unit, 'id' => $planId]);

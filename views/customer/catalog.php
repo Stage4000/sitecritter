@@ -37,7 +37,7 @@ foreach ($plans as $plan) {
         <div class="site-catalog-choice" role="status">
             <?php if ($signupPlan !== null): ?>
                 <strong>Your plan choice: <?= e($signupPlan['product_name']) ?> · <?= e($signupPlan['name']) ?>.</strong>
-                Review the current price and details below. An invoice is created only when you choose Create order.
+                Review the current price and details below. Paid plans create an invoice only when you choose Create order.
                 <a href="#<?= e('plan-' . $signupPlanId) ?>">Review your plan</a>
             <?php else: ?>
                 Your earlier plan choice is no longer available. Choose from the current plans below.
@@ -85,7 +85,9 @@ foreach ($plans as $plan) {
                                 <li>Manage your main domain and HTTPS with this hosting plan</li>
                             <?php endif; ?>
                         </ul>
-                        <form method="post" action="/orders">
+                        <?php $freeWebsiteSignup = \App\Services\FreeWebsiteSignup::eligible($plan); ?>
+                        <?php if ($freeWebsiteSignup): ?><p class="small">No invoice or renewal charge. One website per customer on this plan.</p><?php endif; ?>
+                        <form method="post" action="<?= $freeWebsiteSignup ? '/orders/free-website' : '/orders' ?>">
                             <?= csrf_input() ?>
                             <input type="hidden" name="plan_id" value="<?= e((string) $plan['id']) ?>">
                             <?php if ($isEmail): ?>
@@ -132,7 +134,7 @@ foreach ($plans as $plan) {
                                 </div>
                             <?php endif; ?>
                             <button class="btn btn-primary w-100" type="submit" <?= $isEmail && !$canConfigureEmail ? 'disabled' : '' ?>>
-                                Create order
+                                <?= $freeWebsiteSignup ? 'Start free website' : 'Create order' ?>
                             </button>
                         </form>
                         <?php endif; ?>

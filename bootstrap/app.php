@@ -48,6 +48,7 @@ $app->router()->get('/templates/{id}/preview', static fn (App\Http\Request $requ
     (new App\Controllers\TemplatePreviewController($app))->show($request));
 $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'catalog']);
 $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
+$app->router()->post('/orders/free-website', [App\Controllers\CustomerController::class, 'startFreeWebsite']);
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);
 $app->router()->get('/services/{id}', [App\Controllers\CustomerController::class, 'serviceDetail']);
 $app->router()->post('/services/{id}/enroll-builder', [App\Controllers\CustomerController::class, 'enrollBuilder']);

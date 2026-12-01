@@ -59,7 +59,7 @@
 
         <section class="site-home-start" aria-labelledby="home-start-heading">
             <div><p class="site-home-eyebrow">Know what comes next</p><h2 id="home-start-heading">A clear path to your workspace.</h2><p>Creating an account does not place an order, charge you, or activate hosting.</p></div>
-            <ol><li><strong>Create your account.</strong><span>Use your name, business name, and email.</span></li><li><strong>Review your plan.</strong><span>Check the current price and details before creating an order.</span></li><li><strong>Follow your setup.</strong><span>Review your invoice and track service setup in the dashboard.</span></li></ol>
+            <ol><li><strong>Create your account.</strong><span>Use your name, business name, and email.</span></li><li><strong>Review your plan.</strong><span>Check the current price and details before continuing.</span></li><li><strong>Follow your setup.</strong><span>Track service setup and any invoice in the dashboard.</span></li></ol>
         </section>
         <footer class="site-home-footer"><span>SiteCritter · A workspace for your website.</span><a href="/login">Already have an account? Sign in</a></footer>
     </div>

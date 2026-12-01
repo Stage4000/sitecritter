@@ -1,0 +1,1 @@
+ALTER TABLE plans ADD COLUMN free_website_signup TINYINT(1) NOT NULL DEFAULT 0;
