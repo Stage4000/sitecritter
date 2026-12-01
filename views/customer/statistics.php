@@ -9,7 +9,7 @@ $compare = static function ($current, $previous): string {
 };
 $state = $report['state'];
 $messages = [
-    'unavailable'=>['Collection not connected', 'Visitor statistics are not being collected by this feature. No historical traffic has been imported. Dashes mean unavailable, not zero.'],
+    'unavailable'=>['Collection not connected', 'Visitor statistics are not being collected by this feature. No historical traffic has been imported. The dashes below mean there is no data to report, not that your site received zero visits.'],
     'partial'=>['History incomplete', 'Some days are missing or unverified. Totals, comparison and rankings are withheld until the whole selected period is complete.'],
     'stale'=>['Update overdue', 'These are the last available figures. The source has not updated for more than 24 hours.'],
     'ready'=>['Completed-day report', 'Figures cover completed calendar days. Today is excluded.'],
@@ -23,6 +23,7 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
 .stats table{table-layout:fixed;font-variant-numeric:tabular-nums}.stats th:first-child{width:38%;white-space:nowrap}.stats th:nth-child(2){width:40%}.stats th:last-child{width:22%;white-space:nowrap}
 @media(max-width:540px){.stats-cards{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.stats *{scroll-behavior:auto;animation:none;transition:none}}
+.stats-empty-chart{margin:18px 0;padding:16px 18px;border:1px solid #c5d7e3;border-radius:10px;background:#f4f8fb;color:#25455c}.stats-empty-chart strong{display:block;color:#153c59}.stats-empty-chart p{margin:4px 0 0}
 </style>
 <section class="stats" id="statistics" aria-labelledby="statistics-title">
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
@@ -44,10 +45,15 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
         <article class="stats-card"><h2>Page views</h2><div class="stats-value"><?= $number($report['views']) ?></div><p><?= e($compare($report['views'], $report['previousViews'])) ?></p></article>
     </section>
     <div class="stats-grid">
-        <section class="stats-card" aria-labelledby="statistics-trend"><h2 id="statistics-trend">Traffic over time</h2><p>Page views by local date. Hatched bars indicate unavailable days.</p>
-            <div class="stats-chart" role="img" aria-label="Page views by day. Exact values and missing days are in the Traffic data table below."><?php foreach ($report['daily'] as $row): ?><div class="stats-day"><?php if ($row['views'] === null): ?><div class="stats-missing"></div><?php else: ?><div class="stats-bar" style="height:<?= (int) round($row['views'] / $maximum * 100) ?>%"></div><?php endif; ?></div><?php endforeach; ?></div>
-            <div class="stats-range"><span><?= e($period->start->format('d M')) ?></span><span><?= e($period->end->format('d M')) ?></span></div>
-            <details open><summary>Traffic data table</summary><table><caption>Daily totals · <?= e($period->timezone) ?>. — means unavailable.</caption><thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead><tbody><?php foreach ($report['daily'] as $row): ?><tr><th scope="row"><?= e($row['date']) ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody></table></details>
+        <section class="stats-card" aria-labelledby="statistics-trend"><h2 id="statistics-trend">Traffic over time</h2><p>Page views by local date.</p>
+            <?php if ($state === 'unavailable'): ?>
+                <div class="stats-empty-chart"><strong>No traffic history to chart</strong><p>Traffic has not been collected for this website. Changing the dates only changes which days are shown; it does not import data.</p></div>
+            <?php else: ?>
+                <p class="stats-note">Hatched bars indicate unavailable days.</p>
+                <div class="stats-chart" role="img" aria-label="Page views by day. Exact values and missing days are in the Traffic data table below."><?php foreach ($report['daily'] as $row): ?><div class="stats-day"><?php if ($row['views'] === null): ?><div class="stats-missing"></div><?php else: ?><div class="stats-bar" style="height:<?= (int) round($row['views'] / $maximum * 100) ?>%"></div><?php endif; ?></div><?php endforeach; ?></div>
+                <div class="stats-range"><span><?= e($period->start->format('d M')) ?></span><span><?= e($period->end->format('d M')) ?></span></div>
+            <?php endif; ?>
+            <details<?= $state === 'unavailable' ? '' : ' open' ?>><summary>Traffic data table</summary><table><caption>Daily totals · <?= e($period->timezone) ?>. — means unavailable.</caption><thead><tr><th scope="col">Date</th><th scope="col">Estimated visitors</th><th scope="col">Views</th></tr></thead><tbody><?php foreach ($report['daily'] as $row): ?><tr><th scope="row"><?= e($row['date']) ?></th><td><?= $number($row['visitors']) ?></td><td><?= $number($row['views']) ?></td></tr><?php endforeach; ?></tbody></table></details>
         </section>
         <section class="stats-card" aria-labelledby="statistics-pages"><h2 id="statistics-pages">Popular pages</h2><p>Ranked by eligible page views.</p><?php if ($report['pages'] === []): ?><p class="stats-note" style="margin-top:24px"><?= $report['views'] === 0 ? 'No eligible page views in this completed period.' : 'Page rankings are unavailable until complete traffic history is connected.' ?></p><?php else: ?><ol><?php foreach ($report['pages'] as $page): ?><li><div class="stats-page"><span>Public page <?= e($page['page']) ?></span><strong><?= $number($page['views']) ?> views</strong></div></li><?php endforeach; ?></ol><p class="stats-note">Only approved public page identifiers are shown. No URLs, queries or private page paths.</p><?php endif; ?></section>
     </div>

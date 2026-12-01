@@ -26,7 +26,13 @@ for (const width of [390,1280]) {
         assert.match(await page.locator('#statistics').innerText(),/Collection not connected/);
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
         assert.equal(await page.locator('tbody tr').count(),7);
-        assert.equal(await page.locator('.stats-missing').count(),7);
+        assert.equal(await page.locator('.stats-missing,.stats-chart').count(),0);
+        assert.equal(await page.getByText('No traffic history to chart', {exact:true}).isVisible(),true);
+        const trafficTable=page.getByText('Traffic data table',{exact:true});
+        assert.equal(await page.locator('tbody').isVisible(),false);
+        await trafficTable.click();
+        assert.equal(await page.locator('tbody').isVisible(),true);
+        assert.match(await page.locator('table caption').innerText(),/means unavailable/);
         assert.equal(await page.getByText('Synthetic preview — not real traffic.',{exact:false}).count(),0);
         if(process.env.STATISTICS_SCREENSHOT_DIR) await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-unavailable-${width}.png`),fullPage:true});
         interrupt=true;
