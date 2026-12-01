@@ -75,6 +75,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/builder/pages/create', 'customer/builder-page-form', 'customer'],
         ['/services/{id}/builder/pages/{pageId}', 'customer/builder-page-form', 'customer'],
         ['/services/{id}/builder/pages/{pageId}/preview', 'builder-preview', 'customer'],
+        ['/admin/staff', 'admin/staff', 'admin'],
         ['/admin', 'admin/dashboard', 'admin'], ['/admin/customers', 'admin/customers', 'admin'],
         ['/admin/customers/new', 'admin/customer-new', 'admin'], ['/admin/customers/{id}', 'admin/customer-detail', 'admin'],
         ['/admin/customer-preview', 'admin/customer-preview', 'admin'], ['/admin/products', 'admin/products', 'admin'],
@@ -131,6 +132,12 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ];
     foreach ($routes as $i => [$route, $view, $role]) {
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($view === 'admin/staff') {
+            $data['staff'] = [['id' => 1, 'name' => 'Synthetic administrator', 'email' => 'admin@example.test', 'is_active' => 1]];
+            $data['after'] = 0;
+            $data['next'] = null;
+            $data['unavailable'] = false;
+        }
         if ($view === 'admin/service-detail') {
             // Render the held/running restore partial without dispatching any recovery action.
             $data['service']['backup_restores'] = [[

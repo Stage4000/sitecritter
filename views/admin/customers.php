@@ -3,7 +3,10 @@
         <div class="card-body">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                 <h1 class="h4 mb-0">Customers</h1>
-                <a class="btn btn-primary" href="/admin/customers/new">Add customer</a>
+                <div class="d-flex flex-wrap gap-2">
+                    <a class="btn btn-outline-secondary" href="/admin/staff">Admin staff</a>
+                    <a class="btn btn-primary" href="/admin/customers/new">Add customer</a>
+                </div>
             </div>
             <div class="table-responsive">
                 <table class="table align-middle mb-0">

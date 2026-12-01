@@ -77,6 +77,7 @@ $app->router()->post('/services/{id}/builder/unpublish', [App\Controllers\Builde
 $app->router()->post('/forms/submit/{websiteId}/{pageId}', [App\Controllers\PublicFormController::class, 'submit']);
 $app->router()->post('/webhooks/stripe', [App\Controllers\WebhookController::class, 'stripe']);
 
+$app->router()->get('/admin/staff', [App\Controllers\AdminStaffController::class, 'index']);
 $app->router()->get('/admin', [App\Controllers\AdminController::class, 'dashboard']);
 $app->router()->post('/admin/billing/renewals/run', [App\Controllers\AdminController::class, 'runRenewalSweep']);
 $app->router()->post('/admin/billing/collections/run', [App\Controllers\AdminController::class, 'runCollectionsSweep']);

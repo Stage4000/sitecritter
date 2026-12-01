@@ -1,9 +1,10 @@
 <div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
         <div>
             <h1 class="h3 mb-1">Admin dashboard</h1>
             <p class="text-muted mb-0">Operational overview for the Phase 1 foundation.</p>
         </div>
+        <a class="btn btn-outline-secondary" href="/admin/staff">Admin staff</a>
     </div>
 
     <div class="row g-4 mb-4">
