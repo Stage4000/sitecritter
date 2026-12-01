@@ -28,4 +28,28 @@ return [
         test_assert_true(!str_contains($html, 'name="plan_id" value="19"'));
         test_assert_true(!str_contains($html, 'name="plan_id" value="20"'));
     },
+    'email catalog retains an eligible older website without silently choosing for a multi-site customer' => static function (): void {
+        $render = static function (array $email_parent_services, mixed $email_website_hint = null): string {
+            $plans = [['id' => 18, 'name' => 'Team Mail', 'product_name' => 'Business email', 'service_type' => 'email_service',
+                'price_monthly' => '4.00', 'storage_gb' => 10, 'email_accounts' => 6]];
+            ob_start();
+            require dirname(__DIR__, 2) . '/views/customer/catalog.php';
+            return (string) ob_get_clean();
+        };
+        $parents = [['id' => 42, 'name' => 'New website', 'plan_name' => 'Hosting'],
+            ['id' => 12, 'name' => 'Older <website>', 'plan_name' => 'Hosting']];
+        $linked = $render($parents, '12');
+        test_assert_true(str_contains($linked, '<option value="12" selected>'));
+        test_assert_true(str_contains($linked, 'Initially selected: Older &lt;website&gt;.'));
+        test_assert_true(str_contains($linked, '<option value="42">'));
+        foreach ([null, '999', ['12']] as $hint) {
+            $view = $render($parents, $hint);
+            test_assert_true(str_contains($view, '<option value="" selected>Choose a website'));
+            test_assert_true(!str_contains($view, '<option value="42" selected>'));
+            test_assert_true(preg_match('/<select[^>]+name="parent_service_id"[^>]+required/', $view) === 1);
+        }
+        test_assert_true(str_contains($render([$parents[1]]), '<option value="12" selected>'));
+        test_assert_true(str_contains($render([$parents[1]], '999'), 'That website is not available'));
+        test_assert_true(str_contains($render([$parents[1]], '999'), '<option value="" selected>Choose a website'));
+    },
 ];

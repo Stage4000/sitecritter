@@ -122,4 +122,9 @@ return [
         test_assert_same('/services/44#primary-domain', $onboarding->dashboardSummary([$email, $hosting])['action_url']);
         test_assert_same('/services/77#forwarders', $onboarding->dashboardSummary([$email])['action_url']);
     },
+    'the website setup checklist carries the originating website into email plans' => static function (): void {
+        $service = ['id' => 44, 'service_type' => 'website_hosting', 'status' => 'active'];
+        $checklist = (new OnboardingService())->serviceChecklist($service);
+        test_assert_same('/catalog?website=44', $checklist['steps'][4]['action_url']);
+    },
 ];

@@ -157,7 +157,7 @@ class OnboardingService
         }
 
         if (empty($childServices)) {
-            $steps[] = $this->step('Set up business email', 'action', 'Order the business email add-on when you are ready to create mailboxes.', 'Add business email', '/catalog');
+            $steps[] = $this->step('Set up business email', 'action', 'Order the business email add-on when you are ready to create mailboxes.', 'Add business email', '/catalog?website=' . $serviceId);
         } else {
             $emailService = $childServices[0];
             $mailboxes = (int) ($emailService['mailbox_count'] ?? 0);

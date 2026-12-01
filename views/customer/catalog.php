@@ -1,5 +1,18 @@
 <?php
-$hasEmailHosting = !empty($email_parent_services);
+$emailParents = array_values($email_parent_services ?? []);
+$hasEmailHosting = $emailParents !== [];
+$websiteHint = $email_website_hint ?? null;
+$selectedEmailParent = null;
+if ($websiteHint === null && count($emailParents) === 1) {
+    $selectedEmailParent = $emailParents[0];
+} elseif (is_string($websiteHint)) {
+    foreach ($emailParents as $emailParent) {
+        if ((string) $emailParent['id'] === $websiteHint) {
+            $selectedEmailParent = $emailParent;
+            break;
+        }
+    }
+}
 $hostingPlanId = null;
 foreach ($plans as $plan) {
     if ($plan['service_type'] === 'website_hosting') {
@@ -72,12 +85,14 @@ foreach ($plans as $plan) {
                                 <?php endif; ?>
                                 <div class="mb-3">
                                     <label class="form-label" for="<?= e($planFragment . '-hosting') ?>">Website hosting service</label>
-                                    <select class="form-select" id="<?= e($planFragment . '-hosting') ?>" name="parent_service_id" aria-describedby="<?= e($planFragment . '-help') ?>" <?= !$hasEmailHosting ? 'disabled' : '' ?>>
+                                    <select class="form-select" id="<?= e($planFragment . '-hosting') ?>" name="parent_service_id" aria-describedby="<?= e($planFragment . '-help') ?>" <?= $hasEmailHosting ? 'required' : 'disabled' ?>>
                                         <?php if (!$hasEmailHosting): ?>
-                                            <option>No active hosting services</option>
+                                            <option value="">No active hosting services</option>
+                                        <?php elseif ($selectedEmailParent === null): ?>
+                                            <option value="" selected>Choose a website</option>
                                         <?php endif; ?>
-                                        <?php foreach ($email_parent_services ?? [] as $parentService): ?>
-                                            <option value="<?= e((string) $parentService['id']) ?>">
+                                        <?php foreach ($emailParents as $parentService): ?>
+                                            <option value="<?= e((string) $parentService['id']) ?>"<?= $selectedEmailParent !== null && (string) $selectedEmailParent['id'] === (string) $parentService['id'] ? ' selected' : '' ?>>
                                                 <?= e($parentService['name']) ?> / <?= e($parentService['plan_name']) ?>
                                             </option>
                                         <?php endforeach; ?>
@@ -91,6 +106,10 @@ foreach ($plans as $plan) {
                                             <?php else: ?>
                                                 <a href="/dashboard#services">Check your existing services</a>.
                                             <?php endif; ?>
+                                        <?php elseif ($websiteHint !== null && $selectedEmailParent !== null): ?>
+                                            Initially selected: <?= e((string) $selectedEmailParent['name']) ?>. You can choose a different website.
+                                        <?php elseif ($websiteHint !== null): ?>
+                                            That website is not available for this email add-on. Choose an active website from the list.
                                         <?php else: ?>
                                             Choose the website that should use this email add-on.
                                         <?php endif; ?>
