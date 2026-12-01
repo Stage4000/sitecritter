@@ -15,7 +15,7 @@ for (const width of [390, 1280]) {
     test(`Health overview preserves context and keyboard links at ${width}px`, async t => {
         const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
         t.after(() => browser.close());
-        const page = await browser.newPage({ viewport: { width, height: 900 } });
+        const page = await browser.newPage({ viewport: { width, height: 900 }, javaScriptEnabled: false });
         let requests = 0;
         await page.route('**/*', async route => {
             const url = new URL(route.request().url());
@@ -38,9 +38,31 @@ for (const width of [390, 1280]) {
         const domain = panel.locator('li').filter({ has: page.getByRole('heading', { name: /Domain and DNS/ }) });
         assert.match(await domain.innerText(), /Last verification: Not verified here/);
         assert.match(await domain.innerText(), /Last delegation check: [^\n]+ UTC/);
+        const essential = domain.getByRole('link', { name: 'Review domain setup', exact: true });
+        const guide = domain.locator('.health-dns-guide');
+        const guideControl = guide.getByText('Help: read your DNS check', { exact: true });
+        const guideAction = guide.getByRole('link', { name: 'Open this site’s domain settings' });
+        assert.equal(await guideAction.isVisible(), false);
+        assert.equal(await essential.isVisible(), true);
+        await guideControl.focus();
+        assert.ok((await guideControl.boundingBox()).height >= 44);
+        await page.keyboard.press('Enter');
+        assert.match(await guide.innerText(), /doesn’t tell you whether they’re correct today/);
+        if (process.env.HEALTH_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `dns-guide-light-${width}.jpg`), quality: 60 });
+        assert.equal(await guideAction.getAttribute('href'), '/services/10#domains');
+        await page.keyboard.press('Tab');
+        assert.equal(await guideAction.evaluate(el => el === document.activeElement), true);
+        assert.equal(await guideAction.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+        assert.equal(await essential.isVisible(), true);
+        await guideControl.focus();
+        await page.keyboard.press('Enter');
+        assert.equal(await guideAction.isVisible(), false);
+        assert.equal(await essential.isVisible(), true);
+        assert.match(await domain.innerText(), /Last delegation check: [^\n]+ UTC/);
+        assert.equal(requests, 1);
         assert.match(await panel.innerText(), /Latest completion:/);
         assert.equal(await panel.locator('form,button,input').count(), 0);
-        const manual = panel.locator('summary');
+        const manual = panel.getByText('Check your site before sharing it', { exact: true });
         await manual.focus();
         assert.ok((await manual.boundingBox()).height >= 44);
         await page.keyboard.press('Enter');
@@ -58,7 +80,7 @@ for (const width of [390, 1280]) {
         await page.keyboard.press('Tab');
         assert.equal(await page.locator('#site-health-check-1 + p ~ a').evaluate(el => el === document.activeElement), true);
         assert.equal(requests, 1, 'Jump links must not make a network request');
-        const links = panel.locator('a:not([href^="#site-health-check-"])');
+        const links = panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a)');
         assert.deepEqual(await links.evaluateAll(items => items.map(link => link.getAttribute('href'))),
             ['website','domains','ssl','website','backups','domains','ssl','website','backups','website'].map(anchor => '/services/10#' + anchor));
         for (let i = 0; i < 10; i++) {
@@ -83,9 +105,9 @@ for (const width of [390, 1280]) {
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Unknown', 'Unknown', 'Unknown', 'Unknown']);
         assert.equal(await panel.getByRole('heading',{name:/Review first/}).count(),0);
         assert.deepEqual(await panel.getByRole('navigation', { name: 'Jump to a recorded check' }).getByRole('link').allTextContents(), ['Domain and DNS: Unknown','HTTPS: Unknown','Publish state: Unknown','Backup record and coverage: Unknown']);
-        for (const href of await panel.locator('a:not([href^="#site-health-check-"])').evaluateAll(els => els.map(el => el.getAttribute('href')))) assert.ok(href.startsWith('/services/21#'));
+        for (const href of await panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a)').evaluateAll(els => els.map(el => el.getAttribute('href')))) assert.ok(href.startsWith('/services/21#'));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-        if (process.env.HEALTH_SCREENSHOT_DIR) await panel.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `health-unknown-${width}.png`) });
+        if (process.env.HEALTH_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `health-unknown-${width}.png`) });
         // The same saved states remain readable in dark mode, including keyboard focus.
         await page.emulateMedia({ colorScheme: 'dark' });
         await page.goto('https://health.example.test/services/10');
@@ -112,6 +134,12 @@ for (const width of [390, 1280]) {
         assert.equal(dark.surface, 'rgb(25, 47, 58)');
         assert.ok(dark.heading >= 4.5 && dark.link >= 4.5 && dark.badge >= 4.5, JSON.stringify(dark));
         assert.ok(dark.focus >= 3 && dark.outline === 'solid', JSON.stringify(dark));
+        await guideControl.press('Enter');
+        assert.equal(await guideAction.isVisible(), true);
+        assert.equal(await guideAction.evaluate(el => getComputedStyle(el).color), 'rgb(140, 229, 211)');
+        if (process.env.HEALTH_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `dns-guide-dark-${width}.jpg`), quality: 60 });
+        await guideControl.press('Enter');
+        assert.equal(await essential.isVisible(), true);
         await page.goto('https://health.example.test/services/22');
         const publication = panel.locator('li').filter({ has: page.getByRole('heading', { name: /Publish state/ }) });
         assert.equal(await publication.locator('.badge').innerText(), 'Withdrawn');
