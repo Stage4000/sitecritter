@@ -211,6 +211,25 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     assert.deepEqual(unexpected, []);
 });
 
+test('an owner can filter saved messages with failed or unconfirmed alerts without JavaScript', { timeout: 30000 }, async t => {
+    const { page, fixture, unexpected } = await environment(t, { width: 390, javascript: false });
+    await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, seedInbox: true, seedAlertAttention: true });
+    await page.goto(inbox);
+    await page.getByRole('link', { name: 'Failed or unconfirmed alerts', exact: true }).press('Enter');
+    await page.waitForURL(inbox + '?alerts=attention');
+    await page.getByRole('link', { name: /Sample visitor 27/ }).press('Enter');
+    await page.waitForURL(inbox + '/27?alerts=attention');
+    await page.getByRole('link', { name: 'Back to messages', exact: true }).press('Enter');
+    await page.waitForURL(inbox + '?alerts=attention');
+    assert.equal(await page.getByText('Sample visitor 26', { exact: true }).count(), 0);
+    await page.getByRole('link', { name: 'Archive', exact: true }).press('Enter');
+    await page.waitForURL(inbox + '?view=archived&alerts=attention');
+    await page.getByRole('link', { name: /Archived sample visitor/ }).waitFor();
+    await page.getByRole('link', { name: 'All messages', exact: true }).press('Enter');
+    await page.waitForURL(inbox + '?view=archived');
+    assert.deepEqual(unexpected, []);
+});
+
 test('an owner can archive and restore a saved message by keyboard on a phone without JavaScript', { timeout: 30000 }, async t => {
     const { page, context, fixture, redirects, unexpected } = await environment(t, { width: 390, javascript: false });
     await page.goto(contact);
