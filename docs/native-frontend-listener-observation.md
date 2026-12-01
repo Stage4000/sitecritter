@@ -68,6 +68,10 @@ restore can be accepted. Existing SQL/SQLite and built-in-server MariaDB restore
 fixtures remain useful evidence of their own scope. They do not establish this
 appliance path or mailbox recovery. Routine customer backups remain Builder-only.
 
+The [TLS collector](native-frontend-tls-observation.md) now composes this kernel
+reader before and after its local handshakes. This adds a separate measured scope;
+the remaining complete observer and appliance acceptance gates still apply.
+
 Kernel interface references:
 [TCP table layout](https://docs.kernel.org/networking/proc_net_tcp.html),
 [process start identity](https://man7.org/linux/man-pages/man5/proc_pid_stat.5.html),

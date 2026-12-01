@@ -71,6 +71,7 @@ jobs:
           python3 tests/Integration/PinnedNativeModulesTest.py
           python3 tests/Integration/FrontendServingV2Test.py
           python3 tests/Integration/FrontendListenerObservationTest.py
+          /usr/bin/python3.12 tests/Integration/FrontendTlsObservationTest.py --require-tools
 
       - name: Verify Builder redirect release and rollback on rootless Apache
         run: |
