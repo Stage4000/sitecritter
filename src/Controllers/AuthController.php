@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\RegistrationConflict;
+use App\Services\CatalogService;
 
 class AuthController
 {
@@ -18,7 +19,8 @@ class AuthController
     public function showLogin(Request $request): Response
     {
         sanitize_old_input();
-        return $this->app->render('auth/login');
+        if (($signedIn = $this->signedInDestination($request)) !== null) return $signedIn;
+        return $this->app->render('auth/login', $this->signupContext($request));
     }
 
     public function login(Request $request): Response
@@ -27,8 +29,9 @@ class AuthController
         if (!verify_csrf($this->stringInput($request, '_csrf'))) {
             flash('danger', 'Your session expired. Please try again.');
 
-            return $this->app->redirect('/login');
+            return $this->app->redirect($this->signupPath('/login', $request));
         }
+        if (($signedIn = $this->signedInDestination($request)) !== null) return $signedIn;
 
         remember_input($request->only(['email']));
         $email = strtolower(trim($this->stringInput($request, 'email')));
@@ -45,14 +48,14 @@ class AuthController
         if ($rateLimitState['limited']) {
             flash('danger', $this->lockoutMessage('sign in', (int) $rateLimitState['retry_after_seconds']));
 
-            return $this->app->redirect('/login');
+            return $this->app->redirect($this->signupPath('/login', $request));
         }
 
         try {
             $success = $this->app->auth()->attempt($email, $this->stringInput($request, 'password'));
         } catch (\Throwable) {
             flash('danger', 'Sign in could not be completed. Please try again.');
-            return $this->app->redirect('/login');
+            return $this->app->redirect($this->signupPath('/login', $request));
         }
 
         if (!$success) {
@@ -65,7 +68,7 @@ class AuthController
             );
             flash('danger', 'Invalid email or password.');
 
-            return $this->app->redirect('/login');
+            return $this->app->redirect($this->signupPath('/login', $request));
         }
 
         $this->app->rateLimiter()->clear('auth.login', $scope);
@@ -73,13 +76,15 @@ class AuthController
 
         return $this->forgetSupportCookie($this->app->auth()->hasRole('admin')
             ? $this->app->redirect('/admin')
-            : $this->app->redirect('/dashboard'));
+            : $this->app->redirect(CatalogService::signupPlanId($request->input('plan')) !== null
+                ? $this->signupPath('/catalog', $request, true) : '/dashboard'));
     }
 
     public function showRegister(Request $request): Response
     {
         sanitize_old_input();
-        return $this->app->render('auth/register');
+        if (($signedIn = $this->signedInDestination($request)) !== null) return $signedIn;
+        return $this->app->render('auth/register', $this->signupContext($request));
     }
 
     public function register(Request $request): Response
@@ -88,8 +93,9 @@ class AuthController
         if (!verify_csrf($this->stringInput($request, '_csrf'))) {
             flash('danger', 'Your session expired. Please try again.');
 
-            return $this->app->redirect('/register');
+            return $this->app->redirect($this->signupPath('/register', $request));
         }
+        if (($signedIn = $this->signedInDestination($request)) !== null) return $signedIn;
 
         remember_input($request->only(['company_name', 'full_name', 'email']));
 
@@ -110,7 +116,7 @@ class AuthController
         if ($rateLimitState['limited']) {
             flash('danger', $this->lockoutMessage('registration', (int) $rateLimitState['retry_after_seconds']));
 
-            return $this->app->redirect('/register');
+            return $this->app->redirect($this->signupPath('/register', $request));
         }
 
         if ($companyName === '' || $fullName === '' || $email === '' || strlen($password) < 10) {
@@ -123,7 +129,7 @@ class AuthController
             );
             flash('danger', 'Provide company name, full name, email, and a password of at least 10 characters.');
 
-            return $this->app->redirect('/register');
+            return $this->app->redirect($this->signupPath('/register', $request));
         }
 
         try {
@@ -140,14 +146,14 @@ class AuthController
                 ? $exception->getMessage()
                 : 'Account creation could not be confirmed. Try signing in, or contact support before retrying.');
 
-            return $this->app->redirect('/register');
+            return $this->app->redirect($this->signupPath('/register', $request));
         }
 
         $this->app->rateLimiter()->clear('auth.register', $scope);
         clear_old_input();
         flash('success', 'Account created. You can now purchase your first website plan.');
 
-        return $this->forgetSupportCookie($this->app->redirect('/catalog'));
+        return $this->forgetSupportCookie($this->app->redirect($this->signupPath('/catalog', $request, true)));
     }
 
     public function logout(Request $request): Response
@@ -172,6 +178,35 @@ class AuthController
     private function forgetSupportCookie(Response $response): Response
     {
         return $response->withHeaders(['Set-Cookie' => \App\SupportDesk\DeviceSessions::CLEAR_COOKIE]);
+    }
+
+    /** @return array{signup_plan_id: ?string, signup_plan: array<mixed>|null} */
+    private function signupContext(Request $request): array
+    {
+        $id = CatalogService::signupPlanId($request->input('plan'));
+        try { $plan = $id === null ? null : $this->app->catalog()->signupWebsitePlan($id); }
+        catch (\Throwable) { $plan = null; }
+        return ['signup_plan_id' => $id, 'signup_plan' => $plan];
+    }
+
+    private function signupPath(string $path, Request $request, bool $fragment = false): string
+    {
+        $id = CatalogService::signupPlanId($request->input('plan'));
+        return $path . ($id !== null ? '?plan=' . $id . ($fragment ? '#plan-' . $id : '') : '');
+    }
+
+    private function signedInDestination(Request $request): ?Response
+    {
+        $user = $this->app->auth()->user();
+        if ($user === null) return null;
+        $roles = $user['roles'] ?? [];
+        if (in_array('admin', $roles, true)) { $path = '/admin'; }
+        elseif (in_array('customer', $roles, true) && !empty($user['customer_id'])) {
+            $path = CatalogService::signupPlanId($request->input('plan')) !== null
+                ? $this->signupPath('/catalog', $request, true) : '/dashboard';
+        } else return null;
+        clear_old_input();
+        return $this->app->redirect($path);
     }
 
     private function stringInput(Request $request, string $key): string
