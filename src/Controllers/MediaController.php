@@ -30,9 +30,11 @@ final class MediaController
             $before = $request->input('before');
             $context = $this->media()->workspace((int) $actor['customer_id'], $service, (int) $actor['id'],
                 $invalidSearch ? '' : $search, $before === null ? null : $this->number($before));
+            $nativeProduct = $this->nativeProduct($request, $actor, $service);
             return $this->app->render('customer/media-index', $context + [
                 'notice' => $invalidSearch ? 'Use a shorter image name or description to search.' : '',
                 'description' => '', 'picker' => $request->input('pick') === '1',
+                'nativeProduct' => $nativeProduct,
             ], $invalidSearch ? 422 : 200)->withHeaders(self::PRIVATE_HEADERS);
         } catch (DomainException) { return $this->unavailable(404); }
         catch (Throwable) { return $this->unavailable(503); }
@@ -47,6 +49,7 @@ final class MediaController
             if ($actor instanceof Response) { return $actor; }
             $service = $this->number($request->route('id'));
             $context = $this->media()->workspace((int) $actor['customer_id'], $service, (int) $actor['id']);
+            $nativeProduct = $this->nativeProduct($request, $actor, $service, true);
         } catch (DomainException) { return $this->unavailable(404); }
         catch (Throwable) { return $this->unavailable(503); }
         try {
@@ -60,16 +63,17 @@ final class MediaController
                 throw new DomainException('Choose an image and enter a short description, or leave the description blank.');
             }
             $this->media()->upload((int) $actor['customer_id'], $service, (int) $actor['id'], $file, $description);
-            flash('success', 'Image added to this website’s media library. Your pages and articles have not changed.');
+            flash('success', 'Image added to this website’s media library. Your pages, articles and product drafts have not changed.');
             $picker = $this->pickerToken($request);
             $path = $legacy ? '/services/' . $service . '/builder#builder-media' : '/services/' . $service . '/media';
             if (!$legacy && $picker !== null) { $path .= '?pick=1#request=' . $picker; }
+            elseif (!$legacy && $nativeProduct !== null) { $path .= '?native_product=' . $nativeProduct['id']; }
             return $this->app->redirect($path, 303)->withHeaders(self::PRIVATE_HEADERS);
         } catch (DomainException $error) {
             $notice = $error->getMessage() . ' Your image was not added; choose the file again.';
             $status = 422;
         } catch (Throwable) {
-            $notice = 'We could not confirm the upload. Open the latest images in a new tab before trying again. Your page and article drafts have not changed.';
+            $notice = 'We could not confirm the upload. Open the latest images in a new tab before trying again. Your drafts have not changed.';
             $status = 503;
         }
         // A failed write may have waited behind a role or website transfer.
@@ -78,12 +82,14 @@ final class MediaController
             $fresh = $this->customer();
             if ($fresh instanceof Response) { return $fresh; }
             $context = $this->media()->workspace((int) $fresh['customer_id'], $service, (int) $fresh['id']);
+            $nativeProduct = $this->nativeProduct($request, $fresh, $service, true);
         } catch (DomainException) { return $this->unavailable(404); }
         catch (Throwable) { return $this->unavailable(503); }
         $safeDescription = is_string($description) && strlen($description) <= 255 && preg_match('//u', $description) === 1
             && !preg_match('/[\x00-\x1F\x7F]/', $description) ? $description : '';
         return $this->app->render('customer/media-index', $context + ['notice' => $notice, 'description' => $safeDescription,
-            'picker' => $this->pickerToken($request) !== null, 'checkLatest' => $status === 503], $status)->withHeaders(self::PRIVATE_HEADERS);
+            'picker' => $this->pickerToken($request) !== null, 'nativeProduct' => $nativeProduct,
+            'checkLatest' => $status === 503], $status)->withHeaders(self::PRIVATE_HEADERS);
     }
 
     public function image(Request $request): Response
@@ -125,6 +131,20 @@ final class MediaController
     }
 
     private function media(): WebsiteMedia { return new WebsiteMedia($this->app); }
+
+    /** Only a fixed, currently owned product editor is a native return destination.
+     * @param array<mixed> $actor
+     * @return array{id:int,name:string,path:string}|null
+     */
+    private function nativeProduct(Request $request, array $actor, int $service, bool $body = false): ?array
+    {
+        $value = $body ? $request->bodyInput('native_product') : $request->input('native_product');
+        if ($value === null) { return null; }
+        $id = $this->number($value);
+        $context = $this->app->storeProducts()->workspace((int) $actor['customer_id'], $service, $id);
+        return ['id' => $id, 'name' => (string) $context['product']['name'],
+            'path' => '/services/' . $service . '/store/products/' . $id];
+    }
 
     private function pickerToken(Request $request): ?string
     {

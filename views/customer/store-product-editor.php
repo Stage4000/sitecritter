@@ -1,5 +1,5 @@
 <?php $productPath = $productsPath . '/' . ($product['id'] ?? 'new'); ?>
-<div class="site-workspace" data-store-draft data-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>" data-save-paused="<?= $recovery ? 'true' : 'false' ?>">
+<div class="site-workspace" data-store-draft data-unsaved="<?= $notice !== '' || !empty($photoSelectionPending) ? 'true' : 'false' ?>" data-save-paused="<?= $recovery ? 'true' : 'false' ?>">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1><?= $product === null ? 'Add product' : 'Edit product draft' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
@@ -14,6 +14,7 @@
     <?php if ($notice !== ''): ?>
         <p class="alert alert-warning" role="alert"><?= e($notice) ?></p>
     <?php endif; ?>
+    <?php if (!empty($photoSelectionPending)): ?><p class="alert alert-info" role="status">Photo selected. Save the product draft to keep this change.</p><?php endif; ?>
     <?php if ($recovery): ?>
         <div class="mb-3">
             <a class="site-link" target="_blank" rel="noopener" href="<?= e($product === null ? $productsPath : $productPath) ?>"><?= $product === null ? 'Check your products (new tab)' : 'Open saved product draft (new tab)' ?></a>
@@ -43,6 +44,8 @@
         <label class="form-label fw-semibold" for="store-product-description">Description (optional)</label>
         <textarea class="form-control mb-3" id="store-product-description" name="description" rows="5" maxlength="4000"><?= e((string) $values['description']) ?></textarea>
 
+        <?php require __DIR__ . '/partials/store-product-photo.php'; ?>
+
         <label class="form-label fw-semibold" for="store-product-available">Availability shown in preview</label>
         <select class="form-select mb-4" style="min-height:48px" id="store-product-available" name="available">
             <option value="0" <?= (string) $values['available'] === '0' ? 'selected' : '' ?>>Unavailable</option>
@@ -62,3 +65,5 @@
         <?php endif; ?>
     <?php require __DIR__ . '/partials/store-draft-guard.php'; ?>
 </div>
+<script src="/assets/media-picker.js" defer></script>
+<script src="/assets/store-product-media.js" defer></script>

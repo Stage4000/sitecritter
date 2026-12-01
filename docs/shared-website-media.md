@@ -4,10 +4,11 @@ Open **Media** from the selected website's menu. Upload a JPG, PNG, GIF or WebP
 of up to 2 MiB, optionally describe it, and search this website's image names and
 descriptions. Results show 24 images at a time. Images are the same existing
 `website_assets` collection used by Builder and Articles; no schema migration is
-required. Website image files remain public, as the upload screen explains.
+required for Media itself. The later [product photo integration](store-product-media.md)
+uses additive migration061. Website image files remain public, as the upload screen explains.
 
-In an article's Photo section or a Builder image/gallery block, **Choose from
-Media** opens the same website's library in another window. An image uploaded
+In an article's Photo section, a Builder image/gallery block or Product photo,
+the chooser opens the same website's library in another window. An image uploaded
 there becomes available immediately. Choosing returns its reference and a usable
 default description to the original editor while keeping the editor's other
 unsaved fields. An existing description is retained. Longer legacy descriptions
@@ -92,5 +93,6 @@ directory. Screenshot inventory treats the authenticated binary preview route as
 an explicit image handler; the library and unavailable screens remain HTML inputs.
 
 These checks do not establish human novice, screen-reader, physical-device,
-cross-browser or real-client acceptance. Store imagery, unified profiles, staff
+cross-browser or real-client acceptance. Product photos now use this library;
+public Store presentation, unified profiles, staff
 roles and the Foundation card's other requirements remain separate unfinished work.

@@ -17,7 +17,7 @@ can tell which one they are working on and return to the same overview.
 | Email alerts | `/services/{id}/forms/email-settings` | `SiteWorkspaceController` and `FormsDeliveryService` manage the recipient and delivery state. Pending email work and saved submissions have separate outcomes. |
 | Articles | `/services/{id}/articles` | `BlogController` and `BlogService` provide drafts, saved-version restore and private publication plans tied to saved revisions. Blog layout under Edit website sets the design for private article, list and topic archive previews. `BlogReleaseRenderer` prepares release artifacts separately. Publishing and automatic scheduling remain open. |
 | Forum | `/services/{id}/forum` | Customers manage private discussion categories, create and moderate threads, and review owner reports for the selected website. |
-| Products | `/services/{id}/store/products` | Customers create, edit and preview private product drafts, manage variant stock and low-stock settings, and save checkout quotes for the selected website. |
+| Products | `/services/{id}/store/products` | Customers create, edit and preview private product drafts with shared Media photos, manage variant stock and low-stock settings, and save checkout quotes for the selected website. |
 | Paid access | `/services/{id}/paid-access` | Owners draft and review offers and grant invited site members access to private PDFs or a specific private page publication. Offer saves append immutable price and page bindings. |
 
 `views/customer/partials/site-navigation.php` owns the shared labels, order and
@@ -44,7 +44,7 @@ and paid-access entitlements belong to the selected
 website. Platform hosting invoices and subscriptions continue to belong to
 the customer's billing account.
 
-The shared Media workspace serves Builder and article images. Store imagery,
+The shared Media workspace serves Builder, article and private product images. Public Store presentation,
 site-level staff permissions, unified member profiles and a site switcher remain open.
 Each module needs the same durable ownership checks, clear save and publish
 states, responsive navigation and a recovery path for errors. Keep live provider

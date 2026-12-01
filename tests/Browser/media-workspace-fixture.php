@@ -15,7 +15,7 @@ if (PHP_SAPI === 'cli-server') {
     $app = WebsiteMediaFixture::open($root, $origin);
     $request = App\Http\Request::capture();
     $path = $request->path();
-    $assets = ['app.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js'];
+    $assets = ['app.css', 'block-studio.css', 'block-studio.js', 'article-draft.js', 'media-picker.js', 'media-library.css', 'forms-settings.js', 'store-draft.js', 'store-product-media.js'];
     if (str_starts_with($path, '/assets/') && in_array(substr($path, 8), $assets, true)) {
         header('Content-Type: ' . (str_ends_with($path, '.js') ? 'text/javascript' : 'text/css'));
         readfile(dirname(__DIR__, 2) . '/public' . $path); exit;
@@ -111,6 +111,38 @@ try {
                     $pdo->exec('INSERT INTO service_events SELECT * FROM held_media_events');
                     $pdo->exec('ALTER TABLE service_events ENGINE=MyISAM');
                 } else { $pdo->exec('DROP TABLE service_events'); $pdo->exec('RENAME TABLE held_media_events TO service_events'); }
+                break;
+            case 'remove-image':
+                $asset = $pdo->query('SELECT stored_name FROM website_assets WHERE id=' . (int) $command['id'] . ' AND website_id=20')->fetchColumn();
+                if (!is_string($asset) || basename($asset) !== $asset) { throw new RuntimeException('Unknown owned fixture image.'); }
+                if (!unlink($fixture->root . '/uploads/service-10/' . $asset)) { throw new RuntimeException('Fixture image removal failed.'); }
+                break;
+            case 'hold-image':
+                $pdo->beginTransaction();
+                $q = $pdo->prepare('SELECT id FROM website_assets WHERE id=? AND website_id=20 FOR UPDATE');
+                $q->execute([(int) $command['id']]);
+                if (!$q->fetch()) { throw new RuntimeException('Unknown held fixture image.'); }
+                break;
+            case 'wait-image':
+                $deadline = microtime(true) + 5;
+                do {
+                    $blocked = (int) $pdo->query("SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID<>CONNECTION_ID() AND COMMAND IN ('Query','Execute') AND INFO LIKE '%FROM website_assets WHERE id=%FOR UPDATE%' AND TIME_MS>=50")->fetchColumn();
+                    if (!$blocked) { usleep(20000); }
+                } while (!$blocked && microtime(true) < $deadline);
+                if (!$blocked) { throw new RuntimeException('The product save did not reach its held image lock.'); }
+                $result = true; break;
+            case 'break-held-image':
+                $pdo->exec("UPDATE website_assets SET public_path='/uploads/service-10/missing-after-lock.png' WHERE id=" . (int) $command['id'] . ' AND website_id=20');
+                $pdo->commit(); break;
+            case 'foreign-photo-constraint':
+                if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') { throw new RuntimeException('Native constraint proof requires MariaDB.'); }
+                try {
+                    $pdo->exec('UPDATE website_store_products SET image_asset_id=' . (int) $command['id'] . ' WHERE id=1 AND website_id=20');
+                    $result = false;
+                } catch (PDOException $error) {
+                    if ($error->getCode() !== '23000') { throw $error; }
+                    $result = true;
+                }
                 break;
             case 'hold-actor':
                 $pdo->beginTransaction(); $pdo->query('SELECT id FROM users WHERE id=7 FOR UPDATE')->fetchColumn(); break;

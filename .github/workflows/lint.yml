@@ -139,6 +139,7 @@ jobs:
           CHROMIUM_BIN: /usr/bin/google-chrome
           BUILDER_RELEASE_SCREENSHOTS: ${{ runner.temp }}/builder-release-renders
           CONTEXT_GUIDE_SCREENSHOTS: ${{ runner.temp }}/sitecritter-context-guide
+          STORE_MEDIA_SCREENSHOT_DIR: ${{ runner.temp }}/sitecritter-store-media
           MEDIA_SCREENSHOT_DIR: ${{ runner.temp }}/sitecritter-media
           STATISTICS_SCREENSHOT_DIR: ${{ runner.temp }}/sitecritter-statistics
         run: |
@@ -148,6 +149,7 @@ jobs:
           node --test tests/Browser/CustomerProfileTest.mjs
           mkdir -p "$MEDIA_SCREENSHOT_DIR"
           node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test tests/Browser/StoreMediaTest.mjs
           php tests/Browser/render-forum-fixtures.php "$FORUM_TEST_HTML_DIR"
           node --test tests/Browser/ForumCategoryTest.mjs
           node --test tests/Browser/ForumThreadTest.mjs
@@ -175,6 +177,15 @@ jobs:
         with:
           name: builder-publication-renders-${{ github.sha }}
           path: ${{ runner.temp }}/builder-release-renders
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Retain Store product photo evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-store-media-${{ github.sha }}
+          path: ${{ runner.temp }}/sitecritter-store-media
           if-no-files-found: warn
           retention-days: 14
 
@@ -215,7 +226,9 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
           CHROMIUM_BIN: /usr/bin/google-chrome
-        run: node --test tests/Browser/MediaWorkspaceTest.mjs
+        run: |
+          node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test tests/Browser/StoreMediaTest.mjs
 
       - name: Run real MariaDB migration CLI regressions
         env:

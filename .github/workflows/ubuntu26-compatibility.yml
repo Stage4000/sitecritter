@@ -127,6 +127,7 @@ jobs:
           node --test tests/Browser/BuilderEditorFormsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test tests/Browser/StoreMediaTest.mjs
           node --test tests/Browser/SupportDeskTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
 
@@ -140,7 +141,9 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
           CHROMIUM_BIN: /usr/bin/google-chrome
-        run: node --test tests/Browser/MediaWorkspaceTest.mjs
+        run: |
+          node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test tests/Browser/StoreMediaTest.mjs
 
       - name: Run real MariaDB migration CLI regressions
         env:

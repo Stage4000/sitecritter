@@ -9,6 +9,7 @@ use App\Services\AuthService;
 use Tests\Support\BuilderSocialLinksFixture;
 
 require_once __DIR__ . '/BuilderSocialLinksFixture.php';
+require_once __DIR__ . '/StoreProductMediaSchema.php';
 
 /** Route dispatch uses the production registry, controllers and views with a disposable SQLite database. */
 function with_store_products_fixture(callable $test): void
@@ -36,6 +37,8 @@ function with_store_products_fixture(callable $test): void
             );
             $database->exec($migration);
         }
+        store_product_media_sqlite_schema($database);
+        website_media_sqlite_columns($database);
         $database->exec('PRAGMA foreign_keys = ON; ALTER TABLE backups ADD COLUMN backup_type TEXT');
         $database->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
             ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
@@ -118,4 +121,20 @@ function store_variant_draft(array $overrides = []): array
         'name' => 'Blue <b>glaze</b>', 'sku' => 'mug-blue', 'stock_quantity' => '7', 'available' => '1',
         '_csrf' => 'store-fixture-token', 'revision' => '0',
     ];
+}
+
+/** Seed an existing image. Native browser cases exercise actual multipart uploads. */
+function seed_store_product_photo(PDO $pdo, object $fixture, int $service = 10): array
+{
+    $website = [10 => 20, 11 => 21, 12 => 22][$service];
+    $directory = $fixture->root . '/uploads/service-' . $service;
+    if (!is_dir($directory)) { mkdir($directory, 0700, true); }
+    $stored = bin2hex(random_bytes(12)) . '.png';
+    $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aN1cAAAAASUVORK5CYII=', true);
+    file_put_contents($directory . '/' . $stored, $bytes);
+    $path = '/uploads/service-' . $service . '/' . $stored;
+    $insert = $pdo->prepare("INSERT INTO website_assets(website_id,original_name,stored_name,mime_type,size_bytes,public_path,alt_text,created_at,updated_at)
+        VALUES(?,'Existing product image.png',?,'image/png',?,?,'Existing image description.',NOW(),NOW())");
+    $insert->execute([$website, $stored, strlen($bytes), $path]);
+    return ['id' => (int) $pdo->lastInsertId(), 'disk' => $directory . '/' . $stored, 'public_path' => $path];
 }

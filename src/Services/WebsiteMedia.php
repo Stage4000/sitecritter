@@ -81,6 +81,35 @@ final class WebsiteMedia
         return ['bytes' => $bytes, 'mime' => self::imageMime($bytes)];
     }
 
+    /** A current same-website reference, with truthful missing-file state.
+     * @return array{id:int,original_name:string,public_path:string,alt_text:string,available:bool}
+     */
+    public function reference(int $customer, int $service, int $actor, int $asset, bool $lock = false): array
+    {
+        $pdo = $this->app->db()->pdo();
+        $locking = $lock && $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        if ($lock && !$pdo->inTransaction()) { throw new RuntimeException('Image references need an owned transaction.'); }
+        PaidAccessActor::requireCurrent($pdo, $actor, $customer, $locking ? ' FOR UPDATE' : '');
+        $site = $this->owned($customer, $service, $lock);
+        $query = $pdo->prepare('SELECT id,original_name,public_path,alt_text FROM website_assets WHERE id=:id AND website_id=:website'
+            . ($locking ? ' FOR UPDATE' : ''));
+        $query->execute(['id' => $asset, 'website' => (int) $site['id']]);
+        $row = $query->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row) || !self::validPath((string) $row['public_path'], $service)) {
+            throw new DomainException('Choose a photo from this website’s Media library.');
+        }
+        $disk = $this->diskPath((string) $row['public_path'], $service);
+        $available = false;
+        if ($disk !== null) {
+            $bytes = @file_get_contents($disk, false, null, 0, self::MAX_BYTES + 1);
+            if (is_string($bytes)) {
+                try { self::imageMime($bytes); $available = true; } catch (DomainException) { /* Keep a missing reference visible. */ }
+            }
+        }
+        return ['id' => (int) $row['id'], 'original_name' => (string) $row['original_name'],
+            'public_path' => (string) $row['public_path'], 'alt_text' => (string) ($row['alt_text'] ?? ''), 'available' => $available];
+    }
+
     /** @param array<mixed> $file
      * @return array{id:int,original_name:string,public_path:string,alt_text:string}
      */

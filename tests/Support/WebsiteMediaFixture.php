@@ -145,6 +145,8 @@ final class WebsiteMediaFixture
             'revisions' => (int) $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn(),
             'articles' => (int) $pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn(),
             'article_revisions' => (int) $pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn(),
+            'products' => $pdo->query('SELECT id,website_id,revision,name,sku,description,price_usd,available,image_asset_id,image_alt_text FROM website_store_products ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
+            'product_audits' => (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='store.product_draft_saved'")->fetchColumn(),
             'files' => array_map('basename', glob($this->root . '/uploads/service-*/*') ?: []),
             'published' => scandir($this->root . '/published')];
     }
@@ -194,6 +196,8 @@ final class WebsiteMediaFixture
         $app->builder()->createPage(1,10,['title'=>'Home','slug'=>'/','is_homepage'=>1],null);
         $page = $app->builder()->createPage(1,10,['title'=>'Contact','slug'=>'/contact'],null);
         if ($page !== $this->builder->contactPageId) { throw new RuntimeException('Fixture page identity mismatch.'); }
+        $pdo->exec("INSERT INTO website_store_products(id,website_id,revision,name,sku,description,price_usd,available,created_at,updated_at)
+            VALUES(1,20,1,'Synthetic mug','fixture-mug','Private synthetic item','12.00',1,NOW(),NOW())");
         return $app;
     }
 
