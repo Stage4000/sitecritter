@@ -69,6 +69,16 @@ test('block studio can stack, edit, style and reorder repeatable blocks on phone
         await page.getByRole('button',{name:/Call to action An invitation/}).click();
         await page.getByLabel('Button link',{exact:true}).last().fill('/contact');
         assert.equal((await posted()).find(x=>x.type==='cta').button.url,'/contact');
+        await page.getByRole('button',{name:'Add another block'}).click();
+        await page.getByRole('button',{name:/Project showcase Lead with/}).click();
+        await page.getByText('Add images or edit their URLs',{exact:true}).click();
+        await page.getByLabel('Image URLs, one per line (up to 12)',{exact:true}).fill('/uploads/example.jpg\nhttps://images.example.test/other.jpg\nhttps://images.example.test/third.jpg');
+        assert.equal(await page.locator('.studio-gallery').getAttribute('data-layout'),'split');
+        await page.getByRole('button',{name:'Move image 3 earlier'}).click();
+        await page.getByRole('button',{name:'Remove image 1'}).click();
+        const gallery = (await posted()).find(x=>x.type==='gallery');
+        assert.deepEqual(gallery.items,['https://images.example.test/third.jpg','https://images.example.test/other.jpg']);
+        assert.equal(gallery.style.layout,'split');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
         assert.equal(await page.locator('[data-stack-mode]').inputValue(),'blocks');
         await page.close();

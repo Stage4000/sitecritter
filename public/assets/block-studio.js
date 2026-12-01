@@ -112,30 +112,68 @@
                 && !url.pathname.toLowerCase().endsWith('.svg') ? url.pathname : '';
         } catch { return ''; }
     }
-    function galleryThumbs(block, tray) {
-        const photos = block.type !== 'gallery' ? [block.image_url] : (Array.isArray(block.items) ? block.items.slice(0, 4) : []);
-        tray.replaceChildren();
-        photos.filter(Boolean).forEach(path => {
-            const safe = sameOriginImage(path);
-            if (!safe) return;
-            const photo = node('img');
-            photo.src = safe;
-            photo.alt = '';
-            photo.loading = 'lazy';
-            tray.append(photo);
-        });
-        if (!tray.childNodes.length) tray.append(node('div', 'studio-visual-placeholder', 'Image area'));
-    }
     function mediaEditor(block) {
         const target = node('div', 'studio-media');
         const thumbnails = node('div', 'studio-images');
         const controls = node('details', 'studio-media-controls');
-        controls.append(node('summary', '', block.type !== 'gallery' ? 'Edit image' : 'Edit gallery images'));
         const multi = block.type === 'gallery';
-        const setImages = value => { if (multi) block.items = lineList(value); else block.image_url = value; galleryThumbs(block, thumbnails); };
+        if (multi) block.items = (block.items || []).filter(Boolean);
+        controls.append(node('summary', '', multi ? 'Add images or edit their URLs' : 'Edit image'));
+        const render = () => {
+            thumbnails.replaceChildren();
+            const photos = multi ? (block.items || []) : [block.image_url];
+            photos.filter(Boolean).forEach((path, index) => {
+                const safe = sameOriginImage(path);
+                const tile = node('div', 'studio-photo');
+                if (safe) {
+                    const photo = node('img');
+                    photo.src = safe;
+                    photo.alt = '';
+                    photo.loading = 'lazy';
+                    tile.append(photo);
+                } else if (multi) {
+                    tile.append(node('div', 'studio-visual-placeholder', 'Linked image'));
+                }
+                if (multi) {
+                    const actions = node('div', 'studio-photo-actions');
+                    const label = node('span', '', 'Image ' + (index + 1));
+                    label.tabIndex = -1;
+                    label.dataset.photoFocus = '';
+                    const move = to => {
+                        const [item] = block.items.splice(index, 1);
+                        block.items.splice(to, 0, item);
+                        updateGallery(to, 'Image moved to position ' + (to + 1) + '.');
+                    };
+                    const up = button('←', () => move(index - 1));
+                    const down = button('→', () => move(index + 1));
+                    const remove = button('Remove', () => {
+                        block.items.splice(index, 1);
+                        updateGallery(Math.min(index, block.items.length - 1), 'Image removed.');
+                    });
+                    up.disabled = index === 0;
+                    down.disabled = index === photos.length - 1;
+                    up.setAttribute('aria-label', 'Move image ' + (index + 1) + ' earlier');
+                    down.setAttribute('aria-label', 'Move image ' + (index + 1) + ' later');
+                    remove.setAttribute('aria-label', 'Remove image ' + (index + 1));
+                    actions.append(label, up, down, remove);
+                    tile.append(actions);
+                }
+                if (tile.childNodes.length) thumbnails.append(tile);
+            });
+            if (!thumbnails.childNodes.length) thumbnails.append(node('div', 'studio-visual-placeholder', multi ? 'Add photos below' : 'Image area'));
+        };
+        const setImages = value => { if (multi) block.items = lineList(value); else block.image_url = value; render(); };
         const inputLabel = field(multi ? 'Image URLs, one per line (up to 12)' : 'Image URL', multi ? (block.items || []).join('\n') : block.image_url, setImages,
             {area: multi, max: multi ? 12000 : 1000, placeholder: '/uploads/… or https://…'});
         const input = inputLabel.querySelector('input,textarea');
+        const updateGallery = (position, message) => {
+            input.value = block.items.join('\n');
+            sync(); render();
+            const label = thumbnails.querySelectorAll('[data-photo-focus]')[position];
+            if (label) label.focus();
+            else controls.querySelector('summary').focus();
+            setStatus(message);
+        };
         controls.append(inputLabel);
         if (assets.length) {
             controls.append(select('Choose from your media library', '', [['', 'Choose an uploaded image'], ...assets.map(asset => [asset.path, asset.label])], path => {
@@ -146,7 +184,7 @@
             }));
         }
         if (!multi) controls.append(field('Image description (alt text)', block.image_alt, value => { block.image_alt = value; }, {max: 180, placeholder: 'Describe useful details for people who cannot see the image'}));
-        galleryThumbs(block, thumbnails);
+        render();
         target.append(thumbnails, controls);
         return target;
     }
@@ -192,7 +230,7 @@
         grid.append(
             select('Background', block.style?.tone || defaults.tone, [['light','White'],['tint','Soft tint'],['dark','Dark']], value => update('tone', value)),
             select('Spacing', block.style?.spacing || defaults.spacing, [['normal','Standard'],['compact','Compact'],['roomy','Roomy']], value => update('spacing', value)),
-            select('Layout', block.style?.layout || (block.type === 'form' ? block.layout : defaults.layout), [['stacked','Stacked'],['split','Split']], value => update('layout', value))
+            select('Layout', block.style?.layout || (block.type === 'form' ? block.layout : defaults.layout), (block.type === 'gallery' ? [['stacked','Photo grid'],['split','Project showcase']] : [['stacked','Stacked'],['split','Split']]), value => update('layout', value))
         );
         if (block.type === 'hero') {
             grid.append(field('Button text', block.button?.label, value => { block.button = {...block.button, label: value}; }, {max: 26}),
@@ -284,7 +322,8 @@
         ['hero', 'Centered hero', 'A bold, text-first opening', 'hero-dark', {heading:'Lead with your main message', body:'Make the next step clear for visitors.', style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
         ['content', 'Text section', 'An introduction or story', 'text', {heading:'Tell your story',body:'Use this space to say what makes your business different.'}],
         ['features', 'Highlights', 'A short list of key points', 'features', {heading:'Why choose us',items:['Clear next steps','Personal service','Helpful follow-up'],style:{tone:'tint',spacing:'normal',layout:'split'}}],
-        ['gallery', 'Photo gallery', 'A grid of your own images', 'gallery', {heading:'Take a closer look', items:[]}],
+        ['gallery', 'Photo grid', 'Even tiles for a set of photos', 'gallery', {heading:'Take a closer look', items:[]}],
+        ['gallery', 'Project showcase', 'Lead with one image, then the supporting photos', 'showcase', {heading:'See the details', items:[],style:{tone:'light',spacing:'roomy',layout:'split'}}],
         ['cta', 'Call to action', 'An invitation with one clear button', 'cta', {heading:'Ready to get started?',body:'Tell visitors what happens when they take the next step.',button:{label:'Contact us',url:''},style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
         ['faq', 'Frequently asked questions', 'A list visitors can open one answer at a time', 'faq', {heading:'Frequently asked questions',entries:[{question:'How do I get started?',answer:'Tell us what you need and we’ll explain the next steps.'}],style:{tone:'tint',spacing:'normal',layout:'stacked'}}],
         ['form', 'Contact form', 'A message form for your visitors', 'form', {heading:'Get in touch',intro:'Tell us what you need and how we can help.',enabled:true,collect_phone:false,submit_label:'Send message',success_message:'Thanks for your message.',layout:'split',style:{tone:'light',spacing:'normal',layout:'split'}}],

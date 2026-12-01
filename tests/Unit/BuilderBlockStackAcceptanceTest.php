@@ -20,6 +20,8 @@ return [
                 ['type' => 'content', 'heading' => 'Second block', 'body' => 'A <script> tag is text, not markup.'],
                 ['type' => 'hero', 'heading' => 'Third headline', 'body' => 'Another hero below the first.'],
                 ['type' => 'content', 'heading' => 'Fourth block', 'body' => 'Another text block.'],
+                ['type' => 'gallery', 'heading' => 'Gallery', 'items' => ['https://images.example.test/second.jpg', $image],
+                    'style' => ['layout' => 'split']],
                 ['type' => 'form', 'heading' => 'Contact us', 'enabled' => true, 'collect_phone' => false, 'layout' => 'stacked'],
             ];
             $input = [
@@ -31,7 +33,7 @@ return [
             $id = $builder->createPage(1, 10, $input, null);
             $page = $builder->pageForCustomerService(1, 10, $id);
             test_assert_same(2, $page['page']['current_content']['version']);
-            test_assert_same(['hero', 'content', 'hero', 'content', 'form'], array_column($page['block_stack'], 'type'));
+            test_assert_same(['hero', 'content', 'hero', 'content', 'gallery', 'form'], array_column($page['block_stack'], 'type'));
 
             $builder->saveDraft(1, 10, $id, [
                 'title' => 'Renamed block stack',
@@ -56,6 +58,10 @@ return [
                 test_assert_true(strpos($html, 'Third headline') < strpos($html, 'Fourth block'));
                 test_assert_true(str_contains($html, 'data-layout="split" data-tone="dark" data-spacing="roomy"'));
                 test_assert_true(str_contains($html, 'alt="Author &quot;alternative&quot;"'));
+                test_assert_true(str_contains($html, '.gallery-card:first-child { grid-column: 1 / -1; }'));
+                $gallery = strstr($html, '<h2>Gallery</h2>');
+                test_assert_true(is_string($gallery) && strpos($gallery, 'https://images.example.test/second.jpg') < strpos($gallery, $image));
+                test_assert_true(str_contains($gallery, 'alt="Library alternative"'));
                 test_assert_true(str_contains($html, '&lt;script&gt;'));
                 test_assert_true(!str_contains($html, '<script>'));
                 test_assert_same(1, substr_count($html, 'id="contact"'));

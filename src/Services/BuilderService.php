@@ -2044,6 +2044,8 @@ HTML;
             [data-builder-block][data-layout="split"] .builder-faq-entries,
             [data-builder-block][data-layout="split"] .feature-list,
             [data-builder-block][data-layout="split"] .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            [data-builder-block][data-layout="split"] .gallery-card:first-child { grid-column: 1 / -1; }
+            [data-builder-block][data-layout="split"] .gallery-card:first-child img { aspect-ratio: 21 / 9; }
         }
 CSS;
     }

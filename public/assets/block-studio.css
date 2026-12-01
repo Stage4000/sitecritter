@@ -148,3 +148,16 @@
     .studio-canvas[data-layout="split"] { grid-template-columns: 1fr; }
     .studio-toolbar h3 { width: calc(100% - 2.4rem); }
 }
+
+.studio-tile-showcase { grid-template-columns: 1.4fr 1fr; grid-template-rows: repeat(2, 1fr); background: #e3ebeb; }
+.studio-tile-showcase i { height:100%!important; width:100%!important; border-radius:.2rem; background:#a5c2bc url("/assets/builder-demos/stay-hero-thumb.webp") center/cover!important; }
+.studio-tile-showcase i:first-child { grid-row:span 2; }
+.studio-tile-showcase i:nth-child(2) { background-image:url("/assets/builder-demos/auto-detail-thumb.webp")!important; }
+.studio-tile-showcase i:nth-child(3) { background-image:url("/assets/builder-demos/table-detail-thumb.webp")!important; }
+.studio-gallery[data-layout="split"] { grid-template-columns:minmax(0,1fr); }
+.studio-gallery[data-layout="split"] .studio-images { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.studio-gallery[data-layout="split"] .studio-photo:first-child { grid-column:1/-1; }
+.studio-gallery[data-layout="split"] .studio-photo:first-child img { aspect-ratio: 21/9; }
+.studio-photo { min-width:0; }
+.studio-photo-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem; font-size:.8rem; }
+.studio-photo-actions .studio-button { padding:.2rem .36rem; min-width:44px; }
