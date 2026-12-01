@@ -34,15 +34,17 @@ $messageNextQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' :
             <?php endif; ?>
         </section>
     <?php else: ?>
-        <h2><?= $before !== null ? 'Older messages' : ($messageArchiveView ? 'Archived messages' : 'Newest messages') ?></h2>
+        <h2 id="messages-list-heading"><?= $before !== null ? 'Older messages' : ($messageArchiveView ? 'Archived messages' : 'Newest messages') ?></h2>
+        <ul class="list-unstyled" role="list" aria-labelledby="messages-list-heading">
         <?php foreach ($messages as $item): ?>
-            <a class="message-card" href="<?= e($messageWorkspacePath . '/' . $item['id'] . ($messageListQuery !== '' ? '?' . $messageListQuery : '')) ?>">
+            <li><a class="message-card" href="<?= e($messageWorkspacePath . '/' . $item['id'] . ($messageListQuery !== '' ? '?' . $messageListQuery : '')) ?>">
                 <strong><?= e($item['submitted_name']) ?></strong>
                 <span><?= e($item['created_at']) ?> · <?= e($item['page_title']) ?></span>
-                <span><?= e(\App\Services\FormsDeliveryService::statusLabel((string)($item['email_state'] ?? 'not_recorded'))) ?></span>
+                <span>Email alert: <?= e(\App\Services\FormsDeliveryService::statusLabel((string)($item['email_state'] ?? 'not_recorded'))) ?></span>
                 <span>Read message</span>
-            </a>
+            </a></li>
         <?php endforeach; ?>
+        </ul>
     <?php endif; ?>
     <?php if ($messages !== [] && ($before !== null || $nextBefore !== null)): ?>
         <nav aria-label="Message pages">

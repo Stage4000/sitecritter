@@ -151,7 +151,10 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     const olderPath = await older.getAttribute('href');
     await older.press('Enter');
     await owner.waitForURL(platformOrigin + olderPath);
-    const row = owner.getByRole('link', { name: /Sample visitor 1\b.*Read message/s });
+    const messages = owner.getByRole('list', { name: 'Older messages', exact: true });
+    assert.ok(await messages.getByRole('listitem').count() > 0);
+    const row = messages.getByRole('link', { name: /Sample visitor 1\b.*Read message/s });
+    assert.match(await row.innerText(), /Email alert:/);
     await row.press('Enter');
     await owner.getByRole('heading', { name: 'Message from Sample visitor 1' }).waitFor();
     assert.match(await owner.locator('.message-body').innerText(), /^First message line\nLongMessageWord/);
@@ -312,7 +315,11 @@ test('phone-sized no-JavaScript journey submits a message and distinguishes a he
     assert.equal(menuItems.length, 3);
     assert.equal(new Set(menuItems.map(item => item.top)).size, 1);
     assert.ok(menuItems.every(item => item.height >= 44));
-    await owner.getByRole('link', { name: /Phone sample sender.*Read message/s }).click();
+    const messages = owner.getByRole('list', { name: 'Newest messages', exact: true });
+    assert.equal(await messages.getByRole('listitem').count(), 1);
+    const row = messages.getByRole('link', { name: /Phone sample sender.*Read message/s });
+    assert.match(await row.innerText(), /Email alert: Saved; email sending is paused/);
+    await row.click();
     await owner.waitForURL(inbox + '/1');
     assert.equal(await owner.locator('.message-body').innerText(), message);
     assert.match(await owner.locator('main').innerText(), /Saved; email sending is paused/);
