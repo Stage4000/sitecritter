@@ -72,6 +72,13 @@ Producer and request gate share one validator for eight scopes:
 - SNI, leaf/chain/trust digests and certificate validity for panel/admitted hosts.
 - Complete HTTP/HTTPS, default, panel, wrong-SNI and old-authorizer probes.
 
+The optional [mapped-image collector](native-frontend-module-observation.md)
+provides the backing-code measurement for the module scope. It requires an
+independently approved complete executable-image closure in addition to module
+paths. The current v2 profile does not yet bind that extra approval or select a
+complete observer. Mapped bytes do not establish module registration/configuration;
+the accepted full profile and remaining behavioral scopes are still required.
+
 Successful tenant probes require the intended FPM tenant and current server-set
 authorizer generation. Wrong-SNI probes must present a different SNI; old
 authorizer probes must present an older generation. Missing apparatus cannot
