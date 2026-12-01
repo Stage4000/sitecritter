@@ -20,7 +20,24 @@ return [
             foreach(['backup_restores','backups','certificates','child_services','dns_nameservers','dns_records','events','mailboxes','provisioning_steps'] as $key) {$service[$key]=[];}
             if ($index===4) {for($i=1;$i<3;$i++) $service['mailboxes'][]=['id'=>$i,'email_address'=>"mail$i@example.invalid",'display_name'=>null,'status'=>'active','quota_mb'=>1024,'provisioned_at'=>null,'last_error'=>null,'responder_enabled'=>0];}
             $onboarding=['completed'=>0,'total'=>1,'progress'=>0,'status_label'=>'Fixture','steps'=>[]];
+            $mail_action_feedback = match ($index) {
+                0 => ['section' => 'business-email', 'type' => 'danger', 'message' => 'Try again <fixture>.'],
+                3 => ['section' => 'forwarders', 'type' => 'success', 'message' => 'Saved <fixture>.'],
+                default => null,
+            };
             ob_start(); require dirname(__DIR__, 2) . '/views/customer/service-detail.php'; $s=(string)ob_get_clean();
+            if ($index === 0) {
+                $mailboxSection = substr($s, (int) strpos($s, 'id="business-email"'), (int) strpos($s, 'id="forwarders"') - (int) strpos($s, 'id="business-email"'));
+                test_assert_true(str_contains($mailboxSection, 'role="alert"'));
+                test_assert_true(str_contains($mailboxSection, 'Try again &lt;fixture&gt;.'));
+                test_assert_same(1, substr_count($s, 'Try again &lt;fixture&gt;.'));
+            }
+            if ($index === 3) {
+                $forwarderSection = substr($s, (int) strpos($s, 'id="forwarders"'));
+                test_assert_true(str_contains($forwarderSection, 'role="status"'));
+                test_assert_true(str_contains($forwarderSection, 'Saved &lt;fixture&gt;.'));
+                test_assert_same(1, substr_count($s, 'Saved &lt;fixture&gt;.'));
+            }
             test_assert_same($expectsMailbox,str_contains($s,'action="/services/12/mailboxes"'));
             test_assert_same($expectsForwarder,str_contains($s,'action="/services/12/forwarders"'));
             test_assert_true(str_contains($s,$cue));
