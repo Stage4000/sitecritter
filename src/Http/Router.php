@@ -76,7 +76,9 @@ class Router
                 ($method === 'GET' && preg_match('#\A/services/[1-9][0-9]*(?:/builder(?:/pages/(?:create|[1-9][0-9]*(?:/preview)?))?|/statistics)?\z#D', $path) === 1)
                 || ($method === 'POST' && preg_match('#\A/services/[1-9][0-9]*/builder(?:/(?:pages(?:/[1-9][0-9]*)?|settings|templates/apply|publish|unpublish))?\z#D', $path) === 1)
             );
-            if (!$read && !$editor && !$ordering && !$builderWork) {
+            $templatePreview = ($customer['support_mode'] ?? null) === 'admin_switch'
+                && $method === 'GET' && preg_match('#\A/templates/[1-9][0-9]*/preview\z#D', $path) === 1;
+            if (!$read && !$editor && !$ordering && !$builderWork && !$templatePreview) {
                 return $app->render('support/unavailable', ['canEnd' => true], 403)->withHeaders($headers);
             }
             $response = $app->auth()->renderInCustomerSupport($customer, fn (): Response => $this->dispatchRoute($request, $app));

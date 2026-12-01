@@ -1400,6 +1400,52 @@ class BuilderService
         }
     }
 
+    /** Render a catalog template without reading or changing a customer's website.
+     * @param array<mixed> $template
+     */
+    public function templatePreview(array $template, ?int $pageId): ?string
+    {
+        $base = '/templates/' . (int) $template['id'] . '/preview';
+        $pages = (array) ($template['pages'] ?? []);
+        $page = null;
+        $nav = [];
+        $urls = [];
+        foreach ($pages as $candidate) {
+            $id = (int) $candidate['id'];
+            if ($id < 1) {
+                continue;
+            }
+            if (($page === null && $pageId === null) || $id === $pageId) {
+                $page = $candidate;
+            }
+            $urls[$id] = $base . '?page=' . $id;
+            $nav[] = ['slug' => $urls[$id], 'title' => (string) $candidate['title']];
+        }
+        if ($page === null) {
+            return null;
+        }
+
+        $profile = TemplatePreviewContent::profile((string) $template['category']);
+        $title = (string) $page['title'];
+        $otherPages = array_diff_key($urls, [(int) $page['id'] => true]);
+        $schema = TemplatePreviewContent::schema(
+            (array) ($page['content'] ?? []), $profile, $title, (bool) ($page['is_homepage'] ?? false),
+            reset($otherPages) ?: ''
+        );
+        $website = ['theme_json' => json_encode([
+            'accent' => BuilderSiteSettings::accentColor($template['theme']['accent'] ?? null) ?? '#0d6efd',
+            'footer_text' => 'Fictional business, shown for template preview only.',
+            'business_name' => $profile['name'],
+            'business_email' => 'hello@example.invalid',
+        ])];
+
+        return $this->renderPageHtml(
+            $profile['name'], $website,
+            ['title' => $title, 'seo_title' => $title . ' | Template preview', 'slug' => '/'],
+            $schema, $nav, true, '', '', $base
+        );
+    }
+
     private function writePublishedHtml(string $path, string $html): void
     {
         if (@file_put_contents($path, $html) !== strlen($html)) {
@@ -1421,7 +1467,8 @@ class BuilderService
         array $navPages,
         bool $preview,
         string $accessPreview = '',
-        string $canonical = ''
+        string $canonical = '',
+        string $sampleHome = ''
     ): string
     {
         $websiteTheme = $this->siteSettings()->hydrate($website['theme_json'] ?? null);
@@ -1500,8 +1547,12 @@ HTML;
 HTML;
             }
         }
+        $brandUrl = $sampleHome === '' ? '/' : e($sampleHome);
         $previewBanner = $preview ? '<div class="preview-banner">' . ($accessPreview === '' ? 'Preview mode'
             : 'Preview mode · ' . e($accessPreview) . ' simulation') . '</div>' : '';
+        if ($sampleHome !== '') {
+            $previewBanner = '<div class="preview-banner"><strong>Template preview</strong> · Fictional sample content. Nothing is saved, sent, or published.</div>';
+        }
         $orderedSections = $this->sectionLayout()->applyOrder(
             (array) ($schema['sections'] ?? []),
             $this->sectionLayout()->orderFromSchema((array) ($schema['sections'] ?? []))
@@ -1586,7 +1637,7 @@ HTML;
     <header>
         <div class="shell">
             <nav>
-                <a class="brand" href="/">{$siteName}</a>
+                <a class="brand" href="{$brandUrl}">{$siteName}</a>
                 <div class="links">{$navHtml}</div>
             </nav>
         </div>

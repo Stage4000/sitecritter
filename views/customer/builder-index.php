@@ -358,6 +358,9 @@
                                 </div>
                                 <p class="small text-muted mb-3"><?= e((string) $template['description']) ?></p>
                                 <?php if ($templatePageOptions !== []): ?>
+                                    <p class="mb-3"><a class="btn btn-sm btn-outline-primary" href="/templates/<?= (int) $template['id'] ?>/preview" target="_blank" rel="noopener" aria-label="Preview <?= e($template['name']) ?> with sample content (opens in a new tab)">Preview with sample content</a></p>
+                                <?php endif; ?>
+                                <?php if ($templatePageOptions !== []): ?>
                                     <div class="small text-muted mb-2">Page starters</div>
                                     <div class="d-flex flex-wrap gap-2 mb-3">
                                         <?php foreach ($templatePageOptions as $option): ?>

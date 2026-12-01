@@ -41,6 +41,8 @@ $app->router()->post('/account', [App\Controllers\ProfileController::class, 'sav
 $app->router()->get('/support/services/{id}', [App\Controllers\CustomerSupportController::class, 'service']);
 $app->router()->get('/support/services/{id}/pages/{pageId}', [App\Controllers\CustomerSupportController::class, 'draft']);
 $app->router()->post('/support/services/{id}/pages/{pageId}', [App\Controllers\CustomerSupportController::class, 'draft']);
+$app->router()->get('/templates/{id}/preview', static fn (App\Http\Request $request, App\Application $app) =>
+    (new App\Controllers\TemplatePreviewController($app))->show($request));
 $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'catalog']);
 $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);
