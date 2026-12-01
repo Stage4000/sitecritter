@@ -40,7 +40,7 @@ for (const width of [390, 1280]) {
         assert.match(await domain.innerText(), /Last delegation check: [^\n]+ UTC/);
         assert.match(await panel.innerText(), /Latest completion:/);
         assert.equal(await panel.locator('form,button,input').count(), 0);
-        const links = panel.locator('a');
+        const links = panel.locator('a.health-next');
         assert.equal(await links.count(), 5);
         for (let i = 0; i < 5; i++) {
             const link = links.nth(i);
@@ -52,6 +52,23 @@ for (const width of [390, 1280]) {
             assert.ok(href.startsWith('/services/10#'));
             assert.equal(await page.locator(href.slice(href.indexOf('#'))).count(), 1);
         }
+        const manual = panel.locator('details');
+        const summary = manual.locator('summary');
+        assert.equal(await manual.getAttribute('open'), null);
+        await summary.focus();
+        await page.keyboard.press('Enter');
+        assert.notEqual(await manual.getAttribute('open'), null);
+        assert.match(await manual.innerText(), /does not run them or record the results here/);
+        const manualLinks = await manual.getByRole('link').all();
+        assert.equal(manualLinks.length, 4);
+        for (const link of manualLinks) {
+            const href = await link.getAttribute('href');
+            assert.ok(href.startsWith('/services/10#'));
+            assert.equal(await page.locator(href.slice(href.indexOf('#'))).count(), 1);
+            assert.ok((await link.boundingBox()).height >= 44);
+        }
+        await page.keyboard.press('Space');
+        assert.equal(await manual.getAttribute('open'), null);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         await links.nth(0).focus();
         await Promise.all([

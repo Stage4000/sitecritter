@@ -7,6 +7,28 @@ $healthSetup = $onboarding['steps'][0] ?? null;
         <h2 class="h5" id="site-health-heading">Launch checklist</h2>
         <p>See what’s on record for your domain, HTTPS, publication, and backups. This checklist does not test your live site or change anything.</p>
         <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Withdrawn means a publication withdrawal is on record. These statuses don’t confirm that your site is ready to launch.</p>
+        <details class="border rounded p-3 mb-4">
+            <summary class="health-manual-summary">Check your site before sharing it</summary>
+            <p class="mt-2">Do these checks yourself. SiteCritter does not run them or record the results here.</p>
+            <ol class="mb-0">
+                <li class="mb-2">
+                    Open your public website address in a private browser window. Make sure the address is the one you expect
+                    and starts with <strong>https://</strong>. If the browser shows a security warning, stop and don’t continue.
+                    <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#domains">Find this site’s domain</a>
+                    <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#ssl">Review this site’s HTTPS details</a>
+                </li>
+                <li class="mb-2">
+                    On your phone, open the home page and a few important pages, such as Contact. Check that your menu, text,
+                    and images are easy to use without signing in. If you see an old page or a draft, review what is published.
+                    <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#website">Review this site’s publication</a>
+                </li>
+                <li>
+                    Before changing or sharing the site, review the latest backup’s date and what it covers.
+                    A saved backup record is not proof that a restore will work.
+                    <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#backups">Review this site’s backups</a>
+                </li>
+            </ol>
+        </details>
         <ul class="list-unstyled mb-0">
             <?php foreach ($healthChecks as $check): ?>
                 <li class="border rounded p-3 mb-3">
@@ -30,6 +52,9 @@ $healthSetup = $onboarding['steps'][0] ?? null;
 .site-health { overflow-wrap: anywhere; scroll-margin-top: 5rem; }
 .site-health:target:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
 .site-health .badge { white-space: normal; }
-.site-health .health-next { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 2px; text-decoration: underline; }
-.site-health .health-next:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
+.site-health .health-next, .site-health .health-manual-next { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 2px; text-decoration: underline; }
+.site-health .health-manual-summary { min-height: 44px; padding: 8px 2px; cursor: pointer; font-weight: 600; }
+.site-health .health-next:focus-visible,
+.site-health .health-manual-next:focus-visible,
+.site-health .health-manual-summary:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
 </style>

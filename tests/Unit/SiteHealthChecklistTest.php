@@ -157,7 +157,7 @@ return [
             ob_start();require dirname(__DIR__,2).'/views/customer/partials/site-health.php';$html=(string)ob_get_clean();
             test_assert_true(!str_contains($html,'<script>'));test_assert_true(str_contains($html,'&lt;script&gt;'));
             test_assert_same(0,preg_match('/<form|<button|method="post"/i',$html));
-            preg_match_all('/href="([^"]+)"/',$html,$links);test_assert_count(5,$links[1]);
+            preg_match_all('/href="([^"]+)"/',$html,$links);test_assert_count(9,$links[1]);
             foreach($links[1] as $link){test_assert_true(str_starts_with($link,'/services/10#'));}
             test_assert_true(str_contains($html,'Last verification: Not verified here'));
         } finally {date_default_timezone_set($old);}
