@@ -7,9 +7,10 @@ matched to their own surfaces.
 
 Widths, overlay behavior, arrow controls and keyboard scrolling stay with the
 browser and operating system. No thin or hidden scrollbars, scroll interception,
-or smooth-scrolling animation is introduced. A stable document gutter reduces
-layout movement when content starts to overflow; browsers without support keep
-their normal behavior. Operating systems may still hide idle overlay scrollbars.
+or smooth-scrolling animation is introduced. Gutter reservation and layout stay
+with the browser too: reserving a permanent document gutter disrupted a native
+checkbox in Chromium with JavaScript disabled. Operating systems may still hide
+idle overlay scrollbars.
 
 Forced-colors mode restores automatic system colors, including the existing
 dashboard and inbox overrides. Customer website and visitor-widget styles are
