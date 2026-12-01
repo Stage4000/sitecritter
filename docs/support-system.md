@@ -1,7 +1,9 @@
 # SiteCritter support: first working increment
 
-This branch is support-only. Installer, hosting lifecycle, existing routes, existing auth,
-existing notification email delivery and production configuration are unchanged.
+This module adds the shared support inbox. The December 1 increment also connects
+remembered-device revocation and cookie cleanup to platform authentication, as described
+below. Hosting lifecycle, existing notification email delivery and production
+configuration are unchanged.
 
 ## Current implementation
 
@@ -59,13 +61,14 @@ Support has not been enabled in production.
 
 ## Outstanding acceptance / rollout gates
 
-- Full MySQL integration and simultaneous multi-process create/send/role-revocation tests.
+- The disposable MySQL-compatible concurrency fixtures pass; production database/host
+  rollout acceptance remains separate.
 - Panel workspace/member/site settings screens and an explicit in-house enrollment workflow.
   No self-service membership or raw user-supplied tenant IDs are trusted.
 - Secure capability renewal/recovery for visitors beyond the first 24 hours.
-- Device list, sign-out-other-devices UI, complete platform-logout security hook and fresh-auth
-  checks for any future membership/security mutations. Existing global logout does not yet
-  revoke a remembered support device; do not enable persistence in production before this hook.
+- Device controls and platform logout revocation are implemented in the December 1
+  increment below. Approved policy and real-device acceptance still gate persistence.
+  Future membership/security mutations must require their own fresh authentication.
 - Final production choice for session durations; installation and update/relaunch tests
   on the actual supported Android/iOS/desktop matrix.
 - Background Web Push transport, subscriptions, revocation, durable per-device delivery
@@ -95,7 +98,7 @@ Agent interaction logic: node tests/SupportDesk/polling.cjs
 This validates the actual inbox JavaScript in a minimal DOM harness; it is not rendered-browser or device acceptance.
 
 Trusted-device enrollment fails closed unless SUPPORT_TRUSTED_DEVICES_ENABLED=1.
-Leave that flag unset in production until the documented global-logout/device-management and policy gates are complete.
+Leave that flag unset in production until the documented policy and real-device acceptance gates are complete.
 
 ## November 30 concurrency and rendered-browser acceptance
 
@@ -132,8 +135,8 @@ acceptance or an actual mobile-device/app installation. Optional
 
 The November 17 panel-settings/visitor-recovery patch described on Trello is a
 separate local artifact and is not included in this published support branch.
-Its integration, secure visitor recovery beyond 24 hours, device-management and
-global-logout wiring, approved session/retention policy, actual device
+Its integration, secure visitor recovery beyond 24 hours, approved session/retention
+policy, actual device
 install/update/relaunch, background push and production pilot remain open.
 Trusted-device enrollment remains disabled by default. No customer workspace
 is automatically created or enabled by publishing these files.
