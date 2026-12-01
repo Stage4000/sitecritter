@@ -1,119 +1,78 @@
 <?php
 $credentialRows = [
-    ['stripe-payment-key', 'Stripe payments', 'Payment API key', $stripePaymentsCredential ?? null, 'Use a test key on sc-dev.'],
-    ['stripe-webhook-secret', 'Stripe webhooks', 'Webhook signing secret', $stripeWebhookCredential ?? null, 'Use the signing secret for this endpoint.'],
-    ['namesilo-key', 'Domain registrar', 'NameSilo API key', $namesiloCredential ?? null, 'Saving a key does not change registrar mode or start the pricing sync.'],
-    ['pixabay-key', 'Pixabay', 'Pixabay API key', $pixabayCredential ?? null, 'Used by image search in the website Builder.'],
+    ['stripe_payment_key', 'Stripe payment key', $stripePaymentsCredential ?? null, 'Use a test key on sc-dev.'],
+    ['stripe_webhook_secret', 'Stripe webhook signing secret', $stripeWebhookCredential ?? null, 'Use the signing secret for this endpoint.'],
+    ['namesilo_key', 'NameSilo API key', $namesiloCredential ?? null, 'Saving a key does not start the registrar or weekly sync.'],
+    ['pixabay_key', 'Pixabay API key', $pixabayCredential ?? null, 'Used by image search in the website Builder.'],
 ];
 ?>
 <div class="container py-4">
     <h1 class="h3 mb-2">Platform settings</h1>
-    <p class="text-muted">Settings for the whole platform. Changes require your current password.</p>
-    <nav aria-label="Platform settings sections" class="d-flex flex-wrap gap-2 mb-4">
-        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#platform-summary">General</a>
-        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#platform-integrations">Integrations</a>
-        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#platform-domain-prices">Domain pricing</a>
-        <?php if ($canManageGrants): ?>
-            <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#platform-super-admins">Super Admin access</a>
-        <?php endif; ?>
-    </nav>
+    <p class="text-muted mb-4">Update the settings below, then confirm once to save. These settings apply to the whole platform.</p>
 
-    <section class="card mb-4" aria-labelledby="platform-summary">
-        <div class="card-body">
-            <h2 class="h5" id="platform-summary">General</h2>
-            <dl class="mb-0">
-                <dt>Name</dt><dd><?= e($platformName) ?></dd>
-                <dt>Environment</dt><dd><?= e($platformEnvironment) ?></dd>
-            </dl>
-            <details class="mt-3 border rounded px-3">
-                <summary class="py-2 fw-semibold" style="min-height:44px">Edit display name</summary>
-                <form class="pb-3" method="post" action="/admin/platform-settings/display-name">
-                <?= csrf_input() ?>
-                <div class="mb-3">
+    <form method="post" action="/admin/platform-settings/save" aria-label="Platform settings" class="card mb-4">
+        <?= csrf_input() ?>
+        <div class="card-body p-3 p-md-4">
+            <fieldset class="mb-4 pb-4 border-bottom">
+                <legend class="h5 mb-3">General</legend>
+                <div class="mb-2">
                     <label class="form-label" for="platform-display-name">Display name</label>
                     <input class="form-control" id="platform-display-name" name="display_name" value="<?= e($platformName) ?>" maxlength="80" required>
                     <div class="form-text">Shown in the header and browser title.</div>
                 </div>
-                <div class="mb-3">
-                    <label class="form-label" for="platform-name-password">Your current password</label>
-                    <input class="form-control" id="platform-name-password" name="current_password" type="password" autocomplete="current-password" maxlength="1024" required>
-                </div>
-                <button class="btn btn-primary" type="submit">Save display name</button>
-                </form>
-            </details>
-        </div>
-    </section>
+                <?php if ($platformEnvironment !== ''): ?>
+                    <p class="small text-muted mb-0">Environment: <?= e($platformEnvironment) ?></p>
+                <?php endif; ?>
+            </fieldset>
 
-    <section class="card mb-4" aria-labelledby="platform-integrations">
-        <div class="card-body">
-            <h2 class="h5" id="platform-integrations">Integrations</h2>
-            <p class="text-muted">Stored credentials are hidden. Open an integration to enter a replacement.</p>
-            <div class="d-grid gap-2">
-                <?php foreach ($credentialRows as [$path, $label, $keyLabel, $state, $help]): ?>
-                    <?php if (!empty($state['canReplace'])): ?>
-                        <details class="border rounded px-3">
-                            <summary class="py-2" style="min-height:44px">
-                                <strong><?= e($label) ?></strong>
-                                <span class="text-body-secondary small"><?= e($state['label'] ?? 'Not configured') ?></span>
-                            </summary>
-                            <form class="pt-2 pb-3" method="post" action="/admin/platform-settings/<?= e($path) ?>">
-                                <?= csrf_input() ?>
-                                <p class="small text-muted" id="<?= e($path) ?>-help"><?= e($help) ?></p>
-                                <div class="mb-3">
-                                    <label class="form-label" for="<?= e($path) ?>-replacement">Replacement <?= e($keyLabel) ?></label>
-                                    <input class="form-control" id="<?= e($path) ?>-replacement" type="password" name="replacement" autocomplete="new-password" maxlength="256" aria-describedby="<?= e($path) ?>-help" required>
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label" for="<?= e($path) ?>-password">Your current password</label>
-                                    <input class="form-control" id="<?= e($path) ?>-password" type="password" name="current_password" autocomplete="current-password" maxlength="1024" required>
-                                </div>
-                                <button class="btn btn-primary" type="submit">Save <?= e($label) ?> credential</button>
-                            </form>
-                        </details>
-                    <?php else: ?>
-                        <div class="border rounded px-3 py-2">
-                            <strong><?= e($label) ?></strong>
-                            <span class="text-body-secondary small"><?= e($state['label'] ?? 'Not configured') ?></span>
-                            <p class="form-text mb-0">Credential replacement is unavailable.</p>
+            <fieldset class="mb-4 pb-4 border-bottom" aria-describedby="platform-secrets-help">
+                <legend class="h5 mb-2">Integrations</legend>
+                <p id="platform-secrets-help" class="small text-muted">Leave a key field blank to keep the saved value. Stored credentials are never displayed.</p>
+                <div class="row g-3">
+                    <?php foreach ($credentialRows as [$field, $label, $state, $help]): ?>
+                        <?php $fieldId = 'platform-' . str_replace('_', '-', $field); ?>
+                        <div class="col-12 col-lg-6">
+                            <?php if (!empty($state['canReplace'])): ?>
+                                <label class="form-label mb-1" for="<?= e($fieldId) ?>"><?= e($label) ?></label>
+                                <div class="small text-muted mb-1"><?= e($state['label'] ?? 'Not configured') ?></div>
+                                <input class="form-control" id="<?= e($fieldId) ?>" name="<?= e($field) ?>" type="password" autocomplete="new-password" maxlength="256" aria-describedby="<?= e($fieldId) ?>-help">
+                                <div class="form-text" id="<?= e($fieldId) ?>-help"><?= e($help) ?></div>
+                            <?php else: ?>
+                                <div class="fw-semibold"><?= e($label) ?></div>
+                                <div class="small text-muted"><?= e($state['label'] ?? 'Not configured') ?></div>
+                                <div class="form-text">Credential replacement is unavailable.</div>
+                            <?php endif; ?>
                         </div>
-                    <?php endif; ?>
-                <?php endforeach; ?>
-            </div>
-        </div>
-    </section>
-
-    <section class="card mb-4" aria-labelledby="platform-domain-prices">
-        <div class="card-body">
-            <h2 class="h5" id="platform-domain-prices">NameSilo domain pricing</h2>
-            <p id="namesilo-markup-help">Set a markup on standard registrar cost estimates. This does not enable price sync, change existing subscriptions, or set a final price for a specific domain.</p>
-            <details class="border rounded px-3">
-                <summary class="py-2 fw-semibold" style="min-height:44px">Edit markup <span class="fw-normal text-body-secondary"><?= ($namesiloMarkup ?? '') !== '' ? e($namesiloMarkup) . '%' : 'Not set' ?></span></summary>
-                <form class="pb-3" method="post" action="/admin/platform-settings/namesilo-markup">
-                <?= csrf_input() ?>
-                <div class="mb-3">
-                    <label class="form-label" for="namesilo-markup">Markup (%)</label>
-                    <input class="form-control" type="number" id="namesilo-markup" name="namesilo_markup" min="0" max="100" step="0.01" value="<?= e($namesiloMarkup ?? '') ?>" placeholder="Not set in Platform Settings" aria-describedby="namesilo-markup-help" required>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label" for="namesilo-markup-password">Current password</label>
-                    <input class="form-control" type="password" id="namesilo-markup-password" name="current_password" autocomplete="current-password" required>
-                </div>
-                <button type="submit" class="btn btn-primary">Save NameSilo markup</button>
-                </form>
-            </details>
-            <?php if (!empty($namesiloExampleRates)): ?>
-                <h3 class="h6 mt-3">Standard .com example</h3>
-                <dl class="mb-0">
-                    <?php foreach ($namesiloExampleRates as $operation => $rate): ?>
-                        <dt><?= e($operation) ?></dt>
-                        <dd>NameSilo cost: $<?= e($rate['cost']) ?>. Marked-up estimate: $<?= e($rate['estimate']) ?>. Snapshot: <?= e($rate['fetched_at']) ?>.</dd>
                     <?php endforeach; ?>
-                </dl>
-            <?php else: ?>
-                <p class="text-muted mt-3 mb-0">No current .com estimate is available. Saving the markup does not fetch prices.</p>
-            <?php endif; ?>
+                </div>
+            </fieldset>
+
+            <fieldset class="mb-4 pb-4 border-bottom">
+                <legend class="h5 mb-3">Domain pricing</legend>
+                <label class="form-label" for="namesilo-markup">NameSilo markup (%)</label>
+                <input class="form-control" type="number" id="namesilo-markup" name="namesilo_markup" min="0" max="100" step="0.01" value="<?= e($namesiloMarkup ?? '') ?>" placeholder="Not set" aria-describedby="namesilo-markup-help">
+                <p class="form-text mb-0" id="namesilo-markup-help">Applies to standard domain price estimates. It does not change existing subscriptions or start the pricing sync.</p>
+                <?php if (!empty($namesiloExampleRates)): ?>
+                    <details class="mt-3">
+                        <summary class="fw-semibold py-2">Standard .com example from the latest price sync</summary>
+                        <dl class="mb-0">
+                            <?php foreach ($namesiloExampleRates as $operation => $rate): ?>
+                                <dt><?= e($operation) ?></dt>
+                                <dd>Cost: $<?= e($rate['cost']) ?>. Estimate: $<?= e($rate['estimate']) ?>. Updated <?= e($rate['fetched_at']) ?>.</dd>
+                            <?php endforeach; ?>
+                        </dl>
+                    </details>
+                <?php endif; ?>
+            </fieldset>
+
+            <div class="mb-3">
+                <label class="form-label" for="platform-save-password">Your current password</label>
+                <input class="form-control" id="platform-save-password" name="current_password" type="password" autocomplete="current-password" maxlength="1024" required aria-describedby="platform-save-help">
+                <div class="form-text" id="platform-save-help">Confirm once for all the changes in this form.</div>
+            </div>
+            <button class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" type="submit">Save settings</button>
         </div>
-    </section>
+    </form>
 
     <?php if ($canManageGrants): ?>
         <section class="card mb-4" aria-labelledby="platform-super-admins">
