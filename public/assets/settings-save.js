@@ -45,7 +45,13 @@
         pending = true; button.disabled = true; form.setAttribute('aria-busy', 'true');
         feedback.hidden = true; comparison.hidden = true;
         const serverErrors = document.getElementById('builder-settings-errors'); if (serverErrors) serverErrors.hidden = true;
-        for (const field of fields) controls[field].removeAttribute('aria-invalid');
+        const nativeNameError = document.getElementById('settings-name-error');
+        if (nativeNameError) { nativeNameError.hidden = true; nativeNameError.classList.remove('d-block'); }
+        for (const field of fields) {
+            controls[field].removeAttribute('aria-invalid');
+            const descriptions = (controls[field].getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== 'settings-name-error' && id !== feedback.id);
+            if (descriptions.length) controls[field].setAttribute('aria-describedby', descriptions.join(' ')); else controls[field].removeAttribute('aria-describedby');
+        }
         status.textContent = 'Saving settings…';
         try {
             const response = await fetch(form.action, { method: 'POST', body, credentials: 'same-origin', redirect: 'error', headers: { Accept: 'application/json' }, signal: requestController.signal });
@@ -64,7 +70,10 @@
                 status.textContent = 'Your settings edits are unsaved. Compare before retrying.';
             } else if ([413, 422].includes(response.status) && result.ok === false && result.errors && typeof result.errors === 'object') {
                 uncertain = true;
-                for (const field of fields) if (typeof result.errors[field] === 'string' && controls[field].value === sent[field]) controls[field].setAttribute('aria-invalid', 'true');
+                for (const field of fields) if (typeof result.errors[field] === 'string' && controls[field].value === sent[field]) {
+                    controls[field].setAttribute('aria-invalid', 'true');
+                    controls[field].setAttribute('aria-describedby', [controls[field].getAttribute('aria-describedby'), feedback.id].filter(Boolean).join(' '));
+                }
                 const errors = Object.entries(result.errors).filter(([field, text]) => (field === '_form' || (fields.includes(field) && controls[field].value === sent[field])) && typeof text === 'string').map(([, text]) => text);
                 if (typeof result.redacted_fields?.social_links === 'string' && controls.social_links.value === sent.social_links) controls.social_links.value = result.redacted_fields.social_links;
                 notice(errors.length ? errors.join(' ') : 'Review your submitted settings and save again.', 'danger'); status.textContent = 'Your settings edits are unsaved.';

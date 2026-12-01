@@ -11,7 +11,7 @@ const origin='https://settings.example.test',path='/services/10/builder',assetRo
 const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>browser?.close());
-async function environment(t,{width=390,theme='light',javascript=true,fetch=true,intercept}={}){
+async function environment(t,{width=390,theme='light',javascript=true,fetch=true,intercept,blockFirstEnhancement=false}={}){
  const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./settings-save-fixture.php',import.meta.url))]);
  const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');assert.equal(JSON.parse((await lines.next()).value).ready,true);
  let pending=Promise.resolve();const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});pending=next.catch(()=>{});return next;};
@@ -23,6 +23,7 @@ async function environment(t,{width=390,theme='light',javascript=true,fetch=true
   const req=route.request(),url=new URL(req.url());
   if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
   assert.equal(url.origin,origin);
+  if(url.pathname==='/assets/settings-save.js'&&blockFirstEnhancement){blockFirstEnhancement=false;return route.abort();}
   if(/^\/assets\/[a-z0-9.-]+$/.test(url.pathname)){const file=resolve(fileURLToPath(assetRoot),'.'+url.pathname);assert.ok(existsSync(file),file);return route.fulfill({contentType:url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':'image/webp',body:readFileSync(file)});}
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
   const raw=req.postData()||'';const form=req.headers()['content-type']?.includes('multipart/form-data')?Object.fromEntries([...raw.matchAll(/name="([^"]+)"\r\n\r\n([\s\S]*?)\r\n--/g)].map(m=>[m[1],m[2]])):Object.fromEntries(new URLSearchParams(raw));
@@ -98,4 +99,9 @@ test('simulated restored settings page ignores an earlier pending acknowledgemen
  const version=await page.locator('[name=settings_version]').inputValue();await page.getByLabel('Website name',{exact:true}).fill('Earlier save');await save(page);
  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));await page.getByLabel('Website name',{exact:true}).fill('Restored newer draft');release();await page.waitForFunction(()=>!document.querySelector('#builder-site-settings button').disabled);
  assert.equal(await page.locator('[name=settings_version]').inputValue(),version);assert.equal(await page.getByLabel('Website name',{exact:true}).inputValue(),'Restored newer draft');await save(page);await waitStatus(page,'Compare before retrying');
+});
+
+test('inline recovery clears a native validation error and its stale accessible description after success',async t=>{
+ const {page}=await environment(t,{blockFirstEnhancement:true});await page.locator('#builder-site-settings').evaluate(f=>f.noValidate=true);await page.getByLabel('Website name',{exact:true}).fill('');await save(page);await page.locator('#settings-name-error').waitFor();
+ await page.waitForFunction(()=>document.getElementById('builder-site-settings').dataset.inlineActive==='true');await page.getByLabel('Website name',{exact:true}).fill('Corrected website');await save(page);await waitStatus(page,'No unsaved settings');assert.equal(await page.locator('#settings-name-error').isVisible(),false);assert.equal(await page.getByLabel('Website name',{exact:true}).getAttribute('aria-invalid'),null);assert.equal(await page.getByLabel('Website name',{exact:true}).getAttribute('aria-describedby'),null);
 });
