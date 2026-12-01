@@ -16,7 +16,9 @@ return [
             $base = '/services/10/paid-access';
             $start = $send('GET', $base);
             test_assert_same(200, $start['status']);
-            test_assert_true(str_contains($start['body'], 'You have no offer drafts yet.'));
+            test_assert_true(str_contains($start['body'], 'Create your first offer draft'), 'First-offer help is missing.');
+            test_assert_true(str_contains($start['body'], 'does not publish it or enable checkout'), 'The private draft boundary is unclear.');
+            test_assert_same(1, substr_count($start['body'], 'href="' . $base . '/new"'));
             $new = $send('GET', $base . '/new');
             test_assert_same(1, preg_match('/name="create_key" value="([a-f0-9]{32})"/', $new['body'], $key));
             $input = paid_access_offer_input($fixture->homePageId, ['create_key' => $key[1], 'currency' => 'GBP']);
