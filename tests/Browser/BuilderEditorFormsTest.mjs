@@ -121,7 +121,7 @@ test('website navigation stays compact and keyboard operable without JavaScript 
     }
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('href')), '/services/10');
-    for (const href of ['/services/10#site-health', '/services/10/builder', '/services/10/forms', '/services/10/statistics', '/services/10/builder/releases']) {
+    for (const href of ['/services/10#site-health', '/services/10/media', '/services/10/builder', '/services/10/forms', '/services/10/statistics', '/services/10/builder/releases']) {
         await page.keyboard.press('Tab');
         assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('href')), href);
     }
