@@ -3,3 +3,5 @@
 .support-skip{position:absolute;left:1rem;top:-6rem;z-index:10;padding:.5rem 1rem;background:var(--panel);color:var(--text)}.support-skip:focus{top:1rem}.support-widget-main{grid-template-columns:minmax(0,1fr)}
 
 .devices{grid-column:1/-1}.devices input{max-width:100%}.devices li{padding:.75rem 0;overflow-wrap:anywhere}.devices li button{margin-left:.5rem}.devices[hidden]{display:none}
+
+select{max-width:100%}

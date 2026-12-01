@@ -61,6 +61,8 @@ PHP;
     $db->exec('UPDATE fixture_actor SET user_id=2');
 } elseif ($command === 'signout') {
     $db->exec('UPDATE fixture_actor SET user_id=0');
+} elseif ($command === 'long-workspace') {
+    $db->exec("UPDATE support_workspaces SET name='SiteCritter development pilot — synthetic data' WHERE id=1");
 } elseif ($command === 'signin') {
     $db->exec('UPDATE fixture_actor SET user_id=1');
 } elseif ($command === 'shared-workspace') {

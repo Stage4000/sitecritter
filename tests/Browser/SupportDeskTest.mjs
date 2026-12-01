@@ -298,25 +298,28 @@ test('a read-only customer support session cannot use the separate direct agent 
 });
 
 test('remembered-device controls remain useful while enrollment is disabled and do not disclose credentials', { timeout: 60000 }, async t => {
-    const { context, visitor, agent, origin, fixture } = await environment(t, 390);
-    await create(visitor); await open(agent, origin);
-    const token=fixture('device');
+    const { context, visitor, agent, origin, fixture } = await environment(t, 1280);
+    fixture('long-workspace');await create(visitor); await open(agent, origin);
+    const token=fixture('device');fixture('device');fixture('device');
     await agent.getByRole('button',{name:'Manage remembered devices',exact:true}).click();
-    await agent.getByText(/Device .*Created/).waitFor();
+    await agent.getByText(/Device .*Created/).first().waitFor();
     assert.equal(await agent.getByRole('button',{name:'Confirm remember device'}).isDisabled(),true);
     const response=await context.request.get(origin+'/support-api.php?action=devices&workspace=1');
-    const list=await response.json();assert.equal(list.devices.length,1);
+    const list=await response.json();assert.equal(list.devices.length,3);
     for(const value of [token.split('.')[1],'secret_hash','password_fingerprint','user_id":1,'])assert.doesNotMatch(JSON.stringify(list.devices),new RegExp(value));
     await agent.getByLabel('Current password',{exact:true}).fill('wrong-password');
-    await agent.getByRole('button',{name:/Sign out device /,exact:false}).click();
+    await agent.getByRole('button',{name:'Sign out device '+token.split('.')[0].slice(-8),exact:true}).click();
     await agent.locator('#device-status').filter({hasText:'Current password was not accepted'}).waitFor();
     assert.equal(await agent.getByLabel('Current password',{exact:true}).inputValue(),'');
     assert.equal(JSON.parse(fixture('device-counts')).revoked,0);
     await agent.getByLabel('Current password',{exact:true}).fill('synthetic-device-password');
-    await agent.getByRole('button',{name:/Sign out device /,exact:false}).click();
+    await agent.getByRole('button',{name:'Sign out device '+token.split('.')[0].slice(-8),exact:true}).click();
     await agent.locator('#device-status').filter({hasText:'Remembered support device signed out'}).waitFor();
     assert.equal(JSON.parse(fixture('device-counts')).revoked,1);
-    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.equal(await agent.locator('#device-list li').count(),2);
+    await agent.setViewportSize({width:390,height:1000});
+    const overflow=await agent.evaluate(()=>[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().right>innerWidth+1).map(e=>({id:e.id,tag:e.tagName,text:e.innerText?.slice(0,70),right:e.getBoundingClientRect().right})));
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,JSON.stringify(overflow));
     if(process.env.SUPPORT_SCREENSHOT_DIR)await agent.screenshot({path:resolve(process.env.SUPPORT_SCREENSHOT_DIR,'support-device-controls-390.png'),fullPage:true});
 });
 
@@ -354,7 +357,7 @@ test('switching accounts in a shared workspace refuses old device commands and c
     const {visitor,agent,origin,fixture}=await environment(t,1280);
     await create(visitor);await open(agent,origin);fixture('device');fixture('shared-workspace');
     await agent.getByRole('button',{name:'Manage remembered devices',exact:true}).click();
-    await agent.getByText(/Device .*Created/).waitFor();
+    await agent.getByText(/Device .*Created/).first().waitFor();
     await agent.getByLabel('Reply',{exact:true}).fill('Private account-one draft');
     await agent.getByLabel('Current password',{exact:true}).fill('synthetic-device-password');
     fixture('switch');
