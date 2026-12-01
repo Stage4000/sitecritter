@@ -41,6 +41,17 @@ function support_device_app(): Application
         'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]]]);
 }
 return [
+    'Device discovery authenticates its one workspace and refuses changed secrets and revocation' => static function(): void {
+        $db=support_device_db();$devices=new DeviceSessions($db);$token=$devices->issue(1,3);
+        test_assert_same(['user_id'=>1,'workspace_id'=>3],$devices->discover($token));
+        support_device_denial(fn()=>$devices->authenticate($token,1),401);
+        [$selector]=explode('.',$token);
+        support_device_denial(fn()=>$devices->discover($selector.'.'.str_repeat('0',64)),401);
+        $db->exec('UPDATE support_members SET active=0 WHERE workspace_id=3 AND user_id=1');
+        support_device_denial(fn()=>$devices->discover($token),403);
+        $db->exec('UPDATE support_members SET active=1 WHERE workspace_id=3 AND user_id=1');
+        support_device_denial(fn()=>$devices->discover($token),401);
+    },
     'Device enrollment requires current password and membership without storing plaintext credentials' => static function(): void {
         $db=support_device_db();$devices=new DeviceSessions($db);
         support_device_denial(fn()=>$devices->enroll(1,1,''),422);

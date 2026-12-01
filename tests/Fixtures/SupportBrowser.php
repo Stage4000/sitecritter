@@ -91,6 +91,9 @@ PHP;
     $token = $devices->issue(1, 1);
     if ($devices->authenticate($token, 1) !== 1) { throw new RuntimeException('Fixture device is not valid.'); }
     echo $token;
+} elseif ($command === 'many-tickets') {
+    $s=$db->prepare("INSERT INTO support_conversations(workspace_id,site_id,requester_hash,requester_expires,creation_key,subject,created_at,updated_at) VALUES(1,1,?,? ,?,?,?,?)");
+    for($i=0;$i<101;$i++){$s->execute([str_repeat('a',64),time()+86400,'pagination-fixture-'.sprintf('%04d',$i),'Paged ticket '.$i,time(),time()]);}
 } elseif ($command === 'counts') {
     echo json_encode(['messages' => (int) $db->query('SELECT COUNT(*) FROM support_messages')->fetchColumn(),
         'events' => (int) $db->query('SELECT COUNT(*) FROM support_events')->fetchColumn()], JSON_THROW_ON_ERROR);

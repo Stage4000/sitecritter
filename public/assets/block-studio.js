@@ -219,7 +219,7 @@
             browse.addEventListener('click', event => {
                 if (!window.SiteCritterMediaPicker) return;
                 const opened = window.SiteCritterMediaPicker.open(service, asset => {
-                    if (!stack.includes(block)) return false;
+                    if (!stack.includes(block) || !input.isConnected) return false;
                     const paths = multi ? lineList(input.value) : [];
                     if (multi && !paths.includes(asset.public_path) && paths.length >= 12) { setStatus('A gallery can hold up to 12 images.'); return false; }
                     if (!assets.some(item => item.path === asset.public_path)) assets.push({path: asset.public_path, label: asset.original_name});

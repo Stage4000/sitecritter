@@ -79,6 +79,7 @@
     if (!connected && status) status.textContent = 'Open the image chooser from your editor to select an image. You can still browse and upload here.';
     if (!connected) return;
     for (const form of library.querySelectorAll('[data-media-upload]')) {
+        const url = new URL(form.action); url.hash = 'request=' + token; form.action = url.href;
         const hidden = document.createElement('input');
         hidden.type = 'hidden'; hidden.name = 'picker_token'; hidden.value = token;
         form.append(hidden);

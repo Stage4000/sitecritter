@@ -35,15 +35,18 @@ async function refresh(){
 }
 $('message-form').onsubmit=async e=>{
  e.preventDefault();const body=$('body').value,subject=$('subject').value,draft={body,subject};
+ if(!body.trim()||new TextEncoder().encode(body.trim()).length>12000){say('Enter a message of at most 12,000 UTF-8 bytes.',true);return}
+ if(!saved?.conversation&&(!subject.trim()||new TextEncoder().encode(subject.trim()).length>160)){say('Enter a subject of at most 160 UTF-8 bytes.',true);return}
  if(pending&&JSON.stringify(pending.draft)!==JSON.stringify(draft)){say('Retry the unchanged message before composing another.',true);return}
+ const retrying=pending!==null;
  ensureSaved();pending??={draft,id:saved.conversation?crypto.randomUUID():saved.creationId};e.submitter.disabled=true;
  try{
   if(!saved.conversation){
    const c=await api('start',{subject,body,client_id:pending.id,recovery_hash:saved.recoveryHash||''});
    saved.conversation=Number(c.id);saved.workspace=Number(c.workspace_id);saved.expires=Number(c.access_expires)*1000;persist();$('subject-label').hidden=true;$('subject').required=false;
   }else await api('visitor-send',{body,client_id:pending.id});
-  pending=null;$('body').value='';say(storage?'Message saved. You can return using this browser.':'Message saved. Browser storage is unavailable; keep this page open to retain access.');await refresh();
- }catch(error){say(error.message+' Your message remains here. Retry keeps its original ID.',true)}finally{e.submitter.disabled=false}
+  pending=null;if($('body').value===body)$('body').value='';say(storage?'Message saved. You can return using this browser.':'Message saved. Browser storage is unavailable; keep this page open to retain access.');await refresh();
+ }catch(error){if(!retrying&&[400,422].includes(error.status))pending=null;say(error.message+' Your message remains here. Retry keeps its original ID.',true)}finally{e.submitter.disabled=false}
 };
 function hideKit(){kit=null;kitConfirmed=false;kitReplacement=false;if($('kit-panel')){$('kit-panel').hidden=true;$('recovery-kit').value=''}}
 function showKit(value,confirmed,replacement){kit=value;kitConfirmed=confirmed;kitReplacement=replacement;$('kit-panel').hidden=false;$('recovery-kit').value=JSON.stringify(value);$('saved-kit').disabled=replacement&&!confirmed;$('recovery-details').open=true;}
@@ -84,6 +87,9 @@ if($('recover-form')){
    const old=parseKit(text),keys=await pendingRecovery(old),replacement={v:1,site,creation_id:old.creation_id,proof:keys.proof};
    showKit(replacement,false,true);
    const ack=await api('recover',{creation_id:old.creation_id,proof:old.proof,operation_id:keys.operation,replacement_capability:keys.capability,replacement_proof:keys.proof});
+   if(Number(ack.access_expires)*1000<=Date.now()){
+    showKit(replacement,true,true);say('Recovery confirmed. Save the replacement recovery code, then use it to renew browser access.');return;
+   }
    generation++;saved={capability:keys.capability,creationId:old.creation_id,conversation:Number(ack.conversation_id),workspace:Number(ack.workspace_id),expires:Number(ack.access_expires)*1000,recoveryHash:await sha(keys.proof)};persist();cursor=0;rendered.clear();$('messages').replaceChildren();$('subject-label').hidden=true;$('subject').required=false;
    showKit(replacement,true,true);say('Conversation recovered. Save the replacement recovery code; the previous code is now replaced.');await refresh();
   }catch(error){say(error.message+' Recovery was not confirmed. Keep your original code and encrypted retry; re-enter the same code to retry. A prepared replacement becomes valid only if recovery was saved.',true)}finally{e.submitter.disabled=false}

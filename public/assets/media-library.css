@@ -18,7 +18,10 @@
     .media-workspace { color-scheme: dark; color: #f0f7fb; background: #142832; border-color: #456170; --bs-body-color: #f0f7fb; --bs-emphasis-color: #f0f7fb; --bs-secondary-color: #bdd0dc; --bs-tertiary-bg: #203844; --bs-border-color: #5d7989; }
     .media-workspace .form-control { color: #f0f7fb; background: #203844; border-color: #7794a5; }
     .media-workspace .form-control::placeholder { color: #bdd0dc; opacity: 1; }
+    .media-workspace .site-navigation .site-link,
+    .media-workspace .site-navigation-compact summary { color: #a6dbff; background: #203844; border-color: #7794a5; }
     .media-workspace .site-link { color: #a6dbff; }
     .media-workspace .site-link:hover { background: #294450; }
-    .media-workspace .site-link[aria-current="page"] { color: #fff; }
+    .media-workspace .site-link[aria-current] { color: #fff; background: #294450; }
+    .site-workspace.media-workspace :is(a, button, input, summary):focus-visible { outline-color: #a6dbff; }
 }

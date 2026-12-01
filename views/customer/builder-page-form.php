@@ -927,7 +927,7 @@
                 return;
             }
 
-            if (control.type === 'hidden' || control.form !== form) {
+            if (control.type === 'hidden' || control.form !== form || control.matches('[data-palette-search]')) {
                 return;
             }
 

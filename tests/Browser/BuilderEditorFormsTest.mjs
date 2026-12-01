@@ -142,6 +142,10 @@ for (const mode of ['edit','create']) {
         assert.equal(await page.locator('#section-hero').isVisible(), false);
         const initial = JSON.parse(await studio.locator('[name="block_stack_json"]').inputValue());
         await studio.getByRole('button',{name:'Add block',exact:true}).click();
+        await studio.locator('[data-palette-search]').fill('gallery');
+        assert.equal(await page.locator('#builder-save-status').textContent(),'All changes saved');
+        await studio.locator('[data-palette-search]').fill('');
+        assert.equal(await page.locator('#builder-save-status').textContent(),'All changes saved');
         await studio.getByRole('button', {name: /^Text section /}).click();
         const card = studio.locator('[data-stack-list] > :last-child');
         await card.getByLabel('Heading',{exact:true}).fill('Synthetic added block');
