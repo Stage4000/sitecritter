@@ -9,8 +9,9 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 
-$mode = $argv[1] ?? '--preview';
-if (!in_array($mode, ['--preview', '--apply-dev'], true) || count($argv) > 2) {
+$arguments = $argv ?? [];
+$mode = $arguments[1] ?? '--preview';
+if (!in_array($mode, ['--preview', '--apply-dev'], true) || count($arguments) > 2) {
     fwrite(STDERR, "Usage: php bin/install-industry-starters.php [--preview|--apply-dev]\n");
     exit(2);
 }
