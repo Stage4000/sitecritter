@@ -242,7 +242,10 @@ jobs:
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
-        run: php tests/Integration/MigrationCliTest.php
+        run: |
+          php tests/Integration/MigrationCliTest.php
+          php tests/Integration/RecurringProductPriceTest.php
+          php tests/Integration/CatalogProductEditTest.php
 
       - name: Run concurrent MariaDB lifecycle publication regressions
         env:
