@@ -302,8 +302,16 @@ class BillingService
                 throw new RuntimeException('Checkout reservation could not be confirmed.');
             }
         } catch (\Throwable $error) {
-            if ($pdo->inTransaction()) { $pdo->rollBack(); }
+            self::rollBackIfOpen($pdo);
             throw $error;
+        }
+    }
+
+    /** A driver may abort the transaction when a statement or commit fails. */
+    private static function rollBackIfOpen(PDO $pdo): void
+    {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
         }
     }
 
