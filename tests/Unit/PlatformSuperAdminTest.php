@@ -49,6 +49,7 @@ return [
                 parent::__construct([
                     'name' => 'Synthetic platform',
                     'stripe' => ['secret_key' => 'SYNTHETIC_SECRET_DO_NOT_RENDER'],
+                    'pixabay' => ['api_key' => 'fixture-environment-value', 'base_url' => 'https://fixture.invalid/api/'],
                     'paths' => ['views' => dirname(__DIR__, 2) . '/views'],
                     'db' => ['dsn' => 'sqlite::memory:', 'user' => null, 'pass' => null,
                         'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]],
@@ -63,6 +64,7 @@ return [
             CREATE TABLE platform_super_admin_grants (user_id INTEGER PRIMARY KEY,granted_at TEXT);
             CREATE TABLE platform_public_settings (singleton INTEGER PRIMARY KEY,display_name TEXT,updated_at TEXT);
             INSERT INTO platform_public_settings VALUES (1,NULL,NULL);
+            CREATE TABLE platform_integration_credentials (setting_name TEXT PRIMARY KEY,key_version TEXT,nonce_base64 TEXT,ciphertext_base64 TEXT,updated_at TEXT);
             CREATE TABLE roles (id INTEGER PRIMARY KEY,name TEXT);
             CREATE TABLE user_roles (user_id INTEGER,role_id INTEGER);
             CREATE TABLE audit_logs (id INTEGER PRIMARY KEY,actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
@@ -77,6 +79,9 @@ return [
         $status = static fn (Response $r): int => (new ReflectionProperty(Response::class, 'status'))->getValue($r);
         $body = static fn (Response $r): string => (new ReflectionProperty(Response::class, 'body'))->getValue($r);
         $prior = $_SESSION ?? [];
+        $envNames = ['SC_SETTINGS_MASTER_VERSION','SC_SETTINGS_MASTER_KEY_V1','SC_SETTINGS_CRYPTO_SCOPE'];
+        $priorEnv = [];
+        foreach ($envNames as $name) { $priorEnv[$name] = getenv($name); putenv($name); }
         try {
             $_SESSION = [];
             $identity->fresh = ['id' => 1, 'name' => 'First', 'roles' => ['admin']];
@@ -118,6 +123,54 @@ return [
             test_assert_throws(fn () => $policy->changeDisplayName('Wrong password edit','wrong'), RuntimeException::class);
             test_assert_throws(fn () => $policy->changeDisplayName("Control\nName",'test only password'), RuntimeException::class);
             test_assert_same('A & B Sites',$policy->configuredDisplayName());
+            $credentials = new App\Services\PlatformIntegrationCredentials($app);
+            $pixabayKey = new ReflectionProperty(App\Services\PixabayService::class, 'apiKey');
+            $endpoint = new ReflectionProperty(App\Services\PixabayService::class, 'endpoint');
+            $resetClient = static function () use ($app): void {
+                (new ReflectionProperty(Application::class, 'pixabay'))->setValue($app, null);
+            };
+            test_assert_same('Configured by deployment · hidden', $credentials->pixabayStatus()['label']);
+            test_assert_true(!$credentials->pixabayStatus()['canReplace']);
+            test_assert_true(hash_equals('fixture-environment-value', $pixabayKey->getValue($app->pixabay())));
+            test_assert_throws(fn () => $credentials->replacePixabayKey('fixture-secret-override','test only password'), RuntimeException::class);
+            $syntheticMaster = base64_encode(random_bytes(32));
+            putenv('SC_SETTINGS_MASTER_VERSION=V1');
+            putenv('SC_SETTINGS_MASTER_KEY_V1=' . $syntheticMaster);
+            putenv('SC_SETTINGS_CRYPTO_SCOPE=synthetic-fixture-1');
+            $keyRequest = static fn (array $args): Request => new Request('POST','/admin/platform-settings/pixabay-key',[],$args,'',[]);
+            $params = ['replacement'=>'fixture-secret-override','current_password'=>'test only password'];
+            test_assert_same(403,$status($controller->replacePixabayKey($keyRequest($params))));
+            test_assert_same(303,$status($controller->replacePixabayKey($keyRequest($params+['_csrf'=>'fixture-csrf']))));
+            $row = $db->query('SELECT * FROM platform_integration_credentials')->fetch(PDO::FETCH_ASSOC);
+            test_assert_same('V1',$row['key_version']);
+            test_assert_true(!str_contains(json_encode($row,JSON_THROW_ON_ERROR),$params['replacement']));
+            $resetClient();
+            test_assert_true(hash_equals($params['replacement'],$pixabayKey->getValue($app->pixabay())));
+            test_assert_same('https://pixabay.com/api/',$endpoint->getValue($app->pixabay()));
+            $screen = $body($controller->index($request));
+            test_assert_true(str_contains($screen,'Encrypted override configured'));
+            test_assert_true(!str_contains($screen,$params['replacement']) && !str_contains($screen,$syntheticMaster));
+            $event = $app->audit()->recent()[0];
+            test_assert_same('platform.integration_credential_replaced',$event['action']);
+            test_assert_same(2,(int)$event['actor_user_id']);
+            test_assert_same('{"setting":"pixabay_api_key"}',$event['context_json']);
+            $db->exec("CREATE TRIGGER fail_credential_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'synthetic failure'); END");
+            test_assert_throws(fn () => $credentials->replacePixabayKey('fixture-rollback-proof','test only password'),RuntimeException::class);
+            $db->exec('DROP TRIGGER fail_credential_audit');
+            test_assert_true(hash_equals($params['replacement'],$credentials->pixabayConfig()['api_key']));
+            $credentials->replacePixabayKey($params['replacement'],'test only password');
+            $secondRow = $db->query('SELECT * FROM platform_integration_credentials')->fetch(PDO::FETCH_ASSOC);
+            test_assert_true($row['nonce_base64'] !== $secondRow['nonce_base64']);
+            putenv('SC_SETTINGS_MASTER_KEY_V1');
+            $resetClient();
+            test_assert_true(!$app->pixabay()->enabled());
+            putenv('SC_SETTINGS_MASTER_KEY_V1=' . $syntheticMaster);
+            $db->exec("UPDATE platform_integration_credentials SET ciphertext_base64='broken'");
+            $resetClient();
+            test_assert_true(!$app->pixabay()->enabled());
+            $rejected = new App\Services\PixabayService($params['replacement'], 'https://fixture.invalid/',
+                static function (string $method, string $url): never { throw new RuntimeException($url); });
+            test_assert_true(!str_contains($rejected->search('fixture')['error'] ?? '',$params['replacement']));
             test_assert_throws(fn () => $policy->changeGrant(3,true,'test only password'), RuntimeException::class);
             $_SESSION['customer_support_session'] = ['test' => true];
             test_assert_same(403,$status($controller->index($request)));
@@ -137,6 +190,7 @@ return [
             test_assert_throws(fn () => $app->audit()->recent(), RuntimeException::class);
         } finally {
             $_SESSION = $prior;
+            foreach ($priorEnv as $name => $value) { putenv($value === false ? $name : $name . '=' . $value); }
         }
     },
 ];

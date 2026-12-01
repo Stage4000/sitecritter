@@ -8,6 +8,8 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\PlatformSuperAdmin;
+use App\Services\PlatformIntegrationCredentials;
+use Throwable;
 use RuntimeException;
 
 final class PlatformSuperAdminController
@@ -24,7 +26,7 @@ final class PlatformSuperAdminController
             return $this->denied();
         }
         $credentialKeys = ['Stripe payments' => 'stripe.secret_key', 'Stripe webhooks' => 'stripe.webhook_secret',
-            'Domain registrar' => 'registrar.api_key', 'Pixabay' => 'pixabay.api_key'];
+            'Domain registrar' => 'registrar.api_key'];
         $integrations = [];
         foreach ($credentialKeys as $label => $key) {
             $integrations[$label] = trim((string) $this->app->config($key, '')) !== '';
@@ -32,6 +34,7 @@ final class PlatformSuperAdminController
         $data = [
             'canManageGrants' => $access === PlatformSuperAdmin::OWNER,
             'integrations' => $integrations,
+            'pixabayCredential' => (new PlatformIntegrationCredentials($this->app))->pixabayStatus(),
             'platformName' => $policy->configuredDisplayName() ?? (string) $this->app->config('name', 'SiteCritter'),
             'platformEnvironment' => (string) $this->app->config('env', ''),
         ];
@@ -58,6 +61,27 @@ final class PlatformSuperAdminController
             flash('success', 'Platform display name updated.');
         } catch (RuntimeException) {
             flash('danger', 'The setting could not be confirmed. Check your password and verify the current display name before trying again.');
+        }
+        return $this->app->redirect('/admin/platform-settings', 303);
+    }
+
+    public function replacePixabayKey(Request $request): Response
+    {
+        $token = $request->bodyInput('_csrf');
+        if ((new PlatformSuperAdmin($this->app))->currentAccess() === null
+            || !is_string($token) || $token === '' || !verify_csrf($token)) {
+            return $this->denied();
+        }
+        $secret = $request->bodyInput('replacement');
+        $password = $request->bodyInput('current_password');
+        try {
+            if (!is_string($secret) || !is_string($password)) {
+                throw new RuntimeException('Required inputs missing.');
+            }
+            (new PlatformIntegrationCredentials($this->app))->replacePixabayKey($secret, $password);
+            flash('success', 'Pixabay credential replaced.');
+        } catch (Throwable) {
+            flash('danger', 'Replacement could not be confirmed. Check the operator key, your current password, and the integration status before retrying.');
         }
         return $this->app->redirect('/admin/platform-settings', 303);
     }

@@ -31,6 +31,7 @@ use App\Services\NotificationService;
 use App\Services\OnboardingService;
 use App\Services\OperatorAlertService;
 use App\Services\PixabayService;
+use App\Services\PlatformIntegrationCredentials;
 use App\Services\ProvisioningService;
 use App\Services\HostingRuntimeService;
 use App\Hosting\HostingRuntimeAdapter;
@@ -438,7 +439,7 @@ class Application
     public function pixabay(): PixabayService
     {
         if ($this->pixabay === null) {
-            $this->pixabay = PixabayService::fromConfig((array) $this->config('pixabay', []));
+            $this->pixabay = PixabayService::fromConfig((new PlatformIntegrationCredentials($this))->pixabayConfig());
         }
 
         return $this->pixabay;

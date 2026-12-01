@@ -28,12 +28,29 @@
     <section class="card mb-4" aria-labelledby="platform-integrations">
         <div class="card-body">
             <h2 class="h5" id="platform-integrations">Integrations</h2>
-            <p>Credential values are never displayed. Credential changes currently require the server’s deployment tooling.</p>
+            <p>Credential values are never displayed. Other credentials are managed through deployment tooling.</p>
             <dl class="mb-0">
                 <?php foreach ($integrations as $name => $configured): ?>
                     <dt><?= e($name) ?></dt><dd><?= $configured ? 'Configured · hidden' : 'Not configured' ?></dd>
                 <?php endforeach; ?>
+                <dt>Pixabay</dt><dd><?= e($pixabayCredential['label'] ?? 'Not configured') ?></dd>
             </dl>
+            <?php if (!empty($pixabayCredential['canReplace'])): ?>
+                <form class="mt-3" method="post" action="/admin/platform-settings/pixabay-key">
+                    <?= csrf_input() ?>
+                    <div class="mb-3">
+                        <label class="form-label" for="pixabay-replacement">Replacement Pixabay API key</label>
+                        <input class="form-control" id="pixabay-replacement" type="password" name="replacement" autocomplete="new-password" maxlength="256" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="pixabay-current-password">Your current password</label>
+                        <input class="form-control" id="pixabay-current-password" type="password" name="current_password" autocomplete="current-password" maxlength="1024" required>
+                    </div>
+                    <button class="btn btn-primary" type="submit">Replace Pixabay key</button>
+                </form>
+            <?php else: ?>
+                <p class="form-text mb-0">Replacing the key requires the operator-managed encryption service to be available.</p>
+            <?php endif; ?>
         </div>
     </section>
 
