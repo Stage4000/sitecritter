@@ -44,7 +44,7 @@ for (const width of [390, 1280]) {
         const essential = domain.getByRole('link', { name: 'Review domain setup', exact: true });
         const guide = domain.locator('.health-dns-guide');
         const guideControl = guide.getByText('Help: read your DNS check', { exact: true });
-        const guideAction = guide.getByRole('link', { name: 'Open this site’s domain settings' });
+        const guideAction = guide.getByRole('link', { name: 'Find this site’s nameservers' });
         assert.equal(await guideAction.isVisible(), false);
         assert.equal(await essential.isVisible(), true);
         await guideControl.focus();
@@ -57,10 +57,14 @@ for (const width of [390, 1280]) {
         const artBox = await art.boundingBox();
         assert.deepEqual([artBox.width, artBox.height], [48, 48]);
         if (process.env.HEALTH_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `dns-guide-light-${width}.jpg`), quality: 60 });
-        assert.equal(await guideAction.getAttribute('href'), '/services/10#domains');
+        assert.equal(await guideAction.getAttribute('href'), '/services/10#site-dns-nameservers');
         await page.keyboard.press('Tab');
         assert.equal(await guideAction.evaluate(el => el === document.activeElement), true);
         assert.equal(await guideAction.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+        await Promise.all([page.waitForURL('https://health.example.test/services/10#site-dns-nameservers'), page.keyboard.press('Enter')]);
+        const instructions = page.getByRole('heading', { name: 'Delegation instructions' });
+        assert.equal(await instructions.evaluate(el => el === document.activeElement), true);
+        assert.match(await instructions.locator('..').innerText(), /ns1\.example\.test/);
         assert.equal(await essential.isVisible(), true);
         await guideControl.focus();
         await page.keyboard.press('Enter');

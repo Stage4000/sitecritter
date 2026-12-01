@@ -72,7 +72,11 @@ foreach ($healthChecks as $check) {
                                     <li>When you’re ready, use the check on the domain page if it’s available. Check HTTPS and publication separately before sharing the site.</li>
                                 </ol>
                             </div>
-                            <a class="health-manual-next" href="<?= e($check['action_url']) ?>">Open this site’s domain settings</a>
+                            <?php if (!empty($service['dns_nameservers'])): ?>
+                                <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#site-dns-nameservers">Find this site’s nameservers</a>
+                            <?php else: ?>
+                                <a class="health-manual-next" href="<?= e($check['action_url']) ?>">Open this site’s domain settings</a>
+                            <?php endif; ?>
                         </details>
                     <?php endif; ?>
                 </li>
@@ -88,7 +92,8 @@ foreach ($healthChecks as $check) {
 </section>
 <style>
 .site-health { overflow-wrap: anywhere; scroll-margin-top: 5rem; }
-.site-health .health-check-target { scroll-margin-top: 5rem; }
+.site-health .health-check-target, #site-dns-nameservers { scroll-margin-top: 5rem; }
+#site-dns-nameservers:target:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
 .site-health:target:focus-visible, .site-health .health-check-target:target:focus-visible { outline: 3px solid var(--health-focus, #124a83); outline-offset: 3px; }
 .site-health .badge { white-space: normal; }
 .site-health .health-next, .site-health .health-manual-next { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 2px; text-decoration: underline; }
