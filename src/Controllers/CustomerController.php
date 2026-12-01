@@ -240,7 +240,14 @@ class CustomerController
             return $this->app->redirect('/dashboard');
         }
 
+        $mailFeedback = $this->takeMailFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']);
+        if ($mailFeedback !== null && $service['service_type'] !== 'email_service') {
+            flash($mailFeedback['type'], $mailFeedback['message']);
+            $mailFeedback = null;
+        }
+
         return $this->app->render('customer/service-detail', [
+            'mail_action_feedback' => $mailFeedback,
             'service' => $service,
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
@@ -592,9 +599,7 @@ class CustomerController
         }
 
         if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
-
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', 'Your session expired. Please try again.');
         }
 
         try {
@@ -605,14 +610,10 @@ class CustomerController
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
-
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', $exception->getMessage());
         }
 
-        flash('success', 'Mailbox queued for provisioning.');
-
-        return $this->app->redirect('/services/' . $request->route('id'));
+        return $this->mailFeedbackRedirect($request, $user, 'business-email', 'success', 'Mailbox queued for provisioning.');
     }
 
     public function updateMailboxPassword(Request $request): Response
@@ -623,9 +624,7 @@ class CustomerController
         }
 
         if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
-
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', 'Your session expired. Please try again.');
         }
 
         try {
@@ -637,14 +636,10 @@ class CustomerController
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
-
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', $exception->getMessage());
         }
 
-        flash('success', 'Mailbox password updated.');
-
-        return $this->app->redirect('/services/' . $request->route('id'));
+        return $this->mailFeedbackRedirect($request, $user, 'business-email', 'success', 'Mailbox password updated.');
     }
 
     public function updateMailboxStatus(Request $request): Response
@@ -655,9 +650,7 @@ class CustomerController
         }
 
         if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
-
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', 'Your session expired. Please try again.');
         }
 
         try {
@@ -669,14 +662,10 @@ class CustomerController
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
-
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', $exception->getMessage());
         }
 
-        flash('success', 'Mailbox status updated.');
-
-        return $this->app->redirect('/services/' . $request->route('id'));
+        return $this->mailFeedbackRedirect($request, $user, 'business-email', 'success', 'Mailbox status updated.');
     }
 
     public function updateMailboxResponder(Request $request): Response
@@ -687,9 +676,7 @@ class CustomerController
         }
 
         if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
-
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', 'Your session expired. Please try again.');
         }
 
         try {
@@ -701,14 +688,10 @@ class CustomerController
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
-
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->mailFeedbackRedirect($request, $user, 'business-email', 'danger', $exception->getMessage());
         }
 
-        flash('success', 'Autoresponder settings updated.');
-
-        return $this->app->redirect('/services/' . $request->route('id'));
+        return $this->mailFeedbackRedirect($request, $user, 'business-email', 'success', 'Autoresponder settings updated.');
     }
 
     public function createForwarder(Request $request): Response
@@ -719,9 +702,7 @@ class CustomerController
         }
 
         if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
-
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', 'Your session expired. Please try again.');
         }
 
         try {
@@ -732,14 +713,39 @@ class CustomerController
                 (int) $user['id']
             );
         } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
-
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'danger', $exception->getMessage());
         }
 
-        flash('success', 'Forwarder created.');
+        return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'success', 'Forwarder created.');
+    }
 
-        return $this->app->redirect('/services/' . $request->route('id'));
+    /** @param array<mixed> $user */
+    private function mailFeedbackRedirect(Request $request, array $user, string $section, string $type, string $message): Response
+    {
+        $id = (int) $request->route('id');
+        $_SESSION['customer_mail_feedback'] = [
+            'user_id' => (int) $user['id'], 'customer_id' => (int) $user['customer_id'],
+            'service_id' => $id, 'section' => $section, 'type' => $type, 'message' => $message,
+        ];
+        return $this->app->redirect('/services/' . $id . '#' . $section);
+    }
+
+    /** @return array{section:string,type:string,message:string}|null */
+    private function takeMailFeedback(int $userId, int $customerId, int $serviceId): ?array
+    {
+        $feedback = $_SESSION['customer_mail_feedback'] ?? null;
+        if (!is_array($feedback) || ($feedback['user_id'] ?? null) !== $userId
+            || ($feedback['customer_id'] ?? null) !== $customerId || ($feedback['service_id'] ?? null) !== $serviceId) {
+            return null;
+        }
+
+        unset($_SESSION['customer_mail_feedback']);
+        if (!in_array($feedback['section'] ?? null, ['business-email', 'forwarders'], true)
+            || !in_array($feedback['type'] ?? null, ['success', 'danger'], true) || !is_string($feedback['message'] ?? null)) {
+            return null;
+        }
+
+        return ['section' => $feedback['section'], 'type' => $feedback['type'], 'message' => $feedback['message']];
     }
 
     /**
