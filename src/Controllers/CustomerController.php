@@ -113,6 +113,7 @@ class CustomerController
             'plans' => $this->app->catalog()->listPlans(),
             'email_parent_services' => $this->app->services()->listActiveHostingParentsForCustomer((int) $user['customer_id']),
             'email_website_hint' => $request->input('website'),
+            'signup_plan_id' => \App\Services\CatalogService::signupPlanId($request->input('plan')),
         ]);
     }
 

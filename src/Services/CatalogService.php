@@ -13,6 +13,23 @@ class CatalogService
     {
     }
 
+    /** Public navigation hint only; pricing and ordering always use the current catalog. */
+    public static function signupPlanId(mixed $value): ?string
+    {
+        return is_string($value) && preg_match('/\A[1-9][0-9]{0,18}\z/D', $value) === 1 ? $value : null;
+    }
+
+    /** @return array<mixed>|null */
+    public function signupWebsitePlan(mixed $value): ?array
+    {
+        $id = self::signupPlanId($value);
+        if ($id === null) return null;
+        foreach ($this->listPlans() as $plan) {
+            if ((string) $plan['id'] === $id && $plan['service_type'] === 'website_hosting') return $plan;
+        }
+        return null;
+    }
+
     /**
      * @return array<mixed>
      */

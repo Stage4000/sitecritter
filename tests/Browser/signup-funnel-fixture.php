@@ -1,0 +1,72 @@
+<?php
+declare(strict_types=1);
+if (PHP_SAPI !== 'cli') exit(1);
+require dirname(__DIR__) . '/bootstrap.php';
+$root = sys_get_temp_dir() . '/sitecritter-signup-' . bin2hex(random_bytes(8));
+mkdir($root, 0700);
+$app = new class(['name'=>'SiteCritter', 'url'=>'https://signup.example.test',
+    'paths'=>['views'=>dirname(__DIR__,2).'/views','storage'=>$root],
+    'db'=>['dsn'=>'sqlite::memory:','user'=>'','pass'=>'','options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]],
+    'security'=>['auth_rate_limit'=>['login_attempts'=>20,'register_attempts'=>20]]]) extends App\Application {
+    public function auth(): App\Services\AuthService {
+        return new class($this) extends App\Services\AuthService {
+            public function __construct(private readonly App\Application $fixture) { parent::__construct($fixture); }
+            // SQLite replaces only MySQL's GROUP_CONCAT syntax. Password checks,
+            // registration transactions, catalog queries and controllers are real.
+            public function user(): ?array {
+                $q=$this->fixture->db()->pdo()->prepare('SELECT id,customer_id,name,email,is_active FROM users WHERE id=? AND is_active=1');
+                $q->execute([$_SESSION['auth_user_id']??0]);$user=$q->fetch();if(!$user)return null;
+                $r=$this->fixture->db()->pdo()->prepare('SELECT r.name FROM roles r JOIN user_roles ur ON r.id=ur.role_id WHERE ur.user_id=?');
+                $r->execute([$user['id']]);$user['roles']=$r->fetchAll(PDO::FETCH_COLUMN);return $user;
+            }
+        };
+    }
+};
+$pdo=$app->db()->pdo();$pdo->sqliteCreateFunction('NOW',static fn()=>gmdate('Y-m-d H:i:s'));
+$pdo->exec("CREATE TABLE customers(id INTEGER PRIMARY KEY,name TEXT,billing_email TEXT,status TEXT,created_at TEXT,updated_at TEXT);
+CREATE TABLE users(id INTEGER PRIMARY KEY,customer_id INTEGER,name TEXT,email TEXT UNIQUE,password_hash TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT);
+CREATE TABLE roles(id INTEGER PRIMARY KEY,name TEXT); CREATE TABLE user_roles(user_id INTEGER,role_id INTEGER,created_at TEXT);
+CREATE TABLE audit_logs(id INTEGER PRIMARY KEY,actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
+CREATE TABLE products(id INTEGER PRIMARY KEY,name TEXT,description TEXT,service_type TEXT,is_active INTEGER);
+CREATE TABLE plans(id INTEGER PRIMARY KEY,product_id INTEGER,name TEXT,price_monthly TEXT,billing_model TEXT,billing_unit_amount TEXT,currency TEXT,storage_gb INTEGER,email_accounts INTEGER,builder_enabled INTEGER,is_active INTEGER);
+CREATE TABLE services(id INTEGER PRIMARY KEY,customer_id INTEGER,plan_id INTEGER,name TEXT,status TEXT,service_type TEXT);
+CREATE TABLE invoices(id INTEGER PRIMARY KEY); CREATE TABLE jobs(id INTEGER PRIMARY KEY);
+INSERT INTO roles VALUES(1,'customer'),(2,'admin');
+INSERT INTO customers VALUES(1,'Existing business','existing@example.invalid','active',NOW(),NOW());
+INSERT INTO user_roles VALUES(1,1,NOW());
+INSERT INTO products VALUES(1,'Website Hosting','Synthetic hosting','website_hosting',1),(2,'Business Email','Synthetic email','email_service',1),(3,'Domains','Synthetic domains','domain_service',1),(4,'Hidden product','Inactive','website_hosting',0);
+INSERT INTO plans VALUES(22,1,'Starter','12.00',NULL,NULL,'USD',10,0,1,1),(23,1,'Your own site','20.00',NULL,NULL,'USD',25,0,0,1),(24,2,'Team email','0.00','email_per_inbox_month','2.00','USD',5,10,0,1),(25,3,'Domain','0.00','domain_annual','15.00','USD',0,0,0,1),(26,1,'Retired','9.00',NULL,NULL,'USD',1,0,0,0),(27,4,'Hidden','9.00',NULL,NULL,'USD',1,0,0,1);
+INSERT INTO services VALUES(701,1,22,'Existing site','active','website_hosting');");
+$q=$pdo->prepare('INSERT INTO users VALUES(1,1,?,?,?,1,NOW(),NOW())');
+$q->execute(['Existing Owner','existing@example.invalid',password_hash('SYNTHETIC-FUNNEL-PASSWORD',PASSWORD_DEFAULT)]);
+$app->router()->get('/',[App\Controllers\HomeController::class,'index']);
+foreach(['/login'=>['showLogin','login'],'/register'=>['showRegister','register']] as $path=>[$get,$post]) {
+    $app->router()->get($path,[App\Controllers\AuthController::class,$get]);$app->router()->post($path,[App\Controllers\AuthController::class,$post]);
+}
+$app->router()->get('/catalog',[App\Controllers\CustomerController::class,'catalog']);
+$app->router()->get('/dashboard',static fn()=>new App\Http\Response('Synthetic dashboard'));
+$_SESSION=['_csrf_token'=>'synthetic-signup-csrf'];
+try {
+    echo json_encode(['ready'=>true],JSON_THROW_ON_ERROR)."\n";
+    while(($line=fgets(STDIN))!==false) {
+        $input=json_decode($line,true,16,JSON_THROW_ON_ERROR);
+        if(isset($input['control'])) {
+            if($input['control']==='remove-plan')$pdo->exec('UPDATE plans SET is_active=0 WHERE id=22');
+            elseif($input['control']==='remove-all-plans')$pdo->exec('UPDATE plans SET is_active=0 WHERE product_id=1');
+            elseif($input['control']==='price')$pdo->exec("UPDATE plans SET price_monthly='19.25' WHERE id=22");
+            elseif($input['control']==='long-name')$pdo->exec("UPDATE plans SET name='A very long <script>window.badPlan=true</script> website plan name that needs to wrap safely' WHERE id=22");
+            else throw new RuntimeException('Unknown fixture control');
+            echo json_encode(['controlled'=>true])."\n";continue;
+        }
+        $url=parse_url($input['path']);parse_str($url['query']??'',$query);$_SERVER['REQUEST_URI']=$input['path'];
+        $request=new App\Http\Request($input['method']??'GET',$url['path'],$query,$input['form']??[],'',['REMOTE_ADDR'=>'192.0.2.75']);
+        $response=$app->router()->dispatch($request,$app);
+        $field=static fn($key)=>(new ReflectionProperty(App\Http\Response::class,$key))->getValue($response);
+        $counts=[];foreach(['users','customers','services','invoices','jobs'] as $table)$counts[$table]=(int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn();
+        echo json_encode(['status'=>$field('status'),'headers'=>$field('headers'),'body'=>$field('body'),'state'=>$counts,
+            'session_retains_password'=>str_contains(serialize($_SESSION),'SYNTHETIC-FUNNEL-PASSWORD')],JSON_THROW_ON_ERROR)."\n";
+    }
+} finally {
+    $entries=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root,FilesystemIterator::SKIP_DOTS),RecursiveIteratorIterator::CHILD_FIRST);
+    foreach($entries as $entry){if($entry->isDir())rmdir($entry->getPathname());else unlink($entry->getPathname());}rmdir($root);
+}
