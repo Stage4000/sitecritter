@@ -23,5 +23,11 @@ $html=blog_view('article-editor',blog_view_context());test_assert_true(!str_cont
 'Article preview escapes plain text and rejects external photo and theme injection'=>static function():void{
 $c=blog_view_context();$c['selectedAsset']=['public_path'=>'//attacker.test/photo.jpg','alt_text'=>'Photo'];$html=blog_view('article-preview',$c);test_assert_true(!str_contains($html,'src="//')&&!str_contains($html,'background:url')&&!str_contains($html,'<img src=x'));test_assert_true(str_contains($html,'&lt;img src=x onerror=alert(1)&gt;'));$c['selectedAsset']['public_path']='/uploads/owned-photo.jpg';test_assert_true(str_contains(blog_view('article-preview',$c),'src="/uploads/owned-photo.jpg"'));},
 'Article list explains first step and shows escaped bounded pagination'=>static function():void{
-$c=blog_view_context();$c['articles']=[];$c['nextBefore']=null;$html=blog_view('articles-index',$c);test_assert_true(str_contains($html,'Your first article starts here')&&str_contains($html,'Publishing is not available in this version.'));$c['articles']=[['id'=>3,'title'=>'<script>bad</script>','updated_at'=>'2026-10-31']];$c['nextBefore']=3;$html=blog_view('articles-index',$c);test_assert_true(!str_contains($html,'<script>')&&str_contains($html,'/articles?before=3'));},
+$c=blog_view_context();$c['articles']=[];$c['nextBefore']=null;$html=blog_view('articles-index',$c);test_assert_true(str_contains($html,'Your first article starts here')&&str_contains($html,'Publishing is not available in this version.'));$c['articles']=[['id'=>3,'title'=>'<script>bad</script>','updated_at'=>'2026-10-31']];$c['nextBefore']=3;$html=blog_view('articles-index',$c);test_assert_true(!str_contains($html,'<script>')&&str_contains($html,'/articles?before=3'));
+    test_assert_true(str_contains($html,'href="/services/10/articles/3"')
+        && str_contains($html,'aria-label="Edit draft: &lt;script&gt;bad&lt;/script&gt;">Edit draft</a>'));
+    test_assert_true(str_contains($html,'href="/services/10/articles/3/preview"')
+        && str_contains($html,'aria-label="Preview saved draft: &lt;script&gt;bad&lt;/script&gt;">Preview saved draft</a>'));
+    test_assert_same(1, substr_count($html, 'href="/services/10/articles/3"'));
+},
 ];
