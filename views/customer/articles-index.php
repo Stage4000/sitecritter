@@ -43,6 +43,8 @@ $filteredPath = $topic === null ? $articlesPath : $articlesPath . '?topic=' . ra
                 </h3>
                 <span>Draft · Not published</span>
                 <span>Saved <?= e((string) $item['updated_at']) ?> (server time)</span>
+                <a class="site-link mt-2" href="<?= e($articlesPath . '/' . (int) $item['id'] . '/preview') ?>"
+                    aria-label="Preview saved draft: <?= e((string) $item['title']) ?>">Preview saved draft</a>
                 <?php if ($topic === null && $savedTopic !== ''): ?>
                     <a class="site-link mt-2 text-break" href="<?= e($articlesPath . '?topic=' . rawurlencode($savedTopic)) ?>"
                         aria-label="Filter by topic <?= e($savedTopic) ?>"><?= e($savedTopic) ?></a>
