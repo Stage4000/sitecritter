@@ -128,7 +128,7 @@ for (const width of [390, 1280]) {
         await keyboard(page, page.getByRole('button', { name: 'Save reply', exact: true }));
         const saved = page.getByRole('list', { name: 'Saved replies', exact: true });
         await saved.locator('li').waitFor();
-        await page.getByText('Private reply saved. Nothing was published.', { exact: true }).waitFor();
+        await page.getByRole('status').filter({ hasText: 'Private reply saved. Nothing was published.' }).waitFor();
         assert.equal(await saved.locator('.forum-description').innerText(), body);
         assert.equal(await saved.locator('script').count(), 0);
         const first = responses.find(r => r.status === 303 && r.replies.length === 1).replies[0];
@@ -207,7 +207,7 @@ test('reply save remains usable without JavaScript or a preview', { timeout: 300
     assert.equal(await page.getByRole('button', { name: 'Preview reply', exact: true }).count(), 0);
     await page.getByLabel('Reply', { exact: true }).fill('Saved without scripts');
     await keyboard(page, page.getByRole('button', { name: 'Save reply', exact: true }));
-    await page.getByText('Private reply saved. Nothing was published.', { exact: true }).waitFor();
+    await page.getByRole('status').filter({ hasText: 'Private reply saved. Nothing was published.' }).waitFor();
     assert.equal(responses.at(-1).replies.length, 1);
     await fits(page);
 });

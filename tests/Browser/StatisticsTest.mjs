@@ -25,8 +25,13 @@ for (const width of [390,1280]) {
         await page.goto('https://statistics.example.test/services/10/statistics');
         assert.match(await page.locator('#statistics').innerText(),/Collection not connected/);
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
+        const tableDetails = page.locator('details').filter({has:page.getByText('Traffic data table',{exact:true})});
+        assert.equal(await tableDetails.getAttribute('open'),null);
+        await page.getByText('Traffic data table',{exact:true}).click();
+        await page.getByRole('table').waitFor();
         assert.equal(await page.locator('tbody tr').count(),7);
-        assert.equal(await page.locator('.stats-missing').count(),7);
+        assert.equal(await page.locator('.stats-chart,.stats-missing').count(),0);
+        assert.match(await page.locator('.stats-empty-chart').innerText(),/No traffic history to chart/);
         assert.equal(await page.getByText('Synthetic preview — not real traffic.',{exact:false}).count(),0);
         if(process.env.STATISTICS_SCREENSHOT_DIR) await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-unavailable-${width}.png`),fullPage:true});
         interrupt=true;
@@ -47,11 +52,15 @@ for (const width of [390,1280]) {
         assert.equal(await apply.evaluate(el=>el===document.activeElement),true);
         assert.equal(await apply.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
         await Promise.all([page.waitForURL('**/statistics?**'),page.keyboard.press('Enter')]);
+        await page.getByText('Traffic data table',{exact:true}).click();
+        await page.getByRole('table').waitFor();
         assert.equal(await page.locator('tbody tr').count(),3);
         assert.match(await page.locator('.stats-dates').innerText(),/America\/New_York/);
         const invalid=await page.goto('https://statistics.example.test/services/10/statistics?timezone[]=bad');
         assert.equal(invalid.status(),422);
         assert.match(await page.getByRole('alert').innerText(),/Showing the default last 7 completed days in UTC/);
+        await page.getByText('Traffic data table',{exact:true}).click();
+        await page.getByRole('table').waitFor();
         assert.equal(await page.locator('tbody tr').count(),7);
         for(const state of ['ready','empty','partial','stale']) {
             mode=state;

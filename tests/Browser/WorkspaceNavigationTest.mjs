@@ -19,7 +19,7 @@ let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
 
-async function environment(t, width) {
+async function environment(t, width, { blocks = false } = {}) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./workspace-navigation-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
@@ -54,9 +54,19 @@ async function environment(t, width) {
         assert.equal(url.origin, origin, 'No external requests');
         if (/^\/assets\/(article-draft|store-draft|paid-offer-draft|forum-editor|forum-thread|forum-reply|forum-reply-decision|forms-settings)\.js$/.test(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
+        if (['/assets/block-studio.js','/assets/block-studio.css'].includes(url.pathname)) {
+            // Existing native-form cases cover the optional editor's fallback;
+            // enhanced routed save/navigation cases below load its actual assets.
+            if (!blocks) return route.abort();
+            return route.fulfill({ contentType:url.pathname.endsWith('.js')?'text/javascript':'text/css',
+                body:readFileSync(new URL('../../public'+url.pathname,import.meta.url),'utf8') });
+        }
+        if (/^\/assets\/builder-demos\/[a-z-]+\.webp$/.test(url.pathname)) {
+            return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+        }
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
 
-        assert.ok(/^\/services\/(10|11|999)(?:\/[a-z0-9/-]+)?$/.test(url.pathname));
+        assert.ok(/^\/services\/(10|11|999)(?:\/[a-z0-9/-]+)?$/.test(url.pathname), url.pathname);
         const probe = url.searchParams.get('fixture_teardown') === '1';
         if (probe) { lifecycle.probeStarted = true; lifecycle.entered(); await new Promise(resolve => setTimeout(resolve, 100)); }
         const result = await fixture({ method: req.method(), path: url.pathname + url.search,
@@ -213,7 +223,7 @@ for (const width of [390, 1440]) {
                 const current = await menu(page);
                 assert.equal(await current.locator('a[aria-current="page"]').filter({ visible: true }).innerText(), label);
                 for (const href of await current.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href')))) {
-                    assert.ok(href === base || href.startsWith(base + '/'), href);
+                    assert.ok(href === base || href === base + '#site-health' || href.startsWith(base + '/'), href);
                 }
                 await fits(page);
                 await keyboard(page, current.getByRole('link', { name: 'Overview', exact: true }).filter({ visible: true }));
@@ -338,3 +348,28 @@ test('a newer module navigation supersedes an interrupted routed request without
     assert.equal(responses.at(-1).state.jobs, 0);
     assert.deepEqual(responses.at(-1).state.published, ['.', '..']);
 });
+
+for (const width of [390,1440]) {
+    test(`enhanced block save and module return retain the owned site at ${width}px`,{timeout:60000},async t=>{
+        const {page,editor,responses}=await environment(t,width,{blocks:true});
+        await page.goto(origin+editor);
+        const studio=page.locator('#block-studio');await studio.waitFor({state:'visible'});
+        const initial=responses[0].state;
+        await studio.getByRole('button',{name:'Add block',exact:true}).click();
+        await studio.locator('[data-insert="content"]').click();
+        await studio.locator('[data-stack-list] > :last-child').getByLabel('Heading',{exact:true}).fill('Saved routed block');
+        const posted=page.waitForResponse(r=>r.request().method()==='POST');
+        await page.locator('#builder-save-button').click();await posted;
+        await page.getByRole('status').filter({hasText:'Draft saved.'}).waitFor();
+        await studio.waitFor({state:'visible'});
+        assert.equal(await studio.locator('[data-stack-list] > :last-child').getByLabel('Heading',{exact:true}).inputValue(),'Saved routed block');
+        const saved=responses.at(-1).state;
+        assert.equal(saved.revisions,initial.revisions+1);assert.equal(saved.jobs,0);assert.deepEqual(saved.published,['.','..']);
+        const navigation=await menu(page);
+        await keyboard(page,navigation.getByRole('link',{name:'Messages',exact:true}).filter({visible:true}));
+        await page.waitForURL(origin+root+'/forms');assert.deepEqual(responses.at(-1).state,saved);
+        await page.goBack();await studio.waitFor({state:'visible'});
+        assert.equal(new URL(page.url()).pathname,editor);
+        assert.equal(await studio.locator('[data-stack-list] > :last-child').getByLabel('Heading',{exact:true}).inputValue(),'Saved routed block');
+    });
+}

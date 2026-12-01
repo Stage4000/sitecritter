@@ -40,9 +40,15 @@ for (const width of [390, 1280]) {
         assert.match(await domain.innerText(), /Last delegation check: [^\n]+ UTC/);
         assert.match(await panel.innerText(), /Latest completion:/);
         assert.equal(await panel.locator('form,button,input').count(), 0);
+        const manual = panel.locator('summary');
+        await manual.focus();
+        assert.ok((await manual.boundingBox()).height >= 44);
+        await page.keyboard.press('Enter');
+        assert.equal(await manual.evaluate(el => el.parentElement.open), true);
         const links = panel.locator('a');
-        assert.equal(await links.count(), 5);
-        for (let i = 0; i < 5; i++) {
+        assert.deepEqual(await links.evaluateAll(items => items.map(link => link.getAttribute('href'))),
+            ['domains','ssl','website','backups','domains','ssl','website','backups','website'].map(anchor => '/services/10#' + anchor));
+        for (let i = 0; i < 9; i++) {
             const link = links.nth(i);
             for (let tabs = 0; tabs < 80 && !await link.evaluate(el => el === document.activeElement); tabs++) await page.keyboard.press('Tab');
             assert.equal(await link.evaluate(el => el === document.activeElement), true);
