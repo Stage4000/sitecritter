@@ -98,8 +98,8 @@ final class PlatformIntegrationCredentials
     public function namesiloStatus(): array
     {
         $config = (array) $this->app->config('registrar', []);
-        if (!self::isNameSilo($config) || !self::matchesNameSiloEndpoint($config)) {
-            return ['label' => 'NameSilo or its supported HTTPS endpoint is not enabled', 'canReplace' => false];
+        if (!self::matchesNameSiloEndpoint($config)) {
+            return ['label' => 'The supported NameSilo HTTPS endpoint is not configured', 'canReplace' => false];
         }
         $usableMaster = false;
         try {
@@ -122,13 +122,16 @@ final class PlatformIntegrationCredentials
         } catch (Throwable) {
             $label = 'Unavailable · operator attention required';
         }
-        return ['label' => $label, 'canReplace' => $usableMaster && $label !== 'Unavailable · operator attention required'];
+        return [
+            'label' => $label . (self::isNameSilo($config) ? '' : ' · NameSilo inactive'),
+            'canReplace' => $usableMaster && $label !== 'Unavailable · operator attention required',
+        ];
     }
 
     public function replaceNameSiloKey(string $secret, string $password): void
     {
         $config = (array) $this->app->config('registrar', []);
-        if (!self::isNameSilo($config) || !self::matchesNameSiloEndpoint($config)) {
+        if (!self::matchesNameSiloEndpoint($config)) {
             throw new RuntimeException('NameSilo credential replacement is disabled.');
         }
         $this->replace(self::NAMESILO, $secret, $password);

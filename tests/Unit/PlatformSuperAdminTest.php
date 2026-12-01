@@ -163,6 +163,20 @@ return [
             test_assert_true(hash_equals($params['replacement'],$credentials->pixabayConfig()['api_key']));
             $key = new ReflectionProperty(App\Services\RegistrarService::class, 'apiKey');
             test_assert_true(hash_equals('fixture-registrar-fallback',$key->getValue($app->registrar())));
+            $simApp = new class($identity, $app->db()) extends Application {
+                public function __construct(private readonly AuthService $identity, private readonly App\Database\Database $fixtureDb) {
+                    parent::__construct(['registrar'=>['provider'=>'simulated','namesilo_endpoint'=>'https://www.namesilo.com/api']]);
+                }
+                public function auth(): AuthService { return $this->identity; }
+                public function db(): App\Database\Database { return $this->fixtureDb; }
+            };
+            $simCred = new App\Services\PlatformIntegrationCredentials($simApp);
+            test_assert_true($simCred->namesiloStatus()['canReplace']);
+            test_assert_true(str_contains($simCred->namesiloStatus()['label'],'inactive'));
+            $simCred->replaceNameSiloKey('fixture-staged-namesilo-key','test only password');
+            test_assert_same('simulated',$simApp->registrar()->provider());
+            test_assert_same('',$key->getValue($simApp->registrar()));
+            test_assert_true(hash_equals('fixture-staged-namesilo-key',$key->getValue($app->registrar())));
             $regRequest = static fn (array $args): Request => new Request('POST','/admin/platform-settings/namesilo-key',[],$args,'',[]);
             $regParams = ['replacement'=>'fixture-registrar-override','current_password'=>'test only password'];
             test_assert_same(403,$status($controller->replaceNameSiloKey($regRequest($regParams))));
