@@ -13,6 +13,13 @@
     <?php
         $isEmailService = $service['service_type'] === 'email_service';
         $isWebsiteService = $service['service_type'] === 'website_hosting';
+        $emailActive = $isEmailService && $service['status'] === 'active';
+        $parent = $service['parent_service'] ?? null;
+        $parentId = $isEmailService && is_array($parent)
+            && (int) ($parent['customer_id'] ?? 0) > 0
+            && (int) ($parent['customer_id'] ?? 0) === (int) ($service['customer_id'] ?? 0)
+            && ($parent['service_type'] ?? '') === 'website_hosting'
+            ? (int) $parent['id'] : 0;
         $sectionLinks = $isEmailService
             ? ['business-email' => 'Mailboxes', 'forwarders' => 'Forwarders', 'dns-records' => 'DNS records', 'ssl' => 'SSL certificates']
             : ['website' => 'Website setup', 'primary-domain' => 'Connect a domain', 'domains' => 'Connected domains',
@@ -21,6 +28,9 @@
             $sectionLinks = ['site-health' => 'Launch checklist'] + $sectionLinks + ['business-email' => 'Linked email'];
         }
     ?>
+    <?php if ($isEmailService && (int) $service['email_accounts'] > 0): ?>
+        <?php $sectionLinks['mail-connection'] = 'Connect a mail app'; ?>
+    <?php endif; ?>
     <nav class="site-service-jump d-flex flex-wrap gap-2 mb-4" aria-label="Service sections">
         <?php foreach ($sectionLinks as $section => $label): ?>
             <a class="btn btn-outline-secondary d-inline-flex align-items-center" href="#<?= e($section) ?>"><?= e($label) ?></a>
@@ -55,11 +65,11 @@
         </div>
     <?php endif; ?>
 
-    <?php if ($service['service_type'] === 'email_service' && $service['parent_service']): ?>
+    <?php if ($parentId > 0): ?>
         <div class="container px-0 mb-4">
             <div class="alert alert-info mb-0">
                 <div class="fw-semibold">Parent hosting service</div>
-                <div>Business email inherits domain and SSL authority from <a href="/services/<?= e((string) $service['parent_service']['id']) ?>"><?= e($service['parent_service']['name']) ?></a>.</div>
+                <div>Manage this email service’s domain and DNS on <a href="/services/<?= $parentId ?>#domains"><?= e((string) $parent['name']) ?></a>.</div>
             </div>
         </div>
     <?php endif; ?>
@@ -67,7 +77,7 @@
     <?php if ($service['service_type'] === 'website_hosting'): ?>
         <?php require __DIR__ . '/partials/site-health.php'; ?>
     <?php else: ?>
-    <div class="card table-card mb-4">
+    <div class="card table-card mb-4" id="email-setup" tabindex="-1">
         <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <div>
@@ -204,8 +214,8 @@
                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains">
                                 <?= csrf_input() ?>
                                 <div class="mb-3">
-                                    <label class="form-label">Domain name</label>
-                                    <input class="form-control" type="text" name="domain_name" placeholder="example.com" required>
+                                    <label class="form-label" for="attach-domain-name">Domain name</label>
+                                    <input class="form-control" id="attach-domain-name" type="text" name="domain_name" placeholder="example.com" required>
                                     <div class="form-text">Use this when you already own the domain with an external registrar.</div>
                                 </div>
                                 <button class="btn btn-outline-primary w-100" type="submit">Attach existing domain</button>
@@ -215,9 +225,9 @@
                             <div class="fw-semibold mb-2">Register through platform registrar</div>
                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/search" class="mb-3">
                                 <?= csrf_input() ?>
-                                <label class="form-label">Check availability</label>
+                                <label class="form-label" for="check-domain-name">Domain to check</label>
                                 <div class="input-group">
-                                    <input class="form-control" type="text" name="domain_name" placeholder="example.com" required>
+                                    <input class="form-control" id="check-domain-name" type="text" name="domain_name" placeholder="example.com" required>
                                     <button class="btn btn-outline-secondary" type="submit">Search</button>
                                 </div>
                             </form>
@@ -225,12 +235,12 @@
                                 <?= csrf_input() ?>
                                 <div class="row g-3">
                                     <div class="col-md-8">
-                                        <label class="form-label">Domain to register</label>
-                                        <input class="form-control" type="text" name="domain_name" placeholder="example.com" required>
+                                        <label class="form-label" for="register-domain-name">Domain to register</label>
+                                        <input class="form-control" id="register-domain-name" type="text" name="domain_name" placeholder="example.com" required>
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label">Years</label>
-                                        <select class="form-select" name="registration_years">
+                                        <label class="form-label" for="registration-years">Years to register</label>
+                                        <select class="form-select" id="registration-years" name="registration_years">
                                             <?php for ($year = 1; $year <= 5; $year++): ?>
                                                 <option value="<?= e((string) $year) ?>"><?= e((string) $year) ?></option>
                                             <?php endfor; ?>
@@ -288,7 +298,7 @@
                                 <?php if (!empty($domain['registrar_last_error'])): ?>
                                     <div class="small text-danger mt-2"><?= e((string) $domain['registrar_last_error']) ?></div>
                                 <?php endif; ?>
-                                <div class="d-flex gap-2 mt-3">
+                                <div class="d-flex flex-wrap gap-2 mt-3">
                                     <?php if ($service['service_type'] === 'website_hosting' && $domain['status'] === 'pending_dns'): ?>
                                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/<?= e((string) $domain['id']) ?>/verify" class="m-0">
                                             <?= csrf_input() ?>
@@ -309,7 +319,7 @@
                                         </form>
                                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/<?= e((string) $domain['id']) ?>/renew" class="m-0 d-flex gap-2">
                                             <?= csrf_input() ?>
-                                            <select class="form-select form-select-sm" name="years">
+                                            <select class="form-select form-select-sm" name="years" aria-label="Years to renew <?= e($domain['domain_name']) ?>">
                                                 <option value="1">1y</option>
                                                 <option value="2">2y</option>
                                                 <option value="3">3y</option>
@@ -417,35 +427,43 @@
                         <p class="text-muted mb-0">This email add-on does not currently include mailbox capacity.</p>
                     <?php else: ?>
                         <p class="small text-muted">This add-on uses the parent hosting service's primary domain and DNS authority.</p>
-                        <?php if (!$service['domains']): ?>
-                            <p class="text-muted mb-3">Attach a primary domain before creating mailboxes.</p>
+                        <?php if (!$emailActive): ?>
+                            <p class="text-muted mb-3">This email service must be active before you can create mailboxes. <a href="#email-setup">Review setup and billing steps</a>.</p>
+                        <?php elseif (count($service['mailboxes']) >= (int) $service['email_accounts']): ?>
+                            <p class="text-muted mb-3">All mailbox slots are in use. You can still manage your existing mailboxes below.</p>
+                        <?php elseif (!$service['domains']): ?>
+                            <p class="text-muted mb-3">Attach a primary domain before creating mailboxes.
+                                <?php if ($parentId > 0): ?>
+                                    <a href="/services/<?= $parentId ?>#primary-domain">Connect a domain on the hosting service</a>.
+                                <?php endif; ?>
+                            </p>
                         <?php else: ?>
                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes" class="border rounded p-3 bg-white mb-4">
                                 <?= csrf_input() ?>
                                 <div class="row g-3">
                                     <div class="col-md-4">
-                                        <label class="form-label">Mailbox name</label>
-                                        <input class="form-control" type="text" name="local_part" placeholder="info" required>
+                                        <label class="form-label" for="new-mailbox-name">Mailbox name</label>
+                                        <input class="form-control" id="new-mailbox-name" type="text" name="local_part" placeholder="info" required>
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label">Domain</label>
-                                        <select class="form-select" name="domain_id">
+                                        <label class="form-label" for="new-mailbox-domain">Domain</label>
+                                        <select class="form-select" id="new-mailbox-domain" name="domain_id">
                                             <?php foreach ($service['domains'] as $domain): ?>
                                                 <option value="<?= e((string) $domain['id']) ?>"><?= e($domain['domain_name']) ?></option>
                                             <?php endforeach; ?>
                                         </select>
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label">Display name</label>
-                                        <input class="form-control" type="text" name="display_name" placeholder="Front Desk">
+                                        <label class="form-label" for="new-mailbox-display-name">Display name</label>
+                                        <input class="form-control" id="new-mailbox-display-name" type="text" name="display_name" placeholder="Front Desk">
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label">Password</label>
-                                        <input class="form-control" type="password" name="password" required>
+                                        <label class="form-label" for="new-mailbox-password">Password</label>
+                                        <input class="form-control" id="new-mailbox-password" type="password" name="password" autocomplete="new-password" required>
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label">Quota (MB)</label>
-                                        <input class="form-control" type="number" min="256" step="256" name="quota_mb" value="1024">
+                                        <label class="form-label" for="new-mailbox-quota">Quota (MB)</label>
+                                        <input class="form-control" id="new-mailbox-quota" type="number" min="256" step="256" name="quota_mb" value="1024">
                                     </div>
                                     <div class="col-md-4 d-flex align-items-end">
                                         <button class="btn btn-primary w-100" type="submit">Create mailbox</button>
@@ -454,13 +472,14 @@
                             </form>
                         <?php endif; ?>
 
-                        <div class="border rounded p-3 bg-white mb-4">
-                            <div class="fw-semibold mb-2">Mail app settings</div>
+                        <section class="border rounded p-3 bg-white mb-4" id="mail-connection" tabindex="-1" aria-labelledby="mail-connection-heading">
+                            <h3 class="h6 mb-2" id="mail-connection-heading">Connect a mail app</h3>
+                            <p class="small mb-2">In your mail app, use your full mailbox email address and its password. These are the saved server settings.</p>
                             <div class="small text-muted">Incoming IMAP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['imap_port']) ?></code></div>
                             <div class="small text-muted">POP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['pop_port']) ?></code></div>
                             <div class="small text-muted">Outgoing SMTP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['smtp_port']) ?></code></div>
                             <div class="small text-muted">Security: <?= e($service['mail_settings']['security']) ?></div>
-                        </div>
+                        </section>
 
                         <div class="vstack gap-3">
                             <?php if (!$service['mailboxes']): ?>
@@ -483,8 +502,8 @@
                                         <div class="col-lg-4">
                                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/password" class="border rounded p-3 h-100">
                                                 <?= csrf_input() ?>
-                                                <label class="form-label">New password</label>
-                                                <input class="form-control mb-3" type="password" name="password" required>
+                                                <label class="form-label" for="mailbox-password-<?= (int) $mailbox['id'] ?>">New password</label>
+                                                <input class="form-control mb-3" id="mailbox-password-<?= (int) $mailbox['id'] ?>" type="password" name="password" autocomplete="new-password" required>
                                                 <button class="btn btn-outline-primary btn-sm w-100" type="submit">Update password</button>
                                             </form>
                                         </div>
@@ -503,8 +522,10 @@
                                                     <input class="form-check-input" type="checkbox" name="responder_enabled" id="responder_<?= e((string) $mailbox['id']) ?>" value="1" <?= (int) $mailbox['responder_enabled'] === 1 ? 'checked' : '' ?>>
                                                     <label class="form-check-label" for="responder_<?= e((string) $mailbox['id']) ?>">Enable autoresponder</label>
                                                 </div>
-                                                <input class="form-control form-control-sm mb-2" type="text" name="responder_subject" placeholder="Subject" value="<?= e((string) ($mailbox['responder_subject'] ?? '')) ?>">
-                                                <textarea class="form-control form-control-sm mb-3" name="responder_message" rows="3" placeholder="Message"><?= e((string) ($mailbox['responder_message'] ?? '')) ?></textarea>
+                                                <label class="form-label small" for="mail-subject-<?= (int) $mailbox['id'] ?>">Reply subject</label>
+                                                <input class="form-control form-control-sm mb-2" id="mail-subject-<?= (int) $mailbox['id'] ?>" type="text" name="responder_subject" value="<?= e((string) ($mailbox['responder_subject'] ?? '')) ?>">
+                                                <label class="form-label small" for="mail-message-<?= (int) $mailbox['id'] ?>">Reply message</label>
+                                                <textarea class="form-control form-control-sm mb-3" id="mail-message-<?= (int) $mailbox['id'] ?>" name="responder_message" rows="3"><?= e((string) ($mailbox['responder_message'] ?? '')) ?></textarea>
                                                 <button class="btn btn-outline-primary btn-sm w-100" type="submit">Save autoresponder</button>
                                             </form>
                                         </div>
@@ -520,32 +541,39 @@
             <div class="card table-card mt-4" id="forwarders" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Forwarders</h2>
-                    <?php if (!$service['domains']): ?>
-                        <p class="text-muted mb-0">Attach a domain before creating forwarders.</p>
+                    <?php if (!$emailActive): ?>
+                        <p class="text-muted mb-3">This email service must be active before you can create a forwarder. <a href="#email-setup">Review setup and billing steps</a>.</p>
+                    <?php elseif (!$service['domains']): ?>
+                        <p class="text-muted mb-0">Attach a domain before creating forwarders.
+                            <?php if ($parentId > 0): ?>
+                                <a href="/services/<?= $parentId ?>#primary-domain">Connect a domain on the hosting service</a>.
+                            <?php endif; ?>
+                        </p>
                     <?php else: ?>
                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/forwarders" class="border rounded p-3 bg-white mb-4">
                             <?= csrf_input() ?>
                             <div class="row g-3">
                                 <div class="col-md-4">
-                                    <label class="form-label">Forwarder name</label>
-                                    <input class="form-control" type="text" name="source_local_part" placeholder="sales" required>
+                                    <label class="form-label" for="new-forwarder-name">Forwarder name</label>
+                                    <input class="form-control" id="new-forwarder-name" type="text" name="source_local_part" placeholder="sales" required>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Domain</label>
-                                    <select class="form-select" name="domain_id">
+                                    <label class="form-label" for="new-forwarder-domain">Domain</label>
+                                    <select class="form-select" id="new-forwarder-domain" name="domain_id">
                                         <?php foreach ($service['domains'] as $domain): ?>
                                             <option value="<?= e((string) $domain['id']) ?>"><?= e($domain['domain_name']) ?></option>
                                         <?php endforeach; ?>
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Destination</label>
-                                    <input class="form-control" type="email" name="destination_address" placeholder="owner@gmail.com" required>
+                                    <label class="form-label" for="new-forwarder-destination">Destination</label>
+                                    <input class="form-control" id="new-forwarder-destination" type="email" name="destination_address" placeholder="owner@gmail.com" required>
                                 </div>
                             </div>
                             <button class="btn btn-primary btn-sm mt-3" type="submit">Create forwarder</button>
                         </form>
-                        <div class="vstack gap-3">
+                    <?php endif; ?>
+                    <div class="vstack gap-3">
                             <?php if (!$service['mail_forwarders']): ?>
                                 <p class="text-muted mb-0">No forwarders configured.</p>
                             <?php endif; ?>
@@ -555,8 +583,7 @@
                                     <div class="small text-muted">Forwards to <?= e($forwarder['destination_address']) ?></div>
                                 </div>
                             <?php endforeach; ?>
-                        </div>
-                    <?php endif; ?>
+                    </div>
                 </div>
             </div>
             <?php endif; ?>
