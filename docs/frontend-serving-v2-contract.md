@@ -52,7 +52,10 @@ or FPM-only fallback.
 ## Complete observations and bounded renewal
 
 Owned acceptance/profile files use fixed paths under
-`/etc/sitecritter/frontend-serving-v2.*.json`. Acceptance binds profile, bundle,
+`/etc/sitecritter/frontend-serving-v2.*.json`. Acceptance and profile now require
+version **3**; older/mixed versions refuse without migration or fallback. Artifact,
+manifest, proof and floor wire versions remain **2**, as do the fixed filenames.
+Acceptance binds profile, bundle,
 source, producer, boot ID, minimum generation and acceptance evidence. The
 profile specifies panel origin, bootstrap MPM generation and exact approved
 expectations for six scopes. Explicit `$binding` references substitute current
@@ -64,7 +67,7 @@ files.
 Producer and request gate share one validator for eight scopes:
 
 - Apache parent identity and executable/argv/config digests.
-- Complete approved loaded-module paths and digests.
+- Complete approved loaded-module paths/digests and executable-image closure digest.
 - HTTP/HTTPS listeners with namespace and parent/worker ownership.
 - Current generation, manifest, MPM generation and worker identities.
 - Previous-generation workers with no remaining drain members.
@@ -75,8 +78,22 @@ Producer and request gate share one validator for eight scopes:
 The optional [mapped-image collector](native-frontend-module-observation.md)
 provides the backing-code measurement for the module scope. It requires an
 independently approved complete executable-image closure in addition to module
-paths. The current v2 profile does not yet bind that extra approval or select a
-complete observer. Mapped bytes do not establish module registration/configuration;
+paths. The version-3 profile binds `executable_images`, an exact canonical map of
+all approved executable-image paths to static SHA256 digests, including
+`/usr/sbin/apache2`. The module scope contains `modules` plus
+`executable_images_sha256`, the SHA256 of that sorted canonical ASCII JSON map.
+The module subset must exactly match the image list, and the Apache executable
+must match the process digest. Code-image hashes cannot use `$binding` references.
+Both proof production and request admission check this closure digest.
+
+`ProfileModuleObservation` is an optional composition component. Its explicitly
+supplied protected approval reader (such as `PublicationStore.inputs`) must match
+the exact accepted/profile bytes before and after collection. It derives module,
+image and process expectations only from those bytes, resolves trusted process
+bindings, checks boot identity and brackets both reads plus measurement in the
+five-second lease. Its default refuses before clock/filesystem access. It does
+not select a full observer or create acceptance from discovered maps.
+Mapped bytes do not establish module registration/configuration;
 the accepted full profile and remaining behavioral scopes are still required.
 
 Successful tenant probes require the intended FPM tenant and current server-set

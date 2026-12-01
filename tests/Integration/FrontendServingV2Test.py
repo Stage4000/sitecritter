@@ -123,17 +123,19 @@ def fixture(second_held=False):
             routing[second + ':' + kind] = probe(second, 'http' if kind == 'http' else 'https', 'denied',
                                                 sni='wrong.example.invalid' if kind == 'wrong-sni' else None,
                                                 authorizer=0 if kind == 'old-authorizer' else '$generation')
+    images={'/usr/sbin/apache2':H,'/usr/lib/apache2/modules/mod_authnz_fcgi.so':H,'/usr/lib/x86_64-linux-gnu/libc.so.6':'1'*64}
     expected = dict(process=dict(pid=7000, started_ticks=100, uid=0, executable_sha256=H, argv_sha256=H,
                                  config_sha256='$candidate_sha256'),
-                    modules={'/usr/lib/apache2/modules/mod_authnz_fcgi.so': H},
+                    modules=dict(modules={'/usr/lib/apache2/modules/mod_authnz_fcgi.so':H},
+                                 executable_images_sha256=v.module_observation.image_digest(images)),
                     listeners=[dict(address='127.0.0.1', port=port, protocol=protocol, namespace_inode=42,
                                     owner_pid=7000, owner_started_ticks=100) for port, protocol in ((80, 'http'), (443, 'https'))],
                     cutover=cutover,
                     tls={host: dict(sni=host, certificate_sha256=H, chain_sha256=H, trust_sha256=H,
                                     not_before_utc_s=1_700_000_000, not_after_utc_s=1_900_000_000) for host in (HOST, PANEL)},
                     routing=routing)
-    plan = v.canonical(dict(version=2, purpose='frontend-serving-profile', panel_host=PANEL,
-                            bootstrap_mpm_generation=0, expected=expected))
+    plan = v.canonical(dict(version=3, purpose='frontend-serving-profile', panel_host=PANEL,
+                            bootstrap_mpm_generation=0, executable_images=images, expected=expected))
     inventory_sha = v.digest(v.canonical(inventory))
     initial = php('accepted', v.digest(plan), 'e' * 64, 'f' * 64, inventory_sha)
     context = json.loads(initial['row']['context_json'])
@@ -155,7 +157,7 @@ def fixture(second_held=False):
     manifest = v.canonical(dict(version=2, purpose='frontend-serving-manifest', **shared,
                                artifact_sha256=v.digest(artifact), inventory=inventory, retained=[], publication=publication,
                                routes=routes))
-    accepted = v.canonical(dict(version=2, purpose='native-frontend-serving-acceptance', profile_sha256=v.digest(plan),
+    accepted = v.canonical(dict(version=3, purpose='native-frontend-serving-acceptance', profile_sha256=v.digest(plan),
                                bundle_sha256='b' * 64, source_sha256='c' * 64, producer_sha256='d' * 64,
                                boot_id=BOOT, minimum_generation=9, evidence_sha256=H))
     results = {mode: php(mode, v.digest(plan), v.digest(artifact), v.digest(manifest), inventory_sha)
@@ -360,6 +362,20 @@ class ServingTests(unittest.TestCase):
         for state in ('held', 'pending', 'unknown'):
             with self.assertRaises(v.a.Denied):
                 v.validate(self.rewrite(snapshot, 'floor', lambda f: f.update(state=state)), self.clock)
+
+    def test_changed_image_closure_with_unchanged_modules_denies_before_sql(self):
+        snapshot = self.publish()
+        self.assertTrue(self.gate()); self.queries.clear()
+        original = v.decode(snapshot.proof)['observations']['modules']['facts']
+        changed = self.rewrite(snapshot, 'proof', lambda p: p['observations']['modules']['facts'].update(
+            executable_images_sha256='0' * 64))
+        self.assertEqual(original['modules'], v.decode(changed.proof)['observations']['modules']['facts']['modules'])
+        with self.assertRaises(v.a.Denied):
+            v.validate(changed, self.clock)
+        self.io.values[v.ROOT + '/current.json'] = (changed.proof, 999)
+        self.io.values[v.ROOT + '/floor.json'] = (changed.floor, 1000)
+        self.assertFalse(self.engine.allow(self.request))
+        self.assertEqual([], self.queries)
 
     def test_inventory_route_core_fragment_and_context_tampering(self):
         for part, change in [('manifest', lambda m: m['routes'][0].update(route_core_sha256='0' * 64)),

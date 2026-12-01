@@ -1,8 +1,10 @@
 # Mapped Apache module images
 
 `frontend_module_observation.ModuleObservation` supplies a read-only mapped-code
-component for the dormant v2 observer. It returns the `modules` scope shape: a
-map of approved `/usr/lib/apache2/modules/mod_*.so` paths to SHA256 digests,
+component for the dormant v2 observer. Its `modules` scope facts contain `modules`,
+a map of approved `/usr/lib/apache2/modules/mod_*.so` paths to measured SHA256
+digests, plus `executable_images_sha256`, the SHA256 of the sorted canonical ASCII
+JSON map of every measured executable image path/digest,
 bracketed by boot-time measurements. It cannot approve a profile, publish a
 serving proof, start/reload Apache or activate a runtime. Direct CLI exits 78.
 
@@ -52,7 +54,13 @@ Memory maps describe mapped objects, not Apache's active module registry.
 Apache module. These facts measure approved backing-file bytes and mapped-image
 coverage; they do not prove registration, directives, private copy-on-write memory
 integrity or functional handlers. Built-in code is bound through the independently
-verified executable digest. Accepted full config/profile parsing, current worker
+verified executable digest. Version-3 serving approval now binds the complete
+image list and digest; the optional `ProfileModuleObservation` component reads
+that exact protected policy before/after measurement, derives its inputs from
+the profile and brackets the entire operation in the lease. Older profile and
+acceptance versions refuse; existing artifact/proof/floor formats remain v2.
+This component supplies only the mapped-image scope. Accepted full config/profile
+parsing, current worker
 cohort/drain, cutover, listener/TLS/routing probes and all root/source leases remain
 mandatory. This does not replace those scopes or defend against hostile root/kernel
 changes after the snapshot. No target memory is read, no `apache2 -M` subprocess
@@ -81,6 +89,13 @@ not independent acceptance of a production image closure. Their rootless ports
 do not establish protected listeners, FPM isolation or complete serving/recovery.
 Both CI lanes explicitly run this suite; pinned-loader cases also reject foreign
 or changed collector modules before executing their bytes.
+
+Both lanes also run `python3 tests/Integration/FrontendImageProfileTest.py
+--require-tools`. It checks strict versioning, exact approval binding, changed
+nonmodule libraries with unchanged modules, protected-reader races, lease/boot
+failure and real owned Apache measurements under explicit fixture profiles.
+The serving suite checks a mismatched closure digest is rejected before SQL.
+These fixture profiles are test data, not independently accepted host policy.
 
 Primary references: [Linux mapped-region fields](https://man7.org/linux/man-pages/man5/proc_pid_maps.5.html),
 [mapped-file link permissions](https://man7.org/linux/man-pages/man5/proc_pid_map_files.5.html),

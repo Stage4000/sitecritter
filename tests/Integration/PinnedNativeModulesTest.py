@@ -128,6 +128,9 @@ try:
  try:v.module_observation.ModuleObservation().observe({}, {}, {})
  except v.a.Denied:pass
  else:raise AssertionError('unapproved module observation accepted')
+ try:v.ProfileModuleObservation(clock=types.SimpleNamespace(sample=no_effect)).observe(b'{}',b'{}')
+ except v.a.Denied:pass
+ else:raise AssertionError('default image-policy collector available')
  try:v.tls_observation.TLSObservation().observe([])
  except v.a.Denied:pass
  else:raise AssertionError('default TLS collector available')
