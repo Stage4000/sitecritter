@@ -25,16 +25,13 @@ final class PlatformSuperAdminController
         if ($access === null) {
             return $this->denied();
         }
-        $credentialKeys = ['Stripe payments' => 'stripe.secret_key', 'Stripe webhooks' => 'stripe.webhook_secret'];
-        $integrations = [];
-        foreach ($credentialKeys as $label => $key) {
-            $integrations[$label] = trim((string) $this->app->config($key, '')) !== '';
-        }
+        $credentials = new PlatformIntegrationCredentials($this->app);
         $data = [
             'canManageGrants' => $access === PlatformSuperAdmin::OWNER,
-            'integrations' => $integrations,
-            'pixabayCredential' => (new PlatformIntegrationCredentials($this->app))->pixabayStatus(),
-            'namesiloCredential' => (new PlatformIntegrationCredentials($this->app))->namesiloStatus(),
+            'pixabayCredential' => $credentials->pixabayStatus(),
+            'namesiloCredential' => $credentials->namesiloStatus(),
+            'stripePaymentsCredential' => $credentials->stripePaymentsStatus(),
+            'stripeWebhookCredential' => $credentials->stripeWebhookStatus(),
             'platformName' => $policy->configuredDisplayName() ?? (string) $this->app->config('name', 'SiteCritter'),
             'platformEnvironment' => (string) $this->app->config('env', ''),
         ];
@@ -103,6 +100,42 @@ final class PlatformSuperAdminController
             flash('success', 'NameSilo credential replaced.');
         } catch (Throwable) {
             flash('danger', 'Replacement could not be confirmed. Check the integration status and your current password before retrying.');
+        }
+        return $this->app->redirect('/admin/platform-settings', 303);
+    }
+
+    public function replaceStripeSecretKey(Request $request): Response
+    {
+        return $this->replaceStripeCredential($request, false);
+    }
+
+    public function replaceStripeWebhookSecret(Request $request): Response
+    {
+        return $this->replaceStripeCredential($request, true);
+    }
+
+    private function replaceStripeCredential(Request $request, bool $webhook): Response
+    {
+        $policy = new PlatformSuperAdmin($this->app);
+        $token = $request->bodyInput('_csrf');
+        if ($policy->currentAccess() === null || !is_string($token) || $token === '' || !verify_csrf($token)) {
+            return $this->denied();
+        }
+        $secret = $request->bodyInput('replacement');
+        $password = $request->bodyInput('current_password');
+        try {
+            if (!is_string($secret) || !is_string($password)) {
+                throw new RuntimeException('Required inputs are missing.');
+            }
+            $credentials = new PlatformIntegrationCredentials($this->app);
+            if ($webhook) {
+                $credentials->replaceStripeWebhookSecret($secret, $password);
+            } else {
+                $credentials->replaceStripeSecretKey($secret, $password);
+            }
+            flash('success', $webhook ? 'Stripe webhook secret replaced.' : 'Stripe payment key replaced.');
+        } catch (Throwable) {
+            flash('danger', 'Replacement could not be confirmed. Check the required credential format, your current password and the integration status before retrying.');
         }
         return $this->app->redirect('/admin/platform-settings', 303);
     }

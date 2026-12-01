@@ -30,9 +30,8 @@
             <h2 class="h5" id="platform-integrations">Integrations</h2>
             <p>Credential values are never displayed. Other credentials are managed through deployment tooling.</p>
             <dl class="mb-0">
-                <?php foreach ($integrations as $name => $configured): ?>
-                    <dt><?= e($name) ?></dt><dd><?= $configured ? 'Configured · hidden' : 'Not configured' ?></dd>
-                <?php endforeach; ?>
+                <dt>Stripe payments</dt><dd><?= e($stripePaymentsCredential['label'] ?? 'Not configured') ?></dd>
+                <dt>Stripe webhook secret</dt><dd><?= e($stripeWebhookCredential['label'] ?? 'Not configured') ?></dd>
                 <dt>Pixabay</dt><dd><?= e($pixabayCredential['label'] ?? 'Not configured') ?></dd>
                 <dt>NameSilo</dt><dd><?= e($namesiloCredential['label'] ?? 'Not configured') ?></dd>
             </dl>
@@ -66,6 +65,25 @@
                     <button class="btn btn-primary" type="submit">Replace NameSilo key</button>
                 </form>
             <?php endif; ?>
+            <?php foreach ([
+                ['stripe-payment-key', 'Stripe payment key', $stripePaymentsCredential ?? null],
+                ['stripe-webhook-secret', 'Stripe webhook secret', $stripeWebhookCredential ?? null],
+            ] as [$fieldPath, $fieldLabel, $fieldState]): ?>
+                <?php if (!empty($fieldState['canReplace'])): ?>
+                    <form class="mt-4" method="post" action="/admin/platform-settings/<?= e($fieldPath) ?>">
+                        <?= csrf_input() ?>
+                        <div class="mb-3">
+                            <label class="form-label" for="<?= e($fieldPath) ?>-replacement">Replacement <?= e($fieldLabel) ?></label>
+                            <input class="form-control" id="<?= e($fieldPath) ?>-replacement" type="password" name="replacement" autocomplete="new-password" maxlength="256" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="<?= e($fieldPath) ?>-password">Your current password</label>
+                            <input class="form-control" id="<?= e($fieldPath) ?>-password" type="password" name="current_password" autocomplete="current-password" maxlength="1024" required>
+                        </div>
+                        <button class="btn btn-primary" type="submit">Replace <?= e($fieldLabel) ?></button>
+                    </form>
+                <?php endif; ?>
+            <?php endforeach; ?>
         </div>
     </section>
 

@@ -15,6 +15,8 @@ final class PlatformIntegrationCredentials
 {
     private const PIXABAY = 'pixabay_api_key';
     private const NAMESILO = 'namesilo_api_key';
+    private const STRIPE_SECRET = 'stripe_secret_key';
+    private const STRIPE_WEBHOOK = 'stripe_webhook_secret';
     private const NAMESILO_ENDPOINT = 'https://www.namesilo.com/api';
     public const PIXABAY_ENDPOINT = 'https://pixabay.com/api/';
 
@@ -144,6 +146,92 @@ final class PlatformIntegrationCredentials
         return rtrim(trim((string) ($config['namesilo_endpoint'] ?? self::NAMESILO_ENDPOINT)), '/') === self::NAMESILO_ENDPOINT;
     }
 
+    /** @return array{secret_key:string,webhook_secret:string} */
+    public function stripeConfig(): array
+    {
+        return [
+            'secret_key' => $this->stripeValue(self::STRIPE_SECRET, 'stripe.secret_key'),
+            'webhook_secret' => $this->stripeValue(self::STRIPE_WEBHOOK, 'stripe.webhook_secret'),
+        ];
+    }
+
+    private function stripeValue(string $setting, string $deploymentKey): string
+    {
+        try {
+            $row = $this->record($this->app->db()->pdo(), $setting);
+            return $row === null ? (string) $this->app->config($deploymentKey, '') : $this->decrypt($setting, $row);
+        } catch (Throwable) {
+            return '';
+        }
+    }
+
+    /** @return array{label:string,canReplace:bool} */
+    public function stripePaymentsStatus(): array
+    {
+        return $this->stripeStatus(self::STRIPE_SECRET, 'stripe.secret_key');
+    }
+
+    /** @return array{label:string,canReplace:bool} */
+    public function stripeWebhookStatus(): array
+    {
+        return $this->stripeStatus(self::STRIPE_WEBHOOK, 'stripe.webhook_secret');
+    }
+
+    /** @return array{label:string,canReplace:bool} */
+    private function stripeStatus(string $setting, string $deploymentKey): array
+    {
+        $usableMaster = false;
+        try {
+            $master = $this->master($this->activeVersion());
+            sodium_memzero($master);
+            $usableMaster = true;
+        } catch (Throwable) {
+            // Operator enrollment is required before web replacements.
+        }
+        try {
+            $row = $this->record($this->app->db()->pdo(), $setting);
+            if ($row === null) {
+                $label = trim((string) $this->app->config($deploymentKey, '')) !== ''
+                    ? 'Configured by deployment · hidden' : 'Not configured';
+            } else {
+                $text = $this->decrypt($setting, $row);
+                sodium_memzero($text);
+                $label = 'Encrypted override configured · hidden';
+            }
+        } catch (Throwable) {
+            $label = 'Unavailable · operator attention required';
+        }
+        return ['label' => $label, 'canReplace' => $usableMaster && $label !== 'Unavailable · operator attention required'];
+    }
+
+    public function replaceStripeSecretKey(string $secret, string $password): void
+    {
+        $this->replace(self::STRIPE_SECRET, $secret, $password);
+    }
+
+    public function replaceStripeWebhookSecret(string $secret, string $password): void
+    {
+        $this->replace(self::STRIPE_WEBHOOK, $secret, $password);
+    }
+
+    private function validSettingKey(string $setting, string $value): bool
+    {
+        if (!self::validProviderKey($value)) {
+            return false;
+        }
+        return match ($setting) {
+            self::PIXABAY, self::NAMESILO => true,
+            self::STRIPE_SECRET => preg_match(
+                strtolower((string) parse_url((string) $this->app->config('url', ''), PHP_URL_HOST)) === 'test.sitecritter.com'
+                    ? '/\A(?:sk|rk)_test_[A-Za-z0-9]{10,240}\z/D'
+                    : '/\A(?:sk|rk)_(?:test|live)_[A-Za-z0-9]{10,240}\z/D',
+                $value
+            ) === 1,
+            self::STRIPE_WEBHOOK => preg_match('/\Awhsec_[A-Za-z0-9_-]{10,240}\z/D', $value) === 1,
+            default => false,
+        };
+    }
+
     public function replacePixabayKey(string $secret, string $password): void
     {
         $this->replace(self::PIXABAY, $secret, $password);
@@ -152,7 +240,7 @@ final class PlatformIntegrationCredentials
     private function replace(string $setting, string $secret, string $password): void
     {
         $policy = new PlatformSuperAdmin($this->app);
-        if (!self::validProviderKey($secret) || $password === '' || strlen($password) > 1024
+        if (!$this->validSettingKey($setting, $secret) || $password === '' || strlen($password) > 1024
             || !PlatformSuperAdmin::isDirectSession() || $policy->currentAccess() === null) {
             throw new RuntimeException('Credential replacement not authorized or input invalid.');
         }
@@ -248,7 +336,7 @@ final class PlatformIntegrationCredentials
                 throw new RuntimeException('Credential override is unreadable.');
             }
             $text = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt($ciphertext, $this->associatedData($setting, $version), $nonce, $master);
-            if (!is_string($text) || !self::validProviderKey($text)) {
+            if (!is_string($text) || !$this->validSettingKey($setting, $text)) {
                 throw new RuntimeException('Credential override is unreadable.');
             }
             return $text;

@@ -135,7 +135,8 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $data = screenshot_workspace_context($view, $route, $base);
         if ($view === 'admin/platform-settings') {
             $data['canManageGrants'] = true;
-            $data['integrations'] = ['Stripe payments' => true];
+            $data['stripePaymentsCredential'] = ['label' => 'Encrypted override configured · hidden', 'canReplace' => true];
+            $data['stripeWebhookCredential'] = ['label' => 'Not configured', 'canReplace' => true];
             $data['namesiloCredential'] = ['label' => 'Encrypted override configured · hidden', 'canReplace' => true];
             $data['pixabayCredential'] = ['label' => 'Encrypted override configured · hidden', 'canReplace' => true];
             $data['platformName'] = 'Synthetic SiteCritter';

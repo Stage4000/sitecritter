@@ -48,7 +48,8 @@ return [
             public function __construct(private readonly AuthService $identity) {
                 parent::__construct([
                     'name' => 'Synthetic platform',
-                    'stripe' => ['secret_key' => 'SYNTHETIC_SECRET_DO_NOT_RENDER'],
+                    'url' => 'https://test.sitecritter.com',
+                    'stripe' => ['secret_key' => 'SYNTHETIC_SECRET_DO_NOT_RENDER','webhook_secret'=>'synthetic-independent-webhook-fallback'],
                     'pixabay' => ['api_key' => 'fixture-environment-value', 'base_url' => 'https://fixture.invalid/api/'],
                     'registrar' => ['provider' => 'namesilo', 'api_key' => 'fixture-registrar-fallback', 'namesilo_endpoint' => 'https://www.namesilo.com/api'],
                     'paths' => ['views' => dirname(__DIR__, 2) . '/views'],
@@ -178,6 +179,32 @@ return [
                 nonce_base64 = (SELECT nonce_base64 FROM platform_integration_credentials WHERE setting_name='pixabay_api_key')
                 WHERE setting_name='namesilo_api_key'");
             test_assert_true(!$app->registrar()->isConfigured());
+            $stripe = $credentials->stripeConfig();
+            test_assert_true(hash_equals('SYNTHETIC_SECRET_DO_NOT_RENDER',$stripe['secret_key']));
+            test_assert_true(hash_equals('synthetic-independent-webhook-fallback',$stripe['webhook_secret']));
+            $stripeRequest = static fn (string $suffix,array $args): Request => new Request('POST','/admin/platform-settings/'.$suffix,[],$args,'',[]);
+            $stripePay = ['replacement'=>'sk_test_FixtureOnly17382','current_password'=>'test only password'];
+            $stripeWeb = ['replacement'=>'whsec_FixtureOnly90112','current_password'=>'test only password'];
+            test_assert_same(403,$status($controller->replaceStripeSecretKey($stripeRequest('stripe-payment-key',$stripePay))));
+            test_assert_throws(fn()=>$credentials->replaceStripeSecretKey('sk_live_FixtureForbidden','test only password'),RuntimeException::class);
+            test_assert_throws(fn()=>$credentials->replaceStripeSecretKey('rk_live_FixtureForbidden','test only password'),RuntimeException::class);
+            test_assert_same(303,$status($controller->replaceStripeSecretKey($stripeRequest('stripe-payment-key',$stripePay+['_csrf'=>'fixture-csrf']))));
+            test_assert_true(hash_equals($stripePay['replacement'],$credentials->stripeConfig()['secret_key']));
+            test_assert_true(hash_equals('synthetic-independent-webhook-fallback',$credentials->stripeConfig()['webhook_secret']));
+            $credentials->replaceStripeSecretKey('rk_test_FixtureOnly12489','test only password');
+            test_assert_true(hash_equals('rk_test_FixtureOnly12489',$credentials->stripeConfig()['secret_key']));
+            test_assert_same(303,$status($controller->replaceStripeWebhookSecret($stripeRequest('stripe-webhook-secret',$stripeWeb+['_csrf'=>'fixture-csrf']))));
+            test_assert_true(hash_equals($stripeWeb['replacement'],$credentials->stripeConfig()['webhook_secret']));
+            $stripeScreen = $body($controller->index($request));
+            test_assert_true(str_contains($stripeScreen,'action="/admin/platform-settings/stripe-payment-key"'));
+            test_assert_true(str_contains($stripeScreen,'action="/admin/platform-settings/stripe-webhook-secret"'));
+            test_assert_true(!str_contains($stripeScreen,$stripeWeb['replacement']) && !str_contains($stripeScreen,$stripePay['replacement']));
+            $stripeAudit = $app->audit()->recent()[0];
+            test_assert_same('{"setting":"stripe_webhook_secret"}',$stripeAudit['context_json']);
+            test_assert_same(2,(int)$stripeAudit['actor_user_id']);
+            $db->exec("UPDATE platform_integration_credentials SET ciphertext_base64='broken' WHERE setting_name='stripe_webhook_secret'");
+            test_assert_same('',$credentials->stripeConfig()['webhook_secret']);
+            test_assert_true(hash_equals('rk_test_FixtureOnly12489',$credentials->stripeConfig()['secret_key']));
             $credentials->replacePixabayKey($params['replacement'],'test only password');
             $secondRow = $db->query("SELECT * FROM platform_integration_credentials WHERE setting_name='pixabay_api_key'")->fetch(PDO::FETCH_ASSOC);
             test_assert_true($row['nonce_base64'] !== $secondRow['nonce_base64']);
@@ -207,6 +234,7 @@ return [
             $identity->fresh = ['id' => 2,'name' => 'Revoked', 'roles' => ['admin']];
             test_assert_same(403,$status($controller->replacePixabayKey($keyRequest($params+['_csrf'=>'fixture-csrf']))));
             test_assert_same(403,$status($controller->replaceNameSiloKey($regRequest($regParams+['_csrf'=>'fixture-csrf']))));
+            test_assert_same(403,$status($controller->replaceStripeWebhookSecret($stripeRequest('stripe-webhook-secret',$stripeWeb+['_csrf'=>'fixture-csrf']))));
             test_assert_same(403,$status($controller->changeDisplayName($post(['_csrf'=>'fixture-csrf','display_name'=>'Revoked','current_password'=>'test only password']))));
             test_assert_same(403,$status($controller->index($request)));
             test_assert_throws(fn () => $app->audit()->recent(), RuntimeException::class);
