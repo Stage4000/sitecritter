@@ -23,17 +23,34 @@ foreach ($plans as $plan) {
     <?php endif; ?>
     <div class="row g-4">
         <?php foreach ($plans as $plan): ?>
-            <?php $isEmail = $plan['service_type'] === 'email_service'; $planFragment = 'plan-' . (string) $plan['id']; ?>
+            <?php
+                $isEmail = $plan['service_type'] === 'email_service';
+                $isDomain = $plan['service_type'] === 'domain_service';
+                $model = $plan['billing_model'] ?? null;
+                $perInbox = $isEmail && $model === 'email_per_inbox_month';
+                $annualDomain = $isDomain && $model === 'domain_annual';
+                $modelRate = $plan['billing_unit_amount'] ?? null;
+                $rateReady = $modelRate !== null && is_numeric($modelRate);
+                $inboxLimit = max(0, (int) ($plan['email_accounts'] ?? 0));
+                $canConfigureEmail = $hasEmailHosting && (!$perInbox || ($inboxLimit > 0 && $rateReady));
+                $planFragment = 'plan-' . (string) $plan['id'];
+            ?>
             <div class="col-md-4" id="<?= e($planFragment) ?>">
                 <div class="card metric-card h-100">
                     <div class="card-body">
                         <p class="text-muted small mb-1"><?= e($plan['product_name']) ?></p>
                         <h2 class="h4"><?= e($plan['name']) ?></h2>
-                        <div class="display-6 fw-bold mb-2"><?= format_money($plan['price_monthly']) ?><span class="fs-6 text-muted">/mo</span></div>
+                        <?php if ((!$isDomain && !$perInbox) || (($annualDomain || $perInbox) && $rateReady)): ?>
+                            <div class="display-6 fw-bold mb-2"><?= format_money($perInbox || $annualDomain ? $modelRate : $plan['price_monthly']) ?><span class="fs-6 text-muted"><?= $perInbox ? ' per inbox / month' : ($annualDomain ? ' / year' : '/mo') ?></span></div>
+                        <?php endif; ?>
+                        <?php if ($isDomain): ?>
+                            <p>Manage domain registration or renewal from your website’s Domains section. Standalone checkout isn’t available here.</p>
+                            <a class="btn btn-outline-primary" href="/dashboard#services">Find your website</a>
+                        <?php else: ?>
                         <ul class="text-muted">
                             <li><?= e((string) $plan['storage_gb']) ?> GB storage</li>
                             <?php if ($isEmail): ?>
-                                <li><?= e((string) $plan['email_accounts']) ?> mailbox slots</li>
+                                <li><?= $perInbox ? 'Choose up to ' . e((string) $inboxLimit) . ' inboxes' : e((string) $plan['email_accounts']) . ' mailbox slots' ?></li>
                                 <li>Works with an active website hosting service</li>
                             <?php else: ?>
                                 <li><?= $plan['builder_enabled'] ? 'Builder enabled' : 'Hosting only' ?></li>
@@ -44,6 +61,15 @@ foreach ($plans as $plan) {
                             <?= csrf_input() ?>
                             <input type="hidden" name="plan_id" value="<?= e((string) $plan['id']) ?>">
                             <?php if ($isEmail): ?>
+                                <?php if ($perInbox && $inboxLimit > 0 && $rateReady): ?>
+                                    <div class="mb-3">
+                                        <label class="form-label" for="<?= e($planFragment . '-inboxes') ?>">Number of inboxes</label>
+                                        <input class="form-control" type="number" id="<?= e($planFragment . '-inboxes') ?>" name="inbox_quantity" min="1" max="<?= $inboxLimit ?>" step="1" value="1" required aria-describedby="<?= e($planFragment . '-inbox-help') ?>" <?= !$canConfigureEmail ? 'disabled' : '' ?>>
+                                        <p class="form-text" id="<?= e($planFragment . '-inbox-help') ?>">The monthly invoice is the price per inbox times the number you choose.</p>
+                                    </div>
+                                <?php elseif ($perInbox): ?>
+                                    <p>This email plan can’t be ordered right now.</p>
+                                <?php endif; ?>
                                 <div class="mb-3">
                                     <label class="form-label" for="<?= e($planFragment . '-hosting') ?>">Website hosting service</label>
                                     <select class="form-select" id="<?= e($planFragment . '-hosting') ?>" name="parent_service_id" aria-describedby="<?= e($planFragment . '-help') ?>" <?= !$hasEmailHosting ? 'disabled' : '' ?>>
@@ -71,10 +97,11 @@ foreach ($plans as $plan) {
                                     </p>
                                 </div>
                             <?php endif; ?>
-                            <button class="btn btn-primary w-100" type="submit" <?= $isEmail && !$hasEmailHosting ? 'disabled' : '' ?>>
+                            <button class="btn btn-primary w-100" type="submit" <?= $isEmail && !$canConfigureEmail ? 'disabled' : '' ?>>
                                 Create order
                             </button>
                         </form>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>

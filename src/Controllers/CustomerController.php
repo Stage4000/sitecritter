@@ -122,12 +122,15 @@ class CustomerController
         }
 
         try {
-            $invoiceId = $this->app->billing()->createOrderFromPlan(
-                (int) $user['customer_id'],
-                (int) $request->input('plan_id'),
-                $actor,
-                $request->input('parent_service_id') !== null ? (int) $request->input('parent_service_id') : null
-            );
+            $billing = $this->app->billing();
+            $customerId = (int) $user['customer_id'];
+            $planId = (int) $request->input('plan_id');
+            $parentInput = $request->input('parent_service_id');
+            $parent = $parentInput !== null ? (int) $parentInput : null;
+            $inboxQuantity = $request->bodyInput('inbox_quantity');
+            $invoiceId = $inboxQuantity === null
+                ? $billing->createOrderFromPlan($customerId, $planId, $actor, $parent)
+                : $billing->createOrderWithInboxQuantity($customerId, $planId, $actor, $parent, $inboxQuantity);
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
 
