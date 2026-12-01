@@ -147,8 +147,11 @@ for(const surface of ['dashboard','catalog'])for(const width of [390,1440])for(c
         assert.ok(palette.variables.every(Boolean),'Every customer palette token remains defined in the real shell');
         const dark=theme==='dark';
         assert.equal(palette.background,dark?'rgb(17, 35, 46)':'rgb(238, 244, 248)');assert.equal(palette.scheme,theme);
-        const card=await page.getByRole('main').locator('.card').first().evaluate(el=>({background:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderTopColor}));
+        const card=await page.getByRole('main').locator('.card:not(.site-dashboard-next)').first().evaluate(el=>({background:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderTopColor}));
         assert.deepEqual(card,{background:dark?'rgb(25, 47, 58)':'rgb(255, 255, 255)',border:dark?'rgb(77, 103, 118)':'rgb(201, 215, 223)'});
+        if(surface==='dashboard')assert.equal(await page.locator('.site-dashboard-next').evaluate(el=>getComputedStyle(el).backgroundColor),dark?'rgb(33, 63, 66)':'rgb(223, 243, 237)');
+        const accent=dark?'rgb(140, 229, 211)':'rgb(8, 103, 96)';
+        await page.waitForFunction(color=>getComputedStyle(document.querySelector('main .btn-primary')).backgroundColor===color,accent);
         const action=page.getByRole('main').locator('.btn-primary').first();await action.focus();
         const button=await action.evaluate(el=>{
             const c=getComputedStyle(el),rgb=s=>s.match(/[\d.]+/g).slice(0,3).map(Number);
@@ -156,7 +159,6 @@ for(const surface of ['dashboard','catalog'])for(const width of [390,1440])for(c
             const ink=luminance(rgb(c.color)),paper=luminance(rgb(c.backgroundColor));
             return {background:c.backgroundColor,outline:c.outlineColor,style:c.outlineStyle,contrast:(Math.max(ink,paper)+.05)/(Math.min(ink,paper)+.05)};
         });
-        const accent=dark?'rgb(140, 229, 211)':'rgb(8, 103, 96)';
         assert.equal(button.background,accent);assert.equal(button.outline,accent);assert.equal(button.style,'solid');assert.ok(button.contrast>=4.5);
         await widthCheck(page);
         if(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR,`${surface}-${width}-${theme}-${javascript?'js':'native'}.png`)});
