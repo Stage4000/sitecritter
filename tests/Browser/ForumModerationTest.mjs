@@ -18,7 +18,7 @@ let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
 
-async function environment(t, width) {
+async function environment(t, width, javascript = true) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./forum-thread-workflow-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
@@ -43,7 +43,7 @@ async function environment(t, width) {
         const next = pending.then(async () => { child.stdin.write(JSON.stringify(input) + '\n'); const line = await lines.next(); assert.equal(line.done, false, errors); return JSON.parse(line.value); });
         pending = next.catch(() => {}); return next;
     };
-    context = await browser.newContext({ viewport: { width, height: 950 } });
+    context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: javascript });
     const responses = [];
     await context.route('**/*', async route => {
         const req = route.request(); const url = new URL(req.url());
@@ -168,3 +168,22 @@ for (const width of [390, 1280]) {
         assert.deepEqual(denied.replies, original.replies);
     });
 }
+
+
+test('owner report queue empty links preserve the selected filter by keyboard at 390px', async t => {
+    const { page } = await environment(t, 390, false);
+    const reports = origin + root + '/reports';
+    await page.goto(reports + '?state=resolved&before=1');
+    await page.getByRole('heading', { name: 'No older reports' }).waitFor();
+    const newest = page.getByRole('link', { name: 'Newest reports', exact: true });
+    assert.equal(await newest.count(), 1);
+    await keyboard(page, newest);
+    await page.waitForURL(reports + '?state=resolved');
+    await page.getByRole('heading', { name: 'No resolved reports' }).waitFor();
+    await keyboard(page, page.getByRole('link', { name: 'View open reports', exact: true }));
+    await page.waitForURL(reports);
+    await page.getByRole('heading', { name: 'No open reports' }).waitFor();
+    await fits(page);
+    await keyboard(page, page.getByRole('link', { name: 'Browse threads', exact: true }));
+    await page.waitForURL(origin + root + '/threads');
+});

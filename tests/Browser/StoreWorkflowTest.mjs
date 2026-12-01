@@ -105,7 +105,11 @@ for (const width of [390, 1440]) {
         await page.waitForURL(origin + '/services/10');
         if (width < 768) await page.locator('.site-navigation-compact summary').press('Enter');
         await page.getByRole('link', { name: 'Products', exact: true }).filter({ visible: true }).press('Enter');
-        await page.getByRole('link', { name: 'Add product', exact: true }).press('Enter');
+        await page.getByRole('heading', { name: 'No product drafts yet' }).waitFor();
+        assert.match(await page.locator('.card-body').innerText(), /preview it privately/);
+        assert.equal(await page.getByRole('link', { name: 'Add product', exact: true }).count(), 1);
+        await keyboard(page, page.locator('.card-body').getByRole('link', { name: 'Add product', exact: true }));
+        await page.waitForURL(origin + base + '/products/new');
         await page.getByLabel('Product name', { exact: true }).fill(productFields.name);
         await page.getByLabel('SKU', { exact: true }).fill(productFields.sku);
         await page.getByLabel('Price in USD', { exact: true }).fill(productFields.price);
@@ -400,3 +404,17 @@ for (const width of [390, 1440]) {
         assert.equal(current.jobs,0);assert.deepEqual(current.published,['.','..']);
     });
 }
+
+test('exhausted draft pages return to newest drafts without changing data', { timeout: 30000 }, async t => {
+    const { page, fixture } = await environment(t, 390);
+    assert.equal((await fixture({ method: 'POST', path: base + '/products/new', form: productFields })).status, 302);
+    await page.goto(origin + base + '/products?before=1');
+    await page.getByRole('heading', { name: 'No product drafts on this page' }).waitFor();
+    const newest = page.getByRole('link', { name: 'Newest drafts', exact: true });
+    assert.equal(await newest.count(), 1);
+    await keyboard(page, newest);
+    await page.waitForURL(origin + base + '/products');
+    await page.getByRole('link', { name: productFields.name }).waitFor();
+    assert.equal(await page.getByRole('link', { name: 'Add product', exact: true }).count(), 1);
+    await fits(page);
+});

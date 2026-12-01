@@ -63,6 +63,9 @@ async function environment(t, { width, javascript }) {
     await context.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
+        if (url.origin === platformOrigin && url.pathname === '/assets/sitecritter-guide-mascot.webp' && request.method() === 'GET') {
+            return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public/assets/sitecritter-guide-mascot.webp', import.meta.url)) });
+        }
         if (url.origin === platformOrigin && url.pathname === '/assets/media-picker.js') return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
             return route.fulfill({ contentType: 'text/css', body: bootstrapCss });
@@ -133,6 +136,21 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     assert.ok(await entry.evaluate(link => link.getBoundingClientRect().height >= 44));
     await entry.press('Enter');
     await owner.getByRole('heading', { name: 'No messages yet' }).waitFor();
+    const formEditor = owner.getByRole('link', { name: 'Edit website forms in Builder', exact: true });
+    assert.equal(await formEditor.getAttribute('href'), '/services/10/builder');
+    assert.ok(await formEditor.evaluate(link => link.getBoundingClientRect().height >= 44));
+    assert.match(await owner.getByText('Contact form messages are saved here', { exact: false }).innerText(), /email alert is delayed, turned off, or not sent/);
+    await owner.goto(inbox + '?view=archived');
+    await owner.getByRole('heading', { name: 'No archived messages' }).waitFor();
+    await owner.getByRole('link', { name: 'Return to inbox', exact: true }).press('Enter');
+    await owner.waitForURL(inbox);
+    await owner.goto(inbox + '?view=archived&before=1');
+    await owner.getByRole('heading', { name: 'No older messages' }).waitFor();
+    await owner.getByRole('link', { name: 'Newest messages', exact: true }).press('Enter');
+    await owner.waitForURL(inbox + '?view=archived');
+    await owner.getByRole('link', { name: 'Return to inbox', exact: true }).press('Enter');
+    await owner.waitForURL(inbox);
+    await checkWidth(owner);
     await owner.getByRole('link', { name: 'Website overview', exact: true }).press('Enter');
     await owner.waitForURL(overview);
 

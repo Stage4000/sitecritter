@@ -106,6 +106,7 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
         assert.equal(await page.locator('tbody tr').count(),7);
         assert.equal(await page.locator('.stats-chart,.stats-missing').count(),0);
         assert.match(await page.locator('.stats-empty-chart').innerText(),/No traffic history to chart/);
+        assert.match(await page.locator('table caption').innerText(),/means unavailable/);
         assert.equal(await page.getByText('Synthetic preview — not real traffic.',{exact:false}).count(),0);
         if(process.env.STATISTICS_SCREENSHOT_DIR) await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-unavailable-${width}-${colorScheme}.png`),fullPage:true});
         interrupt=true;
