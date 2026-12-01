@@ -7,7 +7,7 @@ $filterPath = $queuePath . '?state=' . ($resolved ? 'resolved' : 'open');
     <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
     <h1>Owner reports</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
-    <p>Review reports saved by the owners of this website.</p>
+    <p>Open reports need a review. Resolved reports keep the saved decision available for reference.</p>
 
     <nav aria-label="Report status">
         <a class="site-link" href="<?= e($queuePath) ?>"<?= !$resolved ? ' aria-current="page"' : '' ?>>Open reports</a>
@@ -15,10 +15,19 @@ $filterPath = $queuePath . '?state=' . ($resolved ? 'resolved' : 'open');
     </nav>
 
     <?php if ($reports === []): ?>
-        <div class="card card-body bg-body-tertiary">
-            <h2 class="h5"><?= $before !== null ? 'No older reports' : ($resolved ? 'No resolved reports' : 'No open reports') ?></h2>
-            <?php if (!$resolved && $before === null): ?><p class="mb-0">Open a thread and choose Report thread to record an issue.</p><?php endif; ?>
-        </div>
+        <section class="card card-body bg-body-tertiary" aria-labelledby="report-queue-empty">
+            <h2 class="h5" id="report-queue-empty"><?= $before !== null ? 'No older reports' : ($resolved ? 'No resolved reports' : 'No open reports') ?></h2>
+            <?php if ($before !== null): ?>
+                <p>There are no more reports in this group. You can return to the newest ones without changing the filter.</p>
+                <div><a class="site-link" href="<?= e($filterPath) ?>">Newest reports</a></div>
+            <?php elseif ($resolved): ?>
+                <p>Reports appear here after a decision is saved.</p>
+                <div><a class="site-link" href="<?= e($queuePath) ?>">View open reports</a></div>
+            <?php else: ?>
+                <p>Nothing is waiting for review. To flag an issue, open a thread and choose Report thread.</p>
+                <div><a class="site-link" href="<?= e($forumPath) ?>/threads">Browse threads</a></div>
+            <?php endif; ?>
+        </section>
     <?php else: ?>
         <ul class="list-unstyled d-grid gap-3">
             <?php foreach ($reports as $item): ?>
@@ -32,7 +41,7 @@ $filterPath = $queuePath . '?state=' . ($resolved ? 'resolved' : 'open');
     <?php endif; ?>
 
     <nav aria-label="Report pages and forum links">
-        <?php if ($before !== null): ?><a class="site-link" href="<?= e($filterPath) ?>">Newest reports</a><?php endif; ?>
+        <?php if ($before !== null && $reports !== []): ?><a class="site-link" href="<?= e($filterPath) ?>">Newest reports</a><?php endif; ?>
         <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($filterPath . '&before=' . (int) $nextBefore) ?>">Older reports</a><?php endif; ?>
         <a class="site-link" href="<?= e($forumPath) ?>/threads">All threads</a>
         <a class="site-link" href="<?= e($forumPath) ?>">Forum categories</a>
