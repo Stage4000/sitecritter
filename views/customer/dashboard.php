@@ -99,7 +99,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                 $hasWebsite = $type === 'website_hosting' && is_array($service['website'] ?? null);
                                 $builderAvailable = $status === 'active' && \App\Services\BuilderEnrollmentPolicy::allows($service);
                                 $primaryLinks = $type === 'website_hosting'
-                                    ? ['#website' => 'Website setup', '#primary-domain' => 'Manage domains']
+                                    ? ['#site-health' => 'Launch checklist', '#website' => 'Website setup', '#primary-domain' => 'Manage domains']
                                     : ($type === 'email_service' ? ['' => 'Manage mailboxes', '#forwarders' => 'Email forwarders'] : []);
                                 if ($hasWebsite && $status === 'active') {
                                     $primaryLinks += ['/forms' => 'Messages', '/statistics' => 'Statistics'];
@@ -117,6 +117,9 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                     <div class="site-dashboard-links">
                                         <?php if ($canOrder): ?>
                                             <a href="/services/<?= $serviceId ?>">Open service workspace</a>
+                                            <?php if ($type === 'website_hosting'): ?>
+                                                <a href="/services/<?= $serviceId ?>#site-health">Launch checklist</a>
+                                            <?php endif; ?>
                                         <?php endif; ?>
                                         <a href="<?= e($serviceBase) ?>">View service overview</a>
                                     </div>
@@ -152,7 +155,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                                 <a href="<?= e((string) $nextStep['action_url']) ?>"><?= e((string) $nextStep['action_label']) ?></a>
                                             <?php endif; ?>
                                         <?php elseif (!empty($service['onboarding']['total']) && ($service['onboarding']['completed'] ?? 0) === $service['onboarding']['total']): ?>
-                                            <span class="text-muted">Launch checklist complete.</span>
+                                            <span class="text-muted">Saved setup steps complete.</span>
                                         <?php else: ?>
                                             <a href="<?= e($serviceBase) ?>">Review setup details</a>
                                         <?php endif; ?>
