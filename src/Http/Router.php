@@ -68,7 +68,10 @@ class Router
                 || preg_match('#\A/support/services/[1-9][0-9]*\z#', $path) === 1);
             $editor = ($customer['support_mode'] ?? null) === 'admin_switch' && in_array($method, ['GET', 'POST'], true)
                 && preg_match('#\A/support/services/[1-9][0-9]*/pages/[1-9][0-9]*\z#', $path) === 1;
-            if (!$read && !$editor) {
+            $ordering = ($customer['support_mode'] ?? null) === 'admin_switch'
+                && (($method === 'GET' && $path === '/catalog')
+                    || ($method === 'POST' && in_array($path, ['/orders', '/billing/checkout'], true)));
+            if (!$read && !$editor && !$ordering) {
                 return $app->render('support/unavailable', ['canEnd' => true], 403)->withHeaders($headers);
             }
             $response = $app->auth()->renderInCustomerSupport($customer, fn (): Response => $this->dispatchRoute($request, $app));

@@ -23,6 +23,8 @@ $fixture = static function (callable $exercise): void {
         public bool $enabled = true;
         public bool $failAudit = false;
         public int $unexpectedWrites = 0;
+        /** @var list<array<mixed>> */
+        public array $purchaseCalls = [];
         public ?Closure $afterRender = null;
         /** @var array<string,mixed> */
         public array $rendered = [];
@@ -40,6 +42,27 @@ $fixture = static function (callable $exercise): void {
                 public function refreshRealUser(): ?array { return ($this->lookup)((int) ($_SESSION['auth_user_id'] ?? 0)); }
             };
         }
+        public function billing(): App\Services\BillingService
+        {
+            return new class($this) extends App\Services\BillingService {
+                /** @var mixed */
+                private $fixture;
+                public function __construct(Application $fixture) { $this->fixture = $fixture; }
+                public function stripeCheckoutEnabled(): bool { return true; }
+                public function createOrderFromPlan(int $customerId, int $planId, ?int $actorUserId, ?int $parentServiceId = null): int
+                {
+                    $this->fixture->purchaseCalls[] = ['order', $customerId, $planId, $actorUserId, $parentServiceId];
+                    return 91;
+                }
+                public function startStripeCheckoutForCustomer(int $customerId, int $invoiceId, ?int $actorUserId): string
+                {
+                    $this->fixture->purchaseCalls[] = ['checkout', $customerId, $invoiceId, $actorUserId];
+                    if ($invoiceId !== 91 || $customerId !== 100) { throw new RuntimeException('Invoice not available.'); }
+                    return 'https://checkout.example.test/fixture';
+                }
+            };
+        }
+
         public function audit(): AuditService
         {
             return $this->supportTestAudit ??= new class($this, fn (): bool => $this->failAudit) extends AuditService {
@@ -92,6 +115,10 @@ $fixture = static function (callable $exercise): void {
         INSERT INTO website_page_revisions VALUES
           (101,71,1,'{"theme":{"accent":"#0077ff","other":{}},"sections":[{"type":"hero","heading":"Old","body":"Keep","button":{"url":"/preserve"}},{"type":"form","enabled":true}]}',NULL),
           (102,81,1,'{"sections":[{"type":"hero","heading":"Private other customer"}]}',NULL);
+        CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
+        INSERT INTO orders VALUES (1,100,'initial'),(2,200,'initial'),(3,200,'initial');
+        CREATE TABLE invoices (id INTEGER PRIMARY KEY, order_id INTEGER, customer_id INTEGER);
+        INSERT INTO invoices VALUES (91,1,100),(92,2,200),(93,3,100);
         CREATE TABLE test_audit (actor INTEGER, action TEXT);
         SQL);
     $app->router()->get('/dashboard', [CustomerController::class, 'dashboard']);
@@ -105,7 +132,9 @@ $fixture = static function (callable $exercise): void {
     $app->router()->post('/admin/customers/{id}/support/start', [CustomerSupportController::class, 'start']);
     $app->router()->post('/admin/customer-support/end', [CustomerSupportController::class, 'end']);
     $app->router()->get('/account', static function () use ($app): Response { $app->unexpectedWrites++; return new Response('private profile'); });
-    $app->router()->post('/billing/checkout', static function () use ($app): Response { $app->unexpectedWrites++; return new Response('mutation'); });
+    $app->router()->get('/catalog', static fn (): Response => new Response('catalog fixture'));
+    $app->router()->post('/orders', [CustomerController::class, 'createOrder']);
+    $app->router()->post('/billing/checkout', [CustomerController::class, 'startStripeCheckout']);
     $app->router()->post('/services/{id}/builder/publish', static function () use ($app): Response { $app->unexpectedWrites++; return new Response('publish'); });
     $prior = $_SESSION ?? [];
     try {
@@ -333,5 +362,29 @@ return [
         test_assert_true(str_contains($html, 'action="/admin/customers/100/switch"'));
         test_assert_true(str_contains($html, 'name="customer_workspace" value="1"'));
         test_assert_true(!str_contains($html, '/admin/customers/100/preview'));
+    },
+
+    'direct support without a login can order and open only that customer’s checkout as the real admin' =>
+    static function () use ($fixture, $actor, $request, $part, $csrf): void {
+        $fixture(static function ($app) use ($actor, $request, $part, $csrf): void {
+            $db = $app->db()->pdo();
+            $db->exec('DELETE FROM users WHERE customer_id=100');
+            $actor(1);
+            $switch = '/admin/customers/100/switch';
+            test_assert_same('/dashboard', $part($request($app, 'POST', $switch, $csrf + ['customer_workspace'=>'1']), 'headers')['Location']);
+            test_assert_same(200, $part($request($app, 'GET', '/dashboard'), 'status'));
+            test_assert_true($app->rendered['support_ordering_enabled']);
+            test_assert_same([91], array_map('intval', array_column($app->rendered['invoices'], 'id')));
+            test_assert_same(200, $part($request($app, 'GET', '/catalog'), 'status'));
+            test_assert_same('/catalog', $part($request($app, 'POST', '/orders', ['plan_id'=>'3']), 'headers')['Location']);
+            test_assert_same([], $app->purchaseCalls);
+            test_assert_same('/dashboard#invoice-91', $part($request($app, 'POST', '/orders', $csrf + ['plan_id'=>'3', 'parent_service_id'=>'7']), 'headers')['Location']);
+            test_assert_same('/dashboard', $part($request($app, 'POST', '/billing/checkout', $csrf + ['invoice_id'=>'92']), 'headers')['Location']);
+            test_assert_same('https://checkout.example.test/fixture', $part($request($app, 'POST', '/billing/checkout', $csrf + ['invoice_id'=>'91']), 'headers')['Location']);
+            test_assert_same([['order', 100, 3, 1, 7], ['checkout', 100, 92, 1], ['checkout', 100, 91, 1]], $app->purchaseCalls);
+            test_assert_same(403, $part($request($app, 'GET', '/account'), 'status'));
+            test_assert_same(403, $part($request($app, 'GET', '/admin'), 'status'));
+            test_assert_same(1, $_SESSION['auth_user_id']);
+        });
     },
 ];

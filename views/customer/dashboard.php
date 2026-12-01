@@ -1,5 +1,6 @@
 <?php
 $inCustomerSupport = !empty($inCustomerSupport);
+$canOrder = !$inCustomerSupport || !empty($support_ordering_enabled);
 $websiteServices = array_filter($services, static fn (array $service): bool => ($service['service_type'] ?? '') === 'website_hosting');
 $activeWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => ($service['status'] ?? '') === 'active'));
 $attentionWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => in_array($service['status'] ?? '', ['failed', 'suspended'], true)));
@@ -10,7 +11,13 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
         <p class="site-dashboard-kicker">Your SiteCritter workspace</p>
         <h1>Dashboard</h1>
         <?php if ($inCustomerSupport): ?>
-            <p>Customer support workspace. Open a site to manage supported drafts. Ordering and payment are available only to signed-in customers.</p>
+            <p>You’re acting in this customer’s workspace. Your actions are recorded under your admin account.</p>
+            <?php if ($canOrder): ?>
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" href="/catalog">Add a service</a>
+                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#invoices">View invoices</a>
+                </div>
+            <?php endif; ?>
         <?php else: ?>
             <p>Manage your websites, domains, email and billing from one place.</p>
             <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
@@ -70,7 +77,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
     <?php endif; ?>
 
     <div class="row g-4">
-        <div class="<?= $inCustomerSupport ? 'col-12' : 'col-lg-7' ?>">
+        <div class="<?= $canOrder ? 'col-lg-7' : 'col-12' ?>">
             <div class="card table-card">
                 <div class="card-body">
                     <div class="site-dashboard-service-head mb-3">
@@ -152,10 +159,11 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                 </div>
             </div>
         </div>
-        <?php if (!$inCustomerSupport): ?>
+        <?php if ($canOrder): ?>
         <div class="col-lg-5">
             <div class="card table-card">
                 <div class="card-body">
+                    <?php if (!$inCustomerSupport): ?>
                     <h2 class="h5 mb-3" id="subscriptions" tabindex="-1">Subscriptions</h2>
                     <div class="vstack gap-3 mb-4">
                         <?php if (empty($subscriptions)): ?>
@@ -176,6 +184,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                         <?php endforeach; ?>
                     </div>
 
+                    <?php endif; ?>
                     <h2 class="h5 mb-3" id="invoices" tabindex="-1">Invoices</h2>
                     <div class="vstack gap-3">
                         <?php if (!$invoices): ?>
@@ -213,6 +222,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                 </div>
             </div>
 
+            <?php if (!$inCustomerSupport): ?>
             <div class="card table-card mt-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3" id="updates" tabindex="-1">Recent updates</h2>
@@ -232,6 +242,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                     </div>
                 </div>
             </div>
+            <?php endif; ?>
         </div>
         <?php endif; ?>
     </div>

@@ -22,7 +22,7 @@
     </div>
 
     <?php if (!empty($supportEnabled)): ?>
-        <p class="text-muted mb-4">Open this customer's workspace for up to 10 minutes. No customer login is needed. You can inspect sites and edit supported Builder drafts; billing, publishing, and account settings stay locked.</p>
+        <p class="text-muted mb-4">Open this customer's workspace for up to 10 minutes. No customer login is needed. Open sites, edit supported drafts, order services, and view invoices from the customer’s workspace.</p>
     <?php endif; ?>
 
     <div class="row g-4">

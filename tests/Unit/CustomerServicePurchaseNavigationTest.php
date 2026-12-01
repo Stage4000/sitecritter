@@ -10,8 +10,8 @@ use App\Services\AuthService;
 use App\Services\BillingService;
 
 return [
-    'a customer can find Add a service and the invoice for a new order, but an admin switch cannot shop' => static function (): void {
-        $render = static function (bool $inCustomerSupport): string {
+    'purchase controls appear for customers and direct admin switches, not read-only previews' => static function (): void {
+        $render = static function (bool $inCustomerSupport, bool $support_ordering_enabled = false): string {
             $services = $subscriptions = $notifications = [];
             $invoices = [
                 ['id' => 318, 'order_type' => 'initial', 'status' => 'unpaid', 'total_amount' => '12.55', 'due_at' => '2026-12-05'],
@@ -28,7 +28,11 @@ return [
         $support = $render(true);
         test_assert_true(!str_contains($support, 'href="/catalog"'));
         test_assert_true(!str_contains($support, 'id="invoice-318"'));
-        test_assert_true(str_contains($support, 'Ordering and payment are available only to signed-in customers.'));
+        $direct = $render(true, true);
+        test_assert_true(str_contains($direct, 'href="/catalog">Add a service</a>'));
+        test_assert_true(str_contains($direct, 'id="invoice-318"'));
+        test_assert_true(!str_contains($direct, 'id="subscriptions"'));
+        test_assert_true(!str_contains($direct, '/billing/checkout'));
     },
     'successful order creation redirects to the exact new invoice without making a payment' => static function (): void {
         $auth = new class extends AuthService {
