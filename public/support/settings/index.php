@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 header('Cache-Control: no-store, private');
+if (getenv('SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED') !== '1') {
+    http_response_code(404);
+    echo 'Support setup is unavailable.';
+    exit;
+}
 header('Content-Security-Policy: default-src \'self\'; script-src \'self\'; style-src \'self\'; object-src \'none\'; base-uri \'none\'; frame-ancestors \'none\'');
 ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Support setup · SiteCritter</title><link rel="stylesheet" href="../support.css"></head>
 <body><a class="support-skip" href="#support-main">Skip to support setup</a><header><a href="../">Support inbox</a><h1>Support setup</h1><a href="/login">Sign in to SiteCritter</a></header>

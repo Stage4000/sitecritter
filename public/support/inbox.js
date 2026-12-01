@@ -93,7 +93,7 @@ async function loadHistory(){
  if(cursor&&document.visibilityState==='visible')await api('read',{conversation:id,message:cursor});
 }
 async function poll(){
- if(busy)return;busy=true;
+ if(!workspace||busy)return;busy=true;
  try{await loadInbox();await loadHistory()}catch(e){state(e.message,true)}finally{busy=false}
 }
 async function ticketPage(before){
@@ -219,17 +219,25 @@ $('notify').onclick=async()=>{
 $('quiet').onclick=()=>{quiet=!quiet;$('quiet').setAttribute('aria-pressed',String(quiet))};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')poll()});
 const initial=new URL(location.href).searchParams.get('workspace');
-if(initial&&/^[0-9]+$/.test(initial))workspace=Number(initial);
+const requestedWorkspace=initial&&/^[0-9]+$/.test(initial)?Number(initial):0;
 (async()=>{
  try{
-  const result=await api('workspaces',{},true);choices('workspace',result.workspaces,'Choose a support workspace');
+  const result=await api('workspaces',{workspace:requestedWorkspace},true);choices('workspace',result.workspaces,'Choose a support workspace');
   activeUser=Number(result.user_id);csrf=result.csrf;deviceControls(result);
-  const selected=initial||(result.persistent===true&&result.workspaces.length===1?String(result.workspaces[0].id):'');
-  if(selected&&result.workspaces.some(row=>String(row.id)===selected)){
+  const legacy=result.legacy_workspace_setup===true;
+  $('workspace-form').hidden=!legacy;
+  const sole=result.workspaces.length===1?String(result.workspaces[0].id):'';
+  const requested=initial||(result.persistent===true?sole:'');
+  const selected=legacy
+   ?(requested&&result.workspaces.some(row=>String(row.id)===requested)?requested:'')
+   :sole;
+  if(selected){
    $('workspace').value=selected;$('workspace-form').requestSubmit();
+  }else if(legacy&&result.workspaces.length){
+   state('Choose a support workspace.');
   }else{
-   if(!result.workspaces.length)$('subject').textContent='Support access unavailable';
-   state(result.workspaces.length?'Choose a support workspace.':'No support workspace is available for this account.');
+   $('subject').textContent='Support access unavailable';
+   state(result.workspaces.length?'The right inbox could not be identified. Contact SiteCritter for help.':'No support inbox is available for this account.');
   }
  }catch(error){state(error.message,true)}
 })();

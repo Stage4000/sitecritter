@@ -10,7 +10,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
 const publicPath = new URL('../../public/', import.meta.url);
 const origin = 'https://support-scope.example.test';
 const pageHtml = execFileSync(process.env.PHP_BINARY || 'php',
-    [fileURLToPath(new URL('support/settings/index.php', publicPath))], { encoding: 'utf8' });
+    [fileURLToPath(new URL('support/settings/index.php', publicPath))], { encoding: 'utf8', env: { ...process.env, SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED: '1' } });
 
 test('a support setup retry keeps the original operation ID until confirmation', async t => {
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
