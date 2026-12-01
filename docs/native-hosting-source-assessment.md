@@ -944,3 +944,20 @@ publication peer orchestration and the final guarded runtime_ready-to-active SQL
 handoff remain source integration work once those trusted observation semantics
 are established; they are not represented by dummy success adapters. Read/render
 implementation ready does not mean the service is server-accepted or deployable.
+
+## Read-only kernel listener observation source
+
+The v2 pinned module closure now includes the actual Linux TCP ownership collector
+in [native frontend listener observation](native-frontend-listener-observation.md).
+It brackets process/start/UID/executable/argv/network-namespace identity, matches
+listening kernel socket inodes to the master descriptors, and refuses missing,
+extra, reused-port or changed listeners. Real owned IPv4/IPv6 and separate-process
+reuseport tests exercise that finite scope. Protocol labels are accepted profile
+inputs, not measured TLS or HTTP behavior.
+
+This closes one missing measurement primitive, not the full eight-scope observer.
+Actual Apache process/modules/cohort/drain/cutover/TLS/routing composition, full
+profile/parser, current source/root leases and protected publication/activation
+remain open. Native defaults remain unavailable; no host change or appliance
+recovery acceptance is claimed. The changed bundle inventory requires fresh
+independent acceptance before any eventual installation or activation.

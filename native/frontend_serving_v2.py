@@ -11,6 +11,7 @@ import re
 import time
 
 import request_admission as a
+import frontend_listener_observation as listener_observation
 
 ROOT = '/var/lib/sitecritter/frontend-serving-v2'
 ACCEPTED = '/etc/sitecritter/frontend-serving-v2.accepted.json'
