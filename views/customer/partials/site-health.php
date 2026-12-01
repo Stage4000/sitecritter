@@ -24,6 +24,13 @@ foreach ($healthChecks as $check) {
                 <a class="health-next" href="<?= e($reviewFirst['action_url']) ?>"><?= e($reviewFirst['action_label']) ?></a>
             </section>
         <?php endif; ?>
+        <nav class="mb-3" aria-label="Jump to a recorded check">
+            <ul class="list-unstyled d-flex flex-wrap gap-2 mb-0">
+                <?php foreach ($healthChecks as $healthCheckIndex => $check): ?>
+                    <li><a class="health-next border rounded px-2" href="#site-health-check-<?= (int) $healthCheckIndex ?>"><?= e($check['title']) ?>: <?= e(ucfirst((string) $check['state'])) ?></a></li>
+                <?php endforeach; ?>
+            </ul>
+        </nav>
         <details class="border rounded p-3 mb-4">
             <summary class="health-manual-summary">Check your site before sharing it</summary>
             <p class="mt-2">Do these checks yourself. SiteCritter does not run them or record the results here.</p>
@@ -46,10 +53,10 @@ foreach ($healthChecks as $check) {
                 </li>
             </ol>
         </details>
-        <ul class="list-unstyled mb-0">
-            <?php foreach ($healthChecks as $check): ?>
+        <ul class="list-unstyled mb-0" aria-label="Recorded check details">
+            <?php foreach ($healthChecks as $healthCheckIndex => $check): ?>
                 <li class="border rounded p-3 mb-3">
-                    <h3 class="h6"><?= e($check['title']) ?> <span class="badge text-bg-light border"><?= e(ucfirst((string) $check['state'])) ?></span></h3>
+                    <h3 class="h6 health-check-target" id="site-health-check-<?= (int) $healthCheckIndex ?>" tabindex="-1"><?= e($check['title']) ?> <span class="badge text-bg-light border"><?= e(ucfirst((string) $check['state'])) ?></span></h3>
                     <p><?= e($check['description']) ?></p>
                     <p class="small mb-1">Last verification: <?= e($check['verified_at'] ?: 'Not verified here') ?></p>
                     <?php if ($check['recorded_at']): ?><p class="small mb-1"><?= e($check['record_label']) ?>: <?= e($check['recorded_at']) ?></p><?php endif; ?>
@@ -67,7 +74,8 @@ foreach ($healthChecks as $check) {
 </section>
 <style>
 .site-health { overflow-wrap: anywhere; scroll-margin-top: 5rem; }
-.site-health:target:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
+.site-health .health-check-target { scroll-margin-top: 5rem; }
+.site-health:target:focus-visible, .site-health .health-check-target:target:focus-visible { outline: 3px solid #124a83; outline-offset: 3px; }
 .site-health .badge { white-space: normal; }
 .site-health .health-next, .site-health .health-manual-next { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 2px; text-decoration: underline; }
 .site-health .health-manual-summary { min-height: 44px; padding: 8px 2px; cursor: pointer; font-weight: 600; }

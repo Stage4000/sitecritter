@@ -48,7 +48,17 @@ for (const width of [390, 1280]) {
         const priority = panel.getByRole('region',{name:'Review first: Publish state'});
         assert.match(await priority.innerText(), /Recorded status: Failed.*This is not a live test/);
         assert.equal(await priority.getByRole('link').getAttribute('href'), '/services/10#website');
-        const links = panel.locator('a');
+        const jump = panel.getByRole('navigation', { name: 'Jump to a recorded check' });
+        assert.deepEqual(await jump.getByRole('link').allTextContents(), ['Domain and DNS: Stale','HTTPS: Pending','Publish state: Failed','Backup record and coverage: Healthy']);
+        const jumpTo = jump.getByRole('link', { name: 'HTTPS: Pending' });
+        await jumpTo.focus();
+        assert.ok((await jumpTo.boundingBox()).height >= 44);
+        await Promise.all([page.waitForURL('https://health.example.test/services/10#site-health-check-1'), page.keyboard.press('Enter')]);
+        assert.equal(await page.locator('#site-health-check-1').evaluate(el => el === document.activeElement), true);
+        await page.keyboard.press('Tab');
+        assert.equal(await page.locator('#site-health-check-1 + p ~ a').evaluate(el => el === document.activeElement), true);
+        assert.equal(requests, 1, 'Jump links must not make a network request');
+        const links = panel.locator('a:not([href^="#site-health-check-"])');
         assert.deepEqual(await links.evaluateAll(items => items.map(link => link.getAttribute('href'))),
             ['website','domains','ssl','website','backups','domains','ssl','website','backups','website'].map(anchor => '/services/10#' + anchor));
         for (let i = 0; i < 10; i++) {
@@ -72,7 +82,8 @@ for (const width of [390, 1280]) {
         await page.goto('https://health.example.test/services/21');
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Unknown', 'Unknown', 'Unknown', 'Unknown']);
         assert.equal(await panel.getByRole('heading',{name:/Review first/}).count(),0);
-        for (const href of await panel.locator('a').evaluateAll(els => els.map(el => el.getAttribute('href')))) assert.ok(href.startsWith('/services/21#'));
+        assert.deepEqual(await panel.getByRole('navigation', { name: 'Jump to a recorded check' }).getByRole('link').allTextContents(), ['Domain and DNS: Unknown','HTTPS: Unknown','Publish state: Unknown','Backup record and coverage: Unknown']);
+        for (const href of await panel.locator('a:not([href^="#site-health-check-"])').evaluateAll(els => els.map(el => el.getAttribute('href')))) assert.ok(href.startsWith('/services/21#'));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         if (process.env.HEALTH_SCREENSHOT_DIR) await panel.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `health-unknown-${width}.png`) });
         await page.goto('https://health.example.test/services/22');
