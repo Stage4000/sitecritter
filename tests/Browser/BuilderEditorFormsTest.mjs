@@ -6,6 +6,8 @@ import { pathToFileURL } from 'node:url';
 
 // Browser navigation, native form ownership, validation and beforeunload are real.
 // All HTTP responses are intercepted synthetic fixtures; no server or provider is used.
+// Legacy form cases exercise the fallback with optional block assets unavailable.
+// Enhanced cases below load the real block editor script and stylesheet separately.
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 const fixtureDirectory = process.env.BUILDER_TEST_HTML_DIR;
@@ -21,7 +23,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-async function editor(t, mode = 'edit', { pending = false, fixture = mode } = {}) {
+async function editor(t, mode = 'edit', { pending = false, fixture = mode, blocks = false } = {}) {
     const context = await browser.newContext();
     t.after(() => context.close());
     const page = await context.newPage();
@@ -44,6 +46,11 @@ async function editor(t, mode = 'edit', { pending = false, fixture = mode } = {}
         }
         if (url.pathname === '/assets/app.css') {
             return route.fulfill({ contentType: 'text/css', body: '' });
+        }
+        if (['/assets/block-studio.js', '/assets/block-studio.css'].includes(url.pathname)) {
+            if (!blocks) return route.abort();
+            return route.fulfill({ contentType: url.pathname.endsWith('.js') ? 'text/javascript' : 'text/css',
+                body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
         }
         requests.push({ method: request.method(), url, data: new URLSearchParams(request.postData() || '') });
         if (pending && url.searchParams.has('pixabay_q')) await gate;
@@ -75,9 +82,10 @@ test('preview and published images expose authored accessible names and keep dec
         assert.equal(await page.locator('img[alt=""]').count(), 2);
         assert.equal(await page.locator('img').count(), 5);
         const attrs = await page.locator('img').evaluateAll(images => images.map(image => ({
-            alt: image.getAttribute('alt'), names: image.getAttributeNames().sort(),
+            alt: image.getAttribute('alt'), names: image.getAttributeNames().sort(), loading: image.getAttribute('loading'),
         })));
-        assert.ok(attrs.every(image => JSON.stringify(image.names) === '["alt","src"]'), 'Escaped descriptions cannot create markup attributes.');
+        assert.ok(attrs.every(image => ['["alt","src"]','["alt","loading","src"]'].includes(JSON.stringify(image.names))
+            && [null,'lazy'].includes(image.loading)), 'Only authored alt/src and the explicit lazy-loading attribute are allowed.');
         alternatives.push(attrs.map(image => image.alt));
     }
     assert.deepEqual(alternatives[0], alternatives[1]);
@@ -101,10 +109,10 @@ test('website navigation stays compact and keyboard operable without JavaScript 
     await menu.press('Enter');
     const opened = await nav.boundingBox();
     assert.ok(opened.height > closed.height);
-    assert.equal(await nav.getByRole('link').count(), 10);
+    assert.equal(await nav.getByRole('link').count(), 11);
     assert.equal(await builder.getAttribute('aria-current'), 'page');
     assert.equal(await messages.getAttribute('href'), '/services/10/forms');
-    for (const [name, href] of [['Statistics', '/services/10/statistics'], ['Redirects', '/services/10/builder/releases']]) {
+    for (const [name, href] of [['Launch checklist', '/services/10#site-health'], ['Statistics', '/services/10/statistics'], ['Redirects', '/services/10/builder/releases']]) {
         const link = nav.getByRole('link', { name, exact: true });
         assert.equal(await link.getAttribute('href'), href);
         assert.ok(await link.isVisible());
@@ -112,7 +120,7 @@ test('website navigation stays compact and keyboard operable without JavaScript 
     }
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('href')), '/services/10');
-    for (const href of ['/services/10/builder', '/services/10/forms', '/services/10/statistics', '/services/10/builder/releases']) {
+    for (const href of ['/services/10#site-health', '/services/10/builder', '/services/10/forms', '/services/10/statistics', '/services/10/builder/releases']) {
         await page.keyboard.press('Tab');
         assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('href')), href);
     }
@@ -121,9 +129,35 @@ test('website navigation stays compact and keyboard operable without JavaScript 
 
     await page.setViewportSize({ width: 1440, height: 1000 });
     assert.equal(await menu.isVisible(), false);
-    assert.equal(await nav.getByRole('link').count(), 10);
+    assert.equal(await nav.getByRole('link').count(), 11);
     assert.equal(await builder.getAttribute('aria-current'), 'page');
 });
+
+for (const mode of ['edit','create']) {
+    test(mode + ': enhanced block editor retains a new block after canceled navigation and posts the actual stack', async t => {
+        const {page, requests} = await editor(t, mode, {blocks:true});
+        const studio = page.locator('#block-studio');
+        await studio.waitFor({state:'visible'});
+        assert.equal(await page.locator('#section-hero').isVisible(), false);
+        const initial = JSON.parse(await studio.locator('[name="block_stack_json"]').inputValue());
+        await studio.getByRole('button',{name:'Add block',exact:true}).click();
+        await studio.locator('[data-insert="content"]').click();
+        const card = studio.locator('[data-stack-list] > :last-child');
+        await card.getByLabel('Heading',{exact:true}).fill('Synthetic added block');
+        const canceled = new Promise(resolve => page.once('dialog',async dialog => {assert.equal(dialog.type(),'beforeunload');await dialog.dismiss();resolve();}));
+        await websiteOverview(page).click();await canceled;
+        assert.equal(await card.getByLabel('Heading',{exact:true}).inputValue(),'Synthetic added block');
+        await page.locator('[name="title"]').fill('Synthetic block page');
+        await page.locator('[name="slug"]').fill('/synthetic-block-page');
+        const posted = page.waitForResponse(response => response.request().method()==='POST');
+        await page.locator('#builder-save-button').click();await posted;
+        const body = requests.find(request=>request.method==='POST').data;
+        assert.equal(body.get('content_mode'),'blocks');
+        const stack = JSON.parse(body.get('block_stack_json'));
+        assert.equal(stack.length,initial.length+1);
+        assert.equal(stack.at(-1).type,'content');assert.equal(stack.at(-1).heading,'Synthetic added block');
+    });
+}
 
 for (const failure of ['settings-failed', 'settings-storage-failed']) {
     test(failure + ': retained settings stay escaped and unsaved across canceled navigation and corrected save', async t => {
