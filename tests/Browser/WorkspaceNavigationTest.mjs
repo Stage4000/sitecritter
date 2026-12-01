@@ -19,7 +19,7 @@ let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
 
-async function environment(t, width, { blocks = false } = {}) {
+async function environment(t, width, { blocks = false, javaScriptEnabled = true } = {}) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./workspace-navigation-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
@@ -46,7 +46,7 @@ async function environment(t, width, { blocks = false } = {}) {
         const next = pending.then(async () => { child.stdin.write(JSON.stringify(input) + '\n'); const line = await lines.next(); assert.equal(line.done, false, errors); return JSON.parse(line.value); });
         pending = next.catch(() => {}); return next;
     };
-    context = await browser.newContext({ viewport: { width, height: 950 } });
+    context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled });
     const responses = [];
     await context.route('**/*', async route => {
         const req = route.request(); const url = new URL(req.url());
@@ -374,3 +374,109 @@ for (const width of [390,1440]) {
         assert.equal(await studio.locator('[data-stack-list] > :last-child').getByLabel('Heading',{exact:true}).inputValue(),'Saved routed block');
     });
 }
+
+for (const width of [390, 1440]) {
+    test(`panel appearance follows the device or an explicit saved choice at ${width}px`, async t => {
+        const { page, editor } = await environment(t, width);
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await page.goto(origin + editor);
+        const choice = page.getByLabel('Appearance', { exact: true });
+        await choice.waitFor();
+        assert.equal(await choice.inputValue(), 'system');
+        const theme = () => page.locator('html').getAttribute('data-bs-theme');
+        assert.equal(await theme(), 'dark');
+        const header = () => page.getByRole('navigation', { name: 'Main navigation', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor);
+        assert.equal(await header(), 'rgb(17, 35, 46)');
+        assert.equal(await page.getByRole('navigation', { name: 'Customer management', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(17, 35, 46)');
+        const contrast = await page.locator('a.btn-outline-secondary').first().evaluate(el => {
+            const rgb = text => text.match(/[\d.]+/g).slice(0, 3).map(Number);
+            const luminance = values => values.map(v => { const s = v / 255; return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+            let parent = el;
+            while (getComputedStyle(parent).backgroundColor === 'rgba(0, 0, 0, 0)' && parent.parentElement) parent = parent.parentElement;
+            const ink = luminance(rgb(getComputedStyle(el).color)), paper = luminance(rgb(getComputedStyle(parent).backgroundColor));
+            return (Math.max(ink, paper) + .05) / (Math.min(ink, paper) + .05);
+        });
+        assert.ok(contrast >= 4.5, 'Secondary navigation remains readable on the dark panel');
+        if (process.env.PANEL_APPEARANCE_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PANEL_APPEARANCE_SCREENSHOT_DIR, `panel-dark-${width}.png`) });
+        await choice.focus();
+        assert.equal(await choice.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Escape');
+        assert.equal(await choice.inputValue(), 'light');
+        assert.equal(await theme(), 'light');
+        assert.equal(await header(), 'rgb(255, 255, 255)');
+        assert.equal(await page.getByRole('navigation', { name: 'Customer management', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('a.btn-outline-secondary')).color === 'rgb(108, 117, 125)');
+        if (process.env.PANEL_APPEARANCE_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PANEL_APPEARANCE_SCREENSHOT_DIR, `panel-light-${width}.png`) });
+        await page.reload();
+        assert.equal(await theme(), 'light');
+        await choice.selectOption('dark');
+        await page.emulateMedia({ colorScheme: 'light' });
+        assert.equal(await theme(), 'dark');
+        assert.equal(await header(), 'rgb(17, 35, 46)');
+        await choice.selectOption('system');
+        await page.waitForFunction(() => document.documentElement.dataset.bsTheme === 'light');
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await page.waitForFunction(() => document.documentElement.dataset.bsTheme === 'dark');
+        await fits(page);
+        // Another panel tab changing this browser preference keeps open tabs in sync.
+        const other = await page.context().newPage();
+        await other.goto(origin + editor);
+        await other.getByLabel('Appearance', { exact: true }).selectOption('light');
+        await page.waitForFunction(() => document.documentElement.dataset.bsTheme === 'light');
+        assert.equal(await choice.inputValue(), 'light');
+        await other.close();
+    });
+}
+
+test('appearance remains usable when browser storage is blocked', async t => {
+    const { page, editor } = await environment(t, 390);
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => {
+        for (const method of ['getItem', 'setItem']) Storage.prototype[method] = () => { throw new DOMException('Fixture blocked storage', 'SecurityError'); };
+    });
+    await page.goto(origin + editor);
+    await page.getByLabel('Appearance', { exact: true }).selectOption('dark');
+    assert.equal(await page.locator('html').getAttribute('data-bs-theme'), 'dark');
+    assert.deepEqual(errors, []);
+});
+
+test('without JavaScript the appearance control stays hidden and CSS follows the device', async t => {
+    const { page, editor } = await environment(t, 390, { javaScriptEnabled: false });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(origin + editor);
+    assert.equal(await page.getByLabel('Appearance', { exact: true }).isVisible(), false);
+    assert.equal(await page.locator('html').getAttribute('data-bs-theme'), null);
+    assert.equal(await page.getByRole('navigation', { name: 'Main navigation', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(17, 35, 46)');
+});
+
+test('explicit appearance overrides the device across the site panels and article controls', { timeout: 60000 }, async t => {
+    const { page } = await environment(t, 390);
+    const panels = [
+        [root, '.site-health', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
+        [root, '.site-backup-panel', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
+        [root + '/media', '.media-workspace', 'rgb(20, 40, 50)', 'rgb(255, 255, 255)'],
+        [root + '/statistics', '.stats', 'rgb(16, 28, 44)', 'rgba(0, 0, 0, 0)'],
+        ['/services/999/statistics', '#statistics-error', 'rgb(16, 28, 44)', 'rgb(245, 247, 251)'],
+        [root + '/forms', '.site-messages', 'rgb(23, 39, 53)', 'rgba(0, 0, 0, 0)'],
+        [root + '/articles/new', '.article-form input:not([type="hidden"])', 'rgb(33, 37, 41)', 'rgb(255, 255, 255)'],
+    ];
+    for (const [path, selector, dark, light] of panels) {
+        await page.emulateMedia({ colorScheme: 'light' });
+        await page.goto(origin + path);
+        await page.getByLabel('Appearance', { exact: true }).selectOption('dark');
+        const surface = page.locator(selector).first();
+        assert.equal(await surface.evaluate(el => getComputedStyle(el).backgroundColor), dark, path + ' uses explicit dark');
+        if (path.endsWith('/articles/new')) assert.equal(await surface.evaluate(el => getComputedStyle(el).color), 'rgb(222, 226, 230)');
+        const captureName = path.split('/').filter(Boolean).join('-') + (selector.includes('backup') ? '-backups' : '');
+        if (process.env.PANEL_COMPONENT_SCREENSHOT_DIR) await surface.screenshot({ path: resolve(process.env.PANEL_COMPONENT_SCREENSHOT_DIR, captureName + '-dark.png') });
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await page.getByLabel('Appearance', { exact: true }).selectOption('light');
+        assert.equal(await surface.evaluate(el => getComputedStyle(el).backgroundColor), light, path + ' uses explicit light');
+        if (path.endsWith('/articles/new')) assert.equal(await surface.evaluate(el => getComputedStyle(el).color), 'rgb(33, 37, 41)');
+        if (process.env.PANEL_COMPONENT_SCREENSHOT_DIR) await surface.screenshot({ path: resolve(process.env.PANEL_COMPONENT_SCREENSHOT_DIR, captureName + '-light.png') });
+        await fits(page);
+    }
+});

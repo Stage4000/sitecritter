@@ -3,11 +3,46 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <script>
+    (() => {
+        const key = 'sitecritter:appearance';
+        const allowed = value => ['light', 'dark', 'system'].includes(value) ? value : 'system';
+        const device = window.matchMedia('(prefers-color-scheme: dark)');
+        const read = () => { try { return allowed(localStorage.getItem(key)); } catch { return 'system'; } };
+        let preference = read();
+        function apply() {
+            const theme = preference === 'system' ? (device.matches ? 'dark' : 'light') : preference;
+            document.documentElement.setAttribute('data-bs-theme', theme);
+            const select = document.querySelector('[data-site-appearance]');
+            if (select) select.value = preference;
+        }
+        // Resolve before styles load; this preference belongs to this browser, not an account.
+        apply();
+        device.addEventListener('change', () => { if (preference === 'system') apply(); });
+        window.addEventListener('storage', event => {
+            if (event.key !== key && event.key !== null) return;
+            try { if (event.storageArea !== localStorage) return; } catch { return; }
+            preference = read();
+            apply();
+        });
+        document.addEventListener('DOMContentLoaded', () => {
+            const select = document.querySelector('[data-site-appearance]');
+            if (!select) return;
+            select.value = preference;
+            select.addEventListener('change', () => {
+                preference = allowed(select.value);
+                try { localStorage.setItem(key, preference); } catch { /* Keep the current tab usable. */ }
+                apply();
+            });
+            select.closest('[data-site-appearance-control]').hidden = false;
+        }, { once: true });
+    })();
+    </script>
     <title><?= e(!empty($staffSupportInbox) ? 'Support inbox | ' . ($platformDisplayName ?? $app->config('name')) : ($documentTitle ?? $app->config('name'))) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="/assets/app.css?v=customer-management-1" rel="stylesheet">
+    <link href="/assets/app.css?v=appearance-customer-management-1" rel="stylesheet">
     <?php if (!empty($staffSupportInbox)): ?>
-        <link href="/support/inbox.css?v=contrast-1" rel="stylesheet">
+        <link href="/support/inbox.css?v=appearance-1" rel="stylesheet">
     <?php endif; ?>
 </head>
 <body<?= !empty($staffSupportInbox) ? ' class="support-inbox-page"' : '' ?>>
@@ -55,6 +90,14 @@
                     <?php endif; ?>
                 </ul>
                 <div class="d-flex align-items-center site-header-actions">
+                    <div class="site-appearance" data-site-appearance-control hidden>
+                        <label for="site-appearance">Appearance</label>
+                        <select id="site-appearance" class="form-select form-select-sm" data-site-appearance>
+                            <option value="system">Device setting</option>
+                            <option value="light">Light</option>
+                            <option value="dark">Dark</option>
+                        </select>
+                    </div>
                     <?php if ($supportLayout): ?>
                         <span class="small site-account-name">Customer support: <?= e((string) ($authUser['name'] ?? '')) ?></span>
                         <form method="post" action="/admin/customer-support/end" class="m-0">

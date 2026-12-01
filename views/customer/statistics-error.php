@@ -3,11 +3,16 @@
 #statistics-error a { display:inline-flex; align-items:center; min-height:44px; color:#14528b; border-color:#14528b; background:transparent; }
 #statistics-error a:hover { text-decoration:underline; }
 #statistics-error a:focus-visible { outline:3px solid #14528b; outline-offset:3px; }
-@media(prefers-color-scheme:dark) {
-    #statistics-error { color:#e2eaf4; background:#101c2c; }
-    #statistics-error a { color:#a4d8ff; border-color:#a4d8ff; }
-    #statistics-error a:focus-visible { outline-color:#a4d8ff; }
+@media (prefers-color-scheme: dark) {
+:root:not([data-bs-theme]) #statistics-error{ color:#e2eaf4; background:#101c2c; }
+:root:not([data-bs-theme]) #statistics-error a{ color:#a4d8ff; border-color:#a4d8ff; }
+:root:not([data-bs-theme]) #statistics-error a:focus-visible{ outline-color:#a4d8ff; }
 }
+
+:root[data-bs-theme="dark"] #statistics-error{ color:#e2eaf4; background:#101c2c; }
+:root[data-bs-theme="dark"] #statistics-error a{ color:#a4d8ff; border-color:#a4d8ff; }
+:root[data-bs-theme="dark"] #statistics-error a:focus-visible{ outline-color:#a4d8ff; }
+
 </style>
 <section class="container py-4" id="statistics-error" aria-labelledby="statistics-error-title">
     <h1 id="statistics-error-title">Statistics unavailable</h1>
