@@ -125,7 +125,7 @@ def fixture(second_held=False):
                                                 authorizer=0 if kind == 'old-authorizer' else '$generation')
     images={'/usr/sbin/apache2':H,'/usr/lib/apache2/modules/mod_authnz_fcgi.so':H,'/usr/lib/x86_64-linux-gnu/libc.so.6':'1'*64}
     expected = dict(process=dict(pid=7000, started_ticks=100, uid=0, executable_sha256=H, argv_sha256=H,
-                                 config_sha256='$candidate_sha256'),
+                                 config_sha256='$configuration_sha256'),
                     modules=dict(modules={'/usr/lib/apache2/modules/mod_authnz_fcgi.so':H},
                                  executable_images_sha256=v.module_observation.image_digest(images)),
                     listeners=[dict(address='127.0.0.1', port=port, protocol=protocol, namespace_inode=42,
@@ -134,8 +134,10 @@ def fixture(second_held=False):
                     tls={host: dict(sni=host, certificate_sha256=H, chain_sha256=H, trust_sha256=H,
                                     not_before_utc_s=1_700_000_000, not_after_utc_s=1_900_000_000) for host in (HOST, PANEL)},
                     routing=routing)
-    plan = v.canonical(dict(version=3, purpose='frontend-serving-profile', panel_host=PANEL,
-                            bootstrap_mpm_generation=0, executable_images=images, expected=expected))
+    configuration = dict(files={v.process_observation.LAYOUT.master:H}, environment_sha256=H,
+                         cohort_key_sha256=H, worker_uid=33, probe_port=990)
+    plan = v.canonical(dict(version=4, purpose='frontend-serving-profile', panel_host=PANEL,
+                            bootstrap_mpm_generation=0, executable_images=images, apache_configuration=configuration, expected=expected))
     inventory_sha = v.digest(v.canonical(inventory))
     initial = php('accepted', v.digest(plan), 'e' * 64, 'f' * 64, inventory_sha)
     context = json.loads(initial['row']['context_json'])
@@ -157,7 +159,7 @@ def fixture(second_held=False):
     manifest = v.canonical(dict(version=2, purpose='frontend-serving-manifest', **shared,
                                artifact_sha256=v.digest(artifact), inventory=inventory, retained=[], publication=publication,
                                routes=routes))
-    accepted = v.canonical(dict(version=3, purpose='native-frontend-serving-acceptance', profile_sha256=v.digest(plan),
+    accepted = v.canonical(dict(version=4, purpose='native-frontend-serving-acceptance', profile_sha256=v.digest(plan),
                                bundle_sha256='b' * 64, source_sha256='c' * 64, producer_sha256='d' * 64,
                                boot_id=BOOT, minimum_generation=9, evidence_sha256=H))
     results = {mode: php(mode, v.digest(plan), v.digest(artifact), v.digest(manifest), inventory_sha)
@@ -216,6 +218,8 @@ class Observer:
         bindings = dict(generation=manifest['generation'], manifest_sha256=v.digest(frame.manifest),
                         artifact_sha256=v.digest(frame.artifact), boot_id=BOOT, parent_generation=manifest['parent_generation'],
                         candidate_sha256=manifest['candidate_sha256'])
+        bindings['configuration_sha256'] = v.process_observation.configuration_digest(
+            plan['apache_configuration'], manifest['generation'], v.decode(frame.artifact)['fragments'], v.digest(frame.manifest))
         facts = {key: v.resolve(value, bindings) for key, value in plan['expected'].items()}
         old = v.decode(previous.proof) if previous is not None else None
         old_cohort = old['observations']['cohort']['facts'] if old else None
@@ -405,6 +409,18 @@ class ServingTests(unittest.TestCase):
         self.assertEqual(original['modules'], v.decode(changed.proof)['observations']['modules']['facts']['modules'])
         with self.assertRaises(v.a.Denied):
             v.validate(changed, self.clock)
+        self.io.values[v.ROOT + '/current.json'] = (changed.proof, 999)
+        self.io.values[v.ROOT + '/floor.json'] = (changed.floor, 1000)
+        self.assertFalse(self.engine.allow(self.request))
+        self.assertEqual([], self.queries)
+
+    def test_candidate_only_config_hash_cannot_replace_complete_configuration_binding(self):
+        snapshot = self.publish()
+        self.assertTrue(self.gate()); self.queries.clear()
+        old_candidate_hash = v.decode(snapshot.manifest)['candidate_sha256']
+        changed = self.rewrite(snapshot, 'proof', lambda proof: proof['observations']['process']['facts'].update(
+            config_sha256=old_candidate_hash))
+        with self.assertRaises(v.a.Denied): v.validate(changed, self.clock)
         self.io.values[v.ROOT + '/current.json'] = (changed.proof, 999)
         self.io.values[v.ROOT + '/floor.json'] = (changed.floor, 1000)
         self.assertFalse(self.engine.allow(self.request))

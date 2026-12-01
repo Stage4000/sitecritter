@@ -4,6 +4,7 @@ No listener or default host observer/source is supplied. Source, observation and
 storage capabilities are trusted constructor composition, never request fields.
 V1 evidence and disabled-generation receipts cannot enter this contract.
 """
+import contextlib
 import dataclasses
 import hashlib
 import json
@@ -15,13 +16,14 @@ import frontend_listener_observation as listener_observation
 import frontend_tls_observation as tls_observation
 import frontend_module_observation as module_observation
 import frontend_cohort_observation as cohort_observation
+import frontend_process_observation as process_observation
 
 ROOT = '/var/lib/sitecritter/frontend-serving-v2'
 ACCEPTED = '/etc/sitecritter/frontend-serving-v2.accepted.json'
 PROFILE = '/etc/sitecritter/frontend-serving-v2.profile.json'
 LIMIT = 4 * 1024 * 1024
 SCOPES = {'process', 'modules', 'listeners', 'cohort', 'drain', 'cutover', 'tls', 'routing'}
-PROFILE_VERSION = 3
+PROFILE_VERSION = 4
 CONTEXT_KEYS = {'activation_id', 'service_id', 'customer_id', 'job_id', 'attempt_id', 'runtime_job_id',
                 'runtime_attempt_id', 'epoch_before', 'epoch_after', 'payload', 'origin', 'pins',
                 'fpm_binding', 'notice_activation_id'}
@@ -297,7 +299,7 @@ class Snapshot:
 def profile(snapshot):
     accepted, value = decode(snapshot.acceptance, 8192), decode(snapshot.profile)
     keys(accepted, {'version', 'purpose', 'profile_sha256', 'bundle_sha256', 'source_sha256', 'producer_sha256', 'boot_id', 'minimum_generation', 'evidence_sha256'})
-    keys(value, {'version', 'purpose', 'panel_host', 'bootstrap_mpm_generation', 'executable_images', 'expected'})
+    keys(value, {'version', 'purpose', 'panel_host', 'bootstrap_mpm_generation', 'executable_images', 'apache_configuration', 'expected'})
     if (type(accepted['version']) is not int or accepted['version'] != PROFILE_VERSION or value['version'] != PROFILE_VERSION or type(value['version']) is not int
             or accepted['purpose'] != 'native-frontend-serving-acceptance' or value['purpose'] != 'frontend-serving-profile'
             or accepted['profile_sha256'] != digest(snapshot.profile)
@@ -307,6 +309,7 @@ def profile(snapshot):
         sha(accepted[key])
     identity(accepted['minimum_generation']); counter(value['bootstrap_mpm_generation']); a.hostname(value['panel_host'])
     keys(value['expected'], SCOPES - {'cohort', 'drain'})
+    process_observation.policy(value['apache_configuration'])
     process = value['expected']['process']
     keys(process, {'pid', 'started_ticks', 'uid', 'executable_sha256', 'argv_sha256', 'config_sha256'})
     modules = value['expected']['modules']
@@ -347,6 +350,59 @@ def resolve(value, bindings):
     if type(value) not in (str, int) or type(value) is int and not 0 <= value <= a.MAX_ID:
         refuse('profile_value')
     return value
+
+
+class ProfileProcessObservation:
+    """Hold independently accepted configuration while its private probe is used."""
+    def __init__(self, approval=None, collector=None, clock=None):
+        self.approval = approval
+        self.clock = clock if clock is not None else Clock()
+        self.collector = collector if collector is not None else process_observation.ProcessObservation(clock=self.clock)
+
+    @contextlib.contextmanager
+    def capture(self, accepted_raw, profile_raw, frame):
+        if self.approval is None:
+            refuse('process_approval_unavailable')
+        boot, start = self.clock.sample()
+        if type(start) is not int or not 0 < start <= a.MAX_ID:
+            refuse('process_observation_time')
+        expected = accepted_raw, profile_raw
+        if self.approval.inputs() != expected:
+            refuse('process_approval_changed')
+        accepted, plan = profile(Snapshot(accepted_raw, profile_raw, b'', b'', b'', b''))
+        if accepted['boot_id'] != boot or type(frame) is not Frame:
+            refuse('process_approval_boot')
+        artifact, manifest, _ = pair(frame.artifact, frame.manifest)
+        if (type(frame.candidate) is not bytes or digest(frame.candidate) != manifest['candidate_sha256']
+                or any(manifest[k] != accepted[k] for k in ('profile_sha256', 'bundle_sha256', 'source_sha256'))):
+            refuse('process_frame')
+        config_sha = process_observation.configuration_digest(plan['apache_configuration'], manifest['generation'],
+                                                               artifact['fragments'], digest(frame.manifest))
+        bindings = dict(generation=manifest['generation'], parent_generation=manifest['parent_generation'], boot_id=boot,
+                        manifest_sha256=digest(frame.manifest), artifact_sha256=digest(frame.artifact),
+                        candidate_sha256=manifest['candidate_sha256'], configuration_sha256=config_sha)
+        process = resolve(plan['expected']['process'], bindings)
+        if process['config_sha256'] != config_sha: refuse('process_configuration')
+        captured = None
+        try:
+            with self.collector.capture(process, plan['apache_configuration'], manifest['generation'], artifact['fragments'],
+                                         digest(frame.manifest), plan['expected']['modules']['modules'], manifest['candidate_sha256']) as captured:
+                captured._approval_pending = True
+                yield captured
+            measured = captured._completed_scope()
+            if self.approval.inputs() != expected: refuse('process_approval_changed')
+            end_boot, end = self.clock.sample()
+            if (end_boot != boot or type(end) is not int or type(measured['started_ns']) is not int
+                    or type(measured['completed_ns']) is not int
+                    or not start <= measured['started_ns'] <= measured['completed_ns'] <= end < start + a.LEASE_NS
+                    or canonical(measured['facts']) != canonical(process)):
+                refuse('process_observation_time')
+            captured._scope = start, end
+            captured._approval_pending = False
+        except BaseException:
+            if captured is not None:
+                captured._scope = None; captured._approval_pending = False
+            raise
 
 
 class ProfileModuleObservation:
@@ -453,6 +509,8 @@ def validate(snapshot, clock, *, _historical=False):
     starts = []
     bindings = {key: proof[key] for key in ('generation', 'manifest_sha256', 'artifact_sha256', 'boot_id')}
     bindings.update(parent_generation=manifest['parent_generation'], candidate_sha256=manifest['candidate_sha256'])
+    bindings['configuration_sha256'] = process_observation.configuration_digest(
+        plan['apache_configuration'], manifest['generation'], artifact['fragments'], digest(snapshot.manifest))
     for sid, context in contexts.items():
         bindings.update({f'route:{sid}:{key}': value for key, value in context['fpm_binding'].items()})
         bindings[f'route:{sid}:activation_id'] = context['activation_id']
@@ -473,6 +531,8 @@ def validate(snapshot, clock, *, _historical=False):
     identity(process['pid']); identity(process['started_ticks']); counter(process['uid'])
     for key in ('executable_sha256', 'argv_sha256', 'config_sha256'):
         sha(process[key])
+    if process['config_sha256'] != bindings['configuration_sha256']:
+        refuse('process_configuration')
     module_facts = measured['modules']
     keys(module_facts, {'modules', 'executable_images_sha256'})
     if module_facts['executable_images_sha256'] != module_observation.image_digest(plan['executable_images']):

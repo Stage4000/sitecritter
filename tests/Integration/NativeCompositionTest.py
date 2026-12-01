@@ -61,6 +61,16 @@ def role(name,io):
 
 
 class PolicyTest(unittest.TestCase):
+    def test_process_configuration_capture_is_a_required_serving_source(self):
+        self.assertIn('frontend_process_observation', c._SERVING_MODULES)
+        for change in ('missing', 'drift'):
+            io = IO()
+            if change == 'missing':
+                del io.accepted['files']['frontend_process_observation.py']; io.seal()
+            else:
+                io.data[c.BUNDLE + '/frontend_process_observation.py'] = b'changed'
+            with self.subTest(change=change), role('root', io), self.assertRaises(c.Unavailable): c.Policy('root', io)
+
     def test_cohort_source_and_private_probe_are_required_in_serving_closure(self):
         self.assertIn('frontend_cohort_observation', c._SERVING_MODULES)
         self.assertIn('apache_denied_observation', c._SERVING_MODULES)
