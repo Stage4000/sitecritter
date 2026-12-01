@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') { exit(1); }
+require dirname(__DIR__) . '/bootstrap.php';
+
+// Real layout and navigation policy; authentication and page content are fixtures.
+$app = new class([
+    'name' => 'Synthetic panel',
+    'db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '', 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]],
+    'paths' => ['views' => dirname(__DIR__, 2) . '/views'],
+]) extends App\Application {
+    public ?array $sidebarUser = null;
+    public bool $sidebarSupport = false;
+    public function auth(): App\Services\AuthService
+    {
+        return new class($this) extends App\Services\AuthService {
+            public function __construct(private readonly App\Application $fixture) {}
+            public function user(): ?array { return $this->fixture->sidebarUser; }
+            public function inCustomerSupport(): bool { return $this->fixture->sidebarSupport; }
+        };
+    }
+};
+$app->db()->pdo()->exec("CREATE TABLE users (id INTEGER PRIMARY KEY, is_active INTEGER);
+    INSERT INTO users VALUES (1,1),(2,1),(7,1);
+    CREATE TABLE platform_owner (singleton INTEGER PRIMARY KEY, user_id INTEGER);
+    INSERT INTO platform_owner VALUES (1,1);
+    CREATE TABLE platform_super_admin_grants (user_id INTEGER PRIMARY KEY);
+    CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
+    INSERT INTO roles VALUES (1,'admin'),(2,'customer');
+    CREATE TABLE user_roles (user_id INTEGER,role_id INTEGER);
+    INSERT INTO user_roles VALUES (1,1),(2,1),(7,2);");
+while (($line = fgets(STDIN)) !== false) {
+    $input = json_decode($line, true, 16, JSON_THROW_ON_ERROR);
+    $mode = $input['mode'] ?? 'customer';
+    $_SESSION = ['_csrf_token' => 'synthetic-sidebar-token'];
+    if ($mode === 'support') $_SESSION['customer_support_session'] = ['synthetic' => true];
+    if ($mode === 'preview') $_SESSION['admin_customer_preview'] = ['synthetic' => true];
+    $app->sidebarSupport = $mode === 'support';
+    $app->sidebarUser = $mode === 'guest' ? null : [
+        'id' => $mode === 'owner' ? 1 : ($mode === 'staff' ? 2 : 7),
+        'name' => $input['name'] ?? 'Synthetic account',
+        'roles' => in_array($mode, ['owner', 'staff'], true) ? ['admin'] : ['customer'],
+    ];
+    $_SERVER['REQUEST_URI'] = $input['path'] ?? '/dashboard';
+    $content = '<div class="container"><h1>Navigation fixture</h1><p>Isolated synthetic content.</p><a href="#last-section">Last section</a><div style="height:1200px"></div><h2 id="last-section">Last section</h2></div>';
+    if (($input['surface'] ?? '') === 'dashboard') {
+        $content = $app->view()->renderStandalone('customer/dashboard', [
+            'services' => [], 'invoices' => [], 'subscriptions' => [], 'notifications' => [],
+        ]);
+    } elseif (($input['surface'] ?? '') === 'catalog') {
+        $content = $app->view()->renderStandalone('customer/catalog', [
+            'plans' => [[
+                'id' => 1, 'service_type' => 'website_hosting', 'product_name' => 'Synthetic hosting',
+                'name' => 'Synthetic plan', 'price_monthly' => 10, 'storage_gb' => 1,
+                'email_accounts' => 0, 'builder_enabled' => false,
+            ]], 'email_parent_services' => [],
+        ]);
+    }
+    $html = $app->view()->renderStandalone('layouts/app', [
+        'app' => $app, 'authUser' => $app->sidebarUser, 'flashes' => [],
+        'platformDisplayName' => $input['brand'] ?? 'SiteCritter',
+        'staffSupportInbox' => !empty($input['staffInbox']),
+        'content' => $content,
+    ]);
+    echo json_encode(['html' => $html], JSON_THROW_ON_ERROR) . "\n";
+}

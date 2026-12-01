@@ -10,6 +10,7 @@ before(async () => { browser = await chromium.launch({ executablePath: process.e
 after(async () => { await browser?.close(); });
 async function profile(t, mode = 'profile') {
     const context = await browser.newContext(); t.after(() => context.close());
+    await context.addInitScript(() => { window.fetch = undefined; });
     const page = await context.newPage(); page.setDefaultTimeout(5000);
     const posts = [];
     await context.route('**/*', route => {
@@ -55,3 +56,166 @@ for (const mode of ['profile', 'profile-failed']) {
         assert.equal(posts.length, 1); assert.equal(dialogs.length, 1);
     });
 }
+
+// The real MariaDB/controller test verifies this wire contract; these requests
+// isolate browser state while replies are delayed, rejected or lost.
+async function inlineProfile(t, respond, options = {}) {
+    const context = await browser.newContext({ viewport: { width: options.width || 390, height: 844 } });
+    t.after(() => context.close());
+    const page = await context.newPage(); page.setDefaultTimeout(5000);
+    const posts = []; let documents = 0;
+    await context.route('**/*', async route => {
+        const request = route.request();
+        assert.equal(new URL(request.url()).origin, 'http://profile.test');
+        if (request.method() === 'POST') {
+            assert.equal(request.headers().accept, 'application/json');
+            const raw = request.postData();
+            const values = Object.fromEntries([...raw.matchAll(/name="([^"]+)"\r\n\r\n([\s\S]*?)\r\n--/g)].map(match => [match[1], match[2]]));
+            posts.push(values);
+            if (respond) return respond(route, values, posts.length);
+            return jsonReply(route, 200, { ok: true, profile: receipt(values) });
+        }
+        ++documents;
+        const html = readFileSync(resolve(process.env.BUILDER_TEST_HTML_DIR, (options.mode || 'profile') + '.html'), 'utf8');
+        return route.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><meta charset="utf-8"><span class="site-account-name">Synthetic Owner</span>' + html });
+    });
+    await page.goto('http://profile.test/account');
+    await page.evaluate(() => { window.documentMarker = 'same document'; });
+    return { page, posts, documents: () => documents };
+}
+const receipt = (values, version = 'b'.repeat(64)) => ({ identity: '1:1', version,
+    full_name: values.full_name.trim(), company_name: values.company_name.trim() });
+const jsonReply = (route, status, json) => route.fulfill({ status, contentType: 'application/json; charset=utf-8', body: JSON.stringify(json) });
+const statusText = async page => page.locator('#profile-save-status').textContent();
+const waitStatus = (page, text) => page.waitForFunction(text => document.getElementById('profile-save-status').textContent.includes(text), text);
+const save = page => page.getByRole('button', { name: 'Save names', exact: true }).click();
+
+for (const width of [390, 1440]) {
+    test(`inline names save at ${width}px keeps document and acknowledges normalized names and next revision`, async t => {
+        const { page, posts, documents } = await inlineProfile(t, undefined, { width });
+        await page.locator('[name=full_name]').fill('  Saved Owner  ');
+        await page.locator('[name=company_name]').press('Enter');
+        await waitStatus(page, 'Account names saved.');
+        assert.equal(documents(), 1);
+        assert.equal(await page.evaluate(() => window.documentMarker), 'same document');
+        assert.equal(await page.locator('[name=full_name]').inputValue(), 'Saved Owner');
+        assert.equal(await page.locator('.site-account-name').textContent(), 'Saved Owner');
+        assert.equal(await page.locator('[name=profile_version]').inputValue(), 'b'.repeat(64));
+        assert.deepEqual(Object.keys(posts[0]).sort(), ['_csrf', 'company_name', 'full_name', 'profile_identity', 'profile_version'].sort());
+        assert.equal(posts[0]._csrf, 'synthetic-profile-browser-token');
+        await page.locator('[name=company_name]').fill('Next Business'); await save(page);
+        await waitStatus(page, 'Account names saved.');
+        assert.equal(posts[1].profile_version, 'b'.repeat(64));
+        assert.equal(documents(), 1);
+        assert.equal(await page.locator('#account-profile').getAttribute('aria-busy'), null);
+    });
+}
+
+test('one in-flight save preserves newer typing, focus and navigation warning until a later explicit save', async t => {
+    let release; const held = new Promise(resolve => { release = resolve; });
+    const { page, posts } = await inlineProfile(t, async (route, values, count) => {
+        if (count === 1) await held;
+        return jsonReply(route, 200, { ok: true, profile: receipt(values) });
+    });
+    await page.locator('[name=full_name]').fill('Earlier Owner'); await save(page);
+    await page.waitForFunction(() => document.getElementById('account-profile').getAttribute('aria-busy') === 'true');
+    assert.equal(await page.getByRole('button', { name: 'Save names', exact: true }).isDisabled(), true);
+    await page.locator('[name=full_name]').fill('Newer Owner');
+    await page.locator('[name=full_name]').press('Enter');
+    assert.equal(posts.length, 1);
+    release(); await waitStatus(page, 'newer edits are unsaved');
+    assert.equal(await page.locator('[name=full_name]').inputValue(), 'Newer Owner');
+    assert.equal(await page.locator('[name=full_name]').evaluate(el => el === document.activeElement), true);
+    assert.equal(await page.locator('.site-account-name').textContent(), 'Earlier Owner');
+    const dialog = new Promise(resolve => page.once('dialog', async dialog => { await dialog.dismiss(); resolve(); }));
+    await page.getByRole('link', { name: 'Reload saved names' }).click({ noWaitAfter: true });
+    await dialog;
+    assert.equal(await page.locator('[name=full_name]').inputValue(), 'Newer Owner');
+    await save(page); await waitStatus(page, 'Account names saved.');
+    assert.equal(posts.length, 2); assert.equal(posts[1].full_name, 'Newer Owner');
+});
+
+test('conflict displays escaped current names without changing the draft; only a second explicit save uses the compared revision', async t => {
+    const { page, posts } = await inlineProfile(t, (route, values, count) => count === 1
+        ? jsonReply(route, 409, { ok: false, current: receipt({ full_name: 'Other tab', company_name: '<img src=x onerror=alert(1)>' }, 'c'.repeat(64)) })
+        : jsonReply(route, 200, { ok: true, profile: receipt(values) }));
+    await page.locator('[name=full_name]').fill('My Draft'); await save(page);
+    await waitStatus(page, 'Review the saved names');
+    assert.equal(await page.locator('[name=full_name]').inputValue(), 'My Draft');
+    assert.equal(await page.locator('#profile-comparison').textContent(), 'Currently saved: Other tab · <img src=x onerror=alert(1)>.');
+    assert.equal(await page.locator('#profile-comparison img').count(), 0); assert.equal(posts.length, 1);
+    assert.equal(await page.locator('[name=profile_version]').inputValue(), 'c'.repeat(64));
+    await save(page); await waitStatus(page, 'Account names saved.');
+    assert.equal(posts[1].profile_version, 'c'.repeat(64));
+});
+
+test('validation attaches field errors without adopting a newer revision or discarding names', async t => {
+    const { page } = await inlineProfile(t, route => jsonReply(route, 422, { ok: false, errors: { full_name: 'Use a valid name.' } }));
+    await page.locator('[name=full_name]').fill('Invalid draft'); await save(page);
+    await waitStatus(page, 'Your edits are unsaved.');
+    assert.equal(await page.locator('[name=full_name]').getAttribute('aria-invalid'), 'true');
+    assert.equal(await page.locator('#error-full_name').textContent(), 'Use a valid name.');
+    assert.equal(await page.locator('[name=full_name]').inputValue(), 'Invalid draft');
+    assert.equal(await page.locator('[name=profile_version]').inputValue(), 'a'.repeat(64));
+});
+
+for (const failure of ['401', '403', '419', '503', 'network', 'html', 'wrong-identity', 'bad-version']) {
+    test(`inline ${failure} response retains draft and revision without retry or raw server details`, async t => {
+        const { page, posts } = await inlineProfile(t, (route, values) => {
+            if (failure === 'network') return route.abort('failed');
+            if (failure === 'html') return route.fulfill({ contentType: 'text/html', body: '<p>PRIVATE DATABASE DETAIL</p>' });
+            if (failure === 'wrong-identity' || failure === 'bad-version') {
+                const snapshot = receipt(values); snapshot[failure === 'wrong-identity' ? 'identity' : 'version'] = 'invalid';
+                return jsonReply(route, 200, { ok: true, profile: snapshot });
+            }
+            return jsonReply(route, Number(failure), { ok: false, message: 'PRIVATE DATABASE DETAIL' });
+        });
+        await page.locator('[name=full_name]').fill('Retained Draft'); await save(page);
+        await page.waitForFunction(() => !document.querySelector('#account-profile button').disabled);
+        assert.equal(await page.locator('[name=full_name]').inputValue(), 'Retained Draft');
+        assert.equal(await page.locator('[name=profile_version]').inputValue(), 'a'.repeat(64));
+        assert.equal(await page.locator('#profile-feedback').isVisible(), true);
+        assert.equal((await page.locator('body').textContent()).includes('PRIVATE DATABASE DETAIL'), false);
+        assert.equal(await page.locator('.site-account-name').textContent(), 'Synthetic Owner');
+        assert.equal(posts.length, 1);
+    });
+}
+
+test('lost acknowledgement allows an explicit identical retry using the original revision', async t => {
+    const { page, posts } = await inlineProfile(t, (route, values, count) => count === 1
+        ? route.abort('failed') : jsonReply(route, 200, { ok: true, profile: receipt(values) }));
+    await page.locator('[name=full_name]').fill('Possibly Committed'); await save(page);
+    await waitStatus(page, 'Save unconfirmed');
+    await save(page); await waitStatus(page, 'Account names saved.');
+    assert.deepEqual(posts[0], posts[1]);
+});
+
+test('simulated persisted pageshow cannot adopt a delayed acknowledgement from before restoration', async t => {
+    let release; const held = new Promise(resolve => { release = resolve; });
+    const { page } = await inlineProfile(t, async (route, values) => {
+        await held;
+        try { await jsonReply(route, 200, { ok: true, profile: receipt(values) }); } catch { /* restored page aborted the old request */ }
+    });
+    await page.locator('[name=full_name]').fill('Pending Owner'); await save(page);
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await page.locator('[name=full_name]').fill('Restored Draft'); release();
+    await page.waitForFunction(() => !document.querySelector('#account-profile button').disabled);
+    assert.equal(await page.locator('[name=full_name]').inputValue(), 'Restored Draft');
+    assert.equal(await page.locator('[name=profile_version]').inputValue(), 'a'.repeat(64));
+    assert.equal((await statusText(page)).includes('Unsaved'), true);
+});
+
+test('validation of an earlier submission does not mark newer typing invalid', async t => {
+    let release; const held = new Promise(resolve => { release = resolve; });
+    const { page } = await inlineProfile(t, async route => {
+        await held;
+        return jsonReply(route, 422, { ok: false, errors: { full_name: 'Earlier name was invalid.' } });
+    });
+    await page.locator('[name=full_name]').fill('Earlier invalid'); await save(page);
+    await page.locator('[name=full_name]').fill('Newer valid'); release();
+    await waitStatus(page, 'Your edits are unsaved.');
+    assert.equal(await page.locator('[name=full_name]').inputValue(), 'Newer valid');
+    assert.equal(await page.locator('[name=full_name]').getAttribute('aria-invalid'), null);
+    assert.equal(await page.locator('#error-full_name').isVisible(), false);
+    assert.equal(await page.locator('[name=profile_version]').inputValue(), 'a'.repeat(64));
+});

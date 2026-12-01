@@ -164,6 +164,7 @@ jobs:
           node --test tests/Browser/ForumReplyTest.mjs
           node --test tests/Browser/ForumModerationTest.mjs
           node --test tests/Browser/WorkspaceNavigationTest.mjs
+          node --test tests/Browser/PanelSidebarTest.mjs
           node --test tests/Browser/SupportDeskTest.mjs
           node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs

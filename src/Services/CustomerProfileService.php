@@ -34,7 +34,8 @@ final class CustomerProfileService
         return $profile;
     }
 
-    public function save(int $userId, int $customerId, CustomerProfileInput $input, string $version): void
+    /** @return array{user_id: int, customer_id: int, full_name: string, company_name: string, email: string, billing_email: string, version: string} */
+    public function save(int $userId, int $customerId, CustomerProfileInput $input, string $version): array
     {
         if ($input->errors !== [] || preg_match('/\A[a-f0-9]{64}\z/D', $version) !== 1) { throw new \InvalidArgumentException('Invalid profile submission.'); }
         $pdo = $this->app->db()->pdo();
@@ -43,7 +44,7 @@ final class CustomerProfileService
             $current = $this->read($userId, $customerId, true);
             // Identical repeated/uncertain-commit submissions are a verified no-op.
             if ($current['full_name'] === $input->values['full_name'] && $current['company_name'] === $input->values['company_name']) {
-                $pdo->commit(); return;
+                $pdo->commit(); return $current;
             }
             if (!hash_equals($current['version'], $version)) { throw new ProfileConflict(); }
             $query = $pdo->prepare('UPDATE customers SET name=:name, updated_at=NOW() WHERE id=:id');
@@ -52,7 +53,11 @@ final class CustomerProfileService
             $query->execute(['name' => $input->values['full_name'], 'id' => $userId, 'customer_id' => $customerId]);
             $this->app->audit()->log($userId, 'customer.profile_updated', 'customer', $customerId,
                 ['fields' => ['full_name', 'company_name']]);
+            // Bind the acknowledgement to the locked write, not a later read
+            // that could include another tab's changes after this commit.
+            $saved = $this->read($userId, $customerId, true);
             $pdo->commit();
+            return $saved;
         } catch (\Throwable $error) {
             if ($pdo->inTransaction()) { $pdo->rollBack(); }
             throw $error;
