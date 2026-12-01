@@ -93,7 +93,7 @@ async function loadHistory(){
  if(cursor&&document.visibilityState==='visible')await api('read',{conversation:id,message:cursor});
 }
 async function poll(){
- if(busy)return;busy=true;
+ if(!workspace||busy)return;busy=true;
  try{await loadInbox();await loadHistory()}catch(e){state(e.message,true)}finally{busy=false}
 }
 async function ticketPage(before){
@@ -219,10 +219,10 @@ $('notify').onclick=async()=>{
 $('quiet').onclick=()=>{quiet=!quiet;$('quiet').setAttribute('aria-pressed',String(quiet))};
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')poll()});
 const initial=new URL(location.href).searchParams.get('workspace');
-if(initial&&/^[0-9]+$/.test(initial))workspace=Number(initial);
+const requestedWorkspace=initial&&/^[0-9]+$/.test(initial)?Number(initial):0;
 (async()=>{
  try{
-  const result=await api('workspaces',{},true);choices('workspace',result.workspaces,'Choose a support workspace');
+  const result=await api('workspaces',{workspace:requestedWorkspace},true);choices('workspace',result.workspaces,'Choose a support workspace');
   activeUser=Number(result.user_id);csrf=result.csrf;deviceControls(result);
   const legacy=result.legacy_workspace_setup===true;
   $('workspace-form').hidden=!legacy;
