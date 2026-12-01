@@ -155,17 +155,20 @@ return [
             test_assert_true(str_contains($filteredDrafts, 'Saved drafts for Café &amp; coast / &quot;A&quot;'));
             test_assert_true(str_contains($filteredDrafts, 'href="' . $topicPath . '&amp;before=' . $cursor . '">Older articles'));
             test_assert_true(str_contains($filteredDrafts, 'href="' . $articlesPath . '">Clear topic'));
-            test_assert_true(str_contains($filteredDrafts, 'href="' . $articlesPath . '/' . $matching[26] . '">Matching draft 27</a>'));
+            test_assert_same(1, preg_match('~href="' . preg_quote($articlesPath . '/' . $matching[26], '~')
+                . '"\s+aria-label="Edit draft: Matching draft 27">Edit draft</a>~', $filteredDrafts));
             foreach (['Foreign match', 'Other topic draft', 'Case variant', 'Accent variant', 'First match'] as $excluded) {
                 test_assert_true(!str_contains($filteredDrafts, $excluded));
             }
             [$status, $filteredOlder] = $send('GET', $articlesPath, [], ['topic' => $topic, 'before' => (string) $cursor]);
             test_assert_same(200, $status);
             test_assert_same(2, substr_count($filteredOlder, '<article class="message-card">'));
-            test_assert_true(str_contains($filteredOlder, 'href="' . $articlesPath . '/' . $oldest . '">First match</a>'));
+            test_assert_same(1, preg_match('~href="' . preg_quote($articlesPath . '/' . $oldest, '~')
+                . '"\s+aria-label="Edit draft: First match">Edit draft</a>~', $filteredOlder));
             test_assert_true(str_contains($filteredOlder, 'href="' . $topicPath . '">Newest articles'));
             test_assert_true(str_contains($send('GET', $articlesPath, [], ['topic' => 'Unknown topic'])[1], 'No saved drafts use Unknown topic'));
-            test_assert_true(str_contains($send('GET', $articlesPath, [], ['topic' => ''])[1], '>Case variant</a>'));
+            test_assert_true(str_contains($send('GET', $articlesPath, [], ['topic' => ''])[1],
+                'aria-label="Edit draft: Case variant">Edit draft</a>'));
             foreach ([['invalid'], ' trailing ', str_repeat('x', 81), "\xFF"] as $badTopic) {
                 test_assert_same(404, $send('GET', $articlesPath, [], ['topic' => $badTopic])[0]);
             }
@@ -196,7 +199,9 @@ return [
 
             $real->blog()->saveDraft(1, 10, $oldest, ['title' => 'First match', 'category' => 'New topic'], 1, 1);
             test_assert_true(!str_contains($send('GET', $articlesPath, [], ['topic' => $topic, 'before' => (string) $cursor])[1], 'First match'));
-            test_assert_true(str_contains($send('GET', $articlesPath, [], ['topic' => 'New topic'])[1], '>First match</a>'));
+            test_assert_same(1, preg_match('~href="' . preg_quote($articlesPath . '/' . $oldest, '~')
+                . '"\s+aria-label="Edit draft: First match">Edit draft</a>~',
+                $send('GET', $articlesPath, [], ['topic' => 'New topic'])[1]));
             test_assert_true(!str_contains($send('GET', $indexPath, [], ['topic' => $topic, 'before' => (string) $cursor])[1], 'First match'));
             test_assert_true(str_contains($send('GET', $indexPath, [], ['topic' => 'New topic'])[1], 'First match'));
             $real->blog()->restoreDraft(1, 10, $oldest, 1, 2, 1);

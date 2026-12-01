@@ -142,7 +142,7 @@ for (const mode of ['edit','create']) {
         assert.equal(await page.locator('#section-hero').isVisible(), false);
         const initial = JSON.parse(await studio.locator('[name="block_stack_json"]').inputValue());
         await studio.getByRole('button',{name:'Add block',exact:true}).click();
-        await studio.locator('[data-insert="content"]').click();
+        await studio.getByRole('button', {name: /^Text section /}).click();
         const card = studio.locator('[data-stack-list] > :last-child');
         await card.getByLabel('Heading',{exact:true}).fill('Synthetic added block');
         const canceled = new Promise(resolve => page.once('dialog',async dialog => {assert.equal(dialog.type(),'beforeunload');await dialog.dismiss();resolve();}));

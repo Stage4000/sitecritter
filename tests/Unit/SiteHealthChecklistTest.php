@@ -158,9 +158,17 @@ return [
             test_assert_true(!str_contains($html,'<script>'));test_assert_true(str_contains($html,'&lt;script&gt;'));
             test_assert_same(0,preg_match('/<form|<button|method="post"/i',$html));
             preg_match_all('/href="([^"]+)"/',$html,$links);
-            test_assert_same(array_map(static fn(string $anchor):string=>'/services/10#'.$anchor,
-                ['domains','ssl','website','backups','domains','ssl','website','backups','website']),$links[1]);
-            foreach($links[1] as $link){test_assert_true(str_starts_with($link,'/services/10#'));}
+            test_assert_same(array_merge(['/services/10#domains'],
+                array_map(static fn(int $index):string=>'#site-health-check-'.$index,range(0,3)),
+                array_map(static fn(string $anchor):string=>'/services/10#'.$anchor,
+                    ['domains','ssl','website','backups','domains','ssl','website','backups','website'])),$links[1]);
+            foreach($links[1] as $link){
+                if(str_starts_with($link,'#')){
+                    test_assert_same(1,substr_count($html,'id="'.substr($link,1).'"'));
+                }else{
+                    test_assert_true(str_starts_with($link,'/services/10#'));
+                }
+            }
             test_assert_true(str_contains($html,'Last verification: Not verified here'));
         } finally {date_default_timezone_set($old);}
     },
