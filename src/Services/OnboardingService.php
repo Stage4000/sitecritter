@@ -91,9 +91,11 @@ class OnboardingService
         $certificates = is_array($service['certificates'] ?? null) ? $service['certificates'] : [];
         $childServices = is_array($service['child_services'] ?? null) ? $service['child_services'] : [];
 
-        $primaryDomain = $domains[0] ?? null;
-        $activeCertificate = $this->findCertificateByStatus($certificates, 'active');
-        $pendingCertificate = $this->findCertificateByStatus($certificates, 'pending');
+        $primaryDomain = $this->primaryDomain($domains);
+        $dnsReady = $this->dnsReady($primaryDomain);
+        $primaryDomainId = (int) ($primaryDomain['id'] ?? 0);
+        $activeCertificate = $this->findCertificateByStatus($certificates, $primaryDomainId, 'active');
+        $pendingCertificate = $this->findCertificateByStatus($certificates, $primaryDomainId, 'pending');
 
         $steps = [
             $this->provisioningStep($service),
@@ -101,20 +103,20 @@ class OnboardingService
 
         if ($primaryDomain === null) {
             $steps[] = $this->step('Connect your domain', 'action', 'Attach your primary domain so visitors can reach the site.', 'Attach domain', '/services/' . $serviceId . '#primary-domain');
-        } elseif (in_array((string) ($primaryDomain['status'] ?? ''), ['dns_ready', 'active'], true)) {
+        } elseif ($dnsReady) {
             $steps[] = $this->step('Connect your domain', 'complete', 'Your domain is attached and DNS is ready.');
         } else {
             $steps[] = $this->step('Connect your domain', 'action', 'Point your domain at the platform, then run the delegation check.', 'Finish domain setup', '/services/' . $serviceId . '#domains');
         }
 
-        if ($activeCertificate) {
-            $steps[] = $this->step('Secure your site with SSL', 'complete', 'HTTPS is active for your site.');
-        } elseif ($primaryDomain === null) {
+        if ($primaryDomain === null) {
             $steps[] = $this->step('Secure your site with SSL', 'blocked', 'Connect a domain first. SSL can be issued after DNS is ready.');
+        } elseif (!$dnsReady) {
+            $steps[] = $this->step('Secure your site with SSL', 'blocked', 'Finish domain delegation first so SSL can be issued.');
+        } elseif ($activeCertificate) {
+            $steps[] = $this->step('Secure your site with SSL', 'complete', 'The saved certificate for your primary domain is active.');
         } elseif ($pendingCertificate) {
             $steps[] = $this->step('Secure your site with SSL', 'waiting', 'Certificate issuance is in progress.');
-        } elseif (!in_array((string) ($primaryDomain['status'] ?? ''), ['dns_ready', 'active'], true)) {
-            $steps[] = $this->step('Secure your site with SSL', 'blocked', 'Finish domain delegation first so SSL can be issued.');
         } else {
             $steps[] = $this->step('Secure your site with SSL', 'action', 'Request an SSL certificate for the connected domain.', 'Request SSL', '/services/' . $serviceId . '#ssl');
         }
@@ -154,6 +156,7 @@ class OnboardingService
         $serviceId = (int) ($service['id'] ?? 0);
         $parentService = $service['parent_service'] ?? null;
         $domains = is_array($service['domains'] ?? null) ? $service['domains'] : [];
+        $primaryDomain = $this->primaryDomain($domains);
         $mailboxes = is_array($service['mailboxes'] ?? null) ? $service['mailboxes'] : [];
 
         $steps = [
@@ -162,9 +165,9 @@ class OnboardingService
 
         if (!is_array($parentService)) {
             $steps[] = $this->step('Connect a website domain first', 'blocked', 'Business email depends on a website hosting service with domain authority.');
-        } elseif (empty($domains)) {
+        } elseif ($primaryDomain === null) {
             $steps[] = $this->step('Connect a website domain first', 'action', 'Attach the business domain on your hosting service before creating mailboxes.', 'Open hosting service', '/services/' . $parentService['id'] . '#primary-domain');
-        } elseif (!in_array((string) (($domains[0]['status'] ?? '')), ['dns_ready', 'active'], true)) {
+        } elseif (!$this->dnsReady($primaryDomain)) {
             $steps[] = $this->step('Connect a website domain first', 'action', 'Finish DNS delegation on the hosting service so mail records can go live.', 'Finish domain setup', '/services/' . $parentService['id'] . '#domains');
         } else {
             $steps[] = $this->step('Connect a website domain first', 'complete', 'Domain authority is ready for business email.');
@@ -217,13 +220,37 @@ class OnboardingService
     }
 
     /**
+     * @param array<mixed> $domains
+     * @return array<mixed>|null
+     */
+    private function primaryDomain(array $domains): ?array
+    {
+        foreach ($domains as $domain) {
+            if (is_array($domain) && in_array($domain['is_primary'] ?? null, [1, '1', true], true)) {
+                return $domain;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<mixed>|null $domain
+     */
+    private function dnsReady(?array $domain): bool
+    {
+        return in_array($domain['status'] ?? '', ['dns_ready', 'ssl_active', 'active'], true);
+    }
+
+    /**
      * @param array<int, array<mixed>> $certificates
      * @return array<mixed>|null
      */
-    private function findCertificateByStatus(array $certificates, string $status): ?array
+    private function findCertificateByStatus(array $certificates, int $domainId, string $status): ?array
     {
         foreach ($certificates as $certificate) {
-            if ((string) ($certificate['status'] ?? '') === $status) {
+            if ($domainId > 0 && (int) ($certificate['domain_id'] ?? 0) === $domainId
+                && (string) ($certificate['status'] ?? '') === $status) {
                 return $certificate;
             }
         }
