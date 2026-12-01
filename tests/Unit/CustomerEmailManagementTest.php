@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+return [
+    'email management explains blocked setup and labels controls that are available' => static function (): void {
+        foreach ([
+            ['pending', true, true, false, false, 'Review setup and billing steps'],
+            ['active', false, true, false, false, 'Connect a domain on the hosting service'],
+            ['active', false, false, false, false, 'Attach a primary domain before creating mailboxes'],
+            ['active', true, true, true, true, 'Connect a mail app'],
+            ['active', true, true, false, true, 'All mailbox slots are in use'],
+        ] as $index => [$status,$connected,$owned,$expectsMailbox,$expectsForwarder,$cue]) {
+            $domain=['id'=>1,'domain_name'=>'mail.example.invalid','status'=>'dns_ready','is_primary'=>1,'dns_target'=>'example.invalid'];
+            $service=['id'=>12,'customer_id'=>2,'name'=>'Fixture email','service_type'=>'email_service','product_name'=>'Email','status'=>$status,
+                'billing_status'=>'paid','storage_gb'=>1,'email_accounts'=>2,'suspension_reason'=>null,'suspended_at'=>null,'website'=>null,
+                'domains'=>$connected?[$domain]:[],'parent_service'=>['id'=>10,'customer_id'=>$owned?2:3,'name'=>'Fixture website','service_type'=>'website_hosting'],
+                'mail_settings'=>['hostname'=>'fixture.invalid','imap_port'=>993,'pop_port'=>995,'smtp_port'=>465,'security'=>'Fixture'],
+                'mail_forwarders'=>[['source_address'=>'demo@example.invalid','destination_address'=>'demo2@example.invalid']]];
+            foreach(['backup_restores','backups','certificates','child_services','dns_nameservers','dns_records','events','mailboxes','provisioning_steps'] as $key) {$service[$key]=[];}
+            if ($index===4) {for($i=1;$i<3;$i++) $service['mailboxes'][]=['id'=>$i,'email_address'=>"mail$i@example.invalid",'display_name'=>null,'status'=>'active','quota_mb'=>1024,'provisioned_at'=>null,'last_error'=>null,'responder_enabled'=>0];}
+            $onboarding=['completed'=>0,'total'=>1,'progress'=>0,'status_label'=>'Fixture','steps'=>[]];
+            ob_start(); require dirname(__DIR__, 2) . '/views/customer/service-detail.php'; $s=(string)ob_get_clean();
+            test_assert_same($expectsMailbox,str_contains($s,'action="/services/12/mailboxes"'));
+            test_assert_same($expectsForwarder,str_contains($s,'action="/services/12/forwarders"'));
+            test_assert_true(str_contains($s,$cue));
+            test_assert_true(str_contains($s,'demo@example.invalid'));
+            test_assert_same($owned, str_contains($s,'href="/services/10#domains"'));
+            if ($expectsMailbox) {
+                test_assert_true(str_contains($s,'for="new-mailbox-domain"'));
+                test_assert_true(str_contains($s,'id="new-mailbox-domain"'));
+                test_assert_true(str_contains($s,'autocomplete="new-password"'));
+            }
+            if ($expectsForwarder) {
+                test_assert_true(str_contains($s,'for="new-forwarder-destination"'));
+                test_assert_true(str_contains($s,'id="new-forwarder-destination"'));
+            }
+            if ($index===4) { foreach([1,2] as $i) {
+                test_assert_same(1,substr_count($s,'id="mailbox-password-'.$i.'"'));
+                test_assert_true(str_contains($s,'for="mail-message-'.$i.'"'));
+            }}
+        }
+    },
+];
