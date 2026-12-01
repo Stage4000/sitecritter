@@ -118,6 +118,24 @@ for (const width of [390, 1280]) {
             }
             assert.deepEqual((await payload()).slice(0,beforeNewPresets.length),beforeNewPresets);
             assert.equal(await page.locator('#builder-editor-form').getAttribute('data-submit-attempted'),null);
+            const beforeInsert=await payload();
+            const afterFirst=page.getByRole('button',{name:'Add after block 1',exact:true});
+            await afterFirst.press('Enter');
+            assert.equal(await afterFirst.getAttribute('aria-expanded'),'true');
+            assert.equal(await page.getByRole('heading',{name:'Choose a block to add after block 1'}).isVisible(),true);
+            await search.press('Escape');
+            assert.equal(await afterFirst.getAttribute('aria-expanded'),'false');
+            assert.equal(await afterFirst.evaluate(el=>el===document.activeElement),true);
+            await afterFirst.press('Enter');
+            await search.fill('photo grid');
+            await page.getByRole('button',{name:/Photo grid Even/}).press('Enter');
+            const inserted=await payload();
+            assert.equal(inserted[1].type,'gallery');
+            assert.equal(inserted[1].style,undefined);
+            assert.deepEqual([inserted[0],...inserted.slice(2)],beforeInsert);
+            assert.equal(await page.locator('[data-card-focus]').nth(1).evaluate(el=>el===document.activeElement),true);
+            assert.equal(await outline.getByRole('button',{name:/^2\. Gallery/}).count(),1);
+            assert.equal(await page.locator('#builder-editor-form').getAttribute('data-submit-attempted'),null);
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
             assert.deepEqual(issues,[]);
         } finally {

@@ -30,6 +30,7 @@
     let reorderTarget = null;
     let dragFrom = null;
     let paletteButton = null;
+    let paletteAfter = null;
 
     const node = (tag, className = '', text = '') => {
         const element = document.createElement(tag);
@@ -80,16 +81,20 @@
         paletteEmpty.hidden = count > 0;
         if (announce) setStatus(count === 1 ? '1 matching block.' : count + ' matching blocks.');
     }
-    function setPalette(open, initiator = null) {
+    function setPalette(open, initiator = null, after = null) {
         palette.hidden = !open;
         paletteTriggers.forEach(trigger => trigger.setAttribute('aria-expanded', String(open)));
+        list.querySelectorAll('[data-insert-after]').forEach(trigger => trigger.setAttribute('aria-expanded', String(open && trigger === initiator)));
+        paletteAfter = open ? after : null;
         if (open) {
             paletteButton = initiator;
+            paletteHeading.textContent = after === null ? 'Choose a block' : 'Choose a block to add after block ' + (stack.indexOf(after) + 1);
             paletteSearch.value = '';
             filterPalette();
             paletteHeading.focus();
         } else {
             (initiator || paletteButton)?.focus();
+            paletteButton = null;
         }
     }
     function field(title, value, change, { area = false, max = 160, className = '', placeholder = '', lines = 0 } = {}) {
@@ -377,7 +382,13 @@
             else studio.querySelector('[data-open-palette]').focus();
             setStatus('Block removed. Undo is available before saving.');
         });
-        controls.append(up, down, copy, remove);
+        const insert = button('Add after', () => setPalette(palette.hidden || paletteAfter !== block, insert, block));
+        insert.disabled = stack.length >= 30;
+        insert.dataset.insertAfter = '';
+        insert.setAttribute('aria-label', 'Add after block ' + (index + 1));
+        insert.setAttribute('aria-controls', palette.id);
+        insert.setAttribute('aria-expanded', 'false');
+        controls.append(up, down, insert, copy, remove);
         bar.append(drag, header, controls);
         const canvas = node('div', 'studio-canvas studio-' + block.type);
         Object.entries({...defaults, ...block.style}).forEach(([key, value]) => canvas.dataset[key] = value);
@@ -422,6 +433,7 @@
         });
     }
     function draw() {
+        if (!palette.hidden) setPalette(false);
         drawOutline();
         list.replaceChildren();
         if (stack.length === 0) {
@@ -446,9 +458,11 @@
     presets.forEach(([type, title, description, preview, content]) => {
         const item = button('', () => {
             if (stack.length >= 30 || (type === 'form' && stack.some(block => block.type === 'form'))) return;
-            stack.push({type, ...JSON.parse(JSON.stringify(content))});
-            setPalette(false); sync(); draw(); focusCard(stack.length - 1);
-            setStatus(title + ' added at position ' + stack.length + '.');
+            const anchor = stack.indexOf(paletteAfter);
+            const index = anchor < 0 ? stack.length : anchor + 1;
+            stack.splice(index, 0, {type, ...JSON.parse(JSON.stringify(content))});
+            setPalette(false); sync(); draw(); focusCard(index);
+            setStatus(title + ' added at position ' + (index + 1) + '.');
         }, 'studio-preset');
         item.dataset.insert = type;
         item.dataset.search = [type, names[type], title, description].join(' ').toLowerCase();
@@ -458,7 +472,7 @@
         item.append(graphic, node('strong', '', title), node('small', '', description));
         paletteOptions.append(item);
     });
-    paletteTriggers.forEach(control => control.addEventListener('click', () => setPalette(palette.hidden, control)));
+    paletteTriggers.forEach(control => control.addEventListener('click', () => setPalette(palette.hidden || paletteAfter !== null, control)));
     studio.querySelector('[data-close-palette]').addEventListener('click', () => setPalette(false));
     paletteSearch.addEventListener('input', () => filterPalette(true));
     // The picker lives inside the draft form. Searching must never submit it.
