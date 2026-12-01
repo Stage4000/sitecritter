@@ -18,6 +18,20 @@ $listPath = $forumPath . '/threads' . ($category === null ? '' : '?category=' . 
         </div>
     </div>
 
+    <?php if (!empty($threadCategoryLinks)): ?>
+        <details class="border rounded p-3 mb-4">
+            <summary class="site-link">Browse threads by category</summary>
+            <ul class="list-unstyled d-flex flex-wrap gap-2 mb-0 mt-2">
+                <?php foreach ($threadCategoryLinks as $entry): ?>
+                    <li><a class="site-link" href="<?= e($forumPath) ?>/threads?category=<?= (int) $entry['id'] ?>"<?= $category !== null && $entry['id'] === $category['id'] ? ' aria-current="page"' : '' ?>><?= e($entry['name']) ?><?= $entry['archived'] ? ' (archived)' : '' ?></a></li>
+                <?php endforeach; ?>
+                <?php if (!empty($threadCategoryLinksMore)): ?>
+                    <li><a class="site-link" href="<?= e($forumPath) ?>">See all categories</a></li>
+                <?php endif; ?>
+            </ul>
+        </details>
+    <?php endif; ?>
+
     <?php if ($threads === []): ?>
         <section class="card card-body bg-body-tertiary">
             <h2 class="h5"><?= $before === null ? 'No threads yet' : 'No older threads' ?></h2>

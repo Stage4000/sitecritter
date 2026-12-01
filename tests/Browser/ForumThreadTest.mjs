@@ -83,6 +83,28 @@ async function keyboard(page, target) {
     await page.keyboard.press('Enter');
 }
 async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+
+test('browse threads by category with the keyboard and no JavaScript', async t => {
+    const { page, fixture, responses } = await environment(t, 320, false);
+    const csrf = { _csrf: 'forum-browser-token' };
+    assert.equal((await fixture({ method: 'POST', path: root + '/categories/1', form: {
+        ...csrf, action: 'archive', revision: '1' } })).status, 303);
+    await page.goto(origin + root + '/threads');
+    const summary = page.locator('summary').filter({ hasText: 'Browse threads by category' });
+    await keyboard(page, summary);
+    const archived = page.getByRole('link', { name: 'Questions <guide> (archived)', exact: true });
+    assert.equal(await archived.getAttribute('href'), root + '/threads?category=1');
+    assert.equal(await archived.getAttribute('aria-current'), null);
+    await fits(page);
+    await keyboard(page, archived);
+    await page.waitForURL(origin + root + '/threads?category=1');
+    await page.getByRole('heading', { name: 'Questions <guide>', exact: true }).waitFor();
+    assert.equal(await page.getByRole('link', { name: 'Start a thread', exact: true }).count(), 0);
+    await keyboard(page, summary);
+    assert.equal(await archived.getAttribute('aria-current'), 'page');
+    assert.deepEqual(responses.at(-1).threads, []);
+    await fits(page);
+});
 for (const width of [320, 768, 1280]) {
     test(`private thread cards, recovery and repeated keyboard navigation at ${width}px`, { timeout: 60000 }, async t => {
         const { page, context, fixture, responses } = await environment(t, width);
