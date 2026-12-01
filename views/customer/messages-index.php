@@ -1,9 +1,14 @@
 <?php
 $messageWorkspacePath = '/services/' . (string)$service['id'] . '/forms';
 $messageArchiveView = !empty($archiveView);
-$messageFolderStart = $messageWorkspacePath . ($messageArchiveView ? '?view=archived' : '');
-$messageListQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$before]);
-$messageNextQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$nextBefore]);
+$messageAttention = !empty($alertAttention);
+$messageFolder = $messageArchiveView ? 'archived' : null;
+$messageListUrl = static function (?string $folder, bool $attention, ?int $cursor = null) use ($messageWorkspacePath): string {
+    $query = http_build_query(['view'=>$folder, 'before'=>$cursor, 'alerts'=>$attention ? 'attention' : null]);
+    return $messageWorkspacePath . ($query !== '' ? '?' . $query : '');
+};
+$messageFolderStart = $messageListUrl($messageFolder, $messageAttention);
+$messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before, 'alerts'=>$messageAttention ? 'attention' : null]);
 ?>
 <div class="site-workspace site-messages">
     <p><?= e($website['name']) ?></p>
@@ -12,16 +17,24 @@ $messageNextQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' :
     <p>Contact form messages are saved here even if an email alert is delayed, turned off, or not sent.</p>
     <p>Keep messages that need attention in the inbox. You can restore archived messages at any time.</p>
     <nav aria-label="Message folders">
-        <a class="site-link<?= !$messageArchiveView ? ' fw-semibold bg-light' : '' ?>" href="<?= e($messageWorkspacePath) ?>" <?= !$messageArchiveView ? 'aria-current="page"' : '' ?>>Inbox</a>
-        <a class="site-link<?= $messageArchiveView ? ' fw-semibold bg-light' : '' ?>" href="<?= e($messageWorkspacePath) ?>?view=archived" <?= $messageArchiveView ? 'aria-current="page"' : '' ?>>Archive</a>
+        <a class="site-link<?= !$messageArchiveView ? ' fw-semibold bg-light' : '' ?>" href="<?= e($messageListUrl(null, $messageAttention)) ?>" <?= !$messageArchiveView ? 'aria-current="page"' : '' ?>>Inbox</a>
+        <a class="site-link<?= $messageArchiveView ? ' fw-semibold bg-light' : '' ?>" href="<?= e($messageListUrl('archived', $messageAttention)) ?>" <?= $messageArchiveView ? 'aria-current="page"' : '' ?>>Archive</a>
     </nav>
+    <nav aria-label="Email alert filter">
+        <a class="site-link" href="<?= e($messageListUrl($messageFolder, false)) ?>"<?= !$messageAttention ? ' aria-current="true"' : '' ?>>All messages</a>
+        <a class="site-link" href="<?= e($messageListUrl($messageFolder, true)) ?>"<?= $messageAttention ? ' aria-current="true"' : '' ?>>Failed or unconfirmed alerts</a>
+    </nav>
+    <?php if ($messageAttention): ?><p>Shows saved messages whose alert failed before sending or whose sending outcome is unknown. This filter does not send or retry anything.</p><?php endif; ?>
     <p>Times are shown as recorded. This screen does not show a timezone.</p>
     <?php if ($messages === []): ?>
         <section class="border rounded p-3 mb-3" aria-labelledby="messages-empty-heading">
-            <h2 id="messages-empty-heading"><?= $before !== null ? 'No older messages' : ($messageArchiveView ? 'No archived messages' : 'No messages yet') ?></h2>
+            <h2 id="messages-empty-heading"><?= $messageAttention ? ($before !== null ? 'No older matching messages' : 'No failed or unconfirmed alerts in this folder') : ($before !== null ? 'No older messages' : ($messageArchiveView ? 'No archived messages' : 'No messages yet')) ?></h2>
             <?php if ($before !== null): ?>
                 <p>You’ve reached the end of this folder. Go back to see its newest messages.</p>
                 <a class="site-link" href="<?= e($messageFolderStart) ?>">Newest messages</a>
+            <?php elseif ($messageAttention): ?>
+                <p>Other saved messages are still available.</p>
+                <a class="site-link" href="<?= e($messageListUrl($messageFolder, false)) ?>">Show all messages in this folder</a>
             <?php elseif ($messageArchiveView): ?>
                 <p>Messages moved out of the inbox will appear here. Archiving does not delete them.</p>
                 <a class="site-link" href="<?= e($messageWorkspacePath) ?>">Return to inbox</a>
@@ -49,7 +62,7 @@ $messageNextQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' :
     <?php if ($messages !== [] && ($before !== null || $nextBefore !== null)): ?>
         <nav aria-label="Message pages">
             <?php if ($before !== null): ?><a class="site-link" href="<?= e($messageFolderStart) ?>">Newest messages</a><?php endif; ?>
-            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($messageWorkspacePath . '?' . $messageNextQuery) ?>">Older messages</a><?php endif; ?>
+            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, $nextBefore)) ?>">Older messages</a><?php endif; ?>
         </nav>
     <?php endif; ?>
 </div>

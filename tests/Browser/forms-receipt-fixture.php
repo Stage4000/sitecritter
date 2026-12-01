@@ -134,6 +134,11 @@ try {
                     'email' => 'sample-visitor@example.test', 'phone' => '555-0100',
                     'message' => "First message line\n" . str_repeat('LongMessageWord', 32)]);
             }
+            if ($input['seedAlertAttention'] ?? false) {
+                $database->exec("INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at)
+                    VALUES (27,20,10,1,'fixture@example.test',1,'unknown',NOW(),NOW()),
+                    (28,20,10,1,'fixture@example.test',1,'failed_preflight',NOW(),NOW())");
+            }
             if ($app->forms()->changeInboxStatus(1, 10, 28, 1, 0, true) !== 'saved') {
                 throw new RuntimeException('The synthetic archive could not be initialized.');
             }

@@ -38,7 +38,7 @@ class FormService
     /** Standalone workspace, including sites not enrolled in the builder.
      * @return array<mixed>
      */
-    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false): array
+    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false): array
     {
         if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1)) {
             throw new RuntimeException('Website messages are unavailable.');
@@ -63,6 +63,7 @@ class FormService
         if ($submissionId !== null) { $sql .= ' AND m.id=:submission'; }
         else {
             $sql .= $archiveView ? ' AND m.inbox_archived_at IS NOT NULL' : ' AND m.inbox_archived_at IS NULL';
+            if ($alertAttention) { $sql .= " AND d.state IN ('failed_preflight', 'unknown')"; }
             if ($before !== null) { $sql .= ' AND m.id<:before'; }
         }
         $sql .= ' ORDER BY m.id DESC LIMIT ' . ($submissionId !== null ? '1' : '26');
@@ -87,7 +88,7 @@ class FormService
             'canEdit'=>BuilderEnrollmentPolicy::allows($service), 'messages'=>$messages, 'delivery_settings'=>$deliverySettings,
             'message'=>$submissionId !== null ? $messages[0] : null,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
-            'archiveView'=>$archiveView];
+            'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention];
     }
 
     public function changeInboxStatus(int $customer, int $service, int $submission, int $actor, int $revision, bool $archive): string
