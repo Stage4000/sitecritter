@@ -45,10 +45,13 @@ for (const width of [390, 1280]) {
         assert.ok((await manual.boundingBox()).height >= 44);
         await page.keyboard.press('Enter');
         assert.equal(await manual.evaluate(el => el.parentElement.open), true);
+        const priority = panel.getByRole('region',{name:'Review first: Publish state'});
+        assert.match(await priority.innerText(), /Recorded status: Failed.*This is not a live test/);
+        assert.equal(await priority.getByRole('link').getAttribute('href'), '/services/10#website');
         const links = panel.locator('a');
         assert.deepEqual(await links.evaluateAll(items => items.map(link => link.getAttribute('href'))),
-            ['domains','ssl','website','backups','domains','ssl','website','backups','website'].map(anchor => '/services/10#' + anchor));
-        for (let i = 0; i < 9; i++) {
+            ['website','domains','ssl','website','backups','domains','ssl','website','backups','website'].map(anchor => '/services/10#' + anchor));
+        for (let i = 0; i < 10; i++) {
             const link = links.nth(i);
             for (let tabs = 0; tabs < 80 && !await link.evaluate(el => el === document.activeElement); tabs++) await page.keyboard.press('Tab');
             assert.equal(await link.evaluate(el => el === document.activeElement), true);
@@ -59,7 +62,7 @@ for (const width of [390, 1280]) {
             assert.equal(await page.locator(href.slice(href.indexOf('#'))).count(), 1);
         }
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-        await links.nth(0).focus();
+        await links.nth(1).focus();
         await Promise.all([
             page.waitForURL('https://health.example.test/services/10#domains'),
             page.keyboard.press('Enter'),
@@ -68,6 +71,7 @@ for (const width of [390, 1280]) {
         assert.equal(requests, 1, 'Anchor links must not dispatch checks or writes');
         await page.goto('https://health.example.test/services/21');
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Unknown', 'Unknown', 'Unknown', 'Unknown']);
+        assert.equal(await panel.getByRole('heading',{name:/Review first/}).count(),0);
         for (const href of await panel.locator('a').evaluateAll(els => els.map(el => el.getAttribute('href')))) assert.ok(href.startsWith('/services/21#'));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         if (process.env.HEALTH_SCREENSHOT_DIR) await panel.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `health-unknown-${width}.png`) });

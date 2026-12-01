@@ -1,12 +1,29 @@
 <?php
 $healthChecks = (new \App\Services\SiteHealthChecklist())->checks($service);
 $healthSetup = $onboarding['steps'][0] ?? null;
+$reviewFirst = null;
+$reviewPriority = ['failed' => 4, 'withdrawn' => 3, 'stale' => 2, 'pending' => 1];
+$highest = 0;
+foreach ($healthChecks as $check) {
+    $rank = $reviewPriority[$check['state']] ?? 0;
+    if ($rank > $highest) {
+        $highest = $rank;
+        $reviewFirst = $check;
+    }
+}
 ?>
 <section class="card mb-4 site-health" aria-labelledby="site-health-heading" id="site-health" tabindex="-1">
     <div class="card-body">
         <h2 class="h5" id="site-health-heading">Launch checklist</h2>
         <p>See what’s on record for your domain, HTTPS, publication, and backups. This checklist does not test your live site or change anything.</p>
         <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Withdrawn means a publication withdrawal is on record. These statuses don’t confirm that your site is ready to launch.</p>
+        <?php if ($reviewFirst !== null): ?>
+            <section class="border rounded p-3 mb-4" aria-labelledby="site-health-review-first">
+                <h3 class="h6" id="site-health-review-first">Review first: <?= e($reviewFirst['title']) ?></h3>
+                <p class="mb-1">Recorded status: <strong><?= e(ucfirst((string) $reviewFirst['state'])) ?></strong>. This is not a live test.</p>
+                <a class="health-next" href="<?= e($reviewFirst['action_url']) ?>"><?= e($reviewFirst['action_label']) ?></a>
+            </section>
+        <?php endif; ?>
         <details class="border rounded p-3 mb-4">
             <summary class="health-manual-summary">Check your site before sharing it</summary>
             <p class="mt-2">Do these checks yourself. SiteCritter does not run them or record the results here.</p>
