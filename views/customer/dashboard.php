@@ -10,9 +10,13 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
         <p class="site-dashboard-kicker">Your SiteCritter workspace</p>
         <h1>Dashboard</h1>
         <?php if ($inCustomerSupport): ?>
-            <p>Customer support workspace. Open a site to manage supported drafts.</p>
+            <p>Customer support workspace. Open a site to manage supported drafts. Ordering and payment are available only to signed-in customers.</p>
         <?php else: ?>
             <p>Manage your websites, domains, email and billing from one place.</p>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" href="/catalog">Add a service</a>
+                <span class="small text-muted">Choose a plan, then pay its invoice to start setup.</span>
+            </div>
             <nav class="site-dashboard-links" aria-label="Dashboard shortcuts">
                 <a href="#services">Services</a>
                 <a href="#subscriptions">Subscriptions</a>
@@ -178,7 +182,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                             <p class="text-muted mb-0">No invoices yet.</p>
                         <?php endif; ?>
                         <?php foreach ($invoices as $invoice): ?>
-                            <div class="border rounded p-3 site-dashboard-record">
+                            <div class="border rounded p-3 site-dashboard-record" id="invoice-<?= (int) $invoice['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold">Invoice #<?= e((string) $invoice['id']) ?></div>

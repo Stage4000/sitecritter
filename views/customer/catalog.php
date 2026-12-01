@@ -13,7 +13,7 @@ foreach ($plans as $plan) {
         <div>
             <p class="site-catalog-kicker">Your SiteCritter workspace</p>
             <h1>Choose a plan</h1>
-            <p class="text-muted mb-0">Start with website hosting. Once it’s active, you can add business email to that website.</p>
+            <p class="text-muted mb-0">Choose a plan to create an invoice. Your service starts setting up after payment. Business email requires an active website hosting service.</p>
         </div>
         <a class="btn btn-outline-secondary" href="/dashboard">Back to dashboard</a>
     </div>

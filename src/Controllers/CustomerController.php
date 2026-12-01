@@ -121,7 +121,7 @@ class CustomerController
         }
 
         try {
-            $this->app->billing()->createOrderFromPlan(
+            $invoiceId = $this->app->billing()->createOrderFromPlan(
                 (int) $user['customer_id'],
                 (int) $request->input('plan_id'),
                 (int) $user['id'],
@@ -133,9 +133,9 @@ class CustomerController
             return $this->app->redirect('/catalog');
         }
 
-        flash('success', 'Order created. Pay the invoice to start provisioning.');
+        flash('success', 'Order created. Pay the invoice below to start setting up your service.');
 
-        return $this->app->redirect('/dashboard');
+        return $this->app->redirect('/dashboard#invoice-' . $invoiceId, 303);
     }
 
     public function startStripeCheckout(Request $request): Response
