@@ -376,12 +376,31 @@ for (const width of [390,1440]) {
 }
 
 for (const width of [390, 1440]) {
+    test(`canceled sidebar navigation preserves the design draft at ${width}px`, {timeout:30000}, async t => {
+        const {page,fixture,editor,responses}=await environment(t,width);
+        await page.goto(origin+editor);
+        const before=responses[0].state;
+        await page.locator('[name="form_heading"]').fill('Keep my sidebar navigation edit');
+        const panelMenu=page.locator('[data-panel-menu]');
+        if(!await panelMenu.evaluate(el=>el.open))await panelMenu.locator('summary').press('Enter');
+        const warning=new Promise(resolve=>page.once('dialog',async dialog=>{
+            assert.equal(dialog.type(),'beforeunload');await dialog.dismiss();resolve();
+        }));
+        await page.getByRole('navigation',{name:'Main navigation',exact:true}).getByRole('link',{name:'Dashboard',exact:true}).click();
+        await warning;
+        assert.equal(new URL(page.url()).pathname,editor);
+        assert.equal(await page.locator('[name="form_heading"]').inputValue(),'Keep my sidebar navigation edit');
+        assert.deepEqual((await fixture({method:'GET',path:editor})).state,before);
+    });
+
     test(`panel appearance follows the device or an explicit saved choice at ${width}px`, async t => {
         const { page, editor } = await environment(t, width);
         await page.emulateMedia({ colorScheme: 'dark' });
         await page.goto(origin + editor);
         const choice = page.getByLabel('Appearance', { exact: true });
         await choice.waitFor();
+        const panelMenu = page.locator('[data-panel-menu]');
+        if (await panelMenu.count() && !await panelMenu.evaluate(el => el.open)) await panelMenu.locator('summary').press('Enter');
         assert.equal(await choice.inputValue(), 'system');
         const theme = () => page.locator('html').getAttribute('data-bs-theme');
         assert.equal(await theme(), 'dark');

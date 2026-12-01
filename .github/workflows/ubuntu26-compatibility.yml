@@ -134,6 +134,7 @@ jobs:
           node --test tests/Browser/BuilderQuickFactsTest.mjs
           node --test tests/Browser/StatisticsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
+          node --test tests/Browser/PanelSidebarTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test tests/Browser/StoreMediaTest.mjs
           node --test tests/Browser/SupportDeskTest.mjs
