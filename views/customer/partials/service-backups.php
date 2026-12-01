@@ -1,5 +1,5 @@
             <?php $manualBackupPending = !empty($manual_backup_pending); ?>
-            <div class="card table-card mb-4 site-backup-panel" id="backups">
+            <div class="card table-card mb-4 site-backup-panel" id="backups" tabindex="-1">
                 <div class="card-body">
                     <div class="d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-2 mb-3">
                         <h2 class="h5 mb-0">Backups</h2>

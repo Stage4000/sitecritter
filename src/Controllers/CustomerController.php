@@ -29,16 +29,25 @@ class CustomerController
         $inCustomerSupport = $this->app->auth()->inCustomerSupport();
         if ($inCustomerSupport) {
             $statement = $pdo->prepare(
-                'SELECT s.id, s.name, s.status, p.name AS product_name, pl.name AS plan_name
+                'SELECT s.id, s.name, s.status, s.service_type, p.name AS product_name, pl.name AS plan_name,
+                        pl.builder_enabled, w.id AS website_id, w.builder_enrolled
                  FROM services s JOIN plans pl ON pl.id = s.plan_id JOIN products p ON p.id = pl.product_id
+                 LEFT JOIN websites w ON w.service_id = s.id
                  WHERE s.customer_id = :customer_id ORDER BY s.id DESC'
             );
             $statement->execute(['customer_id' => $user['customer_id']]);
             $supportOrdering = ($user['support_mode'] ?? null) === 'admin_switch';
+            $services = $statement->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($services as &$service) {
+                $service['website'] = $service['website_id'] !== null
+                    ? ['builder_enrolled' => $service['builder_enrolled']] : null;
+            }
+            unset($service);
+
             return $this->app->render('customer/dashboard', [
                 'inCustomerSupport' => true,
                 'support_ordering_enabled' => $supportOrdering,
-                'services' => $statement->fetchAll(PDO::FETCH_ASSOC),
+                'services' => $services,
                 'invoices' => $supportOrdering ? $this->customerInvoices((int) $user['customer_id']) : [],
                 'subscriptions' => [], 'notifications' => [],
                 'mailbox_metrics' => ['total_mailboxes' => 0, 'active_mailboxes' => 0],
@@ -73,6 +82,9 @@ class CustomerController
 
             if ($detail) {
                 $service['website'] = $detail['website'] ?? null;
+                if (($service['service_type'] ?? '') === 'website_hosting') {
+                    $service['dashboard_domains'] = array_column($detail['domains'] ?? [], 'domain_name');
+                }
                 $service['onboarding'] = $this->app->onboarding()->serviceChecklist($detail);
             }
         }
