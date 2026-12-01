@@ -114,7 +114,12 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                     <span class="<?= e(status_class($status)) ?>"><?= e($status) ?></span>
                                 </div>
                                 <?php if ($inCustomerSupport): ?>
-                                    <div class="site-dashboard-links"><a href="<?= e($serviceBase) ?>">View service overview</a></div>
+                                    <div class="site-dashboard-links">
+                                        <?php if ($canOrder): ?>
+                                            <a href="/services/<?= $serviceId ?>">Open service workspace</a>
+                                        <?php endif; ?>
+                                        <a href="<?= e($serviceBase) ?>">View service overview</a>
+                                    </div>
                                 <?php else: ?>
                                     <div class="small text-muted">Billing: <?= e((string) $service['billing_status']) ?></div>
                                     <div class="site-dashboard-links" role="group" aria-label="Service tools">

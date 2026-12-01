@@ -23,6 +23,8 @@ $fixture = static function (callable $exercise): void {
         public bool $enabled = true;
         public bool $failAudit = false;
         public int $unexpectedWrites = 0;
+        /** @var list<array<int|null>> */
+        public array $builderCalls = [];
         /** @var list<array<mixed>> */
         public array $purchaseCalls = [];
         public ?Closure $afterRender = null;
@@ -42,6 +44,20 @@ $fixture = static function (callable $exercise): void {
                 public function refreshRealUser(): ?array { return ($this->lookup)((int) ($_SESSION['auth_user_id'] ?? 0)); }
             };
         }
+        public function builder(): App\Services\BuilderService
+        {
+            return new class($this) extends App\Services\BuilderService {
+                /** @var mixed */
+                private $fixture;
+                public function __construct(Application $fixture) { $this->fixture = $fixture; }
+                public function publishWebsite(int $customerId, int $serviceId, ?int $actorUserId): void
+                {
+                    if ($customerId !== 100 || $serviceId !== 7) { throw new RuntimeException('Site is not in this workspace.'); }
+                    $this->fixture->builderCalls[] = [$customerId, $serviceId, $actorUserId];
+                }
+            };
+        }
+
         public function billing(): App\Services\BillingService
         {
             return new class($this) extends App\Services\BillingService {
@@ -135,7 +151,9 @@ $fixture = static function (callable $exercise): void {
     $app->router()->get('/catalog', static fn (): Response => new Response('catalog fixture'));
     $app->router()->post('/orders', [CustomerController::class, 'createOrder']);
     $app->router()->post('/billing/checkout', [CustomerController::class, 'startStripeCheckout']);
-    $app->router()->post('/services/{id}/builder/publish', static function () use ($app): Response { $app->unexpectedWrites++; return new Response('publish'); });
+    $app->router()->get('/services/{id}', static fn (): Response => new Response('service fixture'));
+    $app->router()->get('/services/{id}/builder', static fn (): Response => new Response('builder fixture'));
+    $app->router()->post('/services/{id}/builder/publish', [App\Controllers\BuilderController::class, 'publish']);
     $prior = $_SESSION ?? [];
     try {
         $_SESSION = [];
@@ -277,7 +295,7 @@ return [
                 test_assert_same(404, $part($request($app, 'GET', $foreign), 'status'));
                 test_assert_same(404, $part($request($app, 'POST', $foreign, $csrf + ['revision_id' => '102', 'text' => ['hero_heading' => 'Refused']]), 'status'));
             }
-            test_assert_same(403, $part($request($app, 'POST', '/services/7/builder/publish', $csrf), 'status'));
+            test_assert_same(403, $part($request($app, 'POST', '/services/7/builder/assets', $csrf), 'status'));
             test_assert_same(0, $app->unexpectedWrites);
             test_assert_same(403, $part($request($app, 'POST', $owned, $csrf + ['revision_id' => '101', 'text' => ['slug' => '/changed']]), 'status'));
             test_assert_same(403, $part($request($app, 'POST', $owned, ['revision_id' => '101', 'text' => ['hero_heading' => 'Refused']]), 'status'));
@@ -384,6 +402,25 @@ return [
             test_assert_same([['order', 100, 3, 1, 7], ['checkout', 100, 92, 1], ['checkout', 100, 91, 1]], $app->purchaseCalls);
             test_assert_same(403, $part($request($app, 'GET', '/account'), 'status'));
             test_assert_same(403, $part($request($app, 'GET', '/admin'), 'status'));
+            test_assert_same(1, $_SESSION['auth_user_id']);
+        });
+    },
+
+    'direct switch opens the normal site tools and publishes only as the real admin' =>
+    static function () use ($fixture, $actor, $request, $part, $csrf): void {
+        $fixture(static function ($app) use ($actor, $request, $part, $csrf): void {
+            $actor(1);
+            $switch = '/admin/customers/100/switch';
+            test_assert_same('/dashboard', $part($request($app, 'POST', $switch, $csrf + ['customer_workspace'=>'1']), 'headers')['Location']);
+            test_assert_same(200, $part($request($app, 'GET', '/services/7'), 'status'));
+            test_assert_same(200, $part($request($app, 'GET', '/services/7/builder'), 'status'));
+            test_assert_same(302, $part($request($app, 'POST', '/services/7/builder/publish'), 'status'));
+            test_assert_same([], $app->builderCalls);
+            test_assert_same(302, $part($request($app, 'POST', '/services/8/builder/publish', $csrf), 'status'));
+            test_assert_same([], $app->builderCalls);
+            test_assert_same(302, $part($request($app, 'POST', '/services/7/builder/publish', $csrf), 'status'));
+            test_assert_same([[100, 7, 1]], $app->builderCalls);
+            test_assert_same(403, $part($request($app, 'POST', '/services/7/domains/register', $csrf), 'status'));
             test_assert_same(1, $_SESSION['auth_user_id']);
         });
     },
