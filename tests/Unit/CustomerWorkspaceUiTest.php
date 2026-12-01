@@ -63,7 +63,7 @@ return [
         test_assert_true(str_contains($html, 'aria-describedby="plan-2-help"'));
         test_assert_true(str_contains($html, 'name="plan_id" value="2"'));
         test_assert_true(str_contains($html, 'name="_csrf"'));
-        test_assert_true(str_contains($html, '<option value="19">'));
+        test_assert_true(str_contains($html, '<option value="19" selected>'));
         test_assert_true(str_contains($html, 'First &amp; Second'));
         test_assert_true(str_contains($html, 'Choose the website that should use this email add-on.'));
         test_assert_true(!str_contains($html, ' disabled'));
