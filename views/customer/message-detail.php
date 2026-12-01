@@ -11,6 +11,19 @@ $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <a class="site-link" href="<?= e($messageWorkspacePath . $messageListSuffix) ?>"><?= $messageArchiveView ? 'Back to archive' : 'Back to messages' ?></a>
     <p><?= $messageIsArchived ? 'This message is saved in your archive.' : 'This message is saved in your inbox.' ?></p>
+    <section class="mb-3" aria-labelledby="submitted-website-message">
+        <h2 id="submitted-website-message">Message</h2>
+        <div class="message-body"><?= e($message['submitted_message']) ?></div>
+    </section>
+    <p>Times are shown as recorded. This screen does not show a timezone.</p>
+    <?php if (!empty($message['page_removed'])): ?><p>The original page has been removed or replaced. This message is still available.</p><?php endif; ?>
+    <dl>
+        <dt>Received</dt><dd><?= e($message['created_at']) ?></dd>
+        <dt>From website page</dt><dd><?= e($message['page_title']) ?></dd>
+        <dt>Email address</dt><dd><?= e($message['submitted_email']) ?></dd>
+        <dt>Phone number</dt><dd><?= e((string)($message['submitted_phone'] ?: 'Not provided')) ?></dd>
+    </dl>
+    <p>To reply, copy the email address into your usual email app. Replying to the visitor is separate from an email alert.</p>
     <?php if ($canChangeInbox ?? false): ?>
     <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/inbox-status' . $messageListSuffix) ?>">
         <?= csrf_input() ?>
@@ -31,15 +44,4 @@ $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
             <button class="email-retry-button" type="submit">Try this email alert</button>
         </form>
     <?php endif; ?>
-    <p>Times are shown as recorded. This screen does not show a timezone.</p>
-    <?php if (!empty($message['page_removed'])): ?><p>The original page has been removed or replaced. This message is still available.</p><?php endif; ?>
-    <dl>
-        <dt>Received</dt><dd><?= e($message['created_at']) ?></dd>
-        <dt>From website page</dt><dd><?= e($message['page_title']) ?></dd>
-        <dt>Email address</dt><dd><?= e($message['submitted_email']) ?></dd>
-        <dt>Phone number</dt><dd><?= e((string)($message['submitted_phone'] ?: 'Not provided')) ?></dd>
-    </dl>
-    <h2>Message</h2>
-    <div class="message-body"><?= e($message['submitted_message']) ?></div>
-    <p>To reply, copy the email address into your usual email app. Replying to the visitor is separate from an email alert.</p>
 </div>

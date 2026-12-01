@@ -5,11 +5,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 
-for (const width of [390,1280]) {
-    test(`Statistics routed filter recovery and labelled synthetic states at ${width}px`, async t => {
+for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[1280,"dark"]]) {
+    test(`Statistics routed filter recovery and labelled synthetic states at ${width}px in ${colorScheme}`, async t => {
         const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN || '/usr/bin/chromium'});
         t.after(()=>browser.close());
-        const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false,reducedMotion:'reduce'});
+        const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false,reducedMotion:'reduce',colorScheme});
         let page=await context.newPage();
         let mode='unavailable'; let interrupt=false;
         await context.route('**/*',async route=>{
@@ -25,6 +25,20 @@ for (const width of [390,1280]) {
         await page.goto('https://statistics.example.test/services/10/statistics');
         assert.match(await page.locator('#statistics').innerText(),/Collection not connected/);
         assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
+        const colors = await page.locator('#statistics').evaluate(root=>{
+            const value = (selector,property) => getComputedStyle(root.querySelector(selector))[property];
+            return {
+                panel:getComputedStyle(root).color,
+                card:value('.stats-card','backgroundColor'),
+                metric:value('.stats-value','color'),
+                filter:value('input','backgroundColor'),
+                help:value('.stats-empty-chart p','color'),
+            };
+        });
+        assert.deepEqual(colors,colorScheme==='dark'
+            ? {panel:'rgb(226, 234, 244)',card:'rgb(24, 38, 55)',metric:'rgb(214, 239, 255)',filter:'rgb(16, 28, 44)',help:'rgb(200, 223, 237)'}
+            : {panel:'rgb(24, 43, 67)',card:'rgb(255, 255, 255)',metric:'rgb(21, 60, 89)',filter:'rgb(255, 255, 255)',help:'rgb(73, 96, 117)'});
+
         const tableDetails = page.locator('details').filter({has:page.getByText('Traffic data table',{exact:true})});
         assert.equal(await tableDetails.getAttribute('open'),null);
         await page.getByText('Traffic data table',{exact:true}).click();
@@ -33,7 +47,7 @@ for (const width of [390,1280]) {
         assert.equal(await page.locator('.stats-chart,.stats-missing').count(),0);
         assert.match(await page.locator('.stats-empty-chart').innerText(),/No traffic history to chart/);
         assert.equal(await page.getByText('Synthetic preview — not real traffic.',{exact:false}).count(),0);
-        if(process.env.STATISTICS_SCREENSHOT_DIR) await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-unavailable-${width}.png`),fullPage:true});
+        if(process.env.STATISTICS_SCREENSHOT_DIR) await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-unavailable-${width}-${colorScheme}.png`),fullPage:true});
         interrupt=true;
         await assert.rejects(page.goto('https://statistics.example.test/services/10/statistics?period=30'));
         // A browser error document can still be committing after goto rejects.
@@ -79,7 +93,17 @@ for (const width of [390,1280]) {
             // still introduce no writes, collection scripts or script downloads.
             assert.equal(await page.locator('form[method="post"],script:not([data-workspace-navigation]),script[src]').count(),0);
             assert.equal(await page.locator('script[data-workspace-navigation]').count(),1);
-            if(process.env.STATISTICS_SCREENSHOT_DIR) await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-${state}-${width}.png`),fullPage:true});
+            if(process.env.STATISTICS_SCREENSHOT_DIR) await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-${state}-${width}-${colorScheme}.png`),fullPage:true});
+        }
+        const comparisons = page.locator('.stats-cards .stats-card p:first-of-type');
+        for (const [scenario, expected] of [
+            ['tiny-change', ['1 more vs previous period (less than 0.1% increase)', '10 fewer vs previous period (1% decrease)']],
+            ['zero-baseline', ['2 more vs previous period (which was zero)', 'No change vs previous period']],
+            ['unavailable', ['Previous period unavailable', 'Previous period unavailable']],
+        ]) {
+            mode=scenario;
+            await page.goto('https://statistics.example.test/services/10/statistics');
+            assert.deepEqual(await comparisons.allTextContents(),expected);
         }
         mode='error';
         assert.equal((await page.goto('https://statistics.example.test/services/10/statistics')).status(),503);

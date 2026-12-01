@@ -24,7 +24,8 @@ $featureLayout = $blogLayout['layout'] === 'feature';
             <p class="mt-4">Save an article draft to see it here.</p>
             <a class="site-link" href="<?= e($servicePath . '/articles/new') ?>">Write an article</a>
         <?php else: ?>
-            <p class="mt-4">No saved drafts use this topic.</p>
+            <p class="mt-4">No saved drafts use this topic. To add one, set its topic in the article editor and save the draft. This does not publish the article.</p>
+            <a class="site-link" href="<?= e($servicePath . '/articles') ?>">Manage articles</a>
         <?php endif; ?>
     <?php else: ?>
         <div class="blog-index-drafts<?= $featureLayout ? ' blog-index-drafts-feature' : '' ?>" style="--blog-accent:<?= e($blogAccent) ?>">

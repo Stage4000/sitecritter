@@ -6,10 +6,16 @@
     const mode = studio.querySelector('[data-stack-mode]');
     const payload = studio.querySelector('[data-stack-input]');
     const list = studio.querySelector('[data-stack-list]');
+    const outline = studio.querySelector('[data-stack-outline]');
+    const outlineLabel = studio.querySelector('[data-stack-outline-label]');
+    const outlineList = studio.querySelector('[data-stack-outline-list]');
     const status = studio.querySelector('[data-stack-status]');
     const palette = studio.querySelector('[data-palette]');
+    const paletteTriggers = studio.querySelectorAll('[data-open-palette]');
     const paletteHeading = studio.querySelector('[data-palette-heading]');
     const paletteOptions = studio.querySelector('[data-palette-options]');
+    const paletteSearch = studio.querySelector('[data-palette-search]');
+    const paletteEmpty = studio.querySelector('[data-palette-empty]');
     const undoButton = studio.querySelector('[data-undo-remove]');
     const allowed = ['hero', 'content', 'features', 'gallery', 'cta', 'faq', 'facts', 'form'];
     const names = {hero: 'Hero', content: 'Text', features: 'Highlights', gallery: 'Gallery', cta: 'Call to action', faq: 'FAQ', facts: 'Quick facts', form: 'Contact form'};
@@ -60,13 +66,30 @@
         setStatus(names[block.type] + ' moved to position ' + (target + 1) + '.');
     }
     function focusCard(index) { list.children[index]?.querySelector('[data-card-focus]')?.focus(); }
+    function filterPalette(announce = false) {
+        const terms = paletteSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        let count = 0;
+        for (const option of paletteOptions.children) {
+            const text = option.dataset.search;
+            const match = terms.every(term => text.includes(term));
+            option.hidden = !match;
+            // Explicit display overrides the preset's grid display declaration.
+            option.style.display = match ? '' : 'none';
+            if (match) count++;
+        }
+        paletteEmpty.hidden = count > 0;
+        if (announce) setStatus(count === 1 ? '1 matching block.' : count + ' matching blocks.');
+    }
     function setPalette(open, initiator = null) {
         palette.hidden = !open;
+        paletteTriggers.forEach(trigger => trigger.setAttribute('aria-expanded', String(open)));
         if (open) {
             paletteButton = initiator;
+            paletteSearch.value = '';
+            filterPalette();
             paletteHeading.focus();
         } else {
-            paletteButton?.focus();
+            (initiator || paletteButton)?.focus();
         }
     }
     function field(title, value, change, { area = false, max = 160, className = '', placeholder = '', lines = 0 } = {}) {
@@ -359,7 +382,11 @@
         const canvas = node('div', 'studio-canvas studio-' + block.type);
         Object.entries({...defaults, ...block.style}).forEach(([key, value]) => canvas.dataset[key] = value);
         const copyFields = node('div', 'studio-copy');
-        copyFields.append(field('Heading', block.heading, value => { block.heading = value; }, {className:'studio-heading-field', max:96, placeholder:'Add a heading'}));
+        copyFields.append(field('Heading', block.heading, value => {
+            block.heading = value;
+            const jump = outlineList.children[index]?.querySelector('button');
+            if (jump) jump.textContent = outlineText(block, index);
+        }, {className:'studio-heading-field', max:96, placeholder:'Add a heading'}));
         if (block.type === 'hero') copyFields.append(field('Subheading', block.subheading, value => { block.subheading = value; }, {max:220, placeholder:'A short introduction'}));
         if (block.type === 'hero' || block.type === 'content' || block.type === 'cta') copyFields.append(field('Body text', block.body, value => { block.body = value; }, {area:true,max:5000,placeholder:'Add your own text'}));
         if (block.type === 'cta') copyFields.append(
@@ -368,14 +395,34 @@
         );
         if (block.type === 'faq') copyFields.append(faqEditor(block));
         if (block.type === 'facts') copyFields.append(factsEditor(block));
-        if (block.type === 'features') copyFields.append(field('Bullet points, one per line (up to 12)', (block.items || []).join('\n'), value => { block.items = lineList(value); }, {area:true,max:2000,lines:4}));
+        if (block.type === 'features') copyFields.append(field('Bullet points, one per line (up to 12)', (block.items || []).join('\n'), value => { block.items = lineList(value); }, {area:true,max:2000,lines:4,placeholder:'Add a key point on each line'}));
         if (block.type === 'form') copyFields.append(field('Introduction', block.intro, value => { block.intro = value; }, {area:true,max:1000}), node('p', 'studio-form-example', 'Name · Email · Message'));
         canvas.append(copyFields);
         if (block.type === 'hero' || block.type === 'content' || block.type === 'gallery') canvas.append(mediaEditor(block));
         card.append(bar, canvas, settings(block, canvas));
         return card;
     }
+    function outlineText(block, index) {
+        const type = names[block.type];
+        const title = typeof block.heading === 'string' ? block.heading.trim() : '';
+        return (index + 1) + '. ' + type + (title && title.toLowerCase() !== type.toLowerCase() ? ': ' + title : '');
+    }
+    function drawOutline() {
+        outline.hidden = stack.length === 0;
+        outlineLabel.textContent = 'Page outline (' + stack.length + (stack.length === 1 ? ' block)' : ' blocks)');
+        outlineList.replaceChildren();
+        stack.forEach((block, index) => {
+            const item = node('li');
+            const jump = button(outlineText(block, index), () => {
+                focusCard(index);
+                setStatus('Moved to block ' + (index + 1) + '.');
+            }, 'studio-button text-break text-start');
+            item.append(jump);
+            outlineList.append(item);
+        });
+    }
     function draw() {
+        drawOutline();
         list.replaceChildren();
         if (stack.length === 0) {
             const empty = node('div', 'studio-empty');
@@ -384,10 +431,11 @@
         } else stack.forEach((block, index) => list.append(createCard(block, index)));
     }
     const presets = [
-        ['hero', 'Photo hero', 'A side-by-side introduction', 'hero-split', {heading:'Start with a strong headline', subheading:'Introduce what you do.', image_url:'', button:{label:'',url:''}, style:{tone:'tint',spacing:'roomy',layout:'split'}}],
-        ['hero', 'Centered hero', 'A bold, text-first opening', 'hero-dark', {heading:'Lead with your main message', body:'Make the next step clear for visitors.', style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
-        ['content', 'Text section', 'An introduction or story', 'text', {heading:'Tell your story',body:'Use this space to say what makes your business different.'}],
-        ['features', 'Highlights', 'A short list of key points', 'features', {heading:'Why choose us',items:['Clear next steps','Personal service','Helpful follow-up'],style:{tone:'tint',spacing:'normal',layout:'split'}}],
+        ['hero', 'Photo hero', 'A side-by-side introduction', 'hero-split', {heading:'', subheading:'', image_url:'', button:{label:'',url:''}, style:{tone:'tint',spacing:'roomy',layout:'split'}}],
+        ['hero', 'Centered hero', 'A bold, text-first opening', 'hero-dark', {heading:'', body:'', style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
+        ['content', 'Text section', 'An introduction or story', 'text', {heading:'',body:''}],
+        ['content', 'Photo and text', 'Pair an image with a short introduction or project story', 'photo-text', {heading:'',body:'',image_url:'',image_alt:'',style:{tone:'tint',spacing:'normal',layout:'split'}}],
+        ['features', 'Highlights', 'A short list of key points', 'features', {heading:'',items:[],style:{tone:'tint',spacing:'normal',layout:'split'}}],
         ['gallery', 'Photo grid', 'Even tiles for a set of photos', 'gallery', {heading:'Take a closer look', items:[]}],
         ['gallery', 'Project showcase', 'Lead with one image, then the supporting photos', 'showcase', {heading:'See the details', items:[],style:{tone:'light',spacing:'roomy',layout:'split'}}],
         ['cta', 'Call to action', 'An invitation with one clear button', 'cta', {heading:'Ready to get started?',body:'Tell visitors what happens when they take the next step.',button:{label:'Contact us',url:''},style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
@@ -403,14 +451,20 @@
             setStatus(title + ' added at position ' + stack.length + '.');
         }, 'studio-preset');
         item.dataset.insert = type;
+        item.dataset.search = [type, names[type], title, description].join(' ').toLowerCase();
         const graphic = node('span', 'studio-preset-graphic studio-tile-' + preview);
         graphic.setAttribute('aria-hidden', 'true');
         for (let i = 0; i < 3; i++) graphic.append(node('i'));
         item.append(graphic, node('strong', '', title), node('small', '', description));
         paletteOptions.append(item);
     });
-    studio.querySelectorAll('[data-open-palette]').forEach(control => control.addEventListener('click', () => setPalette(true, control)));
+    paletteTriggers.forEach(control => control.addEventListener('click', () => setPalette(palette.hidden, control)));
     studio.querySelector('[data-close-palette]').addEventListener('click', () => setPalette(false));
+    paletteSearch.addEventListener('input', () => filterPalette(true));
+    // The picker lives inside the draft form. Searching must never submit it.
+    paletteSearch.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
+    });
     palette.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); setPalette(false); } });
     undoButton.addEventListener('click', () => {
         if (!lastRemoved || stack.length >= 30) return;

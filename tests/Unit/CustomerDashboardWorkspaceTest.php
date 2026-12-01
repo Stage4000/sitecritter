@@ -23,11 +23,11 @@ return [
             ob_end_clean();
         }
         foreach (['/account', '#subscriptions', '#invoices', '/services/10#primary-domain',
-            '/services/10/builder', '/services/10/articles', '/services/11/forms',
+            '/services/10/builder', '/services/10/media', '/services/10/articles', '/services/11/forms',
             '/services/11/statistics', '/services/12', '/services/12#forwarders'] as $href) {
             test_assert_true(str_contains($html, 'href="' . $href . '"'));
         }
-        foreach (['/services/11/builder', '/services/11/articles', '/services/12/builder',
+        foreach (['/services/11/builder', '/services/11/media', '/services/11/articles', '/services/12/builder', '/services/12/media',
             '/services/12#primary-domain'] as $href) {
             test_assert_true(!str_contains($html, 'href="' . $href . '"'));
         }
@@ -50,6 +50,7 @@ return [
         }
         test_assert_true(str_contains($html, 'Consent site'));
         test_assert_true(str_contains($html, 'href="/support/services/21"'));
+        test_assert_true(!str_contains($html, 'Media library'));
         foreach (['href="/services/', 'href="/account"', 'href="/catalog"', '<form',
             '/billing/checkout', 'Invoice #991', 'PRIVATE_SUBSCRIPTION', 'PRIVATE_NOTIFICATION'] as $excluded) {
             test_assert_true(!str_contains($html, $excluded));

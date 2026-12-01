@@ -7,8 +7,8 @@ const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const php = [
     'require "tests/bootstrap.php";',
     '$mode="create"; $selectedTemplatePageId=0; $orderedTypes=[]; $editor=[]; $website=[]; $service=["id"=>10];',
-    'echo \'<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><form id="builder-editor-form" action="/services/10/builder/pages">\';',
-    'require "views/customer/partials/block-studio.php"; echo "</form>";',
+    'echo \'<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><form id="builder-editor-form" action="/services/10/builder/pages" onsubmit="this.dataset.submitAttempted=1;return false;">\';',
+    'require "views/customer/partials/block-studio.php"; echo "<button type=submit>Save draft</button></form>";',
 ].join(' ');
 const html = execFileSync('php', ['-r', php], {encoding:'utf8'});
 for (const width of [390, 1280]) {
@@ -28,8 +28,47 @@ for (const width of [390, 1280]) {
             });
             await page.goto('https://builder.example.test/');
             const payload = async () => JSON.parse(await page.locator('[data-stack-input]').inputValue());
+            const topPicker = page.getByRole('button',{name:'Add block',exact:true});
+            const bottomPicker = page.getByRole('button',{name:'Add another block',exact:true});
+            const palette = page.locator('#block-studio-palette');
+            assert.equal(await topPicker.getAttribute('aria-controls'),'block-studio-palette');
+            assert.equal(await bottomPicker.getAttribute('aria-controls'),'block-studio-palette');
+            assert.equal(await topPicker.getAttribute('aria-expanded'),'false');
+            assert.equal(await bottomPicker.getAttribute('aria-expanded'),'false');
+            assert.equal(await palette.isVisible(),false);
+            await bottomPicker.press('Enter');
+            assert.equal(await topPicker.getAttribute('aria-expanded'),'true');
+            assert.equal(await bottomPicker.getAttribute('aria-expanded'),'true');
+            await page.getByRole('button',{name:'Close',exact:true}).press('Enter');
+            assert.equal(await bottomPicker.evaluate(el=>el===document.activeElement),true);
+            assert.equal(await palette.isVisible(),false);
+            await topPicker.press('Enter');
+            await topPicker.press('Enter');
+            assert.equal(await topPicker.getAttribute('aria-expanded'),'false');
+            assert.equal(await bottomPicker.getAttribute('aria-expanded'),'false');
+            assert.equal(await topPicker.evaluate(el=>el===document.activeElement),true);
+            await topPicker.press('Enter');
+            assert.equal(await palette.isVisible(),true);
+            const search=page.getByRole('searchbox',{name:'Search blocks'});
+            await search.fill('gallery');
+            await search.press('Enter');
+            assert.equal(await page.locator('#builder-editor-form').getAttribute('data-submit-attempted'),null);
+            assert.equal(await page.locator('[data-palette-options] button:visible').count(),2);
+            assert.match(await page.locator('[data-stack-status]').innerText(),/2 matching blocks/);
+            await search.fill('not-a-block');
+            assert.equal(await page.locator('[data-palette-options] button:visible').count(),0);
+            assert.equal(await page.getByText('No blocks match. Try a different search.').isVisible(),true);
+            assert.deepEqual(await payload(),[]);
+            await search.press('Escape');
+            assert.equal(await page.getByRole('button',{name:'Add block',exact:true}).evaluate(el=>el===document.activeElement),true);
             await page.getByRole('button',{name:'Add block',exact:true}).press('Enter');
+            assert.equal(await search.inputValue(),'');
+            await search.fill('quick facts');
+            assert.equal(await page.locator('[data-palette-options] button:visible').count(),1);
             await page.getByRole('button',{name:/Quick facts Give/}).press('Enter');
+            assert.equal(await topPicker.getAttribute('aria-expanded'),'false');
+            assert.equal(await bottomPicker.getAttribute('aria-expanded'),'false');
+            assert.equal(await page.locator('[data-card-focus]').evaluate(el=>el===document.activeElement),true);
             assert.deepEqual((await payload())[0].facts,[{value:'',label:''}]);
             await page.getByLabel('Value 1',{exact:true}).fill('0');
             await page.getByLabel('Label 1',{exact:true}).fill('Hidden fees');
@@ -43,6 +82,42 @@ for (const width of [390, 1280]) {
             await page.getByLabel('Value 1',{exact:true}).last().fill('Wednesday');
             await page.getByRole('button',{name:'Move block 2 up',exact:true}).press('Enter');
             assert.deepEqual((await payload()).map(b=>b.facts[0].value),['Wednesday','Tuesday']);
+            await page.getByRole('button',{name:'Add block',exact:true}).press('Enter');
+            await page.getByRole('searchbox',{name:'Search blocks'}).fill('photo and text');
+            await page.getByRole('button',{name:/Photo and text Pair/}).press('Enter');
+            assert.deepEqual((await payload()).at(-1),{type:'content',heading:'',body:'',image_url:'',image_alt:'',
+                style:{tone:'tint',spacing:'normal',layout:'split'}});
+            const card=page.locator('.studio-card').last();
+            await card.getByLabel('Heading',{exact:true}).fill('Project notes');
+            await card.getByLabel('Body text',{exact:true}).fill('A before and after story.');
+            assert.equal((await payload()).at(-1).body,'A before and after story.');
+            const outline=page.locator('[data-stack-outline]');
+            await outline.getByText('Page outline (3 blocks)',{exact:true}).press('Enter');
+            assert.deepEqual(await outline.getByRole('button').allTextContents(),
+                ['1. Quick facts','2. Quick facts','3. Text: Project notes']);
+            const previousPayload=await payload();
+            await outline.getByRole('button',{name:'3. Text: Project notes',exact:true}).press('Enter');
+            assert.equal(await card.locator('[data-card-focus]').evaluate(el=>el===document.activeElement),true);
+            assert.deepEqual(await payload(),previousPayload);
+            await page.getByRole('button',{name:'Move block 3 up',exact:true}).press('Enter');
+            assert.equal(await outline.getByRole('button',{name:'2. Text: Project notes',exact:true}).count(),1);
+
+
+            const beforeNewPresets=await payload();
+            for (const [title, expected] of [
+                ['Photo hero', {type:'hero',heading:'',subheading:'',image_url:'',button:{label:'',url:''},style:{tone:'tint',spacing:'roomy',layout:'split'}}],
+                ['Centered hero', {type:'hero',heading:'',body:'',style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
+                ['Text section', {type:'content',heading:'',body:''}],
+                ['Highlights', {type:'features',heading:'',items:[],style:{tone:'tint',spacing:'normal',layout:'split'}}],
+            ]) {
+                await topPicker.press('Enter');
+                await search.fill(title);
+                await page.getByRole('button',{name:new RegExp('^'+title+' ')}).press('Enter');
+                assert.deepEqual((await payload()).at(-1),expected);
+                assert.equal(await page.locator('.studio-card').last().getByLabel('Heading',{exact:true}).inputValue(),'');
+            }
+            assert.deepEqual((await payload()).slice(0,beforeNewPresets.length),beforeNewPresets);
+            assert.equal(await page.locator('#builder-editor-form').getAttribute('data-submit-attempted'),null);
             assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
             assert.deepEqual(issues,[]);
         } finally {

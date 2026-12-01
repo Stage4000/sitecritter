@@ -36,15 +36,21 @@ $filteredPath = $topic === null ? $articlesPath : $articlesPath . '?topic=' . ra
     <?php else: ?>
         <h2 class="text-break"><?= $topic === null ? 'Saved drafts' : 'Saved drafts for ' . e($topic) ?></h2>
         <?php foreach ($articles as $item): ?>
-            <?php $savedTopic = $item['category'] ?? ''; ?>
+            <?php
+                $savedTopic = $item['category'] ?? '';
+                $draftPath = $articlesPath . '/' . (int) $item['id'];
+                $draftTitle = (string) $item['title'];
+            ?>
             <article class="message-card">
-                <h3 class="h5">
-                    <a class="d-inline-flex align-items-center" style="min-height:44px" href="<?= e($articlesPath . '/' . (int) $item['id']) ?>"><?= e((string) $item['title']) ?></a>
-                </h3>
+                <h3 class="h5 text-break"><?= e($draftTitle) ?></h3>
                 <span>Draft · Not published</span>
                 <span>Saved <?= e((string) $item['updated_at']) ?> (server time)</span>
-                <a class="site-link mt-2" href="<?= e($articlesPath . '/' . (int) $item['id'] . '/preview') ?>"
-                    aria-label="Preview saved draft: <?= e((string) $item['title']) ?>">Preview saved draft</a>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    <a class="site-link" href="<?= e($draftPath) ?>"
+                        aria-label="Edit draft: <?= e($draftTitle) ?>">Edit draft</a>
+                    <a class="site-link" href="<?= e($draftPath . '/preview') ?>"
+                        aria-label="Preview saved draft: <?= e($draftTitle) ?>">Preview saved draft</a>
+                </div>
                 <?php if ($topic === null && $savedTopic !== ''): ?>
                     <a class="site-link mt-2 text-break" href="<?= e($articlesPath . '?topic=' . rawurlencode($savedTopic)) ?>"
                         aria-label="Filter by topic <?= e($savedTopic) ?>"><?= e($savedTopic) ?></a>
