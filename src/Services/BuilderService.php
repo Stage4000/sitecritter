@@ -509,8 +509,10 @@ class BuilderService
 
     /**
      * @param array<mixed> $input
+     * @param (callable(): void)|null $authorize
+     * @return array{identity:string,version:string,values:array<string,string>}
      */
-    public function updateWebsiteSettings(int $customerId, int $serviceId, array $input, ?int $actorUserId): void
+    public function updateWebsiteSettings(int $customerId, int $serviceId, array $input, ?int $actorUserId, ?string $version = null, ?callable $authorize = null): array
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
         $website = $context['website'];
@@ -520,10 +522,26 @@ class BuilderService
             throw new RuntimeException('Website name is required.');
         }
 
-        $theme = $this->siteSettings()->fromInput($input, $website['theme']);
-
-        $themeJson = json_encode($theme, JSON_THROW_ON_ERROR);
-        BuilderSettingsTransaction::run($this->app->db()->pdo(), function () use ($website, $name, $themeJson, $serviceId, $actorUserId): void {
+        return BuilderSettingsTransaction::run($this->app->db()->pdo(), function () use ($website, $name, $input, $customerId, $serviceId, $actorUserId, $version, $authorize): array {
+            $pdo = $this->app->db()->pdo();
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $query = $pdo->prepare("SELECT w.id, w.name, w.theme_json FROM websites w JOIN services s ON s.id=w.service_id
+                JOIN plans p ON p.id=s.plan_id WHERE w.id=:website AND s.id=:service AND s.customer_id=:customer
+                AND s.service_type='website_hosting' AND p.builder_enabled<>0 AND w.builder_enrolled=1" . $lock);
+            $query->execute(['website'=>$website['id'], 'service'=>$serviceId, 'customer'=>$customerId]);
+            $current = $query->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($current)) throw new BuilderSettingsAccessChanged('Website settings access changed. Reopen this website.');
+            if ($authorize !== null) $authorize();
+            $before = BuilderSettingsSnapshot::forWebsite($current, $serviceId);
+            $beforeTheme = $this->siteSettings()->hydrate($current['theme_json']);
+            $theme = $this->siteSettings()->fromInput($input, $beforeTheme);
+            $themeJson = json_encode($theme, JSON_THROW_ON_ERROR);
+            $after = BuilderSettingsSnapshot::forWebsite(['id'=>$current['id'], 'name'=>$name, 'theme_json'=>$themeJson], $serviceId);
+            if ($version !== null) {
+                if (preg_match('/\A[a-f0-9]{64}\z/D', $version) !== 1) throw new RuntimeException('Reload the website settings form.');
+                if ($before['values'] === $after['values'] && $beforeTheme === $theme && $current['name'] === $name) return $before;
+                if (!hash_equals($before['version'], $version)) throw new BuilderSettingsConflict($before);
+            }
             $statement = $this->app->db()->pdo()->prepare(
                 'UPDATE websites
                  SET name = :name, theme_json = :theme_json, updated_at = NOW()
@@ -548,6 +566,7 @@ class BuilderService
             $this->app->audit()->log($actorUserId, 'builder.website_settings_updated', 'website', (int) $website['id'], [
                 'service_id' => $serviceId,
             ]);
+            return $after;
         });
     }
 
