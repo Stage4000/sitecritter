@@ -77,7 +77,15 @@
                     <thead><tr><th>Page</th><th>Slug</th><th>Homepage</th><th>Published</th><th>Quality</th><th>Updated</th><th></th></tr></thead>
                     <tbody>
                         <?php if (!$website['pages']): ?>
-                            <tr><td colspan="7" class="text-muted">No pages yet.</td></tr>
+                            <tr>
+                                <td colspan="7">
+                                    <div class="py-3" data-builder-empty-pages>
+                                        <p class="fw-semibold mb-1">Start with a homepage</p>
+                                        <p class="text-muted mb-2">Create a page and save it as a draft. Saving does not change the live site. Preview the page before you publish.</p>
+                                        <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create your first page</a>
+                                    </div>
+                                </td>
+                            </tr>
                         <?php endif; ?>
                         <?php foreach ($website['pages'] as $page): ?>
                             <?php
