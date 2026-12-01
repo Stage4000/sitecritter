@@ -2,13 +2,20 @@
 <div class="alert alert-warning">Runtime ready. Public delivery is held pending frontend acceptance.</div>
 <?php endif; ?>
 <div class="container py-4">
+    <?php
+    [$backPath, $backLabel] = match ($service['service_type']) {
+        'website_hosting' => ['/dashboard#websites', 'Back to websites'],
+        'email_service' => ['/dashboard#email', 'Back to email services'],
+        default => ['/dashboard', 'Back to dashboard'],
+    };
+    ?>
     <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
         <div>
             <p class="text-muted small mb-1"><?= e($service['product_name']) ?></p>
             <h1 class="h3 mb-1"><?= e($service['name']) ?></h1>
             <p class="text-muted mb-0"><?= $service['service_type'] === 'email_service' ? 'Manage mailboxes and forwarding for this email service.' : 'Manage hosting, domains, SSL and linked services.' ?></p>
         </div>
-        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/dashboard">Back to dashboard</a>
+        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($backPath) ?>"><?= e($backLabel) ?></a>
     </div>
     <?php
         $isEmailService = $service['service_type'] === 'email_service';
@@ -66,7 +73,7 @@
     </div>
 
     <?php if ($service['suspension_reason']): ?>
-        <div class="container px-0 mb-4">
+        <div class="container px-0 mb-4" id="service-hold" tabindex="-1">
             <div class="alert alert-warning mb-0">
                 <div class="fw-semibold">Service hold</div>
                 <div><?= e($service['suspension_reason']) ?></div>
@@ -130,6 +137,7 @@
 
     <div class="row g-4">
         <div class="col-lg-7">
+            <?php if (!$isEmailService): ?>
             <div class="card table-card mb-4" id="website" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Website</h2>
@@ -169,11 +177,14 @@
                         <?php else: ?>
                             <p class="mb-0">This plan hosts your custom website. The website builder is not required.</p>
                         <?php endif; ?>
+                    <?php elseif ($isWebsiteService): ?>
+                        <?php require __DIR__ . '/partials/website-setup-pending.php'; ?>
                     <?php else: ?>
-                        <p class="text-muted mb-0">No website record exists yet. Pay the invoice and run the worker to provision it.</p>
+                        <p class="text-muted mb-0">This service does not have a website to manage.</p>
                     <?php endif; ?>
                 </div>
             </div>
+            <?php endif; ?>
 
             <?php if (\App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
                 <div class="card table-card mb-4">
