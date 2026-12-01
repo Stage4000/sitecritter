@@ -213,10 +213,25 @@ Bounded noncredential drafts are rendered inline only after authorization and CS
 they are never put into session old-input storage. Account identity binding rejects
 forms from a different signed-in user/customer before retaining submitted names.
 
+With JavaScript, Save names posts to the same scoped route and updates the page
+inline. The JSON acknowledgement contains only the authorized identity, saved
+names and revision captured inside the write transaction. A single request may
+run at a time; typing remains available and edits made during a save stay unsaved.
+Conflicts show the current saved names before a second explicit save can use that
+revision. Validation retains the original revision, and access/session failures,
+redirects, malformed responses, network loss and timeouts retain the draft without
+automatic retries. A restored-page generation cannot consume an earlier pending
+acknowledgement. Status and field errors are announced inline without moving focus;
+unsaved or pending edits retain the leave-page warning. Native page submission
+remains available when JavaScript or the fetch APIs are unavailable.
+
 `CustomerProfileInputTest`, real MariaDB `Integration/CustomerProfileTest`, and
 intercepted browser `Browser/CustomerProfileTest.mjs` cover limits/escaping, atomic
 failure rollback, retries, multi-user/tab conflicts, authorization and canceled
-navigation/Enter/button behavior. This is component/browser fixture proof, not
+navigation/Enter/button behavior. Browser cases also cover two viewport widths,
+no-reload saves, receipt normalization, typing during delayed responses, duplicate
+submission, conflict comparison, lost acknowledgements, safe error display and a
+simulated persisted pageshow. This is component/browser fixture proof, not
 deployed session/transport acceptance or account recovery/email verification.
 
 The application native runtime remains unavailable. The separately reviewed

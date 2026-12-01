@@ -12,15 +12,9 @@
             </dl>
         </div>
     </section>
-    <?php if ($message !== ''): ?>
-        <div class="alert alert-warning" role="alert"><?= e($message) ?></div>
-        <p>Currently saved: <?= e($profile['full_name']) ?> · <?= e($profile['company_name']) ?>.</p>
-    <?php endif; ?>
-    <?php if (isset($errors['form'])): ?>
-        <p class="text-danger" role="alert"><?= e($errors['form']) ?></p>
-        <p>Currently saved: <?= e($profile['full_name']) ?> · <?= e($profile['company_name']) ?>.</p>
-    <?php endif; ?>
-    <form class="card" id="account-profile" method="post" action="/account" aria-labelledby="profile-names-heading" data-unsaved="<?= $unsaved ? 'true' : 'false' ?>">
+    <div id="profile-feedback" class="alert alert-warning" role="alert"<?= $message === '' && !isset($errors['form']) ? ' hidden' : '' ?>><?= e($message !== '' ? $message : ($errors['form'] ?? '')) ?></div>
+    <p id="profile-comparison"<?= $message === '' && !isset($errors['form']) ? ' hidden' : '' ?>>Currently saved: <?= e($profile['full_name']) ?> · <?= e($profile['company_name']) ?>.</p>
+    <form class="card" id="account-profile" method="post" action="/account" aria-labelledby="profile-names-heading" data-unsaved="<?= $unsaved ? 'true' : 'false' ?>" data-saved-full-name="<?= e($profile['full_name']) ?>" data-saved-company-name="<?= e($profile['company_name']) ?>">
         <div class="card-body">
             <h2 class="h5" id="profile-names-heading">Edit your names</h2>
             <p class="small text-body-secondary">The business name is shared across your customer account.</p>
@@ -30,8 +24,8 @@
             <?php foreach (['full_name' => ['Full name', 'name'], 'company_name' => ['Business name', 'organization']] as $field => [$label, $autocomplete]): ?>
                 <div class="mb-3">
                     <label class="form-label" for="profile-<?= e($field) ?>"><?= e($label) ?></label>
-                    <input class="form-control" id="profile-<?= e($field) ?>" name="<?= e($field) ?>" autocomplete="<?= e($autocomplete) ?>" value="<?= e($values[$field]) ?>" maxlength="255" required<?= isset($errors[$field]) ? ' aria-invalid="true" aria-describedby="error-' . e($field) . '"' : '' ?>>
-                    <?php if (isset($errors[$field])): ?><p class="text-danger" id="error-<?= e($field) ?>" role="alert"><?= e($errors[$field]) ?></p><?php endif; ?>
+                    <input class="form-control" id="profile-<?= e($field) ?>" name="<?= e($field) ?>" autocomplete="<?= e($autocomplete) ?>" value="<?= e($values[$field]) ?>" maxlength="255" required aria-describedby="error-<?= e($field) ?>"<?= isset($errors[$field]) ? ' aria-invalid="true"' : '' ?>>
+                    <p class="text-danger" id="error-<?= e($field) ?>" role="alert"<?= isset($errors[$field]) ? '' : ' hidden' ?>><?= e($errors[$field] ?? '') ?></p>
                 </div>
             <?php endforeach; ?>
             <p id="profile-save-status" role="status"><?= $unsaved ? 'Unsaved account edits. Save before leaving this page.' : 'No unsaved account edits.' ?></p>
@@ -46,18 +40,120 @@
 (() => {
     const form = document.getElementById('account-profile');
     if (!form) return;
-    let dirty = form.dataset.unsaved === 'true';
+    const fields = ['full_name', 'company_name'];
+    const controls = Object.fromEntries(fields.map(field => [field, form.elements.namedItem(field)]));
+    const status = document.getElementById('profile-save-status');
+    const feedback = document.getElementById('profile-feedback');
+    const comparison = document.getElementById('profile-comparison');
+    const button = form.querySelector('button[type=submit]');
+    const identity = form.elements.namedItem('profile_identity');
+    const version = form.elements.namedItem('profile_version');
+    let saved = { full_name: form.dataset.savedFullName, company_name: form.dataset.savedCompanyName };
+    let uncertain = form.dataset.unsaved === 'true';
+    let dirty = uncertain;
     let submitting = false;
+    let pending = false;
+    let generation = 0;
+    let controller;
+    const updateDirty = () => { dirty = uncertain || fields.some(field => controls[field].value !== saved[field]); };
     const markDirty = () => {
-        dirty = true;
-        document.getElementById('profile-save-status').textContent = 'Unsaved account edits. Save before leaving this page.';
+        updateDirty();
+        status.textContent = pending ? 'Saving names. Any newer edits will remain unsaved.' : dirty ? 'Unsaved account edits. Save before leaving this page.' : 'No unsaved account edits.';
     };
     form.addEventListener('input', markDirty);
     form.addEventListener('change', markDirty);
-    form.addEventListener('submit', () => { submitting = true; });
-    window.addEventListener('pageshow', () => { submitting = false; });
+    const showFeedback = message => { feedback.textContent = message; feedback.hidden = false; };
+    const validSnapshot = (value, expectedIdentity) => value && value.identity === expectedIdentity && identity.value === expectedIdentity
+        && typeof value.version === 'string' && /^[a-f0-9]{64}$/.test(value.version)
+        && fields.every(field => typeof value[field] === 'string' && value[field].length > 0 && value[field].length <= 1020);
+    form.addEventListener('submit', async event => {
+        if (!window.fetch || !window.FormData || !window.AbortController) { submitting = true; return; }
+        event.preventDefault();
+        if (pending) return;
+        const requestGeneration = ++generation;
+        const sent = Object.fromEntries(fields.map(field => [field, controls[field].value]));
+        const expectedIdentity = identity.value;
+        const body = new FormData(form);
+        const requestController = new AbortController();
+        controller = requestController;
+        const timer = setTimeout(() => requestController.abort(), 30000);
+        pending = true;
+        button.disabled = true;
+        form.setAttribute('aria-busy', 'true');
+        feedback.hidden = true;
+        comparison.hidden = true;
+        for (const field of fields) {
+            controls[field].removeAttribute('aria-invalid');
+            document.getElementById('error-' + field).hidden = true;
+        }
+        status.textContent = 'Saving names…';
+        try {
+            const response = await fetch(form.action, { method: 'POST', body, credentials: 'same-origin', redirect: 'error',
+                headers: { Accept: 'application/json' }, signal: requestController.signal });
+            if (!(response.headers.get('Content-Type') || '').includes('application/json')) throw new Error('Unconfirmed response');
+            const result = await response.json();
+            if (requestGeneration !== generation) return;
+            if (response.status === 200 && result.ok === true && validSnapshot(result.profile, expectedIdentity)) {
+                const receipt = result.profile;
+                for (const field of fields) {
+                    if (controls[field].value === sent[field]) controls[field].value = receipt[field];
+                }
+                saved = { full_name: receipt.full_name, company_name: receipt.company_name };
+                version.value = receipt.version;
+                uncertain = false;
+                for (const name of document.querySelectorAll('.site-account-name')) name.textContent = receipt.full_name;
+                updateDirty();
+                status.textContent = dirty ? 'Earlier names saved. Your newer edits are unsaved.' : 'Account names saved.';
+            } else if (response.status === 409 && result.ok === false && validSnapshot(result.current, expectedIdentity)) {
+                saved = { full_name: result.current.full_name, company_name: result.current.company_name };
+                version.value = result.current.version;
+                comparison.textContent = 'Currently saved: ' + saved.full_name + ' · ' + saved.company_name + '.';
+                comparison.hidden = false;
+                uncertain = true;
+                showFeedback('Your account changed in another tab. Compare the saved names with your edits before saving again.');
+                status.textContent = 'Your edits are unsaved. Review the saved names before retrying.';
+            } else if (response.status === 422 && result.ok === false && result.errors && typeof result.errors === 'object') {
+                for (const field of fields) {
+                    if (typeof result.errors[field] !== 'string' || controls[field].value !== sent[field]) continue;
+                    const error = document.getElementById('error-' + field);
+                    error.textContent = result.errors[field]; error.hidden = false;
+                    controls[field].setAttribute('aria-invalid', 'true');
+                }
+                uncertain = true;
+                showFeedback(typeof result.errors.form === 'string' ? result.errors.form : 'The submitted names need correction. Review your edits and save again.');
+                status.textContent = 'Your edits are unsaved.';
+            } else if ([401, 403, 419].includes(response.status) && result.ok === false) {
+                uncertain = true;
+                showFeedback('Account access or your session changed. Keep your edits and reopen your account before retrying.');
+                status.textContent = 'Your edits are unsaved.';
+            } else throw new Error('Unconfirmed response');
+        } catch {
+            if (requestGeneration !== generation) return;
+            uncertain = true;
+            showFeedback('Saving could not be confirmed. Your edits remain here. Review your account before retrying.');
+            status.textContent = 'Save unconfirmed. Your edits remain on this page.';
+        } finally {
+            clearTimeout(timer);
+            if (requestGeneration === generation) {
+                pending = false;
+                button.disabled = false;
+                form.removeAttribute('aria-busy');
+                updateDirty();
+            }
+        }
+    });
+    window.addEventListener('pageshow', event => {
+        submitting = false;
+        if (!event.persisted || !pending) return;
+        ++generation;
+        controller?.abort();
+        pending = false; uncertain = true;
+        button.disabled = false; form.removeAttribute('aria-busy');
+        showFeedback('Saving could not be confirmed after returning to this page. Review your account before retrying.');
+        markDirty();
+    });
     window.addEventListener('beforeunload', event => {
-        if (dirty && !submitting) { event.preventDefault(); event.returnValue = ''; }
+        if ((dirty || pending) && !submitting) { event.preventDefault(); event.returnValue = ''; }
     });
 })();
 </script>
