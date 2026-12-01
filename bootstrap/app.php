@@ -109,6 +109,7 @@ $app->router()->post('/admin/jobs/{id}/registrar-review', [App\Controllers\Admin
 $app->router()->get('/admin/platform-settings', [App\Controllers\PlatformSuperAdminController::class, 'index']);
 $app->router()->post('/admin/platform-settings/display-name', [App\Controllers\PlatformSuperAdminController::class, 'changeDisplayName']);
 $app->router()->post('/admin/platform-settings/pixabay-key', [App\Controllers\PlatformSuperAdminController::class, 'replacePixabayKey']);
+$app->router()->post('/admin/platform-settings/namesilo-key', [App\Controllers\PlatformSuperAdminController::class, 'replaceNameSiloKey']);
 $app->router()->post('/admin/platform-settings/super-admins', [App\Controllers\PlatformSuperAdminController::class, 'changeGrant']);
 $app->router()->get('/admin/audit', [App\Controllers\AdminController::class, 'audit']);
 

@@ -25,8 +25,7 @@ final class PlatformSuperAdminController
         if ($access === null) {
             return $this->denied();
         }
-        $credentialKeys = ['Stripe payments' => 'stripe.secret_key', 'Stripe webhooks' => 'stripe.webhook_secret',
-            'Domain registrar' => 'registrar.api_key'];
+        $credentialKeys = ['Stripe payments' => 'stripe.secret_key', 'Stripe webhooks' => 'stripe.webhook_secret'];
         $integrations = [];
         foreach ($credentialKeys as $label => $key) {
             $integrations[$label] = trim((string) $this->app->config($key, '')) !== '';
@@ -35,6 +34,7 @@ final class PlatformSuperAdminController
             'canManageGrants' => $access === PlatformSuperAdmin::OWNER,
             'integrations' => $integrations,
             'pixabayCredential' => (new PlatformIntegrationCredentials($this->app))->pixabayStatus(),
+            'namesiloCredential' => (new PlatformIntegrationCredentials($this->app))->namesiloStatus(),
             'platformName' => $policy->configuredDisplayName() ?? (string) $this->app->config('name', 'SiteCritter'),
             'platformEnvironment' => (string) $this->app->config('env', ''),
         ];
@@ -82,6 +82,27 @@ final class PlatformSuperAdminController
             flash('success', 'Pixabay credential replaced.');
         } catch (Throwable) {
             flash('danger', 'Replacement could not be confirmed. Check the operator key, your current password, and the integration status before retrying.');
+        }
+        return $this->app->redirect('/admin/platform-settings', 303);
+    }
+
+    public function replaceNameSiloKey(Request $request): Response
+    {
+        $token = $request->bodyInput('_csrf');
+        if ((new PlatformSuperAdmin($this->app))->currentAccess() === null
+            || !is_string($token) || $token === '' || !verify_csrf($token)) {
+            return $this->denied();
+        }
+        $secret = $request->bodyInput('replacement');
+        $password = $request->bodyInput('current_password');
+        try {
+            if (!is_string($secret) || !is_string($password)) {
+                throw new RuntimeException('Required inputs missing.');
+            }
+            (new PlatformIntegrationCredentials($this->app))->replaceNameSiloKey($secret, $password);
+            flash('success', 'NameSilo credential replaced.');
+        } catch (Throwable) {
+            flash('danger', 'Replacement could not be confirmed. Check the integration status and your current password before retrying.');
         }
         return $this->app->redirect('/admin/platform-settings', 303);
     }

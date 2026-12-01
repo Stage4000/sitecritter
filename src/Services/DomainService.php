@@ -661,7 +661,7 @@ class DomainService
 
     private function registrar(): RegistrarService
     {
-        return $this->registrarService ?? RegistrarService::fromConfig((array) $this->app->config('registrar', []));
+        return $this->registrarService ?? $this->app->registrar();
     }
 
     private function defaultDnsTarget(): string

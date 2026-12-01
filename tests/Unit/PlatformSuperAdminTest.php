@@ -50,6 +50,7 @@ return [
                     'name' => 'Synthetic platform',
                     'stripe' => ['secret_key' => 'SYNTHETIC_SECRET_DO_NOT_RENDER'],
                     'pixabay' => ['api_key' => 'fixture-environment-value', 'base_url' => 'https://fixture.invalid/api/'],
+                    'registrar' => ['provider' => 'namesilo', 'api_key' => 'fixture-registrar-fallback', 'namesilo_endpoint' => 'https://www.namesilo.com/api'],
                     'paths' => ['views' => dirname(__DIR__, 2) . '/views'],
                     'db' => ['dsn' => 'sqlite::memory:', 'user' => null, 'pass' => null,
                         'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]],
@@ -159,8 +160,26 @@ return [
             test_assert_throws(fn () => $credentials->replacePixabayKey('fixture-rollback-proof','test only password'),RuntimeException::class);
             $db->exec('DROP TRIGGER fail_credential_audit');
             test_assert_true(hash_equals($params['replacement'],$credentials->pixabayConfig()['api_key']));
+            $key = new ReflectionProperty(App\Services\RegistrarService::class, 'apiKey');
+            test_assert_true(hash_equals('fixture-registrar-fallback',$key->getValue($app->registrar())));
+            $regRequest = static fn (array $args): Request => new Request('POST','/admin/platform-settings/namesilo-key',[],$args,'',[]);
+            $regParams = ['replacement'=>'fixture-registrar-override','current_password'=>'test only password'];
+            test_assert_same(403,$status($controller->replaceNameSiloKey($regRequest($regParams))));
+            test_assert_same(303,$status($controller->replaceNameSiloKey($regRequest($regParams+['_csrf'=>'fixture-csrf']))));
+            test_assert_true(hash_equals($regParams['replacement'],$key->getValue($app->registrar())));
+            $registrarAudit = $app->audit()->recent()[0];
+            test_assert_same('{"setting":"namesilo_api_key"}',$registrarAudit['context_json']);
+            test_assert_same(2,(int)$registrarAudit['actor_user_id']);
+            $nameScreen = $body($controller->index($request));
+            test_assert_true(str_contains($nameScreen,'action="/admin/platform-settings/namesilo-key"'));
+            test_assert_true(!str_contains($nameScreen,$regParams['replacement']));
+            $db->exec("UPDATE platform_integration_credentials SET ciphertext_base64 =
+                (SELECT ciphertext_base64 FROM platform_integration_credentials WHERE setting_name='pixabay_api_key'),
+                nonce_base64 = (SELECT nonce_base64 FROM platform_integration_credentials WHERE setting_name='pixabay_api_key')
+                WHERE setting_name='namesilo_api_key'");
+            test_assert_true(!$app->registrar()->isConfigured());
             $credentials->replacePixabayKey($params['replacement'],'test only password');
-            $secondRow = $db->query('SELECT * FROM platform_integration_credentials')->fetch(PDO::FETCH_ASSOC);
+            $secondRow = $db->query("SELECT * FROM platform_integration_credentials WHERE setting_name='pixabay_api_key'")->fetch(PDO::FETCH_ASSOC);
             test_assert_true($row['nonce_base64'] !== $secondRow['nonce_base64']);
             putenv('SC_SETTINGS_MASTER_KEY_V1');
             $resetClient();
@@ -187,6 +206,7 @@ return [
             $policy->changeGrant(2,false,'test only password');
             $identity->fresh = ['id' => 2,'name' => 'Revoked', 'roles' => ['admin']];
             test_assert_same(403,$status($controller->replacePixabayKey($keyRequest($params+['_csrf'=>'fixture-csrf']))));
+            test_assert_same(403,$status($controller->replaceNameSiloKey($regRequest($regParams+['_csrf'=>'fixture-csrf']))));
             test_assert_same(403,$status($controller->changeDisplayName($post(['_csrf'=>'fixture-csrf','display_name'=>'Revoked','current_password'=>'test only password']))));
             test_assert_same(403,$status($controller->index($request)));
             test_assert_throws(fn () => $app->audit()->recent(), RuntimeException::class);

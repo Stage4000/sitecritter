@@ -34,6 +34,7 @@
                     <dt><?= e($name) ?></dt><dd><?= $configured ? 'Configured · hidden' : 'Not configured' ?></dd>
                 <?php endforeach; ?>
                 <dt>Pixabay</dt><dd><?= e($pixabayCredential['label'] ?? 'Not configured') ?></dd>
+                <dt>NameSilo</dt><dd><?= e($namesiloCredential['label'] ?? 'Not configured') ?></dd>
             </dl>
             <?php if (!empty($pixabayCredential['canReplace'])): ?>
                 <form class="mt-3" method="post" action="/admin/platform-settings/pixabay-key">
@@ -50,6 +51,20 @@
                 </form>
             <?php else: ?>
                 <p class="form-text mb-0">Replacing the key requires the operator-managed encryption service to be available.</p>
+            <?php endif; ?>
+            <?php if (!empty($namesiloCredential['canReplace'])): ?>
+                <form class="mt-4" method="post" action="/admin/platform-settings/namesilo-key">
+                    <?= csrf_input() ?>
+                    <div class="mb-3">
+                        <label class="form-label" for="namesilo-replacement">Replacement NameSilo API key</label>
+                        <input class="form-control" id="namesilo-replacement" type="password" name="replacement" autocomplete="new-password" maxlength="256" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="namesilo-current-password">Your current password</label>
+                        <input class="form-control" id="namesilo-current-password" type="password" name="current_password" autocomplete="current-password" maxlength="1024" required>
+                    </div>
+                    <button class="btn btn-primary" type="submit">Replace NameSilo key</button>
+                </form>
             <?php endif; ?>
         </div>
     </section>

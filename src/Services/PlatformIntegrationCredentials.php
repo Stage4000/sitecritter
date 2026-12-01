@@ -10,10 +10,12 @@ use PDOStatement;
 use RuntimeException;
 use Throwable;
 
-/** Fixed, single-integration credential boundary. Never return a secret to a view or audit payload. */
+/** Fixed-allowlist integration credential boundary. Never return a secret to a view or audit payload. */
 final class PlatformIntegrationCredentials
 {
     private const PIXABAY = 'pixabay_api_key';
+    private const NAMESILO = 'namesilo_api_key';
+    private const NAMESILO_ENDPOINT = 'https://www.namesilo.com/api';
     public const PIXABAY_ENDPOINT = 'https://pixabay.com/api/';
 
     public function __construct(private readonly Application $app)
@@ -25,14 +27,14 @@ final class PlatformIntegrationCredentials
     {
         // Source errors disable the client rather than falling back to a possible stale key.
         try {
-            $row = $this->record($this->app->db()->pdo());
+            $row = $this->record($this->app->db()->pdo(), self::PIXABAY);
             if ($row === null) {
                 return [
                     'api_key' => (string) $this->app->config('pixabay.api_key', ''),
                     'base_url' => (string) $this->app->config('pixabay.base_url', self::PIXABAY_ENDPOINT),
                 ];
             }
-            return ['api_key' => $this->decrypt($row), 'base_url' => self::PIXABAY_ENDPOINT];
+            return ['api_key' => $this->decrypt(self::PIXABAY, $row), 'base_url' => self::PIXABAY_ENDPOINT];
         } catch (Throwable) {
             return ['api_key' => '', 'base_url' => self::PIXABAY_ENDPOINT];
         }
@@ -50,12 +52,12 @@ final class PlatformIntegrationCredentials
             // No operator key installed; the web replacement form stays unavailable.
         }
         try {
-            $row = $this->record($this->app->db()->pdo());
+            $row = $this->record($this->app->db()->pdo(), self::PIXABAY);
             if ($row === null) {
                 $label = trim((string) $this->app->config('pixabay.api_key', '')) !== ''
                     ? 'Configured by deployment · hidden' : 'Not configured';
             } else {
-                $test = $this->decrypt($row);
+                $test = $this->decrypt(self::PIXABAY, $row);
                 sodium_memzero($test);
                 $label = 'Encrypted override configured · hidden';
             }
@@ -68,10 +70,89 @@ final class PlatformIntegrationCredentials
         ];
     }
 
+    /** @return array<mixed> */
+    public function registrarConfig(): array
+    {
+        $config = (array) $this->app->config('registrar', []);
+        if (!self::isNameSilo($config)) {
+            return $config;
+        }
+        try {
+            $row = $this->record($this->app->db()->pdo(), self::NAMESILO);
+            if ($row !== null) {
+                if (!self::matchesNameSiloEndpoint($config)) {
+                    throw new RuntimeException('NameSilo credential override cannot use this endpoint.');
+                }
+                $config['api_key'] = $this->decrypt(self::NAMESILO, $row);
+            }
+        } catch (Throwable) {
+            // Preserve mode and endpoint, but deny authenticated reads rather than reuse a stale key.
+            $config['api_key'] = '';
+        }
+        return $config;
+    }
+
+    /** @return array{label:string,canReplace:bool} */
+    public function namesiloStatus(): array
+    {
+        $config = (array) $this->app->config('registrar', []);
+        if (!self::isNameSilo($config) || !self::matchesNameSiloEndpoint($config)) {
+            return ['label' => 'NameSilo or its supported HTTPS endpoint is not enabled', 'canReplace' => false];
+        }
+        $usableMaster = false;
+        try {
+            $master = $this->master($this->activeVersion());
+            sodium_memzero($master);
+            $usableMaster = true;
+        } catch (Throwable) {
+            // Only deployment operators can provision a master key.
+        }
+        try {
+            $row = $this->record($this->app->db()->pdo(), self::NAMESILO);
+            if ($row === null) {
+                $label = trim((string) ($config['api_key'] ?? '')) !== ''
+                    ? 'Configured by deployment · hidden' : 'Not configured';
+            } else {
+                $test = $this->decrypt(self::NAMESILO, $row);
+                sodium_memzero($test);
+                $label = 'Encrypted override configured · hidden';
+            }
+        } catch (Throwable) {
+            $label = 'Unavailable · operator attention required';
+        }
+        return ['label' => $label, 'canReplace' => $usableMaster && $label !== 'Unavailable · operator attention required'];
+    }
+
+    public function replaceNameSiloKey(string $secret, string $password): void
+    {
+        $config = (array) $this->app->config('registrar', []);
+        if (!self::isNameSilo($config) || !self::matchesNameSiloEndpoint($config)) {
+            throw new RuntimeException('NameSilo credential replacement is disabled.');
+        }
+        $this->replace(self::NAMESILO, $secret, $password);
+    }
+
+    /** @param array<mixed> $config */
+    private static function isNameSilo(array $config): bool
+    {
+        return strtolower(trim((string) ($config['provider'] ?? ''))) === 'namesilo';
+    }
+
+    /** @param array<mixed> $config */
+    private static function matchesNameSiloEndpoint(array $config): bool
+    {
+        return rtrim(trim((string) ($config['namesilo_endpoint'] ?? self::NAMESILO_ENDPOINT)), '/') === self::NAMESILO_ENDPOINT;
+    }
+
     public function replacePixabayKey(string $secret, string $password): void
     {
+        $this->replace(self::PIXABAY, $secret, $password);
+    }
+
+    private function replace(string $setting, string $secret, string $password): void
+    {
         $policy = new PlatformSuperAdmin($this->app);
-        if (!self::validPixabayKey($secret) || $password === '' || strlen($password) > 1024
+        if (!self::validProviderKey($secret) || $password === '' || strlen($password) > 1024
             || !PlatformSuperAdmin::isDirectSession() || $policy->currentAccess() === null) {
             throw new RuntimeException('Credential replacement not authorized or input invalid.');
         }
@@ -79,7 +160,7 @@ final class PlatformIntegrationCredentials
         $master = $this->master($version);
         try {
             $nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
-            $ciphertext = sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($secret, $this->associatedData($version), $nonce, $master);
+            $ciphertext = sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($secret, $this->associatedData($setting, $version), $nonce, $master);
         } finally {
             sodium_memzero($master);
         }
@@ -112,21 +193,21 @@ final class PlatformIntegrationCredentials
             if (!is_array($account) || !(bool) $account['is_active'] || !password_verify($password, (string) $account['password_hash'])) {
                 throw new RuntimeException('Current Super admin password was not accepted.');
             }
-            if ($this->record($pdo) === null) {
+            if ($this->record($pdo, $setting) === null) {
                 $statement = $pdo->prepare('INSERT INTO platform_integration_credentials
                     (setting_name, key_version, nonce_base64, ciphertext_base64, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)');
-                $values = [self::PIXABAY, $version, base64_encode($nonce), base64_encode($ciphertext)];
+                $values = [$setting, $version, base64_encode($nonce), base64_encode($ciphertext)];
             } else {
                 $statement = $pdo->prepare('UPDATE platform_integration_credentials SET key_version = ?, nonce_base64 = ?,
                     ciphertext_base64 = ?, updated_at = CURRENT_TIMESTAMP WHERE setting_name = ?');
-                $values = [$version, base64_encode($nonce), base64_encode($ciphertext), self::PIXABAY];
+                $values = [$version, base64_encode($nonce), base64_encode($ciphertext), $setting];
             }
             $statement->execute($values);
             if ($statement->rowCount() !== 1) {
                 throw new RuntimeException('Credential update could not be confirmed.');
             }
             $this->app->audit()->log($actorId, 'platform.integration_credential_replaced', 'platform_settings', 1,
-                ['setting' => self::PIXABAY]);
+                ['setting' => $setting]);
             if (!$pdo->commit()) {
                 throw new RuntimeException('Credential update commit could not be confirmed.');
             }
@@ -139,23 +220,23 @@ final class PlatformIntegrationCredentials
     }
 
     /** @return array<mixed>|null */
-    private function record(PDO $pdo): ?array
+    private function record(PDO $pdo, string $setting): ?array
     {
         $query = $pdo->prepare('SELECT key_version, nonce_base64, ciphertext_base64 FROM platform_integration_credentials WHERE setting_name = ?');
-        if (!$query instanceof PDOStatement || !$query->execute([self::PIXABAY])) {
+        if (!$query instanceof PDOStatement || !$query->execute([$setting])) {
             throw new RuntimeException('Credential storage could not be read.');
         }
         $row = $query->fetch(PDO::FETCH_ASSOC);
         return is_array($row) ? $row : null;
     }
 
-    private static function validPixabayKey(string $raw): bool
+    private static function validProviderKey(string $raw): bool
     {
         return preg_match('/\A[A-Za-z0-9_-]{12,256}\z/D', $raw) === 1;
     }
 
     /** @param array<mixed> $row */
-    private function decrypt(array $row): string
+    private function decrypt(string $setting, array $row): string
     {
         $version = (string) ($row['key_version'] ?? '');
         $master = $this->master($version);
@@ -166,8 +247,8 @@ final class PlatformIntegrationCredentials
                 || !is_string($ciphertext) || strlen($ciphertext) > 272) {
                 throw new RuntimeException('Credential override is unreadable.');
             }
-            $text = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt($ciphertext, $this->associatedData($version), $nonce, $master);
-            if (!is_string($text) || !self::validPixabayKey($text)) {
+            $text = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt($ciphertext, $this->associatedData($setting, $version), $nonce, $master);
+            if (!is_string($text) || !self::validProviderKey($text)) {
                 throw new RuntimeException('Credential override is unreadable.');
             }
             return $text;
@@ -192,16 +273,21 @@ final class PlatformIntegrationCredentials
         if (!is_string($key) || strlen($key) !== SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES) {
             throw new RuntimeException('Operator key is not configured.');
         }
-        $this->associatedData($version);
+        $this->scope();
         return $key;
     }
 
-    private function associatedData(string $version): string
+    private function scope(): string
     {
         $scope = getenv('SC_SETTINGS_CRYPTO_SCOPE');
         if (!is_string($scope) || preg_match('/\A[A-Za-z0-9_-]{12,80}\z/D', $scope) !== 1) {
             throw new RuntimeException('Operator credential scope is not configured.');
         }
-        return "sitecritter-platform-credential-v1\0" . $scope . "\0" . self::PIXABAY . "\0" . $version;
+        return $scope;
+    }
+
+    private function associatedData(string $setting, string $version): string
+    {
+        return "sitecritter-platform-credential-v1\0" . $this->scope() . "\0" . $setting . "\0" . $version;
     }
 }

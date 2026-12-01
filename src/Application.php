@@ -23,6 +23,7 @@ use App\Services\CatalogService;
 use App\Services\BuilderService;
 use App\Services\DnsService;
 use App\Services\DomainService;
+use App\Services\RegistrarService;
 use App\Services\EmailService;
 use App\Services\FormService;
 use App\Services\ImportService;
@@ -239,6 +240,11 @@ class Application
         }
 
         return $this->services;
+    }
+
+    public function registrar(): RegistrarService
+    {
+        return RegistrarService::fromConfig((new PlatformIntegrationCredentials($this))->registrarConfig());
     }
 
     public function domains(): DomainService
