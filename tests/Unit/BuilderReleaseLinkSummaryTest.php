@@ -32,5 +32,17 @@ return [
         test_assert_true(str_contains($error, 'Fixture &lt;failure&gt;'));
         test_assert_true(!str_contains($error, 'No link issues found'));
         test_assert_true(!str_contains($render(null), 'No link issues found'));
+        $issues = [
+            ['page_id' => 45, 'page_title' => 'Services & <help>', 'path' => '/services', 'destination' => '/old-a', 'reason' => 'Page removed.', 'repair' => 'Choose a current page.'],
+            ['page_id' => 46, 'page_title' => 'Services & <help>', 'path' => '/team/services', 'destination' => '/old-b', 'reason' => 'Path moved.', 'repair' => 'Update the link target.'],
+        ];
+        $checks = $render(['issues' => $issues, 'scanned_pages' => 2] + $base);
+        test_assert_same(2, substr_count($checks, '<li class="alert alert-warning">'));
+        test_assert_true(str_contains($checks, 'href="/services/317/builder/pages/45">Edit Services &amp; &lt;help&gt; (/services)</a>'));
+        test_assert_true(str_contains($checks, 'href="/services/317/builder/pages/46">Edit Services &amp; &lt;help&gt; (/team/services)</a>'));
+        test_assert_true(str_contains($checks, '/old-b</code>'));
+        test_assert_true(str_contains($checks, 'Path moved. Update the link target.'));
+        test_assert_true(!str_contains($checks, 'No link issues found'));
+        test_assert_true(!str_contains($checks, '<help>'));
     },
 ];
