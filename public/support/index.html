@@ -4,6 +4,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="support.css"></head>
 <body><a class="support-skip" href="#support-main">Skip to support</a><header><a href="/dashboard">SiteCritter</a><h1>Support inbox</h1>
 <button id="remember" type="button" disabled title="Remembered support sessions are not available here.">Remember this device</button><button id="forget" type="button">Forget device</button>
+<a id="support-signin" href="/login" hidden>Sign in to SiteCritter</a><button id="manage-devices" type="button" disabled>Manage remembered devices</button>
 <button id="notify" type="button">Enable notifications</button><button id="quiet" type="button" aria-pressed="false">Quiet mode</button></header>
 <p id="status" role="status" aria-live="polite">Connecting…</p>
 <form id="workspace-form"><label for="workspace">Support workspace</label><select id="workspace" required><option value="">Choose a support workspace</option></select><button>Open workspace</button></form>
@@ -15,5 +16,17 @@
 <form id="ticket-form"><label for="ticket-status">Status</label><select id="ticket-status"><option>open</option><option>pending</option><option>resolved</option></select>
 <label for="assigned">Assigned agent</label><select id="assigned"><option value="">Unassigned</option></select><button>Update ticket</button>
 <button id="refresh-ticket" type="button" hidden>Reload ticket settings</button></form>
-<p>Attachments are not available in this version. Browser notifications are foreground-only; the inbox is authoritative.</p></section></main>
+<p>Attachments are not available in this version. Browser notifications are foreground-only; the inbox is authoritative.</p></section>
+<section id="devices" class="devices" aria-labelledby="devices-title" hidden>
+<h2 id="devices-title" tabindex="-1">Your remembered support devices</h2>
+<p>These devices access support only. Signing out of SiteCritter revokes all your remembered support devices. Your other SiteCritter logins are separate.</p>
+<p>Confirm your current password for each change. It is cleared immediately after submission. This page does not store it.</p>
+<form id="device-form"><label for="device-password">Current password</label><input id="device-password" type="password" autocomplete="current-password" maxlength="1024" required>
+<button id="enroll-device" type="submit" disabled>Confirm remember device</button></form>
+<p id="device-status" role="status" aria-live="polite"></p><ul id="device-list"></ul>
+<button id="other-devices" type="button">Sign out other remembered devices</button>
+<p>If this browser has no recognized remembered device, this signs out all your remembered support devices. Your current SiteCritter login continues.</p>
+<button id="first-devices" type="button">Refresh device list</button><button id="more-devices" type="button" hidden>More devices</button>
+<button id="close-devices" type="button">Close device controls</button>
+</section></main>
 <script type="module" src="inbox.js"></script></body></html>

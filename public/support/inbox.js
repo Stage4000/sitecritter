@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch=0,notify=false,quiet=false,known=new Map(),booted=false,pending=null,activeUser=0,rendered=new Set();
 let ticketDirty=false,ticketConflict=false,editVersion=0;
-let notificationProblem=false;
+let notificationProblem=false,deviceCursor='',deviceBusy=false;
 const state=(text,error=false)=>{$('status').textContent=text;$('status').dataset.error=String(error)};
 async function api(action,data={},get=false){
  if(navigator.onLine===false)throw Error('You are offline. Reconnect before sending or loading support updates.');
@@ -9,14 +9,11 @@ async function api(action,data={},get=false){
  const options={credentials:'same-origin',cache:'no-store'};
  let url='/support-api.php';
  if(get)url+='?'+new URLSearchParams(payload);
- else Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(payload)});
+ else Object.assign(options,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf,'X-Support-User':String(activeUser)},body:JSON.stringify(payload)});
  const response=await fetch(url,options);const result=await response.json();
  if(!response.ok){
  if(response.status===401||response.status===403){
-  epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;
-  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
-  $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('subject').textContent=response.status===401?'Sign in to continue':'Support access unavailable';
-  $('workspace').replaceChildren(option('','Choose a support workspace'));$('assigned').replaceChildren(option('','Unassigned'));
+  clearPrivate(response.status===401?'Sign in to continue':'Support access unavailable');state(result.error||'Support unavailable',true);
  }
  const error=Error(result.error||'Support unavailable');error.status=response.status;throw error;
  }return result;
@@ -33,16 +30,11 @@ async function loadInbox(){
  const generation=epoch,result=await api('inbox',{},true);
  if(generation!==epoch)return;
  const changedUser=activeUser&&activeUser!==Number(result.user_id);
- if(changedUser){
- epoch++;conversation=0;cursor=0;pending=null;known.clear();rendered.clear();booted=false;notify=false;
-  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
- $('messages').replaceChildren();$('body').value='';$('subject').textContent='Select a ticket';
- }
+ if(changedUser)clearPrivate('Select a ticket');
  activeUser=Number(result.user_id);
  choices('workspace',result.workspaces,'Choose a support workspace',changedUser);if(changedUser)$('workspace').value=String(workspace);
  choices('assigned',result.agents,'Unassigned',changedUser);
- $('remember').disabled=result.remember_enabled!==true;
- $('remember').title=result.remember_enabled===true?'Use this only on a private device.':'Remembered support sessions are not available here.';
+ deviceControls(result);
  csrf=result.csrf;const previousButtons=new Map([...$('inbox').children].map(button=>[button.dataset.ticketId,button])),buttons=[];
  for(const ticket of result.tickets){
   const key=String(ticket.id),button=previousButtons.get(key)||node('button','');
@@ -142,11 +134,68 @@ function canLeave(){
  if(ticketDirty){state('Update or reload your ticket settings before switching tickets or workspaces.',true);return false}
  return true;
 }
-$('remember').onclick=async()=>{
- if(!confirm('Remember support access on this private device for up to 30 days, with a 7-day idle limit?'))return;
- try{await api('remember');state('Device remembered. You can revoke it with Forget device.')}catch(e){state(e.message,true)}
+function deviceControls(result){
+ $('remember').disabled=result.remember_enabled!==true;
+ $('remember').title=result.remember_enabled===true?'Use this only on a private device.':'Remembered support sessions are not available here.';
+ $('enroll-device').disabled=result.remember_enabled!==true;
+ $('manage-devices').disabled=result.persistent!==false;
+ $('manage-devices').title=result.persistent===false?'Review your remembered support devices.':'Sign in to SiteCritter to manage remembered devices.';
+ $('support-signin').hidden=result.persistent===false;
+}
+function clearPrivate(heading){
+ epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;activeUser=0;
+ ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
+ $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('subject').textContent=heading;
+ $('workspace').replaceChildren(option('','Choose a support workspace'));$('assigned').replaceChildren(option('','Unassigned'));
+ clearDeviceView();$('remember').disabled=true;$('manage-devices').disabled=true;$('support-signin').hidden=false;
+}
+function clearDeviceView(){
+ $('device-password').value='';$('device-list').replaceChildren();$('devices').hidden=true;
+ $('device-status').textContent='';deviceCursor='';$('more-devices').hidden=true;
+}
+async function loadDevices(before=''){
+ const generation=epoch,result=await api('devices',{before},true);
+ if(generation!==epoch)return;
+ if(Number(result.user_id)!==activeUser){clearPrivate('Account changed. Reload support to continue.');state('Account changed. Reload support to continue.',true);return}
+ $('device-list').replaceChildren();deviceCursor=result.cursor;$('more-devices').hidden=!result.has_more;
+ for(const device of result.devices){
+  const date=value=>new Date(Number(value)*1000).toLocaleString();
+  const text=device.workspace+' · Device '+device.id.slice(-8)+(device.current?' · This browser':'')+
+   ' · Created '+date(device.created_at)+' · Expires '+date(device.expires_at)+' · Idle access ends '+date(device.idle_until)+(device.expired?' · Expired':'');
+  const row=node('li',text),button=node('button','Sign out device '+device.id.slice(-8));button.type='button';
+  button.onclick=()=>deviceChange('revoke-device',{device:device.id});row.append(button);$('device-list').append(row);
+ }
+ $('device-status').textContent=result.devices.length?'Showing your remembered support devices.':'No remembered support devices on this page.';
+}
+async function showDevices(){
+ $('devices').hidden=false;$('devices-title').focus();
+ try{await loadDevices()}catch(error){$('device-status').textContent=error.message}
+}
+async function deviceChange(action,data={}){
+ if(deviceBusy)return;
+ if(!$('device-form').reportValidity())return;
+ const password=$('device-password').value;$('device-password').value='';
+ const generation=epoch;deviceBusy=true;
+ try{
+  await api(action,{...data,password});
+  if(generation!==epoch)return;
+  await loadDevices();
+  $('device-status').textContent=action==='remember'?'This private device is remembered.':
+   action==='revoke-other-devices'?'Other remembered support devices are signed out. Your SiteCritter login continues.':'Remembered support device signed out. Your SiteCritter login continues.';
+ }catch(error){if(generation===epoch)$('device-status').textContent=error.status?error.message:'Device change could not be confirmed. Refresh your device list before trying again.'}
+ finally{deviceBusy=false}
+}
+$('manage-devices').onclick=showDevices;
+$('remember').onclick=async()=>{await showDevices();$('device-password').focus()};
+$('device-form').onsubmit=e=>{e.preventDefault();deviceChange('remember')};
+$('other-devices').onclick=()=>deviceChange('revoke-other-devices');
+$('first-devices').onclick=()=>loadDevices().catch(error=>{$('device-status').textContent=error.message});
+$('more-devices').onclick=()=>loadDevices(deviceCursor).catch(error=>{$('device-status').textContent=error.message});
+$('close-devices').onclick=()=>{clearDeviceView();$('manage-devices').focus()};
+$('forget').onclick=async()=>{
+ try{await api('logout-device');clearDeviceView();state('Persistent device revoked. Sign out of SiteCritter separately to end its platform session.')}
+ catch(error){state(error.message,true)}
 };
-$('forget').onclick=async()=>{try{await api('logout-device');state('Persistent device revoked. Sign out of SiteCritter separately to end its platform session.')}catch(e){state(e.message,true)}};
 $('notify').onclick=async()=>{
  if(!('Notification'in window)){state('Notifications are unavailable. Use the inbox.');return}
  let permission;
@@ -161,7 +210,7 @@ if(initial&&/^[0-9]+$/.test(initial))workspace=Number(initial);
 (async()=>{
  try{
   const result=await api('workspaces',{},true);choices('workspace',result.workspaces,'Choose a support workspace');
-  activeUser=Number(result.user_id);csrf=result.csrf;
+  activeUser=Number(result.user_id);csrf=result.csrf;deviceControls(result);
   if(initial&&result.workspaces.some(row=>String(row.id)===initial)){
    $('workspace').value=initial;$('workspace-form').requestSubmit();
   }else{
@@ -171,3 +220,7 @@ if(initial&&/^[0-9]+$/.test(initial))workspace=Number(initial);
  }catch(error){state(error.message,true)}
 })();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+// Remove private DOM/password/draft snapshots before history navigation. Network-only SW caches are separate from browser back/forward snapshots.
+window.addEventListener('pagehide',()=>clearPrivate('Sign in to continue'));
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});

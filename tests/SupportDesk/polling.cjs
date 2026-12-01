@@ -12,7 +12,7 @@ const context=vm.createContext({
  document:{getElementById:get,createElement:tag=>new Element(tag),createDocumentFragment:()=>new Element(),activeElement:null,visibilityState:'hidden',addEventListener(){}},
  fetch:async()=>({ok:true,status:200,json:async()=>next}),URL,URLSearchParams,location:{href:'https://support.example/support/'},
  history:{replaceState(){}},navigator:{},setInterval:()=>1,clearInterval(){},crypto:{randomUUID:()=> 'operation-id-001'},confirm:()=>true,
- window:{focus(){}},console
+ window:{focus(){},addEventListener(){}},console
 });
 const source=fs.readFileSync(path.join(__dirname,'../../public/support/inbox.js'),'utf8');
 vm.runInContext(source+'\nglobalThis.hooks={loadHistory,api,openTicket,select(){workspace=1;conversation=1},snapshot(){return {conversation,cursor,pending,version}},pending(){pending={draft:{body:"uncertain"},client_id:"same-id-000001"}}};',context);

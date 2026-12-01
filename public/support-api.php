@@ -88,13 +88,17 @@ try {
     if ($method==='POST' && !hash_equals($csrf,(string)($_SERVER['HTTP_X_CSRF_TOKEN']??''))) {
         throw new SupportError('Session verification failed.',403);
     }
+    if ($method==='POST' && (string)($_SERVER['HTTP_X_SUPPORT_USER']??'')!==(string)$userId) {
+        throw new SupportError('Account changed. Reload support before continuing.',401);
+    }
     $workspaces=static function () use ($desk,$actor,$platformId,$workspace): array {
         $rows=$desk->workspaces($actor);
         // A remembered device is scoped to one workspace, not the user's other teams.
         return $platformId>0?$rows:array_values(array_filter($rows,static fn(array $row): bool=>(int)$row['id']===$workspace));
     };
     if ($action==='workspaces') {
-        support_reply(['workspaces'=>$workspaces(),'csrf'=>$csrf,'user_id'=>$userId]);
+        support_reply(['workspaces'=>$workspaces(),'csrf'=>$csrf,'user_id'=>$userId,'persistent'=>$platformId===0,
+            'remember_enabled'=>$platformId>0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')==='1']);
     }
     if ($action==='bootstrap' || $action==='inbox') {
         $inbox=$desk->inbox($workspace,$actor,support_int($input,'before',PHP_INT_MAX));
@@ -105,11 +109,29 @@ try {
     if ($action==='history') {
         support_reply($desk->history($workspace,support_int($input,'conversation'),$actor,support_int($input,'after')));
     }
+    if ($action==='devices') {
+        if (!$platformId) {throw new SupportError('Sign in to SiteCritter to manage remembered devices.',403);}
+        support_reply($devices->listing($userId,$device,support_string($input,'before'))+['user_id'=>$userId]);
+    }
     if ($method!=='POST') {throw new SupportError('POST required.',405);}
+    if (in_array($action,['remember','revoke-device','revoke-other-devices'],true)) {
+        if (!$platformId) {throw new SupportError('Sign in to SiteCritter to manage remembered devices.',403);}
+        $limits->take('support-device-security:'.$userId,10,900);
+    }
+    if ($action==='revoke-device') {
+        $selector=support_string($input,'device');
+        $devices->revokeOwned($userId,$selector,support_string($input,'password'));
+        if (str_starts_with($device,$selector.'.')) {header('Set-Cookie: '.DeviceSessions::CLEAR_COOKIE);}
+        support_reply(['revoked'=>true]);
+    }
+    if ($action==='revoke-other-devices') {
+        $count=$devices->revokeOthers($userId,$device,support_string($input,'password'));
+        support_reply(['revoked_count'=>$count]);
+    }
     if ($action==='remember') {
         if (getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')!=='1') {throw new SupportError('Remembered devices are not enabled.',503);}
         if (!$platformId) {throw new SupportError('Sign in again to remember a device.',401);}
-        $token=$devices->issue($userId,$workspace);
+        $token=$devices->enroll($userId,$workspace,support_string($input,'password'));
         setcookie('__Secure-sc-support',$token,['expires'=>time()+2592000,'path'=>'/support-api.php','secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
         support_reply(['remembered'=>true,'absolute_days'=>30,'idle_days'=>7]);
     }
@@ -141,5 +163,8 @@ try {
 } catch (Throwable $e) {
     // Avoid SQL details, message contents or credentials in responses and logs.
     error_log('Support request failed: '.$e::class);
-    support_reply(['error'=>'Request could not be confirmed. Retry using the same operation ID.'],503);
+    $message=in_array($action??'',['remember','revoke-device','revoke-other-devices'],true)
+        ? 'Device change could not be confirmed. Refresh your device list before trying again.'
+        : 'Request could not be confirmed. Retry using the same operation ID.';
+    support_reply(['error'=>$message],503);
 }

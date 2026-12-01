@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-use App\SupportDesk\{Actor, Desk, Schema, SupportError};
+use App\SupportDesk\{Actor, Desk, DeviceSessions, Schema, SupportError};
 
 require dirname(__DIR__) . '/bootstrap.php';
 
@@ -11,7 +11,7 @@ final class SupportWriterFixture extends PDO
 
     public function prepare(string $query, array $options = []): PDOStatement|false
     {
-        if ($this->pause && str_starts_with($query, 'UPDATE support_conversations')) {
+        if ($this->pause && (str_starts_with($query, 'UPDATE support_conversations') || str_starts_with($query, 'INSERT INTO support_devices') || str_starts_with($query, 'UPDATE support_devices'))) {
             $this->pause = false;
             fwrite(STDOUT, "authorized\n");
             if (fgets(STDIN) !== "continue\n") { throw new RuntimeException('Fixture continuation missing.'); }
@@ -40,7 +40,11 @@ if (($argv[1] ?? '') === '--worker') {
     if (fgets(STDIN) !== "go\n") { exit(2); }
     $desk = new Desk($db);
     try {
+        $devices = new DeviceSessions($db);
         $result = match ($input['action']) {
+            'device-enroll' => $devices->enroll(1,1,'synthetic-device-password'),
+            'device-auth' => $devices->authenticate($input['token'],1),
+            'device-logout' => (static function () use ($devices): array {$devices->revokeForPlatformLogout(1);return ['revoked'=>true];})(),
             'start' => $desk->start('synthetic-site-0001', $input['operation'], str_repeat('a', 64), 'Synthetic ticket', 'First message'),
             'send' => $desk->send(1, $input['conversation'], Actor::agent(1), $input['operation'], $input['body']),
             'update' => $desk->update(1, $input['conversation'], Actor::agent(1), $input['version'], $input['status'], 1),
@@ -176,6 +180,49 @@ try {
     test_assert_throws(static fn () => $desk->send(1, $id, $agent, 'unsafe-engine-00001', 'Must not persist'), RuntimeException::class, 'requires InnoDB');
     test_assert_same($prior, $desk->history(1, $id, $agent));
     echo "[PASS] Nontransactional support participants refuse before message, version or event effects\n";
+    $db->prepare('UPDATE users SET password_hash=? WHERE id=1')->execute([password_hash('synthetic-device-password',PASSWORD_DEFAULT)]);
+    $devices=new DeviceSessions($db);
+    try {$devices->enroll(1,1,'wrong-password');throw new LogicException('Expected password denial.');}
+    catch(SupportError $error) {test_assert_same(422,$error->status);}
+    test_assert_same(0,(int)$db->query('SELECT COUNT(*) FROM support_devices')->fetchColumn());
+    $worker=$spawn(['action'=>'device-enroll','pause'=>true]);
+    fwrite($worker[1][0],"go\n");test_assert_same("authorized\n",fgets($worker[1][1]));
+    test_assert_throws(static fn()=>$devices->revokeForPlatformLogout(1),PDOException::class,'Lock wait timeout');
+    test_assert_throws(static fn()=>$db->exec('UPDATE support_members SET active=0 WHERE user_id=1 AND workspace_id=1'),PDOException::class,'Lock wait timeout');
+    fwrite($worker[1][0],"continue\n");$issued=$finish($worker);test_assert_same(200,$issued['status']);
+    $devices->revokeForPlatformLogout(1);
+    try {$devices->authenticate($issued['result'],1);throw new LogicException('Expected revoked device.');}
+    catch(SupportError $error) {test_assert_same(401,$error->status);}
+    echo "[PASS] Fresh enrollment holds user and membership locks; acknowledged logout revokes an overlapping enrollment\n";
+
+    $token=$devices->enroll(1,1,'synthetic-device-password');
+    $worker=$spawn(['action'=>'device-auth','token'=>$token,'pause'=>true]);
+    fwrite($worker[1][0],"go\n");test_assert_same("authorized\n",fgets($worker[1][1]));
+    test_assert_throws(static fn()=>$devices->revokeForPlatformLogout(1),PDOException::class,'Lock wait timeout');
+    fwrite($worker[1][0],"continue\n");test_assert_same(200,$finish($worker)['status']);
+    $devices->revokeForPlatformLogout(1);
+    try {$devices->authenticate($token,1);throw new LogicException('Expected revoked device.');}
+    catch(SupportError $error) {test_assert_same(401,$error->status);}
+    echo "[PASS] Device authentication serializes with revocation and cannot refresh a revoked token afterwards\n";
+
+    $token=$devices->enroll(1,1,'synthetic-device-password');
+    $worker=$spawn(['action'=>'device-logout','pause'=>true]);
+    fwrite($worker[1][0],"go\n");test_assert_same("authorized\n",fgets($worker[1][1]));
+    test_assert_throws(static fn()=>$devices->enroll(1,1,'synthetic-device-password'),PDOException::class,'Lock wait timeout');
+    fwrite($worker[1][0],"continue\n");test_assert_same(200,$finish($worker)['status']);
+    try {$devices->authenticate($token,1);throw new LogicException('Expected revoked device.');}
+    catch(SupportError $error) {test_assert_same(401,$error->status);}
+    echo "[PASS] An in-progress logout prevents another enrollment from passing its user revocation lock\n";
+
+    $token=$devices->enroll(1,1,'synthetic-device-password');$selector=explode('.',$token)[0];
+    $db->exec("CREATE TRIGGER reject_device_revoke BEFORE UPDATE ON support_devices
+        FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic device fault'");
+    test_assert_throws(static fn()=>$devices->revokeOwned(1,$selector,'synthetic-device-password'),PDOException::class);
+    $db->exec('DROP TRIGGER reject_device_revoke');test_assert_same(1,$devices->authenticate($token,1));
+    $db->exec('ALTER TABLE support_devices ENGINE=MyISAM');
+    test_assert_throws(static fn()=>$devices->revokeForPlatformLogout(1),RuntimeException::class,'requires InnoDB');
+    $db->exec('ALTER TABLE support_devices ENGINE=InnoDB');test_assert_same(1,$devices->authenticate($token,1));
+    echo "[PASS] Failed device storage and nontransactional devices refuse without acknowledging revocation\n";
 } finally {
     foreach ($children as [$child, $pipes]) {
         if (is_resource($child)) {

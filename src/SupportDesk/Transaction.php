@@ -15,10 +15,14 @@ final class Transaction
 
     /** @template T
      * @param callable(): T $operation
+     * @param list<string> $tables
      * @return T
      */
-    public static function run(PDO $db, callable $operation): mixed
+    public static function run(PDO $db, callable $operation, array $tables = self::TABLES): mixed
     {
+        if ($tables === [] || array_diff($tables, [...self::TABLES, 'support_devices']) !== []) {
+            throw new RuntimeException('Unsupported support transaction participants.');
+        }
         $driver = $db->getAttribute(PDO::ATTR_DRIVER_NAME);
         if ($db->inTransaction() || !in_array($driver, ['sqlite', 'mysql'], true)
             || $db->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION || !$db->beginTransaction()) {
@@ -28,16 +32,16 @@ final class Transaction
             if ($driver === 'mysql') {
                 // Keep metadata locks until commit so DDL cannot replace an
                 // accepted participant with nontransactional storage mid-write.
-                foreach (self::TABLES as $table) {
+                foreach ($tables as $table) {
                     $probe = $db->query("SELECT 1 FROM $table LIMIT 0 FOR UPDATE");
                     if (!$probe instanceof PDOStatement) { throw new RuntimeException('Support tables could not be verified.'); }
                     $probe->closeCursor();
                 }
-                $names = "'" . implode("','", self::TABLES) . "'";
+                $names = "'" . implode("','", $tables) . "'";
                 $probe = $db->query("SELECT COUNT(*) FROM information_schema.TABLES
                     WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'
                     AND ENGINE='InnoDB' AND TABLE_NAME IN ($names)");
-                if (!$probe instanceof PDOStatement || (int) $probe->fetchColumn() !== count(self::TABLES)) {
+                if (!$probe instanceof PDOStatement || (int) $probe->fetchColumn() !== count($tables)) {
                     throw new RuntimeException('Support requires InnoDB tables.');
                 }
             }

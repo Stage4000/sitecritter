@@ -71,9 +71,9 @@ class AuthController
         $this->app->rateLimiter()->clear('auth.login', $scope);
         clear_old_input();
 
-        return $this->app->auth()->hasRole('admin')
+        return $this->forgetSupportCookie($this->app->auth()->hasRole('admin')
             ? $this->app->redirect('/admin')
-            : $this->app->redirect('/dashboard');
+            : $this->app->redirect('/dashboard'));
     }
 
     public function showRegister(Request $request): Response
@@ -147,7 +147,7 @@ class AuthController
         clear_old_input();
         flash('success', 'Account created. You can now purchase your first website plan.');
 
-        return $this->app->redirect('/catalog');
+        return $this->forgetSupportCookie($this->app->redirect('/catalog'));
     }
 
     public function logout(Request $request): Response
@@ -158,11 +158,20 @@ class AuthController
             return $this->app->redirect('/');
         }
 
-        $this->app->auth()->logout();
+        try {
+            $this->app->auth()->logout();
+            flash('success', 'You have been signed out.');
+        } catch (\Throwable) {
+            // The auth service ends the platform session even if support revocation fails.
+            flash('danger', 'Signed out of SiteCritter, but remembered support access could not be confirmed as revoked. Sign in again to review your remembered devices.');
+        }
         clear_old_input();
-        flash('success', 'You have been signed out.');
+        return $this->forgetSupportCookie($this->app->redirect('/'));
+    }
 
-        return $this->app->redirect('/');
+    private function forgetSupportCookie(Response $response): Response
+    {
+        return $response->withHeaders(['Set-Cookie' => \App\SupportDesk\DeviceSessions::CLEAR_COOKIE]);
     }
 
     private function stringInput(Request $request, string $key): string

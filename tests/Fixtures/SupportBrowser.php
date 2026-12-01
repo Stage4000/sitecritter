@@ -16,6 +16,7 @@ if ($command === 'seed') {
         INSERT INTO users VALUES (1,1,'fixture','Synthetic agent'),(2,1,'fixture','Other tenant agent');
         CREATE TABLE fixture_actor (user_id INTEGER,support_mode INTEGER NOT NULL DEFAULT 0);
         INSERT INTO fixture_actor VALUES (1,0)");
+    $db->prepare('UPDATE users SET password_hash=?')->execute([password_hash('synthetic-device-password',PASSWORD_DEFAULT)]);
     App\SupportDesk\Schema::install($db);
     $db->exec("INSERT INTO support_workspaces VALUES (1,1,'Synthetic client',1,0),(2,2,'Other tenant',1,0);
         INSERT INTO support_members VALUES (1,1,'manager',1),(2,2,'agent',1)");
@@ -60,10 +61,17 @@ PHP;
     $db->exec('UPDATE fixture_actor SET user_id=2');
 } elseif ($command === 'signout') {
     $db->exec('UPDATE fixture_actor SET user_id=0');
+} elseif ($command === 'signin') {
+    $db->exec('UPDATE fixture_actor SET user_id=1');
+} elseif ($command === 'shared-workspace') {
+    $db->exec("INSERT INTO support_members VALUES (1,2,'agent',1)");
+} elseif ($command === 'device-counts') {
+    echo json_encode(['total'=>(int)$db->query('SELECT COUNT(*) FROM support_devices')->fetchColumn(),
+        'revoked'=>(int)$db->query('SELECT COUNT(*) FROM support_devices WHERE revoked=1')->fetchColumn()]);
 } elseif ($command === 'delegated') {
     $db->exec('UPDATE fixture_actor SET support_mode=1');
 } elseif ($command === 'device') {
-    require dirname(__DIR__, 2) . '/src/SupportDesk/DeviceSessions.php';
+    foreach (['SupportError','Transaction','DeviceSessions'] as $class) {require_once dirname(__DIR__,2).'/src/SupportDesk/'.$class.'.php';}
     $devices = new App\SupportDesk\DeviceSessions($db);
     $token = $devices->issue(1, 1);
     if ($devices->authenticate($token, 1) !== 1) { throw new RuntimeException('Fixture device is not valid.'); }

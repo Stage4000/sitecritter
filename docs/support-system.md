@@ -160,3 +160,57 @@ without borrowing a customer identity or relying on the main router to intercept
 this separate PHP entrypoint. A browser fixture checks denial and unchanged
 message/event counts; the running development consent feature is preserved
 separately when it is newer than the main baseline.
+
+## December 1 remembered-device controls (persistence remains disabled)
+
+The support inbox now has a device list for the current platform account, individual
+revocation and **Sign out other remembered devices** across that account's support
+workspaces. Only public random handles, available workspace names and creation/expiry
+times are returned. Removed workspace membership hides its name. Pages contain at most
+100 devices; a cursor retrieves the next page without disclosing other accounts' rows.
+A cookie alone cannot open device management or enroll another device: platform login
+and current-password confirmation are required for each enrollment or remote revocation.
+The API limits these security operations to ten per account per 15-minute bucket in
+addition to the existing per-IP limit. This is provisional source behavior, not a change
+to the deployment's platform authentication or an approved production session policy.
+
+Password confirmation, enrollment, device authentication and revocation serialize on
+the user's database row. Participating tables must be InnoDB, and a confirmed commit
+is required. Password, support role and workspace-owner fingerprints are rechecked on
+each remembered request; observed membership removal commits token revocation before
+returning denial. No refresh-token protocol is introduced. All older support cookies
+using the previous fingerprint require a fresh sign-in/enrollment; do not preserve them
+as a compatibility bypass.
+
+Ordinary SiteCritter logout revokes all remembered support devices belonging to its
+current platform user, including devices in other workspaces. It also expires the
+support cookie. Optional support tables need not exist for platform logout to work.
+If an installed support store fails, the platform session still ends and the browser
+cookie is cleared, but the response explicitly reports that server revocation could not
+be confirmed. Other copies of a token may remain usable in that failure case; it does
+not report successful global revocation. A later sign-in can inspect/revoke those rows.
+Successful platform login/registration clears the previous narrow-path support cookie
+so changing accounts cannot later fall back to an earlier account's remembered cookie.
+This hook does not claim to terminate other ordinary SiteCritter platform sessions.
+
+Support agent mutations bind the displayed actor (`X-Support-User`) as well as origin
+and CSRF. An account change refuses an old command before effects, even if both accounts
+belong to the same workspace. The UI clears private conversations, drafts, choices,
+device lists and password input on authorization loss, account change or pagehide.
+A restored browser history snapshot reloads from the network. Drafts and uncertain reply
+IDs stay only in the current page's memory; closing/navigating away loses them. They are
+not written to localStorage or Cache Storage and are never silently resent. Passwords
+are cleared from the form before submitting an operation, on closing controls and on
+account/navigation changes; request bodies must remain excluded from logging/telemetry.
+An uncertain device operation asks the user to refresh the device list before another
+explicit password-confirmed attempt. It never silently repeats enrollment. A lost
+confirmation may leave an unused enrollment visible in that list for revocation.
+
+The provisional seven-day idle / thirty-day absolute bounds are unchanged. Leave
+`SUPPORT_TRUSTED_DEVICES_ENABLED=0` (or unset) on development and production until the
+session-duration/threat-model decision and rollout acceptance are complete. Controls
+can still list/revoke dormant rows while enrollment and cookie authentication are off.
+Real-device installation/update/relaunch, approved policy, visitor recovery/settings
+integration and production rollout remain separate gates. Browser fixtures can enable
+persistence only in their disposable loopback environment; they are not a production
+policy decision or mobile-device acceptance.

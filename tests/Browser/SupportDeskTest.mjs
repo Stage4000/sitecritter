@@ -31,7 +31,7 @@ async function freePort() {
     const server = net.createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening');
     const port = server.address().port; await new Promise(resolve => server.close(resolve)); return port;
 }
-async function environment(t, width) {
+async function environment(t, width, remember=false) {
     const directory = mkdtempSync(join(tmpdir(), 'sc-support-browser-'));
     writeFileSync(join(directory, '.support-browser-fixture'), 'synthetic\n');
     mkdirSync(join(directory, 'bootstrap')); mkdirSync(join(directory, 'public'));
@@ -52,7 +52,7 @@ async function environment(t, width) {
     const fixture = (...args) => command(php, [join(root, 'tests/Fixtures/SupportBrowser.php'), directory, ...args]);
     fixture('seed', origin);
     const child = spawn(php, ['-d', 'display_errors=0', '-d', 'session.save_path=' + directory, '-S', '127.0.0.1:' + backend, '-t', join(directory, 'public')],
-        { env: { ...process.env, SUPPORT_PUBLIC_ORIGIN: origin, SUPPORT_TRUSTED_DEVICES_ENABLED: '0' }, stdio: ['ignore', 'ignore', 'pipe'] });
+        { env: { ...process.env, SUPPORT_PUBLIC_ORIGIN: origin, SUPPORT_TRUSTED_DEVICES_ENABLED: remember?'1':'0' }, stdio: ['ignore', 'ignore', 'pipe'] });
     let errors = ''; child.stderr.on('data', value => { errors += value; });
     const exit = once(child, 'exit');
     const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce' });
@@ -295,4 +295,103 @@ test('a read-only customer support session cannot use the separate direct agent 
     assert.deepEqual(JSON.parse(fixture('counts')), count);
     await agent.reload(); await agent.getByRole('heading', { name: 'Support access unavailable' }).waitFor();
     assert.equal(await agent.locator('#messages').innerText(), '');
+});
+
+test('remembered-device controls remain useful while enrollment is disabled and do not disclose credentials', { timeout: 60000 }, async t => {
+    const { context, visitor, agent, origin, fixture } = await environment(t, 390);
+    await create(visitor); await open(agent, origin);
+    const token=fixture('device');
+    await agent.getByRole('button',{name:'Manage remembered devices',exact:true}).click();
+    await agent.getByText(/Device .*Created/).waitFor();
+    assert.equal(await agent.getByRole('button',{name:'Confirm remember device'}).isDisabled(),true);
+    const response=await context.request.get(origin+'/support-api.php?action=devices&workspace=1');
+    const list=await response.json();assert.equal(list.devices.length,1);
+    for(const value of [token.split('.')[1],'secret_hash','password_fingerprint','user_id":1,'])assert.doesNotMatch(JSON.stringify(list.devices),new RegExp(value));
+    await agent.getByLabel('Current password',{exact:true}).fill('wrong-password');
+    await agent.getByRole('button',{name:/Sign out device /,exact:false}).click();
+    await agent.locator('#device-status').filter({hasText:'Current password was not accepted'}).waitFor();
+    assert.equal(await agent.getByLabel('Current password',{exact:true}).inputValue(),'');
+    assert.equal(JSON.parse(fixture('device-counts')).revoked,0);
+    await agent.getByLabel('Current password',{exact:true}).fill('synthetic-device-password');
+    await agent.getByRole('button',{name:/Sign out device /,exact:false}).click();
+    await agent.locator('#device-status').filter({hasText:'Remembered support device signed out'}).waitFor();
+    assert.equal(JSON.parse(fixture('device-counts')).revoked,1);
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    if(process.env.SUPPORT_SCREENSHOT_DIR)await agent.screenshot({path:resolve(process.env.SUPPORT_SCREENSHOT_DIR,'support-device-controls-390.png'),fullPage:true});
+});
+
+test('fresh enrollment sets protected bounded cookies and sign-out-others revokes a copied older token without expanding device authority', { timeout: 60000 }, async t => {
+    const {context,agent,origin,fixture}=await environment(t,1280,true);
+    const oldToken=fixture('device');
+    await agent.goto(origin+'/support/?workspace=1');
+    await agent.getByRole('button',{name:'Remember this device',exact:true}).waitFor();
+    await agent.waitForFunction(()=>!document.getElementById('remember').disabled);
+    await agent.getByRole('button',{name:'Remember this device',exact:true}).click();
+    await agent.getByLabel('Current password',{exact:true}).fill('synthetic-device-password');
+    await agent.getByRole('button',{name:'Confirm remember device'}).click();
+    await agent.locator('#device-status').filter({hasText:'This private device is remembered'}).waitFor();
+    assert.equal(await agent.getByLabel('Current password',{exact:true}).inputValue(),'');
+    const cookie=(await context.cookies()).find(c=>c.name==='__Secure-sc-support');
+    assert.ok(cookie);assert.equal(cookie.secure,true);assert.equal(cookie.httpOnly,true);assert.equal(cookie.sameSite,'Strict');assert.equal(cookie.path,'/support-api.php');
+    assert.ok(cookie.expires<=Date.now()/1000+2592005);
+    assert.equal((await agent.locator('#device-list').innerText()).includes('This browser'),true);
+    const other=await browser.newContext({ignoreHTTPSErrors:true});t.after(()=>other.close());
+    await other.addCookies([{...cookie,value:oldToken}]);
+    fixture('signout');
+    const remembered=await other.request.get(origin+'/support-api.php?workspace=1');assert.equal(remembered.status(),200);assert.equal((await remembered.json()).persistent,true);
+    assert.equal((await other.request.get(origin+'/support-api.php?action=devices&workspace=1')).status(),403);
+    fixture('signin');
+    await agent.getByLabel('Current password',{exact:true}).fill('synthetic-device-password');
+    await agent.getByRole('button',{name:'Sign out other remembered devices',exact:true}).click();
+    await agent.locator('#device-status').filter({hasText:'Other remembered support devices are signed out'}).waitFor();
+    assert.equal(JSON.parse(fixture('device-counts')).revoked,1);
+    fixture('signout');
+    assert.equal((await other.request.get(origin+'/support-api.php?workspace=1')).status(),401);
+    assert.equal((await context.request.get(origin+'/support-api.php?workspace=1')).status(),200);
+});
+
+test('switching accounts in a shared workspace refuses old device commands and clears password and private draft', { timeout: 60000 }, async t => {
+    const {visitor,agent,origin,fixture}=await environment(t,1280);
+    await create(visitor);await open(agent,origin);fixture('device');fixture('shared-workspace');
+    await agent.getByRole('button',{name:'Manage remembered devices',exact:true}).click();
+    await agent.getByText(/Device .*Created/).waitFor();
+    await agent.getByLabel('Reply',{exact:true}).fill('Private account-one draft');
+    await agent.getByLabel('Current password',{exact:true}).fill('synthetic-device-password');
+    fixture('switch');
+    await agent.getByRole('button',{name:'Sign out other remembered devices',exact:true}).click();
+    await agent.getByRole('heading',{name:'Sign in to continue'}).waitFor();
+    assert.equal(await agent.getByLabel('Current password',{exact:true}).inputValue(),'');
+    assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'');
+    assert.equal(await agent.locator('#messages').innerText(),'');
+    assert.equal(await agent.locator('#devices').isHidden(),true);
+    assert.equal(JSON.parse(fixture('device-counts')).revoked,0);
+});
+
+test('uncertain enrollment never resends and history snapshots clear private content and password', { timeout: 60000 }, async t => {
+    const {context,agent,origin,fixture}=await environment(t,1280,true);
+    await agent.goto(origin+'/support/?workspace=1');
+    await agent.waitForFunction(()=>!document.getElementById('remember').disabled);
+    await agent.getByRole('button',{name:'Remember this device',exact:true}).click();
+    let attempts=0;
+    await context.route('**/support-api.php',async route=>{
+        if(route.request().method()==='POST' && route.request().postDataJSON().action==='remember'){
+            attempts++;await route.fetch();await route.abort('failed');return;
+        }
+        await route.continue();
+    });
+    await agent.getByLabel('Current password',{exact:true}).fill('synthetic-device-password');
+    await agent.getByRole('button',{name:'Confirm remember device'}).click();
+    await agent.locator('#device-status').filter({hasText:'Device change could not be confirmed'}).waitFor();
+    assert.equal(await agent.getByLabel('Current password',{exact:true}).inputValue(),'');
+    await agent.getByRole('button',{name:'Refresh device list',exact:true}).click();
+    await agent.locator('#device-list li').waitFor();assert.equal(attempts,1);assert.equal(JSON.parse(fixture('device-counts')).total,1);
+    await agent.getByLabel('Reply',{exact:true}).fill('Private memory-only draft');
+    await agent.getByLabel('Current password',{exact:true}).fill('private-password-to-clear');
+    await agent.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
+    assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'');
+    assert.equal(await agent.getByLabel('Current password',{exact:true}).inputValue(),'');
+    assert.equal(await agent.locator('#devices').isHidden(),true);
+    assert.equal(await agent.locator('#device-list').innerText(),'');
+    assert.deepEqual(await agent.evaluate(()=>caches.keys()),[]);
+    assert.equal(await agent.evaluate(()=>localStorage.length),0);
 });

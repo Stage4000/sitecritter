@@ -103,8 +103,15 @@ class AuthService
 
     public function logout(): void
     {
-        unset($_SESSION['auth_user_id'], $_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce']);
-        $this->user = null;
+        $userId = (int) ($_SESSION['auth_user_id'] ?? 0);
+        try {
+            if ($userId > 0) {
+                (new \App\SupportDesk\DeviceSessions($this->app->db()->pdo()))->revokeForPlatformLogout($userId);
+            }
+        } finally {
+            unset($_SESSION['auth_user_id'], $_SESSION['admin_customer_preview'], $_SESSION['admin_customer_create_nonce']);
+            $this->user = null;
+        }
     }
 
     /**
