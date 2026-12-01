@@ -247,15 +247,6 @@ final class PlatformIntegrationCredentials
             || !PlatformSuperAdmin::isDirectSession() || $policy->currentAccess() === null) {
             throw new RuntimeException('Credential replacement not authorized or input invalid.');
         }
-        $version = $this->activeVersion();
-        $master = $this->master($version);
-        try {
-            $nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
-            $ciphertext = sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($secret, $this->associatedData($setting, $version), $nonce, $master);
-        } finally {
-            sodium_memzero($master);
-        }
-
         $pdo = $this->app->db()->pdo();
         if ($pdo->inTransaction() || !$pdo->beginTransaction()) {
             throw new RuntimeException('Credential transaction could not start.');
@@ -284,19 +275,7 @@ final class PlatformIntegrationCredentials
             if (!is_array($account) || !(bool) $account['is_active'] || !password_verify($password, (string) $account['password_hash'])) {
                 throw new RuntimeException('Current Super admin password was not accepted.');
             }
-            if ($this->record($pdo, $setting) === null) {
-                $statement = $pdo->prepare('INSERT INTO platform_integration_credentials
-                    (setting_name, key_version, nonce_base64, ciphertext_base64, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)');
-                $values = [$setting, $version, base64_encode($nonce), base64_encode($ciphertext)];
-            } else {
-                $statement = $pdo->prepare('UPDATE platform_integration_credentials SET key_version = ?, nonce_base64 = ?,
-                    ciphertext_base64 = ?, updated_at = CURRENT_TIMESTAMP WHERE setting_name = ?');
-                $values = [$version, base64_encode($nonce), base64_encode($ciphertext), $setting];
-            }
-            $statement->execute($values);
-            if ($statement->rowCount() !== 1) {
-                throw new RuntimeException('Credential update could not be confirmed.');
-            }
+            $this->writeEncrypted($pdo, $setting, $secret, $this->record($pdo, $setting) !== null);
             $this->app->audit()->log($actorId, 'platform.integration_credential_replaced', 'platform_settings', 1,
                 ['setting' => $setting]);
             if (!$pdo->commit()) {
@@ -307,6 +286,174 @@ final class PlatformIntegrationCredentials
                 $pdo->rollBack();
             }
             throw $error;
+        }
+    }
+
+    /**
+     * @param array<string,mixed> $input Only the six explicitly supported form fields.
+     * @return int Number of values changed.
+     */
+    public function savePlatformSettings(array $input, string $password): int
+    {
+        if ($password === '' || strlen($password) > 1024 || !PlatformSuperAdmin::isDirectSession()) {
+            throw new RuntimeException('Current Super admin credentials are required.');
+        }
+        $actorId = PlatformSuperAdmin::id($this->app->auth()->refreshUser()['id'] ?? null);
+        if ($actorId === null) {
+            throw new RuntimeException('Super admin access required.');
+        }
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->inTransaction() || !$pdo->beginTransaction()) {
+            throw new RuntimeException('Platform settings transaction could not start.');
+        }
+
+        try {
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            if ($lock !== '') {
+                $engines = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES
+                    WHERE TABLE_SCHEMA = DATABASE() AND ENGINE = 'InnoDB'
+                    AND TABLE_NAME IN ('platform_owner','platform_super_admin_grants','platform_public_settings',
+                        'platform_integration_credentials','users','roles','user_roles','audit_logs')");
+                if ((int) $engines->fetchColumn() !== 8) {
+                    throw new RuntimeException('Platform settings require transactional storage.');
+                }
+            }
+            // Serialize with owner-delegation changes and older single-field writers.
+            $owner = PlatformSuperAdmin::ownerId($pdo, true);
+            $account = $pdo->prepare('SELECT is_active, password_hash FROM users WHERE id = ?' . $lock);
+            $account->execute([$actorId]);
+            $actor = $account->fetch(PDO::FETCH_ASSOC);
+            if ($owner === null || !is_array($actor) || !(bool) $actor['is_active']) {
+                throw new RuntimeException('Super admin access required.');
+            }
+            if ($owner !== $actorId) {
+                $grant = $pdo->prepare('SELECT 1 FROM platform_super_admin_grants g
+                    JOIN user_roles ur ON ur.user_id = g.user_id JOIN roles r ON r.id = ur.role_id
+                    WHERE g.user_id = ? AND r.name = ?' . $lock);
+                $grant->execute([$actorId, 'admin']);
+                if (!$grant->fetchColumn()) {
+                    throw new RuntimeException('Super admin access required.');
+                }
+            }
+            if (!password_verify($password, (string) $actor['password_hash'])) {
+                throw new RuntimeException('Current Super admin password was not accepted.');
+            }
+            unset($actor, $account, $password);
+
+            $edits = [];
+            if (array_key_exists('display_name', $input)) {
+                $name = $input['display_name'];
+                if (!is_string($name) || strlen($name) > 320 || !PlatformSuperAdmin::validDisplayName(trim($name))) {
+                    throw new RuntimeException('Use a display name of 1 to 80 characters.');
+                }
+                $edits['display_name'] = trim($name);
+            }
+            if (array_key_exists('namesilo_markup', $input)) {
+                $markup = $input['namesilo_markup'];
+                if (!is_string($markup) || strlen($markup) > 32) {
+                    throw new RuntimeException('Use a NameSilo markup from 0 to 100 percent.');
+                }
+                if (trim($markup) !== '') {
+                    $edits['namesilo_markup_bps'] = NameSiloPricingCache::markupBasisPoints(trim($markup));
+                }
+            }
+            $keys = [];
+            foreach ([
+                'pixabay_key' => self::PIXABAY, 'namesilo_key' => self::NAMESILO,
+                'stripe_payment_key' => self::STRIPE_SECRET, 'stripe_webhook_secret' => self::STRIPE_WEBHOOK,
+            ] as $field => $setting) {
+                if (!array_key_exists($field, $input)) {
+                    continue;
+                }
+                $secret = $input[$field];
+                if ($secret === '') {
+                    continue;
+                }
+                if (!is_string($secret) || !$this->validSettingKey($setting, $secret)
+                    || ($setting === self::NAMESILO
+                        && !self::matchesNameSiloEndpoint((array) $this->app->config('registrar', [])))) {
+                    throw new RuntimeException('An integration credential is not valid or cannot be replaced.');
+                }
+                $keys[$setting] = $secret;
+            }
+            unset($input, $secret);
+
+            $count = 0;
+            $row = $pdo->query('SELECT display_name, namesilo_markup_bps FROM platform_public_settings
+                WHERE singleton = 1' . $lock)->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row)) {
+                throw new RuntimeException('Platform settings need their migration first.');
+            }
+            foreach ($edits as $field => $value) {
+                $current = $row[$field];
+                if ($field === 'display_name' && $current === null) {
+                    $current = (string) $this->app->config('name', 'SiteCritter');
+                }
+                if ($current !== null && (string) $current === (string) $value) {
+                    continue;
+                }
+                $event = match ($field) {
+                    'display_name' => 'platform.display_name_changed',
+                    'namesilo_markup_bps' => 'platform.namesilo_markup_changed',
+                };
+                $update = $pdo->prepare("UPDATE platform_public_settings SET {$field} = ?, updated_at = CURRENT_TIMESTAMP WHERE singleton = 1");
+                if (!$update->execute([$value]) || $update->rowCount() !== 1) {
+                    throw new RuntimeException('Platform setting update could not be confirmed.');
+                }
+                $this->app->audit()->log($actorId, $event, 'platform_settings', 1, ['setting' => $field]);
+                $count++;
+            }
+            foreach ($keys as $setting => $secret) {
+                $existing = $this->record($pdo, $setting);
+                if ($existing !== null) {
+                    // Fail closed on unreadable records, consistent with the masked status.
+                    $current = $this->decrypt($setting, $existing);
+                    try {
+                        if (hash_equals($current, $secret)) {
+                            continue;
+                        }
+                    } finally {
+                        sodium_memzero($current);
+                    }
+                }
+                $this->writeEncrypted($pdo, $setting, $secret, $existing !== null);
+                $this->app->audit()->log($actorId, 'platform.integration_credential_replaced', 'platform_settings', 1,
+                    ['setting' => $setting]);
+                $count++;
+            }
+            if (!$pdo->commit()) {
+                throw new RuntimeException('Platform settings commit could not be confirmed.');
+            }
+            return $count;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    private function writeEncrypted(PDO $pdo, string $setting, string $secret, bool $exists): void
+    {
+        $version = $this->activeVersion();
+        $master = $this->master($version);
+        try {
+            $nonce = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
+            $ciphertext = sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($secret, $this->associatedData($setting, $version), $nonce, $master);
+        } finally {
+            sodium_memzero($master);
+        }
+        if ($exists) {
+            $statement = $pdo->prepare('UPDATE platform_integration_credentials SET key_version = ?, nonce_base64 = ?,
+                ciphertext_base64 = ?, updated_at = CURRENT_TIMESTAMP WHERE setting_name = ?');
+            $values = [$version, base64_encode($nonce), base64_encode($ciphertext), $setting];
+        } else {
+            $statement = $pdo->prepare('INSERT INTO platform_integration_credentials
+                (setting_name, key_version, nonce_base64, ciphertext_base64, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)');
+            $values = [$setting, $version, base64_encode($nonce), base64_encode($ciphertext)];
+        }
+        if (!$statement->execute($values) || $statement->rowCount() !== 1) {
+            throw new RuntimeException('Credential update could not be confirmed.');
         }
     }
 
@@ -382,3 +529,4 @@ final class PlatformIntegrationCredentials
         return "sitecritter-platform-credential-v1\0" . $this->scope() . "\0" . $setting . "\0" . $version;
     }
 }
+

@@ -106,7 +106,9 @@ $app->router()->post('/admin/services/{id}/backups/{backupId}/restore', [App\Con
 $app->router()->get('/admin/jobs', [App\Controllers\AdminController::class, 'jobs']);
 $app->router()->get('/admin/jobs/{id}', [App\Controllers\AdminController::class, 'jobDetail']);
 $app->router()->post('/admin/jobs/{id}/registrar-review', [App\Controllers\AdminController::class, 'reviewRegistrarOperation']);
+$app->router()->post('/admin/platform-settings/namesilo-markup', [App\Controllers\PlatformSuperAdminController::class, 'changeNameSiloMarkup']);
 $app->router()->get('/admin/platform-settings', [App\Controllers\PlatformSuperAdminController::class, 'index']);
+$app->router()->post('/admin/platform-settings/save', [App\Controllers\PlatformSuperAdminController::class, 'save']);
 $app->router()->post('/admin/platform-settings/display-name', [App\Controllers\PlatformSuperAdminController::class, 'changeDisplayName']);
 $app->router()->post('/admin/platform-settings/pixabay-key', [App\Controllers\PlatformSuperAdminController::class, 'replacePixabayKey']);
 $app->router()->post('/admin/platform-settings/namesilo-key', [App\Controllers\PlatformSuperAdminController::class, 'replaceNameSiloKey']);
@@ -199,3 +201,4 @@ $app->router()->get('/services/{id}/forms/{submissionId}', [App\Controllers\Site
 $app->router()->get('/services/{id}/statistics', [App\Controllers\StatisticsController::class, 'index']);
 
 return $app;
+
