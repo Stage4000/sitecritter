@@ -334,7 +334,6 @@ body:is(.support-inbox, .support-inbox-page) {
     --site-scroll-thumb: #637d8b;
     --site-scroll-track: #eef4f8;
     scrollbar-color: var(--site-scroll-thumb) var(--site-scroll-track);
-    scrollbar-gutter: stable;
 }
 
 @media (prefers-color-scheme: dark) {
