@@ -16,7 +16,7 @@ async function environment(t,width=390){
  const dir=mkdtempSync(join(tmpdir(),'sc-builder-widget-'));writeFileSync(join(dir,'.support-builder-fixture'),'synthetic');
  const fixture=(...args)=>{const r=spawnSync('php',[join(root,'tests/Fixtures/SupportBuilder.php'),dir,...args],{encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout};fixture('seed');
  const probe=net.createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');const port=probe.address().port;await new Promise(r=>probe.close(r));
- const origin='http://127.0.0.1:'+port,child=spawn('php',['-d','display_errors=0','-d','session.save_path='+dir,'-S','127.0.0.1:'+port,join(root,'tests/Fixtures/SupportBuilder.php')],{env:{...process.env,SUPPORT_BUILDER_FIXTURE:dir,SUPPORT_BUILDER_FIXTURE_ORIGIN:origin},stdio:['ignore','ignore','pipe']});
+ const origin='http://127.0.0.1:'+port,child=spawn('php',['-d','opcache.jit=0','-d','opcache.jit_buffer_size=0','-d','display_errors=0','-d','session.save_path='+dir,'-S','127.0.0.1:'+port,join(root,'tests/Fixtures/SupportBuilder.php')],{env:{...process.env,SUPPORT_BUILDER_FIXTURE:dir,SUPPORT_BUILDER_FIXTURE_ORIGIN:origin},stdio:['ignore','ignore','pipe']});
  let errors='';child.stderr.on('data',v=>errors+=v);const exited=once(child,'exit');
  const context=await browser.newContext({viewport:{width,height:900}}),page=await context.newPage(),failures=[];page.on('pageerror',e=>failures.push(e.message));page.on('dialog',d=>d.accept());
  t.after(async()=>{await context.close();child.kill();await exited;rmSync(dir,{recursive:true,force:true});assert.deepEqual(failures,[]);assert.doesNotMatch(errors,/PHP (?:Fatal|Warning)/)});

@@ -15,8 +15,9 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 73);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 74);
     assert.equal(actual.routes.filter(isHtmlRoute).length, 71);
+    assert.ok(actual.views.includes('customer/builder-support-widget'));
     assert.ok(actual.routes.some(r => r.route === '/services/{id}/builder/releases'));
     assert.ok(actual.views.includes('customer/builder-publication'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/statistics'));
@@ -147,4 +148,16 @@ test('Only registered binary PDF handlers can bypass rendered page coverage', ()
     });
     assert.throws(() => withRouteSource(prefix + handler.replace('pageAttachment', 'page') + ');', () => {}),
         /Binary download route handler changed/);
+});
+
+test('Only the explicit Builder JSON handler bypasses HTML captures', () => {
+    const route = '/services/{id}/builder/support';
+    const prefix = "$app->router()->get('/', $handler);\n$app->router()->get('" + route + "', ";
+    withRouteSource(prefix + "[App\\Controllers\\BuilderController::class, 'supportWidget']);", actual => {
+        const excluded = validateCoverage(actual, fixture());
+        assert.equal(excluded[0].status, 'excluded-json-api');
+    });
+    for (const handler of ["[App\\Controllers\\OtherController::class, 'supportWidget']", "[App\\Controllers\\BuilderController::class, 'index']", '$handler']) {
+        assert.throws(() => withRouteSource(prefix + handler + ');', () => {}), /JSON route handler changed/);
+    }
 });
