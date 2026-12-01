@@ -10,7 +10,7 @@ return [
                 'builder_enabled' => 1, 'website' => ['builder_enrolled' => 1]],
             ['id' => 11, 'name' => 'Custom site', 'product_name' => 'Hosting', 'plan_name' => 'Starter',
                 'service_type' => 'website_hosting', 'status' => 'active', 'billing_status' => 'paid',
-                'builder_enabled' => 0, 'website' => ['builder_enrolled' => 0]],
+                'builder_enabled' => 0, 'website' => ['builder_enrolled' => 0], 'dashboard_domains' => ['customer.example.invalid']],
             ['id' => 12, 'name' => 'Mail', 'product_name' => 'Email', 'plan_name' => 'Standard',
                 'service_type' => 'email_service', 'status' => 'active', 'billing_status' => 'paid'],
         ];
@@ -22,10 +22,15 @@ return [
         } finally {
             ob_end_clean();
         }
-        foreach (['/account', '#subscriptions', '#invoices', '/services/10#primary-domain',
+        foreach (['#websites', '#domains', '#email', '/services/11#backups', '/services/11#dns-records',
+            '/services/11#ssl', '/services/12#business-email', '/account', '#subscriptions', '#invoices', '/services/10#primary-domain',
             '/services/10/builder', '/services/10/media', '/services/10/articles', '/services/11/forms',
             '/services/11/statistics', '/services/12', '/services/12#forwarders'] as $href) {
             test_assert_true(str_contains($html, 'href="' . $href . '"'));
+        }
+        test_assert_true(str_contains($html, '<li>customer.example.invalid</li>'));
+        foreach (['websites', 'domains', 'email'] as $section) {
+            test_assert_same(1, substr_count($html, 'id="' . $section . '"'));
         }
         foreach (['/services/11/builder', '/services/11/media', '/services/11/articles', '/services/12/builder', '/services/12/media',
             '/services/12#primary-domain'] as $href) {
@@ -52,8 +57,71 @@ return [
         test_assert_true(str_contains($html, 'href="/support/services/21"'));
         test_assert_true(!str_contains($html, 'Media library'));
         foreach (['href="/services/', 'href="/account"', 'href="/catalog"', '<form',
-            '/billing/checkout', 'Invoice #991', 'PRIVATE_SUBSCRIPTION', 'PRIVATE_NOTIFICATION'] as $excluded) {
+            '/billing/checkout', '#websites', '#domains', '#email', 'Invoice #991', 'PRIVATE_SUBSCRIPTION', 'PRIVATE_NOTIFICATION'] as $excluded) {
             test_assert_true(!str_contains($html, $excluded));
+        }
+    },
+    'direct admin switch shows useful management links without offering unavailable modules' => static function (): void {
+        $inCustomerSupport = $support_ordering_enabled = true;
+        $services = [
+            ['id' => 10, 'name' => 'Switched website', 'product_name' => 'Hosting', 'plan_name' => 'Pro',
+                'service_type' => 'website_hosting', 'status' => 'active', 'billing_status' => 'paid',
+                'builder_enabled' => 1, 'website' => ['builder_enrolled' => 1]],
+            ['id' => 12, 'name' => 'Switched email', 'product_name' => 'Email', 'plan_name' => 'Standard',
+                'service_type' => 'email_service', 'status' => 'active', 'billing_status' => 'paid'],
+        ];
+        $invoices = [];
+        ob_start();
+        try {
+            require dirname(__DIR__, 2) . '/views/customer/dashboard.php';
+            $html = (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        foreach (['#websites', '#domains', '#email', '/services/10#site-health', '/services/10/builder',
+            '/services/10/statistics', '/services/12#business-email', '/support/services/10'] as $href) {
+            test_assert_true(str_contains($html, 'href="' . $href . '"'));
+        }
+        foreach (['/services/10/forms', '/services/10/media', '/account', '/services/12/builder'] as $href) {
+            test_assert_true(!str_contains($html, 'href="' . $href . '"'));
+        }
+    },
+    'service jump links land on the correct settings rather than the previous swapped anchors' => static function (): void {
+        $render = static function (string $type): string {
+            $service = [
+                'id' => 10, 'name' => 'Fixture', 'product_name' => 'Fixture', 'service_type' => $type,
+                'status' => 'pending', 'billing_status' => 'pending', 'storage_gb' => 1, 'email_accounts' => 0,
+                'suspension_reason' => null, 'suspended_at' => null, 'parent_service' => null, 'website' => null,
+                'mail_settings' => ['hostname' => 'mail.invalid', 'imap_port' => 993, 'pop_port' => 995,
+                    'smtp_port' => 465, 'security' => 'Fixture'],
+            ];
+            foreach (['backup_restores','backups','certificates','child_services','dns_nameservers','dns_records',
+                'domains','events','mail_forwarders','mailboxes','provisioning_steps'] as $key) {
+                $service[$key] = [];
+            }
+            $onboarding = ['completed' => 0, 'total' => 1, 'progress' => 0, 'status_label' => 'Fixture', 'steps' => []];
+            ob_start();
+            try {
+                require dirname(__DIR__, 2) . '/views/customer/service-detail.php';
+                return (string) ob_get_contents();
+            } finally {
+                ob_end_clean();
+            }
+        };
+        foreach (['website_hosting', 'email_service'] as $type) {
+            $html = $render($type);
+            $anchors = ['dns-records' => 'DNS records', 'ssl' => 'SSL certificates',
+                'business-email' => $type === 'email_service' ? 'Mailboxes' : 'Linked email services'];
+            if ($type === 'email_service') {
+                $anchors['forwarders'] = 'Forwarders';
+            } else {
+                $anchors['backups'] = 'Backups';
+            }
+            foreach ($anchors as $id => $heading) {
+                test_assert_true(str_contains($html, 'href="#' . $id . '"'));
+                test_assert_true(preg_match('/id="' . $id . '" tabindex="-1">[^<]*(?:<div[^>]*>[^<]*){1,2}<h2[^>]*>\\s*'
+                    . preg_quote($heading, '/') . '/s', $html) === 1, $type . ': ' . $id);
+            }
         }
     },
 ];

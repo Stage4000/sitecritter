@@ -823,6 +823,36 @@ body:has(> #sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
     outline-offset: 2px;
 }
 
+.site-customer-nav .nav-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    max-width: 100%;
+    padding: .375rem .625rem;
+    overflow-wrap: anywhere;
+}
+.site-dashboard-management {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: .75rem;
+    margin-block: 1rem 1.5rem;
+}
+.site-dashboard-management a {
+    display: grid;
+    gap: .25rem;
+    padding: .875rem 1rem;
+    border: 1px solid var(--dash-edge);
+    border-radius: .75rem;
+    background: var(--dash-surface);
+    color: var(--dash-action);
+    text-underline-offset: .15em;
+}
+.site-dashboard-management span { color: var(--dash-muted); font-size: .875rem; }
+.site-dashboard-management a:hover { background: var(--dash-next); }
+.site-dashboard-group + .site-dashboard-group { margin-top: 1.25rem; }
+.site-dashboard-group > h3[id],
+.site-service-jump ~ .row .card[id] { scroll-margin-top: 1rem; }
+.site-service-jump a { min-height: 44px; }
 .site-dashboard-service-list { display: grid; gap: 1rem; }
 .site-dashboard-service {
     padding: 1rem;
