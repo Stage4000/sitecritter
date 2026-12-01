@@ -25,6 +25,36 @@
         </div>
     </section>
 
+    <section class="card mb-4" aria-labelledby="platform-domain-prices">
+        <div class="card-body">
+            <h2 class="h5" id="platform-domain-prices">NameSilo domain pricing</h2>
+            <p id="namesilo-markup-help">Set a markup on standard registrar cost estimates. This does not enable price sync, change existing subscriptions, or set a final price for a specific domain.</p>
+            <form method="post" action="/admin/platform-settings/namesilo-markup">
+                <?= csrf_input() ?>
+                <div class="mb-3">
+                    <label class="form-label" for="namesilo-markup">Markup (%)</label>
+                    <input class="form-control" type="number" id="namesilo-markup" name="namesilo_markup" min="0" max="100" step="0.01" value="<?= e($namesiloMarkup ?? '') ?>" placeholder="Not set in Platform Settings" aria-describedby="namesilo-markup-help" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="namesilo-markup-password">Current password</label>
+                    <input class="form-control" type="password" id="namesilo-markup-password" name="current_password" autocomplete="current-password" required>
+                </div>
+                <button type="submit" class="btn btn-primary">Save NameSilo markup</button>
+            </form>
+            <?php if (!empty($namesiloExampleRates)): ?>
+                <h3 class="h6 mt-3">Standard .com example</h3>
+                <dl class="mb-0">
+                    <?php foreach ($namesiloExampleRates as $operation => $rate): ?>
+                        <dt><?= e($operation) ?></dt>
+                        <dd>NameSilo cost: $<?= e($rate['cost']) ?>. Marked-up estimate: $<?= e($rate['estimate']) ?>. Snapshot: <?= e($rate['fetched_at']) ?>.</dd>
+                    <?php endforeach; ?>
+                </dl>
+            <?php else: ?>
+                <p class="text-muted mt-3 mb-0">No current .com estimate is available. Saving the markup does not fetch prices.</p>
+            <?php endif; ?>
+        </div>
+    </section>
+
     <section class="card mb-4" aria-labelledby="platform-integrations">
         <div class="card-body">
             <h2 class="h5" id="platform-integrations">Integrations</h2>

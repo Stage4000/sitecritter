@@ -129,6 +129,19 @@ class RegistrarService
     }
 
     /**
+     * Standard account TLD costs only, never a quote for an exact or premium name.
+     *
+     * @return array<string,array{registration:int,renewal:int,transfer:int}>
+     */
+    public function namesiloPricing(): array
+    {
+        if ($this->provider !== 'namesilo') {
+            throw new RuntimeException('NameSilo pricing needs the NameSilo provider.');
+        }
+        return NameSiloPricingCache::parse($this->namesiloRequest('getPrices', []));
+    }
+
+    /**
      * @return array<mixed>
      */
     private function namesiloSearch(string $domainName): array
@@ -367,20 +380,21 @@ class RegistrarService
 
         $endpoint = rtrim($this->namesiloEndpoint, '/');
         if ($endpoint !== 'https://www.namesilo.com/api'
-            || !in_array($operation, ['checkRegisterAvailability', 'getDomainInfo'], true)) {
+            || !in_array($operation, ['checkRegisterAvailability', 'getDomainInfo', 'getPrices'], true)) {
             throw new RuntimeException('NameSilo endpoint or operation is unavailable.');
         }
         $url = $endpoint . '/' . $operation . '?' . http_build_query([
             'version' => '1', 'type' => 'xml', 'key' => $this->apiKey, ...$query,
         ], '', '&', PHP_QUERY_RFC3986);
+        $maxBytes = $operation === 'getPrices' ? 262144 : 65536;
         try {
-            $response = $this->dispatchApiRequest('GET', $url, ['Cache-Control: no-store', 'Pragma: no-cache'], '');
+            $response = $this->dispatchApiRequest('GET', $url, ['Cache-Control: no-store', 'Pragma: no-cache'], '', $maxBytes);
         } catch (\Throwable) {
             // No provider detail, XML fragment, URL, key or chained exception may
             // reach jobs, audit, customer flashes, or registrar event storage.
             throw new RuntimeException('NameSilo read request failed; no registrar mutation was attempted.');
         }
-        if ($response['status'] !== 200 || $response['body'] === '' || strlen($response['body']) > 65536
+        if ($response['status'] !== 200 || $response['body'] === '' || strlen($response['body']) > $maxBytes
             || preg_match('/<!DOCTYPE|<!ENTITY/i', $response['body']) === 1) {
             throw new RuntimeException('NameSilo read response is unavailable or invalid.');
         }
@@ -408,9 +422,10 @@ class RegistrarService
     /**
      * @param non-empty-string $method
      * @param list<string> $headers
+     * @param 65536|262144 $maxBytes
      * @return array{status: int, body: string}
      */
-    private function dispatchApiRequest(string $method, string $url, array $headers, string $body): array
+    private function dispatchApiRequest(string $method, string $url, array $headers, string $body, int $maxBytes): array
     {
         if ($this->apiClient !== null) {
             $response = ($this->apiClient)($method, $url, $headers, $body);
@@ -420,21 +435,22 @@ class RegistrarService
             }
 
             if (!isset($response['status'], $response['body']) || !is_int($response['status'])
-                || !is_string($response['body']) || strlen($response['body']) > 65536) {
+                || !is_string($response['body']) || strlen($response['body']) > $maxBytes) {
                 throw new RuntimeException('Registrar API client returned an invalid response.');
             }
             return ['status' => $response['status'], 'body' => $response['body']];
         }
 
-        return $this->defaultApiRequest($method, $url, $headers, $body);
+        return $this->defaultApiRequest($method, $url, $headers, $body, $maxBytes);
     }
 
     /**
      * @param non-empty-string $method
      * @param list<string> $headers
+     * @param 65536|262144 $maxBytes
      * @return array{status: int, body: string}
      */
-    private function defaultApiRequest(string $method, string $url, array $headers, string $body): array
+    private function defaultApiRequest(string $method, string $url, array $headers, string $body, int $maxBytes): array
     {
         if (function_exists('curl_init')) {
             $curl = curl_init($url);
@@ -451,8 +467,8 @@ class RegistrarService
             curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, true);
             curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 2);
             curl_setopt($curl, CURLOPT_HTTPHEADER, $headers);
-            curl_setopt($curl, CURLOPT_WRITEFUNCTION, static function ($handle, string $chunk) use (&$responseBody): int {
-                if (strlen($responseBody) + strlen($chunk) > 65536) { return 0; }
+            curl_setopt($curl, CURLOPT_WRITEFUNCTION, static function ($handle, string $chunk) use (&$responseBody, $maxBytes): int {
+                if (strlen($responseBody) + strlen($chunk) > $maxBytes) { return 0; }
                 $responseBody .= $chunk;
                 return strlen($chunk);
             });
@@ -481,7 +497,7 @@ class RegistrarService
                 'max_redirects' => 0,
             ],
         ]);
-        $responseBody = @file_get_contents($url, false, $context, 0, 65537);
+        $responseBody = @file_get_contents($url, false, $context, 0, $maxBytes + 1);
 
         if ($responseBody === false) {
             throw new RuntimeException('Registrar API request failed.');

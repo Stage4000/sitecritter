@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\PlatformSuperAdmin;
+use App\Services\NameSiloPricingCache;
 use RuntimeException;
 
 final class PlatformSuperAdminController
@@ -29,7 +30,34 @@ final class PlatformSuperAdminController
         foreach ($credentialKeys as $label => $key) {
             $integrations[$label] = trim((string) $this->app->config($key, '')) !== '';
         }
+        try {
+            $markup = $policy->configuredNameSiloMarkup();
+        } catch (RuntimeException) {
+            $markup = null;
+        }
+        $rates = [];
+        $storage = $this->app->config('paths.storage');
+        if ($markup !== null && is_string($storage)) {
+            try {
+                $cache = new NameSiloPricingCache($storage . '/registrar-pricing');
+                $now = time();
+                foreach (['registration' => 'Registration', 'renewal' => 'Renewal', 'transfer' => 'Transfer'] as $operation => $label) {
+                    $estimate = $cache->standardTldEstimate('com', $operation, $markup, $now);
+                    if ($estimate !== null) {
+                        $rates[$label] = [
+                            'cost' => number_format($estimate['cost_minor'] / 100, 2, '.', ''),
+                            'estimate' => number_format($estimate['estimate_minor'] / 100, 2, '.', ''),
+                            'fetched_at' => gmdate('Y-m-d H:i \U\T\C', $estimate['fetched_at']),
+                        ];
+                    }
+                }
+            } catch (RuntimeException) {
+                $rates = [];
+            }
+        }
         $data = [
+            'namesiloExampleRates' => $rates,
+            'namesiloMarkup' => $markup === null ? '' : number_format($markup / 100, 2, '.', ''),
             'canManageGrants' => $access === PlatformSuperAdmin::OWNER,
             'integrations' => $integrations,
             'platformName' => $policy->configuredDisplayName() ?? (string) $this->app->config('name', 'SiteCritter'),
@@ -38,6 +66,28 @@ final class PlatformSuperAdminController
         return new Response($this->app->view()->render('admin/platform-settings', $data), 200, [
             'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store, max-age=0',
         ]);
+    }
+
+    public function changeNameSiloMarkup(Request $request): Response
+    {
+        $policy = new PlatformSuperAdmin($this->app);
+        $token = $request->bodyInput('_csrf');
+        if ($policy->currentAccess() === null || !is_string($token) || $token === '' || !verify_csrf($token)) {
+            return $this->denied();
+        }
+        $markup = $request->bodyInput('namesilo_markup');
+        $password = $request->bodyInput('current_password');
+        if (!is_string($markup) || !is_string($password)) {
+            flash('danger', 'Enter a markup from 0 to 100 percent and your current password.');
+            return $this->app->redirect('/admin/platform-settings', 303);
+        }
+        try {
+            $policy->changeNameSiloMarkup($markup, $password);
+            flash('success', 'NameSilo markup saved. The pricing sync schedule was not changed.');
+        } catch (RuntimeException) {
+            flash('danger', 'The markup could not be confirmed. Check the percentage and your password, then review the current value.');
+        }
+        return $this->app->redirect('/admin/platform-settings', 303);
     }
 
     public function changeDisplayName(Request $request): Response

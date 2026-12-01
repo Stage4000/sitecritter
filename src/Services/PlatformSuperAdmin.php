@@ -156,11 +156,49 @@ final class PlatformSuperAdmin
         }
     }
 
+    public function configuredNameSiloMarkup(): ?int
+    {
+        try {
+            $value = $this->app->db()->pdo()->query(
+                'SELECT namesilo_markup_bps FROM platform_public_settings WHERE singleton = 1'
+            )->fetchColumn();
+        } catch (\PDOException $error) {
+            if (in_array($error->getCode(), ['42S02', '42S22'], true)) {
+                // Older deployments may run the disabled-by-default sync before this migration.
+                return null;
+            }
+            throw $error;
+        }
+        if ($value === null || $value === false) { return null; }
+        $points = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 10_000]]);
+        if ($points === false) { throw new RuntimeException('Stored domain markup is invalid.'); }
+        return $points;
+    }
+
+    public function changeNameSiloMarkup(string $markup, string $password): void
+    {
+        $points = NameSiloPricingCache::markupBasisPoints($markup);
+        $this->changePublicSetting('namesilo_markup_bps', $points, $password);
+    }
+
     public function changeDisplayName(string $name, string $password): void
     {
         $name = trim($name);
-        if (!self::validDisplayName($name) || $password === '' || strlen($password) > 1024 || !self::isDirectSession()) {
-            throw new RuntimeException('Valid branding and a direct Super admin password are required.');
+        if (!self::validDisplayName($name)) {
+            throw new RuntimeException('Valid platform branding is required.');
+        }
+        $this->changePublicSetting('display_name', $name, $password);
+    }
+
+    /** @param 'display_name'|'namesilo_markup_bps' $field */
+    private function changePublicSetting(string $field, string|int $value, string $password): void
+    {
+        $event = match ($field) {
+            'display_name' => 'platform.display_name_changed',
+            'namesilo_markup_bps' => 'platform.namesilo_markup_changed',
+        };
+        if ($password === '' || strlen($password) > 1024 || !self::isDirectSession()) {
+            throw new RuntimeException('A direct Super admin session and current password are required.');
         }
         $id = self::id($this->app->auth()->refreshUser()['id'] ?? null);
         if ($id === null) {
@@ -199,17 +237,17 @@ final class PlatformSuperAdmin
                     throw new RuntimeException('Super admin access required.');
                 }
             }
-            $row = $pdo->query('SELECT singleton, display_name FROM platform_public_settings WHERE singleton = 1' . $lock)->fetch(PDO::FETCH_ASSOC);
+            $row = $pdo->query("SELECT singleton, {$field} AS value FROM platform_public_settings WHERE singleton = 1" . $lock)->fetch(PDO::FETCH_ASSOC);
             if (!is_array($row)) {
                 throw new RuntimeException('Platform settings need their migration first.');
             }
-            if ($row['display_name'] !== $name) {
-                $update = $pdo->prepare('UPDATE platform_public_settings SET display_name = ?, updated_at = CURRENT_TIMESTAMP WHERE singleton = 1');
-                $update->execute([$name]);
+            if ($row['value'] === null || (string) $row['value'] !== (string) $value) {
+                $update = $pdo->prepare("UPDATE platform_public_settings SET {$field} = ?, updated_at = CURRENT_TIMESTAMP WHERE singleton = 1");
+                $update->execute([$value]);
                 if ($update->rowCount() !== 1) {
                     throw new RuntimeException('Platform setting update could not be confirmed.');
                 }
-                $this->app->audit()->log($id, 'platform.display_name_changed', 'platform_settings', 1, ['setting' => 'display_name']);
+                $this->app->audit()->log($id, $event, 'platform_settings', 1, ['setting' => $field]);
             }
             if (!$pdo->commit()) {
                 throw new RuntimeException('Platform settings commit could not be confirmed.');
