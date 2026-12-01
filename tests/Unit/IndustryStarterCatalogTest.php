@@ -16,7 +16,7 @@ return [
                 CREATE TABLE templates(id INTEGER PRIMARY KEY,name TEXT,category TEXT,description TEXT,theme_json TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT);
                 CREATE TABLE template_pages(id INTEGER PRIMARY KEY,template_id INTEGER,title TEXT,slug TEXT,seo_title TEXT,seo_description TEXT,is_homepage INTEGER,sort_order INTEGER,content_json TEXT,created_at TEXT,updated_at TEXT);');
             $definitions = IndustryStarterCatalog::definitions();
-            test_assert_same(['Advisory Studio', 'Guesthouse and Local Stay'], array_column($definitions, 'name'));
+            test_assert_same(['Advisory Studio', 'Guesthouse and Local Stay', 'Neighborhood Auto Repair'], array_column($definitions, 'name'));
             foreach ($definitions as $definition) {
                 $pages = json_decode($definition['template_pages_json'], true, 32, JSON_THROW_ON_ERROR);
                 $slugs = array_column($pages, 'slug');

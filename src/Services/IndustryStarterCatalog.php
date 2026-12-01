@@ -12,6 +12,7 @@ final class IndustryStarterCatalog
     {
         $consulting = '#0f665b';
         $lodging = '#913c32';
+        $automotive = '#9a3412';
         return [
             self::entry('Advisory Studio', 'consulting', 'A focused services site for a small consulting or advisory practice.', $consulting, [
                 self::page('Home', '/', $consulting, 'Practical advice for your next decision', 'A small advisory practice with a clear process.', 'Use this space to explain whom you help and which decisions you help them make.', 'Explore services', '/services',
@@ -28,6 +29,14 @@ final class IndustryStarterCatalog
                     'Before you reserve', 'Explain check-in arrangements and verified accessibility details. Link to an approved booking channel after it is configured.', ['Room layouts', 'Shared spaces', 'House information']),
                 self::page('Visit', '/visit', $lodging, 'Plan your visit', 'Make arrival simple and give guests useful local context.', 'Add your real address, verified directions, and contact information. Do not publish placeholder details.', 'Back to the stay', '/stay',
                     'Arriving and exploring', 'Explain travel options without promising services you do not offer, then suggest a few real nearby places.', ['Arrival directions', 'Parking or transit', 'Local places to visit']),
+            ]),
+            self::entry('Neighborhood Auto Repair', 'automotive repair', 'An independent repair shop site with service descriptions and appointment preparation, without accepting bookings.', $automotive, [
+                self::page('Home', '/', $automotive, 'A local shop for the car you rely on', 'Introduce an independent repair shop and the drivers it serves.', 'Use this space to explain which vehicles you work on and what customers should expect when they bring one in.', 'Explore shop services', '/services',
+                    'Know what happens after drop-off', 'Explain how the shop inspects a vehicle, discusses its findings, and gets approval before starting additional work.', ['Vehicle drop-off', 'Inspection and estimate', 'Approval before work']),
+                self::page('Services', '/services', $automotive, 'Maintenance and repair services', 'Help drivers see whether the shop handles the work they need.', 'Replace these examples with the shop’s actual capabilities. Be specific about vehicle types, diagnostics, and work that needs a referral.', 'Prepare for a visit', '/appointment',
+                    'Describe the work customers can request', 'Outline the shop’s process for routine care, warning lights, unfamiliar noises, and written estimates. Do not promise pricing or completion times before inspection.', ['Scheduled maintenance', 'Diagnostics and inspections', 'Repair estimates']),
+                self::page('Appointment', '/appointment', $automotive, 'Get ready to contact the shop', 'An appointment guide, not a booking confirmation.', 'Add verified opening hours, contact details, and drop-off instructions. This starter does not accept appointments or communicate with a shop.', 'Review shop services', '/services',
+                    'What to have ready', 'Share non-sensitive vehicle and symptom details with the shop through its approved contact channel. Do not post vehicle identifiers or personal details on this page.', ['Year, make and model', 'When the issue occurs', 'Preferred drop-off window']),
             ]),
         ];
     }
