@@ -357,7 +357,7 @@ for (const width of [390,1440]) {
         const studio=page.locator('#block-studio');await studio.waitFor({state:'visible'});
         const initial=responses[0].state;
         await studio.getByRole('button',{name:'Add block',exact:true}).click();
-        await studio.locator('[data-insert="content"]').click();
+        await studio.getByRole('button',{name:/^Text\b/}).click();
         await studio.locator('[data-stack-list] > :last-child').getByLabel('Heading',{exact:true}).fill('Saved routed block');
         const posted=page.waitForResponse(r=>r.request().method()==='POST');
         await page.locator('#builder-save-button').click();await posted;
