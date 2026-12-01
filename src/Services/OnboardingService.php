@@ -51,6 +51,8 @@ class OnboardingService
      */
     public function dashboardSummary(array $services): array
     {
+        $optional = null;
+
         foreach ($services as $service) {
             $checklist = $service['onboarding'] ?? null;
 
@@ -61,12 +63,32 @@ class OnboardingService
             /** @var array<mixed> $nextStep */
             $nextStep = $checklist['next_step'];
 
-            return [
+            $summary = [
                 'title' => (string) ($nextStep['title'] ?? 'Continue setup'),
                 'description' => (string) ($nextStep['description'] ?? 'Finish the next setup task.'),
                 'action_label' => (string) ($nextStep['action_label'] ?? 'Open service'),
                 'action_url' => (string) ($nextStep['action_url'] ?? '/services/' . $service['id']),
                 'service_name' => (string) ($service['name'] ?? ''),
+            ];
+
+            if (empty($nextStep['optional'])) {
+                return $summary;
+            }
+
+            $optional ??= $summary;
+        }
+
+        if ($optional !== null) {
+            return $optional;
+        }
+
+        if ($services !== []) {
+            return [
+                'title' => 'Review your services',
+                'description' => 'Manage your websites, domains and email from the services below.',
+                'action_label' => 'View your services',
+                'action_url' => '#services',
+                'service_name' => '',
             ];
         }
 
@@ -183,7 +205,7 @@ class OnboardingService
         if (count($forwarders) > 0) {
             $steps[] = $this->step('Optional: add forwarders', 'complete', 'Forwarding rules are already configured.');
         } else {
-            $steps[] = $this->step('Optional: add forwarders', 'action', 'Add forwarding addresses or aliases if you need them.', 'Manage forwarders', '/services/' . $serviceId . '#forwarders');
+            $steps[] = $this->step('Optional: add forwarders', 'action', 'Add forwarding addresses or aliases if you need them.', 'Manage forwarders', '/services/' . $serviceId . '#forwarders', optional: true);
         }
 
         return $steps;
@@ -266,7 +288,8 @@ class OnboardingService
         string $status,
         string $description,
         ?string $actionLabel = null,
-        ?string $actionUrl = null
+        ?string $actionUrl = null,
+        bool $optional = false
     ): array {
         return [
             'title' => $title,
@@ -274,6 +297,7 @@ class OnboardingService
             'description' => $description,
             'action_label' => $actionLabel,
             'action_url' => $actionUrl,
+            'optional' => $optional,
         ];
     }
 
