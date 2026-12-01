@@ -84,5 +84,5 @@ $freshMedia = $mediaBase . ($nativeProduct !== null ? '?native_product=' . (int)
         <a class="site-link" data-media-page-link href="<?= e($freshMedia) ?>">Newest images</a>
     </nav>
 </section>
-<link rel="stylesheet" href="/assets/media-library.css">
+<link rel="stylesheet" href="/assets/media-library.css?v=appearance-1">
 <script src="/assets/media-picker.js" defer></script>
