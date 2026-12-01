@@ -103,5 +103,7 @@ function screenshot_workspace_context(string $view, string $route, array $base):
       $data['report']=App\Services\StatisticsAggregate::unavailable($data['period']);
     }
     if($view==='customer/statistics-error')$data['status']=503;
+    if($view==='customer/media-index'){$data['workspaceSection']='media';$data['search']='';$data['description']='';$data['picker']=false;$data['assets']=[];}
+    if($view==='customer/media-unavailable')$data['temporarilyUnavailable']=true;
     return $data;
 }

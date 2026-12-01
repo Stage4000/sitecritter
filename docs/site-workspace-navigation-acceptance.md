@@ -9,12 +9,13 @@ It does not complete either broad card or its separate human/assistive-technolog
 ## Entry and return paths
 
 The shared Website menu appears on the selected site's Overview (including health),
-Edit website, Messages, Email alerts, Statistics, Articles, Forum, Products, Paid
+Edit website, Media, Messages, Email alerts, Statistics, Articles, Forum, Products, Paid
 access and Redirects workspaces. Links use the service returned by the existing
 customer-scoped destination lookup. Every workspace returns to the same site's
 Overview or design/content workspaces. Descendant editors and private previews
 retain their existing location marker, data ownership and truthful saved/private/
-unavailable status. No new module or public action is introduced.
+unavailable status. The later shared Media increment adds the image workspace;
+it does not save editor drafts or publish content on navigation.
 
 Builder links require the existing plan entitlement and explicit website enrollment.
 Statistics remains available for an owned hosting website without Builder enrollment;
@@ -46,7 +47,7 @@ cross-reload persistence or recovery of browser file selections.
 
 `WorkspaceNavigationTest.mjs`, run in the ordinary hosted browser job, dispatches the
 production router/controllers/views against disposable SQLite and synthetic actors.
-It covers all ten entries and return paths at 390/1440px on two same-owner sites,
+It covers the implemented entries and return paths at 390/1440px on two same-owner sites,
 foreign tenant/admin/signed-out denial, keyboard targets/focus/overflow, repeated
 cancel, Back/restored entries, existing design-to-Messages journeys, secondary
 validation/save recovery and interrupted/newer routed navigation. Module guard

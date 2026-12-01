@@ -440,6 +440,7 @@
                         <div class="mb-3">
                             <label class="form-label" for="hero_image_url">Hero image URL</label>
                             <input class="form-control" type="text" id="hero_image_url" name="hero_image_url" value="<?= e((string) $editor['hero_image_url']) ?>">
+                            <?php if (!isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?><a class="site-link" href="/services/<?= e((string) $service['id']) ?>/media" target="_blank" rel="noopener" data-media-picker data-media-service="<?= e((string) $service['id']) ?>" data-media-input="hero_image_url">Choose or upload an image (new tab)</a><?php endif; ?>
                             <div class="form-text">Paste a media-library path like <code>/uploads/service-1/example.jpg</code> or a full URL.</div>
                         </div>
                         <div class="row g-3">
@@ -503,6 +504,7 @@
                         <div class="mb-4">
                             <label class="form-label">Gallery image URLs</label>
                             <textarea class="form-control" id="gallery_images" name="gallery_images" rows="5"><?= e((string) $editor['gallery_images']) ?></textarea>
+                            <?php if (!isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?><a class="site-link" href="/services/<?= e((string) $service['id']) ?>/media" target="_blank" rel="noopener" data-media-picker data-media-service="<?= e((string) $service['id']) ?>" data-media-input="gallery_images" data-media-multiple="true">Add from Media (new tab)</a><?php endif; ?>
                             <div class="form-text">One image path or URL per line. Upload images in the media library, then paste the stored paths here.</div>
                         </div>
                         <div class="alert alert-light border small">
@@ -1092,3 +1094,5 @@
         });
     })();
 </script>
+
+<script src="/assets/media-picker.js" defer></script>

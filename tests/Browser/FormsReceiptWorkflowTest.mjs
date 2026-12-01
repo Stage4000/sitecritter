@@ -63,6 +63,7 @@ async function environment(t, { width, javascript }) {
     await context.route('**/*', async route => {
         const request = route.request();
         const url = new URL(request.url());
+        if (url.origin === platformOrigin && url.pathname === '/assets/media-picker.js') return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
             return route.fulfill({ contentType: 'text/css', body: bootstrapCss });
         }

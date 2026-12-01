@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Application;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\WebsiteMedia;
+use DomainException;
+use Throwable;
+
+final class MediaController
+{
+    private const PRIVATE_HEADERS = ['Cache-Control' => 'private, no-store, max-age=0', 'Referrer-Policy' => 'no-referrer',
+        'X-Frame-Options' => 'SAMEORIGIN'];
+
+    public function __construct(private readonly Application $app) {}
+
+    public function index(Request $request): Response
+    {
+        try {
+            $actor = $this->customer();
+            if ($actor instanceof Response) { return $actor; }
+            $service = $this->number($request->route('id'));
+            $search = $request->input('q', '');
+            $invalidSearch = !is_string($search) || strlen($search) > 120 || preg_match('//u', $search) !== 1
+                || preg_match('/[\x00-\x1F\x7F]/', $search);
+            $before = $request->input('before');
+            $context = $this->media()->workspace((int) $actor['customer_id'], $service, (int) $actor['id'],
+                $invalidSearch ? '' : $search, $before === null ? null : $this->number($before));
+            return $this->app->render('customer/media-index', $context + [
+                'notice' => $invalidSearch ? 'Use a shorter image name or description to search.' : '',
+                'description' => '', 'picker' => $request->input('pick') === '1',
+            ], $invalidSearch ? 422 : 200)->withHeaders(self::PRIVATE_HEADERS);
+        } catch (DomainException) { return $this->unavailable(404); }
+        catch (Throwable) { return $this->unavailable(503); }
+    }
+
+    public function upload(Request $request, bool $legacy = false): Response
+    {
+        $context = null;
+        $description = '';
+        try {
+            $actor = $this->customer();
+            if ($actor instanceof Response) { return $actor; }
+            $service = $this->number($request->route('id'));
+            $context = $this->media()->workspace((int) $actor['customer_id'], $service, (int) $actor['id']);
+        } catch (DomainException) { return $this->unavailable(404); }
+        catch (Throwable) { return $this->unavailable(503); }
+        try {
+            $token = $request->bodyInput('_csrf');
+            if (!is_string($token) || !verify_csrf($token)) {
+                throw new DomainException('Your session needs refreshing. Open Media in a new tab before trying the upload again.');
+            }
+            $description = $request->bodyInput('alt_text');
+            $file = $request->file('asset');
+            if (!is_string($description) || $file === null) {
+                throw new DomainException('Choose an image and enter a short description, or leave the description blank.');
+            }
+            $this->media()->upload((int) $actor['customer_id'], $service, (int) $actor['id'], $file, $description);
+            flash('success', 'Image added to this website’s media library. Your pages and articles have not changed.');
+            $picker = $this->pickerToken($request);
+            $path = $legacy ? '/services/' . $service . '/builder#builder-media' : '/services/' . $service . '/media';
+            if (!$legacy && $picker !== null) { $path .= '?pick=1#request=' . $picker; }
+            return $this->app->redirect($path, 303)->withHeaders(self::PRIVATE_HEADERS);
+        } catch (DomainException $error) {
+            $notice = $error->getMessage() . ' Your image was not added; choose the file again.';
+            $status = 422;
+        } catch (Throwable) {
+            $notice = 'We could not confirm the upload. Open the latest images in a new tab before trying again. Your page and article drafts have not changed.';
+            $status = 503;
+        }
+        // A failed write may have waited behind a role or website transfer.
+        // Reauthorize the response instead of returning the earlier private list.
+        try {
+            $fresh = $this->customer();
+            if ($fresh instanceof Response) { return $fresh; }
+            $context = $this->media()->workspace((int) $fresh['customer_id'], $service, (int) $fresh['id']);
+        } catch (DomainException) { return $this->unavailable(404); }
+        catch (Throwable) { return $this->unavailable(503); }
+        $safeDescription = is_string($description) && strlen($description) <= 255 && preg_match('//u', $description) === 1
+            && !preg_match('/[\x00-\x1F\x7F]/', $description) ? $description : '';
+        return $this->app->render('customer/media-index', $context + ['notice' => $notice, 'description' => $safeDescription,
+            'picker' => $this->pickerToken($request) !== null, 'checkLatest' => $status === 503], $status)->withHeaders(self::PRIVATE_HEADERS);
+    }
+
+    public function image(Request $request): Response
+    {
+        try {
+            $actor = $this->customer();
+            if ($actor instanceof Response) { return $actor; }
+            $image = $this->media()->image((int) $actor['customer_id'], $this->number($request->route('id')),
+                (int) $actor['id'], $this->number($request->route('assetId')));
+            return new Response($image['bytes'], 200, self::PRIVATE_HEADERS + ['Content-Type' => $image['mime'],
+                'X-Content-Type-Options' => 'nosniff', 'Cross-Origin-Resource-Policy' => 'same-origin',
+                'Content-Security-Policy' => "default-src 'none'; sandbox"]);
+        } catch (DomainException) { return new Response('Image preview unavailable.', 404, self::PRIVATE_HEADERS); }
+        catch (Throwable) { return new Response('Image preview unavailable.', 503, self::PRIVATE_HEADERS); }
+    }
+
+    /** @return array<mixed>|Response */
+    private function customer(): array|Response
+    {
+        $user = $this->app->auth()->refreshUser();
+        if ($user === null) { return $this->app->redirect('/login')->withHeaders(self::PRIVATE_HEADERS); }
+        if (in_array('admin', (array) ($user['roles'] ?? []), true)) {
+            return $this->app->redirect('/admin')->withHeaders(self::PRIVATE_HEADERS);
+        }
+        if ($this->app->auth()->inCustomerSupport() || !in_array('customer', (array) ($user['roles'] ?? []), true)) {
+            throw new DomainException('Website media unavailable.');
+        }
+        $this->number($user['customer_id'] ?? null);
+        return $user;
+    }
+
+    private function number(mixed $value): int
+    {
+        if ((!is_int($value) && !is_string($value))
+            || ($number = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])) === false) {
+            throw new DomainException('Website media unavailable.');
+        }
+        return $number;
+    }
+
+    private function media(): WebsiteMedia { return new WebsiteMedia($this->app); }
+
+    private function pickerToken(Request $request): ?string
+    {
+        $value = $request->bodyInput('picker_token');
+        return is_string($value) && preg_match('/\A[a-f0-9]{32}\z/D', $value) === 1 ? $value : null;
+    }
+
+    private function unavailable(int $status): Response
+    {
+        try {
+            return $this->app->render('customer/media-unavailable', ['temporarilyUnavailable' => $status === 503], $status)
+                ->withHeaders(self::PRIVATE_HEADERS);
+        } catch (Throwable) {
+            // Rendering the usual shell can also need the unavailable auth database.
+            return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+                . '<title>Media unavailable</title><style>:root{color-scheme:light dark}body{font:1.1rem/1.6 system-ui;max-width:42rem;margin:2rem auto;padding:1rem}a{display:inline-block;padding:.75rem;min-height:44px;box-sizing:border-box}a:focus-visible{outline:3px solid currentColor;outline-offset:3px}</style>'
+                . '<main><h1>Media unavailable</h1><p>We could not load Media right now. Before uploading again, check the latest images from your website. Keep any draft edits open in their original tab.</p>'
+                . '<a href="/dashboard">Return to your dashboard</a></main></html>', 503,
+                self::PRIVATE_HEADERS + ['Content-Type' => 'text/html; charset=utf-8']);
+        }
+    }
+}

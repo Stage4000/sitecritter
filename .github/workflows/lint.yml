@@ -139,12 +139,15 @@ jobs:
           CHROMIUM_BIN: /usr/bin/google-chrome
           BUILDER_RELEASE_SCREENSHOTS: ${{ runner.temp }}/builder-release-renders
           CONTEXT_GUIDE_SCREENSHOTS: ${{ runner.temp }}/sitecritter-context-guide
+          MEDIA_SCREENSHOT_DIR: ${{ runner.temp }}/sitecritter-media
           STATISTICS_SCREENSHOT_DIR: ${{ runner.temp }}/sitecritter-statistics
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test tests/Browser/BuilderEditorFormsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
+          mkdir -p "$MEDIA_SCREENSHOT_DIR"
+          node --test tests/Browser/MediaWorkspaceTest.mjs
           php tests/Browser/render-forum-fixtures.php "$FORUM_TEST_HTML_DIR"
           node --test tests/Browser/ForumCategoryTest.mjs
           node --test tests/Browser/ForumThreadTest.mjs
@@ -175,6 +178,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Retain shared Media rendering evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-media-${{ github.sha }}
+          path: ${{ runner.temp }}/sitecritter-media
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Retain synthetic statistics rendering evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -192,6 +204,18 @@ jobs:
           path: ${{ runner.temp }}/sitecritter-context-guide
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Verify shared Media with native MariaDB and two HTTP workers
+        env:
+          SITECRITTER_MEDIA_MYSQL: '1'
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: node --test tests/Browser/MediaWorkspaceTest.mjs
 
       - name: Run real MariaDB migration CLI regressions
         env:

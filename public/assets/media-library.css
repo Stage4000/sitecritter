@@ -1,0 +1,24 @@
+.media-workspace { max-width: 1120px; background: #fff; color: #192b38; padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid #d8e2e9; border-radius: 1.25rem; }
+.media-workspace label { display: block; font-weight: 650; margin-block: 1rem .35rem; }
+.media-workspace input, .media-workspace button { min-height: 44px; max-width: 100%; }
+.media-workspace small { display: block; margin-top: .4rem; }
+.media-workspace button { margin-top: .75rem; white-space: normal; }
+.media-workspace summary { cursor: pointer; min-height: 44px; padding-block: .65rem; font-weight: 650; }
+.media-workspace :is(a, button, input, summary):focus-visible { outline: 3px solid var(--bs-emphasis-color, #172338); outline-offset: 3px; }
+.media-upload, .media-search, .media-empty { border: 1px solid var(--bs-border-color, #63758a); border-radius: 1rem; padding: 1rem; margin-block: 1.25rem; }
+.media-upload form { max-width: 44rem; }
+.media-public-note { max-width: 72ch; }
+.media-grid { list-style: none; padding: 0; margin: 1.5rem 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 1rem; }
+.media-card { min-width: 0; border: 1px solid var(--bs-border-color, #63758a); border-radius: 1rem; padding: .8rem; overflow-wrap: anywhere; }
+.media-card img { width: 100%; height: 180px; object-fit: contain; background: var(--bs-tertiary-bg, #eef1f5); border-radius: .5rem; }
+.media-card h2 { font-size: 1rem; line-height: 1.5; margin-block: .8rem .4rem; }
+.media-preview-missing { min-height: 180px; display: grid; place-items: center; background: var(--bs-tertiary-bg, #eef1f5); padding: 1rem; border-radius: .5rem; }
+.media-pages { display: flex; flex-wrap: wrap; gap: .75rem; }
+@media (prefers-color-scheme: dark) {
+    .media-workspace { color-scheme: dark; color: #f0f7fb; background: #142832; border-color: #456170; --bs-body-color: #f0f7fb; --bs-emphasis-color: #f0f7fb; --bs-secondary-color: #bdd0dc; --bs-tertiary-bg: #203844; --bs-border-color: #5d7989; }
+    .media-workspace .form-control { color: #f0f7fb; background: #203844; border-color: #7794a5; }
+    .media-workspace .form-control::placeholder { color: #bdd0dc; opacity: 1; }
+    .media-workspace .site-link { color: #a6dbff; }
+    .media-workspace .site-link:hover { background: #294450; }
+    .media-workspace .site-link[aria-current="page"] { color: #fff; }
+}

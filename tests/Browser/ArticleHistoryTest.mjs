@@ -16,6 +16,7 @@ const script = readFileSync(new URL('../../public/assets/article-draft.js', impo
 for (const cache of [true, false]) {
     test(`restored article edits retain leave protection (history cache ${cache})`, { timeout: 20000 }, async t => {
         const server = createServer((req, res) => {
+            if (req.url === '/assets/media-picker.js') { res.setHeader('Content-Type','text/javascript'); return res.end(readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')); }
             if (req.url === '/assets/article-draft.js') { res.setHeader('Content-Type', 'text/javascript'); return res.end(script); }
             if (req.method === 'POST') { req.resume(); res.writeHead(303, { Location: '/saved' }); return res.end(); }
             res.setHeader('Content-Type', 'text/html');

@@ -15,8 +15,8 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 80);
-    assert.equal(actual.routes.filter(isHtmlRoute).length, 77);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 82);
+    assert.equal(actual.routes.filter(isHtmlRoute).length, 78);
     assert.ok(actual.views.includes('customer/builder-support-widget'));
     assert.ok(actual.routes.some(r => r.route === '/services/{id}/builder/releases'));
     assert.ok(actual.views.includes('customer/builder-publication'));
@@ -159,5 +159,16 @@ test('Only the explicit Builder JSON handler bypasses HTML captures', () => {
     });
     for (const handler of ["[App\\Controllers\\OtherController::class, 'supportWidget']", "[App\\Controllers\\BuilderController::class, 'index']", '$handler']) {
         assert.throws(() => withRouteSource(prefix + handler + ');', () => {}), /JSON route handler changed/);
+    }
+});
+
+test('Only the registered private media image handler bypasses HTML captures', () => {
+    const route = '/services/{id}/media/{assetId}/image';
+    const prefix = "$app->router()->get('/', $handler);\n$app->router()->get('" + route + "', ";
+    withRouteSource(prefix + "[App\\Controllers\\MediaController::class, 'image']);", actual => {
+        assert.equal(validateCoverage(actual, fixture())[0].status, 'excluded-image-preview');
+    });
+    for (const handler of ["[App\\Controllers\\OtherController::class, 'image']", "[App\\Controllers\\MediaController::class, 'index']", '$handler']) {
+        assert.throws(() => withRouteSource(prefix + handler + ');', () => {}), /Image route handler changed/);
     }
 });

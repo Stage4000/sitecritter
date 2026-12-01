@@ -166,6 +166,7 @@
         const inputLabel = field(multi ? 'Image URLs, one per line (up to 12)' : 'Image URL', multi ? (block.items || []).join('\n') : block.image_url, setImages,
             {area: multi, max: multi ? 12000 : 1000, placeholder: '/uploads/… or https://…'});
         const input = inputLabel.querySelector('input,textarea');
+        let descriptionInput = null;
         const updateGallery = (position, message) => {
             input.value = block.items.join('\n');
             sync(); render();
@@ -183,7 +184,41 @@
                 setImages(input.value);
             }));
         }
-        if (!multi) controls.append(field('Image description (alt text)', block.image_alt, value => { block.image_alt = value; }, {max: 180, placeholder: 'Describe useful details for people who cannot see the image'}));
+        const service = Number(studio.dataset.mediaService || 0);
+        if (Number.isSafeInteger(service) && service > 0) {
+            const browse = node('a', 'studio-button', 'Choose or upload an image (new tab)');
+            browse.href = '/services/' + service + '/media'; browse.target = '_blank'; browse.rel = 'noopener';
+            browse.addEventListener('click', event => {
+                if (!window.SiteCritterMediaPicker) return;
+                const opened = window.SiteCritterMediaPicker.open(service, asset => {
+                    if (!stack.includes(block)) return false;
+                    const paths = multi ? lineList(input.value) : [];
+                    if (multi && !paths.includes(asset.public_path) && paths.length >= 12) { setStatus('A gallery can hold up to 12 images.'); return false; }
+                    if (!assets.some(item => item.path === asset.public_path)) assets.push({path: asset.public_path, label: asset.original_name});
+                    if (multi && !paths.includes(asset.public_path)) paths.push(asset.public_path);
+                    input.value = multi ? paths.join('\n') : asset.public_path;
+                    let longDescription = false;
+                    if (!multi && !String(block.image_alt || '').trim() && asset.alt_text) {
+                        if (new TextEncoder().encode(asset.alt_text).length <= 180 && !/[\x00-\x1F\x7F]/.test(asset.alt_text)) {
+                            block.image_alt = asset.alt_text;
+                            if (descriptionInput) descriptionInput.value = asset.alt_text;
+                        } else longDescription = true;
+                    }
+                    setImages(input.value);
+                    sync();
+                    input.focus();
+                    setStatus(longDescription ? 'Image selected. Write a shorter image description here, then save the draft.' : 'Image selected. Save the draft to keep this change.');
+                    return true;
+                });
+                if (opened) event.preventDefault();
+            });
+            controls.append(browse);
+        }
+        if (!multi) {
+            const description = field('Image description (alt text)', block.image_alt, value => { block.image_alt = value; }, {max: 180, placeholder: 'Describe useful details for people who cannot see the image'});
+            descriptionInput = description.querySelector('input,textarea');
+            controls.append(description);
+        }
         render();
         target.append(thumbnails, controls);
         return target;

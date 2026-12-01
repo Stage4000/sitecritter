@@ -556,83 +556,12 @@ class BuilderService
      */
     public function uploadAsset(int $customerId, int $serviceId, array $file, string $altText, ?int $actorUserId): int
     {
-        $context = $this->websiteForCustomerService($customerId, $serviceId);
-        $website = $context['website'];
-
-        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
-            throw new RuntimeException('Upload failed. Select an image file and try again.');
+        // Keep the existing API; HTTP uploads and the shared workspace use one validator.
+        $this->websiteForCustomerService($customerId, $serviceId);
+        if ($actorUserId === null) {
+            throw new DomainException('Sign in as this website’s customer before uploading an image.');
         }
-
-        $originalName = (string) ($file['name'] ?? 'asset');
-        $tmpName = (string) ($file['tmp_name'] ?? '');
-        $mimeType = (string) ($file['type'] ?? 'application/octet-stream');
-        $sizeBytes = (int) ($file['size'] ?? 0);
-
-        if ($tmpName === '' || !is_file($tmpName)) {
-            throw new RuntimeException('Uploaded file is not available.');
-        }
-
-        $extension = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
-        $allowedExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
-        $allowedMimeTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-
-        if (!in_array($extension, $allowedExtensions, true) || !in_array($mimeType, $allowedMimeTypes, true)) {
-            throw new RuntimeException('Only JPG, PNG, GIF, and WebP images are supported.');
-        }
-
-        $serviceUploadDir = rtrim((string) $this->app->config('paths.uploads'), '/\\') . '/service-' . $serviceId;
-
-        if (!is_dir($serviceUploadDir) && !mkdir($serviceUploadDir, 0775, true) && !is_dir($serviceUploadDir)) {
-            throw new RuntimeException('Failed to create upload directory.');
-        }
-
-        $storedName = date('YmdHis') . '-' . bin2hex(random_bytes(4)) . '.' . $extension;
-        $destination = $serviceUploadDir . '/' . $storedName;
-
-        $moved = is_uploaded_file($tmpName)
-            ? move_uploaded_file($tmpName, $destination)
-            : rename($tmpName, $destination);
-
-        if (!$moved) {
-            throw new RuntimeException('Failed to store uploaded image.');
-        }
-
-        $publicPath = '/uploads/service-' . $serviceId . '/' . $storedName;
-
-        $statement = $this->app->db()->pdo()->prepare(
-            'INSERT INTO website_assets
-                (website_id, original_name, stored_name, mime_type, size_bytes, public_path, alt_text, created_at, updated_at)
-             VALUES
-                (:website_id, :original_name, :stored_name, :mime_type, :size_bytes, :public_path, :alt_text, NOW(), NOW())'
-        );
-        $statement->execute([
-            'website_id' => $website['id'],
-            'original_name' => $originalName,
-            'stored_name' => $storedName,
-            'mime_type' => $mimeType,
-            'size_bytes' => $sizeBytes,
-            'public_path' => $publicPath,
-            'alt_text' => trim($altText) !== '' ? trim($altText) : null,
-        ]);
-
-        $assetId = (int) $this->app->db()->pdo()->lastInsertId();
-
-        $event = $this->app->db()->pdo()->prepare(
-            'INSERT INTO service_events (service_id, event_type, message, created_at)
-             VALUES (:service_id, :event_type, :message, NOW())'
-        );
-        $event->execute([
-            'service_id' => $serviceId,
-            'event_type' => 'asset_uploaded',
-            'message' => 'Image uploaded: ' . $originalName,
-        ]);
-
-        $this->app->audit()->log($actorUserId, 'builder.asset_uploaded', 'website_asset', $assetId, [
-            'service_id' => $serviceId,
-            'website_id' => $website['id'],
-        ]);
-
-        return $assetId;
+        return (new WebsiteMedia($this->app))->upload($customerId, $serviceId, $actorUserId, $file, $altText)['id'];
     }
 
     public function applyTemplate(int $customerId, int $serviceId, int $templateId, ?int $actorUserId): void

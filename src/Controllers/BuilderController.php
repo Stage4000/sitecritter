@@ -62,40 +62,7 @@ class BuilderController
 
     public function uploadAsset(Request $request): Response
     {
-        $user = $this->requireCustomer();
-        if ($user instanceof Response) {
-            return $user;
-        }
-
-        if (!verify_csrf((string) $request->input('_csrf'))) {
-            flash('danger', 'Your session expired. Please try again.');
-
-            return $this->app->redirect('/services/' . $request->route('id') . '/builder');
-        }
-
-        try {
-            $file = $request->file('asset');
-
-            if ($file === null) {
-                throw new RuntimeException('Choose an image file to upload.');
-            }
-
-            $this->app->builder()->uploadAsset(
-                (int) $user['customer_id'],
-                (int) $request->route('id'),
-                $file,
-                (string) $request->input('alt_text'),
-                (int) $user['id']
-            );
-        } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
-
-            return $this->app->redirect('/services/' . $request->route('id') . '/builder');
-        }
-
-        flash('success', 'Image uploaded to the media library.');
-
-        return $this->app->redirect('/services/' . $request->route('id') . '/builder');
+        return (new MediaController($this->app))->upload($request, true);
     }
 
     public function uploadImport(Request $request): Response

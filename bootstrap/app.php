@@ -36,6 +36,9 @@ $app->router()->post('/register', [App\Controllers\AuthController::class, 'regis
 $app->router()->post('/logout', [App\Controllers\AuthController::class, 'logout']);
 
 $app->router()->get('/dashboard', [App\Controllers\CustomerController::class, 'dashboard']);
+$app->router()->get('/services/{id}/media', [App\Controllers\MediaController::class, 'index']);
+$app->router()->post('/services/{id}/media', [App\Controllers\MediaController::class, 'upload']);
+$app->router()->get('/services/{id}/media/{assetId}/image', [App\Controllers\MediaController::class, 'image']);
 $app->router()->get('/account', [App\Controllers\ProfileController::class, 'show']);
 $app->router()->post('/account', [App\Controllers\ProfileController::class, 'save']);
 $app->router()->get('/support/services/{id}', [App\Controllers\CustomerSupportController::class, 'service']);

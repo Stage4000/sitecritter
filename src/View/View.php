@@ -35,6 +35,8 @@ class View
                 'customer/dashboard' => 'Dashboard',
                 'customer/catalog' => 'Plans',
                 'customer/service-detail' => 'Service overview',
+                'customer/media-index' => 'Media',
+                'customer/media-unavailable' => 'Media unavailable',
                 default => '',
             };
             $brand = (new PlatformSuperAdmin($this->app))->configuredDisplayName();

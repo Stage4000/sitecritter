@@ -262,32 +262,8 @@
             <div class="card table-card" id="builder-media">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Media library</h2>
-                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/assets" enctype="multipart/form-data" class="mb-4">
-                        <?= csrf_input() ?>
-                        <div class="mb-3">
-                            <label class="form-label">Image file</label>
-                            <input class="form-control" type="file" name="asset" accept=".jpg,.jpeg,.png,.gif,.webp,image/*" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Alt text</label>
-                            <input class="form-control" type="text" name="alt_text" placeholder="Describe the image">
-                        </div>
-                        <button class="btn btn-primary" type="submit">Upload image</button>
-                    </form>
-                    <div class="vstack gap-3">
-                        <?php if (!$website['assets']): ?>
-                            <p class="text-muted mb-0">No uploaded assets yet.</p>
-                        <?php endif; ?>
-                        <?php foreach ($website['assets'] as $asset): ?>
-                            <div class="border rounded p-3 bg-white">
-                                <div class="fw-semibold"><?= e($asset['original_name']) ?></div>
-                                <div class="small text-muted"><code><?= e($asset['public_path']) ?></code></div>
-                                <?php if ($asset['alt_text']): ?>
-                                    <div class="small text-muted"><?= e($asset['alt_text']) ?></div>
-                                <?php endif; ?>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
+                    <p>Upload, preview and find this website’s images in the shared Media workspace. The same images are available in page design and Articles.</p>
+                    <?php if (!isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?><a class="btn btn-outline-primary" href="/services/<?= e((string) $service['id']) ?>/media">Open Media</a><?php else: ?><p>Image uploads are available when the customer signs in directly.</p><?php endif; ?>
                 </div>
             </div>
 

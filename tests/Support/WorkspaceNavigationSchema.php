@@ -24,6 +24,12 @@ function workspace_navigation_schema(PDO $pdo, object $fixture): void
     $pdo->exec("ALTER TABLE backups ADD COLUMN backup_type TEXT;
         ALTER TABLE website_assets ADD COLUMN original_name TEXT;
         ALTER TABLE website_assets ADD COLUMN public_path TEXT;
+        ALTER TABLE website_assets ADD COLUMN stored_name TEXT;
+        ALTER TABLE website_assets ADD COLUMN mime_type TEXT;
+        ALTER TABLE website_assets ADD COLUMN size_bytes INTEGER;
+        ALTER TABLE website_assets ADD COLUMN alt_text TEXT;
+        ALTER TABLE website_assets ADD COLUMN created_at TEXT;
+        ALTER TABLE website_assets ADD COLUMN updated_at TEXT;
         ALTER TABLE domains ADD COLUMN customer_id INTEGER;
         ALTER TABLE domains ADD COLUMN is_primary INTEGER DEFAULT 0;
         ALTER TABLE domains ADD COLUMN status TEXT;

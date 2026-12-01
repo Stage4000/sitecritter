@@ -1,0 +1,117 @@
+(() => {
+    'use strict';
+    if (window.SiteCritterMediaPicker) return;
+    let pending = null;
+    const validAsset = (asset, service) => asset && Number.isSafeInteger(asset.id) && asset.id > 0
+        && typeof asset.original_name === 'string' && asset.original_name.length <= 1020 && [...asset.original_name].length <= 255
+        && typeof asset.alt_text === 'string' && asset.alt_text.length <= 1020 && [...asset.alt_text].length <= 255
+        && typeof asset.public_path === 'string'
+        && new RegExp('^/uploads/service-' + service + '/[A-Za-z0-9_-]+\\.(?:png|jpe?g|gif|webp)$', 'i').test(asset.public_path);
+    window.SiteCritterMediaPicker = {
+        open(service, apply) {
+            if (!Number.isSafeInteger(service) || service < 1 || typeof apply !== 'function') return false;
+            const bytes = new Uint8Array(16);
+            crypto.getRandomValues(bytes);
+            const token = [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('');
+            const popup = window.open('/services/' + service + '/media?pick=1#request=' + token, '_blank');
+            if (!popup) return false;
+            pending = {service, token, popup, apply};
+            return true;
+        },
+    };
+    window.addEventListener('message', event => {
+        const message = event.data;
+        if (!pending || event.origin !== location.origin || event.source !== pending.popup
+            || !message || message.type !== 'sitecritter:media-selected' || message.token !== pending.token
+            || message.service !== pending.service || !validAsset(message.asset, pending.service)) return;
+        let accepted = false;
+        try { accepted = pending.apply(message.asset) !== false; } catch (_) { /* A replaced editor cannot accept the selection. */ }
+        event.source.postMessage({type: 'sitecritter:media-accepted', token: pending.token, accepted}, location.origin);
+        if (accepted) { pending = null; window.focus(); }
+    });
+    document.addEventListener('click', event => {
+        const link = event.target.closest('[data-media-picker]');
+        if (!link || !link.dataset.mediaInput || !link.dataset.mediaService) return;
+        const service = Number(link.dataset.mediaService);
+        const target = document.getElementById(link.dataset.mediaInput);
+        if (!target || !['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
+        const opened = window.SiteCritterMediaPicker.open(service, asset => {
+            if (!target.isConnected || target.disabled || target.readOnly) return false;
+            if (target.tagName === 'SELECT') {
+                let option = [...target.options].find(item => item.value === String(asset.id));
+                if (!option) {
+                    option = document.createElement('option');
+                    option.value = String(asset.id);
+                    option.textContent = asset.original_name;
+                    target.append(option);
+                }
+                target.value = String(asset.id);
+            } else if (link.dataset.mediaMultiple === 'true') {
+                const paths = target.value.split('\n').map(path => path.trim()).filter(Boolean);
+                if (!paths.includes(asset.public_path)) paths.push(asset.public_path);
+                target.value = paths.join('\n');
+            } else target.value = asset.public_path;
+            const alt = document.getElementById(link.dataset.mediaAlt || '');
+            if (alt && !alt.value.trim()) {
+                if (new TextEncoder().encode(asset.alt_text).length <= alt.maxLength && !/[\x00-\x1F\x7F]/.test(asset.alt_text)) alt.value = asset.alt_text;
+                else {
+                    let note = document.getElementById(target.id + '-media-note');
+                    if (!note) { note = document.createElement('span'); note.id = target.id + '-media-note'; note.role = 'status'; link.after(note); }
+                    note.textContent = 'Image selected. Write a shorter description for this use, then save the draft.';
+                }
+            }
+            target.dispatchEvent(new Event('input', {bubbles: true}));
+            target.dispatchEvent(new Event('change', {bubbles: true}));
+            target.focus();
+            return true;
+        });
+        if (opened) event.preventDefault();
+    });
+    const library = document.querySelector('[data-media-library]');
+    if (!library) return;
+    window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+    const service = Number(library.dataset.serviceId);
+    const token = new URLSearchParams(location.hash.slice(1)).get('request');
+    const status = library.querySelector('[data-media-picker-status]');
+    const connected = window.opener && !window.opener.closed && /^[a-f0-9]{32}$/.test(token || '');
+    const choices = [...library.querySelectorAll('[data-media-select]')];
+    for (const choice of choices) choice.disabled = !connected;
+    if (!connected && status) status.textContent = 'Open the image chooser from your editor to select an image. You can still browse and upload here.';
+    if (!connected) return;
+    for (const form of library.querySelectorAll('[data-media-upload]')) {
+        const hidden = document.createElement('input');
+        hidden.type = 'hidden'; hidden.name = 'picker_token'; hidden.value = token;
+        form.append(hidden);
+    }
+    for (const form of library.querySelectorAll('[data-media-search]')) {
+        const url = new URL(form.action); url.hash = 'request=' + token; form.action = url.href;
+    }
+    for (const link of library.querySelectorAll('[data-media-page-link]')) {
+        const url = new URL(link.href); url.hash = 'request=' + token; link.href = url.href;
+    }
+    let waiting = false;
+    let timer;
+    const finish = accepted => {
+        clearTimeout(timer); waiting = false;
+        for (const choice of choices) choice.disabled = accepted;
+        if (status) status.textContent = accepted
+            ? 'Image selected. Return to your editor and save the draft to keep this change.'
+            : 'The editor could not accept this image. Open the image chooser again from the editor. Your drafts have not changed.';
+    };
+    window.addEventListener('message', event => {
+        if (waiting && event.origin === location.origin && event.source === window.opener && event.data
+            && event.data.type === 'sitecritter:media-accepted' && event.data.token === token) finish(event.data.accepted === true);
+    });
+    for (const choice of choices) choice.addEventListener('click', () => {
+        if (waiting) return;
+        if (!window.opener || window.opener.closed) { finish(false); return; }
+        const asset = {id: Number(choice.dataset.assetId), public_path: choice.dataset.assetPath,
+            original_name: choice.dataset.assetName, alt_text: choice.dataset.assetAlt};
+        if (!validAsset(asset, service)) return;
+        waiting = true;
+        for (const button of choices) button.disabled = true;
+        if (status) status.textContent = 'Returning the image to your editor…';
+        window.opener.postMessage({type: 'sitecritter:media-selected', service, token, asset}, location.origin);
+        timer = setTimeout(() => finish(false), 2500);
+    });
+})();

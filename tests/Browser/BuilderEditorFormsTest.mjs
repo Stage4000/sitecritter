@@ -41,6 +41,7 @@ async function editor(t, mode = 'edit', { pending = false, fixture = mode, block
             external.push(url.href);
             return route.abort();
         }
+        if (url.pathname === '/assets/media-picker.js') return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
         if (url.pathname.endsWith('/preview')) {
             return route.fulfill({ contentType: 'text/html', body: '<p>Synthetic saved preview</p>' });
         }
@@ -109,7 +110,7 @@ test('website navigation stays compact and keyboard operable without JavaScript 
     await menu.press('Enter');
     const opened = await nav.boundingBox();
     assert.ok(opened.height > closed.height);
-    assert.equal(await nav.getByRole('link').count(), 11);
+    assert.equal(await nav.getByRole('link').count(), 12);
     assert.equal(await builder.getAttribute('aria-current'), 'page');
     assert.equal(await messages.getAttribute('href'), '/services/10/forms');
     for (const [name, href] of [['Launch checklist', '/services/10#site-health'], ['Statistics', '/services/10/statistics'], ['Redirects', '/services/10/builder/releases']]) {
@@ -129,7 +130,7 @@ test('website navigation stays compact and keyboard operable without JavaScript 
 
     await page.setViewportSize({ width: 1440, height: 1000 });
     assert.equal(await menu.isVisible(), false);
-    assert.equal(await nav.getByRole('link').count(), 11);
+    assert.equal(await nav.getByRole('link').count(), 12);
     assert.equal(await builder.getAttribute('aria-current'), 'page');
 });
 
