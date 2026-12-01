@@ -37,7 +37,7 @@ final class CustomerSupportDrafts
              ORDER BY p.id LIMIT 100'
         );
         $statement->execute(['service' => $service, 'customer' => $customer, 'type' => 'website_hosting']);
-        return $statement->fetchAll(PDO::FETCH_ASSOC);
+        return array_values($statement->fetchAll(PDO::FETCH_ASSOC));
     }
 
     /** @return array{title:string,revision:int,fields:array<string,array{label:string,value:string,limit:int}>} */
@@ -56,8 +56,11 @@ final class CustomerSupportDrafts
         return ['title' => (string) $row['title'], 'revision' => (int) $row['current_revision_id'], 'fields' => $fields];
     }
 
-    /** @param array{grant_id:int,admin_id:int,customer_id:int} $session @param array<string,string> $input */
-    public function save(array $session, int $target, int $service, int $page, int $expectedRevision, array $input): void
+    /**
+     * @param array{grant_id:int,admin_id:int,customer_id:int} $session
+     * @param array<string,string> $input
+     */
+    public function save(array $session, ?int $target, int $service, int $page, int $expectedRevision, array $input): void
     {
         if ($input === [] || array_diff_key($input, self::FIELDS) !== []) {
             throw new DomainException('No allowed draft edits were submitted.');
@@ -120,10 +123,10 @@ final class CustomerSupportDrafts
     }
 
     /** @param array{grant_id:int,admin_id:int,customer_id:int} $session */
-    private function assertSwitch(array $session, int $admin, int $target): void
+    private function assertSwitch(array $session, int $admin, ?int $target): void
     {
         $actor = (new CustomerSupportGrants($this->app))->admit($session, $admin, true);
-        if (!$actor || ($actor['support_mode'] ?? null) !== 'admin_switch' || (int) $actor['id'] !== $target) {
+        if (!$actor || ($actor['support_mode'] ?? null) !== 'admin_switch' || CustomerSupportGrants::id($actor['id'] ?? null) !== $target) {
             throw new DomainException('The support session expired or is no longer authorized.');
         }
     }

@@ -5,7 +5,13 @@
             <p class="text-muted mb-0"><?= e($customer['billing_email']) ?></p>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <?php if (($customer['status'] ?? null) === 'active'): ?>
+            <?php if (!empty($supportEnabled)): ?>
+                <form method="post" action="/admin/customers/<?= e((string) $customer['id']) ?>/switch">
+                    <?= csrf_input() ?>
+                    <input type="hidden" name="customer_workspace" value="1">
+                    <button type="submit" class="btn btn-primary">Sign in as customer</button>
+                </form>
+            <?php elseif (($customer['status'] ?? null) === 'active'): ?>
                 <form method="post" action="/admin/customers/<?= e((string) $customer['id']) ?>/preview">
                     <?= csrf_input() ?>
                     <button type="submit" class="btn btn-outline-primary">Preview dashboard (read-only)</button>
@@ -16,26 +22,7 @@
     </div>
 
     <?php if (!empty($supportEnabled)): ?>
-        <section class="card card-body mb-4" aria-labelledby="customer-support-heading">
-            <h2 id="customer-support-heading" class="h5">Switch to customer account</h2>
-            <?php if (!empty($supportUnavailable)): ?>
-                <p class="mb-0">Support access is unavailable right now.</p>
-            <?php else: ?>
-                <p>Open this customer’s dashboard for up to 10 minutes. You can inspect their sites and edit supported Builder draft text. Billing, publishing, and account settings stay locked.</p>
-                <?php if (empty($supportTargets)): ?>
-                    <p class="text-muted mb-0">This customer does not have an active customer login.</p>
-                <?php endif; ?>
-                <?php foreach (($supportTargets ?? []) as $target): ?>
-                    <form class="mt-2" method="post" action="/admin/customers/<?= e((string) $customer['id']) ?>/switch">
-                        <?= csrf_input() ?>
-                        <input type="hidden" name="target_user_id" value="<?= e((string) $target['id']) ?>">
-                        <button type="submit" class="btn btn-outline-primary">
-                            Switch to <?= e((string) $target['name']) ?>
-                        </button>
-                    </form>
-                <?php endforeach; ?>
-            <?php endif; ?>
-        </section>
+        <p class="text-muted mb-4">Open this customer's workspace for up to 10 minutes. No customer login is needed. You can inspect sites and edit supported Builder drafts; billing, publishing, and account settings stay locked.</p>
     <?php endif; ?>
 
     <div class="row g-4">

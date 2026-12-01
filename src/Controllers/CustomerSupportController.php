@@ -104,9 +104,11 @@ final class CustomerSupportController
             if (!$this->tokenValid($request) || isset($_SESSION[CustomerSupportGrants::SESSION_KEY])) {
                 return $this->denied(403);
             }
-            $target = CustomerSupportGrants::id($request->bodyInput('target_user_id'));
+            $rawTarget = $request->bodyInput('target_user_id');
+            $workspaceOnly = $request->bodyInput('customer_workspace') === '1' && $rawTarget === null;
+            $target = CustomerSupportGrants::id($rawTarget);
             $customer = CustomerSupportGrants::id($request->route('id'));
-            if (!$target || !$customer) {
+            if (!$customer || (!$target && !$workspaceOnly)) {
                 return $this->denied(404);
             }
             $_SESSION[CustomerSupportGrants::SESSION_KEY] = $this->grants()->startAdminSwitch($actor, $customer, $target);
@@ -166,7 +168,7 @@ final class CustomerSupportController
         $service = CustomerSupportGrants::id($request->route('id'));
         $page = CustomerSupportGrants::id($request->route('pageId'));
         $session = CustomerSupportGrants::session();
-        if (!$customer || !$target || !$service || !$page || !$session || $session['customer_id'] !== $customer) {
+        if (!$customer || !$service || !$page || !$session || $session['customer_id'] !== $customer) {
             return $this->denied(404);
         }
         $drafts = new CustomerSupportDrafts($this->app);

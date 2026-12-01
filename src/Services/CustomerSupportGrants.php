@@ -35,11 +35,12 @@ final class CustomerSupportGrants
     }
 
     /** @return array{grant_id:int, admin_id:int, customer_id:int} */
-    public function startAdminSwitch(int $admin, int $customer, int $target): array
+    public function startAdminSwitch(int $admin, int $customer, ?int $target): array
     {
         $session = [];
         $this->transaction(function (PDO $pdo) use ($admin, $customer, $target, &$session): void {
-            if ($admin === $target || !$this->identity($admin, 'admin') || !$this->identity($target, 'customer', $customer)) {
+            if ($admin === $target || !$this->identity($admin, 'admin', forUpdate: true)
+                || ($target === null ? !$this->workspaceIdentity($customer, true) : !$this->identity($target, 'customer', $customer, true))) {
                 throw new DomainException('The customer account is unavailable.');
             }
             $now = time();
@@ -200,9 +201,17 @@ final class CustomerSupportGrants
         if (!$this->identity($admin, 'admin', forUpdate: $forUpdate)) {
             return null;
         }
-        $target = $this->identity((int) $row['customer_user_id'], 'customer', $session['customer_id'], $forUpdate);
         $mode = $row['access_mode'] ?? 'consent';
-        return $target && in_array($mode, ['consent', 'admin_switch'], true) ? $target + ['support_mode' => $mode] : null;
+        if (!in_array($mode, ['consent', 'admin_switch'], true)) {
+            return null;
+        }
+        if ($row['customer_user_id'] === null) {
+            // A workspace grant is a scoped rendering identity, never a platform login.
+            $target = $mode === 'admin_switch' ? $this->workspaceIdentity($session['customer_id'], $forUpdate) : null;
+        } else {
+            $target = $this->identity((int) $row['customer_user_id'], 'customer', $session['customer_id'], $forUpdate);
+        }
+        return $target ? $target + ['support_mode' => $mode] : null;
     }
 
     /** @param array{grant_id:int, admin_id:int, customer_id:int} $session */
@@ -223,7 +232,7 @@ final class CustomerSupportGrants
             if ($count === 1) {
                 $switch = ($row['access_mode'] ?? 'consent') === 'admin_switch';
                 $this->audit($admin, $switch ? 'customer.support_switch_ended' : 'customer.support_ended',
-                    $session['grant_id'], $session['customer_id'], (int) $row['customer_user_id'], $admin,
+                    $session['grant_id'], $session['customer_id'], self::id($row['customer_user_id']), $admin,
                     $switch ? 'bounded_site_management' : 'read_only_dashboard_and_service_overview');
             }
         });
@@ -279,7 +288,24 @@ final class CustomerSupportGrants
         return isset($rows[0]) ? $rows[0] + ['roles' => [$role]] : null;
     }
 
-    /** @param 'customer_user_id'|'admin_user_id' $actorColumn @return array<mixed>|null */
+    /** @return array{id:null,customer_id:mixed,name:mixed,customer_name:mixed,roles:list<string>}|null */
+    private function workspaceIdentity(int $customer, bool $forUpdate): ?array
+    {
+        $lock = $forUpdate && $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+        $row = $this->rows(
+            "SELECT id AS customer_id, name, name AS customer_name FROM customers WHERE id = :customer AND status = 'active'" . $lock,
+            ['customer' => $customer]
+        )[0] ?? null;
+        return $row === null ? null : [
+            'id' => null, 'customer_id' => $row['customer_id'], 'name' => $row['name'],
+            'customer_name' => $row['customer_name'], 'roles' => ['customer'],
+        ];
+    }
+
+    /**
+     * @param 'customer_user_id'|'admin_user_id' $actorColumn
+     * @return array<mixed>|null
+     */
     private function grantRow(int $grant, int $customer, string $actorColumn, int $actor, bool $forUpdate = false): ?array
     {
         $lock = $forUpdate && $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
@@ -289,7 +315,7 @@ final class CustomerSupportGrants
         )[0] ?? null;
     }
 
-    private function audit(int $actor, string $action, int $grant, int $customer, int $customerUser, int $admin, string $scope = 'read_only_dashboard_and_service_overview'): void
+    private function audit(int $actor, string $action, int $grant, int $customer, ?int $customerUser, int $admin, string $scope = 'read_only_dashboard_and_service_overview'): void
     {
         $this->app->audit()->log($actor, $action, 'customer_support_grant', $grant, [
             'customer_id' => $customer, 'customer_user_id' => $customerUser, 'admin_user_id' => $admin,
@@ -297,15 +323,18 @@ final class CustomerSupportGrants
         ]);
     }
 
-    /** @param array<string,int|string> $values @return list<array<mixed>> */
+    /**
+     * @param array<string,int|string> $values
+     * @return list<array<mixed>>
+     */
     private function rows(string $sql, array $values): array
     {
         $statement = $this->app->db()->prepare($sql);
         $statement->execute($values);
-        return $statement->fetchAll(PDO::FETCH_ASSOC);
+        return array_values($statement->fetchAll(PDO::FETCH_ASSOC));
     }
 
-    /** @param array<string,int|string> $values */
+    /** @param array<string,int|string|null> $values */
     private function write(PDO $pdo, string $sql, array $values): int
     {
         $statement = $pdo->prepare($sql);

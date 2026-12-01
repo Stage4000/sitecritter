@@ -275,4 +275,63 @@ return [
             test_assert_same(['customer.support_switch_started', 'customer.support_draft_write', 'customer.support_switch_ended'], array_column($events, 'action'));
         });
     },
+
+    'active customer without a login gets a tenant-scoped audited workspace without creating an account' =>
+    static function () use ($fixture, $actor, $request, $part, $csrf): void {
+        $fixture(static function ($app) use ($actor, $request, $part, $csrf): void {
+            $db = $app->db()->pdo();
+            $db->exec('DELETE FROM user_roles WHERE user_id = 10');
+            $db->exec('DELETE FROM users WHERE id = 10');
+            $switch = '/admin/customers/100/switch';
+            $workspace = $csrf + ['customer_workspace' => '1'];
+            $actor(20);
+            test_assert_same(403, $part($request($app, 'POST', $switch, $workspace), 'status'));
+            $actor(1);
+            test_assert_same(403, $part($request($app, 'POST', $switch, ['customer_workspace' => '1']), 'status'));
+            test_assert_same(404, $part($request($app, 'POST', $switch, $csrf), 'status'));
+            test_assert_same(404, $part($request($app, 'POST', $switch, $workspace + ['target_user_id' => []]), 'status'));
+            $app->failAudit = true;
+            test_assert_same(503, $part($request($app, 'POST', $switch, $workspace), 'status'));
+            test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM customer_support_grants')->fetchColumn());
+            $app->failAudit = false;
+            test_assert_same('/dashboard', $part($request($app, 'POST', $switch, $workspace), 'headers')['Location']);
+            test_assert_same(1, $_SESSION['auth_user_id']);
+            $session = CustomerSupportGrants::session();
+            $delegated = (new CustomerSupportGrants($app))->admit($session, 1);
+            test_assert_same(null, $delegated['id']);
+            test_assert_same(100, (int) $delegated['customer_id']);
+            test_assert_same(null, $db->query('SELECT customer_user_id FROM customer_support_grants')->fetchColumn());
+            test_assert_same(200, $part($request($app, 'GET', '/support/services/7'), 'status'));
+            test_assert_same(404, $part($request($app, 'GET', '/support/services/8'), 'status'));
+            test_assert_same(403, $part($request($app, 'GET', '/account'), 'status'));
+            $draft = '/support/services/7/pages/71';
+            test_assert_same(200, $part($request($app, 'GET', $draft), 'status'));
+            test_assert_same(303, $part($request($app, 'POST', $draft, $csrf + ['revision_id' => '101', 'text' => ['hero_heading' => 'Workspace draft only']]), 'status'));
+            test_assert_same(101, (int) $db->query('SELECT published_revision_id FROM website_pages WHERE id = 71')->fetchColumn());
+            test_assert_same(103, (int) $db->query('SELECT current_revision_id FROM website_pages WHERE id = 71')->fetchColumn());
+            test_assert_same('/admin/customers/100', $part($request($app, 'POST', '/admin/customer-support/end', $csrf), 'headers')['Location']);
+            test_assert_same(1, $_SESSION['auth_user_id']);
+            test_assert_same(null, CustomerSupportGrants::session());
+            test_assert_same(0, (int) $db->query('SELECT COUNT(*) FROM users WHERE customer_id = 100')->fetchColumn());
+            test_assert_same([1, 1, 1], array_map('intval', $db->query('SELECT actor FROM test_audit ORDER BY rowid')->fetchAll(PDO::FETCH_COLUMN)));
+            test_assert_same('/dashboard', $part($request($app, 'POST', $switch, $workspace), 'headers')['Location']);
+            $db->exec("UPDATE customers SET status = 'inactive' WHERE id = 100");
+            test_assert_same(303, $part($request($app, 'GET', '/dashboard'), 'status'));
+            test_assert_same(null, CustomerSupportGrants::session());
+            test_assert_same(403, $part($request($app, 'POST', $switch, $workspace), 'status'));
+        });
+    },
+    'customer details offers direct sign-in instead of preview without checking for a linked login' =>
+    static function (): void {
+        $customer = ['id' => 100, 'name' => 'Workspace', 'billing_email' => 'fixture@example.test', 'status' => 'active',
+            'services' => [], 'invoices' => [], 'subscriptions' => [], 'domains' => []];
+        $supportEnabled = true;
+        ob_start();
+        require dirname(__DIR__, 2) . '/views/admin/customer-detail.php';
+        $html = (string) ob_get_clean();
+        test_assert_true(str_contains($html, 'Sign in as customer'));
+        test_assert_true(str_contains($html, 'action="/admin/customers/100/switch"'));
+        test_assert_true(str_contains($html, 'name="customer_workspace" value="1"'));
+        test_assert_true(!str_contains($html, '/admin/customers/100/preview'));
+    },
 ];
