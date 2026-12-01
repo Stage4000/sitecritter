@@ -45,7 +45,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
     <?php if ($canNavigate): ?>
         <nav class="site-dashboard-management" aria-label="Manage your services">
             <a href="#websites"><strong>Websites</strong><span><?= count($websiteServices) ?> hosting <?= count($websiteServices) === 1 ? 'service' : 'services' ?> · Setup, content and backups</span></a>
-            <a href="#domains"><strong>Domains</strong><span><?= $domainCount ?> connected <?= $domainCount === 1 ? 'domain' : 'domains' ?> · DNS and certificates</span></a>
+            <a href="#domains"><strong>Domains</strong><span><?= $inCustomerSupport ? 'By website' : $domainCount . ' connected ' . ($domainCount === 1 ? 'domain' : 'domains') ?> · DNS and certificates</span></a>
             <a href="#email"><strong>Email</strong><span><?= count($emailServices) ?> email <?= count($emailServices) === 1 ? 'service' : 'services' ?> · Mailboxes and forwarders</span></a>
         </nav>
     <?php endif; ?>
@@ -149,7 +149,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                 <?php else: ?>
                                     <div class="small text-muted">Billing: <?= e((string) $service['billing_status']) ?></div>
                                     <div class="site-dashboard-links" role="group" aria-label="Service tools">
-                                        <a href="<?= e($serviceBase) ?>"><?= $type === 'website_hosting' ? 'Open website workspace' : ($type === 'email_service' ? 'Connection and service details' : 'View details') ?></a>
+                                        <a href="<?= e($serviceBase) ?>"><?= $type === 'email_service' ? 'Connection and service details' : 'View details' ?></a>
                                         <?php foreach ($primaryLinks as $fragment => $label): ?>
                                             <a href="<?= e($serviceBase . $fragment) ?>"><?= e($label) ?></a>
                                         <?php endforeach; ?>
@@ -201,7 +201,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                     <?php if (!empty($websiteService['dashboard_domains'])): ?>
                                         <ul class="mb-2 ps-4"><?php foreach ($websiteService['dashboard_domains'] as $domain): ?><li><?= e((string) $domain) ?></li><?php endforeach; ?></ul>
                                     <?php else: ?>
-                                        <p class="small text-muted mb-2">No domains connected.</p>
+                                        <p class="small text-muted mb-2"><?= $inCustomerSupport ? 'Open the service to review its domains.' : 'No domains connected.' ?></p>
                                     <?php endif; ?>
                                     <div class="site-dashboard-links">
                                         <a href="<?= e($destination) ?>#primary-domain">Connect or register a domain</a>

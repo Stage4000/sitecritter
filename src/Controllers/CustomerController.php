@@ -27,21 +27,31 @@ class CustomerController
 
         $pdo = $this->app->db()->pdo();
         $inCustomerSupport = $this->app->auth()->inCustomerSupport();
-        if ($inCustomerSupport && ($user['support_mode'] ?? null) !== 'admin_switch') {
+        if ($inCustomerSupport) {
             $statement = $pdo->prepare(
-                'SELECT s.id, s.name, s.status, p.name AS product_name, pl.name AS plan_name
+                'SELECT s.id, s.name, s.status, s.service_type, p.name AS product_name, pl.name AS plan_name,
+                        pl.builder_enabled, w.id AS website_id, w.builder_enrolled
                  FROM services s JOIN plans pl ON pl.id = s.plan_id JOIN products p ON p.id = pl.product_id
+                 LEFT JOIN websites w ON w.service_id = s.id
                  WHERE s.customer_id = :customer_id ORDER BY s.id DESC'
             );
             $statement->execute(['customer_id' => $user['customer_id']]);
+            $supportOrdering = ($user['support_mode'] ?? null) === 'admin_switch';
+            $services = $statement->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($services as &$service) {
+                $service['website'] = $service['website_id'] !== null
+                    ? ['builder_enrolled' => $service['builder_enrolled']] : null;
+            }
+            unset($service);
+
             return $this->app->render('customer/dashboard', [
                 'inCustomerSupport' => true,
-                'support_ordering_enabled' => false,
-                'services' => $statement->fetchAll(PDO::FETCH_ASSOC),
-                'invoices' => [],
+                'support_ordering_enabled' => $supportOrdering,
+                'services' => $services,
+                'invoices' => $supportOrdering ? $this->customerInvoices((int) $user['customer_id']) : [],
                 'subscriptions' => [], 'notifications' => [],
                 'mailbox_metrics' => ['total_mailboxes' => 0, 'active_mailboxes' => 0],
-                'stripe_checkout_enabled' => false,
+                'stripe_checkout_enabled' => $supportOrdering && $this->app->billing()->stripeCheckoutEnabled(),
                 'dashboard_onboarding' => [],
             ]);
         }
@@ -81,13 +91,12 @@ class CustomerController
         unset($service);
 
         return $this->app->render('customer/dashboard', [
-            'inCustomerSupport' => $inCustomerSupport,
-            'support_ordering_enabled' => $inCustomerSupport,
+            'inCustomerSupport' => false,
             'services' => $services,
             'invoices' => $this->customerInvoices((int) $user['customer_id']),
-            'subscriptions' => $inCustomerSupport ? [] : $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
+            'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
             'mailbox_metrics' => $mailboxMetrics,
-            'notifications' => $inCustomerSupport ? [] : $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
+            'notifications' => $this->app->notifications()->recentForCustomer((int) $user['customer_id'], 8),
             'stripe_checkout_enabled' => $this->app->billing()->stripeCheckoutEnabled(),
             'dashboard_onboarding' => $this->app->onboarding()->dashboardSummary($services),
         ]);
