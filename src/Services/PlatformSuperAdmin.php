@@ -144,6 +144,89 @@ final class PlatformSuperAdmin
         return (bool) $query->fetchColumn();
     }
 
+    public function configuredDisplayName(): ?string
+    {
+        try {
+            $value = $this->app->db()->pdo()->query(
+                'SELECT display_name FROM platform_public_settings WHERE singleton = 1'
+            )->fetchColumn();
+            return is_string($value) && self::validDisplayName($value) ? $value : null;
+        } catch (RuntimeException) {
+            return null;
+        }
+    }
+
+    public function changeDisplayName(string $name, string $password): void
+    {
+        $name = trim($name);
+        if (!self::validDisplayName($name) || $password === '' || strlen($password) > 1024 || !self::isDirectSession()) {
+            throw new RuntimeException('Valid branding and a direct Super admin password are required.');
+        }
+        $id = self::id($this->app->auth()->refreshUser()['id'] ?? null);
+        if ($id === null) {
+            throw new RuntimeException('Super admin access required.');
+        }
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->inTransaction() || !$pdo->beginTransaction()) {
+            throw new RuntimeException('Platform settings transaction could not start.');
+        }
+        try {
+            if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+                $engines = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES
+                    WHERE TABLE_SCHEMA = DATABASE() AND ENGINE = 'InnoDB'
+                    AND TABLE_NAME IN ('platform_owner','platform_super_admin_grants','platform_public_settings',
+                        'users','roles','user_roles','audit_logs')");
+                if ((int) $engines->fetchColumn() !== 7) {
+                    throw new RuntimeException('Platform settings require transactional storage.');
+                }
+            }
+            // Both delegates' grant changes and settings writes serialize on this row.
+            $owner = self::ownerId($pdo, true);
+            if ($owner === null) {
+                throw new RuntimeException('Super admin access required.');
+            }
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $credential = $pdo->prepare('SELECT is_active, password_hash FROM users WHERE id = ?' . $lock);
+            $credential->execute([$id]);
+            $actor = $credential->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($actor) || !(bool) $actor['is_active'] || !password_verify($password, (string) $actor['password_hash'])) {
+                throw new RuntimeException('Current Super admin password was not accepted.');
+            }
+            if ($owner !== $id) {
+                $grant = $pdo->prepare('SELECT 1 FROM platform_super_admin_grants WHERE user_id = ?' . $lock);
+                $grant->execute([$id]);
+                if (!(bool) $grant->fetchColumn() || !self::isAdmin($pdo, $id)) {
+                    throw new RuntimeException('Super admin access required.');
+                }
+            }
+            $row = $pdo->query('SELECT singleton, display_name FROM platform_public_settings WHERE singleton = 1' . $lock)->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($row)) {
+                throw new RuntimeException('Platform settings need their migration first.');
+            }
+            if ($row['display_name'] !== $name) {
+                $update = $pdo->prepare('UPDATE platform_public_settings SET display_name = ?, updated_at = CURRENT_TIMESTAMP WHERE singleton = 1');
+                $update->execute([$name]);
+                if ($update->rowCount() !== 1) {
+                    throw new RuntimeException('Platform setting update could not be confirmed.');
+                }
+                $this->app->audit()->log($id, 'platform.display_name_changed', 'platform_settings', 1, ['setting' => 'display_name']);
+            }
+            if (!$pdo->commit()) {
+                throw new RuntimeException('Platform settings commit could not be confirmed.');
+            }
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    private static function validDisplayName(string $name): bool
+    {
+        return preg_match('/\A[^\p{C}]{1,80}\z/uD', $name) === 1 && preg_match('/\S/u', $name) === 1;
+    }
+
     public function changeGrant(int $target, bool $enable, string $password): void
     {
         if (!self::isDirectSession() || strlen($password) > 1024 || $password === '') {

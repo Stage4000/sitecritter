@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\View;
 
 use App\Application;
+use App\Services\PlatformSuperAdmin;
 use RuntimeException;
 
 class View
@@ -36,7 +37,9 @@ class View
                 'customer/service-detail' => 'Service overview',
                 default => '',
             };
-            $appLabel = (string) $this->app->config('name');
+            $brand = (new PlatformSuperAdmin($this->app))->configuredDisplayName();
+            $layoutData['platformDisplayName'] = $brand;
+            $appLabel = $brand ?? (string) $this->app->config('name');
             $layoutData['documentTitle'] = $pageLabel === '' ? $appLabel : $pageLabel . ' | ' . $appLabel;
         }
 

@@ -18,7 +18,8 @@ final class PlatformSuperAdminController
 
     public function index(Request $request): Response
     {
-        $access = (new PlatformSuperAdmin($this->app))->currentAccess();
+        $policy = new PlatformSuperAdmin($this->app);
+        $access = $policy->currentAccess();
         if ($access === null) {
             return $this->denied();
         }
@@ -31,12 +32,34 @@ final class PlatformSuperAdminController
         $data = [
             'canManageGrants' => $access === PlatformSuperAdmin::OWNER,
             'integrations' => $integrations,
-            'platformName' => (string) $this->app->config('name', 'SiteCritter'),
+            'platformName' => $policy->configuredDisplayName() ?? (string) $this->app->config('name', 'SiteCritter'),
             'platformEnvironment' => (string) $this->app->config('env', ''),
         ];
         return new Response($this->app->view()->render('admin/platform-settings', $data), 200, [
             'Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store, max-age=0',
         ]);
+    }
+
+    public function changeDisplayName(Request $request): Response
+    {
+        $policy = new PlatformSuperAdmin($this->app);
+        $token = $request->bodyInput('_csrf');
+        if ($policy->currentAccess() === null || !is_string($token) || $token === '' || !verify_csrf($token)) {
+            return $this->denied();
+        }
+        $name = $request->bodyInput('display_name');
+        $password = $request->bodyInput('current_password');
+        if (!is_string($name) || !is_string($password) || strlen($name) > 320) {
+            flash('danger', 'Use a display name of 1 to 80 characters and confirm your current password.');
+            return $this->app->redirect('/admin/platform-settings', 303);
+        }
+        try {
+            $policy->changeDisplayName($name, $password);
+            flash('success', 'Platform display name updated.');
+        } catch (RuntimeException) {
+            flash('danger', 'The setting could not be confirmed. Check your password and verify the current display name before trying again.');
+        }
+        return $this->app->redirect('/admin/platform-settings', 303);
     }
 
     public function changeGrant(Request $request): Response

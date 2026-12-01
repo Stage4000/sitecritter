@@ -9,13 +9,26 @@
                 <dt>Name</dt><dd><?= e($platformName) ?></dd>
                 <dt>Environment</dt><dd><?= e($platformEnvironment) ?></dd>
             </dl>
+            <form class="mt-3" method="post" action="/admin/platform-settings/display-name">
+                <?= csrf_input() ?>
+                <div class="mb-3">
+                    <label class="form-label" for="platform-display-name">Display name</label>
+                    <input class="form-control" id="platform-display-name" name="display_name" value="<?= e($platformName) ?>" maxlength="80" required>
+                    <div class="form-text">Shown in the header and browser title.</div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="platform-name-password">Your current password</label>
+                    <input class="form-control" id="platform-name-password" name="current_password" type="password" autocomplete="current-password" maxlength="1024" required>
+                </div>
+                <button class="btn btn-primary" type="submit">Save display name</button>
+            </form>
         </div>
     </section>
 
     <section class="card mb-4" aria-labelledby="platform-integrations">
         <div class="card-body">
             <h2 class="h5" id="platform-integrations">Integrations</h2>
-            <p>Credential values are never displayed. Configuration changes currently require the server’s deployment tooling.</p>
+            <p>Credential values are never displayed. Credential changes currently require the server’s deployment tooling.</p>
             <dl class="mb-0">
                 <?php foreach ($integrations as $name => $configured): ?>
                     <dt><?= e($name) ?></dt><dd><?= $configured ? 'Configured · hidden' : 'Not configured' ?></dd>

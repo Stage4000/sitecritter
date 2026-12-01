@@ -61,6 +61,8 @@ return [
         $db->exec("CREATE TABLE users (id INTEGER PRIMARY KEY,name TEXT,email TEXT,is_active INTEGER,password_hash TEXT);
             CREATE TABLE platform_owner (singleton INTEGER PRIMARY KEY,user_id INTEGER,bound_at TEXT);
             CREATE TABLE platform_super_admin_grants (user_id INTEGER PRIMARY KEY,granted_at TEXT);
+            CREATE TABLE platform_public_settings (singleton INTEGER PRIMARY KEY,display_name TEXT,updated_at TEXT);
+            INSERT INTO platform_public_settings VALUES (1,NULL,NULL);
             CREATE TABLE roles (id INTEGER PRIMARY KEY,name TEXT);
             CREATE TABLE user_roles (user_id INTEGER,role_id INTEGER);
             CREATE TABLE audit_logs (id INTEGER PRIMARY KEY,actor_user_id INTEGER,action TEXT,entity_type TEXT,entity_id INTEGER,context_json TEXT,created_at TEXT);
@@ -97,6 +99,25 @@ return [
             test_assert_same(PlatformSuperAdmin::DELEGATE,$policy->currentAccess());
             test_assert_true(!str_contains($body($controller->index($request)),'Grant Super admin'));
             test_assert_same('platform.super_admin_granted',$app->audit()->recent()[0]['action']);
+            $path = '/admin/platform-settings/display-name';
+            $post = static fn (array $body): Request => new Request('POST',$path,[],$body,'',[]);
+            test_assert_same(403,$status($controller->changeDisplayName($post(['display_name'=>'Not saved','current_password'=>'test only password']))));
+            test_assert_same(null,$policy->configuredDisplayName());
+            $_SESSION['_csrf_token'] = 'fixture-csrf';
+            test_assert_same(303,$status($controller->changeDisplayName($post([
+                '_csrf'=>'fixture-csrf','display_name'=>'A & B Sites','current_password'=>'test only password',
+            ]))));
+            test_assert_same('A & B Sites',$policy->configuredDisplayName());
+            $rendered = $body($controller->index($request));
+            test_assert_true(str_contains($rendered,'<title>A &amp; B Sites</title>'));
+            test_assert_true(str_contains($rendered,'<span>A &amp; B Sites</span>'));
+            $event = $app->audit()->recent()[0];
+            test_assert_same('platform.display_name_changed',$event['action']);
+            test_assert_same(2,(int)$event['actor_user_id']);
+            test_assert_same('{"setting":"display_name"}',$event['context_json']);
+            test_assert_throws(fn () => $policy->changeDisplayName('Wrong password edit','wrong'), RuntimeException::class);
+            test_assert_throws(fn () => $policy->changeDisplayName("Control\nName",'test only password'), RuntimeException::class);
+            test_assert_same('A & B Sites',$policy->configuredDisplayName());
             test_assert_throws(fn () => $policy->changeGrant(3,true,'test only password'), RuntimeException::class);
             $_SESSION['customer_support_session'] = ['test' => true];
             test_assert_same(403,$status($controller->index($request)));
@@ -105,10 +126,13 @@ return [
             $identity->fresh = ['id' => 1,'name' => 'Owner', 'roles' => ['admin']];
             $db->exec("CREATE TRIGGER fail_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'synthetic unavailable audit'); END");
             test_assert_throws(fn () => $policy->changeGrant(2,false,'test only password'), RuntimeException::class);
+            test_assert_throws(fn () => $policy->changeDisplayName('Unconfirmed change','test only password'), RuntimeException::class);
+            test_assert_same('A & B Sites',$policy->configuredDisplayName());
             test_assert_same(1,(int)$db->query('SELECT COUNT(*) FROM platform_super_admin_grants')->fetchColumn());
             $db->exec('DROP TRIGGER fail_audit');
             $policy->changeGrant(2,false,'test only password');
             $identity->fresh = ['id' => 2,'name' => 'Revoked', 'roles' => ['admin']];
+            test_assert_same(403,$status($controller->changeDisplayName($post(['_csrf'=>'fixture-csrf','display_name'=>'Revoked','current_password'=>'test only password']))));
             test_assert_same(403,$status($controller->index($request)));
             test_assert_throws(fn () => $app->audit()->recent(), RuntimeException::class);
         } finally {
