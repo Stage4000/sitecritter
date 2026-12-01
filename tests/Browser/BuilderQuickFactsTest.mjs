@@ -99,6 +99,19 @@ for (const width of [390, 1280]) {
             await outline.getByRole('button',{name:'3. Text: Project notes',exact:true}).press('Enter');
             assert.equal(await card.locator('[data-card-focus]').evaluate(el=>el===document.activeElement),true);
             assert.deepEqual(await payload(),previousPayload);
+            const top = page.getByRole('button',{name:'Move block 3 to top',exact:true});
+            await top.press('Enter');
+            const reordered = [previousPayload[2], previousPayload[0], previousPayload[1]];
+            assert.deepEqual(await payload(),reordered);
+            assert.equal(await outline.getByRole('button',{name:'1. Text: Project notes',exact:true}).count(),1);
+            assert.equal(await page.locator('[data-card-focus]').first().evaluate(el=>el===document.activeElement),true);
+            const bottom = page.getByRole('button',{name:'Move block 1 to bottom',exact:true});
+            await bottom.press('Enter');
+            assert.deepEqual(await payload(),previousPayload);
+            assert.equal(await page.locator('[data-card-focus]').last().evaluate(el=>el===document.activeElement),true);
+            assert.equal(await page.getByRole('button',{name:'Move block 2 to top',exact:true}).count(),0);
+            assert.equal(await page.getByRole('button',{name:'Move block 2 to bottom',exact:true}).count(),0);
+            assert.equal(await page.locator('#builder-editor-form').getAttribute('data-submit-attempted'),null);
             await page.getByRole('button',{name:'Move block 3 up',exact:true}).press('Enter');
             assert.equal(await outline.getByRole('button',{name:'2. Text: Project notes',exact:true}).count(),1);
 

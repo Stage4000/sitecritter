@@ -359,7 +359,7 @@
         const controls = node('div', 'studio-actions');
         const drag = node('span', 'studio-grip', '⠿');
         drag.draggable = true;
-        drag.title = 'Drag to reorder. Keyboard controls: Up or Down.';
+        drag.title = 'Drag to reorder, or use the move buttons.';
         drag.setAttribute('aria-hidden', 'true');
         drag.addEventListener('dragstart', event => { dragFrom = index; event.dataTransfer.setData('text/plain', 'SiteCritter block'); event.dataTransfer.effectAllowed = 'move'; });
         drag.addEventListener('dragend', () => { dragFrom = null; reorderTarget?.classList.remove('studio-drop'); reorderTarget = null; });
@@ -388,7 +388,18 @@
         insert.setAttribute('aria-label', 'Add after block ' + (index + 1));
         insert.setAttribute('aria-controls', palette.id);
         insert.setAttribute('aria-expanded', 'false');
-        controls.append(up, down, insert, copy, remove);
+        if (index > 1) {
+            const first = button('Move to top', () => move(index, 0));
+            first.setAttribute('aria-label', 'Move block ' + (index + 1) + ' to top');
+            controls.append(first);
+        }
+        controls.append(up, down);
+        if (index < stack.length - 2) {
+            const last = button('Move to bottom', () => move(index, stack.length - 1));
+            last.setAttribute('aria-label', 'Move block ' + (index + 1) + ' to bottom');
+            controls.append(last);
+        }
+        controls.append(insert, copy, remove);
         bar.append(drag, header, controls);
         const canvas = node('div', 'studio-canvas studio-' + block.type);
         Object.entries({...defaults, ...block.style}).forEach(([key, value]) => canvas.dataset[key] = value);
