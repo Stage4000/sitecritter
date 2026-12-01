@@ -21,6 +21,9 @@ for (const width of [390, 1280]) {
             const url = new URL(route.request().url());
             assert.equal(url.origin, 'https://health.example.test');
             assert.equal(route.request().method(), 'GET');
+            if (url.pathname === '/assets/sitecritter-guide-mascot.webp') {
+                return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public/assets/sitecritter-guide-mascot.webp', import.meta.url)) });
+            }
             assert.ok(['/services/10', '/services/21', '/services/22'].includes(url.pathname));
             requests++;
             const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1)], { encoding: 'utf8' });
@@ -48,6 +51,11 @@ for (const width of [390, 1280]) {
         assert.ok((await guideControl.boundingBox()).height >= 44);
         await page.keyboard.press('Enter');
         assert.match(await guide.innerText(), /doesn’t tell you whether they’re correct today/);
+        const art = guide.locator('img');
+        assert.equal(await art.getAttribute('alt'), '');
+        await page.waitForFunction(() => document.querySelector('.health-dns-guide img').naturalWidth === 138);
+        const artBox = await art.boundingBox();
+        assert.deepEqual([artBox.width, artBox.height], [48, 48]);
         if (process.env.HEALTH_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `dns-guide-light-${width}.jpg`), quality: 60 });
         assert.equal(await guideAction.getAttribute('href'), '/services/10#domains');
         await page.keyboard.press('Tab');
