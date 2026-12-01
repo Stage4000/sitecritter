@@ -11,7 +11,8 @@ final class BuilderBlockStack
     public const VERSION = 2;
     public const MAX_BLOCKS = 30;
     private const MAX_ITEMS = 12;
-    private const TYPES = ['hero', 'content', 'features', 'gallery', 'form'];
+    private const MAX_FAQ_ENTRIES = 8;
+    private const TYPES = ['hero', 'content', 'features', 'gallery', 'form', 'cta', 'faq'];
 
     /** @return list<array<string, mixed>>|null */
     public static function stored(array $schema): ?array
@@ -62,8 +63,10 @@ final class BuilderBlockStack
                 'heading' => self::text($row->heading ?? '', 300, $position),
                 'style' => $style,
             ];
-            if ($type === 'hero' || $type === 'content') {
+            if ($type === 'hero' || $type === 'content' || $type === 'cta') {
                 $block['body'] = self::text($row->body ?? '', 16000, $position);
+            }
+            if ($type === 'hero' || $type === 'content') {
                 $block['image_url'] = self::image($row->image_url ?? '', $owned, $platformUrl, $position);
                 if (property_exists($row, 'image_alt')) {
                     $block['image_alt'] = self::text($row->image_alt, 400, $position);
@@ -71,6 +74,8 @@ final class BuilderBlockStack
             }
             if ($type === 'hero') {
                 $block['subheading'] = self::text($row->subheading ?? '', 800, $position);
+            }
+            if ($type === 'hero' || $type === 'cta') {
                 $button = $row->button ?? new \stdClass();
                 if (!$button instanceof \stdClass) {
                     self::invalid('Enter a button label and link in block ' . $position . '.');
@@ -92,6 +97,22 @@ final class BuilderBlockStack
                     if ($value !== '') {
                         $block['items'][] = $value;
                     }
+                }
+            }
+            if ($type === 'faq') {
+                $entries = $row->entries ?? [];
+                if (!is_array($entries) || count($entries) > self::MAX_FAQ_ENTRIES) {
+                    self::invalid('Use up to ' . self::MAX_FAQ_ENTRIES . ' questions in block ' . $position . '.');
+                }
+                $block['entries'] = [];
+                foreach ($entries as $entry) {
+                    if (!$entry instanceof \stdClass) {
+                        self::invalid('Enter a question and answer for each FAQ entry in block ' . $position . '.');
+                    }
+                    $block['entries'][] = [
+                        'question' => self::text($entry->question ?? '', 240, $position),
+                        'answer' => self::text($entry->answer ?? '', 6000, $position),
+                    ];
                 }
             }
             if ($type === 'form') {
@@ -171,6 +192,17 @@ final class BuilderBlockStack
             }
             if (is_array($row->items ?? null)) {
                 $block['items'] = array_values(array_filter($row->items, is_string(...)));
+            }
+            if ($row->type === 'faq' && is_array($row->entries ?? null)) {
+                $block['entries'] = [];
+                foreach (array_slice($row->entries, 0, self::MAX_FAQ_ENTRIES) as $entry) {
+                    if ($entry instanceof \stdClass) {
+                        $block['entries'][] = [
+                            'question' => is_string($entry->question ?? null) ? $entry->question : '',
+                            'answer' => is_string($entry->answer ?? null) ? $entry->answer : '',
+                        ];
+                    }
+                }
             }
             $result[] = $block;
         }

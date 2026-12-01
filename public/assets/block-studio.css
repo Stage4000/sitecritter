@@ -84,6 +84,15 @@
 .studio-tile-gallery i { background: #7498bd url("/assets/builder-demos/stay-hero-thumb.webp") center / cover !important; }
 .studio-tile-gallery i:nth-child(2) { background-image:url("/assets/builder-demos/auto-detail-thumb.webp") !important; }
 .studio-tile-gallery i:nth-child(3) { background-image:url("/assets/builder-demos/table-detail-thumb.webp") !important; }
+.studio-tile-cta { background:#193742; justify-items:center; }
+.studio-tile-cta i { background:#bdded6; }
+.studio-tile-cta i:last-child { width:30%; height:.65rem; background:#d4a760; border-radius:.25rem; }
+.studio-tile-faq { background:#eaf4ec; }
+.studio-tile-faq i { width:100%; height:.55rem; border:1px solid #77a08c; background:#fff; border-radius:.2rem; }
+.studio-faq { display:grid; gap:.6rem; }
+.studio-faq-row { min-width:0; margin:0; padding:.6rem; border:1px solid var(--canvas-outline); border-radius:.5rem; }
+.studio-faq-row legend { float:none; width:auto; padding:0 .35rem; font-size:.85rem; margin:0; }
+.studio-faq > .studio-button { justify-self:start; }
 .studio-tile-form { background: #f2ebf7; }
 .studio-tile-form i { border: 1px solid #ab8ac0; min-height: .42rem; background: #fff; }
 .studio-card { margin: 0 0 .9rem; }

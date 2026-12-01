@@ -11,8 +11,8 @@
     const paletteHeading = studio.querySelector('[data-palette-heading]');
     const paletteOptions = studio.querySelector('[data-palette-options]');
     const undoButton = studio.querySelector('[data-undo-remove]');
-    const allowed = ['hero', 'content', 'features', 'gallery', 'form'];
-    const names = {hero: 'Hero', content: 'Text', features: 'Highlights', gallery: 'Gallery', form: 'Contact form'};
+    const allowed = ['hero', 'content', 'features', 'gallery', 'cta', 'faq', 'form'];
+    const names = {hero: 'Hero', content: 'Text', features: 'Highlights', gallery: 'Gallery', cta: 'Call to action', faq: 'FAQ', form: 'Contact form'};
     const defaults = {tone: 'light', spacing: 'normal', layout: 'stacked'};
     const parse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
     const lineList = value => value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
@@ -150,6 +150,36 @@
         target.append(thumbnails, controls);
         return target;
     }
+    function faqEditor(block) {
+        const entries = node('div', 'studio-faq');
+        if (!Array.isArray(block.entries)) block.entries = [];
+        const render = (focus = null) => {
+            entries.replaceChildren();
+            block.entries.forEach((entry, index) => {
+                const group = node('fieldset', 'studio-faq-row');
+                group.append(node('legend', '', 'Question ' + (index + 1)));
+                group.append(
+                    field('Question ' + (index + 1), entry.question, value => { entry.question = value; }, {max:160, placeholder:'What would someone ask?'}),
+                    field('Answer ' + (index + 1), entry.answer, value => { entry.answer = value; }, {area:true,max:1800,placeholder:'Answer in plain language.'}),
+                    button('Remove question ' + (index + 1), () => {
+                        block.entries.splice(index, 1); sync(); render(Math.min(index, block.entries.length - 1));
+                        setStatus('FAQ question removed.');
+                    })
+                );
+                entries.append(group);
+            });
+            const add = button('Add question', () => {
+                if (block.entries.length >= 8) return;
+                block.entries.push({question:'',answer:''});
+                sync(); render(block.entries.length - 1); setStatus('FAQ question added.');
+            });
+            add.disabled = block.entries.length >= 8;
+            entries.append(add);
+            if (focus !== null) (entries.querySelectorAll('fieldset input')[focus] || add).focus();
+        };
+        render();
+        return entries;
+    }
     function settings(block, canvas) {
         const panel = node('details', 'studio-settings');
         panel.append(node('summary', '', 'Block settings'));
@@ -228,7 +258,12 @@
         const copyFields = node('div', 'studio-copy');
         copyFields.append(field('Heading', block.heading, value => { block.heading = value; }, {className:'studio-heading-field', max:96, placeholder:'Add a heading'}));
         if (block.type === 'hero') copyFields.append(field('Subheading', block.subheading, value => { block.subheading = value; }, {max:220, placeholder:'A short introduction'}));
-        if (block.type === 'hero' || block.type === 'content') copyFields.append(field('Body text', block.body, value => { block.body = value; }, {area:true,max:5000,placeholder:'Add your own text'}));
+        if (block.type === 'hero' || block.type === 'content' || block.type === 'cta') copyFields.append(field('Body text', block.body, value => { block.body = value; }, {area:true,max:5000,placeholder:'Add your own text'}));
+        if (block.type === 'cta') copyFields.append(
+            field('Button text', block.button?.label, value => { block.button = {...block.button, label:value}; }, {max:26,placeholder:'Tell visitors what to do next'}),
+            field('Button link', block.button?.url, value => { block.button = {...block.button, url:value}; }, {max:1000,placeholder:'/contact or https://…'})
+        );
+        if (block.type === 'faq') copyFields.append(faqEditor(block));
         if (block.type === 'features') copyFields.append(field('Bullet points, one per line (up to 12)', (block.items || []).join('\n'), value => { block.items = lineList(value); }, {area:true,max:2000,lines:4}));
         if (block.type === 'form') copyFields.append(field('Introduction', block.intro, value => { block.intro = value; }, {area:true,max:1000}), node('p', 'studio-form-example', 'Name · Email · Message'));
         canvas.append(copyFields);
@@ -250,6 +285,8 @@
         ['content', 'Text section', 'An introduction or story', 'text', {heading:'Tell your story',body:'Use this space to say what makes your business different.'}],
         ['features', 'Highlights', 'A short list of key points', 'features', {heading:'Why choose us',items:['Clear next steps','Personal service','Helpful follow-up'],style:{tone:'tint',spacing:'normal',layout:'split'}}],
         ['gallery', 'Photo gallery', 'A grid of your own images', 'gallery', {heading:'Take a closer look', items:[]}],
+        ['cta', 'Call to action', 'An invitation with one clear button', 'cta', {heading:'Ready to get started?',body:'Tell visitors what happens when they take the next step.',button:{label:'Contact us',url:''},style:{tone:'dark',spacing:'roomy',layout:'stacked'}}],
+        ['faq', 'Frequently asked questions', 'A list visitors can open one answer at a time', 'faq', {heading:'Frequently asked questions',entries:[{question:'How do I get started?',answer:'Tell us what you need and we’ll explain the next steps.'}],style:{tone:'tint',spacing:'normal',layout:'stacked'}}],
         ['form', 'Contact form', 'A message form for your visitors', 'form', {heading:'Get in touch',intro:'Tell us what you need and how we can help.',enabled:true,collect_phone:false,submit_label:'Send message',success_message:'Thanks for your message.',layout:'split',style:{tone:'light',spacing:'normal',layout:'split'}}],
     ];
     presets.forEach(([type, title, description, preview, content]) => {

@@ -58,6 +58,17 @@ test('block studio can stack, edit, style and reorder repeatable blocks on phone
         await page.getByRole('button',{name:/Contact form A message/}).click();
         await page.getByRole('button',{name:'Add another block'}).click();
         assert.ok(await page.getByRole('button',{name:/Contact form A message/}).isDisabled());
+        await page.getByRole('button',{name:/Frequently asked questions A list/}).click();
+        await page.getByRole('button',{name:'Add question'}).click();
+        await page.getByLabel('Question 2',{exact:true}).fill('Is this a sample?');
+        await page.getByLabel('Answer 2',{exact:true}).fill('Yes, it is fictional.');
+        assert.deepEqual((await posted()).find(x=>x.type==='faq').entries[1],{question:'Is this a sample?',answer:'Yes, it is fictional.'});
+        await page.getByRole('button',{name:'Remove question 2'}).click();
+        assert.equal((await posted()).find(x=>x.type==='faq').entries.length,1);
+        await page.getByRole('button',{name:'Add another block'}).click();
+        await page.getByRole('button',{name:/Call to action An invitation/}).click();
+        await page.getByLabel('Button link',{exact:true}).last().fill('/contact');
+        assert.equal((await posted()).find(x=>x.type==='cta').button.url,'/contact');
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
         assert.equal(await page.locator('[data-stack-mode]').inputValue(),'blocks');
         await page.close();

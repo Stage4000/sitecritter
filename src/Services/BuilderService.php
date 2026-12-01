@@ -1722,6 +1722,8 @@ HTML;
             'features' => $this->renderFeaturesSectionHtml($section),
             'gallery' => $this->renderGallerySectionHtml($section, $website, $demo),
             'form' => $this->renderFormSectionHtml($section, $page, $website, $preview),
+            'cta' => $blockHeading === null ? '' : $this->renderCallToActionBlock($section),
+            'faq' => $blockHeading === null ? '' : $this->renderFaqBlock($section),
             default => '',
         };
     }
@@ -1960,6 +1962,59 @@ HTML;
         return '<div class="hero-image"><img src="' . e($this->assetUrl($imageUrl)) . '" alt="' . e($description) . '"></div>';
     }
 
+    /** @param array<mixed> $section */
+    private function renderCallToActionBlock(array $section): string
+    {
+        $heading = e(trim((string) ($section['heading'] ?? '')));
+        $body = nl2br(e(trim((string) ($section['body'] ?? ''))));
+        $label = e(trim((string) ($section['button']['label'] ?? '')));
+        $url = e($this->safePublicUrl((string) ($section['button']['url'] ?? '')));
+        $headingHtml = $heading === '' ? '' : '<h2>' . $heading . '</h2>';
+        $bodyHtml = $body === '' ? '' : '<div class="content-copy">' . $body . '</div>';
+        $buttonHtml = $label === '' || $url === '' ? '' : '<a class="button builder-cta-button" href="' . $url . '">' . $label . '</a>';
+        if ($headingHtml === '' && $bodyHtml === '' && $buttonHtml === '') {
+            return '';
+        }
+        return <<<HTML
+        <section class="builder-cta">
+            <div class="shell">
+                <div class="builder-block-copy">{$headingHtml}{$bodyHtml}</div>
+                {$buttonHtml}
+            </div>
+        </section>
+HTML;
+    }
+
+    /** @param array<mixed> $section */
+    private function renderFaqBlock(array $section): string
+    {
+        $heading = e(trim((string) ($section['heading'] ?? '')));
+        $entries = '';
+        foreach ((array) ($section['entries'] ?? []) as $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            $question = e(trim((string) ($entry['question'] ?? '')));
+            $answer = nl2br(e(trim((string) ($entry['answer'] ?? ''))));
+            if ($question !== '' && $answer !== '') {
+                $entries .= '<details><summary>' . $question . '</summary><div class="content-copy">'
+                    . $answer . '</div></details>';
+            }
+        }
+        if ($entries === '') {
+            return '';
+        }
+        $headingHtml = $heading === '' ? '' : '<h2>' . $heading . '</h2>';
+        return <<<HTML
+        <section class="builder-faq">
+            <div class="shell">
+                {$headingHtml}
+                <div class="builder-faq-entries">{$entries}</div>
+            </div>
+        </section>
+HTML;
+    }
+
     private function blockStyles(): string
     {
         return <<<'CSS'
@@ -1973,11 +2028,20 @@ HTML;
         [data-builder-block] .contact-form { --muted: #40596b; color: #172c3a; }
         [data-builder-block] .button { color: var(--accent-text); }
         [data-builder-block] .builder-block-copy { min-width: 0; }
+        .builder-cta > .shell { display: grid; gap: 1.25rem; justify-items: start; align-items: center; }
+        .builder-cta .builder-cta-button { display: inline-flex; align-items: center; min-height: 44px; padding: .65rem 1.25rem; background: var(--accent); border-radius: .75rem; text-decoration: none; font-weight: 700; }
+        .builder-faq-entries { display: grid; gap: .65rem; align-items: start; }
+        .builder-faq details { border: 1px solid currentColor; border-radius: .75rem; min-width: 0; padding-inline: 1rem; }
+        .builder-faq summary { cursor: pointer; min-height: 44px; padding-block: .75rem; font-weight: 650; }
+        .builder-faq details .content-copy { padding-block: .125rem 1rem; }
+        .builder-cta-button:focus-visible, .builder-faq summary:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
         @media (min-width: 48rem) {
             [data-builder-block][data-layout="split"] > .shell:has(> .builder-block-copy):has(> .hero-image) {
                 display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 2rem;
             }
             [data-builder-block][data-layout="split"] > .shell > .hero-image { margin-top: 0; }
+            .builder-cta[data-layout="split"] > .shell:has(> .builder-cta-button) { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+            [data-builder-block][data-layout="split"] .builder-faq-entries,
             [data-builder-block][data-layout="split"] .feature-list,
             [data-builder-block][data-layout="split"] .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
