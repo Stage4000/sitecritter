@@ -95,6 +95,7 @@ $app->router()->get('/admin/customer-preview', [App\Controllers\AdminCustomerPre
 $app->router()->post('/admin/customer-preview/end', [App\Controllers\AdminCustomerPreviewController::class, 'end']);
 $app->router()->get('/admin/products', [App\Controllers\AdminController::class, 'products']);
 $app->router()->post('/admin/products', [App\Controllers\AdminController::class, 'storeProduct']);
+$app->router()->post('/admin/products/{id}/edit', [App\Controllers\AdminController::class, 'updateProduct']);
 $app->router()->get('/admin/templates', [App\Controllers\AdminController::class, 'templates']);
 $app->router()->post('/admin/templates', [App\Controllers\AdminController::class, 'storeTemplate']);
 $app->router()->get('/admin/services', [App\Controllers\AdminController::class, 'services']);

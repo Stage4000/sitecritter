@@ -114,6 +114,7 @@ class AdminController
 
         return $this->app->render('admin/products', [
             'plans' => $this->app->catalog()->listPlans(),
+            'canEditProducts' => (new \App\Services\PlatformSuperAdmin($this->app))->currentAccess() !== null,
         ]);
     }
 
@@ -141,6 +142,37 @@ class AdminController
         flash('success', 'Product and plan created.');
 
         return $this->app->redirect('/admin/products');
+    }
+
+
+    public function updateProduct(Request $request): Response
+    {
+        $policy = new \App\Services\PlatformSuperAdmin($this->app);
+        if ($policy->currentAccess() === null) {
+            return new Response('Super admin access required.', 403, ['Cache-Control' => 'private, no-store']);
+        }
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !verify_csrf($token)) {
+            return new Response('Invalid session token.', 403, ['Cache-Control' => 'private, no-store']);
+        }
+        $planId = \App\Services\PlatformSuperAdmin::id($request->route('id'));
+        $actorId = \App\Services\PlatformSuperAdmin::id($this->app->auth()->user()['id'] ?? null);
+        if ($planId === null || $actorId === null) {
+            return new Response('Plan not found.', 404, ['Cache-Control' => 'private, no-store']);
+        }
+        $input = [];
+        foreach (['product_name', 'description', 'plan_name', 'price', 'edit_version'] as $key) {
+            $input[$key] = $request->bodyInput($key);
+        }
+        try {
+            $changed = $this->app->catalog()->updateProductPlan($planId, $input, $actorId);
+            flash($changed ? 'success' : 'info', $changed ? 'Product and plan updated.' : 'No changes to save.');
+        } catch (\PDOException) {
+            flash('danger', 'Product changes could not be saved. Reload and try again.');
+        } catch (RuntimeException $error) {
+            flash('danger', $error->getMessage());
+        }
+        return new Response('', 303, ['Location' => '/admin/products', 'Cache-Control' => 'private, no-store']);
     }
 
     public function templates(Request $request): Response

@@ -100,6 +100,38 @@ $productTypes = [
                                             }) ?></td>
                                         <td><?= e($productTypes[$plan['service_type']]['label'] ?? $plan['service_type']) ?></td>
                                     </tr>
+                                    <?php if (!empty($canEditProducts)): ?>
+                                        <tr>
+                                            <td colspan="4">
+                                                <details class="p-2">
+                                                    <summary><span class="text-primary">Edit <?= e($plan['product_name']) ?> / <?= e($plan['name']) ?></span></summary>
+                                                    <form class="row g-2 mt-2" method="post" action="/admin/products/<?= e((string) $plan['id']) ?>/edit">
+                                                        <?= csrf_input() ?>
+                                                        <input type="hidden" name="edit_version" value="<?= e(\App\Services\CatalogService::productEditVersion($plan)) ?>">
+                                                        <label class="col-md-6 form-label">Product name
+                                                            <input class="form-control" name="product_name" value="<?= e($plan['product_name']) ?>" maxlength="255" required>
+                                                        </label>
+                                                        <label class="col-md-6 form-label">Plan name
+                                                            <input class="form-control" name="plan_name" value="<?= e($plan['name']) ?>" maxlength="255" required>
+                                                        </label>
+                                                        <label class="col-12 form-label">Description
+                                                            <textarea class="form-control" name="description" rows="2" maxlength="2000"><?= e((string) ($plan['product_description'] ?? '')) ?></textarea>
+                                                        </label>
+                                                        <label class="col-md-6 form-label"><?= e(match ($plan['billing_model'] ?? null) {
+                                                            'email_per_inbox_month' => 'Price per inbox per month (USD)',
+                                                            'domain_annual' => 'Catalog rate per year (USD)',
+                                                            default => 'Flat price per month (USD)',
+                                                        }) ?>
+                                                            <input class="form-control" name="price" type="number" min="0" step="0.01" max="99999999.99" value="<?= e((string) ($plan['billing_unit_amount'] ?? $plan['price_monthly'])) ?>" required>
+                                                        </label>
+                                                        <div class="col-12"><p class="form-text mb-2">Price changes apply only to new orders. Existing subscription prices and billing terms are unchanged. Product names and descriptions are shared by any other plans for the same product.</p>
+                                                            <button class="btn btn-outline-primary" type="submit">Save changes</button>
+                                                        </div>
+                                                    </form>
+                                                </details>
+                                            </td>
+                                        </tr>
+                                    <?php endif; ?>
                                 <?php endforeach; ?>
                             </tbody>
                         </table>

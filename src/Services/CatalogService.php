@@ -19,7 +19,7 @@ class CatalogService
     public function listPlans(): array
     {
         $statement = $this->app->db()->query(
-            'SELECT p.id AS product_id, p.name AS product_name, p.service_type, p.is_active,
+            'SELECT p.id AS product_id, p.name AS product_name, p.description AS product_description, p.service_type, p.is_active,
                     pl.id, pl.name, pl.price_monthly, pl.billing_model, pl.billing_unit_amount, pl.currency, pl.storage_gb, pl.email_accounts, pl.builder_enabled
              FROM plans pl
              INNER JOIN products p ON p.id = pl.product_id
@@ -28,6 +28,111 @@ class CatalogService
         );
 
         return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+
+    /** @param array<mixed> $plan */
+    public static function productEditVersion(array $plan): string
+    {
+        return hash('sha256', serialize([
+            (string) $plan['product_id'], (string) $plan['id'], (string) $plan['product_name'],
+            (string) ($plan['product_description'] ?? ''), (string) $plan['name'], (string) $plan['service_type'],
+            $plan['billing_model'] ?? null, (string) ($plan['billing_unit_amount'] ?? $plan['price_monthly']),
+            (string) $plan['currency'], (string) $plan['email_accounts'],
+        ]));
+    }
+
+    /** @param array<string,mixed> $input */
+    public function updateProductPlan(int $planId, array $input, int $actorId): bool
+    {
+        $productName = self::editorText($input['product_name'] ?? null, 255, true);
+        $description = self::editorText($input['description'] ?? null, 2000, false);
+        $planName = self::editorText($input['plan_name'] ?? null, 255, true);
+        $version = $input['edit_version'] ?? null;
+        if (!is_string($version) || preg_match('/\A[a-f0-9]{64}\z/D', $version) !== 1 || !is_string($input['price'] ?? null)) {
+            throw new \RuntimeException('Reload the product and submit a valid price.');
+        }
+
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql' || $pdo->inTransaction() || !$pdo->beginTransaction()) {
+            throw new \RuntimeException('Product editing requires transactional catalog storage.');
+        }
+
+        try {
+            $engineCount = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES
+                WHERE TABLE_SCHEMA = DATABASE() AND ENGINE = 'InnoDB'
+                AND TABLE_NAME IN ('products','plans','platform_owner','platform_super_admin_grants','users','roles','user_roles','audit_logs')");
+            if ((int) $engineCount->fetchColumn() !== 8 || PlatformSuperAdmin::ownerId($pdo, true) === null
+                || (new PlatformSuperAdmin($this->app))->currentAccess() === null
+                || PlatformSuperAdmin::id($this->app->auth()->user()['id'] ?? null) !== $actorId) {
+                throw new \RuntimeException('Product editing is not currently authorized.');
+            }
+            $statement = $pdo->prepare('SELECT p.id AS product_id, p.name AS product_name, p.description AS product_description,
+                    p.service_type, pl.id, pl.name, pl.price_monthly, pl.billing_model, pl.billing_unit_amount, pl.currency, pl.email_accounts
+                FROM plans pl INNER JOIN products p ON p.id = pl.product_id
+                WHERE pl.id = ? AND pl.is_active = 1 AND p.is_active = 1 FOR UPDATE');
+            $statement->execute([$planId]);
+            $plan = $statement->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($plan) || !hash_equals(self::productEditVersion($plan), $version)) {
+                throw new \RuntimeException('This plan changed or is no longer available. Reload before editing.');
+            }
+
+            $model = $plan['billing_model'];
+            $type = $plan['service_type'];
+            $priceColumn = 'price_monthly';
+            if ($model === null && $plan['billing_unit_amount'] === null) {
+                $price = UsdAmount::decimal($input['price'], $plan['currency']);
+            } elseif ($model === RecurringPrice::EMAIL && $type === 'email_service') {
+                $price = RecurringPrice::line($input['price'], $plan['currency'], RecurringPrice::seats($plan['email_accounts']))['unit'];
+                $priceColumn = 'billing_unit_amount';
+            } elseif ($model === RecurringPrice::DOMAIN && $type === 'domain_service') {
+                $price = RecurringPrice::line($input['price'], $plan['currency'], 1)['unit'];
+                $priceColumn = 'billing_unit_amount';
+            } else {
+                throw new \RuntimeException('This plan has billing terms that cannot be edited here.');
+            }
+
+            $changed = [];
+            if ($productName !== $plan['product_name']) { $changed[] = 'product_name'; }
+            if ($description !== (string) $plan['product_description']) { $changed[] = 'description'; }
+            if ($planName !== $plan['name']) { $changed[] = 'plan_name'; }
+            if ($price !== (string) $plan[$priceColumn]) { $changed[] = 'price'; }
+            if ($changed === []) {
+                $pdo->rollBack();
+                return false;
+            }
+            if (in_array('product_name', $changed, true) || in_array('description', $changed, true)) {
+                $pdo->prepare('UPDATE products SET name = ?, description = ?, updated_at = NOW() WHERE id = ?')
+                    ->execute([$productName, $description, $plan['product_id']]);
+            }
+            if (in_array('plan_name', $changed, true) || in_array('price', $changed, true)) {
+                $pdo->prepare("UPDATE plans SET name = ?, {$priceColumn} = ?, updated_at = NOW() WHERE id = ?")
+                    ->execute([$planName, $price, $planId]);
+            }
+            $this->app->audit()->log($actorId, 'catalog.product_updated', 'product', (int) $plan['product_id'], [
+                'plan_id' => $planId,
+                'billing_model' => $model,
+                'changed_fields' => $changed,
+            ]);
+            if (!$pdo->commit()) {
+                throw new \RuntimeException('Product changes could not be confirmed.');
+            }
+            return true;
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    private static function editorText(mixed $value, int $limit, bool $required): string
+    {
+        if (!is_string($value) || strlen($value) > $limit || preg_match('//u', $value) !== 1
+            || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value) === 1 || ($required && trim($value) === '')) {
+            throw new \RuntimeException('Enter valid product and plan details within the stated limits.');
+        }
+        return trim($value);
     }
 
     /**
