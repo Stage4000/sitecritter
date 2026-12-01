@@ -100,4 +100,26 @@ return [
         $service['domains'][1]['is_primary'] = 0;
         test_assert_same('/services/44#primary-domain', $onboarding->serviceChecklist($service)['next_step']['action_url']);
     },
+    'existing services do not get a prompt to buy a plan when there is no next setup step' => static function (): void {
+        $onboarding = new OnboardingService();
+        $service = ['id' => 77, 'service_type' => 'email_service', 'status' => 'active',
+            'parent_service' => ['id' => 44], 'domains' => [['id' => 12, 'is_primary' => 1, 'status' => 'ssl_active']],
+            'mailboxes' => [['id' => 1]], 'mail_forwarders' => [['id' => 1]]];
+        $service['onboarding'] = $onboarding->serviceChecklist($service);
+        test_assert_same(null, $service['onboarding']['next_step']);
+        test_assert_same('#services', $onboarding->dashboardSummary([$service])['action_url']);
+        test_assert_same('#services', $onboarding->dashboardSummary([['id' => 99]])['action_url']);
+        test_assert_same('/catalog', $onboarding->dashboardSummary([])['action_url']);
+    },
+    'required hosting setup takes precedence over an optional forwarder suggestion' => static function (): void {
+        $onboarding = new OnboardingService();
+        $email = ['id' => 77, 'service_type' => 'email_service', 'status' => 'active',
+            'parent_service' => ['id' => 44], 'domains' => [['id' => 12, 'is_primary' => 1, 'status' => 'ssl_active']],
+            'mailboxes' => [['id' => 1]]];
+        $hosting = ['id' => 44, 'service_type' => 'website_hosting', 'status' => 'active'];
+        $email['onboarding'] = $onboarding->serviceChecklist($email);
+        $hosting['onboarding'] = $onboarding->serviceChecklist($hosting);
+        test_assert_same('/services/44#primary-domain', $onboarding->dashboardSummary([$email, $hosting])['action_url']);
+        test_assert_same('/services/77#forwarders', $onboarding->dashboardSummary([$email])['action_url']);
+    },
 ];
