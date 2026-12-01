@@ -5,3 +5,5 @@
 .devices{grid-column:1/-1}.devices input{max-width:100%}.devices li{padding:.75rem 0;overflow-wrap:anywhere}.devices li button{margin-left:.5rem}.devices[hidden]{display:none}
 
 select{max-width:100%}
+
+#subject-label[hidden]{display:none}

@@ -486,6 +486,7 @@ test('saved visitor recovery rotates both keys after expiry and encrypted interr
     assert.equal(attempts.length,2);assert.equal(attempts[0],attempts[1]);assert.equal(JSON.parse(fixture('setup-counts')).recovery_operations,1);
     assert.equal(JSON.parse(await visitor.getByLabel('Private recovery code',{exact:true}).inputValue()).proof,nextKit.proof);
     assert.doesNotMatch(await visitor.locator('body').innerText(),/RECOVERY PRIVATE NOTE/);
+    assert.equal(await visitor.getByLabel('Topic',{exact:true}).isVisible(),false);
     const stale=await context.request.post(origin+'/support-api.php',{headers:{Origin:origin},data:{action:'visitor-history',workspace:oldSaved.workspace,conversation:oldSaved.conversation,capability:oldSaved.capability}});assert.equal(stale.status(),404);
     await visitor.getByRole('button',{name:'I saved the recovery code',exact:true}).click();
     assert.equal(await visitor.evaluate(()=>localStorage.getItem('sc-support-recovery:browser-site-000001')),null);
