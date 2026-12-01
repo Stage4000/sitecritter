@@ -10,6 +10,8 @@
     const palette = studio.querySelector('[data-palette]');
     const paletteHeading = studio.querySelector('[data-palette-heading]');
     const paletteOptions = studio.querySelector('[data-palette-options]');
+    const paletteSearch = studio.querySelector('[data-palette-search]');
+    const paletteEmpty = studio.querySelector('[data-palette-empty]');
     const undoButton = studio.querySelector('[data-undo-remove]');
     const allowed = ['hero', 'content', 'features', 'gallery', 'cta', 'faq', 'facts', 'form'];
     const names = {hero: 'Hero', content: 'Text', features: 'Highlights', gallery: 'Gallery', cta: 'Call to action', faq: 'FAQ', facts: 'Quick facts', form: 'Contact form'};
@@ -60,10 +62,26 @@
         setStatus(names[block.type] + ' moved to position ' + (target + 1) + '.');
     }
     function focusCard(index) { list.children[index]?.querySelector('[data-card-focus]')?.focus(); }
+    function filterPalette(announce = false) {
+        const terms = paletteSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        let count = 0;
+        for (const option of paletteOptions.children) {
+            const text = option.dataset.search;
+            const match = terms.every(term => text.includes(term));
+            option.hidden = !match;
+            // Explicit display overrides the preset's grid display declaration.
+            option.style.display = match ? '' : 'none';
+            if (match) count++;
+        }
+        paletteEmpty.hidden = count > 0;
+        if (announce) setStatus(count === 1 ? '1 matching block.' : count + ' matching blocks.');
+    }
     function setPalette(open, initiator = null) {
         palette.hidden = !open;
         if (open) {
             paletteButton = initiator;
+            paletteSearch.value = '';
+            filterPalette();
             paletteHeading.focus();
         } else {
             paletteButton?.focus();
@@ -368,6 +386,7 @@
             setStatus(title + ' added at position ' + stack.length + '.');
         }, 'studio-preset');
         item.dataset.insert = type;
+        item.dataset.search = [type, names[type], title, description].join(' ').toLowerCase();
         const graphic = node('span', 'studio-preset-graphic studio-tile-' + preview);
         graphic.setAttribute('aria-hidden', 'true');
         for (let i = 0; i < 3; i++) graphic.append(node('i'));
@@ -376,6 +395,11 @@
     });
     studio.querySelectorAll('[data-open-palette]').forEach(control => control.addEventListener('click', () => setPalette(true, control)));
     studio.querySelector('[data-close-palette]').addEventListener('click', () => setPalette(false));
+    paletteSearch.addEventListener('input', () => filterPalette(true));
+    // The picker lives inside the draft form. Searching must never submit it.
+    paletteSearch.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
+    });
     palette.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); setPalette(false); } });
     undoButton.addEventListener('click', () => {
         if (!lastRemoved || stack.length >= 30) return;

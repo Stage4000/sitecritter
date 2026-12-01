@@ -7,8 +7,8 @@ const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const php = [
     'require "tests/bootstrap.php";',
     '$mode="create"; $selectedTemplatePageId=0; $orderedTypes=[]; $editor=[]; $website=[]; $service=["id"=>10];',
-    'echo \'<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><form id="builder-editor-form" action="/services/10/builder/pages">\';',
-    'require "views/customer/partials/block-studio.php"; echo "</form>";',
+    'echo \'<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><form id="builder-editor-form" action="/services/10/builder/pages" onsubmit="this.dataset.submitAttempted=1;return false;">\';',
+    'require "views/customer/partials/block-studio.php"; echo "<button type=submit>Save draft</button></form>";',
 ].join(' ');
 const html = execFileSync('php', ['-r', php], {encoding:'utf8'});
 for (const width of [390, 1280]) {
@@ -29,6 +29,22 @@ for (const width of [390, 1280]) {
             await page.goto('https://builder.example.test/');
             const payload = async () => JSON.parse(await page.locator('[data-stack-input]').inputValue());
             await page.getByRole('button',{name:'Add block',exact:true}).press('Enter');
+            const search=page.getByRole('searchbox',{name:'Search blocks'});
+            await search.fill('gallery');
+            await search.press('Enter');
+            assert.equal(await page.locator('#builder-editor-form').getAttribute('data-submit-attempted'),null);
+            assert.equal(await page.locator('[data-palette-options] button:visible').count(),2);
+            assert.match(await page.locator('[data-stack-status]').innerText(),/2 matching blocks/);
+            await search.fill('not-a-block');
+            assert.equal(await page.locator('[data-palette-options] button:visible').count(),0);
+            assert.equal(await page.getByText('No blocks match. Try a different search.').isVisible(),true);
+            assert.deepEqual(await payload(),[]);
+            await search.press('Escape');
+            assert.equal(await page.getByRole('button',{name:'Add block',exact:true}).evaluate(el=>el===document.activeElement),true);
+            await page.getByRole('button',{name:'Add block',exact:true}).press('Enter');
+            assert.equal(await search.inputValue(),'');
+            await search.fill('quick facts');
+            assert.equal(await page.locator('[data-palette-options] button:visible').count(),1);
             await page.getByRole('button',{name:/Quick facts Give/}).press('Enter');
             assert.deepEqual((await payload())[0].facts,[{value:'',label:''}]);
             await page.getByLabel('Value 1',{exact:true}).fill('0');

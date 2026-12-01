@@ -36,6 +36,11 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
     </div>
     <div class="studio-palette" data-palette hidden>
         <div class="studio-palette-head"><h3 tabindex="-1" data-palette-heading>Choose a block</h3><button class="studio-button" type="button" data-close-palette>Close</button></div>
+        <label class="studio-field">
+            <span class="studio-label">Search blocks</span>
+            <input type="search" data-palette-search autocomplete="off" placeholder="Try gallery, FAQ or contact">
+        </label>
+        <p hidden data-palette-empty>No blocks match. Try a different search.</p>
         <div class="studio-palette-grid" data-palette-options></div>
     </div>
     <p class="studio-help">Only saving updates the draft. Use the responsive preview below to see the saved page before publishing.
@@ -53,4 +58,4 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <noscript><p class="alert alert-info">This page uses the block editor. Turn on JavaScript to edit its blocks. Other page settings can still be saved.</p></noscript>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=4" defer></script>
+<script src="/assets/block-studio.js?v=5" defer></script>
