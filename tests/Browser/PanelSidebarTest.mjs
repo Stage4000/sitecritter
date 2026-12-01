@@ -67,6 +67,8 @@ for(const mode of Object.keys(links))for(const width of [390,1440]){
         assert.equal(await page.getByRole('button',{name:mode==='support'?'End support session':'Sign out',exact:true}).isVisible(),true);
         if(desktop){
             const rail=await navigation.boundingBox(),main=await page.getByRole('main').boundingBox();assert.ok(main.x>=rail.x+rail.width-1);
+            const brand=await navigation.locator('.site-brand').boundingBox(),first=await menu.locator('.navbar-nav a').first().boundingBox(),action=await form.locator('button').boundingBox();
+            assert.ok(Math.abs(brand.x-first.x)<=1&&Math.abs(first.x-action.x)<=1,'Brand, destinations and session action share one alignment');
         }else{
             await menu.locator('.navbar-nav a').first().focus();await page.keyboard.press('Escape');
             assert.equal(await menu.evaluate(el=>el.open),false);assert.equal(await summary.evaluate(el=>el===document.activeElement),true);

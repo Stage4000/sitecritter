@@ -955,7 +955,7 @@ body:has(> #sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
 @media (min-width: 64rem) {
     .site-panel-shell { display: grid; grid-template-columns: 15rem minmax(0, 1fr); align-items: start; }
     .site-sidebar { position: sticky; inset-block-start: 0; display: block; block-size: 100vh; block-size: 100dvh; overflow-y: auto; border-block-end: 0; border-inline-end: 1px solid var(--site-nav-edge); box-shadow: none; }
-    .site-sidebar > .container { display: flex; flex-direction: column; min-block-size: 100%; }
+    .site-sidebar > .container { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; min-block-size: 100%; }
     .site-sidebar-menu { flex: 1 0 auto; }
     .site-sidebar-menu[open] > summary { display: none; }
     .site-sidebar .navbar-nav { flex-direction: column; }
