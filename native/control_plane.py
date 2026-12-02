@@ -31,7 +31,7 @@ ACCEPTED='/etc/sitecritter/native.accepted.json'
 CONTROL='/run/sitecritter-native/control.sock'
 READY='/var/lib/sitecritter/admission'
 FPM_STATE='/var/lib/sitecritter/fpm-state'
-FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','tenant_sql_socket.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php','frontend_inputs.py','frontend_transport.py','frontend_generation.py','frontend_renewal.py','frontend-activation.php','apache_denied_observation.py','frontend_denied_observer.py','frontend_listener_observation.py','frontend_tls_observation.py','frontend_module_observation.py','frontend_cohort_observation.py','frontend_process_observation.py','frontend_serving_v2.py','frontend_serving_store.py')
+FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','tenant_sql_socket.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php','frontend_inputs.py','frontend_transport.py','frontend_generation.py','frontend_renewal.py','frontend-activation.php','apache_denied_observation.py','frontend_denied_observer.py','frontend_listener_observation.py','frontend_tls_observation.py','frontend_module_observation.py','frontend_cohort_observation.py','frontend_cutover_observation.py','frontend_process_observation.py','frontend_serving_v2.py','frontend_serving_store.py')
 EXTENSIONS=(
     '/usr/lib/php/20230831/mysqlnd.so',
     '/usr/lib/php/20230831/pdo.so',
@@ -52,7 +52,7 @@ class Unavailable(RuntimeError):pass
 _BASE_MODULES=('preparation_broker','request_admission','fpm_lifecycle','fpm_artifacts','tenant_sql_socket')
 _FRONTEND_MODULES=('frontend_inputs','frontend_transport','frontend_generation','frontend_renewal')
 _DENIED_MODULES=_BASE_MODULES+_FRONTEND_MODULES[:3]+('apache_denied_observation','frontend_denied_observer')
-_SERVING_MODULES=_BASE_MODULES+('frontend_listener_observation','frontend_tls_observation','frontend_module_observation','apache_denied_observation','frontend_cohort_observation','frontend_process_observation','frontend_serving_v2','frontend_serving_store')
+_SERVING_MODULES=_BASE_MODULES+('frontend_listener_observation','frontend_tls_observation','frontend_module_observation','apache_denied_observation','frontend_cohort_observation','frontend_cutover_observation','frontend_process_observation','frontend_serving_v2','frontend_serving_store')
 _MODULES={}
 _MODULE_LOCK=threading.RLock()
 _MODULE_UNCERTAIN=False
