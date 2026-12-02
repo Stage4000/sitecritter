@@ -3,6 +3,7 @@
     const workspace = document.querySelector('[data-forms-settings]');
     if (!workspace) return;
     const form = workspace.querySelector('.email-settings-form');
+    if (!form || form.dataset.inlineActive === 'true') return;
     const fields = Array.from(form.querySelectorAll('input[name="recipient"], input[name="enabled"]'));
     const retained = workspace.dataset.unsaved === 'true';
     const paused = workspace.dataset.savePaused === 'true';

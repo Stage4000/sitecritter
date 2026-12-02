@@ -302,6 +302,41 @@ try {
         $pdo->exec('ALTER TABLE '.$table.' ENGINE=InnoDB');$pdo->exec('ALTER TABLE '.$table.' ADD CONSTRAINT '.$foreign[0].' FOREIGN KEY ('.$foreign[1].') REFERENCES '.$foreign[2].'(id) ON DELETE CASCADE');
         echo "[PASS] MariaDB nontransactional $table refused before receipt writes\n";$passed++;
     }
+    // Scoped HTTP saves acknowledge repeats without cancelling alerts created after the first save.
+    $receipt=$app->formDelivery()->saveSettings(1,10,'recipient@example.test',true,2,1,20);
+    test_assert_same('3',$receipt['revision']);
+    $app->forms()->submit(20,30,$request);
+    $pendingBefore=$pdo->query('SELECT * FROM form_delivery_intents ORDER BY id')->fetchAll();
+    $auditsBefore=(int)$pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn();
+    test_assert_same($receipt,$app->formDelivery()->saveSettings(1,10,'recipient@example.test',true,2,1,20));
+    test_assert_same($pendingBefore,$pdo->query('SELECT * FROM form_delivery_intents ORDER BY id')->fetchAll());
+    test_assert_same($auditsBefore,(int)$pdo->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn());
+    test_assert_throws(fn()=>$secondApp->formDelivery()->saveSettings(1,10,'competing@example.invalid',false,2,1,20),App\Services\FormsSettingsConflict::class);
+    echo "[PASS] MariaDB scoped receipt and stale repeat preserve newer alert while different stale edits conflict\n";$passed++;
+    $pdo->exec("CREATE TRIGGER reject_settings_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic settings audit failure'");
+    try { test_assert_throws(fn()=>$app->formDelivery()->saveSettings(1,10,'changed@example.invalid',false,3,1,20),RuntimeException::class); }
+    finally { $pdo->exec('DROP TRIGGER reject_settings_audit'); }
+    test_assert_same(3,(int)$pdo->query('SELECT revision FROM form_delivery_settings WHERE website_id=20')->fetchColumn());
+    test_assert_same($pendingBefore,$pdo->query('SELECT * FROM form_delivery_intents ORDER BY id')->fetchAll());
+    echo "[PASS] MariaDB scoped audit failure rolls back settings and pending-alert cancellation\n";$passed++;
+    $second=$secondApp->db()->pdo();$second->exec('SET SESSION innodb_lock_wait_timeout=1');
+    foreach (["SELECT id FROM users WHERE id=1 FOR UPDATE","SELECT user_id FROM user_roles WHERE user_id=1 FOR UPDATE","SELECT website_id FROM form_delivery_settings WHERE website_id=20 FOR UPDATE"] as $lockSql) {
+        $pdo->beginTransaction();
+        try { $pdo->query($lockSql)->fetchAll();test_assert_throws(fn()=>$secondApp->formDelivery()->saveSettings(1,10,'blocked@example.invalid',false,3,1,20),RuntimeException::class); }
+        finally { $pdo->rollBack(); }
+        test_assert_same($pendingBefore,$pdo->query('SELECT * FROM form_delivery_intents ORDER BY id')->fetchAll());
+        test_assert_same(3,(int)$pdo->query('SELECT revision FROM form_delivery_settings WHERE website_id=20')->fetchColumn());
+    }
+    echo "[PASS] MariaDB actor role and preference contention refuse writes on an independent connection\n";$passed++;
+    foreach (["UPDATE users SET is_active=0 WHERE id=1","UPDATE users SET customer_id=NULL WHERE id=1","DELETE FROM user_roles WHERE user_id=1","INSERT INTO user_roles(user_id,role_id,created_at) VALUES(1,2,NOW())"] as $change) {
+        $pdo->exec($change);
+        try { test_assert_throws(fn()=>$secondApp->formDelivery()->saveSettings(1,10,'denied@example.invalid',false,3,1,20),App\Services\FormsSettingsAccessDenied::class); }
+        finally { $pdo->exec('UPDATE users SET is_active=1,customer_id=1 WHERE id=1; DELETE FROM user_roles WHERE user_id=1; INSERT INTO user_roles(user_id,role_id,created_at) VALUES(1,1,NOW())'); }
+    }
+    test_assert_throws(fn()=>$secondApp->formDelivery()->saveSettings(1,10,'denied@example.invalid',false,3,1,21),App\Services\FormsSettingsAccessDenied::class);
+    test_assert_same($pendingBefore,$pdo->query('SELECT * FROM form_delivery_intents ORDER BY id')->fetchAll());
+    echo "[PASS] MariaDB current actor active role customer and website bindings are required before settings writes\n";$passed++;
+    $app->formDelivery()->saveSettings(1,10,'recipient@example.test',false,3,1,20);
     forms_fixture_restore_preserves_receipts($app, $secondApp, $root);
     $passed += 2;
     $pdo->exec('DELETE FROM website_form_submissions');test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM form_delivery_intents')->fetchColumn());

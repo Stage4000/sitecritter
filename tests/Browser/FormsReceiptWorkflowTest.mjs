@@ -66,6 +66,7 @@ async function environment(t, { width, javascript }) {
         if (url.origin === platformOrigin && url.pathname === '/assets/sitecritter-guide-mascot.webp' && request.method() === 'GET') {
             return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public/assets/sitecritter-guide-mascot.webp', import.meta.url)) });
         }
+        if (url.origin === platformOrigin && url.pathname === '/assets/email-alert-save.js') return route.abort();
         if (url.origin === platformOrigin && url.pathname === '/assets/media-picker.js') return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
         if (url.origin === platformOrigin && url.pathname === '/assets/settings-save.js') return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/settings-save.js',import.meta.url),'utf8')});
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
@@ -430,7 +431,7 @@ for (const width of [390, 1440]) {
     test(`email settings preserve edits through validation conflict and interruption at ${width}px`, { timeout: 60000 }, async t => {
         const { page, context, fixture, controls, unexpected } = await environment(t, { width, javascript: true });
         const path = '/services/10/forms/email-settings';
-        const csrf = { _csrf: 'fixture-forms-token' };
+        const csrf = { _csrf: 'fixture-forms-token', settings_identity: '1:1:10:20' };
         const receiptState = (await fixture({ method: 'GET', path, customer: 1, seedInbox: true })).state;
         await page.goto(platformOrigin + path);
         const recipient = page.getByRole('textbox', { name: 'Where should email alerts go?', exact: true });
