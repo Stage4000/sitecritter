@@ -16,11 +16,14 @@ final class SiteHealthChecklist
     {
         $now ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $base = '/services/' . (int) $service['id'];
-        $domains = array_values(array_filter((array) ($service['domains'] ?? []), static fn (array $d): bool => !empty($d['is_primary'])));
-        $domain = $domains[0] ?? null;
+        $savedDomains = (array) ($service['domains'] ?? []);
+        $primaryDomains = array_values(array_filter($savedDomains, static fn (array $d): bool => !empty($d['is_primary'])));
+        $domain = $primaryDomains[0] ?? null;
         $checked = $this->time($domain['delegation_checked_at'] ?? null, $now);
         $dnsState = 'unknown';
-        $dnsText = 'No primary domain is on record. Connect your domain and review its nameserver instructions.';
+        $dnsText = $savedDomains === []
+            ? 'No domain is connected yet. Open domain setup to connect a domain you already own or review registration options.'
+            : 'Domains are listed, but no primary domain is on record. Review your connected domains first.';
         if ($domain !== null) {
             $dnsText = 'No usable delegation check time is recorded. Review the domain and run its check when ready.';
             if ($checked !== null) {
@@ -44,7 +47,9 @@ final class SiteHealthChecklist
                 }
             }
         }
-        $checks = [$this->check('Domain and DNS', $dnsState, $dnsText, null, 'Review domain setup', $base . '#domains', $checked, 'Last delegation check')];
+        $checks = [$this->check('Domain and DNS', $dnsState, $dnsText, null,
+            $savedDomains === [] ? 'Connect a domain' : 'Review domain setup',
+            $base . ($savedDomains === [] ? '#primary-domain' : '#domains'), $checked, 'Last delegation check')];
 
         $certificates = array_values(array_filter((array) ($service['certificates'] ?? []), static fn (array $c): bool => $domain !== null && (int) ($c['domain_id'] ?? 0) === (int) ($domain['id'] ?? 0)));
         $certificate = $certificates[0] ?? [];

@@ -22,6 +22,25 @@ return [
             test_assert_same(['unknown','unknown','unknown','unknown'], array_column($policy->checks($service,$now),'state'));
         }
     },
+    'Site health links domain setup directly only when there are no connected domains' => static function (): void {
+        $health = new SiteHealthChecklist();
+        $service = ['id'=>29, 'domains'=>[]];
+        $check = $health->checks($service)[0];
+        test_assert_same('unknown', $check['state']);
+        test_assert_same('Connect a domain', $check['action_label']);
+        test_assert_same('/services/29#primary-domain', $check['action_url']);
+        test_assert_true(str_contains($check['description'], 'a domain you already own'));
+
+        $service['domains'] = [['id'=>2, 'is_primary'=>0, 'status'=>'pending_dns']];
+        $check = $health->checks($service)[0];
+        test_assert_same('/services/29#domains', $check['action_url']);
+        test_assert_true(str_contains($check['description'], 'no primary domain is on record'));
+
+        $service['domains'][0]['is_primary'] = 1;
+        $check = $health->checks($service)[0];
+        test_assert_same('/services/29#domains', $check['action_url']);
+        test_assert_same('Review domain setup', $check['action_label']);
+    },
     'Site health distinguishes stale records pending work failures and real primary domain selection' => static function (): void {
         $policy = new SiteHealthChecklist();$now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');
         $service = ['id'=>21,'domains'=>[
