@@ -18,6 +18,8 @@ return [
             return (string) ob_get_clean();
         };
         test_assert_true(!str_contains($render(false), '/admin/products/41/edit'));
+        test_assert_true(!str_contains($render(false), '/admin/trial-offers'));
+        test_assert_true(str_contains($render(true), '/admin/trial-offers'));
         $html = $render(true);
         test_assert_true(str_contains($html,'/admin/products/41/edit'));
         test_assert_true(!str_contains($render(false), '/remove-from-sale'));
