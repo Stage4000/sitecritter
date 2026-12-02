@@ -22,9 +22,10 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         <a class="site-link" href="<?= e('/services/' . (string)$service['id'] . '/builder') ?>">Edit website forms in Builder</a>
     <?php endif; ?>
     <nav aria-label="Message folders">
-        <a class="site-link<?= !$messageArchiveView ? ' fw-semibold' : '' ?>" href="<?= e($messageListUrl(null, $messageAttention)) ?>" <?= !$messageArchiveView ? 'aria-current="page"' : '' ?>>Inbox</a>
-        <a class="site-link<?= $messageArchiveView ? ' fw-semibold' : '' ?>" href="<?= e($messageListUrl('archived', $messageAttention)) ?>" <?= $messageArchiveView ? 'aria-current="page"' : '' ?>>Archive</a>
+        <a class="site-link<?= !$messageArchiveView ? ' fw-semibold' : '' ?>" href="<?= e($messageListUrl(null, $messageAttention)) ?>" <?= !$messageArchiveView ? 'aria-current="page"' : '' ?>>Inbox (<?= (int)($folderCounts['inbox'] ?? 0) ?>)</a>
+        <a class="site-link<?= $messageArchiveView ? ' fw-semibold' : '' ?>" href="<?= e($messageListUrl('archived', $messageAttention)) ?>" <?= $messageArchiveView ? 'aria-current="page"' : '' ?>>Archive (<?= (int)($folderCounts['archive'] ?? 0) ?>)</a>
     </nav>
+    <p class="small">Folder totals include all saved messages for this website, not just the current search or filter.</p>
     <nav aria-label="Email alert filter">
         <a class="site-link" href="<?= e($messageListUrl($messageFolder, false)) ?>"<?= !$messageAttention ? ' aria-current="true"' : '' ?>>All messages</a>
         <a class="site-link" href="<?= e($messageListUrl($messageFolder, true)) ?>"<?= $messageAttention ? ' aria-current="true"' : '' ?>>Failed or unconfirmed alerts</a>
