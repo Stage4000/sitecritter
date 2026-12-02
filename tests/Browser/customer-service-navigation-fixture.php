@@ -90,7 +90,14 @@ while (($line = fgets(STDIN)) !== false) {
         if ($path === '/services/10') {
             $data['domain_check_feedback'] = ['domain_id' => 21, 'type' => 'success', 'message' => 'DNS check queued. The last recorded result stays visible until the new check finishes.'];
         }
+        $domainSearch = $service['service_type'] === 'website_hosting' ? App\Services\DashboardServiceSearch::query($query['domain_search'] ?? null) : '';
+        $connectedDomains = $service['domains'];
+        if ($domainSearch !== '') {
+            $connectedDomains = array_values(array_filter($connectedDomains, static fn (array $domain): bool =>
+                stripos((string) $domain['domain_name'], $domainSearch) !== false));
+        }
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
+            'domainSearch' => $domainSearch, 'connectedDomains' => $connectedDomains,
             'onboarding' => (new App\Services\OnboardingService())->serviceChecklist($service)]);
     }
     $html = $app->view()->renderStandalone('layouts/app', $data + ['content' => $content, 'platformDisplayName' => 'SiteCritter']);

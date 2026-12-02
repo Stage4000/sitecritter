@@ -32,6 +32,33 @@ async function environment(t,{width=390,theme='light',javascript=true}={}) {
 }
 async function fits(page){const result=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,offenders:[...document.querySelectorAll('main *')].filter(el=>!el.children.length&&!el.closest('.table-responsive')&&el.checkVisibility()&&el.getBoundingClientRect().right>innerWidth+1).slice(0,15).map(el=>({tag:el.tagName,id:el.id,classes:el.className,width:el.clientWidth,right:el.getBoundingClientRect().right,minWidth:getComputedStyle(el).minWidth,text:el.textContent.trim().slice(0,60)}))}));assert.equal(result.fits,true,'No horizontal overflow: '+JSON.stringify(result.offenders));}
 async function follow(page,link,target){await link.press('Enter');await page.waitForURL(target);await page.waitForLoadState('networkidle');}
+for(const [width,theme,javascript] of [[390,'dark',false],[1440,'light',true]])test(`connected-domain search keeps all setup context at ${width}px`,async t=>{
+    const {page}=await environment(t,{width,theme,javascript});
+    await page.goto(origin+'/services/17#domains');
+    const domains=page.locator('#domains');
+    assert.equal(await domains.getByRole('region',{name:'first.example.invalid'}).count(),1);
+    assert.equal(await domains.getByRole('region',{name:'second.example.invalid'}).count(),1);
+    const search=domains.getByRole('searchbox',{name:'Find connected domain'});
+    await search.focus();await search.fill('SECOND');
+    await domains.getByRole('button',{name:'Find',exact:true}).press('Enter');
+    await page.waitForURL(origin+'/services/17?domain_search=SECOND#domains');
+    assert.equal(await domains.getByRole('region',{name:'first.example.invalid'}).count(),0);
+    assert.equal(await domains.getByRole('region',{name:'second.example.invalid'}).count(),1);
+    assert.match(await domains.getByRole('status').textContent(),/Showing 1 of 2 saved connected domains/);
+    assert.equal(await page.locator('#primary-domain').getByRole('heading',{name:'Primary domain'}).count(),1,'Filtering must not change primary-domain setup');
+    await fits(page);
+    await follow(page,domains.getByRole('link',{name:'Show all'}),origin+'/services/17#domains');
+    assert.equal(await domains.getByRole('region').count(),2);
+    await page.goto(origin+'/services/17?domain_search=nope#domains');
+    assert.match(await domains.textContent(),/No connected domains match this name/);
+    assert.equal(await domains.getByRole('region').count(),0);
+    assert.equal(await page.locator('#ssl').count(),1,'Filtering must not remove certificate controls');
+    await page.goto(origin+'/services/17?domain_search='+encodeURIComponent('"<script>fixture</script>')+'#domains');
+    assert.equal(await domains.getByRole('searchbox',{name:'Find connected domain'}).inputValue(),'"<script>fixture</script>');
+    assert.equal(await page.locator('script').filter({hasText:'fixture'}).count(),0,'Query must be escaped as an input value');
+    await page.goto(origin+'/services/11');
+    assert.equal(await page.getByRole('searchbox',{name:'Find connected domain'}).count(),0,'Email uses parent hosting domain controls');
+});
 test('saved DNS values and priority fit a 320px screen without changing the copyable value',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/10#dns-records');
