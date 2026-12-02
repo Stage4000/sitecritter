@@ -17,7 +17,7 @@ final class StoreCheckoutDrafts
     }
 
     /** @return array<mixed> */
-    public function workspace(int $customerId, int $serviceId, ?int $draftId = null, ?int $before = null, string $search = '', ?int $after = null): array
+    public function workspace(int $customerId, int $serviceId, ?int $draftId = null, ?int $before = null, string $search = '', ?int $after = null, ?string $fromDate = null, ?string $throughDate = null): array
     {
         $catalog = $this->app->storeProducts()->workspace($customerId, $serviceId);
         $scope = ['website' => (int) $catalog['website']['id'], 'customer' => $customerId, 'service' => $serviceId];
@@ -57,6 +57,15 @@ final class StoreCheckoutDrafts
             }
             $sql .= ')';
             $scope += ['search_product' => $pattern, 'search_variant' => $pattern, 'search_sku' => $pattern];
+        }
+        if ($fromDate !== null) {
+            $sql .= ' AND q.created_at >= :saved_from';
+            $scope['saved_from'] = $fromDate . ' 00:00:00';
+        }
+        if ($throughDate !== null) {
+            // Saved timestamps use the schema's whole-second DATETIME precision.
+            $sql .= ' AND q.created_at <= :saved_through';
+            $scope['saved_through'] = $throughDate . ' 23:59:59';
         }
         if ($before !== null && $after !== null) {
             throw new DomainException('Choose one quote page direction.');
