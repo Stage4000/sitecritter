@@ -191,7 +191,7 @@ final class StoreProducts
                     throw new DomainException('Product variant unavailable.');
                 }
             } else {
-                if ($list && !$forQuote && $stockFilter !== '') {
+                if (!$forQuote && $stockFilter !== '') {
                     $threshold = $this->stockSettings($customerId, $serviceId, (int) $context['website']['id'])['low_stock_threshold'];
                     $sql .= match ($stockFilter) {
                         'out' => ' AND v.available = 1 AND v.stock_quantity = 0',
