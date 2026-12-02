@@ -67,6 +67,7 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
 :root[data-bs-theme="dark"] .stats-missing{border-color:#9fb4c7;background:repeating-linear-gradient(135deg,#1a2b3b,#1a2b3b 6px,#4d6477 6px,#4d6477 7px)}
 :root[data-bs-theme="dark"] .stats-warning{color:#ffe3b4;background:#392a19;border-color:#c7904e}
 
+.stats-periods{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;margin:12px 0}.stats-periods a{color:inherit}
 </style>
 <section class="stats" id="statistics" aria-labelledby="statistics-title">
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
@@ -81,6 +82,16 @@ $maximum = max(1, ...array_map(static fn($row): int => (int) ($row['views'] ?? 0
         <datalist id="statistics-zones"><?php foreach (['UTC','Europe/London','America/New_York','America/Los_Angeles','Asia/Tokyo','Australia/Sydney'] as $zone): ?><option value="<?= e($zone) ?>"><?php endforeach; ?></datalist>
         <button type="submit">Apply dates</button>
     </form>
+    <nav class="stats-periods" aria-label="Report periods">
+        <?php if (($previousQuery = $period->adjacentQuery(false)) !== null): ?>
+            <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($previousQuery) ?>">Previous period</a>
+        <?php endif; ?>
+        <?php if (($nextQuery = $period->adjacentQuery(true)) !== null): ?>
+            <a href="/services/<?= e($site['id']) ?>/statistics?<?= e($nextQuery) ?>">Next period</a>
+        <?php else: ?>
+            <span>No later completed period</span>
+        <?php endif; ?>
+    </nav>
     <p class="stats-dates"><?= e($period->start->format('d M Y')) ?> – <?= e($period->end->format('d M Y')) ?> · <?= e($period->timezone) ?> calendar days (1–31 completed days). Reporting timezone is not a saved site setting.<br>Previous period: <?= e($period->previousStart->format('d M Y')) ?> – <?= e($period->start->modify('-1 day')->format('d M Y')) ?>.<br>Last update: <?= $report['updated'] === null ? 'Not available' : e($report['updated']) . ' (UTC)' ?> · Sampling: <?= $state === 'unavailable' ? 'Unknown' : 'None in this contract' ?></p>
     <section class="stats-state" aria-labelledby="statistics-status">
         <h2 id="statistics-status"><?= e($stateTitle) ?></h2>

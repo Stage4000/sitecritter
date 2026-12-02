@@ -18,6 +18,7 @@ final class StatisticsPeriod
         $this->timezone = $zone;
         $tz = new DateTimeZone($zone);
         $today = $now->setTimezone($tz)->setTime(0, 0);
+        $this->today = $today;
         $preset = $input['period'] ?? '7';
         if (!in_array($preset, ['7', '30', 'custom'], true)) { throw new DomainException('Choose a date preset.'); }
         $this->preset = $preset;
@@ -37,12 +38,25 @@ final class StatisticsPeriod
         $this->previousStart = $this->start->modify('-' . $days . ' days');
     }
 
+    private readonly DateTimeImmutable $today;
     public readonly string $timezone;
     public readonly string $preset;
     public readonly DateTimeImmutable $start;
     public readonly DateTimeImmutable $end;
     public readonly DateTimeImmutable $previousStart;
     public readonly int $days;
+
+    /** A same-length completed calendar period, preserving the reporting timezone. */
+    public function adjacentQuery(bool $forward): ?string
+    {
+        $start = $forward ? $this->end->modify('+1 day') : $this->previousStart;
+        $end = $start->modify('+' . ($this->days - 1) . ' days');
+        if ((int) $start->format('Y') < 2000 || $end >= $this->today) {
+            return null;
+        }
+        return http_build_query(['period' => 'custom', 'start' => $start->format('Y-m-d'),
+            'end' => $end->format('Y-m-d'), 'timezone' => $this->timezone], '', '&', PHP_QUERY_RFC3986);
+    }
 
     private static function date(mixed $value, DateTimeZone $tz): DateTimeImmutable
     {

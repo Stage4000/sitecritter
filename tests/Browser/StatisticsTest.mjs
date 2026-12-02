@@ -22,7 +22,7 @@ async function assertTextContrast(page, root, state, evidence) {
              '.stats-state h2','.stats-state p','.stats-card h2','.stats-value','.stats-card p',
              '.stats-warning','.stats-filters label > span','.stats-filters input','.stats-filters select',
              '.stats-filters button','caption','th','td','.stats-page span','.stats-page strong',
-             '.site-navigation a','.site-navigation summary'] : ['h1','p','a'];
+             '.site-navigation a','.site-navigation summary','.stats-periods a','.stats-periods span'] : ['h1','p','a'];
         return selectors.flatMap(selector => [...root.querySelectorAll(selector)].filter(el => el.getClientRects().length)
             .map(el => {
                 const ancestors=[];
@@ -131,6 +131,21 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
         await page.getByRole('table').waitFor();
         assert.equal(await page.locator('tbody tr').count(),3);
         assert.match(await page.locator('.stats-dates').innerText(),/America\/New_York/);
+        const periods=page.getByRole('navigation',{name:'Report periods'});
+        const previous=periods.getByRole('link',{name:'Previous period',exact:true});
+        await page.keyboard.press('Tab');
+        await previous.focus();
+        assert.equal(await previous.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
+        assert.ok((await previous.boundingBox()).height>=44);
+        await assertTextContrast(page,'#statistics','period-navigation-focus',contrastEvidence);
+        await Promise.all([page.waitForURL(url=>url.searchParams.get('start')==='2026-09-28'),previous.press('Enter')]);
+        assert.equal(new URL(page.url()).searchParams.get('end'),'2026-09-30');
+        assert.equal(new URL(page.url()).searchParams.get('timezone'),'America/New_York');
+        const next=periods.getByRole('link',{name:'Next period',exact:true});
+        await next.focus();
+        await Promise.all([page.waitForURL(url=>url.searchParams.get('start')==='2026-10-01'),next.press('Enter')]);
+        assert.equal(new URL(page.url()).searchParams.get('end'),'2026-10-03');
+        assert.equal(new URL(page.url()).searchParams.get('timezone'),'America/New_York');
         const invalid=await page.goto('https://statistics.example.test/services/10/statistics?timezone[]=bad');
         assert.equal(invalid.status(),422);
         assert.match(await page.getByRole('alert').innerText(),/Showing the default last 7 completed days in UTC/);
@@ -138,6 +153,8 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
         await page.getByText('Traffic data table',{exact:true}).click();
         await page.getByRole('table').waitFor();
         assert.equal(await page.locator('tbody tr').count(),7);
+        assert.equal(await periods.getByRole('link',{name:'Next period',exact:true}).count(),0);
+        assert.match(await periods.innerText(),/No later completed period/);
         for(const state of ['ready','empty','partial','stale']) {
             mode=state;
             await page.goto('https://statistics.example.test/services/10/statistics');
