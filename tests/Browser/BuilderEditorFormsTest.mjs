@@ -71,6 +71,27 @@ async function editor(t, mode = 'edit', { pending = false, fixture = mode, block
     return { page, requests, external, path, release };
 }
 
+test('responsive preview matches both dimensions of each saved draft viewport with keyboard controls', async t => {
+    const {page, requests} = await editor(t, 'edit');
+    await page.getByText('This preview shows your last saved draft.', {exact:false}).waitFor();
+    const options=page.getByRole('group',{name:'Preview viewport',exact:true}).getByRole('button');
+    assert.equal(await options.count(),3);
+    assert.equal(await page.locator('.preview-viewport-btn[aria-pressed="true"]').count(),1);
+    const preview=page.getByTitle('Page preview');
+    await preview.scrollIntoViewIfNeeded();
+    await page.frameLocator('iframe[title="Page preview"]').getByText('Synthetic saved preview').waitFor();
+    for (const option of await options.all()) {
+        const width=Number(await option.getAttribute('data-preview-width'));
+        const height=Number(await option.getAttribute('data-preview-height'));
+        await option.press('Enter');
+        assert.equal(await option.getAttribute('aria-pressed'),'true');
+        assert.equal(await page.locator('.preview-viewport-btn[aria-pressed="true"]').count(),1);
+        assert.equal(await page.locator('#builder-preview-meta').textContent(),'Viewport: '+width+'px x '+height+'px');
+        assert.deepEqual(await preview.evaluate(frame=>[frame.contentWindow.innerWidth,frame.contentWindow.innerHeight]),[width,height]);
+    }
+    assert.equal(requests.some(row=>row.method==='POST'),false);
+});
+
 test('preview and published images expose authored accessible names and keep decorative images presentational', async t => {
     const context = await browser.newContext();
     t.after(() => context.close());

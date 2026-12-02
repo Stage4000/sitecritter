@@ -365,6 +365,7 @@
                                         <button
                                             type="button"
                                             class="btn btn-outline-secondary btn-sm preview-viewport-btn<?= $isActivePreset ? ' active' : '' ?>"
+                                            aria-pressed="<?= $isActivePreset ? 'true' : 'false' ?>"
                                             data-preview-id="<?= e((string) $preset['id']) ?>"
                                             data-preview-width="<?= e((string) $preset['width']) ?>"
                                             data-preview-height="<?= e((string) $preset['height']) ?>"
@@ -372,7 +373,7 @@
                                     <?php endforeach; ?>
                                 </div>
                             </div>
-                            <p class="text-muted small mb-3">Switch between device sizes to check spacing, text wrapping, and image crops before publishing.</p>
+                            <p class="text-muted small mb-3">This preview shows your last saved draft. Save again to include any edits. Switch device sizes to check spacing, text wrapping, and image crops before publishing.</p>
                             <div class="builder-preview-shell">
                                 <div class="builder-preview-stage" id="builder-preview-stage" style="width: <?= e((string) $initialPreviewPreset['width']) ?>px;">
                                     <iframe
@@ -380,10 +381,11 @@
                                         src="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/preview"
                                         loading="lazy"
                                         title="Page preview"
+                                        style="height: <?= e((string) $initialPreviewPreset['height']) ?>px;"
                                     ></iframe>
                                 </div>
                             </div>
-                            <div class="small text-muted mt-2 mb-0" id="builder-preview-meta">
+                            <div class="small text-muted mt-2 mb-0" id="builder-preview-meta" role="status">
                                 Viewport: <?= e((string) $initialPreviewPreset['width']) ?>px x <?= e((string) $initialPreviewPreset['height']) ?>px
                             </div>
                         </div>
@@ -665,6 +667,7 @@
         padding-bottom: 0.35rem;
     }
     .builder-preview-stage {
+        box-sizing: content-box;
         min-width: 280px;
         margin: 0 auto;
         border: 1px solid #dbe4f0;
@@ -829,9 +832,10 @@
     (function () {
         const stage = document.getElementById('builder-preview-stage');
         const meta = document.getElementById('builder-preview-meta');
+        const frame = stage?.querySelector('iframe');
         const buttons = Array.from(document.querySelectorAll('.preview-viewport-btn'));
 
-        if (!stage || !meta || buttons.length === 0) {
+        if (!stage || !meta || !frame || buttons.length === 0) {
             return;
         }
 
@@ -844,10 +848,13 @@
             }
 
             stage.style.width = width + 'px';
+            frame.style.height = height + 'px';
             meta.textContent = 'Viewport: ' + width + 'px x ' + height + 'px';
 
-            buttons.forEach((item) => item.classList.remove('active'));
-            button.classList.add('active');
+            buttons.forEach((item) => {
+                item.classList.toggle('active', item === button);
+                item.setAttribute('aria-pressed', String(item === button));
+            });
         };
 
         buttons.forEach((button) => {
