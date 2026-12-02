@@ -37,4 +37,18 @@ return [
             test_assert_same(50,count($filtered['savedTopics']));
         } finally {$fixture->cleanup();}
     },
+    'Saved topic selection preserves an optional title-search context without requiring that feature' => static function (): void {
+        $render=static function (?string $search):string {
+            $service=['id'=>10];$website=['name'=>'Site'];$canEdit=true;$workspaceSection='articles';$workspaceArticleIndex=true;
+            $message=null;$articles=[['id'=>1,'title'=>'Draft','category'=>'News','updated_at'=>'2026-12-02']];$topic=null;$before=null;$nextBefore=null;$savedTopics=['News'];$savedTopicsLimited=false;
+            if($search!==null){$titleSearch=$search;}
+            ob_start();try{require dirname(__DIR__,2).'/views/customer/articles-index.php';return (string)ob_get_contents();}finally{ob_end_clean();}
+        };
+        foreach(['0','<title> & search'] as $search){
+            $html=$render($search);preg_match('~<form[^>]*aria-label="Choose a saved article topic".*?</form>~s',$html,$form);
+            test_assert_true(isset($form[0]) && str_contains($form[0],'name="q" value="'.e($search).'"'));
+            test_assert_true(!str_contains($form[0],'<title>'));
+        }
+        foreach([null,''] as $search){$html=$render($search);preg_match('~<form[^>]*aria-label="Choose a saved article topic".*?</form>~s',$html,$form);test_assert_true(!str_contains($form[0],'name="q"'));}
+    },
 ];

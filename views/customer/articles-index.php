@@ -29,6 +29,7 @@ $filteredPath = $topic === null ? $articlesPath : $articlesPath . '?topic=' . ra
 
     <?php if (!empty($savedTopics)): ?>
         <form class="my-4" method="get" action="<?= e($articlesPath) ?>" aria-label="Choose a saved article topic">
+            <?php if(isset($titleSearch) && is_string($titleSearch) && $titleSearch !== ''): ?><input type="hidden" name="q" value="<?= e($titleSearch) ?>"><?php endif; ?>
             <label class="form-label fw-semibold" for="article-saved-topic">Saved topic</label>
             <div class="d-flex flex-wrap gap-2">
                 <select class="form-select" style="max-width:22rem; min-height:44px" id="article-saved-topic" name="topic" aria-describedby="article-saved-topic-help">
