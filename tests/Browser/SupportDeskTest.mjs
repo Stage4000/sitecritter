@@ -580,6 +580,7 @@ test('saved visitor recovery rotates both keys after expiry and encrypted interr
     await visitor.getByLabel('Your saved recovery code',{exact:true}).fill(JSON.stringify(oldKit));
     await visitor.getByRole('button',{name:'Recover this conversation',exact:true}).click();
     await visitor.locator('#status').filter({hasText:'Conversation recovered.'}).waitFor();
+    await visitor.getByRole('heading',{name:'Topic: Synthetic browser ticket',exact:true}).waitFor();
     await visitor.getByText('You: Hello <script>window.__supportXss=1</script>',{exact:true}).waitFor();
     assert.equal(attempts.length,2);assert.equal(attempts[0],attempts[1]);assert.equal(JSON.parse(fixture('setup-counts')).recovery_operations,1);
     assert.equal(JSON.parse(await visitor.getByLabel('Private recovery code',{exact:true}).inputValue()).proof,nextKit.proof);
@@ -730,3 +731,34 @@ for(const width of [390,1280])test('stable ticket references distinguish duplica
     assert.equal(await reference.textContent(),'');
     assert.equal(await agent.locator('#inbox button').count(),0);
 });
+
+
+for(const width of [320,1280]){
+ test('saved visitor conversation topic stays plain text and clears with its thread at '+width+'px',{timeout:30000},async t=>{
+  const {visitor,fixture}=await environment(t,width);
+  const topic='Topic <img src=x onerror="window.__supportTopicXss=1"> '+'x'.repeat(90);
+  assert.ok(new TextEncoder().encode(topic).length<=160);
+  await visitor.getByLabel('Topic',{exact:true}).fill(topic);
+  await visitor.getByLabel('Message',{exact:true}).fill('A saved topic context message');
+  await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+  const heading=visitor.getByRole('heading',{name:'Topic: '+topic,exact:true});await heading.waitFor();
+  assert.equal(await visitor.getByLabel('Topic',{exact:true}).isVisible(),false);
+  assert.equal(await visitor.locator('#conversation-topic img').count(),0);
+  assert.equal(await visitor.evaluate(()=>window.__supportTopicXss),undefined);
+  assert.equal(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await visitor.reload();await heading.waitFor();
+  assert.equal(JSON.parse(fixture('counts')).messages,1);
+  visitor.once('dialog',dialog=>dialog.accept());
+  await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
+  assert.equal(await visitor.locator('#conversation-topic').isVisible(),false);
+  assert.equal(await visitor.locator('#conversation-topic').innerText(),'');
+  await visitor.getByLabel('Topic',{exact:true}).fill('A different saved topic');
+  await visitor.getByLabel('Message',{exact:true}).fill('A different thread message');
+  await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+  await visitor.getByRole('heading',{name:'Topic: A different saved topic',exact:true}).waitFor();
+  assert.equal(await heading.count(),0);
+  await visitor.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
+  assert.equal(await visitor.locator('#conversation-topic').isVisible(),false);
+  assert.equal(await visitor.locator('#conversation-topic').innerText(),'');
+ });
+}
