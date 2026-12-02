@@ -17,6 +17,7 @@
     <p><?= e($website['name']) ?> · Save redirect drafts, review saved pages, then explicitly select a checked release. Saving never changes selected routes. Production activation remains held.</p>
     <?php if ($publication_error !== null): ?><div role="alert" class="alert alert-danger"><?= e($publication_error) ?> Your submitted edits are below when they could be retained safely. Compare them with the saved draft before retrying.</div><?php endif; ?>
     <?php if ($publication_notice !== null): ?><p role="status" class="alert alert-info"><?= e($publication_notice) ?></p><?php endif; ?>
+    <a class="d-inline-flex align-items-center mb-2" href="#saved-link-checks">Jump to saved link checks</a>
     <p>Selected release: <code><?= e(substr((string) ($redirect_state['selected_release_id'] ?? 'None'), 0, 12)) ?></code></p>
     <?php if (($selected_error ?? null) !== null): ?><p role="alert" class="alert alert-danger">The selected release failed verification: <?= e($selected_error) ?> Its bytes must not be served. Select a prior verified release below.</p><?php endif; ?>
     <?php if ($suggestions !== []): ?><section><h2>Changed page addresses</h2><p>Review these suggestions before adding them to your redirect draft. Nothing is added automatically.</p><ul><?php foreach ($suggestions as $suggestion): ?><li><code><?= e($suggestion) ?></code></li><?php endforeach; ?></ul></section><?php endif; ?>
@@ -31,7 +32,7 @@
         <button class="btn btn-primary" type="submit" name="action" value="save">Save redirect draft</button>
         <button class="btn btn-outline-secondary" type="submit" name="action" value="revert">Restore selected redirect draft</button>
     </form>
-    <section><h2>Saved link checks</h2><p>Only saved, selected public Builder pages are checked. External websites are not fetched.</p>
+    <section aria-labelledby="saved-link-checks"><h2 id="saved-link-checks" tabindex="-1">Saved link checks</h2><p>Only saved, selected public Builder pages are checked. External websites are not fetched.</p>
         <?php if (isset($report) && ($report['complete'] ?? false) !== true): ?>
             <p>The link check did not finish. It may have missed issues.</p>
         <?php elseif (isset($report) && ($report['errors'] ?? null) === [] && ($report['issues'] ?? null) === []): ?>
