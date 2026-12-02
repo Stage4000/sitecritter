@@ -59,6 +59,15 @@ class BillingService
         $pdo->beginTransaction();
 
         try {
+            // Serialize final admission with product retirement. An order that has
+            // not reserved the active offer cannot proceed after it leaves sale.
+            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $available = $pdo->prepare('SELECT p.id FROM products p INNER JOIN plans pl ON pl.product_id = p.id
+                WHERE pl.id = ? AND p.is_active = 1 AND pl.is_active = 1' . $lock);
+            $available->execute([$planId]);
+            if ($available->fetchColumn() === false) {
+                throw new RuntimeException('The selected plan is not available.');
+            }
             $orderStatement = $pdo->prepare(
                 'INSERT INTO orders (customer_id, order_type, status, total_amount, currency, created_at, updated_at)
                  VALUES (:customer_id, :order_type, :status, :total_amount, :currency, NOW(), NOW())'

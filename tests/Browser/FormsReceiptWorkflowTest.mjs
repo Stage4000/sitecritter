@@ -67,6 +67,7 @@ async function environment(t, { width, javascript }) {
             return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public/assets/sitecritter-guide-mascot.webp', import.meta.url)) });
         }
         if (url.origin === platformOrigin && url.pathname === '/assets/media-picker.js') return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
+        if (url.origin === platformOrigin && url.pathname === '/assets/settings-save.js') return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/settings-save.js',import.meta.url),'utf8')});
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
             return route.fulfill({ contentType: 'text/css', body: bootstrapCss });
         }

@@ -88,6 +88,7 @@ $productTypes = [
                         <table class="table align-middle mb-0">
                             <thead><tr><th scope="col">Product</th><th scope="col">Plan</th><th scope="col">Price and terms</th><th scope="col">Service type</th></tr></thead>
                             <tbody>
+                                <?php $removalOffered = []; ?>
                                 <?php foreach ($plans as $plan): ?>
                                     <tr>
                                         <td><?= e($plan['product_name']) ?></td>
@@ -129,6 +130,23 @@ $productTypes = [
                                                         </div>
                                                     </form>
                                                 </details>
+                                                <?php $productId = (int) $plan['product_id']; ?>
+                                                <?php if (!isset($removalOffered[$productId])): ?>
+                                                    <?php $removalOffered[$productId] = true; ?>
+                                                    <details class="p-2">
+                                                        <summary><span class="text-danger">Remove <?= e($plan['product_name']) ?> from sale</span></summary>
+                                                        <form class="mt-2" method="post" action="/admin/products/<?= $productId ?>/remove-from-sale">
+                                                            <?= csrf_input() ?>
+                                                            <input type="hidden" name="removal_version" value="<?= e(\App\Services\CatalogService::productRemovalVersion($plan)) ?>">
+                                                            <p>All plans for this product disappear from the catalog. Existing services, subscriptions and invoices stay unchanged.</p>
+                                                            <label class="form-check mb-2">
+                                                                <input class="form-check-input" type="checkbox" name="confirm_remove" value="1" required>
+                                                                <span class="form-check-label">I want to stop selling this product.</span>
+                                                            </label>
+                                                            <button class="btn btn-outline-danger" type="submit">Remove from sale</button>
+                                                        </form>
+                                                    </details>
+                                                <?php endif; ?>
                                             </td>
                                         </tr>
                                     <?php endif; ?>

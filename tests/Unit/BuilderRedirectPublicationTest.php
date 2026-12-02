@@ -110,6 +110,21 @@ return [
         foreach(["UPDATE services SET status='suspended'","UPDATE domains SET domain_name='other.customer-2.invalid'"]as$sql){$with(static function($f)use($sql):void{$f->app->db()->pdo()->exec($sql);test_assert_true($f->publication->review(1,10)['candidate']===null);});}
         $with(static function($f):void{$pdo=$f->app->db()->pdo();$revision=$pdo->query('SELECT current_revision_id FROM website_pages ORDER BY id LIMIT 1')->fetchColumn();$q=$pdo->prepare('UPDATE website_page_revisions SET content_json=:body WHERE id=:id');$q->execute(['id'=>$revision,'body'=>json_encode(['sections'=>[],'page_access'=>['mode'=>'members','offer_id'=>1,'offer_revision'=>1,'visitor_copy'=>'Private sample']])]);test_assert_true($f->publication->review(1,10)['candidate']===null);});
     },
+    'checked HTTPS release survives recorded TLS activation and rejects subsequent pending DNS' => static function () use ($with): void {
+        $with(static function ($f): void {
+            $pdo = $f->app->db()->pdo();
+            $before = $f->publish();
+            $pdo->exec("UPDATE domains SET status = 'ssl_active' WHERE service_id = 10 AND is_primary = 1");
+            test_assert_same($before, $f->publication->selectedDelivery(1, 10)['artifact']['id']);
+            $f->rename();
+            $after = $f->publish();
+            test_assert_true($after !== $before);
+            test_assert_same($after, $f->publication->selectedDelivery(1, 10)['artifact']['id']);
+            $pdo->exec("UPDATE domains SET status = 'pending_dns' WHERE service_id = 10 AND is_primary = 1");
+            test_assert_same(null, $f->publication->review(1, 10)['candidate']);
+            test_assert_throws(fn () => $f->publication->selectedDelivery(1, 10), RuntimeException::class, 'origin');
+        });
+    },
     'redirect draft edit revert explicit publish and rollback keep selected files independent' => static function()use($with):void{$with(static function($f):void{
         $first=$f->publish();$before=$f->publication->selected(1,10);$f->rename();
         test_assert_same(['artifact'=>$before,'redirects'=>[]],$f->publication->selectedDelivery(1,10));

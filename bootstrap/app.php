@@ -112,6 +112,7 @@ $app->router()->post('/admin/customer-support/end', [App\Controllers\CustomerSup
 $app->router()->get('/admin/products', [App\Controllers\AdminController::class, 'products']);
 $app->router()->post('/admin/products', [App\Controllers\AdminController::class, 'storeProduct']);
 $app->router()->post('/admin/products/{id}/edit', [App\Controllers\AdminController::class, 'updateProduct']);
+$app->router()->post('/admin/products/{id}/remove-from-sale', [App\Controllers\AdminController::class, 'removeProductFromSale']);
 $app->router()->get('/admin/templates', [App\Controllers\AdminController::class, 'templates']);
 $app->router()->post('/admin/templates', [App\Controllers\AdminController::class, 'storeTemplate']);
 $app->router()->get('/admin/services', [App\Controllers\AdminController::class, 'services']);

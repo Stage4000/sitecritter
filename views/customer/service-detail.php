@@ -1,14 +1,21 @@
 <?php if (($service['status'] ?? '') === 'runtime_ready'): ?>
 <div class="alert alert-warning">Runtime ready. Public delivery is held pending frontend acceptance.</div>
 <?php endif; ?>
-<div class="container py-4">
+<div class="container site-service-overview py-4">
+    <?php
+    [$backPath, $backLabel] = match ($service['service_type']) {
+        'website_hosting' => ['/dashboard#websites', 'Back to websites'],
+        'email_service' => ['/dashboard#email', 'Back to email services'],
+        default => ['/dashboard', 'Back to dashboard'],
+    };
+    ?>
     <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
         <div>
             <p class="text-muted small mb-1"><?= e($service['product_name']) ?></p>
             <h1 class="h3 mb-1"><?= e($service['name']) ?></h1>
             <p class="text-muted mb-0"><?= $service['service_type'] === 'email_service' ? 'Manage mailboxes and forwarding for this email service.' : 'Manage hosting, domains, SSL and linked services.' ?></p>
         </div>
-        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/dashboard">Back to dashboard</a>
+        <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="<?= e($backPath) ?>"><?= e($backLabel) ?></a>
     </div>
     <?php
         $isEmailService = $service['service_type'] === 'email_service';
@@ -66,7 +73,7 @@
     </div>
 
     <?php if ($service['suspension_reason']): ?>
-        <div class="container px-0 mb-4">
+        <div class="container px-0 mb-4" id="service-hold" tabindex="-1">
             <div class="alert alert-warning mb-0">
                 <div class="fw-semibold">Service hold</div>
                 <div><?= e($service['suspension_reason']) ?></div>
@@ -91,14 +98,14 @@
     <?php else: ?>
     <div class="card table-card mb-4" id="email-setup" tabindex="-1">
         <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
                 <div>
-                    <h2 class="h5 mb-1">Launch checklist</h2>
+                    <h2 class="h5 mb-1" id="email-setup-heading">Launch checklist</h2>
                     <div class="small text-muted"><?= e((string) $onboarding['completed']) ?> of <?= e((string) $onboarding['total']) ?> steps complete</div>
                 </div>
                 <span class="small text-muted"><?= e((string) $onboarding['status_label']) ?></span>
             </div>
-            <div class="progress mb-3" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= e((string) $onboarding['progress']) ?>">
+            <div class="progress mb-3" role="progressbar" aria-labelledby="email-setup-heading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= e((string) $onboarding['progress']) ?>" aria-valuetext="<?= e((string) $onboarding['completed']) ?> of <?= e((string) $onboarding['total']) ?> setup steps complete">
                 <div class="progress-bar" style="width: <?= e((string) $onboarding['progress']) ?>%;"><?= e((string) $onboarding['progress']) ?>%</div>
             </div>
             <div class="vstack gap-3">
@@ -112,7 +119,7 @@
                     };
                     ?>
                     <div class="border rounded p-3 bg-white">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
+                        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
                             <div class="fw-semibold"><?= e((string) $step['title']) ?></div>
                             <span class="badge <?= e($badgeClass) ?>"><?= e((string) ucfirst($step['status'])) ?></span>
                         </div>
@@ -130,6 +137,7 @@
 
     <div class="row g-4">
         <div class="col-lg-7">
+            <?php if (!$isEmailService): ?>
             <div class="card table-card mb-4" id="website" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Website</h2>
@@ -169,11 +177,14 @@
                         <?php else: ?>
                             <p class="mb-0">This plan hosts your custom website. The website builder is not required.</p>
                         <?php endif; ?>
+                    <?php elseif ($isWebsiteService): ?>
+                        <?php require __DIR__ . '/partials/website-setup-pending.php'; ?>
                     <?php else: ?>
-                        <p class="text-muted mb-0">No website record exists yet. Pay the invoice and run the worker to provision it.</p>
+                        <p class="text-muted mb-0">This service does not have a website to manage.</p>
                     <?php endif; ?>
                 </div>
             </div>
+            <?php endif; ?>
 
             <?php if (\App\Services\BuilderEnrollmentPolicy::allows($service)): ?>
                 <div class="card table-card mb-4">
@@ -245,7 +256,7 @@
                             </form>
                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/register">
                                 <?= csrf_input() ?>
-                                <div class="row g-3">
+                                <div class="site-service-fields">
                                     <div class="col-md-8">
                                         <label class="form-label" for="register-domain-name">Domain to register</label>
                                         <input class="form-control" id="register-domain-name" type="text" name="domain_name" placeholder="example.com" required>
@@ -290,7 +301,7 @@
                         <?php endif; ?>
                         <?php foreach ($service['domains'] as $domain): ?>
                             <div class="border rounded p-3 bg-white">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($domain['domain_name']) ?></div>
                                         <div class="small text-muted"><?= (int) $domain['is_primary'] === 1 ? 'Primary domain' : 'Additional domain' ?></div>
@@ -453,7 +464,7 @@
                         <?php else: ?>
                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes" class="border rounded p-3 bg-white mb-4">
                                 <?= csrf_input() ?>
-                                <div class="row g-3">
+                                <div class="site-service-fields">
                                     <div class="col-md-4">
                                         <label class="form-label" for="new-mailbox-name">Mailbox name</label>
                                         <input class="form-control" id="new-mailbox-name" type="text" name="local_part" placeholder="info" required>
@@ -492,6 +503,7 @@
                             <div class="small text-muted">POP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['pop_port']) ?></code></div>
                             <div class="small text-muted">Outgoing SMTP: <code><?= e($service['mail_settings']['hostname']) ?>:<?= e((string) $service['mail_settings']['smtp_port']) ?></code></div>
                             <div class="small text-muted">Security: <?= e($service['mail_settings']['security']) ?></div>
+                            <?php require __DIR__ . '/partials/mail-connection-guide.php'; ?>
                         </section>
 
                         <div class="vstack gap-3">
@@ -499,10 +511,10 @@
                                 <p class="text-muted mb-0">No mailboxes created yet.</p>
                             <?php endif; ?>
                             <?php foreach ($service['mailboxes'] as $mailbox): ?>
-                                <div class="border rounded p-3 bg-white">
-                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                <section class="site-mailbox border rounded p-3 bg-white" aria-labelledby="mailbox-address-<?= (int) $mailbox['id'] ?>">
+                                    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
                                         <div>
-                                            <div class="fw-semibold"><?= e($mailbox['email_address']) ?></div>
+                                            <h3 class="h6 mb-1" id="mailbox-address-<?= (int) $mailbox['id'] ?>"><?= e($mailbox['email_address']) ?></h3>
                                             <div class="small text-muted"><?= e((string) ($mailbox['display_name'] ?: 'No display name')) ?></div>
                                         </div>
                                         <span class="<?= e(status_class($mailbox['status'])) ?>"><?= e($mailbox['status']) ?></span>
@@ -511,39 +523,39 @@
                                     <?php if ($mailbox['last_error']): ?>
                                         <div class="small text-danger mb-3"><?= e($mailbox['last_error']) ?></div>
                                     <?php endif; ?>
-                                    <div class="row g-3">
-                                        <div class="col-lg-4">
+                                    <div class="site-mailbox-tools">
+                                        <div>
                                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/password" class="border rounded p-3 h-100">
                                                 <?= csrf_input() ?>
                                                 <label class="form-label" for="mailbox-password-<?= (int) $mailbox['id'] ?>">New password</label>
-                                                <input class="form-control mb-3" id="mailbox-password-<?= (int) $mailbox['id'] ?>" type="password" name="password" autocomplete="new-password" required>
-                                                <button class="btn btn-outline-primary btn-sm w-100" type="submit">Update password</button>
+                                                <input class="form-control mb-3" id="mailbox-password-<?= (int) $mailbox['id'] ?>" type="password" name="password" autocomplete="new-password" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" required>
+                                                <button class="btn btn-outline-primary btn-sm w-100" type="submit" aria-label="<?= e('Update password for ' . $mailbox['email_address']) ?>">Update password</button>
                                             </form>
                                         </div>
-                                        <div class="col-lg-4">
+                                        <div>
                                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/status" class="border rounded p-3 h-100">
                                                 <?= csrf_input() ?>
                                                 <input type="hidden" name="status" value="<?= $mailbox['status'] === 'suspended' ? 'active' : 'suspended' ?>">
                                                 <div class="small text-muted mb-3">Temporarily disable or restore mailbox access.</div>
-                                                <button class="btn btn-outline-secondary btn-sm w-100" type="submit"><?= $mailbox['status'] === 'suspended' ? 'Reactivate mailbox' : 'Suspend mailbox' ?></button>
+                                                <button class="btn btn-outline-secondary btn-sm w-100" type="submit" aria-label="<?= e(($mailbox['status'] === 'suspended' ? 'Reactivate mailbox ' : 'Suspend mailbox ') . $mailbox['email_address']) ?>"><?= $mailbox['status'] === 'suspended' ? 'Reactivate mailbox' : 'Suspend mailbox' ?></button>
                                             </form>
                                         </div>
-                                        <div class="col-lg-4">
+                                        <div>
                                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/responder" class="border rounded p-3 h-100">
                                                 <?= csrf_input() ?>
                                                 <div class="form-check mb-2">
-                                                    <input class="form-check-input" type="checkbox" name="responder_enabled" id="responder_<?= e((string) $mailbox['id']) ?>" value="1" <?= (int) $mailbox['responder_enabled'] === 1 ? 'checked' : '' ?>>
+                                                    <input class="form-check-input" type="checkbox" name="responder_enabled" id="responder_<?= e((string) $mailbox['id']) ?>" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" value="1" <?= (int) $mailbox['responder_enabled'] === 1 ? 'checked' : '' ?>>
                                                     <label class="form-check-label" for="responder_<?= e((string) $mailbox['id']) ?>">Enable autoresponder</label>
                                                 </div>
                                                 <label class="form-label small" for="mail-subject-<?= (int) $mailbox['id'] ?>">Reply subject</label>
-                                                <input class="form-control form-control-sm mb-2" id="mail-subject-<?= (int) $mailbox['id'] ?>" type="text" name="responder_subject" value="<?= e((string) ($mailbox['responder_subject'] ?? '')) ?>">
+                                                <input class="form-control form-control-sm mb-2" id="mail-subject-<?= (int) $mailbox['id'] ?>" type="text" name="responder_subject" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" value="<?= e((string) ($mailbox['responder_subject'] ?? '')) ?>">
                                                 <label class="form-label small" for="mail-message-<?= (int) $mailbox['id'] ?>">Reply message</label>
-                                                <textarea class="form-control form-control-sm mb-3" id="mail-message-<?= (int) $mailbox['id'] ?>" name="responder_message" rows="3"><?= e((string) ($mailbox['responder_message'] ?? '')) ?></textarea>
-                                                <button class="btn btn-outline-primary btn-sm w-100" type="submit">Save autoresponder</button>
+                                                <textarea class="form-control form-control-sm mb-3" id="mail-message-<?= (int) $mailbox['id'] ?>" name="responder_message" aria-describedby="mailbox-address-<?= (int) $mailbox['id'] ?>" rows="3"><?= e((string) ($mailbox['responder_message'] ?? '')) ?></textarea>
+                                                <button class="btn btn-outline-primary btn-sm w-100" type="submit" aria-label="<?= e('Save autoresponder for ' . $mailbox['email_address']) ?>">Save autoresponder</button>
                                             </form>
                                         </div>
                                     </div>
-                                </div>
+                                </section>
                             <?php endforeach; ?>
                         </div>
                     <?php endif; ?>
@@ -566,7 +578,7 @@
                     <?php else: ?>
                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/forwarders" class="border rounded p-3 bg-white mb-4">
                             <?= csrf_input() ?>
-                            <div class="row g-3">
+                            <div class="site-service-fields">
                                 <div class="col-md-4">
                                     <label class="form-label" for="new-forwarder-name">Forwarder name</label>
                                     <input class="form-control" id="new-forwarder-name" type="text" name="source_local_part" placeholder="sales" required>

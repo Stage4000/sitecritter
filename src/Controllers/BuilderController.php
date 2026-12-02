@@ -300,32 +300,74 @@ class BuilderController
 
     public function updateSettings(Request $request): Response
     {
+        $accept = $request->header('Accept');
+        $json = is_string($accept) && str_contains(strtolower($accept), 'application/json');
+        $signedIn = $this->app->auth()->refreshUser();
         $user = $this->requireCustomer();
-        if ($user instanceof Response) {
-            return $user;
-        }
+        if ($user instanceof Response) return $json ? $this->settingsJson(['ok'=>false, 'message'=>'Use this website’s customer account before saving.'], $signedIn === null ? 401 : 403) : $user;
+        if (!in_array('customer', (array) ($user['roles'] ?? []), true) || empty($user['customer_id'])) return $this->settingsJson(['ok'=>false, 'message'=>'Website settings access is unavailable.'], 403);
         $serviceId = (int) $request->route('id');
-        if (!verify_csrf((string) $request->input('_csrf'))) {
+        $csrf = $request->input('_csrf');
+        if (!is_string($csrf) || !verify_csrf($csrf)) {
+            if ($json) return $this->settingsJson(['ok'=>false, 'message'=>'Your session expired. Keep your edits and reopen this website.'], 419);
             flash('danger', 'Your session expired. Please try again.');
             return $this->app->redirect('/services/' . $serviceId . '/builder');
         }
         try {
             $context = $this->app->builder()->websiteForCustomerService((int) $user['customer_id'], $serviceId);
         } catch (RuntimeException) {
+            if ($json) return $this->settingsJson(['ok'=>false, 'message'=>'These website settings are unavailable. Reopen this website.'], 404);
             flash('danger', 'Unable to open these website settings.');
             return $this->app->redirect('/services/' . $serviceId);
         }
+        $snapshot = \App\Services\BuilderSettingsSnapshot::forWebsite($context['website'], $serviceId);
+        $scope = $user['id'] . ':' . $user['customer_id'] . ':' . $snapshot['identity'];
+        if ($request->input('settings_identity') !== $scope) {
+            return $json ? $this->settingsJson(['ok'=>false, 'message'=>'This settings form belongs to a different account or website. Reopen this website.'], 403)
+                : new Response('This settings form belongs to a different account or website. Reopen this website.', 403);
+        }
+        $version = $request->input('settings_version');
+        $context['settings_version'] = is_string($version) ? $version : '';
         $submission = (new BuilderSettingsSubmission())->read($request->all());
+        if (!is_string($version) || preg_match('/\A[a-f0-9]{64}\z/D', $version) !== 1) $submission['errors']['_form'] = 'This settings form is incomplete. Keep your edits and reload the saved settings before retrying.';
         if ($submission['errors'] !== []) {
-            return $this->settingsSubmissionFailure($context, $submission['values'], $submission['errors'], $submission['too_large'] ? 413 : 422);
+            $status = $submission['too_large'] ? 413 : 422;
+            $redactions = isset($submission['errors']['social_links'], $submission['values']['social_links']) ? ['social_links'=>$submission['values']['social_links']] : [];
+            return $json ? $this->settingsJson(['ok'=>false, 'errors'=>$submission['errors'], 'redacted_fields'=>$redactions], $status)
+                : $this->settingsSubmissionFailure($context, $submission['values'], $submission['errors'], $status);
         }
         try {
-            $this->app->builder()->updateWebsiteSettings((int) $user['customer_id'], $serviceId, $submission['values'], $this->editorActor($user));
-        } catch (RuntimeException) {
-            return $this->settingsSubmissionFailure($context, $submission['values'], ['_form' => 'The save could not be confirmed. Review the saved settings before trying again.'], 503);
+            $actor = $this->editorActor($user);
+            $authorize = function () use ($user, $actor): void {
+                $fresh = $this->app->auth()->refreshUser();
+                if (!$fresh || (int) $fresh['id'] !== (int) $user['id'] || (int) ($fresh['customer_id'] ?? 0) !== (int) $user['customer_id']
+                    || !in_array('customer', (array) ($fresh['roles'] ?? []), true) || in_array('admin', (array) ($fresh['roles'] ?? []), true)
+                    || $this->editorActor($fresh) !== $actor) throw new \App\Services\BuilderSettingsAccessChanged('Website settings access changed.');
+            };
+            $saved = $this->app->builder()->updateWebsiteSettings((int) $user['customer_id'], $serviceId, $submission['values'], $actor, $version, $authorize);
+            $saved['identity'] = $scope;
+            if ($json) return $this->settingsJson(['ok'=>true, 'snapshot'=>$saved]);
+        } catch (\App\Services\BuilderSettingsAccessChanged) {
+            return $json ? $this->settingsJson(['ok'=>false, 'message'=>'Website settings access changed. Keep your edits and reopen this website.'], 403)
+                : new Response('Website settings access changed. Keep your edits and reopen this website.', 403);
+        } catch (\App\Services\BuilderSettingsConflict $error) {
+            $current = $error->current; $current['identity'] = $scope;
+            if ($json) return $this->settingsJson(['ok'=>false, 'current'=>$current], 409);
+            $context['settings_version'] = $current['version']; $context['settings_comparison'] = $current;
+            return $this->settingsSubmissionFailure($context, $submission['values'], ['_form'=>'These settings changed in another tab. Compare the saved settings before saving again.'], 409);
+        } catch (\Throwable) {
+            return $json ? $this->settingsJson(['ok'=>false, 'message'=>'Saving could not be confirmed. Your edits remain on this page. Review the saved settings before retrying.'], 503)
+                : $this->settingsSubmissionFailure($context, $submission['values'], ['_form'=>'The save could not be confirmed. Review the saved settings before trying again.'], 503);
         }
         flash('success', 'Website settings updated.');
         return $this->app->redirect('/services/' . $serviceId . '/builder');
+    }
+
+    /** @param array<mixed> $body */
+    private function settingsJson(array $body, int $status = 200): Response
+    {
+        return new Response(json_encode($body, JSON_THROW_ON_ERROR), $status,
+            ['Content-Type'=>'application/json; charset=utf-8', 'Cache-Control'=>'no-store', 'Vary'=>'Accept']);
     }
 
     public function supportWidget(Request $request): Response

@@ -136,6 +136,58 @@ final class SiteHealthChecklist
         return $checks;
     }
 
+    /** @param array<mixed> $service */
+    public function savedPublicAddress(array $service, ?DateTimeImmutable $now = null): ?string
+    {
+        if (($service['service_type'] ?? null) !== 'website_hosting' || ($service['status'] ?? null) !== 'active'
+            || !is_array($service['website'] ?? null)
+            || (BuilderEnrollmentPolicy::allows($service) && ($service['website']['publish_status'] ?? null) !== 'published')) {
+            return null;
+        }
+
+        $primary = [];
+        foreach ((array) ($service['domains'] ?? []) as $domain) {
+            if (is_array($domain) && in_array($domain['is_primary'] ?? null, [1, '1', true], true)) {
+                $primary[] = $domain;
+            }
+        }
+        if (count($primary) !== 1) {
+            return null;
+        }
+        $domain = $primary[0];
+        $id = (int) ($domain['id'] ?? 0);
+        $host = $domain['domain_name'] ?? null;
+        if ($id <= 0 || !is_string($host) || !empty($domain['delegation_error'])
+            || !in_array($domain['status'] ?? null, ['dns_ready', 'ssl_active', 'active'], true)) {
+            return null;
+        }
+        try {
+            // A saved hostname must already be canonical; never normalize an
+            // arbitrary URL, a port, a path, or user information into a link.
+            if ((new RegistrarDomainPolicy())->assertValidDomain($host) !== $host) {
+                return null;
+            }
+        } catch (\RuntimeException) {
+            return null;
+        }
+        $now ??= new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        foreach ((array) ($service['certificates'] ?? []) as $certificate) {
+            if (!is_array($certificate) || (int) ($certificate['domain_id'] ?? 0) !== $id) {
+                continue;
+            }
+            $expiration = $this->date($certificate['expires_at'] ?? null);
+            if (($certificate['status'] ?? null) === 'active' && empty($certificate['last_error'])
+                && $this->time($certificate['issued_at'] ?? null, $now) !== null
+                && $expiration !== null && $expiration > $now) {
+                // The first same-domain record is the most recent. This
+                // indicates saved evidence, not that public HTTPS is working.
+                return 'https://' . $host . '/';
+            }
+            return null;
+        }
+        return null;
+    }
+
     private function date(mixed $value): ?DateTimeImmutable
     {
         if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})?$/D', $value)) {

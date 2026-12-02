@@ -207,6 +207,15 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         }
         $save('page-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $html, $metadata);
     }
+    // The service page also renders a separate mailbox setup state. Include the real view
+    // with saved synthetic settings so coverage observes its contextual help partial.
+    $mailSetup = $base;
+    $mailSetup['service'] = array_replace($service, [
+        'id' => 11, 'name' => 'Synthetic email service', 'service_type' => 'email_service',
+        'product_name' => 'Business Email', 'status' => 'active', 'email_accounts' => 2,
+    ]);
+    $save('state-mail-connection-setup', $render('customer/service-detail', $mailSetup, 'customer'),
+        ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
     $save('state-dormant-support-consent', $render('support/consent', ['grants'=>[],'now'=>1], 'customer'), ['kind'=>'error','view'=>'support/consent','role'=>'customer']);
     $save('state-support-code', $render('support/code', ['code'=>'synthetic-example-not-a-live-code','customerId'=>1], 'admin'), ['kind'=>'error','view'=>'support/code','role'=>'admin']);
     $save('state-support-unavailable', $render('support/unavailable', ['canEnd'=>true], 'admin'), ['kind'=>'error','view'=>'support/unavailable','role'=>'admin']);

@@ -131,10 +131,12 @@ jobs:
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test tests/Browser/BuilderEditorFormsTest.mjs
+          node --test tests/Browser/BuilderSettingsInlineTest.mjs
           node --test tests/Browser/BuilderQuickFactsTest.mjs
           node --test tests/Browser/StatisticsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
           node --test tests/Browser/SignupFunnelTest.mjs
+          node --test tests/Browser/CustomerServiceNavigationTest.mjs
           node --test tests/Browser/PanelSidebarTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test tests/Browser/StoreMediaTest.mjs
@@ -270,7 +272,9 @@ jobs:
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
-        run: php tests/Integration/CatalogEditWorkflowTest.php
+        run: |
+          php tests/Integration/CatalogEditWorkflowTest.php
+          php tests/Integration/CatalogProductEditTest.php
 
       - name: Run customer profile authorization and atomic save regressions
         env:
