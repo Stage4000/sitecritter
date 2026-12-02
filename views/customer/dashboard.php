@@ -269,20 +269,45 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                     <?php endif; ?>
                     <h2 class="h5 mb-3" id="invoices" tabindex="-1">Invoices</h2>
                     <?php
+                    $invoiceFilter = \App\Services\DashboardInvoiceFilter::apply($invoices, $invoiceFilterInput ?? null);
                     $invoiceGroups = ['payment' => [], 'history' => []];
-                    foreach ($invoices as $invoice) {
+                    foreach ($invoiceFilter['rows'] as $invoice) {
                         $group = in_array($invoice['status'], ['unpaid', 'overdue'], true) ? 'payment' : 'history';
                         $invoiceGroups[$group][] = $invoice;
                     }
                     ?>
-                    <?php if (!$invoices): ?>
-                        <p class="text-muted mb-0">No invoices yet.</p>
+                    <?php if ($invoices !== [] || $invoiceFilter['type'] !== '' || $invoiceFilter['notice'] !== ''): ?>
+                        <form method="get" action="/dashboard#invoices" class="mb-3" aria-label="Filter invoices">
+                            <?php if (($serviceSearch ?? '') !== ''): ?><input type="hidden" name="service_search" value="<?= e($serviceSearch) ?>"><?php endif; ?>
+                            <label class="form-label" for="invoice-status">Invoice status</label>
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <select class="form-select w-auto" id="invoice-status" name="invoice_status">
+                                    <?php foreach (\App\Services\DashboardInvoiceFilter::OPTIONS as $value=>$label): ?><option value="<?= e($value) ?>"<?= $invoiceFilter['type'] === $value ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
+                                </select>
+                                <button class="btn btn-outline-secondary" type="submit">Filter invoices</button>
+                                <?php if ($invoiceFilter['type'] !== ''): ?><a href="<?= e('/dashboard' . (($serviceSearch ?? '') !== '' ? '?service_search=' . rawurlencode($serviceSearch) : '') . '#invoices') ?>">Show all invoices</a><?php endif; ?>
+                            </div>
+                        </form>
+                    <?php endif; ?>
+                    <?php if ($invoiceFilter['notice'] !== ''): ?><p class="alert alert-warning" role="alert"><?= e($invoiceFilter['notice']) ?></p><?php endif; ?>
+                    <?php if (!$invoiceFilter['rows']): ?>
+
+                        <p class="text-muted mb-0"><?= $invoices === [] ? 'No invoices yet.' : 'No invoices match this filter.' ?></p>
                     <?php else: ?>
+                    <?php if (!$inCustomerSupport): ?>
+                        <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Invoice sections">
+                            <?php foreach ($invoiceGroups as $group => $groupInvoices): ?>
+                                <?php if (!$groupInvoices) continue; ?>
+                                <a class="btn btn-outline-secondary d-inline-block mw-100 text-break" style="min-height:44px"
+                                   href="#invoices-<?= e($group) ?>-heading"><?= $group === 'payment' ? 'Needs payment' : 'Invoice history' ?> (<?= count($groupInvoices) ?>)</a>
+                            <?php endforeach; ?>
+                        </nav>
+                    <?php endif; ?>
                     <div class="vstack gap-3">
                         <?php foreach ($invoiceGroups as $group => $groupInvoices): ?>
                             <?php if (!$groupInvoices) continue; ?>
                             <section aria-labelledby="invoices-<?= e($group) ?>-heading">
-                                <h3 class="h6 mb-2" id="invoices-<?= e($group) ?>-heading"><?= $group === 'payment' ? 'Needs payment' : 'Invoice history' ?></h3>
+                                <h3 class="h6 mb-2" id="invoices-<?= e($group) ?>-heading" tabindex="-1" style="scroll-margin-top:5rem"><?= $group === 'payment' ? 'Needs payment' : 'Invoice history' ?></h3>
                                 <div class="vstack gap-3">
                                     <?php foreach ($groupInvoices as $invoice): ?>
                                         <div class="border rounded p-3 site-dashboard-record" id="invoice-<?= (int) $invoice['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem">
