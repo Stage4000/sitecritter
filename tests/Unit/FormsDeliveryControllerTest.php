@@ -4,6 +4,7 @@ require_once dirname(__DIR__).'/Support/FormsDeliveryFixture.php';
 return [
     'Actual email settings controller enforces refreshed identity CSRF optimistic revision and preserves invalid edits' => static function():void {
         [$fixture,$real,$pdo,$request]=forms_delivery_fixture();try {
+            forms_settings_actors($pdo);
             $auth=new class extends App\Services\AuthService {
                 public ?array $fresh=['id'=>1,'customer_id'=>1,'roles'=>['customer']];public int $refreshes=0;
                 public function __construct(){}public function refreshUser():?array{$this->refreshes++;return $this->fresh;}
@@ -14,7 +15,7 @@ return [
                 public function render(string $template,array $data=[],int $status=200):App\Http\Response{$this->captured=[$template,$data,$status];return new App\Http\Response('fixture',$status);}
             };
             $controller=new App\Controllers\SiteWorkspaceController($app);$_SESSION['_csrf_token']='synthetic-csrf';
-            $post=static fn(array $body)=>new App\Http\Request('POST','/services/10/forms/email-settings',[],$body,'',[],[],['id'=>'10']);
+            $post=static fn(array $body)=>new App\Http\Request('POST','/services/10/forms/email-settings',[],array_merge(['settings_identity'=>'1:1:10:20'],$body),'',[],[],['id'=>'10']);
             $controller->saveEmailSettings($post(['recipient'=>'recipient@example.test','enabled'=>'1','revision'=>'0','_csrf'=>'wrong']));test_assert_same(422,$app->captured[2]);test_assert_same(true,$app->captured[1]['savePaused']);test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM form_delivery_settings')->fetchColumn());
             test_assert_same(false, $app->captured[1]['recipientInvalid']);
             $controller->saveEmailSettings($post(['recipient'=>'', 'enabled'=>'1', 'revision'=>'0', '_csrf'=>'synthetic-csrf']));
@@ -37,7 +38,7 @@ return [
             test_assert_same('recipient@example.test',$pdo->query('SELECT recipient FROM form_delivery_settings')->fetchColumn());
             $pdo->exec('DROP TRIGGER reject_settings_audit');
             $auth->fresh=['id'=>2,'customer_id'=>2,'roles'=>['customer']];$controller->saveEmailSettings($post(['recipient'=>'foreign@example.test','enabled'=>'1','revision'=>'1','_csrf'=>'synthetic-csrf']));test_assert_same(404,$app->captured[2]);
-            $auth->fresh=null;$before=$pdo->query('SELECT total_changes()')->fetchColumn();$controller->saveEmailSettings($post(['_csrf'=>'synthetic-csrf']));test_assert_same($before,$pdo->query('SELECT total_changes()')->fetchColumn());test_assert_same(8,$auth->refreshes);
+            $auth->fresh=null;$before=$pdo->query('SELECT total_changes()')->fetchColumn();$controller->saveEmailSettings($post(['_csrf'=>'synthetic-csrf']));test_assert_same($before,$pdo->query('SELECT total_changes()')->fetchColumn());test_assert_same(11,$auth->refreshes);
         }finally{$fixture->cleanup();}
     },
     'Actual retry controller requires CSRF current customer and safe intent state' => static function():void {

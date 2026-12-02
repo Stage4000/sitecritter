@@ -154,7 +154,7 @@ try {
         try {
             $response = $input['path'] === '/contact'
                 ? new Response($contact)
-                : $router->dispatch(new Request($input['method'], $input['path'], $input['query'] ?? [], $input['form'] ?? [], '', []), $app);
+                : $router->dispatch(new Request($input['method'], $input['path'], $input['query'] ?? [], $input['form'] ?? [], '', $input['server'] ?? []), $app);
         } finally {
             if ($failure) {
                 $database->exec('DROP TRIGGER fail_sample_form_audit');
@@ -164,6 +164,8 @@ try {
             'status' => $status->getValue($response),
             'body' => $body->getValue($response),
             'location' => $headers->getValue($response)['Location'] ?? null,
+            'headers' => $headers->getValue($response),
+            'settingsAudits' => (int)$database->query("SELECT COUNT(*) FROM audit_logs WHERE action='form.email_settings_saved'")->fetchColumn(),
             'state' => $report(),
             'settings' => $database->query('SELECT recipient,enabled,revision FROM form_delivery_settings ORDER BY website_id')->fetchAll(PDO::FETCH_ASSOC),
         ], JSON_THROW_ON_ERROR) . "\n";

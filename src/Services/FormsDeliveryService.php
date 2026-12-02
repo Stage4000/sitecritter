@@ -34,7 +34,10 @@ final class FormsDeliveryService
             'service'=>['id'=>$serviceId,'name'=>(string)$service['name']], 'website'=>['id'=>(int)$website['id'],'name'=>(string)$website['name']],
             'canEdit'=>BuilderEnrollmentPolicy::allows($service)];
     }
-    public function saveSettings(int $customerId,int $serviceId,string $recipient,bool $enabled,int $expectedRevision,?int $actor=null): void
+    /** @param (callable():void)|null $authorize
+     * @return array{revision:string,values:array{recipient:string,enabled:bool},sending_active:bool}
+     */
+    public function saveSettings(int $customerId,int $serviceId,string $recipient,bool $enabled,int $expectedRevision,?int $actor=null,?int $websiteIdentity=null,?callable $authorize=null): array
     {
         $recipient=trim($recipient);
         if ($expectedRevision < 0) {
@@ -46,18 +49,41 @@ final class FormsDeliveryService
         if ($recipient !== '' && !FormsDeliveryTransport::validAddress($recipient)) {
             throw new InvalidFormAlertRecipient('Enter one valid email address, such as name@example.com.');
         }
+        $scoped = $websiteIdentity !== null;
+        if ($scoped && ($websiteIdentity < 1 || $actor === null || $actor < 1)) { throw new FormsSettingsAccessDenied('Email settings access changed.'); }
         $this->owned($customerId,$serviceId);
-        $this->transaction(function()use($customerId,$serviceId,$recipient,$enabled,$expectedRevision,$actor):void {
+        return $this->transaction(function()use($customerId,$serviceId,$recipient,$enabled,$expectedRevision,$actor,$websiteIdentity,$authorize,$scoped):array {
+            if ($scoped) {
+                $pdo = $this->app->db()->pdo();
+                try { PaidAccessActor::requireCurrent($pdo, (int)$actor, $customerId, $pdo->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql'?' FOR UPDATE':''); }
+                catch (DomainException $error) { throw new FormsSettingsAccessDenied('Email settings access changed.', 0, $error); }
+                if ($authorize !== null) $authorize();
+            }
             $site=$this->boundSite($customerId,$serviceId);
-            if (!$site) {throw new DomainException('This website is not available to your account.');}
+            if (!$site) {
+                if ($scoped) throw new FormsSettingsAccessDenied('Email settings access changed.');
+                throw new DomainException('This website is not available to your account.');
+            }
+            if ($scoped && (int)$site['id'] !== $websiteIdentity) { throw new FormsSettingsAccessDenied('Email settings access changed.'); }
             $id=(int)$site['id'];$old=$this->row('SELECT * FROM form_delivery_settings WHERE website_id=:id',['id'=>$id],true);
-            if ((int)($old['revision']??0)!==$expectedRevision || $expectedRevision>=PHP_INT_MAX-1) {throw new FormDeliveryConflict('These settings changed. Reload them before saving.');}
-            if ((!$old || ((int)$old['service_id']===$serviceId && (int)$old['customer_id']===$customerId)) && (string)($old['recipient']??'')===$recipient && ((int)($old['enabled']??0)===1)===$enabled) { return; }
+            $currentRevision = (int)($old['revision']??0);
+            $bound = !$old || ((int)$old['service_id']===$serviceId && (int)$old['customer_id']===$customerId);
+            $same = $bound && (string)($old['recipient']??'')===$recipient && ((int)($old['enabled']??0)===1)===$enabled;
+            $current = ['revision'=>(string)$currentRevision,'values'=>['recipient'=>$bound?(string)($old['recipient']??''):'','enabled'=>$bound&&(int)($old['enabled']??0)===1],'sending_active'=>$this->platformEnabled()];
+            // Scoped HTTP repeats acknowledge existing values without cancelling newer alerts.
+            // Internal callers retain their existing strict revision behavior.
+            if ($scoped && $same && $expectedRevision <= $currentRevision) { return $current; }
+            if ($currentRevision!==$expectedRevision || $expectedRevision>=PHP_INT_MAX-1) {
+                if ($scoped) throw new FormsSettingsConflict($current);
+                throw new FormDeliveryConflict('These settings changed. Reload them before saving.');
+            }
+            if ($same) { return $current; }
             if($old){$this->execute('UPDATE form_delivery_settings SET service_id=:service,customer_id=:customer,recipient=:recipient,enabled=:enabled,revision=:revision,updated_at=NOW() WHERE website_id=:id',['service'=>$serviceId,'customer'=>$customerId,'recipient'=>$recipient,'enabled'=>$enabled?1:0,'revision'=>$expectedRevision+1,'id'=>$id]);}
             else{$this->execute('INSERT INTO form_delivery_settings(website_id,service_id,customer_id,recipient,enabled,revision,updated_at) VALUES(:id,:service,:customer,:recipient,:enabled,1,NOW())',['id'=>$id,'service'=>$serviceId,'customer'=>$customerId,'recipient'=>$recipient,'enabled'=>$enabled?1:0]);}
             $this->execute("UPDATE form_delivery_intents SET state='cancelled',updated_at=NOW() WHERE website_id=:id AND state IN ('queued','held','failed_preflight')",['id'=>$id]);
             $this->app->audit()->log($actor,'form.email_settings_saved','website',$id,['enabled'=>$enabled,'revision'=>$expectedRevision+1]);
-        });
+            return ['revision'=>(string)($expectedRevision+1),'values'=>['recipient'=>$recipient,'enabled'=>$enabled],'sending_active'=>$this->platformEnabled()];
+        }, $scoped);
     }
     /** Called only inside receipt transaction; snapshots never use billing_email. */
     public function recordIntent(int $submissionId,int $websiteId,int $serviceId): void
@@ -185,9 +211,9 @@ final class FormsDeliveryService
      * @param callable():T $work
      * @return T
      */
-    private function transaction(callable $work):mixed
+    private function transaction(callable $work,bool $actorProfile=false):mixed
     {
-        try{return FormSubmissionTransaction::run($this->app->db()->pdo(),$work);}catch(RuntimeException $error){$cause=$error->getPrevious();if($cause instanceof DomainException||$cause instanceof FormDeliveryConflict){throw $cause;}throw $error;}
+        try{return FormSubmissionTransaction::run($this->app->db()->pdo(),$work,inboxChange:$actorProfile);}catch(RuntimeException $error){$cause=$error->getPrevious();if($cause instanceof DomainException||$cause instanceof FormDeliveryConflict){throw $cause;}throw $error;}
     }
     /** @param array<string,int|string> $params
      * @return array<mixed>|false

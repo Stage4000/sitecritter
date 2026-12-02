@@ -167,6 +167,11 @@ test('storage allowance and a replaced upload directory refuse before any file o
 for (const width of [390, 1440]) {
     test(`native file form and image previews work without JavaScript at ${width}px`, {timeout: 30000}, async t => {
         const {page, control, origin} = await environment(t, {javaScriptEnabled: false, colorScheme: 'dark', viewport: {width, height: 950}});
+        // Keep the preview pending after its heading appears, as a slow native image response can.
+        await page.route('**/services/10/media/*/image', async route => {
+            await new Promise(resolve => setTimeout(resolve, 600));
+            await route.continue();
+        });
         const before = await control({op: 'state'});
         await page.goto(origin + '/services/10/media');
         await page.getByLabel('Image file', {exact: true}).setInputFiles({name: 'Native image.webp', mimeType: 'image/webp', buffer: webp});
@@ -176,6 +181,8 @@ for (const width of [390, 1440]) {
         assert.ok(await button.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44 && getComputedStyle(el).outlineStyle !== 'none'));
         await page.keyboard.press('Enter');
         await page.getByRole('heading', {name: 'Native image.webp', exact: true}).waitFor();
+        await page.locator('.media-card img').scrollIntoViewIfNeeded();
+        await page.locator('.media-card img').evaluate(image => image.decode());
         assert.equal(await page.locator('.media-card img').evaluate(img => img.complete && img.naturalWidth > 0), true);
         await fits(page);
         assert.equal(await page.locator('.media-workspace').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(20, 40, 50)');

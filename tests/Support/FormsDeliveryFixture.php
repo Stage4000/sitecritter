@@ -16,3 +16,14 @@ function forms_delivery_queued(App\Application $app,Tests\Support\BuilderSocialL
     $app->forms()->submit(20,$fixture->contactPageId,$request);
     $job=$app->queue()->claimNext('synthetic-forms-worker');test_assert_true(is_array($job));return $job;
 }
+
+/** Add current customer-role rows only for HTTP settings tests. */
+function forms_settings_actors(PDO $pdo): void
+{
+    $pdo->exec("ALTER TABLE users ADD COLUMN customer_id INTEGER;
+        ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+        CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT);
+        CREATE TABLE user_roles (user_id INTEGER, role_id INTEGER, PRIMARY KEY (user_id, role_id));
+        INSERT INTO users (id,name,customer_id) VALUES (1,'Owner',1),(2,'Another customer',2);
+        INSERT INTO roles VALUES (1,'customer'),(2,'admin'); INSERT INTO user_roles VALUES (1,1),(2,1);");
+}

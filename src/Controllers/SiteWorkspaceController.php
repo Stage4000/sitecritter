@@ -8,6 +8,9 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\InvalidFormAlertRecipient;
+use App\Services\FormsSettingsAccessDenied;
+use App\Services\FormsSettingsConflict;
+use App\Services\FormsSettingsSnapshot;
 use RuntimeException;
 
 final class SiteWorkspaceController
@@ -22,48 +25,83 @@ final class SiteWorkspaceController
 
     private function settings(Request $request, bool $saving): Response
     {
+        $accept = $request->header('Accept');
+        $json = $saving && is_string($accept) && str_contains(strtolower($accept), 'application/json');
         try {
             $user = $this->app->auth()->refreshUser();
-            if (!$user) { return $this->app->redirect('/login'); }
-            if (in_array('admin', (array)($user['roles'] ?? []), true)) { return $this->app->redirect('/admin'); }
+            if (!$user) { return $json ? $this->settingsJson(['ok'=>false,'message'=>'Sign in with this website’s customer account before saving.'],401) : $this->app->redirect('/login'); }
+            $roles = (array)($user['roles'] ?? []);
+            if (in_array('admin', $roles, true)) { return $json ? $this->settingsJson(['ok'=>false,'message'=>'Use this website’s customer account before saving.'],403) : $this->app->redirect('/admin'); }
+            if (!in_array('customer', $roles, true)) { return $json ? $this->settingsJson(['ok'=>false,'message'=>'Email settings access is unavailable.'],403) : $this->app->render('customer/messages-unavailable', [],404); }
+            $actor = $this->positiveId($user['id'] ?? null);
             $serviceId = $this->positiveId($request->route('id'));
-            $customerId = (int)($user['customer_id'] ?? 0);
+            $customerId = $this->positiveId($user['customer_id'] ?? null);
             $saved = $this->app->formDelivery()->settingsForCustomer($customerId, $serviceId);
-        } catch (\DomainException) { return $this->app->render('customer/messages-unavailable', [], 404); }
-        catch (\Throwable) { return $this->app->render('customer/messages-unavailable', [], 503); }
+        } catch (\DomainException) { return $json ? $this->settingsJson(['ok'=>false,'message'=>'These email settings are unavailable. Reopen this website.'],404) : $this->app->render('customer/messages-unavailable', [], 404); }
+        catch (\Throwable) { return $json ? $this->settingsJson(['ok'=>false,'message'=>'Email settings could not be opened. Keep your edits and review a fresh copy.'],503) : $this->app->render('customer/messages-unavailable', [], 503); }
+        $snapshot = FormsSettingsSnapshot::forSettings($saved, $actor);
+        $identity = $snapshot['identity'];
         $values = ['recipient'=>(string)$saved['recipient'], 'enabled'=>(bool)$saved['enabled']];
         $revision = (int)$saved['revision']; $notice = ''; $status = 200; $unsaved = false; $savePaused = false;
         $recipientInvalid = false;
         if ($saving) {
-            $raw = $request->input('recipient');
-            $values = ['recipient'=>is_string($raw) ? $raw : '', 'enabled'=>$request->input('enabled') === '1'];
-            $unsaved = true; $csrf = $request->input('_csrf');
+            if ($request->bodyInput('settings_identity') !== $identity) {
+                return $json ? $this->settingsJson(['ok'=>false,'message'=>'This form belongs to a different account or website. Keep your edits and reopen these settings.'],403)
+                    : new Response('This form belongs to a different account or website. Reopen these settings.',403);
+            }
+            $raw = $request->bodyInput('recipient');
+            $values = ['recipient'=>is_string($raw) ? $raw : '', 'enabled'=>$request->bodyInput('enabled') === '1'];
+            $unsaved = true; $csrf = $request->bodyInput('_csrf');
             if (!is_string($csrf) || !verify_csrf($csrf)) {
+                if ($json) return $this->settingsJson(['ok'=>false,'message'=>'Your session needs refreshing. Keep your edits and review a fresh copy.'],419);
                 $notice = 'Your session needs refreshing. Keep this page open and compare your edits with a fresh copy.'; $status = 422; $savePaused = true;
             } else {
                 try {
-                    $revision = $this->revision($request->input('revision'));
-                    if (!is_string($raw) || ($request->input('enabled') !== null && $request->input('enabled') !== '1')) { throw new \DomainException('Invalid form values.'); }
-                    $this->app->formDelivery()->saveSettings($customerId, $serviceId, $raw, $values['enabled'], $revision, (int)$user['id']);
+                    $revision = $this->revision($request->bodyInput('revision'));
+                    if (!is_string($raw) || ($request->bodyInput('enabled') !== null && $request->bodyInput('enabled') !== '1')) { throw new \DomainException('Invalid form values.'); }
+                    $authorize = function () use ($actor,$customerId): void {
+                        $fresh = $this->app->auth()->refreshUser();
+                        if ((int)($fresh['id']??0)!==$actor || (int)($fresh['customer_id']??0)!==$customerId
+                            || !in_array('customer',(array)($fresh['roles']??[]),true) || in_array('admin',(array)($fresh['roles']??[]),true)) {
+                            throw new FormsSettingsAccessDenied('Email settings access changed.');
+                        }
+                    };
+                    $receipt = $this->app->formDelivery()->saveSettings($customerId, $serviceId, $raw, $values['enabled'], $revision, $actor, (int)$saved['website_id'], $authorize);
+                    if ($json) return $this->settingsJson(['ok'=>true,'snapshot'=>FormsSettingsSnapshot::forReceipt($receipt,$identity)]);
                     flash('success', 'Email alert settings saved.');
                     return $this->app->redirect('/services/' . $serviceId . '/forms/email-settings');
-                } catch (\App\Services\FormDeliveryConflict) {
-                    try { $saved = $this->app->formDelivery()->settingsForCustomer($customerId, $serviceId); $revision = (int)$saved['revision']; }
-                    catch (\Throwable) { return $this->app->render('customer/messages-unavailable', [], 503); }
+                } catch (FormsSettingsAccessDenied) {
+                    return $json ? $this->settingsJson(['ok'=>false,'message'=>'Email settings access changed. Keep your edits and reopen this website.'],403)
+                        : new Response('Email settings access changed. Keep your edits and reopen this website.',403);
+                } catch (FormsSettingsConflict $conflict) {
+                    $current = FormsSettingsSnapshot::forReceipt($conflict->current,$identity);
+                    if ($json) return $this->settingsJson(['ok'=>false,'current'=>$current,'message'=>'These settings changed in another tab. Keep your edits and compare a fresh copy.'],409);
+                    $saved['recipient'] = $current['values']['recipient']; $saved['enabled'] = $current['values']['enabled'];
+                    $saved['revision'] = (int)$current['revision']; $snapshot = $current;
                     $notice = 'These settings changed in another tab. Compare the saved address below with your edits before saving again.'; $status = 409; $savePaused = true;
                 } catch (InvalidFormAlertRecipient $exception) {
+                    if ($json) return $this->settingsJson(['ok'=>false,'errors'=>['recipient'=>$exception->getMessage()]],422);
                     $recipientInvalid = true;
                     $notice = $exception->getMessage();
                     $status = 422;
                 } catch (\DomainException) {
-                    $notice = 'Check the email address and reopen these settings if the page is out of date. Your edits have not been confirmed saved.'; $status = 422;
+                    if ($json) return $this->settingsJson(['ok'=>false,'message'=>'This form could not be verified. Keep your edits and review a fresh copy.'],422);
+                    $notice = 'Check the email address and reopen these settings if the page is out of date. Your edits have not been confirmed saved.'; $status = 422; $savePaused = true;
                 } catch (\Throwable) {
+                    if ($json) return $this->settingsJson(['ok'=>false,'message'=>'Saving could not be confirmed. Keep your edits and compare a fresh copy before making another change.'],503);
                     $notice = 'Saving could not be confirmed. Your edits are still below. Check the saved settings before trying again.'; $status = 503; $savePaused = true;
                 }
             }
         }
-        $context = array_merge($saved, ['values'=>$values, 'revision'=>$revision, 'notice'=>$notice, 'recipientInvalid'=>$recipientInvalid, 'unsaved'=>$unsaved, 'savePaused'=>$savePaused, 'workspaceSection'=>'email', 'message'=>null]);
+        $context = array_merge($saved, ['values'=>$values, 'revision'=>$revision, 'settingsSnapshot'=>$snapshot, 'notice'=>$notice, 'recipientInvalid'=>$recipientInvalid, 'unsaved'=>$unsaved, 'savePaused'=>$savePaused, 'workspaceSection'=>'email', 'message'=>null]);
         return $this->app->render('customer/email-alert-settings', $context, $status);
+    }
+
+    /** @param array<mixed> $body */
+    private function settingsJson(array $body,int $status=200):Response
+    {
+        return new Response(json_encode($body,JSON_THROW_ON_ERROR),$status,
+            ['Content-Type'=>'application/json; charset=utf-8','Cache-Control'=>'no-store','Vary'=>'Accept']);
     }
 
     public function retryEmail(Request $request): Response
