@@ -8,6 +8,7 @@
     <p>Saved <?= e($draft['created_at']) ?> (recorded time)</p>
     <p class="store-quote-preview__screen-only">Use your browser’s Print command to print this saved estimate or save it as a PDF.</p>
     <p>This is a saved item estimate, not an order or a working checkout. No stock is reserved and no payment is taken.</p>
+    <a class="site-link mb-3" href="<?= e($quotesPath . '/' . (int) $draft['id'] . '?download=text') ?>">Download saved quote (.txt)</a>
     <div class="store-quote-preview__layout">
         <section class="store-quote-preview__panel" aria-labelledby="quote-item-heading">
             <h2 id="quote-item-heading" class="h4">Saved item</h2>
