@@ -257,10 +257,17 @@ final class StoreProductsController
             $rawStock = $request->input('stock');
             $invalidStock = $action === 'list' && $rawStock !== null && !in_array($rawStock, ['', 'out', 'low', 'unavailable'], true);
             $stockFilter = $action === 'list' && !$invalidStock && is_string($rawStock) ? $rawStock : '';
+            $rawVariantSearch = $request->input('q');
+            $invalidVariantSearch = $action === 'list' && $rawVariantSearch !== null
+                && (!is_string($rawVariantSearch) || !mb_check_encoding($rawVariantSearch, 'UTF-8')
+                    || mb_strlen($rawVariantSearch, 'UTF-8') > 80 || preg_match('/[\x00-\x1F\x7F]/', $rawVariantSearch) === 1);
+            $variantSearch = $action === 'list' && !$invalidVariantSearch && is_string($rawVariantSearch) ? trim($rawVariantSearch) : '';
             $products = $this->app->storeProducts();
-            $context = $products->variantWorkspace($customerId, $serviceId, $productId, $variantId, $before, $action === 'list', false, $stockFilter);
+            $context = $products->variantWorkspace($customerId, $serviceId, $productId, $variantId, $before, $action === 'list', false, $stockFilter, $variantSearch);
             $context['stockFilter'] = $stockFilter;
             $context['stockFilterInvalid'] = $invalidStock;
+            $context['variantSearch'] = $variantSearch;
+            $context['variantSearchInvalid'] = $invalidVariantSearch;
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
@@ -274,7 +281,7 @@ final class StoreProductsController
         $context['workspaceSection'] = 'products';
         $context['storeSettingsPath'] = '/services/' . $serviceId . '/store/settings';
         if ($action === 'list') {
-            return $this->app->render('customer/store-variant-list', $context, $invalidStock ? 422 : 200);
+            return $this->app->render('customer/store-variant-list', $context, $invalidStock || $invalidVariantSearch ? 422 : 200);
         }
 
         // List context only affects links; the route still selects the exact site, product and draft.
@@ -291,6 +298,11 @@ final class StoreProductsController
         $rawReturnStock = $request->input('stock');
         if (is_string($rawReturnStock) && in_array($rawReturnStock, ['out', 'low', 'unavailable'], true)) {
             $listSuffix .= ($listSuffix === '' ? '?' : '&') . 'stock=' . $rawReturnStock;
+        }
+        if (is_string($rawVariantSearch) && mb_check_encoding($rawVariantSearch, 'UTF-8')
+            && mb_strlen($rawVariantSearch, 'UTF-8') <= 80 && preg_match('/[\x00-\x1F\x7F]/', $rawVariantSearch) !== 1
+            && trim($rawVariantSearch) !== '') {
+            $listSuffix .= ($listSuffix === '' ? '?' : '&') . http_build_query(['q' => trim($rawVariantSearch)], '', '&', PHP_QUERY_RFC3986);
         }
 
         $variant = $context['variant'];
@@ -333,6 +345,8 @@ final class StoreProductsController
         return $this->app->render('customer/store-variant-editor', $context + [
             'values' => $values, 'revision' => $revision, 'notice' => $notice, 'recovery' => $recovery,
             'variantListSuffix' => $listSuffix,
+            'variantListLabel' => str_contains($listSuffix, 'q=') || str_contains($listSuffix, 'stock=')
+                ? 'Back to filtered variants' : ($listSuffix === '' ? 'Back to variants and stock' : 'Back to older variants'),
         ], $status);
     }
 
