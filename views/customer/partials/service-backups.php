@@ -9,6 +9,17 @@
                         </form>
                     </div>
                     <?php if ($manualBackupPending): ?><p id="backup-request-status" role="status">A manual backup is queued or running. No new request is needed. Refresh this page to check its status.</p><?php endif; ?>
+                    <details class="site-backup-record rounded px-3 mb-3">
+                        <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Help: read your backup status</summary>
+                        <div class="d-flex flex-column flex-sm-row align-items-start gap-2 mt-2">
+                            <img class="flex-shrink-0" src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy" decoding="async">
+                            <ol class="small mb-3 ps-3">
+                                <li>After requesting a backup, check this page again. Queued or running means the backup is not finished yet.</li>
+                                <li>Find the entry marked <strong>completed</strong>. Its storage path is a record, not a download link.</li>
+                                <li>A completed backup does not restore your site or verify that a restore will work. This page does not perform restores.</li>
+                            </ol>
+                        </div>
+                    </details>
                     <div class="vstack gap-3">
                         <?php if (!$service['backups']): ?>
                             <p class="site-backup-muted mb-0">No backups yet.</p>

@@ -32,6 +32,32 @@ return [
             $controller->createBackup($request());$flashes=consume_flashes();test_assert_same('info',$flashes[0]['type']);test_assert_same(1,manual_backup_counts($pdo)['backups']);test_assert_same(2,manual_backup_counts($pdo)['jobs']);test_assert_true($auth->refreshes>=14);
         } finally {$_SESSION=$old;}
     },
+    'Backup status help keeps request controls, progress and scope visible when closed' => static function (): void {
+        $service = ['id' => 10, 'backups' => [[
+            'status' => 'completed', 'backup_type' => 'manual', 'storage_path' => 'fixture/site.backup',
+            'created_at' => '2026-12-02 00:00:00', 'size_bytes' => 123, 'last_error' => null,
+        ]]];
+        $manual_backup_pending = true;
+        ob_start();
+        try {
+            require dirname(__DIR__, 2) . '/views/customer/partials/service-backups.php';
+            $html = (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        test_assert_true(preg_match('~<details class="site-backup-record rounded px-3 mb-3">\s*<summary[^>]*>Help: read your backup status</summary>~', $html) === 1);
+        [$before, $tail] = explode('<details', $html, 2);
+        [$guide, $after] = explode('</details>', $tail, 2);
+        test_assert_true(str_contains($before, 'action="/services/10/backups"'));
+        test_assert_true(str_contains($before, 'id="backup-request-status"'));
+        test_assert_true(str_contains($after, \App\Services\BackupRecoveryScope::DESCRIPTION));
+        test_assert_true(str_contains($after, 'fixture/site.backup'));
+        test_assert_true(str_contains($guide, 'not a download link'));
+        test_assert_true(str_contains($guide, 'This page does not perform restores.'));
+        test_assert_true(str_contains($guide, 'src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy"'));
+        test_assert_true(!str_contains($guide, '<form') && !str_contains($guide, 'href='));
+    },
+
     'Manual backup panel shows pending state without changing the limited recovery scope' => static function(): void {
         $render=static function(array $backups, bool $manual_backup_pending = false):string {
             $service=['id'=>10,'backups'=>$backups];ob_start();try{require dirname(__DIR__,2).'/views/customer/partials/service-backups.php';return (string)ob_get_contents();}finally{ob_end_clean();}
