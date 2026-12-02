@@ -3,12 +3,16 @@
             // The service query returns backup history newest first.
             $latestBackupEntry = $service['backups'][0] ?? null;
             $latestCompletedEntry = null;
+            $backupReference = static fn (mixed $id): int|false => is_int($id) || is_string($id)
+                ? filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
             foreach ($service['backups'] as $entry) {
                 if ($entry['status'] === 'completed') {
                     $latestCompletedEntry = $entry;
                     break;
                 }
             }
+            $recentReference = $backupReference($latestBackupEntry['id'] ?? null);
+            $completedReference = $backupReference($latestCompletedEntry['id'] ?? null);
             ?>
             <div class="card table-card mb-4 site-backup-panel" id="backups" tabindex="-1">
                 <div class="card-body">
@@ -32,6 +36,9 @@
                                         <?php if ($latestBackupEntry['status'] === 'failed'): ?>
                                             <div class="small site-backup-muted">Use the backup reference below when asking for help.</div>
                                         <?php endif; ?>
+                                        <?php if ($recentReference !== false): ?>
+                                            <a class="site-link site-backup-jump" href="#backup-record-<?= $recentReference ?>">View latest backup (#<?= $recentReference ?>)</a>
+                                        <?php endif; ?>
                                     </dd>
                                 </div>
                                 <div class="col-12 col-sm-6">
@@ -43,6 +50,9 @@
                                             Completed <?= e((string) $latestCompletedEntry['completed_at']) ?>
                                         <?php else: ?>
                                             Recorded <?= e((string) $latestCompletedEntry['created_at']) ?>; completion time not recorded.
+                                        <?php endif; ?>
+                                        <?php if ($completedReference !== false && $completedReference !== $recentReference): ?>
+                                            <a class="site-link site-backup-jump" href="#backup-record-<?= $completedReference ?>">View last completed backup (#<?= $completedReference ?>)</a>
                                         <?php endif; ?>
                                     </dd>
                                 </div>
@@ -68,13 +78,14 @@
                         <?php endif; ?>
                         <p class="small site-backup-muted"><?= e(\App\Services\BackupRecoveryScope::DESCRIPTION) ?></p>
                         <?php foreach ($service['backups'] as $backup): ?>
-                            <div class="rounded p-3 site-backup-record">
+                            <?php $reference = $backupReference($backup['id'] ?? null); ?>
+                            <div class="rounded p-3 site-backup-record"<?= $reference === false ? '' : ' id="backup-record-' . $reference . '" tabindex="-1"' ?>>
                                 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($backup['backup_type']) ?> backup</div>
                                         <div class="small site-backup-muted"><?= e((string) $backup['created_at']) ?></div>
-                                        <?php if (isset($backup['id']) && filter_var($backup['id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false): ?>
-                                            <div class="small site-backup-muted">Backup reference #<?= e((string) $backup['id']) ?></div>
+                                        <?php if ($reference !== false): ?>
+                                            <div class="small site-backup-muted">Backup reference #<?= $reference ?></div>
                                         <?php endif; ?>
                                     </div>
                                     <span class="<?= e(status_class($backup['status'])) ?>"><?= e($backup['status']) ?></span>
@@ -105,6 +116,9 @@
 .site-backup-panel .site-backup-record { background: var(--backup-record); border: 1px solid var(--backup-edge); }
 .site-backup-panel .site-backup-muted { color: var(--backup-muted); }
 .site-backup-panel .site-backup-error { color: var(--backup-error); }
+.site-backup-panel .site-backup-jump { display: inline-block; min-height: 44px; max-width: 100%; padding-block: .5rem; overflow-wrap: anywhere; }
+.site-backup-panel .site-backup-record[id] { scroll-margin-top: 1rem; }
+.site-backup-panel .site-backup-record:target { outline: 2px solid var(--backup-ink); outline-offset: 2px; }
 @media (prefers-color-scheme: dark) {
 :root:not([data-bs-theme]) .site-backup-panel.card{
         --backup-panel: #192f3a;
