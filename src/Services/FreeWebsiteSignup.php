@@ -95,10 +95,16 @@ final class FreeWebsiteSignup
             }
             return $serviceId;
         } catch (\Throwable $error) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
+            self::rollbackIfOpen($pdo);
             throw $error;
+        }
+    }
+
+    /** Re-read transaction state after any failed write or commit. */
+    private static function rollbackIfOpen(PDO $pdo): void
+    {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
         }
     }
 }
