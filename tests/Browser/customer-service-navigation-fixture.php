@@ -16,7 +16,7 @@ $app = new class(['name' => 'SiteCritter', 'paths' => ['views' => dirname(__DIR_
 };
 $_SESSION = ['_csrf_token' => 'synthetic-navigation-token'];
 $domain = ['id' => 21, 'is_primary' => 1, 'domain_name' => 'first.example.invalid', 'status' => 'pending_dns',
-    'dns_target' => '192.0.2.10', 'delegation_checked_at' => null, 'delegation_error' => null,
+    'dns_target' => '192.0.2.10', 'delegation_checked_at' => '2026-12-01 15:25:00', 'delegation_error' => 'Expected nameservers: ns1.example.invalid. Observed: ns1.old.example.invalid.',
     'registrar_provider' => null, 'registrar_status' => null, 'expires_at' => null,
     'registrar_last_error' => 'Synthetic registrar provider failure'];
 $website = ['id' => 10, 'customer_id' => 1, 'product_name' => 'Website Hosting', 'plan_name' => 'Custom website',
@@ -26,6 +26,7 @@ $website = ['id' => 10, 'customer_id' => 1, 'product_name' => 'Website Hosting',
     'mail_settings' => ['hostname' => 'mail.example.invalid', 'imap_port' => 993, 'pop_port' => 995, 'smtp_port' => 465, 'security' => 'SSL/TLS'],
     'domains' => [$domain], 'dashboard_domains' => [$domain['domain_name']]];
 foreach (['backups', 'backup_restores', 'events', 'dns_records', 'certificates', 'child_services', 'mailboxes', 'mail_forwarders', 'dns_nameservers', 'provisioning_steps'] as $key) { $website[$key] = []; }
+$website['dns_nameservers'] = ['ns1.example.invalid', 'ns2.example.invalid'];
 $website['dns_records'] = [
     ['zone_name' => 'first.example.invalid', 'type' => 'TXT', 'host' => 'selector._domainkey',
         'value' => 'v=DKIM1;  p=' . str_repeat('a', 210) . '<fixture>', 'ttl' => 3600, 'priority' => null],
@@ -73,11 +74,11 @@ while (($line = fgets(STDIN)) !== false) {
         if (in_array($path, ['/services/16', '/services/17', '/services/18', '/services/19'], true)) {
             $fixtureId = (int) basename($path);
             $service = array_replace($website, ['id' => $fixtureId, 'child_services' => [],
-                'domains' => $fixtureId === 16 ? [] : [array_replace($domain, ['status' => 'dns_ready'])]]);
+                'domains' => $fixtureId === 16 ? [] : [array_replace($domain, ['status' => 'dns_ready', 'delegation_error' => null])]]);
             if ($fixtureId === 17) {
                 // A pending certificate for an additional domain cannot block the primary retry.
                 $service['domains'][] = array_replace($domain, ['id' => 22, 'is_primary' => 0,
-                    'domain_name' => 'second.example.invalid', 'status' => 'dns_ready']);
+                    'domain_name' => 'second.example.invalid', 'status' => 'dns_ready', 'delegation_checked_at' => null, 'delegation_error' => null]);
                 $service['certificates'][] = array_replace($website['certificates'][0], ['id' => 42,
                     'domain_id' => 22, 'common_name' => 'second.example.invalid', 'status' => 'pending', 'last_error' => null]);
             }
@@ -85,6 +86,9 @@ while (($line = fgets(STDIN)) !== false) {
                 $service['certificates'][0]['status'] = $fixtureId === 18 ? 'pending' : 'active';
                 $service['certificates'][0]['last_error'] = null;
             }
+        }
+        if ($path === '/services/10') {
+            $data['domain_check_feedback'] = ['domain_id' => 21, 'type' => 'success', 'message' => 'DNS check queued. The last recorded result stays visible until the new check finishes.'];
         }
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'onboarding' => (new App\Services\OnboardingService())->serviceChecklist($service)]);
