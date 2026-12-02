@@ -20,6 +20,13 @@ $fixture = new Tests\Support\BuilderSocialLinksFixture();
 $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, string $directory, string $root): void {
     $entries = [];
     $app = $fixture->application();$pdo = $app->db()->pdo();
+    // Render owner-only controls through the real policy on this disposable DB.
+    // This injected view identity is not live authentication or permission proof.
+    $pdo->exec("ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+        INSERT INTO users(id,name,is_active) VALUES(999,'Synthetic owner',1);
+        CREATE TABLE platform_owner(singleton INTEGER PRIMARY KEY,user_id INTEGER);
+        INSERT INTO platform_owner VALUES(1,999);
+        CREATE TABLE platform_super_admin_grants(user_id INTEGER PRIMARY KEY)");
     // Full actual template schema on this synthetic fixture connection only.
     $pdo->exec('DROP TABLE template_pages; DROP TABLE templates;
         CREATE TABLE templates(id INTEGER PRIMARY KEY,name TEXT,category TEXT,description TEXT,theme_json TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT);
@@ -53,6 +60,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         extract($data, EXTR_SKIP);
         $_SESSION = ['_csrf_token' => 'synthetic-screenshot-token'];
         $authUser = $role === 'public' ? null : ['name' => 'Synthetic ' . $role, 'roles' => [$role]];
+        if ($role === 'admin') { $authUser['id'] = 999; }
         $flashes = [];
         ob_start();
         try { require $root . '/views/' . $view . '.php';$content = (string) ob_get_contents(); } finally { ob_end_clean(); }

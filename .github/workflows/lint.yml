@@ -9,7 +9,7 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     services:
       mariadb:
@@ -144,6 +144,9 @@ jobs:
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
           WORKSPACE_APPEARANCE_HTML_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
           STAFF_APPEARANCE_HTML_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
+          PANEL_FIELD_LABELS_HTML_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
+          PANEL_FIELD_LABELS_REPORT: ${{ runner.temp }}/panel-field-labels-report.json
+          PANEL_FIELD_LABELS_SCREENSHOTS: ${{ runner.temp }}/panel-field-labels-renders
           STAFF_APPEARANCE_REPORT: ${{ runner.temp }}/staff-appearance-report.json
           STAFF_APPEARANCE_SCREENSHOTS: ${{ runner.temp }}/staff-appearance-renders
           WORKSPACE_APPEARANCE_REPORT: ${{ runner.temp }}/workspace-appearance-report.json
@@ -166,6 +169,7 @@ jobs:
           node --test tests/Browser/ForumCategoryInlineTest.mjs
           node --test tests/Browser/WorkspaceAppearanceTest.mjs
           node --test tests/Browser/StaffAppearanceTest.mjs
+          node --test tests/Browser/PanelFieldLabelsTest.mjs
           node --test tests/Browser/BuilderQuickFactsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
           node --test tests/Browser/SignupFunnelTest.mjs
@@ -195,6 +199,17 @@ jobs:
           node --test tests/Browser/BuilderPublicationTest.mjs
           node --test tests/Browser/PaidAccessOfferTest.mjs
           node --test tests/Browser/ContextGuideTest.mjs
+
+      - name: Retain synthetic panel field label evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: panel-field-labels-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/panel-field-labels-report.json
+            ${{ runner.temp }}/panel-field-labels-renders
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Retain synthetic staff screen appearance captures
         if: always()

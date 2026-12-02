@@ -306,9 +306,9 @@
                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/imports" enctype="multipart/form-data" class="mb-4">
                         <?= csrf_input() ?>
                         <div class="mb-3">
-                            <label class="form-label">Upload site export</label>
-                            <input class="form-control" type="file" name="import_file" accept=".json,.html,.htm,.zip" required>
-                            <div class="form-text">Best-effort support for Site.pro-style JSON, HTML, or ZIP exports. Imported pages open directly in the builder for cleanup.</div>
+                            <label class="form-label" for="builder-import-file">Upload site export</label>
+                            <input class="form-control" id="builder-import-file" type="file" name="import_file" accept=".json,.html,.htm,.zip" required aria-describedby="builder-import-file-help">
+                            <div class="form-text" id="builder-import-file-help">Best-effort support for Site.pro-style JSON, HTML, or ZIP exports. Imported pages open directly in the builder for cleanup.</div>
                         </div>
                         <button class="btn btn-outline-primary" type="submit">Queue import</button>
                     </form>
