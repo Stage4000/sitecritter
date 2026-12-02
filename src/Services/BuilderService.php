@@ -195,6 +195,41 @@ class BuilderService
     }
 
     /**
+     * Prepare an unsaved copy of a draft on this same website. Publishing and access
+     * policy never carry over; the editor must explicitly save the new page.
+     *
+     * @return array<mixed>
+     */
+    public function copyPageDraftForCustomerService(int $customerId, int $serviceId, int $sourcePageId): array
+    {
+        $source = $this->pageForCustomerService($customerId, $serviceId, $sourcePageId);
+        if ($source['access_policy'] !== null) {
+            throw new RuntimeException('Members-only pages cannot be copied into a new public draft.');
+        }
+
+        $context = $this->createPageDraftForCustomerService($customerId, $serviceId);
+        $existingSlugs = array_values(array_map(
+            static fn (array $page): string => (string) ($page['slug'] ?? '/'),
+            (array) $context['website']['pages']
+        ));
+        $metadata = $this->templateDraft()->draftPageMetadata(
+            ['title' => 'Copy of ' . (string) $source['page']['title'],
+                'slug' => (string) $source['page']['slug'],
+                'seo_title' => (string) $source['page']['seo_title'],
+                'seo_description' => (string) ($source['page']['seo_description'] ?? '')],
+            $existingSlugs,
+            true
+        );
+        $context['page'] = array_merge($context['page'], $metadata, ['is_homepage' => 0]);
+        $context['editor'] = $source['editor'];
+        $context['block_stack'] = $source['block_stack'];
+        $context['copied_page_title'] = (string) $source['page']['title'];
+        $context['copied_page_id'] = $sourcePageId;
+
+        return $context;
+    }
+
+    /**
      * @param array<mixed> $input
      */
     public function createPage(int $customerId, int $serviceId, array $input, ?int $actorUserId): int
