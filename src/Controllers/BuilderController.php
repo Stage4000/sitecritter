@@ -486,6 +486,12 @@ class BuilderController
             return $this->app->redirect('/services/' . $request->route('id') . '/builder');
         }
 
+        if ($request->bodyInput('confirm_unpublish') !== '1') {
+            flash('danger', 'Confirm that you want visitors to see the unpublished notice on the Builder homepage.');
+
+            return $this->app->redirect('/services/' . $request->route('id') . '/builder#unpublish-homepage');
+        }
+
         try {
             $this->app->builder()->unpublishWebsite((int) $user['customer_id'], (int) $request->route('id'), $this->editorActor($user));
         } catch (RuntimeException $exception) {

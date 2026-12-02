@@ -53,10 +53,6 @@
                     <?php if (!empty($website['checked_release_binding'])): ?>
                     <a class="btn btn-primary btn-sm" href="/services/<?= e((string) $service['id']) ?>/builder/releases">Publish reviewed release</a>
                     <?php else: ?>
-                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/unpublish" class="m-0">
-                        <?= csrf_input() ?>
-                        <button class="btn btn-outline-secondary btn-sm" type="submit">Unpublish</button>
-                    </form>
                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/builder/publish" class="m-0">
                         <?= csrf_input() ?>
                         <button class="btn btn-primary btn-sm" type="submit">Publish website</button>
@@ -64,6 +60,20 @@
                     <?php endif; ?>
                 </div>
             </div>
+            <?php if (empty($website['checked_release_binding']) && ($website['publish_status'] ?? null) === 'published'): ?>
+                <details class="border rounded bg-body text-body px-3 mb-3" id="unpublish-homepage" style="scroll-margin-top:5rem">
+                    <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Unpublish Builder homepage</summary>
+                    <p id="unpublish-homepage-effect">Visitors to the published homepage will see an unpublished notice. Your saved drafts stay in Builder. This does not confirm that copies of other pages are gone.</p>
+                    <form method="post" action="/services/<?= (int) $service['id'] ?>/builder/unpublish" class="mb-3">
+                        <?= csrf_input() ?>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="confirm-unpublish-homepage" name="confirm_unpublish" value="1" required aria-describedby="unpublish-homepage-effect">
+                            <label class="form-check-label d-inline-flex align-items-center" style="min-height:44px" for="confirm-unpublish-homepage">I want to unpublish the Builder homepage</label>
+                        </div>
+                        <button class="btn btn-outline-danger d-inline-flex align-items-center" style="min-height:44px" type="submit">Unpublish homepage</button>
+                    </form>
+                </details>
+            <?php endif; ?>
             <?php if (!$website['pages']): ?>
                 <div class="py-3" data-builder-empty-pages>
                     <p class="fw-semibold mb-1">Start with a homepage</p>

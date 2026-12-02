@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {spawn, execFileSync} from 'node:child_process';
 import {once} from 'node:events';
 import {readFileSync,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
@@ -98,4 +98,46 @@ test('no selected release preserves the redirect draft and the link checks remai
  assert.ok(await heading.evaluate(el=>el===document.activeElement));
  assert.deepEqual(methods,['GET']);
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
+
+test('Builder homepage needs explicit confirmation before the native form submits', async t => {
+    const pageContext = await browser.newContext({viewport: {width: 390, height: 850}, javaScriptEnabled: false});
+    t.after(() => pageContext.close());
+    const posts = [];
+    await pageContext.route('**/*', async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        assert.equal(url.origin, 'https://builder-homepage.example.test');
+        if (url.pathname === '/favicon.ico') return route.fulfill({status: 204});
+        if (request.method() === 'POST') {
+            assert.equal(url.pathname, '/services/317/builder/unpublish');
+            posts.push(Object.fromEntries(new URLSearchParams(request.postData())));
+            return route.fulfill({contentType:'text/html',body:'<h1>Fixture accepted the confirmation</h1>'});
+        }
+        assert.equal(request.method(), 'GET');
+        const content = execFileSync(process.env.PHP_BINARY || 'php', [
+            fileURLToPath(new URL('./builder-unpublish-fixture.php',import.meta.url)),
+            url.searchParams.get('mode') || 'published',
+        ], {encoding:'utf8'});
+        return route.fulfill({contentType:'text/html',body:content});
+    });
+    const page = await pageContext.newPage();
+    await page.goto('https://builder-homepage.example.test/');
+    const disclose = page.getByText('Unpublish Builder homepage', {exact:true});
+    const submit = page.getByRole('button',{name:'Unpublish homepage',exact:true});
+    assert.equal(await submit.isVisible(), false);
+    await disclose.press('Enter');
+    await submit.press('Enter');
+    const confirm = page.getByRole('checkbox',{name:'I want to unpublish the Builder homepage'});
+    assert.equal(await confirm.evaluate(el=>el===document.activeElement && el.validity.valueMissing),true);
+    assert.equal(posts.length,0);
+    await confirm.press('Space');
+    await submit.press('Enter');
+    await page.getByRole('heading',{name:'Fixture accepted the confirmation'}).waitFor();
+    assert.deepEqual(posts,[{_csrf:'synthetic-builder-homepage-token',confirm_unpublish:'1'}]);
+    for(const mode of ['checked','draft']){
+        await page.goto('https://builder-homepage.example.test/?mode='+mode);
+        assert.equal(await disclose.count(),0);
+        assert.equal(await page.getByRole('link',{name:'Publish reviewed release'}).count(),mode==='checked'?1:0);
+    }
 });
