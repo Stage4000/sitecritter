@@ -290,6 +290,8 @@ test('customer dashboard searches saved names and domains and can clear the sear
     await input.press('Enter');
     await page.waitForURL(url=>url.searchParams.get('service_search')==='<not a service>');
     assert.equal(await page.getByText('0 matching services',{exact:true}).count(),1);
+    // Native navigation can commit before Chromium focuses the services fragment.
+    await page.waitForFunction(()=>document.activeElement?.id==='services');
     const clear=search.getByRole('link',{name:'Clear search'});
     assert.equal(await clear.getAttribute('href'),'/dashboard#services');
     await clear.focus();
@@ -361,7 +363,7 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1280,'light',true]])t
     assert.equal(await apply.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
     assert.ok((await apply.boundingBox()).height>=44);
     await apply.press('Enter');
-    await page.waitForURL(origin+'/services/10?dns_type=TXT#dns-records');
+    await page.waitForURL(origin+'/services/10?dns_type=TXT&dns_host=#dns-records');
     assert.equal(await type.inputValue(),'TXT');
     const rows=dns.getByRole('list',{name:'Saved DNS records'}).getByRole('listitem');
     assert.equal(await rows.count(),1);
@@ -378,6 +380,26 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1280,'light',true]])t
     await page.goto(origin+'/services/10?dns_type[]=MX#dns-records');
     await dns.getByRole('alert').filter({hasText:'Showing all saved records'}).waitFor();
     assert.equal(await rows.count(),2);
+    await fits(page);
+});
+test('saved DNS host search combines with type and keeps raw record values private to the owned service',async t=>{
+    const {page}=await environment(t,{width:390,theme:'light',javascript:false});
+    await page.goto(origin+'/services/10#dns-records');
+    const dns=page.locator('#dns-records');
+    await dns.getByLabel('DNS record type',{exact:true}).selectOption('TXT');
+    const host=dns.getByRole('searchbox',{name:'Host contains'});
+    await host.fill('SELECTOR');
+    await dns.getByRole('button',{name:'Filter records'}).press('Enter');
+    await page.waitForURL(origin+'/services/10?dns_type=TXT&dns_host=SELECTOR#dns-records');
+    assert.equal(await dns.getByRole('list',{name:'Saved DNS records'}).getByRole('listitem').count(),1);
+    assert.equal(await host.inputValue(),'SELECTOR');
+    await host.fill('not-there');
+    await dns.getByRole('button',{name:'Filter records'}).press('Enter');
+    await page.waitForURL(origin+'/services/10?dns_type=TXT&dns_host=not-there#dns-records');
+    assert.match(await dns.getByRole('status').textContent(),/No saved DNS records match/);
+    await dns.getByRole('link',{name:'Show all saved records'}).press('Enter');
+    await page.waitForURL(origin+'/services/10#dns-records');
+    assert.equal(await dns.getByRole('list',{name:'Saved DNS records'}).getByRole('listitem').count(),2);
     await fits(page);
 });
 
