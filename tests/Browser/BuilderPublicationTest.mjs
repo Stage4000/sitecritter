@@ -180,3 +180,41 @@ test('open a saved Builder draft directly from the overview by keyboard without 
  const foreign=await call({method:'GET',path:previewPath,customer:2});
  assert.notEqual(foreign.status,200);
 });
+
+test('Builder page filters reset from an empty result without navigation', async t=>{
+ const call=bridge(t),ctx=await browser.newContext({viewport:{width:390,height:850}});
+ t.after(()=>ctx.close());
+ const url='https://platform.example.test/services/10/builder';
+ let reads=0;
+ await ctx.route('**/*',async route=>{
+  const request=route.request(), target=new URL(request.url());
+  if(target.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'text/css',body:bootstrap});
+  if(target.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
+  if(target.pathname.startsWith('/assets/')||target.pathname==='/favicon.ico') return route.fulfill({status:204});
+  assert.equal(request.url(),url);
+  assert.equal(request.method(),'GET');
+  const result=await call({method:'GET',path:target.pathname});
+  reads++;
+  return route.fulfill({status:result.status,contentType:'text/html',body:result.body});
+ });
+ const page=await ctx.newPage(); await page.goto(url);
+ const search=page.getByRole('searchbox',{name:'Find by title or slug'});
+ const quality=page.getByLabel('Draft quality');
+ const clear=page.getByRole('button',{name:'Clear filters'});
+ const contact=page.getByRole('row').filter({hasText:'Contact'});
+ assert.equal(await clear.isDisabled(),true);
+ assert.ok(await contact.isVisible());
+ await quality.selectOption('warnings');
+ await search.fill('not a saved page');
+ assert.equal(await page.locator('#builder-page-filter-state').innerText(),'No pages match these filters.');
+ assert.equal(await contact.count(),0);
+ assert.ok((await clear.boundingBox()).height>=44);
+ await clear.press('Enter');
+ assert.equal(await search.inputValue(),'');
+ assert.equal(await quality.inputValue(),'');
+ assert.ok(await search.evaluate(el=>document.activeElement===el));
+ assert.ok(await contact.isVisible());
+ assert.equal(await clear.isDisabled(),true);
+ assert.equal(reads,1);
+ assert.equal(page.url(),url);
+});
