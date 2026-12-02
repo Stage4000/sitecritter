@@ -1,0 +1,199 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { readFileSync, existsSync, mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+const origin = 'https://draft.example.test', path = '/services/10/articles/1';
+const publicRoot = fileURLToPath(new URL('../../public', import.meta.url));
+const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS); let browser;
+before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
+after(async () => { await browser?.close(); });
+async function environment(t, { width = 390, theme = 'light', javascript = true, fetch = true, asset = true, blocks = true, deferEnhancement = false, intercept } = {}) {
+    const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./article-inline-fixture.php', import.meta.url))]);
+    const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
+    let stderr = ''; child.stderr.on('data', data => stderr += data); const completed = once(child, 'exit');
+    const initial = JSON.parse((await lines.next()).value); assert.equal(initial.ready, true);
+    let pending = Promise.resolve();
+    const fixture = input => {
+        const next = pending.then(async () => { child.stdin.write(JSON.stringify(input) + '\n'); const line = await lines.next(); assert.equal(line.done, false, stderr); return JSON.parse(line.value); });
+        pending = next.catch(() => {}); return next;
+    };
+    const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: javascript, colorScheme: theme });
+    if (!fetch) await context.addInitScript(() => { window.fetch = undefined; });
+    let documents = 0; const posts = [], responses = [], errors = [];
+    let releaseEnhancement; const enhancementGate = new Promise(resolve => releaseEnhancement = resolve);
+    t.after(() => releaseEnhancement());
+    t.after(async () => {
+        await context.close(); await pending; child.stdin.end(); assert.equal((await completed)[0], 0, stderr); assert.deepEqual(errors, []);
+    });
+    await context.route('**/*', async route => {
+        const req = route.request(), url = new URL(req.url());
+        if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
+        if (url.origin !== origin) return route.abort(); // No external requests or provider effects.
+        if (url.pathname === '/assets/article-draft.js' && !asset) return route.abort();
+        if (url.pathname === '/assets/article-draft.js' && deferEnhancement) await enhancementGate;
+        if (url.pathname === '/assets/block-studio.js' && !blocks) return route.abort();
+        if (url.pathname.startsWith('/assets/')) {
+            const file = resolve(publicRoot, '.' + url.pathname); assert.ok(file.startsWith(publicRoot + '/assets/') && existsSync(file), file);
+            return route.fulfill({ contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : 'image/webp', body: readFileSync(file) });
+        }
+        if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
+        const form = Object.fromEntries(new URLSearchParams(req.postData() || ''));
+        if (req.method() === 'POST') posts.push(form);
+        else if (req.isNavigationRequest() && url.pathname === path) ++documents;
+        const r = await fixture({ method: req.method(), path: url.pathname, form, headers: { HTTP_ACCEPT: req.headers().accept || '' } }); responses.push(r);
+        assert.deepEqual(r.state.published, initial.state.published, 'Draft saves never alter published file bytes');
+        assert.deepEqual(r.state.plans,initial.state.plans,'Saving never changes a publication plan');
+        assert.equal(JSON.stringify(r.state.session).includes('Inline authored article'), false);
+        if (req.method() === 'POST' && intercept) return intercept(route, r, form, posts.length);
+        // Follow the real controller's Location using the same deterministic
+        // synthetic navigation transport as the existing settings fixtures.
+        if (r.headers.Location) return route.fulfill({ status: 200, headers: { refresh: '0; url=' + new URL(r.headers.Location, url).href }, body: '' });
+        return deliver(route, r);
+    });
+    const page = await context.newPage(); page.setDefaultTimeout(5000); page.on('pageerror', error => errors.push(error.message));
+    await page.goto(origin + path, { waitUntil: deferEnhancement ? 'commit' : 'load' });
+    return { page, context, fixture, posts, responses, releaseEnhancement, documents: () => documents };
+}
+const deliver = (route, result) => route.fulfill({ status: result.status, headers: result.headers, body: result.body });
+const form = page => page.locator('form[data-article-draft]');
+const save = page => page.getByRole('button',{name:'Save draft',exact:true}).click();
+const title = page => page.getByRole('textbox',{name:'Article title',exact:true});
+const version = page => page.locator('[name=revision]');
+const waitIdle = page => page.waitForFunction(() => document.querySelector('form[data-article-draft]').getAttribute('aria-busy') === 'false');
+const waitPaused = page => page.locator('form[data-save-paused=true]').waitFor();
+for (const width of [390,1440]) for (const theme of ['light','dark']) test(`Article saves and previews a private draft in place at ${width}px ${theme}`,async t => {
+    const {page,posts,responses,documents} = await environment(t,{width,theme});
+    const token = await page.evaluate(() => window.articleDocumentToken = crypto.randomUUID());
+    await title(page).fill('Inline saved article'); await page.getByLabel('Your article',{exact:true}).fill('Inline authored article');
+    await save(page); await waitIdle(page);
+    assert.equal(documents(),1); assert.equal(await page.evaluate(() => window.articleDocumentToken),token);
+    assert.equal(posts.length,1); assert.equal(await version(page).inputValue(),'2');
+    assert.equal(responses.at(-1).state.content.body,'Inline authored article');
+    assert.match(await page.locator('#article-save-status').textContent(),/Draft saved.*not published/);
+    assert.equal(await page.locator('[data-article-recovery]').isVisible(),false);
+    assert.equal(await page.locator('[data-article-loaded-guidance]').isVisible(),true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+    const button = page.getByRole('button',{name:'Save draft',exact:true}); await button.focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
+    assert.equal(await button.evaluate(el=>el===document.activeElement),true);
+    assert.ok((await button.boundingBox()).height>=44); assert.notEqual(await button.evaluate(el => getComputedStyle(el).outlineStyle),'none');
+    if (process.env.ARTICLE_DRAFT_SCREENSHOTS) { mkdirSync(process.env.ARTICLE_DRAFT_SCREENSHOTS,{recursive:true}); await page.screenshot({path:resolve(process.env.ARTICLE_DRAFT_SCREENSHOTS,`article-${width}-${theme}.png`),fullPage:true}); }
+    const popup = page.waitForEvent('popup'); await page.getByRole('link',{name:'Preview saved draft (new tab)',exact:true}).click();
+    const preview = await popup; await preview.waitForLoadState(); assert.equal(await preview.evaluate(() => window.opener),null);
+    assert.ok((await preview.locator('body').textContent()).includes('Inline authored article'));
+});
+test('Article canonical values update only unchanged submitted fields and retain newer body and media edits',async t => {
+    let release; const gate = new Promise(resolve => release=resolve); t.after(() => release());
+    const {page,posts,responses} = await environment(t,{intercept:async(route,r,_,count) => {if(count===1)await gate;return deliver(route,r);}});
+    await title(page).fill('  Canonical title  '); await page.getByText('Web address and search appearance',{exact:true}).click();
+    await page.getByLabel('Article web address',{exact:true}).fill('');
+    await page.getByLabel('Your article',{exact:true}).fill('  Submitted body  ');
+    await save(page); await page.waitForFunction(() => document.querySelector('form[data-article-draft]').getAttribute('aria-busy')==='true');
+    await page.getByLabel('Your article',{exact:true}).fill('Newer local body');
+    await page.getByText('Photo and article details',{exact:true}).click();
+    await page.getByLabel('Photo from this website',{exact:true}).selectOption('1');
+    await form(page).evaluate(el => el.requestSubmit()); assert.equal(posts.length,1); release(); await waitIdle(page);
+    assert.equal(await title(page).inputValue(),'Canonical title'); assert.equal(await page.getByLabel('Article web address',{exact:true}).inputValue(),'canonical-title');
+    assert.equal(await page.getByLabel('Your article',{exact:true}).inputValue(),'Newer local body');
+    assert.equal(await page.getByLabel('Photo from this website',{exact:true}).inputValue(),'1');
+    assert.equal(await form(page).getAttribute('data-unsaved'),'true'); assert.match(await page.locator('[data-article-message]').textContent(),/newer edits are still unsaved/);
+    assert.equal(responses.at(-1).state.content.body,'Submitted body'); assert.equal(responses.at(-1).state.content.asset_id,null);
+    await save(page); await waitIdle(page); assert.equal(posts.length,2); assert.equal(responses.at(-1).state.content.body,'Newer local body');
+    assert.equal(responses.at(-1).state.content.asset_id,1); assert.equal(await form(page).getAttribute('data-unsaved'),'false');
+});
+test('Article detects edits made before its deferred asset arrives from native defaults',async t => {
+    const {page,releaseEnhancement} = await environment(t,{deferEnhancement:true});
+    await title(page).fill('Early article typing'); releaseEnhancement();
+    await page.waitForFunction(() => document.querySelector('form[data-article-draft]').dataset.inlineActive === 'true');
+    assert.equal(await form(page).getAttribute('data-unsaved'),'true');
+    assert.match(await page.locator('#article-save-status').textContent(),/unsaved changes/);
+    const prompt=page.waitForEvent('dialog'); const leave=page.reload(); const dialog=await prompt;
+    assert.equal(dialog.type(),'beforeunload'); await dialog.dismiss(); await leave.catch(()=>{});
+    assert.equal(await title(page).inputValue(),'Early article typing');
+});
+test('Article validation keeps text and help then accepts an explicit correction',async t => {
+    const {page,responses,posts} = await environment(t);
+    await page.getByText('Web address and search appearance',{exact:true}).click(); await page.getByLabel('Article web address',{exact:true}).fill('../invalid');
+    await title(page).fill('Retained validation draft'); await save(page); await waitIdle(page);
+    assert.equal(responses.at(-1).status,422); assert.equal(await version(page).inputValue(),'1');
+    assert.equal(await title(page).inputValue(),'Retained validation draft');
+    assert.equal(await page.getByLabel('Article web address',{exact:true}).getAttribute('aria-describedby'),'slug-help');
+    await page.getByLabel('Article web address',{exact:true}).fill('corrected'); await save(page); await waitIdle(page); assert.equal(posts.length,2);
+    assert.equal(await form(page).getAttribute('data-unsaved'),'false');
+});
+test('Article byte limits reject oversized Unicode text while retaining it for correction',async t=>{
+    const {page,responses,posts}=await environment(t);
+    const body=page.getByLabel('Your article',{exact:true});await body.fill('é'.repeat(25001));await save(page);await waitIdle(page);
+    assert.equal(responses.at(-1).status,422);assert.equal((await body.inputValue()).length,25001);assert.equal(await version(page).inputValue(),'1');
+    await body.fill('Corrected short body');await save(page);await waitIdle(page);assert.equal(posts.length,2);assert.equal(await form(page).getAttribute('data-unsaved'),'false');
+});
+test('Article expired CSRF keeps entries and pauses the old tab',async t=>{
+    const {page,responses,posts}=await environment(t);await page.locator('[name=_csrf]').evaluate(el=>el.value='expired');
+    await title(page).fill('Retained expired-session article');await save(page);await waitPaused(page);
+    assert.equal(responses.at(-1).status,419);assert.equal(await version(page).inputValue(),'1');assert.equal(posts.length,1);
+});
+test('Article keeps topic previews bound to the saved topic and reflows enlarged phone text',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark'});await page.addStyleTag({content:'html{font-size:200%}'});
+    await page.getByText('Photo and article details',{exact:true}).click();await page.getByLabel('Topic (optional)',{exact:true}).fill('Coast & Garden');
+    await save(page);await waitIdle(page);const topic=page.locator('[data-article-topic-preview]');
+    assert.equal(await topic.getAttribute('href'),'/services/10/builder/blog-layout/preview?topic=Coast%20%26%20Garden');
+    await page.getByLabel('Topic (optional)',{exact:true}).fill('Newer unsaved topic');
+    assert.equal(await topic.getAttribute('href'),'/services/10/builder/blog-layout/preview?topic=Coast%20%26%20Garden');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.getByLabel('Topic (optional)',{exact:true}).fill('');await save(page);await waitIdle(page);assert.equal(await topic.isVisible(),false);
+});
+test('Article conflict keeps the original revision and opens a fresh saved copy without an opener',async t => {
+    const {page,fixture,posts} = await environment(t); await fixture({control:'peer'});
+    await title(page).fill('My conflicting draft'); await save(page); await waitPaused(page);
+    assert.equal(await version(page).inputValue(),'1'); assert.equal(await title(page).inputValue(),'My conflicting draft');
+    await form(page).evaluate(el => el.requestSubmit()); assert.equal(posts.length,1);
+    const popup=page.waitForEvent('popup'); await page.locator('[data-article-recovery]').click(); const fresh=await popup; await fresh.waitForLoadState();
+    assert.equal(await title(fresh).inputValue(),'Peer saved article'); assert.equal(await fresh.evaluate(() => window.opener),null);
+    await title(fresh).fill('Compared and reapplied'); await save(fresh); await waitIdle(fresh); assert.equal(await version(fresh).inputValue(),'3');
+    assert.equal(await version(page).inputValue(),'1'); assert.equal(await title(page).inputValue(),'My conflicting draft');
+});
+for (const control of ['signed-out','admin','other-customer','revoked','moved','fail-audit']) test(`Article pauses after ${control} while keeping authored text`,async t => {
+    const {page,fixture,posts,responses} = await environment(t); await fixture({control});
+    await title(page).fill('Keep this authored article'); await save(page); await waitPaused(page);
+    assert.ok([401,403,404,503].includes(responses.at(-1).status)); assert.equal(await version(page).inputValue(),'1');
+    assert.equal(await title(page).inputValue(),'Keep this authored article'); assert.equal(posts.length,1);
+    assert.equal((await page.locator('body').textContent()).includes('PRIVATE-DB-DETAIL'),false);
+});
+for (const field of ['request_id','identity','service_id','article_id','previous_revision','revision','values']) test(`Article rejects an unbound ${field} receipt`,async t => {
+    const {page,posts} = await environment(t,{intercept:(route,r) => {
+        const body=JSON.parse(r.body); if(field==='request_id'||field==='identity')body[field]='wrong';else body.receipt[field]=field==='values'?{}:'0';
+        return route.fulfill({status:r.status,headers:r.headers,body:JSON.stringify(body)});
+    }});
+    await title(page).fill('Unconfirmed receipt draft'); await save(page); await waitPaused(page);
+    assert.equal(await version(page).inputValue(),'1'); assert.equal(await title(page).inputValue(),'Unconfirmed receipt draft');
+    await form(page).evaluate(el=>el.requestSubmit()); assert.equal(posts.length,1);
+});
+for (const reply of ['html','invalid-json','network']) test(`Article retains a possibly committed draft after ${reply}`,async t => {
+    const {page,posts,responses} = await environment(t,{intercept:(route,r)=>reply==='network'?route.abort():route.fulfill({status:200,contentType:reply==='html'?'text/html':'application/json',body:reply==='html'?'<p>Unknown</p>':'{broken'})});
+    await title(page).fill('Possibly committed article'); await save(page); await waitPaused(page);
+    assert.equal(responses.at(-1).state.content.title,'Possibly committed article'); assert.equal(await version(page).inputValue(),'1');assert.equal(posts.length,1);
+});
+test('Article aborts at its actual timeout without replaying a possibly committed save',{timeout:45000},async t => {
+    let release;const gate=new Promise(resolve=>release=resolve);t.after(()=>release());
+    const {page,posts} = await environment(t,{intercept:async(route,r)=>{await gate;try{await deliver(route,r);}catch{}}});
+    await title(page).fill('Timed out article'); await save(page); await page.locator('form[data-save-paused=true]').waitFor({timeout:35000});
+    assert.equal(await version(page).inputValue(),'1');assert.equal(await title(page).inputValue(),'Timed out article');assert.equal(posts.length,1);release();
+});
+test('Article history restoration ignores a late response and keeps restored edits paused',async t => {
+    let release;const gate=new Promise(resolve=>release=resolve);t.after(()=>release());
+    const {page,posts} = await environment(t,{intercept:async(route,r)=>{await gate;try{await deliver(route,r);}catch{}}});
+    await title(page).fill('Submitted before history'); await save(page);
+    await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+    await title(page).fill('Restored newer typing');release();await waitPaused(page);
+    assert.equal(await version(page).inputValue(),'1');assert.equal(await title(page).inputValue(),'Restored newer typing');assert.equal(posts.length,1);
+});
+for (const options of [{javascript:false},{fetch:false},{asset:false}]) test(`Article native save remains available with ${JSON.stringify(options)}`,async t => {
+    const {page,posts,responses,documents} = await environment(t,options);
+    await title(page).fill('Native saved article');await save(page);
+    await page.locator('form[data-article-draft][data-unsaved=false] [name=title][value="Native saved article"]').waitFor();
+    assert.equal(posts.length,1);assert.ok(documents()>=2);assert.equal(responses.find(r=>r.status===302)?.headers.Location,path);
+});

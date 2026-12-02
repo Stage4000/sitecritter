@@ -7,14 +7,15 @@ $savedTopic = $article['content']['category'] ?? '';
 <div class="site-workspace"><p><?= e($website['name']) ?></p><h1><?= $articleId===null?'Write an article':'Edit article draft' ?></h1>
 <?php require __DIR__.'/partials/site-navigation.php';require __DIR__.'/partials/article-style.php'; ?>
 <p><strong>Private draft — not published.</strong><?php if(!$recoveryRequired): ?> Saving here does not change your live website.<?php endif; ?></p>
-<?php if($notice!==''): ?><div class="article-notice" role="alert"><strong><?= e($notice) ?></strong></div><?php endif; ?>
-<?php if($unsaved): ?><p><strong>Your edits are not confirmed saved.</strong> Keep this page open until you have checked them.</p><?php endif; ?>
+<?php if($notice!==''): ?><div class="article-notice" data-article-native-notice role="alert"><strong><?= e($notice) ?></strong></div><?php endif; ?>
+<?php if($unsaved): ?><p data-article-native-notice><strong>Your edits are not confirmed saved.</strong> Keep this page open until you have checked them.</p><?php endif; ?>
 <?php if($recoveryRequired): ?>
 <a class="site-link" target="_blank" rel="noopener" href="<?= e($articleId===null?$base:$base.'/'.$articleId) ?>"><?= $articleId===null?'Check your article list (new tab)':'Open latest saved draft (new tab)' ?></a>
 <div class="article-form" data-article-draft data-unsaved="true" data-save-paused="true">
 <?php else: ?>
-<form class="article-form" data-article-draft data-unsaved="<?= $unsaved?'true':'false' ?>" method="post" action="<?= e($base.'/'.($articleId??'new')) ?>">
+<form class="article-form" data-article-draft data-inline-article="<?= $articleId!==null && !empty($draftIdentity)?'true':'false' ?>" data-service-id="<?= e((string)$service['id']) ?>" data-article-id="<?= e((string)($articleId??'')) ?>" data-unsaved="<?= $unsaved?'true':'false' ?>" method="post" action="<?= e($base.'/'.($articleId??'new')) ?>">
 <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="revision" value="<?= e((string)$revision) ?>">
+<?php if ($articleId!==null): ?><input type="hidden" name="draft_identity" value="<?= e($draftIdentity??'') ?>"><?php endif; ?>
 <?php endif; ?>
 <label for="article-title">Article title</label><input id="article-title" name="title" maxlength="200" required value="<?= e((string)($values['title']??'')) ?>">
 <label for="article-body">Your article</label><textarea class="article-body" id="article-body" name="body" maxlength="50000" aria-describedby="body-help"><?= e((string)($values['body']??'')) ?></textarea><small id="body-help">Write in plain text. Use a blank line between paragraphs.<?php if(!$recoveryRequired): ?> You can save an unfinished draft.<?php endif; ?></small>
@@ -35,8 +36,12 @@ $savedTopic = $article['content']['category'] ?? '';
 <p id="article-save-status" aria-live="polite">Your edits stay on this page while you check what was saved.</p></div>
 <?php else: ?>
 <p id="article-save-status" aria-live="polite"><?= $unsaved?'Your edits are not confirmed saved.':($articleId===null?'Start your draft, then choose Save draft.':'Showing your last saved draft.') ?></p>
+<?php if ($articleId!==null): ?>
+<div class="alert site-notice" data-article-feedback tabindex="-1" hidden><p data-article-message></p><a class="site-link" data-article-recovery href="<?= e($base.'/'.$articleId) ?>" target="_blank" rel="noopener noreferrer" hidden>Open latest saved draft (new tab) to compare</a></div>
+<p data-article-loaded-guidance hidden>Preview opens saved content; save newer edits first. The version list below was loaded when this editor opened. <a href="<?= e($base.'/'.$articleId) ?>" target="_blank" rel="noopener noreferrer">Open a fresh saved draft (new tab)</a> to refresh it.</p>
+<?php endif; ?>
 <div class="article-actions"><button type="submit">Save draft</button><?php if($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/preview') ?>">Preview saved draft (new tab)</a><?php endif; ?>
-<?php if ($savedTopic !== ''): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e('/services/' . (int) $service['id'] . '/builder/blog-layout/preview?topic=' . rawurlencode($savedTopic)) ?>">Preview saved topic archive (new tab)</a><?php endif; ?></div>
+<?php if ($articleId!==null): ?><a class="site-link" data-article-topic-preview target="_blank" rel="noopener" href="<?= e('/services/' . (int) $service['id'] . '/builder/blog-layout/preview?topic=' . rawurlencode($savedTopic)) ?>"<?= $savedTopic===''?' hidden':'' ?>>Preview saved topic archive (new tab)</a><?php endif; ?></div>
 <p>Save first to include your latest changes in the preview. Unsaved changes stay only on this page.</p></form>
 <?php endif; ?>
 <section aria-labelledby="article-time-heading">
@@ -48,6 +53,6 @@ $savedTopic = $article['content']['category'] ?? '';
 <a class="site-link" target="_blank" rel="noopener" href="<?= e($base) ?>">Article list (new tab)</a>
 <?php endif; ?>
 <?php if(($revisions??[])!==[]): ?><details><summary>Saved versions</summary><p>The 50 most recent versions are shown. Open a version to review it before restoring. Times use server time.</p><ul><?php foreach($revisions as $saved): ?><li><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/versions/'.(int)$saved['revision']) ?>">Review version <?= e((string)$saved['revision']) ?> (new tab)</a> · <?= e((string)$saved['created_at']) ?></li><?php endforeach; ?></ul></details><?php endif; ?>
-</div><script src="/assets/article-draft.js" defer></script>
+</div><script src="/assets/article-draft.js?v=article-inline-1" defer></script>
 
 <script src="/assets/media-picker.js" defer></script>

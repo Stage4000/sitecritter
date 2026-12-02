@@ -268,18 +268,36 @@ final class BlogService
     /** @param array<mixed> $input */
     public function saveDraft(int $customerId,int $serviceId,?int $articleId,array $input,int $expectedRevision,int $actor):int
     {
+        return (int)$this->saveDraftWithReceipt($customerId,$serviceId,$articleId,$input,$expectedRevision,$actor)['article_id'];
+    }
+
+    /** @param array<mixed> $input
+     * @param (callable():void)|null $authorize
+     * @return array{service_id:string,article_id:string,previous_revision:string,revision:string,values:array<string,string>}
+     */
+    public function saveDraftWithReceipt(int $customerId,int $serviceId,?int $articleId,array $input,int $expectedRevision,int $actor,
+        ?int $websiteIdentity=null, ?callable $authorize=null):array
+    {
         if($expectedRevision<0 || $expectedRevision>=PHP_INT_MAX-1 || ($articleId!==null && $articleId<1)){throw new DomainException('Invalid article revision.');}
-        $content=$this->normalize($input);$this->owned($customerId,$serviceId);
-        return BlogTransaction::run($this->app->db()->pdo(),$actor,$customerId,function()use($customerId,$serviceId,$articleId,$expectedRevision,$actor,$content):int {
+        try { $content=$this->normalize($input); }
+        catch (DomainException $error) { throw new BlogDraftValidation($error->getMessage(),0,$error); }
+        $this->owned($customerId,$serviceId);
+        return BlogTransaction::run($this->app->db()->pdo(),$actor,$customerId,function()use($customerId,$serviceId,$articleId,$expectedRevision,$actor,$content,$websiteIdentity,$authorize):array {
+            if ($authorize !== null) $authorize();
             $site=$this->owned($customerId,$serviceId,true);
-            if($content['asset_id']!==null){$valid=false;foreach($this->assets((int)$site['id'],$serviceId,true) as $asset){if($asset['id']===$content['asset_id']){$valid=true;}}if(!$valid){throw new DomainException('Choose a photo from this website.');}}
+            if ($websiteIdentity !== null && $websiteIdentity !== (int)$site['id']) throw new DomainException('Article website changed.');
+            if($content['asset_id']!==null){$valid=false;foreach($this->assets((int)$site['id'],$serviceId,true) as $asset){if($asset['id']===$content['asset_id']){$valid=true;}}if(!$valid){throw new BlogDraftValidation('Choose a photo from this website.');}}
             $id=$articleId;
             if($id===null){if($expectedRevision!==0){throw new BlogConflict('Draft changed.');}$this->execute('INSERT INTO website_articles(website_id,revision,created_at,updated_at) VALUES(:website,0,NOW(),NOW())',['website'=>(int)$site['id']]);$id=(int)$this->app->db()->pdo()->lastInsertId();}
             else{$row=$this->rows('SELECT revision FROM website_articles WHERE id=:id AND website_id=:website'.$this->lock(),['id'=>$id,'website'=>(int)$site['id']])[0]??null;if(!$row){throw new DomainException('Article unavailable.');}if((int)$row['revision']!==$expectedRevision){throw new BlogConflict('Draft changed.');}}
             $revision=$expectedRevision+1;
             $this->execute('INSERT INTO website_article_revisions(article_id,revision,content_json,created_at) VALUES(:id,:revision,:json,NOW())',['id'=>$id,'revision'=>$revision,'json'=>json_encode($content,JSON_THROW_ON_ERROR)]);
             $query=$this->app->db()->pdo()->prepare('UPDATE website_articles SET revision=:new,updated_at=NOW() WHERE id=:id AND website_id=:website AND revision=:old');$query->execute(['new'=>$revision,'id'=>$id,'website'=>(int)$site['id'],'old'=>$expectedRevision]);if($query->rowCount()!==1){throw new BlogConflict('Draft changed.');}
-            $this->app->audit()->log($actor,'blog.draft_saved','website_article',$id,['revision'=>$revision]);return $id;
+            $this->app->audit()->log($actor,'blog.draft_saved','website_article',$id,['revision'=>$revision]);
+            $values=[];
+            foreach ($content as $field=>$value) $values[(string)$field]=$value===null?'':(string)$value;
+            return ['service_id'=>(string)$serviceId,'article_id'=>(string)$id,'previous_revision'=>(string)$expectedRevision,
+                'revision'=>(string)$revision,'values'=>$values];
         });
     }
     /** @return array<mixed> */
