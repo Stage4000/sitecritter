@@ -17,7 +17,7 @@ foreach ($healthChecks as $check) {
 <section class="card mb-4 site-health" aria-labelledby="site-health-heading" id="site-health" tabindex="-1">
     <div class="card-body">
         <h2 class="h5" id="site-health-heading">Launch checklist</h2>
-        <p>See what’s on record for your domain, HTTPS, publication, and backups. This checklist does not test your live site or change anything.</p>
+        <p>See what’s on record for your domain, HTTPS, website delivery, and backups. This checklist does not test your live site or change anything.</p>
         <p class="small">For backups, Healthy means a recent completed backup has coverage and checksum details on record. Pending means another step or result is needed. Failed needs attention. Unknown means there’s no verification available; Stale means the evidence is old. Withdrawn means a publication withdrawal is on record. These statuses don’t confirm that your site is ready to launch.</p>
         <?php if ($reviewFirst !== null): ?>
             <section class="border rounded p-3 mb-4" aria-labelledby="site-health-review-first">
@@ -50,8 +50,8 @@ foreach ($healthChecks as $check) {
                 </li>
                 <li class="mb-2">
                     On your phone, open the home page and a few important pages, such as Contact. Check that your menu, text,
-                    and images are easy to use without signing in. If you see an old page or a draft, review what is published.
-                    <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#website">Review this site’s publication</a>
+                    and images are easy to use without signing in. If you see an old or unexpected page, review this website’s setup.
+                    <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#website">Review this site’s setup</a>
                 </li>
                 <li>
                     Before changing or sharing the site, review the latest backup’s date and what it covers.
@@ -76,7 +76,7 @@ foreach ($healthChecks as $check) {
                                 <ol class="mb-2 ps-3">
                                     <li>Look at <strong>Last delegation check</strong>. If a date is shown, that’s when your domain’s nameservers were last checked. It doesn’t tell you whether they’re correct today.</li>
                                     <li>Open this website’s domain settings and compare the nameservers listed there with the ones at your domain registrar, the company where you manage the domain.</li>
-                                    <li>When you’re ready, use the check on the domain page if it’s available. Check HTTPS and publication separately before sharing the site.</li>
+                                    <li>When you’re ready, use the check on the domain page if it’s available. Check HTTPS and the public website separately before sharing the site.</li>
                                 </ol>
                             </div>
                             <?php if (!empty($service['dns_nameservers'])): ?>

@@ -70,27 +70,35 @@ final class SiteHealthChecklist
         $checks[] = $this->check('HTTPS', $sslState, $sslText, null, 'Review SSL details', $base . '#ssl', $issued, 'Certificate issued');
 
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
-        $published = $this->time($website['published_at'] ?? null, $now);
-        $status = $website['publish_status'] ?? '';
-        $publishState = match ($status) {
-            'draft', 'publishing', 'queued' => 'pending',
-            'failed' => 'failed',
-            'unpublished' => 'withdrawn',
-            default => 'unknown',
-        };
-        $publishText = match ($status) {
-            'published' => 'A saved publication is recorded. Public delivery and the current live release have not been verified here.',
-            'draft' => 'This website is saved as a draft. Review its content before choosing whether to publish.',
-            'publishing', 'queued' => 'Publication is recorded as pending. Review website details for its outcome.',
-            'failed' => 'The saved publication reports a failure. Review website details before trying again.',
-            'unpublished' => 'The saved publication was withdrawn. Review website details when you are ready to publish again.',
-            default => 'No usable publication record is available. Review website details to understand how this site is hosted.',
-        };
-        if ($status === 'published' && $published !== null && $this->stale($published, $now, 86400)) {
-            $publishState = 'stale';
+        // Saved content ownership does not depend on the current plan's Builder access.
+        $builderOwnsWebsite = in_array($website['builder_enrolled'] ?? null, [1, '1', true], true);
+        if ($website !== [] && ($service['service_type'] ?? null) === 'website_hosting' && !$builderOwnsWebsite) {
+            $checks[] = $this->check('Website delivery', 'unknown',
+                'This website is managed outside Builder. SiteCritter has not verified public delivery here. Review your hosting setup; you do not need to publish in Builder.',
+                null, 'Review hosting setup', $base . '#website');
+        } else {
+            $published = $this->time($website['published_at'] ?? null, $now);
+            $status = $website['publish_status'] ?? '';
+            $publishState = match ($status) {
+                'draft', 'publishing', 'queued' => 'pending',
+                'failed' => 'failed',
+                'unpublished' => 'withdrawn',
+                default => 'unknown',
+            };
+            $publishText = match ($status) {
+                'published' => 'A saved publication is recorded. Public delivery and the current live release have not been verified here.',
+                'draft' => 'This website is saved as a draft. Review its content before choosing whether to publish.',
+                'publishing', 'queued' => 'Publication is recorded as pending. Review website details for its outcome.',
+                'failed' => 'The saved publication reports a failure. Review website details before trying again.',
+                'unpublished' => 'The saved publication was withdrawn. Review website details when you are ready to publish again.',
+                default => 'No usable publication record is available. Review website details to understand how this site is hosted.',
+            };
+            if ($status === 'published' && $published !== null && $this->stale($published, $now, 86400)) {
+                $publishState = 'stale';
+            }
+            $publicationTimeLabel = $status === 'unpublished' ? 'Withdrawal recorded' : 'Publication recorded';
+            $checks[] = $this->check('Publish state', $publishState, $publishText, null, 'Review website details', $base . '#website', $published, $publicationTimeLabel);
         }
-        $publicationTimeLabel = $status === 'unpublished' ? 'Withdrawal recorded' : 'Publication recorded';
-        $checks[] = $this->check('Publish state', $publishState, $publishText, null, 'Review website details', $base . '#website', $published, $publicationTimeLabel);
 
         $backups = (array) ($service['backups'] ?? []);
         $latest = $backups[0] ?? [];

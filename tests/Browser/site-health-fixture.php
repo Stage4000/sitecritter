@@ -6,6 +6,7 @@ $_SESSION = ['_csrf_token'=>'synthetic-health-token'];
 $id = match ($argv[1] ?? '') {
     '21' => 21,
     '22' => 22,
+    '23' => 23,
     default => 10,
 };
 $service = ['id'=>$id,'product_name'=>'Hosting','name'=>'Synthetic website '.$id,'service_type'=>'website_hosting',
@@ -27,8 +28,14 @@ if ($id === 10) {
             'integrity'=>['sha256'=>str_repeat('a',64),'size_bytes'=>123]]]];
 }
 if ($id === 22) {
+    $service['builder_enabled'] = 0;
     $service['website'] = ['id'=>2,'builder_enrolled'=>1,'publish_status'=>'unpublished',
         'published_at'=>gmdate('Y-m-d H:i:s',time()-1800),'site_path'=>'/synthetic/unpublished','pages'=>[]];
+}
+if ($id === 23) {
+    $service['status'] = 'active';
+    $service['builder_enabled'] = 0;
+    $service['website'] = ['id'=>3,'builder_enrolled'=>0,'publish_status'=>'failed','site_path'=>'/synthetic/existing-site','pages'=>[]];
 }
 $onboarding = (new App\Services\OnboardingService())->serviceChecklist($service);
 echo '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Health fixture</title><body>';
