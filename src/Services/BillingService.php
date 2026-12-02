@@ -402,7 +402,8 @@ class BillingService
             $this->app->serviceLifecycle()->queueProvisioning($serviceId, $actorId, true);
             $this->activateSubscription($pdo, $serviceId, $invoiceId);
             $this->app->audit()->log($actorId, 'billing.initial_invoice_waived', 'invoice', $invoiceId, [
-                'order_id' => $orderId, 'service_id' => $serviceId, 'reason' => $reason,
+                'invoice_id' => $invoiceId, 'order_id' => $orderId, 'service_id' => $serviceId,
+                'customer_id' => (int) $invoice['customer_id'], 'reason' => $reason,
             ]);
             if (!$pdo->commit()) {
                 throw new RuntimeException('Invoice waiver could not be confirmed.');

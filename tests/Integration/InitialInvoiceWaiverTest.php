@@ -106,6 +106,38 @@ try {
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='billing.initial_invoice_waived' AND actor_user_id=1")->fetchColumn());
 
+    $origin = 'https://waived.fixture.invalid';
+    $publisher = new App\Services\BuilderRedirectPublication(new Application($config + [
+        'builder' => ['release_bindings' => [$service => ['website_id' => 42, 'customer_id' => 1, 'origin' => $origin]]],
+    ]));
+    $site = ['service' => ['id' => $service, 'customer_id' => 1, 'status' => 'active', 'billing_status' => 'current',
+        'service_type' => 'website_hosting', 'parent_hold_service_id' => null, 'suspension_reason' => null], 'website' => ['id' => 42]];
+    $pdo->exec("UPDATE services SET status='active' WHERE id=$service;
+        INSERT INTO domains (customer_id,service_id,domain_name,is_primary,status,created_at,updated_at)
+        VALUES(1,$service,'waived.fixture.invalid',1,'dns_ready',NOW(),NOW())");
+    test_assert_same($origin, $publisher->verifyBackupDestination($site));
+    foreach ([['customer_id' => 2], ['id' => $serviceOf($legacy)], ['billing_status' => 'overdue'],
+        ['parent_hold_service_id' => $serviceOf($legacy)], ['suspension_reason' => 'Fixture hold'], ['status' => 'suspended']] as $override) {
+        $invalid = array_replace($site, ['service' => array_replace($site['service'], $override)]);
+        test_assert_throws(fn() => $publisher->verifyBackupDestination($invalid), RuntimeException::class, 'held or inactive');
+    }
+    $pdo->exec("UPDATE services SET suspension_reason='Fixture hold' WHERE id=$service");
+    test_assert_throws(fn() => $publisher->verifyBackupDestination($site), RuntimeException::class, 'held or inactive');
+    $pdo->exec("UPDATE services SET suspension_reason=NULL WHERE id=$service");
+    $audit = $pdo->query("SELECT id,context_json FROM audit_logs WHERE entity_type='invoice' AND action='billing.initial_invoice_waived' AND entity_id=$invoice")->fetch(PDO::FETCH_ASSOC);
+    $auditContext = json_decode((string) $audit['context_json'], true, 512, JSON_THROW_ON_ERROR);
+    $writeAudit = $pdo->prepare('UPDATE audit_logs SET context_json=? WHERE id=?');
+    foreach (['customer_id', 'service_id', 'invoice_id', 'order_id'] as $field) {
+        $writeAudit->execute([json_encode(array_replace($auditContext, [$field => -1]), JSON_THROW_ON_ERROR), $audit['id']]);
+        test_assert_throws(fn() => $publisher->verifyBackupDestination($site), RuntimeException::class, 'held or inactive');
+    }
+    $writeAudit->execute([$audit['context_json'], $audit['id']]);
+    $pdo->exec("UPDATE domains SET status='pending_dns' WHERE service_id=$service");
+    test_assert_throws(fn() => $publisher->verifyBackupDestination($site), RuntimeException::class, 'origin');
+    $pdo->exec("UPDATE domains SET status='dns_ready' WHERE service_id=$service");
+    test_assert_same($origin, $publisher->verifyBackupDestination($site));
+    echo "[PASS] Checked publication destination accepts only exact audited waiver proof; wrong account, service, order, invoice, holds and DNS reject\n";
+
     $outageInvoice = $app->billing()->createOrderFromPlan(1, 1, 2);
     $checkoutService = [$serviceOf($outageInvoice), $outageInvoice];
     test_assert_throws(fn() => $checkout->startStripeCheckoutForCustomer(1, $outageInvoice, 2), RuntimeException::class, 'Stripe rejected');
