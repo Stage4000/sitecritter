@@ -661,3 +661,49 @@ for(const width of [390,1280])test('stable ticket references distinguish duplica
     assert.equal(await reference.textContent(),'');
     assert.equal(await agent.locator('#inbox button').count(),0);
 });
+
+
+for(const oldOutcome of ['saved','failed','forbidden']){
+ test('late reply '+oldOutcome+' cannot change a new account send in a shared workspace',{timeout:45000},async t=>{
+  const {context,visitor,agent,origin,fixture}=await environment(t,390);fixture('shared-workspace');
+  await create(visitor);await open(agent,origin);
+  let releaseOld,releaseNew,startedOld,startedNew;
+  const oldGate=new Promise(r=>{releaseOld=r}),newGate=new Promise(r=>{releaseNew=r});
+  const oldStarted=new Promise(r=>{startedOld=r}),newStarted=new Promise(r=>{startedNew=r}),sends=[];
+  await context.route('**/support-api.php',async route=>{
+   const input=route.request().postDataJSON();
+   if(!['send','note'].includes(input?.action))return route.continue();
+   sends.push({id:input.client_id,user:route.request().headers()['x-support-user'],action:input.action});
+   const index=sends.length,response=await route.fetch();
+   if(index===1){startedOld();await oldGate;if(oldOutcome==='failed')return route.fulfill({status:503,json:{error:'Old sender acknowledgement unavailable'}});if(oldOutcome==='forbidden')return route.fulfill({status:403,json:{error:'Old account access expired'}})}
+   else if(index===2){startedNew();await newGate}
+   return route.fulfill({response});
+  });
+  try{
+   await agent.getByLabel('Reply',{exact:true}).fill('Same text in separate account drafts');
+   await agent.getByRole('button',{name:'Send',exact:true}).click();await oldStarted;
+   fixture('switch');
+   await agent.getByRole('heading',{name:'Select a ticket',exact:true}).waitFor();
+   assert.equal(await agent.locator('#messages').innerText(),'');
+   await agent.getByRole('button',{name:/Synthetic browser ticket ·/}).click();
+   await agent.getByRole('heading',{name:'Synthetic browser ticket',exact:true}).waitFor();
+   await agent.getByLabel('Reply',{exact:true}).fill('Same text in separate account drafts');
+   await agent.getByLabel('Internal note (agents only)').check();
+   assert.equal(await agent.getByRole('button',{name:'Send',exact:true}).isDisabled(),false,'The new account must own its send control after private state resets.');
+   await agent.getByRole('button',{name:'Send',exact:true}).click();await newStarted;
+   const nextPoll=agent.waitForResponse(response=>new URL(response.url()).searchParams.get('action')==='inbox'&&response.ok());
+   releaseOld();await nextPoll;
+   await agent.waitForFunction(()=>document.querySelector('#assigned').querySelector('option[value="2"]'));
+   assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Same text in separate account drafts');
+   assert.equal(await agent.getByLabel('Internal note (agents only)').isChecked(),true);
+   assert.equal(await agent.getByRole('button',{name:'Send',exact:true}).isDisabled(),true,'An old callback must not release the new send control.');
+   assert.equal(sends.length,2);assert.notEqual(sends[0].id,sends[1].id);
+   assert.deepEqual(sends.map(send=>[send.user,send.action]),[['1','send'],['2','note']]);
+   releaseNew();
+   await agent.waitForFunction(()=>document.querySelector('#body').value===''&&!document.querySelector('#reply button').disabled);
+   assert.equal(JSON.parse(fixture('counts')).messages,3);
+   await visitor.reload();await visitor.getByText('Support: Same text in separate account drafts',{exact:true}).waitFor();
+   assert.equal(await visitor.getByText('Support: Same text in separate account drafts',{exact:true}).count(),1,'The new account internal note remains private.');
+  }finally{releaseOld();releaseNew();await context.unrouteAll({behavior:'wait'})}
+ });
+}
