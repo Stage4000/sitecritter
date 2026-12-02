@@ -43,7 +43,7 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
         <p hidden data-palette-empty>No blocks match. Try a different search.</p>
         <div class="studio-palette-grid" data-palette-options></div>
     </div>
-    <p class="studio-help">Only saving updates the draft. Use the responsive preview below to see the saved page before publishing.
+    <p class="studio-help">Only saving updates the draft. Use Undo remove to restore recently removed blocks before saving. Use the responsive preview below to see the saved page before publishing.
         <?php if (!empty($service['id'])): ?>
             <a href="/services/<?= (int) $service['id'] ?>/builder#builder-media" target="_blank" rel="noopener">Open the media library (new tab)</a>.
         <?php endif; ?>
@@ -62,4 +62,4 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <noscript><p class="alert alert-info">This page uses the block editor. Turn on JavaScript to edit its blocks. Other page settings can still be saved.</p></noscript>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=12" defer></script>
+<script src="/assets/block-studio.js?v=13" defer></script>

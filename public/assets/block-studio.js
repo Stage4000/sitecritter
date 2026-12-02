@@ -26,7 +26,7 @@
     let stack = parse(payload.value, []);
     if (!Array.isArray(stack)) return;
     stack = stack.filter(item => item && allowed.includes(item.type));
-    let lastRemoved = null;
+    const removedBlocks = [];
     let reorderTarget = null;
     let dragFrom = null;
     let paletteButton = null;
@@ -51,7 +51,7 @@
             mode.value = 'blocks';
             form.dispatchEvent(new Event('builder:block-change'));
         }
-        undoButton.hidden = !lastRemoved;
+        undoButton.hidden = removedBlocks.length === 0;
         undoButton.disabled = stack.length >= 30;
         paletteOptions.querySelectorAll('[data-insert]').forEach(option => {
             option.disabled = stack.length >= 30 || (option.dataset.insert === 'form' && stack.some(block => block.type === 'form'));
@@ -376,11 +376,12 @@
         });
         copy.disabled = block.type === 'form' || stack.length >= 30;
         const remove = button('Remove', () => {
-            lastRemoved = {block: stack.splice(index, 1)[0], index};
+            removedBlocks.push({block: stack.splice(index, 1)[0], index});
+            if (removedBlocks.length > 30) removedBlocks.shift();
             sync(); draw();
             if (stack.length) focusCard(Math.min(index, stack.length - 1));
             else studio.querySelector('[data-open-palette]').focus();
-            setStatus('Block removed. Undo is available before saving.');
+            setStatus(names[block.type] + ' removed. Use Undo remove to restore a recent block before saving.');
         });
         const insert = button('Add after', () => setPalette(palette.hidden || paletteAfter !== block, insert, block));
         insert.disabled = stack.length >= 30;
@@ -492,13 +493,15 @@
     });
     palette.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); setPalette(false); } });
     undoButton.addEventListener('click', () => {
-        if (!lastRemoved || stack.length >= 30) return;
-        const {block, index} = lastRemoved;
+        if (removedBlocks.length === 0 || stack.length >= 30) return;
+        const {block, index} = removedBlocks[removedBlocks.length - 1];
         if (block.type === 'form' && stack.some(current => current.type === 'form')) { setStatus('Remove the current contact form before restoring the previous one.'); return; }
-        lastRemoved = null;
-        stack.splice(index, 0, block);
-        sync(); draw(); focusCard(Math.min(index, stack.length - 1));
-        setStatus('Block restored.');
+        removedBlocks.pop();
+        const target = Math.min(index, stack.length);
+        stack.splice(target, 0, block);
+        sync(); draw(); focusCard(target);
+        setStatus(names[block.type] + ' restored at position ' + (target + 1) + '.' +
+            (removedBlocks.length > 0 ? ' Undo remove is still available for earlier removals.' : ''));
     });
     form.classList.add('is-using-stack');
     studio.hidden = false;
