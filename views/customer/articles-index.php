@@ -1,10 +1,12 @@
 <?php
 $articlesPath = '/services/' . (int) $service['id'] . '/articles';
 $topic = $topic ?? null;
+$titleSearch = $titleSearch ?? '';
 $previewQuery = '?' . http_build_query(array_filter([
-    'from_drafts' => '1', 'topic' => $topic, 'before' => $before,
+    'from_drafts' => '1', 'topic' => $topic, 'q' => $titleSearch === '' ? null : $titleSearch, 'before' => $before,
 ], static fn ($value): bool => $value !== null), '', '&', PHP_QUERY_RFC3986);
-$filteredPath = $topic === null ? $articlesPath : $articlesPath . '?topic=' . rawurlencode($topic);
+$filterQuery = http_build_query(['topic'=>$topic, 'q'=>$titleSearch === '' ? null : $titleSearch], '', '&', PHP_QUERY_RFC3986);
+$filteredPath = $articlesPath . ($filterQuery !== '' ? '?' . $filterQuery : '');
 ?>
 <div class="site-workspace">
     <p><?= e($website['name']) ?></p>
@@ -14,21 +16,36 @@ $filteredPath = $topic === null ? $articlesPath : $articlesPath . '?topic=' . ra
     <p>Articles in this workspace are private drafts. Publishing is not available in this version.</p>
     <a class="site-link" href="<?= e($articlesPath . '/new') ?>">Write an article</a>
 
-    <?php if ($articles !== [] || $topic !== null || $before !== null): ?>
+    <?php if (!empty($notice)): ?><p class="article-notice" role="alert"><?= e($notice) ?></p><?php endif; ?>
+    <form class="my-4" method="get" action="<?= e($articlesPath) ?>" role="search" aria-label="Search article draft titles">
+        <?php if ($topic !== null): ?><input type="hidden" name="topic" value="<?= e($topic) ?>"><?php endif; ?>
+        <label class="form-label fw-semibold" for="article-title-search">Search saved titles</label>
+        <div class="d-flex flex-wrap gap-2">
+            <input class="form-control" style="max-width:22rem;min-height:44px" id="article-title-search" type="search" name="q" maxlength="80" value="<?= e($titleSearch) ?>">
+            <button class="btn btn-outline-primary" style="min-height:44px" type="submit">Search drafts</button>
+            <?php if ($titleSearch !== ''): ?><a class="site-link" href="<?= e($topic === null ? $articlesPath : $articlesPath . '?topic=' . rawurlencode($topic)) ?>">Clear title search</a><?php endif; ?>
+        </div>
+    </form>
+
+    <?php if ($articles !== [] || $topic !== null || $before !== null || $titleSearch !== ''): ?>
         <form class="my-4" method="get" action="<?= e($articlesPath) ?>" role="search" aria-label="Filter article drafts">
+            <?php if ($titleSearch !== ''): ?><input type="hidden" name="q" value="<?= e($titleSearch) ?>"><?php endif; ?>
             <label class="form-label fw-semibold" for="article-topic-filter">Topic</label>
             <div class="d-flex flex-wrap gap-2">
                 <input class="form-control" style="max-width:22rem; min-height:44px" type="text" id="article-topic-filter"
                     name="topic" maxlength="80" value="<?= e($topic ?? '') ?>" aria-describedby="article-topic-filter-help">
                 <button class="btn btn-outline-primary" type="submit" style="min-height:44px">Filter drafts</button>
-                <?php if ($topic !== null): ?><a class="site-link" href="<?= e($articlesPath) ?>">Clear topic</a><?php endif; ?>
+                <?php if ($topic !== null): ?><a class="site-link" href="<?= e($titleSearch === '' ? $articlesPath : $articlesPath . '?q=' . rawurlencode($titleSearch)) ?>">Clear topic</a><?php endif; ?>
             </div>
             <p class="form-text mb-0" id="article-topic-filter-help">Use the exact saved topic, including capitalization.</p>
         </form>
     <?php endif; ?>
 
     <?php if ($articles === []): ?>
-        <?php if ($before !== null): ?>
+        <?php if ($titleSearch !== ''): ?>
+            <h2>No matching saved titles</h2>
+            <p>Try a shorter title search or clear it to see more drafts.</p>
+        <?php elseif ($before !== null): ?>
             <h2>No older articles</h2>
         <?php elseif ($topic !== null): ?>
             <h2 class="text-break">No saved drafts use <?= e($topic) ?></h2>
@@ -59,7 +76,7 @@ $filteredPath = $topic === null ? $articlesPath : $articlesPath . '?topic=' . ra
                         aria-label="Preview saved draft: <?= e($draftTitle) ?>">Preview saved draft</a>
                 </div>
                 <?php if ($topic === null && $savedTopic !== ''): ?>
-                    <a class="site-link mt-2 text-break" href="<?= e($articlesPath . '?topic=' . rawurlencode($savedTopic)) ?>"
+                    <a class="site-link mt-2 text-break" href="<?= e($articlesPath . '?topic=' . rawurlencode($savedTopic) . ($titleSearch === '' ? '' : '&q=' . rawurlencode($titleSearch))) ?>"
                         aria-label="Filter by topic <?= e($savedTopic) ?>"><?= e($savedTopic) ?></a>
                 <?php endif; ?>
             </article>
@@ -69,7 +86,7 @@ $filteredPath = $topic === null ? $articlesPath : $articlesPath . '?topic=' . ra
     <?php if ($before !== null || $nextBefore !== null): ?>
         <nav class="d-flex flex-wrap gap-2" aria-label="Article pages">
             <?php if ($before !== null): ?><a class="site-link" href="<?= e($filteredPath) ?>">Newest articles</a><?php endif; ?>
-            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($filteredPath . ($topic === null ? '?' : '&') . 'before=' . (int) $nextBefore) ?>">Older articles</a><?php endif; ?>
+            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($filteredPath . ($filterQuery === '' ? '?' : '&') . 'before=' . (int) $nextBefore) ?>">Older articles</a><?php endif; ?>
         </nav>
     <?php endif; ?>
 </div>
