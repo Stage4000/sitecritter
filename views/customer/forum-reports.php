@@ -2,6 +2,11 @@
 $forumPath = '/services/' . (int) $service['id'] . '/forum';
 $queuePath = $forumPath . '/reports';
 $filterPath = $queuePath . '?state=' . ($resolved ? 'resolved' : 'open');
+$detailQuery = ['queue_state' => $resolved ? 'resolved' : 'open'];
+if ($before !== null) {
+    $detailQuery['queue_before'] = (int) $before;
+}
+$detailSuffix = '?' . http_build_query($detailQuery);
 ?>
 <div class="site-workspace forum-workspace">
     <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
@@ -34,7 +39,7 @@ $filterPath = $queuePath . '?state=' . ($resolved ? 'resolved' : 'open');
                 <li class="card card-body d-grid gap-2">
                     <h2 class="h5 mb-0"><?= e($item['thread_title']) ?></h2>
                     <p class="forum-description mb-0"><?= e($item['reason']) ?></p>
-                    <div><a class="site-link" href="<?= e($queuePath) ?>/<?= (int) $item['id'] ?>" aria-label="Review report for <?= e($item['thread_title']) ?>">Review report</a></div>
+                    <div><a class="site-link" href="<?= e($queuePath . '/' . (int) $item['id'] . $detailSuffix) ?>" aria-label="Review report for <?= e($item['thread_title']) ?>">Review report</a></div>
                 </li>
             <?php endforeach; ?>
         </ul>

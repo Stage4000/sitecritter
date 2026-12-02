@@ -246,3 +246,38 @@ test('reply visibility keeps the older private replies page through cancel and s
     assert.equal((await fixture({ path:withReturn, customer:2 })).status, 404);
     await fits(page);
 });
+
+test('owner report returns to the originating queue page even after changing status', async t => {
+    const { page, fixture } = await environment(t, 390, false);
+    const csrf = { _csrf: 'forum-browser-token' };
+    const reports = origin + root + '/reports';
+    const created = await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: {
+        ...csrf, action: 'save', category_revision: '1', create_key: 'a'.repeat(32),
+        title: 'Report cursor fixture', body: 'Opening message',
+    } });
+    assert.equal(created.status, 303);
+    const flagged = await fixture({ method: 'POST', path: root + '/threads/1/report', form: {
+        ...csrf, thread_revision: '1', category_revision: '1', create_key: 'c'.repeat(32), reason: 'Fixture issue',
+    } });
+    assert.equal(flagged.status, 303);
+    await page.goto(reports + '?state=open&before=30');
+    await keyboard(page, page.getByRole('link', { name: 'Review report for Report cursor fixture' }));
+    const detail = reports + '/1?queue_state=open&queue_before=30';
+    await page.waitForURL(detail);
+    let back = page.getByRole('link', { name: 'Back to owner reports' });
+    assert.equal(await back.getAttribute('href'), root + '/reports?state=open&before=30');
+    await page.getByLabel('Reason for this decision').fill('Reviewed the issue');
+    await page.getByRole('button', { name: 'Resolve report', exact: true }).press('Enter');
+    await page.getByRole('button', { name: 'Reopen report', exact: true }).waitFor();
+    assert.equal(page.url(), detail);
+    await back.press('Enter');
+    await page.waitForURL(reports + '?state=open&before=30');
+    await page.getByRole('heading', { name: 'No older reports' }).waitFor();
+    await page.goto(reports + '?state=resolved&before=30');
+    await keyboard(page, page.getByRole('link', { name: 'Review report for Report cursor fixture' }));
+    await page.waitForURL(reports + '/1?queue_state=resolved&queue_before=30');
+    assert.equal(await back.getAttribute('href'), root + '/reports?state=resolved&before=30');
+    await page.goto(reports + '/1?queue_state=other&queue_before=https%3A%2F%2Finvalid.test');
+    assert.equal(await back.getAttribute('href'), root + '/reports?state=resolved');
+    await fits(page);
+});
