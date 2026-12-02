@@ -543,8 +543,14 @@ test('older variants stay in context after native validation and a successful st
     assert.equal(new URL(await back.getAttribute('href'), origin).href, older);
 
     await stock.fill('8');
-    await keyboard(page, save);
-    await page.getByText('Variant draft saved.', {exact:true}).waitFor();
+    await Promise.all([
+        page.waitForResponse(response => response.url() === draft && response.request().method() === 'GET'),
+        keyboard(page, save),
+    ]);
+    assert.equal(responses.at(-2).status, 302);
+    assert.equal(responses.at(-2).headers.Location, new URL(draft).pathname + new URL(draft).search);
+    assert.equal(responses.at(-1).status, 200);
+    assert.equal(await stock.inputValue(), '8');
     assert.equal(page.url(), draft);
     await keyboard(page, back);
     await page.waitForURL(older);
