@@ -95,6 +95,9 @@ PHP;
     $s=$db->prepare("INSERT INTO support_conversations(workspace_id,site_id,requester_hash,requester_expires,creation_key,subject,created_at,updated_at) VALUES(1,1,?,? ,?,?,?,?)");
     for($i=0;$i<101;$i++){$s->execute([str_repeat('a',64),time()+86400,'pagination-fixture-'.sprintf('%04d',$i),'Paged ticket '.$i,time(),time()]);}
     $db->exec("INSERT INTO support_messages(workspace_id,conversation_id,author_kind,author_id,client_id,visibility,body,created_at) VALUES(1,1,'visitor',0,'pagination-message-001','public','Historical unread message',1)");
+} elseif ($command === 'status-tickets') {
+    $s=$db->prepare("INSERT INTO support_conversations(workspace_id,site_id,requester_hash,requester_expires,creation_key,subject,status,created_at,updated_at) VALUES(1,1,?,?,?,?,?,?,?)");
+    for($i=0;$i<241;$i++){$s->execute([str_repeat('a',64),time()+86400,'status-fixture-'.sprintf('%04d',$i),'Status ticket '.$i,$i%2===0?'pending':'open',time(),time()]);}
 } elseif ($command === 'duplicate-subjects') {
     $db->exec("UPDATE support_conversations SET subject='Shared support question' WHERE id IN (100,101)");
 } elseif ($command === 'page-reply') {
