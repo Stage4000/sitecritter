@@ -280,7 +280,7 @@ class BuilderService
 
     /**
      * @param array<mixed> $input
-     * @return array{service_id:string,page_id:string,previous_revision:string,revision:string}
+     * @return array{service_id:string,page_id:string,previous_revision:string,revision:string,metadata:array{title:string,slug:string,seo_title:string,seo_description:string}}
      */
     public function saveDraft(int $customerId, int $serviceId, int $pageId, array $input, ?int $actorUserId): array
     {
@@ -360,6 +360,9 @@ class BuilderService
             }
 
             $revisionId = $this->insertRevision($pageId, $revisionNumber, $schema);
+            $metadata = ['title' => $title, 'slug' => $slug,
+                'seo_title' => trim((string) ($input['seo_title'] ?? $title)) ?: $title,
+                'seo_description' => trim((string) ($input['seo_description'] ?? ''))];
 
             $updatePage = $pdo->prepare(
                 'UPDATE website_pages
@@ -373,10 +376,10 @@ class BuilderService
                  WHERE id = :id'
             );
             $updatePage->execute([
-                'title' => $title,
-                'slug' => $slug,
-                'seo_title' => trim((string) ($input['seo_title'] ?? $title)) ?: $title,
-                'seo_description' => trim((string) ($input['seo_description'] ?? '')) ?: null,
+                'title' => $metadata['title'],
+                'slug' => $metadata['slug'],
+                'seo_title' => $metadata['seo_title'],
+                'seo_description' => $metadata['seo_description'] !== '' ? $metadata['seo_description'] : null,
                 'is_homepage' => $isHomepage,
                 'current_revision_id' => $revisionId,
                 'id' => $pageId,
@@ -400,7 +403,7 @@ class BuilderService
             // a revision fetched after commit, which may belong to another save.
             return ['service_id' => (string) $serviceId, 'page_id' => (string) $pageId,
                 'previous_revision' => (string) ($current['current_revision_id'] ?? 0),
-                'revision' => (string) $revisionId];
+                'revision' => (string) $revisionId, 'metadata' => $metadata];
         });
     }
 

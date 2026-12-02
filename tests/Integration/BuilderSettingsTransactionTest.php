@@ -180,7 +180,8 @@ try {
     $version = (string) $pdo->query('SELECT current_revision_id FROM website_pages WHERE id = ' . $page)->fetchColumn();
     $draftReceipt = $app->builder()->saveDraft(1, 10, $page, ['title' => 'Committed draft', 'slug' => '/original', 'access_revision' => $version], null);
     test_assert_same(['service_id' => '10', 'page_id' => (string) $page, 'previous_revision' => $version,
-        'revision' => (string) $pdo->query('SELECT current_revision_id FROM website_pages WHERE id = ' . $page)->fetchColumn()], $draftReceipt);
+        'revision' => (string) $pdo->query('SELECT current_revision_id FROM website_pages WHERE id = ' . $page)->fetchColumn(),
+        'metadata' => ['title' => 'Committed draft', 'slug' => '/original', 'seo_title' => 'Committed draft', 'seo_description' => '']], $draftReceipt);
     test_assert_same(false, $pdo->inTransaction());
     $version = $draftReceipt['revision'];
     echo "[PASS] MariaDB draft receipt identifies the committed write and its prior revision\n"; $passed++;

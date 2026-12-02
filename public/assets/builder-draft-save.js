@@ -2,7 +2,7 @@
     'use strict';
     const form = document.getElementById('builder-editor-form');
     if (!form || form.dataset.inlineDraft !== 'true' || !window.fetch || !window.AbortController || !window.FormData
-        || !window.URLSearchParams || !window.BigInt || !window.crypto?.getRandomValues || !Element.prototype.replaceChildren) return;
+        || !window.URLSearchParams || !window.BigInt || !window.crypto?.getRandomValues || !Object.fromEntries || !Element.prototype.replaceChildren) return;
     const revision = form.elements.namedItem('access_revision');
     const status = document.getElementById('builder-save-status');
     const feedback = document.getElementById('builder-draft-feedback');
@@ -12,10 +12,14 @@
     const buttons = [...form.querySelectorAll('button[type=submit]')].filter(button => button.form === form);
     const service = form.dataset.serviceId, page = form.dataset.pageId;
     const path = '/services/' + service + '/builder/pages/' + page;
+    const metadataFields = ['title', 'slug', 'seo_title', 'seo_description'];
+    const metadataControls = Object.fromEntries(metadataFields.map(field => [field, form.elements.namedItem(field)]));
+    const validMetadata = value => value && metadataFields.every(field => typeof value[field] === 'string' && value[field].length <= 262144)
+        && value.title !== '' && value.seo_title !== '' && /^\/[a-z0-9/-]*$/.test(value.slug);
     const validRevision = value => typeof value === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value);
     if (!/^[1-9][0-9]{0,18}$/.test(service) || !/^[1-9][0-9]{0,18}$/.test(page)
         || form.getAttribute('action') !== path || recovery?.getAttribute('href') !== path
-        || !revision || !validRevision(revision.value) || !status || !message || !errors || !buttons.length) return;
+        || !revision || !validRevision(revision.value) || !status || !message || !errors || !buttons.length || metadataFields.some(field => !metadataControls[field])) return;
     const serialize = () => JSON.stringify([...new FormData(form)].filter(([key]) => !['_csrf', 'access_revision', 'draft_request_id'].includes(key)));
     let saved = serialize(), retained = form.dataset.unsaved === 'true';
     let paused = form.dataset.draftPaused === 'true', uncertain = paused, pending = null, generation = 0, acknowledged = false;
@@ -85,7 +89,7 @@
         if (pending || paused || !form.reportValidity()) return;
         const id = [...crypto.getRandomValues(new Uint8Array(16))].map(byte => byte.toString(16).padStart(2, '0')).join('');
         const operation = { generation: ++generation, controller: new AbortController(), revision: revision.value,
-            values: serialize(), id, focus: buttons.includes(document.activeElement) };
+            values: serialize(), metadata: Object.fromEntries(metadataFields.map(field => [field, metadataControls[field].value])), id, focus: buttons.includes(document.activeElement) };
         const body = new URLSearchParams(new FormData(form)); body.set('draft_request_id', id);
         clearErrors(); recovery.hidden = true; pending = operation;
         notice('Saving your draft. You can keep typing; newer edits will remain unsaved.', 'info'); update();
@@ -100,8 +104,10 @@
             const receipt = result.receipt;
             if (response.status === 200 && result.ok === true && receipt?.service_id === service && receipt.page_id === page
                 && receipt.previous_revision === operation.revision && validRevision(receipt.revision)
-                && BigInt(receipt.revision) > BigInt(operation.revision)) {
-                saved = operation.values; retained = false; revision.value = receipt.revision; acknowledged = true;
+                && BigInt(receipt.revision) > BigInt(operation.revision) && validMetadata(receipt.metadata)) {
+                saved = JSON.stringify(JSON.parse(operation.values).map(([name, value]) => [name, metadataFields.includes(name) ? receipt.metadata[name] : value]));
+                for (const field of metadataFields) if (metadataControls[field].value === operation.metadata[field]) metadataControls[field].value = receipt.metadata[field];
+                retained = false; revision.value = receipt.revision; acknowledged = true;
                 notice(dirty() ? 'The submitted draft was saved. Your newer edits are still unsaved.'
                     : 'Draft saved. Refresh preview to see it. Your public site has not changed.', 'success');
             } else if ([422, 413].includes(response.status) && result.ok === false && validErrors(result.errors)

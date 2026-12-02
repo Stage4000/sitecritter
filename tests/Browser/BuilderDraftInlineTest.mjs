@@ -112,6 +112,31 @@ test('Builder preserves newer typing and requires a second explicit save', async
     assert.equal(responses.at(-1).state.page.title, 'First sent draft'); assert.match(await page.locator('#builder-draft-feedback').textContent(), /newer edits are still unsaved/);
     await save(page); await waitIdle(page); assert.equal(posts.length, 2); assert.equal(responses.at(-1).state.page.title, 'Newer typing');
 });
+test('Builder acknowledges canonical metadata rather than leaving an unsaved-looking title and address', async t => {
+    const { page, responses } = await environment(t);
+    await title(page).fill('  Canonical title  ');
+    await page.getByRole('textbox', { name: 'Slug', exact: true }).fill(' /My New Page// ');
+    await page.getByRole('textbox', { name: 'SEO title', exact: true }).fill('');
+    await page.getByRole('textbox', { name: 'SEO description', exact: true }).fill('  Canonical description  ');
+    await save(page); await waitIdle(page);
+    assert.equal(responses.at(-1).status, 200); assert.equal(await title(page).inputValue(), 'Canonical title');
+    assert.equal(await page.getByRole('textbox', { name: 'Slug', exact: true }).inputValue(), '/my-new-page');
+    assert.equal(await page.getByRole('textbox', { name: 'SEO title', exact: true }).inputValue(), 'Canonical title');
+    assert.equal(await page.getByRole('textbox', { name: 'SEO description', exact: true }).inputValue(), 'Canonical description');
+    assert.equal(await page.locator('#builder-editor-form').getAttribute('data-unsaved'), 'false');
+});
+test('Builder canonical acknowledgement never replaces newer metadata typing', async t => {
+    let release; const gate = new Promise(resolve => release = resolve); t.after(() => release());
+    const { page, posts } = await environment(t, { intercept: async (route, r, form, count) => { if (count === 1) await gate; return deliver(route, r); } });
+    const slug = page.getByRole('textbox', { name: 'Slug', exact: true });
+    await title(page).fill('  Earlier title  '); await slug.fill('/Earlier URL'); await save(page);
+    await title(page).fill('  Newer title  '); await slug.fill('/Newer URL'); release(); await waitIdle(page);
+    assert.equal(await title(page).inputValue(), '  Newer title  '); assert.equal(await slug.inputValue(), '/Newer URL');
+    assert.equal(await page.locator('#builder-editor-form').getAttribute('data-unsaved'), 'true');
+    await save(page); await waitIdle(page); assert.equal(posts.length, 2);
+    assert.equal(await title(page).inputValue(), 'Newer title'); assert.equal(await slug.inputValue(), '/newer-url');
+    assert.equal(await page.locator('#builder-editor-form').getAttribute('data-unsaved'), 'false');
+});
 test('Builder keeps newer block text and block order while an earlier save is pending', async t => {
     let release; const gate = new Promise(resolve => release = resolve); t.after(() => release());
     const { page, posts, responses } = await environment(t, { intercept: async (route, r, form, count) => { if (count === 1) await gate; return deliver(route, r); } });

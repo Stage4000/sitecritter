@@ -10,8 +10,10 @@ enrollment and mandatory saved-revision checks. The service returns a receipt
 captured while the transaction holds the page lock; the transaction commits
 before returning it. The receipt identifies the service, page, previous revision
 and committed revision as decimal strings. A request nonce binds the response to
-that browser operation. Receipts never include authored content, credentials or
-a subsequently fetched revision. JSON responses are private/no-store.
+that browser operation. Canonical title, address and SEO metadata come from the
+same write and replace only fields unchanged since submission. Receipts never
+include authored body content, credentials or a subsequently fetched revision.
+JSON responses are private/no-store.
 
 One save may run at a time while inputs remain editable. The acknowledgement
 advances only the matching revision and establishes the submitted form as the

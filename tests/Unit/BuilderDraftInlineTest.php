@@ -37,6 +37,7 @@ return [
             $body = json_decode($response['body'], true, 32, JSON_THROW_ON_ERROR);
             test_assert_same(true, $body['ok']); test_assert_same($input['draft_request_id'], $body['request_id']);
             test_assert_same('10', $body['receipt']['service_id']); test_assert_same('2', $body['receipt']['page_id']);
+            test_assert_same(['title' => 'Inline saved title', 'slug' => '/inline-draft', 'seo_title' => 'Inline saved title', 'seo_description' => ''], $body['receipt']['metadata']);
             test_assert_same($input['access_revision'], $body['receipt']['previous_revision']);
             $version = (string) $app->db()->pdo()->query('SELECT current_revision_id FROM website_pages WHERE id=2')->fetchColumn();
             test_assert_same($version, $body['receipt']['revision']); test_assert_true($version !== $input['access_revision']);
