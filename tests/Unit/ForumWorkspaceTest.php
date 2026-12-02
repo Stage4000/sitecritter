@@ -91,14 +91,92 @@ function forum_fixture_dispatch(Application $app): Closure
 {
     $registeredRoutes = static fn (): \App\Http\Router => (require dirname(__DIR__, 2) . '/bootstrap/app.php')->router();
     $router = $registeredRoutes();
-    return static function (string $method, string $path, array $form = [], array $query = []) use ($router, $app): array {
-        $response = $router->dispatch(new Request($method, $path, $query, $form, '', []), $app);
+    return static function (string $method, string $path, array $form = [], array $query = [], array $server = []) use ($router, $app): array {
+        $response = $router->dispatch(new Request($method, $path, $query, $form, '', $server), $app);
         $property = static fn (string $name): mixed => (new ReflectionProperty(Response::class, $name))->getValue($response);
         return [$property('status'), $property('headers'), $property('body')];
     };
 }
 
 return [
+    'Forum inline category receipts describe the committed normalized fields without other private data' => static function (): void {
+        $app = forum_fixture(forum_fixture_auth());
+        $_SESSION['_csrf_token'] = 'forum-inline-unit';
+        $created = $app->forumCategories()->save(1, 10, 1, null, null, 'First category', 'PRIVATE OLD');
+        test_assert_same(1, $created['id']);
+        $app->forumCategories()->save(1, 11, 1, null, null, 'PRIVATE OTHER CATEGORY', 'PRIVATE OTHER DESCRIPTION');
+        $send = forum_fixture_dispatch($app);
+        [$status, $headers, $body] = $send('POST', '/services/10/forum/categories/1', [
+            '_csrf' => 'forum-inline-unit', 'action' => 'save', 'category_identity' => '1:1:10:1',
+            'revision' => '1', 'name' => '  New <category>  ', 'description' => "  Line one\r\nLine two  ",
+        ], [], ['HTTP_ACCEPT' => 'application/json']);
+        test_assert_same(200, $status); test_assert_same('no-store', $headers['Cache-Control']);
+        test_assert_same('Accept', $headers['Vary']); test_assert_true(str_starts_with($headers['Content-Type'], 'application/json'));
+        test_assert_same(['ok' => true, 'snapshot' => ['identity' => '1:1:10:1', 'revision' => '2',
+            'values' => ['name' => 'New <category>', 'description' => "Line one\nLine two"]]], json_decode($body, true));
+        test_assert_true(!str_contains($body, 'PRIVATE'));
+        $saved = $app->forumCategories()->workspace(1, 10, 1)['category'];
+        test_assert_same(2, $saved['revision']); test_assert_same('New <category>', $saved['name']); test_assert_same(false, $saved['archived']);
+    },
+    'Forum inline category saves keep strict revisions and reject a stale second write' => static function (): void {
+        $app = forum_fixture(forum_fixture_auth()); $_SESSION['_csrf_token'] = 'forum-inline-unit';
+        $app->forumCategories()->save(1, 10, 1, null, null, 'First', ''); $send = forum_fixture_dispatch($app);
+        $form = ['_csrf' => 'forum-inline-unit', 'action' => 'save', 'category_identity' => '1:1:10:1', 'revision' => '1', 'name' => 'Changed'];
+        test_assert_same(200, $send('POST', '/services/10/forum/categories/1', $form, [], ['HTTP_ACCEPT'=>'application/json'])[0]);
+        test_assert_same(409, $send('POST', '/services/10/forum/categories/1', $form, [], ['HTTP_ACCEPT'=>'application/json'])[0]);
+        test_assert_same(2, $app->forumCategories()->workspace(1, 10, 1)['category']['revision']);
+        test_assert_same(303, $send('POST', '/services/10/forum/categories/1', ['_csrf'=>'forum-inline-unit','action'=>'archive','revision'=>'2'])[0]);
+        test_assert_same(true, $app->forumCategories()->workspace(1, 10, 1)['category']['archived']);
+    },
+    'Forum inline validation permits correction but does not take CSRF identity or fields from query parameters' => static function (): void {
+        $app = forum_fixture(forum_fixture_auth()); $_SESSION['_csrf_token'] = 'forum-inline-unit';
+        $app->forumCategories()->save(1, 10, 1, null, null, 'First', ''); $send = forum_fixture_dispatch($app);
+        $form = ['_csrf'=>'forum-inline-unit','action'=>'save','category_identity'=>'1:1:10:1','revision'=>'1','name'=>'Changed'];
+        foreach (['', ['Bad'], "Bad\nname", str_repeat('x', 81)] as $name) {
+            [$status, , $body] = $send('POST','/services/10/forum/categories/1',array_replace($form,['name'=>$name]),[],['HTTP_ACCEPT'=>'application/json']);
+            test_assert_same(422,$status); test_assert_true(is_string(json_decode($body,true)['errors']['category']));
+        }
+        foreach ([['_csrf',419],['category_identity',403],['revision',409],['name',422]] as [$key,$expected]) {
+            test_assert_same($expected,$send('POST','/services/10/forum/categories/1',array_replace($form,[$key=>null]),[$key=>$form[$key]],['HTTP_ACCEPT'=>'application/json'])[0]);
+        }
+        test_assert_same(1,$app->forumCategories()->workspace(1,10,1)['category']['revision']);
+        test_assert_same(200,$send('POST','/services/10/forum/categories/1',$form,[],['HTTP_ACCEPT'=>'application/json'])[0]);
+    },
+    'Forum inline category identity and existing authority deny changed actors accounts sites and enrollment' => static function (): void {
+        $auth=forum_fixture_auth();$app=forum_fixture($auth);$_SESSION['_csrf_token']='forum-inline-unit';
+        $app->forumCategories()->save(1,10,1,null,null,'First','');$send=forum_fixture_dispatch($app);
+        $form=['_csrf'=>'forum-inline-unit','action'=>'save','category_identity'=>'1:1:10:1','revision'=>'1','name'=>'Changed'];
+        $post=static fn(string $path='/services/10/forum/categories/1'):int=>$send('POST',$path,$form,[],['HTTP_ACCEPT'=>'application/json'])[0];
+        $auth->identity['id']=2;test_assert_same(403,$post());$auth->identity['id']=1;
+        $auth->identity['roles']=['admin','customer'];test_assert_same(403,$post());
+        $auth->identity['roles']=['member'];test_assert_same(404,$post());
+        $auth->identity=null;test_assert_same(401,$post());
+        $auth->identity=['id'=>1,'customer_id'=>2,'roles'=>['customer']];test_assert_same(404,$post());
+        $auth->identity=['id'=>1,'customer_id'=>1,'roles'=>['customer']];test_assert_same(404,$post('/services/11/forum/categories/1'));
+        $pdo=$app->db()->pdo();$pdo->exec('DELETE FROM user_roles WHERE user_id=1');test_assert_same(403,$post());
+        $pdo->exec('INSERT INTO user_roles VALUES(1,1);UPDATE websites SET builder_enrolled=0 WHERE id=20');test_assert_same(404,$post());
+        test_assert_same('First',$pdo->query('SELECT name FROM forum_categories WHERE id=1')->fetchColumn());
+    },
+    'Forum inline category storage failure returns no receipt and leaves the existing category unchanged' => static function (): void {
+        $app=forum_fixture(forum_fixture_auth());$_SESSION['_csrf_token']='forum-inline-unit';
+        $app->forumCategories()->save(1,10,1,null,null,'First','');$pdo=$app->db()->pdo();
+        $pdo->exec("CREATE TRIGGER deny_inline_category BEFORE UPDATE ON forum_categories BEGIN SELECT RAISE(ABORT,'PRIVATE STORAGE FAULT'); END");
+        [$status,,$body]=forum_fixture_dispatch($app)('POST','/services/10/forum/categories/1',[
+            '_csrf'=>'forum-inline-unit','action'=>'save','category_identity'=>'1:1:10:1','revision'=>'1','name'=>'Changed',
+        ],[],['HTTP_ACCEPT'=>'application/json']);
+        test_assert_same(503,$status);test_assert_same(['ok'=>false],json_decode($body,true));test_assert_true(!$pdo->inTransaction());
+        test_assert_same(1,$app->forumCategories()->workspace(1,10,1)['category']['revision']);
+    },
+    'Forum inline negotiation cannot create archive or restore categories and snapshots escape script content' => static function (): void {
+        $app=forum_fixture(forum_fixture_auth());$_SESSION['_csrf_token']='forum-inline-unit';
+        $app->forumCategories()->save(1,10,1,null,null,'First','</script><script>window.injected=true</script>');$send=forum_fixture_dispatch($app);
+        $form=['_csrf'=>'forum-inline-unit','action'=>'save','category_identity'=>'1:1:10:1','revision'=>'1','name'=>'Changed'];
+        test_assert_same(400,$send('POST','/services/10/forum/categories/new',$form,[],['HTTP_ACCEPT'=>'application/json'])[0]);
+        foreach(['archive','restore'] as $action)test_assert_same(400,$send('POST','/services/10/forum/categories/1',array_replace($form,['action'=>$action]),[],['HTTP_ACCEPT'=>'application/json'])[0]);
+        [$status,,$body]=$send('GET','/services/10/forum/categories/1');test_assert_same(200,$status);
+        test_assert_true(str_contains($body,'data-category-snapshot'));test_assert_true(!str_contains($body,'</script><script>window.injected'));
+        test_assert_same(1,$app->forumCategories()->workspace(1,10,1)['category']['revision']);
+    },
     'Private Forum appearance preview uses saved accent and samples without exposing discussion or hidden evidence' => static function (): void {
         $app=forum_fixture(forum_fixture_auth());$pdo=$app->db()->pdo();forum_reply_fixture_schema($pdo);
         $app->forumCategories()->save(1,10,1,null,null,'PRIVATE-CATEGORY','PRIVATE-DESCRIPTION');

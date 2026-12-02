@@ -2,7 +2,7 @@
     'use strict';
     const workspace = document.querySelector('[data-forum-editor]');
     const editor = workspace?.querySelector('[data-forum-editor-fields]');
-    if (!editor) return;
+    if (!editor || editor.dataset.inlineActive === 'true') return;
     const fields = Array.from(editor.querySelectorAll('[data-draft-field]'));
     const retained = workspace.dataset.unsaved === 'true';
     const paused = workspace.dataset.paused === 'true';
