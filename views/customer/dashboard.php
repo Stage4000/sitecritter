@@ -10,6 +10,10 @@ $serviceGroups = $canNavigate ? [
     ['email', 'Your email services', $emailServices, 'No email services yet. Add business email from Plans after your website hosting is active.'],
     ['other-services', 'Other services', $otherServices, ''],
 ] : [['service-overviews', 'Service overviews', $services, 'No services yet.']];
+$serviceSearch = $inCustomerSupport ? '' : ($serviceSearch ?? '');
+$searchMatches = static fn (array $service): bool => \App\Services\DashboardServiceSearch::matches($service, $serviceSearch);
+$visibleWebsites = $serviceSearch === '' ? $websiteServices : array_filter($websiteServices, $searchMatches);
+$matchedServiceCount = $serviceSearch === '' ? count($services) : count(array_filter($services, $searchMatches));
 $domainCount = array_sum(array_map(static fn (array $service): int => count($service['dashboard_domains'] ?? []), $websiteServices));
 $activeWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => ($service['status'] ?? '') === 'active'));
 $attentionWebsiteCount = count(array_filter($websiteServices, static fn (array $service): bool => in_array($service['status'] ?? '', ['failed', 'suspended'], true)));
@@ -103,8 +107,25 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                             <a class="btn btn-sm btn-primary" href="/catalog"><?= $services ? 'Add service' : 'Choose a plan' ?></a>
                         <?php endif; ?>
                     </div>
+                    <?php if (!$inCustomerSupport && $services): ?>
+                        <form method="get" action="/dashboard#services" role="search" aria-label="Find a service" class="mb-3">
+                            <label class="form-label" for="dashboard-service-search">Find by service name or connected domain</label>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <input type="search" id="dashboard-service-search" name="service_search" class="form-control w-auto mw-100" maxlength="120" value="<?= e($serviceSearch) ?>">
+                                <button class="btn btn-outline-primary" type="submit">Search</button>
+                                <?php if ($serviceSearch !== ''): ?><a href="/dashboard#services">Clear search</a><?php endif; ?>
+                            </div>
+                        </form>
+                        <?php if ($serviceSearch !== ''): ?>
+                            <p class="small text-muted mb-3"><?= $matchedServiceCount ?> matching <?= $matchedServiceCount === 1 ? 'service' : 'services' ?></p>
+                        <?php endif; ?>
+                    <?php endif; ?>
                     <?php foreach ($serviceGroups as [$sectionId, $sectionTitle, $sectionServices, $emptyCopy]): ?>
                     <?php if ($sectionId === 'other-services' && !$sectionServices) { continue; } ?>
+                    <?php if ($serviceSearch !== '' && $sectionServices): ?>
+                        <?php $sectionServices = array_filter($sectionServices, $searchMatches); ?>
+                        <?php $emptyCopy = 'No matching services in this section.'; ?>
+                    <?php endif; ?>
                     <section class="site-dashboard-group" aria-labelledby="<?= e($sectionId) ?>">
                     <h3 class="h6 mb-2" id="<?= e($sectionId) ?>" tabindex="-1"><?= e($sectionTitle) ?></h3>
                     <?php if (!$sectionServices): ?>
@@ -194,7 +215,8 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                             <h3 class="h6 mb-2" id="domains" tabindex="-1">Your domains</h3>
                             <?php if (!$websiteServices): ?><p class="text-muted mb-2">Connect a domain from a website hosting service.</p><?php endif; ?>
                             <div class="site-dashboard-service-list">
-                            <?php foreach ($websiteServices as $websiteService): ?>
+                            <?php if ($websiteServices && !$visibleWebsites): ?><p class="text-muted mb-2">No matching websites to show connected domains for.</p><?php endif; ?>
+                            <?php foreach ($visibleWebsites as $websiteService): ?>
                                 <?php $destination = '/services/' . (int) $websiteService['id']; ?>
                                 <article class="site-dashboard-service">
                                     <h4 class="h6"><?= e((string) ($websiteService['name'] ?? $websiteService['product_name'])) ?></h4>

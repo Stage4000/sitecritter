@@ -9,6 +9,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\BuilderEnrollmentService;
 use App\Services\CustomerSupportGrants;
+use App\Services\DashboardServiceSearch;
 use PDO;
 use RuntimeException;
 
@@ -92,6 +93,7 @@ class CustomerController
 
         return $this->app->render('customer/dashboard', [
             'inCustomerSupport' => false,
+            'serviceSearch' => DashboardServiceSearch::query($request->input('service_search')),
             'services' => $services,
             'invoices' => $this->customerInvoices((int) $user['customer_id']),
             'subscriptions' => $this->app->billing()->listSubscriptionsForCustomer((int) $user['customer_id']),
