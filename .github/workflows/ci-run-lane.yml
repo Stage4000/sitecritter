@@ -62,7 +62,8 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: |
           for attempt in $(seq 1 10); do
-            if timeout 5s php -r '
+            if timeout 5s php <<'PHP'
+          <?php
               try {
                   $pdo = new PDO(getenv("MIGRATION_TEST_DSN"), getenv("MIGRATION_TEST_USER"),
                       getenv("MIGRATION_TEST_PASSWORD"), [PDO::ATTR_TIMEOUT => 2]);
@@ -71,10 +72,12 @@ jobs:
               } catch (Throwable) {
                   exit(1);
               }
-            '; then
+          PHP
+            then
               echo "CI fixture is accepting authenticated TCP connections with InnoDB."
               exit 0
             fi
+            echo "Authenticated MariaDB readiness attempt ${attempt}/10 did not pass."
             sleep 2
           done
           echo "::error::CI fixture never became ready with authenticated TCP and InnoDB."
@@ -583,7 +586,8 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: |
           for attempt in $(seq 1 10); do
-            if timeout 5s php -r '
+            if timeout 5s php <<'PHP'
+          <?php
               try {
                   $pdo = new PDO(getenv("MIGRATION_TEST_DSN"), getenv("MIGRATION_TEST_USER"),
                       getenv("MIGRATION_TEST_PASSWORD"), [PDO::ATTR_TIMEOUT => 2]);
@@ -592,10 +596,12 @@ jobs:
               } catch (Throwable) {
                   exit(1);
               }
-            '; then
+          PHP
+            then
               echo "CI fixture is accepting authenticated TCP connections with InnoDB."
               exit 0
             fi
+            echo "Authenticated MariaDB readiness attempt ${attempt}/10 did not pass."
             sleep 2
           done
           echo "::error::CI fixture never became ready with authenticated TCP and InnoDB."
