@@ -290,8 +290,11 @@ test('customer dashboard searches saved names and domains and can clear the sear
     await input.press('Enter');
     await page.waitForURL(url=>url.searchParams.get('service_search')==='<not a service>');
     assert.equal(await page.getByText('0 matching services',{exact:true}).count(),1);
+    // Native navigation can commit before Chromium focuses the services fragment.
+    await page.waitForFunction(()=>document.activeElement?.id==='services');
     const clear=search.getByRole('link',{name:'Clear search'});
     assert.equal(await clear.getAttribute('href'),'/dashboard#services');
+    await page.waitForFunction(()=>document.activeElement?.id==='services');
     await clear.focus();
     assert.equal(await clear.evaluate(link=>link===document.activeElement),true);
     await Promise.all([
