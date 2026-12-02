@@ -1,6 +1,7 @@
 <?php
 $messageWorkspacePath = '/services/' . (string)$service['id'] . '/forms';
 $messageSearch = $messageSearch ?? '';
+$messageSourcePage = $messageSourcePage ?? null;
 $messageIsArchived = !empty($message['inbox_archived_at']);
 $messageReplyAddress = (string)($message['submitted_email'] ?? '');
 $messageCanReplyByEmail = filter_var($messageReplyAddress, FILTER_VALIDATE_EMAIL) !== false;
@@ -8,12 +9,13 @@ $messageArchiveView = !empty($archiveView);
 $messageEmailState = (string)($message['email_state'] ?? 'not_recorded');
 $emailAlertFailedBeforeSending = $messageEmailState === 'failed_preflight';
 $messageListQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$before,
-    'alerts'=>!empty($alertAttention) ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch]);
+    'alerts'=>!empty($alertAttention) ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch, 'source_page'=>$messageSourcePage]);
 $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
 // Do not target the row when a move or alert-state change excluded it from these results.
 $messageMatchesList = $messageSearch === '' && $messageIsArchived === $messageArchiveView
     && (empty($alertAttention) || in_array($message['email_state'] ?? '', ['failed_preflight', 'unknown'], true))
-    && ($before === null || (int)$message['id'] < $before);
+    && ($before === null || (int)$message['id'] < $before)
+    && ($messageSourcePage === null || (int)($message['recorded_page_id'] ?? 0) === $messageSourcePage);
 $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message['id'] : '';
 ?>
 <div class="site-workspace site-messages">
@@ -35,6 +37,12 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
         <dt>Email address</dt><dd><?= e($message['submitted_email']) ?></dd>
         <dt>Phone number</dt><dd><?= e((string)($message['submitted_phone'] ?: 'Not provided')) ?></dd>
     </dl>
+    <?php if ((int)($message['recorded_page_id'] ?? 0) > 0): ?>
+        <?php $samePageQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null,
+            'alerts'=>!empty($alertAttention) ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch,
+            'source_page'=>(int)$message['recorded_page_id']]); ?>
+        <a class="site-link" href="<?= e($messageWorkspacePath . '?' . $samePageQuery) ?>">Messages from this page in this folder</a>
+    <?php endif; ?>
     <?php if ($messageCanReplyByEmail): ?>
         <p><a class="site-link" href="<?= e('mailto:' . rawurlencode($messageReplyAddress)) ?>">Reply by email</a> in your usual email app. This does not send an email automatically and is separate from a form alert.</p>
     <?php else: ?>
