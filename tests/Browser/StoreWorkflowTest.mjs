@@ -86,6 +86,7 @@ test('variant name or SKU search keeps filtered context on a narrow no-JS screen
     await page.goto(origin + variants);
     await page.getByRole('searchbox', {name:'Find a variant by name or SKU'}).fill('mug-blue');
     await keyboard(page, page.getByRole('button', {name:'Filter', exact:true}));
+    await page.waitForURL(url => url.pathname === variants && url.searchParams.get('q') === 'mug-blue', { waitUntil: 'commit' });
     await page.getByRole('link', {name:'Blue glaze', exact:true}).waitFor();
     assert.equal(await page.getByRole('link', {name:'Red clay', exact:true}).count(), 0);
     assert.equal(new URL(page.url()).searchParams.get('q'), 'mug-blue');
