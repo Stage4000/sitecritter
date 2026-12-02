@@ -14,7 +14,7 @@
     </section>
     <div id="profile-feedback" class="alert alert-warning" role="alert"<?= $message === '' && !isset($errors['form']) ? ' hidden' : '' ?>><?= e($message !== '' ? $message : ($errors['form'] ?? '')) ?></div>
     <p id="profile-comparison"<?= $message === '' && !isset($errors['form']) ? ' hidden' : '' ?>>Currently saved: <?= e($profile['full_name']) ?> · <?= e($profile['company_name']) ?>.</p>
-    <form class="card" id="account-profile" method="post" action="/account" aria-labelledby="profile-names-heading" data-unsaved="<?= $unsaved ? 'true' : 'false' ?>" data-saved-full-name="<?= e($profile['full_name']) ?>" data-saved-company-name="<?= e($profile['company_name']) ?>">
+    <form class="card" id="account-profile" method="post" action="/account" aria-labelledby="profile-names-heading" data-unsaved="<?= $unsaved ? 'true' : 'false' ?>" data-discard-safe="<?= ($discardSafe ?? !$unsaved) ? 'true' : 'false' ?>" data-saved-profile-version="<?= e((string) ($profile['version'] ?? $form_version)) ?>" data-saved-full-name="<?= e($profile['full_name']) ?>" data-saved-company-name="<?= e($profile['company_name']) ?>">
         <div class="card-body">
             <h2 class="h5" id="profile-names-heading">Edit your names</h2>
             <p class="small text-body-secondary">The business name is shared across your customer account.</p>
@@ -31,6 +31,8 @@
             <p id="profile-save-status" role="status"><?= $unsaved ? 'Unsaved account edits. Save before leaving this page.' : 'No unsaved account edits.' ?></p>
             <div class="d-grid d-sm-flex gap-2">
                 <button type="submit" class="btn btn-primary" style="min-height:44px">Save names</button>
+                <button type="button" class="btn btn-outline-secondary" style="min-height:44px" data-profile-discard hidden>Discard unsaved edits</button>
+                <span class="small" id="profile-discard-help" hidden>A save is unconfirmed. Reload saved names before discarding edits.</span>
                 <a href="/account" class="btn btn-outline-secondary d-inline-flex align-items-center justify-content-center" style="min-height:44px">Reload saved names</a>
             </div>
         </div>
@@ -46,6 +48,8 @@
     const feedback = document.getElementById('profile-feedback');
     const comparison = document.getElementById('profile-comparison');
     const button = form.querySelector('button[type=submit]');
+    const discard = form.querySelector('[data-profile-discard]');
+    const discardHelp = document.getElementById('profile-discard-help');
     const identity = form.elements.namedItem('profile_identity');
     const version = form.elements.namedItem('profile_version');
     let saved = { full_name: form.dataset.savedFullName, company_name: form.dataset.savedCompanyName };
@@ -55,7 +59,14 @@
     let pending = false;
     let generation = 0;
     let controller;
-    const updateDirty = () => { dirty = uncertain || fields.some(field => controls[field].value !== saved[field]); };
+    let canDiscard = form.dataset.discardSafe === 'true';
+    let confirmedVersion = form.dataset.savedProfileVersion;
+    discard.hidden = false;
+    const syncDiscard = () => {
+        discard.disabled = pending || !canDiscard || !dirty;
+        discardHelp.hidden = canDiscard;
+    };
+    const updateDirty = () => { dirty = uncertain || fields.some(field => controls[field].value !== saved[field]); syncDiscard(); };
     const markDirty = () => {
         updateDirty();
         status.textContent = pending ? 'Saving names. Any newer edits will remain unsaved.' : dirty ? 'Unsaved account edits. Save before leaving this page.' : 'No unsaved account edits.';
@@ -78,6 +89,7 @@
         controller = requestController;
         const timer = setTimeout(() => requestController.abort(), 30000);
         pending = true;
+        syncDiscard();
         button.disabled = true;
         form.setAttribute('aria-busy', 'true');
         feedback.hidden = true;
@@ -100,13 +112,16 @@
                 }
                 saved = { full_name: receipt.full_name, company_name: receipt.company_name };
                 version.value = receipt.version;
-                uncertain = false;
+                confirmedVersion = receipt.version;
+                uncertain = false; canDiscard = true;
                 for (const name of document.querySelectorAll('.site-account-name')) name.textContent = receipt.full_name;
                 updateDirty();
                 status.textContent = dirty ? 'Earlier names saved. Your newer edits are unsaved.' : 'Account names saved.';
             } else if (response.status === 409 && result.ok === false && validSnapshot(result.current, expectedIdentity)) {
                 saved = { full_name: result.current.full_name, company_name: result.current.company_name };
                 version.value = result.current.version;
+                confirmedVersion = result.current.version;
+                canDiscard = true;
                 comparison.textContent = 'Currently saved: ' + saved.full_name + ' · ' + saved.company_name + '.';
                 comparison.hidden = false;
                 uncertain = true;
@@ -123,13 +138,13 @@
                 showFeedback(typeof result.errors.form === 'string' ? result.errors.form : 'The submitted names need correction. Review your edits and save again.');
                 status.textContent = 'Your edits are unsaved.';
             } else if ([401, 403, 419].includes(response.status) && result.ok === false) {
-                uncertain = true;
+                uncertain = true; canDiscard = false;
                 showFeedback('Account access or your session changed. Keep your edits and reopen your account before retrying.');
                 status.textContent = 'Your edits are unsaved.';
             } else throw new Error('Unconfirmed response');
         } catch {
             if (requestGeneration !== generation) return;
-            uncertain = true;
+            uncertain = true; canDiscard = false;
             showFeedback('Saving could not be confirmed. Your edits remain here. Review your account before retrying.');
             status.textContent = 'Save unconfirmed. Your edits remain on this page.';
         } finally {
@@ -142,12 +157,28 @@
             }
         }
     });
+    discard.addEventListener('click', () => {
+        if (pending || !canDiscard) return;
+        for (const field of fields) {
+            controls[field].value = saved[field];
+            controls[field].removeAttribute('aria-invalid');
+            const error = document.getElementById('error-' + field);
+            error.textContent = ''; error.hidden = true;
+        }
+        uncertain = false;
+        version.value = confirmedVersion;
+        feedback.hidden = true; comparison.hidden = true;
+        updateDirty();
+        status.textContent = 'Saved names restored on this page. No changes were saved.';
+        controls.full_name.focus();
+    });
+    syncDiscard();
     window.addEventListener('pageshow', event => {
         submitting = false;
         if (!event.persisted || !pending) return;
         ++generation;
         controller?.abort();
-        pending = false; uncertain = true;
+        pending = false; uncertain = true; canDiscard = false;
         button.disabled = false; form.removeAttribute('aria-busy');
         showFeedback('Saving could not be confirmed after returning to this page. Review your account before retrying.');
         markDirty();
