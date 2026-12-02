@@ -41,8 +41,10 @@ $savedTopic = $article['content']['category'] ?? '';
 <p data-article-loaded-guidance hidden>Preview opens saved content; save newer edits first. The version list below was loaded when this editor opened. <a href="<?= e($base.'/'.$articleId) ?>" target="_blank" rel="noopener noreferrer">Open a fresh saved draft (new tab)</a> to refresh it.</p>
 <?php endif; ?>
 <div class="article-actions"><button type="submit">Save draft</button><?php if($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/preview') ?>">Preview saved draft (new tab)</a><?php endif; ?>
+<?php if ($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/download') ?>" aria-describedby="article-text-copy-help">Download latest saved text</a><?php endif; ?>
 <?php if ($articleId!==null): ?><a class="site-link" data-article-topic-preview target="_blank" rel="noopener" href="<?= e('/services/' . (int) $service['id'] . '/builder/blog-layout/preview?topic=' . rawurlencode($savedTopic)) ?>"<?= $savedTopic===''?' hidden':'' ?>>Preview saved topic archive (new tab)</a><?php endif; ?></div>
 <p>Save first to include your latest changes in the preview. Unsaved changes stay only on this page.</p></form>
+<?php if ($articleId!==null): ?><p id="article-text-copy-help">Text downloads contain saved text only. Save first to include newer edits. Image files and live publication state are not included. Opens in a new tab so your edits stay here.</p><?php endif; ?>
 <?php endif; ?>
 <section aria-labelledby="article-time-heading">
 <h2 id="article-time-heading">Publication time preview</h2>

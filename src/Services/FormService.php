@@ -51,6 +51,19 @@ class FormService
             throw new RuntimeException('Website messages are unavailable.');
         }
         $websiteId = (int) $service['website']['id'];
+        // Folder totals are independent of paging and filters, but retain the same
+        // website and valid-receipt boundary as the message list.
+        $folderCounts = ['inbox'=>0, 'archive'=>0];
+        if ($submissionId === null) {
+            $countQuery = $this->app->db()->pdo()->prepare('SELECT
+                COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NULL THEN 1 ELSE 0 END), 0) AS inbox_count,
+                COALESCE(SUM(CASE WHEN m.inbox_archived_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS archive_count
+                FROM website_form_submissions m ' . self::RECEIPT_PAGE_JOIN . '
+                WHERE m.website_id=:website AND ' . self::RECEIPT_SCOPE);
+            $countQuery->execute(['website'=>$websiteId]);
+            $counts = $countQuery->fetch(PDO::FETCH_ASSOC);
+            $folderCounts = ['inbox'=>(int)($counts['inbox_count'] ?? 0), 'archive'=>(int)($counts['archive_count'] ?? 0)];
+        }
         // Keep the full visitor message and contact fields on detail only.
         $content = $submissionId !== null
             ? 'm.submitted_email, m.submitted_phone, m.submitted_message, COALESCE(m.source_page_id,m.page_id) AS recorded_page_id'
@@ -108,7 +121,8 @@ class FormService
             'canEdit'=>BuilderEnrollmentPolicy::allows($service), 'messages'=>$messages, 'delivery_settings'=>$deliverySettings,
             'message'=>$submissionId !== null ? $messages[0] : null,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
-            'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention, 'messageSearch'=>$messageSearch, 'messageSourcePage'=>$sourcePage];
+            'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention, 'messageSearch'=>$messageSearch, 'messageSourcePage'=>$sourcePage,
+            'folderCounts'=>$folderCounts];
     }
 
     public static function messageSearch(mixed $value): ?string
