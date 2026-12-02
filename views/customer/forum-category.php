@@ -8,14 +8,10 @@ $categoryPath = $forumPath . '/categories/' . ($category === null ? 'new' : (int
     <h1><?= $category === null ? 'Add category' : 'Edit category' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
 
-    <?php if ($notice !== ''): ?>
-        <div class="alert alert-warning" role="alert">
-            <p class="mb-0"><?= e($notice) ?></p>
-            <?php if ($reloadRequired): ?>
-                <a class="site-link mt-2" href="<?= e($categoryPath) ?>" target="_blank" rel="noopener">Open a fresh copy in a new tab</a>
-            <?php endif; ?>
-        </div>
-    <?php endif; ?>
+    <div class="alert alert-warning" role="alert" data-category-feedback<?= $notice === '' ? ' hidden' : '' ?>>
+        <p class="mb-0" data-category-error><?= e($notice) ?></p>
+        <a class="site-link mt-2" data-category-recovery href="<?= e($categoryPath) ?>" target="_blank" rel="noopener"<?= !$reloadRequired ? ' hidden' : '' ?>>Open a fresh copy in a new tab</a>
+    </div>
 
     <?php if ($category !== null && $category['archived']): ?>
         <p><strong>Archived.</strong> You can still edit or restore this category.</p>
@@ -25,6 +21,7 @@ $categoryPath = $forumPath . '/categories/' . ($category === null ? 'new' : (int
         <?= csrf_input() ?>
         <input type="hidden" name="action" value="save">
         <?php if ($category !== null): ?><input type="hidden" name="revision" value="<?= e($revision) ?>"><?php endif; ?>
+        <?php if (isset($categorySnapshot)): ?><input type="hidden" name="category_identity" value="<?= e($categorySnapshot['identity']) ?>"><?php endif; ?>
         <div>
             <label class="form-label fw-semibold" for="forum-category-name">Category name</label>
             <input class="form-control" type="text" data-draft-field aria-describedby="forum-editor-status" id="forum-category-name" name="name" required maxlength="80" value="<?= e($values['name']) ?>">
@@ -49,7 +46,7 @@ $categoryPath = $forumPath . '/categories/' . ($category === null ? 'new' : (int
             <?php else: ?>
                 <p>Archive this category when it is no longer needed. Its name and description stay saved.</p>
             <?php endif; ?>
-            <form method="post" action="<?= e($categoryPath) ?>">
+            <form method="post" action="<?= e($categoryPath) ?>" data-category-state>
                 <?= csrf_input() ?>
                 <input type="hidden" name="revision" value="<?= (int) $category['revision'] ?>">
                 <input type="hidden" name="action" value="<?= $category['archived'] ? 'restore' : 'archive' ?>">
@@ -57,5 +54,9 @@ $categoryPath = $forumPath . '/categories/' . ($category === null ? 'new' : (int
             </form>
         </section>
     <?php endif; ?>
-    <script src="/assets/forum-editor.js" defer></script>
+    <?php if (isset($categorySnapshot)): ?>
+        <script type="application/json" data-category-snapshot><?= json_encode($categorySnapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
+        <script src="/assets/forum-category-save.js?v=category-inline-1" defer></script>
+    <?php endif; ?>
+    <script src="/assets/forum-editor.js?v=category-inline-1" defer></script>
 </div>

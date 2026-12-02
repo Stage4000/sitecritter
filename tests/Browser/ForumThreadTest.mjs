@@ -52,6 +52,8 @@ async function environment(t, width, javaScriptEnabled = true) {
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/forum-thread.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-thread.js', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/forum-editor.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-editor.js', import.meta.url), 'utf8') });
+        // Keep this suite's native category form/guard coverage; the inline suite exercises the enhancement.
+        if (url.pathname === '/assets/forum-category-save.js') return route.fulfill({ status: 404, body: '' });
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
 
         assert.ok(/^\/services\/(10|11)\/forum(?:\/[a-z0-9/-]+)?$/.test(url.pathname));

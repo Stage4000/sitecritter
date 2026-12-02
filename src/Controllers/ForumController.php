@@ -63,23 +63,35 @@ final class ForumController
 
     public function category(Request $request): Response
     {
+        $accept = $request->header('Accept');
+        $json = $request->method() === 'POST' && is_string($accept) && str_contains(strtolower($accept), 'application/json');
         try {
             $user = $this->app->auth()->refreshUser();
             if ($user === null) {
-                return $this->app->redirect('/login');
+                return $json ? $this->categoryJson(['ok' => false], 401) : $this->app->redirect('/login');
             }
             if (in_array('admin', (array) ($user['roles'] ?? []), true)) {
-                return $this->app->redirect('/admin');
+                return $json ? $this->categoryJson(['ok' => false], 403) : $this->app->redirect('/admin');
             }
 
             $customerId = $this->customerId($user);
+            $actorId = $this->id($user['id'] ?? null);
             $serviceId = $this->id($request->route('id'));
             $categoryId = $request->route('categoryId') === null ? null : $this->id($request->route('categoryId'));
             $context = $this->app->forumCategories()->workspace($customerId, $serviceId, $categoryId);
         } catch (DomainException) {
-            return $this->unavailable(404);
+            return $json ? $this->categoryJson(['ok' => false], 404) : $this->unavailable(404);
         } catch (Throwable) {
-            return $this->unavailable(503);
+            return $json ? $this->categoryJson(['ok' => false], 503) : $this->unavailable(503);
+        }
+
+        $identity = $actorId . ':' . $customerId . ':' . $serviceId . ':' . ($categoryId ?? 'new');
+        $snapshot = $context['category'] === null ? null : $this->categorySnapshot($identity, $context['category']);
+        if ($json && ($categoryId === null || $request->bodyInput('action') !== 'save')) {
+            return $this->categoryJson(['ok' => false], 400);
+        }
+        if ($json && $request->bodyInput('category_identity') !== $identity) {
+            return $this->categoryJson(['ok' => false], 403);
         }
 
         $values = [
@@ -100,26 +112,32 @@ final class ForumController
             }
 
             try {
-                $csrf = $request->input('_csrf');
+                $csrf = $json ? $request->bodyInput('_csrf') : $request->input('_csrf');
                 if (!is_string($csrf) || !verify_csrf($csrf)) {
+                    if ($json) { return $this->categoryJson(['ok' => false], 419); }
                     return $this->app->render('customer/forum-category', $context + [
                         'workspaceSection' => 'forum', 'workspaceForumEditor' => true, 'values' => $values, 'revision' => $revision,
                         'notice' => 'Your session could not be verified. Open this page in a new tab and copy your changes there before saving.',
-                        'reloadRequired' => true,
+                        'reloadRequired' => true, 'categorySnapshot' => $snapshot,
                     ], 403);
                 }
 
-                $actorId = $this->id($user['id'] ?? null);
                 if ($action === 'save') {
-                    $this->app->forumCategories()->save(
+                    if ($json && (!is_string($request->bodyInput('revision'))
+                        || !preg_match('/^[1-9][0-9]{0,9}$/D', $request->bodyInput('revision'))
+                        || (int) $request->bodyInput('revision') >= 4294967295)) {
+                        throw new ForumCategoryConflict('Open the category again to load the current version before saving.');
+                    }
+                    $saved = $this->app->forumCategories()->save(
                         $customerId,
                         $serviceId,
                         $actorId,
                         $categoryId,
-                        $categoryId === null ? null : $this->revision($request->input('revision')),
-                        $request->input('name'),
-                        $request->input('description', '')
+                        $categoryId === null ? null : $this->revision($json ? $request->bodyInput('revision') : $request->input('revision')),
+                        $json ? $request->bodyInput('name') : $request->input('name'),
+                        $json ? ($request->bodyInput('description') ?? '') : $request->input('description', '')
                     );
+                    if ($json) { return $this->categoryJson(['ok' => true, 'snapshot' => $this->categorySnapshot($identity, $saved)]); }
                     flash('success', $categoryId === null ? 'Category added.' : 'Category saved.');
                 } elseif ($categoryId !== null && in_array($action, ['archive', 'restore'], true)) {
                     $archived = $action === 'archive';
@@ -132,16 +150,19 @@ final class ForumController
 
                 return $this->app->redirect('/services/' . $serviceId . '/forum', 303);
             } catch (ForumWritePermissionChanged) {
-                return $this->unavailable(403);
+                return $json ? $this->categoryJson(['ok' => false], 403) : $this->unavailable(403);
             } catch (DomainException) {
-                return $this->unavailable(404);
+                return $json ? $this->categoryJson(['ok' => false], 404) : $this->unavailable(404);
             } catch (ForumCategoryConflict $error) {
+                if ($json) { return $this->categoryJson(['ok' => false], 409); }
                 $notice = $error->getMessage();
                 $status = 409;
             } catch (InvalidArgumentException $error) {
+                if ($json) { return $this->categoryJson(['ok' => false, 'errors' => ['category' => $error->getMessage()]], 422); }
                 $notice = $error->getMessage();
                 $status = 422;
             } catch (Throwable) {
+                if ($json) { return $this->categoryJson(['ok' => false], 503); }
                 $notice = 'We could not confirm the change. Check the category list in a new tab before trying again.';
                 $status = 503;
             }
@@ -154,7 +175,24 @@ final class ForumController
             'revision' => $revision,
             'notice' => $notice,
             'reloadRequired' => $status === 409 || $status === 503,
+            'categorySnapshot' => $snapshot,
         ], $status);
+    }
+
+    /** @param array<mixed> $category
+     * @return array{identity:string,revision:string,values:array{name:string,description:string}}
+     */
+    private function categorySnapshot(string $identity, array $category): array
+    {
+        return ['identity' => $identity, 'revision' => (string) $category['revision'],
+            'values' => ['name' => (string) $category['name'], 'description' => (string) $category['description']]];
+    }
+
+    /** @param array<mixed> $body */
+    private function categoryJson(array $body, int $status = 200): Response
+    {
+        return new Response(json_encode($body, JSON_THROW_ON_ERROR), $status,
+            ['Content-Type' => 'application/json; charset=utf-8', 'Cache-Control' => 'no-store', 'Vary' => 'Accept']);
     }
 
     private function id(mixed $value): int
