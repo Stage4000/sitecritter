@@ -72,7 +72,7 @@ return [
             test_assert_true(str_contains($previous, 'By Sample author'));
             test_assert_true(!str_contains($previous, 'class="article-preview-intro article-preview-intro-feature"'));
 
-            $fields = ['layout' => 'feature', 'revision' => '0', '_csrf' => 'fixture-layout-token'];
+            $fields = ['layout_identity'=>'1:1:10:20', 'layout' => 'feature', 'revision' => '0', '_csrf' => 'fixture-layout-token'];
             test_assert_same(403, $send('POST', $path, ['_csrf' => 'wrong'] + $fields)[0]);
             test_assert_same(422, $send('POST', $path, ['layout' => ['feature']] + $fields)[0]);
             test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM website_blog_layouts')->fetchColumn());

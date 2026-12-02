@@ -6,6 +6,8 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\BlogCheckedPublication;
 use App\Services\BlogConflict;
+use App\Services\BlogLayoutConflict;
+use App\Services\BlogLayoutSnapshot;
 final class BlogController
 {
     public function __construct(private readonly Application $app, private readonly ?\DateTimeImmutable $timePreviewClock = null) {}
@@ -33,82 +35,99 @@ final class BlogController
     private function layoutAction(Request $request, string $mode): Response
     {
         $workspace = ['workspaceSection' => 'builder', 'workspaceBuilderEditor' => true];
+        $accept = $request->header('Accept');
+        $json = $mode === 'save' && is_string($accept) && str_contains(strtolower($accept), 'application/json');
         try {
             $user = $this->app->auth()->refreshUser();
-            if (!$user) {
-                return $this->app->redirect('/login');
-            }
-            if (in_array('admin', (array) ($user['roles'] ?? []), true)) {
-                return $this->app->redirect('/admin');
-            }
-            if (!in_array('customer', (array) ($user['roles'] ?? []), true)) {
-                throw new \DomainException('Blog layout unavailable.');
-            }
-            $service = $this->number($request->route('id'), 1);
-            $customer = (int) ($user['customer_id'] ?? 0);
+            if (!$user) return $json ? $this->layoutJson(['ok'=>false,'message'=>'Sign in before saving this layout.'],401) : $this->app->redirect('/login');
+            $roles = (array)($user['roles']??[]);
+            if (in_array('admin',$roles,true)) return $json ? $this->layoutJson(['ok'=>false,'message'=>'Use this website’s customer account.'],403) : $this->app->redirect('/admin');
+            if (!in_array('customer',$roles,true)) throw new \DomainException('Blog layout unavailable.');
+            $actor = $this->number($user['id']??null,1);
+            $service = $this->number($request->route('id'),1);
+            $customer = $this->number($user['customer_id']??null,1);
             if ($mode === 'preview') {
                 $cursor = $request->input('before');
-                $before = $cursor === null ? null : $this->number($cursor, 1);
+                $before = $cursor === null ? null : $this->number($cursor,1);
                 $topic = $this->requestedTopic($request);
-                $context = $this->app->blog()->workspace($customer, $service, before: $before, includeLayout: true, topic: $topic);
-                return $this->app->render('customer/blog-index-preview', $context + $workspace + ['before' => $before, 'topic' => $topic]);
+                $context = $this->app->blog()->workspace($customer,$service,before:$before,includeLayout:true,topic:$topic);
+                return $this->app->render('customer/blog-index-preview',$context+$workspace+['before'=>$before,'topic'=>$topic]);
             }
-            $context = $this->app->blog()->workspace($customer, $service, includeLayout: true);
+            $context = $this->app->blog()->workspace($customer,$service,includeLayout:true);
         } catch (\DomainException) {
-            return $this->app->render('customer/articles-unavailable', [], 404);
+            return $json ? $this->layoutJson(['ok'=>false,'message'=>'This Blog layout is unavailable. Reopen this website.'],404) : $this->app->render('customer/articles-unavailable',[],404);
         } catch (\Throwable) {
-            return $this->app->render('customer/articles-unavailable', [], 503);
+            return $json ? $this->layoutJson(['ok'=>false,'message'=>'The saved layout could not be opened. Keep your choices and review a fresh copy.'],503) : $this->app->render('customer/articles-unavailable',[],503);
         }
-
         $context += $workspace;
-
-        $status = 200;
-        $notice = '';
-        $savePaused = false;
+        $identity = BlogLayoutSnapshot::identity($actor,$customer,$service,(int)$context['website']['id']);
+        $snapshot = BlogLayoutSnapshot::scoped(BlogLayoutSnapshot::receipt($context['blogLayout']),$identity);
+        $revision = $snapshot['revision'];
+        $status = 200; $notice = ''; $savePaused = false; $current = null;
         if ($mode === 'save') {
-            $layout = $request->input('layout');
-            $details = $request->input('show_details', '0');
-            $validOptions = is_string($layout) && in_array($layout, ['reading', 'feature'], true)
-                && in_array($details, ['0', '1'], true);
-            if ($validOptions) {
+            if ($request->bodyInput('layout_identity') !== $identity) {
+                return $json ? $this->layoutJson(['ok'=>false,'message'=>'This form belongs to a different account or website. Keep your choices and reopen the layout.'],403)
+                    : new Response('This form belongs to a different account or website. Reopen the layout.',403);
+            }
+            $layout = $request->bodyInput('layout');
+            $details = $request->bodyInput('show_details') ?? '0';
+            $valid = is_string($layout) && in_array($layout,['reading','feature'],true) && in_array($details,['0','1'],true);
+            if ($valid) {
                 $context['blogLayout']['layout'] = $layout;
                 $context['blogLayout']['showDetails'] = $details === '1';
             }
-            $csrf = $request->input('_csrf');
+            $csrf = $request->bodyInput('_csrf');
+            $attempted = false;
             try {
                 if (!is_string($csrf) || !verify_csrf($csrf)) {
-                    $notice = 'Your session expired. Reopen the saved layout before trying again.';
-                    $status = 403;
-                    $savePaused = true;
-                } elseif (!$validOptions) {
-                    $notice = 'Choose a layout from the list, then save your changes.';
-                    $status = 422;
+                    if ($json) return $this->layoutJson(['ok'=>false,'message'=>'Your session needs refreshing. Keep your choices and review a fresh copy.'],419);
+                    $notice = 'Your session needs refreshing. Keep this copy open while you compare with a fresh layout.';
+                    $status = 403; $savePaused = true;
+                } elseif (!$valid) {
+                    if ($json) return $this->layoutJson(['ok'=>false,'errors'=>['choices'=>'Choose a layout and whether to show author and topic, then save again.']],422);
+                    $notice = 'Choose a layout from the list, then save your changes.'; $status = 422;
                 } else {
-                    $revision = $this->number($request->input('revision'), 0);
-                    $this->app->blog()->saveLayout($customer, $service, $revision, $layout, $details === '1', (int) $user['id']);
-                    flash('success', 'Blog layout saved. Open an article preview to see it.');
-                    return $this->app->redirect('/services/' . $service . '/builder/blog-layout', 303);
+                    $rawRevision = $request->bodyInput('revision');
+                    if ((!is_string($rawRevision) && !is_int($rawRevision)) || !preg_match('/^(0|[1-9][0-9]*)$/D',(string)$rawRevision)) throw new \DomainException('Invalid layout revision.');
+                    $expected = $this->number($rawRevision,0); $revision = (string)$expected;
+                    $authorize = function () use ($actor,$customer):void {
+                        $fresh = $this->app->auth()->refreshUser();
+                        if ((int)($fresh['id']??0)!==$actor || (int)($fresh['customer_id']??0)!==$customer
+                            || !in_array('customer',(array)($fresh['roles']??[]),true) || in_array('admin',(array)($fresh['roles']??[]),true)) {
+                            throw new \DomainException('Blog layout access changed.');
+                        }
+                    };
+                    $attempted = true;
+                    $receipt = $this->app->blog()->saveLayout($customer,$service,$expected,$layout,$details==='1',$actor,(int)$context['website']['id'],$authorize);
+                    if ($json) return $this->layoutJson(['ok'=>true,'snapshot'=>BlogLayoutSnapshot::scoped($receipt,$identity)]);
+                    flash('success','Blog layout saved. Open an article preview to see it.');
+                    return $this->app->redirect('/services/'.$service.'/builder/blog-layout',303);
                 }
-            } catch (BlogConflict) {
-                $notice = 'The saved layout changed. Open the latest layout before saving again.';
-                $status = 409;
-                $savePaused = true;
+            } catch (BlogLayoutConflict $conflict) {
+                $current = BlogLayoutSnapshot::scoped($conflict->current,$identity);
+                if ($json) return $this->layoutJson(['ok'=>false,'current'=>$current,'message'=>'The saved layout changed. Compare a fresh copy before saving again.'],409);
+                $notice = 'The saved layout changed. Keep your choices below and compare a fresh copy before making another change.';
+                $status = 409; $savePaused = true;
             } catch (\DomainException) {
-                $notice = 'This layout could not be saved. Reopen the saved layout and check your choices.';
-                $status = 422;
-                $savePaused = true;
+                $status = $attempted ? 403 : 422;
+                if ($json) return $this->layoutJson(['ok'=>false,'message'=>'This layout could not be verified. Keep your choices and review a fresh copy.'],$status);
+                $notice = 'This layout could not be verified. Keep your choices and review a fresh copy.'; $savePaused = true;
             } catch (\Throwable) {
-                $notice = 'We could not confirm the save. Open the saved layout before trying again.';
-                $status = 503;
-                $savePaused = true;
+                if ($json) return $this->layoutJson(['ok'=>false,'message'=>'Saving could not be confirmed. Keep your choices and compare a fresh copy before making another change.'],503);
+                $notice = 'We could not confirm the save. Keep this copy open while you compare the saved layout.'; $status = 503; $savePaused = true;
             }
         }
-        return $this->app->render('customer/blog-layout', $context + [
-            'notice' => $notice,
-            'savePaused' => $savePaused,
-        ], $status);
+        return $this->app->render('customer/blog-layout',$context+[
+            'notice'=>$notice,'savePaused'=>$savePaused,'layoutSnapshot'=>$snapshot,'layoutRevision'=>$revision,'currentLayoutSnapshot'=>$current,
+        ],$status);
     }
 
+    /** @param array<mixed> $body */
+    private function layoutJson(array $body,int $status=200): Response
+    {
+        return new Response(json_encode($body,JSON_THROW_ON_ERROR),$status,
+            ['Content-Type'=>'application/json; charset=utf-8','Cache-Control'=>'no-store','Vary'=>'Accept']);
+    }
 
     public function timePreview(Request $request): Response
     {

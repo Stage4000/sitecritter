@@ -190,23 +190,36 @@ final class BlogService
         return $this->currentLayout((int) $site['id'], true);
     }
 
-    public function saveLayout(int $customerId, int $serviceId, int $expectedRevision, string $layout, bool $showDetails, int $actor): void
+    /** @param (callable():void)|null $authorize
+     * @return array{revision:string,values:array{layout:string,show_details:bool}}
+     */
+    public function saveLayout(int $customerId, int $serviceId, int $expectedRevision, string $layout, bool $showDetails, int $actor,
+        ?int $websiteIdentity = null, ?callable $authorize = null): array
     {
         if (!in_array($layout, ['reading', 'feature'], true) || $expectedRevision < 0 || $expectedRevision >= PHP_INT_MAX - 1) {
             throw new DomainException('Invalid Blog layout.');
         }
         $this->owned($customerId, $serviceId);
 
-        BlogTransaction::run($this->app->db()->pdo(), $actor, $customerId, function () use ($customerId, $serviceId, $expectedRevision, $layout, $showDetails, $actor): void {
+        return BlogTransaction::run($this->app->db()->pdo(), $actor, $customerId, function () use ($customerId, $serviceId, $expectedRevision, $layout, $showDetails, $actor, $websiteIdentity, $authorize): array {
+            if ($authorize !== null) $authorize();
             $site = $this->owned($customerId, $serviceId, true);
             $websiteId = (int) $site['id'];
+            if ($websiteIdentity !== null && $websiteIdentity !== $websiteId) {
+                throw new DomainException('This form belongs to a different website.');
+            }
             $current = $this->currentLayout($websiteId, true);
+            $same = $current['layout'] === $layout && $current['showDetails'] === $showDetails;
+            // An HTTP repeat can confirm existing values without appending a new
+            // immutable version or audit. Internal callers keep strict revisions.
+            if ($websiteIdentity !== null && $same && $expectedRevision <= $current['revision']) {
+                return BlogLayoutSnapshot::receipt($current);
+            }
             if ($current['revision'] !== $expectedRevision) {
+                if ($websiteIdentity !== null) throw new BlogLayoutConflict(BlogLayoutSnapshot::receipt($current));
                 throw new BlogConflict('The saved Blog layout changed.');
             }
-            if ($current['layout'] === $layout && $current['showDetails'] === $showDetails) {
-                return;
-            }
+            if ($same) return BlogLayoutSnapshot::receipt($current);
 
             $revision = $expectedRevision + 1;
             $this->execute(
@@ -215,6 +228,7 @@ final class BlogService
                 ['website' => $websiteId, 'revision' => $revision, 'layout' => $layout, 'details' => (int) $showDetails]
             );
             $this->app->audit()->log($actor, 'blog.layout_saved', 'website', $websiteId, ['revision' => $revision]);
+            return BlogLayoutSnapshot::receipt(['layout'=>$layout, 'showDetails'=>$showDetails, 'revision'=>$revision]);
         }, withLayout: true);
     }
     /** @return array<mixed> */
