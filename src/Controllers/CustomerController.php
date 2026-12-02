@@ -47,6 +47,7 @@ class CustomerController
 
             return $this->app->render('customer/dashboard', [
                 'inCustomerSupport' => true,
+                'invoiceFilterInput' => $request->input('invoice_status'),
                 'support_ordering_enabled' => $supportOrdering,
                 'services' => $services,
                 'invoices' => $supportOrdering ? $this->customerInvoices((int) $user['customer_id'], false) : [],
@@ -93,6 +94,7 @@ class CustomerController
 
         return $this->app->render('customer/dashboard', [
             'inCustomerSupport' => false,
+            'invoiceFilterInput' => $request->input('invoice_status'),
             'serviceSearch' => DashboardServiceSearch::query($request->input('service_search')),
             'services' => $services,
             'invoices' => $this->customerInvoices((int) $user['customer_id']),

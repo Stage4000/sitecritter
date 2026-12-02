@@ -1,8 +1,11 @@
 <?php
 $stockFilter = $stockFilter ?? '';
 $stockFilterInvalid = $stockFilterInvalid ?? false;
-$variantListUrl = static function (?int $cursor = null, ?int $variantId = null) use ($variantsPath, $stockFilter): string {
+$variantSearch = $variantSearch ?? '';
+$variantSearchInvalid = $variantSearchInvalid ?? false;
+$variantListUrl = static function (?int $cursor = null, ?int $variantId = null) use ($variantsPath, $stockFilter, $variantSearch): string {
     $query = $stockFilter === '' ? [] : ['stock' => $stockFilter];
+    if ($variantSearch !== '') { $query['q'] = $variantSearch; }
     if ($cursor !== null) { $query['before'] = $cursor; }
     return $variantsPath . ($variantId === null ? '' : '/' . $variantId) . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
 };
@@ -23,7 +26,10 @@ $variantListUrl = static function (?int $cursor = null, ?int $variantId = null) 
         <a class="btn btn-primary text-decoration-none d-inline-flex align-items-center" style="min-height:44px" href="<?= e($variantsPath) ?>/new">Add variant</a>
     </div>
 
-    <form method="get" action="<?= e($variantsPath) ?>" class="mb-4" aria-label="Filter variant stock">
+    <form method="get" action="<?= e($variantsPath) ?>" class="mb-4" role="search" aria-label="Find variants">
+        <label class="form-label fw-semibold" for="variant-search">Find a variant by name or SKU</label>
+        <input class="form-control mb-3" style="min-height:48px" type="search" id="variant-search" name="q" maxlength="80"
+            value="<?= e($variantSearch) ?>"<?= $variantSearchInvalid ? ' aria-invalid="true"' : '' ?>>
         <label class="form-label fw-semibold" for="variant-stock-filter">Show variants by stock status</label>
         <div class="d-flex flex-wrap align-items-center gap-2">
             <select id="variant-stock-filter" name="stock" class="form-select w-auto" style="min-height:44px">
@@ -33,17 +39,18 @@ $variantListUrl = static function (?int $cursor = null, ?int $variantId = null) 
                 <option value="unavailable"<?= $stockFilter === 'unavailable' ? ' selected' : '' ?>>Unavailable</option>
             </select>
             <button class="btn btn-outline-primary" type="submit" style="min-height:44px">Filter</button>
-            <?php if ($stockFilter !== '' || $stockFilterInvalid): ?><a class="site-link" href="<?= e($variantsPath) ?>">Clear filter</a><?php endif; ?>
+            <?php if ($stockFilter !== '' || $stockFilterInvalid || $variantSearch !== '' || $variantSearchInvalid): ?><a class="site-link" href="<?= e($variantsPath) ?>">Clear filters</a><?php endif; ?>
         </div>
         <p class="small text-muted mt-2 mb-0">Low stock means available variants with 1 through <?= (int) $lowStockThreshold ?> units (none when the threshold is zero); out of stock means zero units. These are saved draft settings, not checkout readiness.</p>
         <?php if ($stockFilterInvalid): ?><p role="alert">Choose All variants, Out of stock, Low stock or Unavailable.</p><?php endif; ?>
+        <?php if ($variantSearchInvalid): ?><p role="alert">Enter a single search of 80 characters or fewer, without line breaks.</p><?php endif; ?>
     </form>
 
     <?php if ($variants === []): ?>
         <div class="card">
             <div class="card-body p-4">
-                <h3 class="h5"><?= $stockFilter !== '' ? ($before === null ? 'No matching variants' : 'No older matching variants') : ($before === null ? 'No variants yet' : 'No older variants') ?></h3>
-                <?php if ($stockFilter !== ''): ?><p class="mb-0">Try another stock status or clear the filter.</p><?php elseif ($before === null): ?><p class="mb-0">Add an option such as a color or size, then enter its own SKU and stock quantity.</p><?php endif; ?>
+                <h3 class="h5"><?= $stockFilter !== '' || $variantSearch !== '' ? ($before === null ? 'No matching variants' : 'No older matching variants') : ($before === null ? 'No variants yet' : 'No older variants') ?></h3>
+                <?php if ($stockFilter !== '' || $variantSearch !== ''): ?><p class="mb-0">Try another name, SKU or stock status, or clear the filters.</p><?php elseif ($before === null): ?><p class="mb-0">Add an option such as a color or size, then enter its own SKU and stock quantity.</p><?php endif; ?>
             </div>
         </div>
     <?php else: ?>

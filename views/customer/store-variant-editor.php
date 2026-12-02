@@ -15,7 +15,7 @@ $variantListSuffix = $variantListSuffix ?? '';
         <div class="card card-body p-4">
     <?php else: ?>
         <div class="d-flex flex-wrap gap-2 mb-3">
-            <a class="site-link" href="<?= e($variantsPath . $variantListSuffix) ?>"><?= $variantListSuffix === '' ? 'Back to variants and stock' : 'Back to older variants' ?></a>
+            <a class="site-link" href="<?= e($variantsPath . $variantListSuffix) ?>"><?= e($variantListLabel ?? ($variantListSuffix === '' ? 'Back to variants and stock' : 'Back to older variants')) ?></a>
             <?php if ($variant !== null && (int) $product['available'] === 1 && (int) $variant['available'] === 1 && (int) $variant['stock_quantity'] > 0): ?>
                 <a class="site-link" href="<?= e($variantPath) ?>/quote">Prepare quote</a>
             <?php endif; ?>

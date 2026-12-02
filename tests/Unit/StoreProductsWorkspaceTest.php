@@ -33,6 +33,16 @@ return [
             test_assert_true(str_contains($edit['body'], 'href="' . $variants . '?stock=low"'));
             $all = $send('GET', $variants);
             test_assert_true(str_contains($all['body'], 'before=4'), 'Filtered list should retain the latest-page cursor.');
+            $searched = $send('GET', $variants . '?q=option-2&stock=low');
+            test_assert_same(200, $searched['status']);
+            test_assert_true(str_contains($searched['body'], 'Option 2') && !str_contains($searched['body'], 'Option 1'));
+            test_assert_true(str_contains($searched['body'], $variants . '/2?stock=low&amp;q=option-2'));
+            $searchedEdit = $send('GET', $variants . '/2?stock=low&q=option-2');
+            test_assert_true(str_contains($searchedEdit['body'], 'href="' . $variants . '?stock=low&amp;q=option-2"'));
+            $literal = $send('GET', $variants . '?q=option%25');
+            test_assert_true(str_contains($literal['body'], 'No matching variants'));
+            test_assert_same(422, $send('GET', $variants . '?q%5B%5D=blue')['status']);
+            test_assert_same(404, $send('GET', $variants . '?q=Option', [], 2)['status']);
             test_assert_same(422, $send('GET', $variants . '?stock%5B%5D=low')['status']);
             test_assert_same(404, $send('GET', $variants . '?stock=out', [], 2)['status']);
             test_assert_same($before, $db->query('SELECT id,stock_quantity,available FROM website_store_variants ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));

@@ -31,7 +31,7 @@ async function freePort() {
     const server = net.createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening');
     const port = server.address().port; await new Promise(resolve => server.close(resolve)); return port;
 }
-async function environment(t, width, remember=false, legacySetup=true) {
+async function environment(t, width, remember=false, legacySetup=true, firstBackendPort=null) {
     const directory = mkdtempSync(join(tmpdir(), 'sc-support-browser-'));
     writeFileSync(join(directory, '.support-browser-fixture'), 'synthetic\n');
     mkdirSync(join(directory, 'bootstrap')); mkdirSync(join(directory, 'public'));
@@ -40,7 +40,7 @@ async function environment(t, width, remember=false, legacySetup=true) {
     for (const name of ['support-api.php', 'support-widget.php']) cpSync(join(root, 'public', name), join(directory, 'public', name));
     command('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=localhost', '-days', '1',
         '-keyout', join(directory, 'key.pem'), '-out', join(directory, 'cert.pem')]);
-    const backend = await freePort();
+    let backend = firstBackendPort ?? await freePort();
     const proxy = https.createServer({ key: readFileSync(join(directory, 'key.pem')), cert: readFileSync(join(directory, 'cert.pem')) }, (req, res) => {
         const upstream = http.request({ hostname: '127.0.0.1', port: backend, path: req.url, method: req.method, headers: req.headers }, response => {
             res.writeHead(response.statusCode, response.headers); response.pipe(res);
@@ -51,19 +51,31 @@ async function environment(t, width, remember=false, legacySetup=true) {
     const origin = 'https://localhost:' + proxy.address().port;
     const fixture = (...args) => command(php, [join(root, 'tests/Fixtures/SupportBrowser.php'), directory, ...args]);
     fixture('seed', origin);
-    const child = spawn(php, ['-d', 'display_errors=0', '-d', 'session.save_path=' + directory, '-S', '127.0.0.1:' + backend, '-t', join(directory, 'public')],
-        { env: { ...process.env, SUPPORT_PUBLIC_ORIGIN: origin, SUPPORT_TRUSTED_DEVICES_ENABLED: remember?'1':'0', SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED: legacySetup?'1':'0' }, stdio: ['ignore', 'ignore', 'pipe'] });
-    let errors = ''; child.stderr.on('data', value => { errors += value; });
-    const exit = once(child, 'exit');
+    let errors = '';
+    const startBackend = () => {
+        const child = spawn(php, ['-d', 'display_errors=0', '-d', 'session.save_path=' + directory, '-S', '127.0.0.1:' + backend, '-t', join(directory, 'public')],
+            { env: { ...process.env, SUPPORT_PUBLIC_ORIGIN: origin, SUPPORT_TRUSTED_DEVICES_ENABLED: remember?'1':'0', SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED: legacySetup?'1':'0' }, stdio: ['ignore', 'ignore', 'pipe'] });
+        child.stderr.on('data', value => { errors += value; });
+        return { process: child, exit: once(child, 'exit') };
+    };
+    let running = startBackend();
     const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce' });
     t.after(async () => {
-        await context.close(); child.kill(); await exit;
+        await context.close(); running.process.kill(); await running.exit;
         proxy.closeAllConnections(); await new Promise(resolve => proxy.close(resolve));
         rmSync(directory, { recursive: true, force: true });
     });
+    let bindRetries = 0;
     for (let attempt = 0; attempt < 50; attempt++) {
-        assert.equal(child.exitCode, null, errors);
-        try { const response = await context.request.get(origin + '/support-api.php?workspace=1'); if (response.ok()) break; } catch {}
+        if (running.process.exitCode !== null) {
+            await running.exit;
+            if (!/Failed to listen on 127\.0\.0\.1:\d+ \(reason: Address already in use\)/.test(errors) || bindRetries++ >= 4)
+                assert.fail('Loopback support server exited before readiness: ' + errors);
+            backend = await freePort();
+            errors = '';
+            running = startBackend();
+        }
+        try { const response = await context.request.get(origin + '/support-api.php?workspace=1', { timeout: 1000 }); if (response.ok()) break; } catch {}
         if (attempt === 49) assert.fail('Loopback support server did not become ready: ' + errors);
         await new Promise(resolve => setTimeout(resolve, 50));
     }
@@ -74,6 +86,19 @@ async function environment(t, width, remember=false, legacySetup=true) {
     await visitor.goto(origin + '/support-widget.php?site=browser-site-000001');
     return { context, visitor, agent, origin, fixture, directory };
 }
+
+test('fixture retries a loopback backend bind collision without changing the visitor origin', {timeout:30000}, async t => {
+    const occupied = net.createServer(socket => socket.destroy());
+    occupied.listen(0, '127.0.0.1');
+    await once(occupied, 'listening');
+    try {
+        const {context, origin} = await environment(t, 390, false, true, occupied.address().port);
+        const response = await context.request.get(origin + '/support-api.php?action=inbox&workspace=1');
+        assert.equal(response.status(), 200);
+    } finally {
+        await new Promise(resolve => occupied.close(resolve));
+    }
+});
 test('regular support access does not expose the legacy setup screen or API', { timeout: 30000 }, async t => {
     const { context, agent, origin } = await environment(t, 390, false, false);
     await agent.goto(origin + '/support/');
@@ -665,4 +690,69 @@ for(const width of [390,1280])test('ticket links restore an authorized older thr
     await agent.locator('#status').filter({hasText:'Connected.'}).waitFor();
     assert.equal(new URL(agent.url()).searchParams.has('ticket'),false);
     assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+for(const width of [390,1280])test('ticket status filter reaches older matches and preserves the open reply at '+width+'px',{timeout:45000},async t=>{
+    const {agent,context,origin,fixture}=await environment(t,width);fixture('status-tickets');
+    await agent.goto(origin+'/support/?workspace=1');
+    await agent.getByRole('button',{name:/Status ticket 240 · pending/}).waitFor();
+    const filter=agent.getByLabel('Ticket status',{exact:true});
+    await filter.selectOption('pending');
+    await keyboard(agent,agent.getByRole('button',{name:'Filter tickets',exact:true}));
+    await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===100&&[...document.querySelectorAll('#inbox button')].every(b=>b.textContent.includes(' · pending · ')));
+    await agent.getByRole('button',{name:/Status ticket 240 ·/}).click();
+    await agent.getByRole('heading',{name:'Status ticket 240',exact:true}).waitFor();
+    await agent.getByLabel('Reply',{exact:true}).fill('Keep my unsent reply');
+    await agent.getByRole('button',{name:'Older tickets',exact:true}).click();
+    await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===21);
+    assert.equal(await filter.inputValue(),'pending');
+    assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep my unsent reply');
+    assert.equal(await agent.getByRole('heading',{name:'Status ticket 240',exact:true}).count(),1);
+    await filter.selectOption('resolved');
+    await keyboard(agent,agent.getByRole('button',{name:'Filter tickets',exact:true}));
+    await agent.locator('#inbox-empty').waitFor({state:'visible'});
+    assert.equal(await agent.locator('#inbox button').count(),0);
+    assert.equal(await agent.getByRole('button',{name:'Newest tickets',exact:true}).isDisabled(),true);
+    assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep my unsent reply');
+    await filter.selectOption('open');
+    await keyboard(agent,agent.getByRole('button',{name:'Filter tickets',exact:true}));
+    await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===100&&[...document.querySelectorAll('#inbox button')].every(b=>b.textContent.includes(' · open · ')));
+    const response=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&status=pending');
+    const rows=(await response.json()).tickets;
+    assert.equal(rows.length,100);assert.ok(rows.every(row=>row.status==='pending'));
+    const bad=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&status[]=pending');
+    assert.equal(bad.status(),400);
+    const invalid=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&status=secret');
+    assert.equal(invalid.status(),400);
+    const foreign=await context.request.get(origin+'/support-api.php?action=inbox&workspace=2&status=pending');
+    assert.equal(foreign.status(),403);
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+for(const width of [390,1280])test('stable ticket references distinguish duplicate subjects and clear before replacement or revoked access at '+width+'px',{timeout:45000},async t=>{
+    const {agent,context,origin,fixture}=await environment(t,width);fixture('many-tickets');fixture('duplicate-subjects');
+    await agent.goto(origin+'/support/?workspace=1');
+    const first=agent.getByRole('button',{name:'Ticket #101 · Shared support question · open · 0 unread',exact:true});
+    const second=agent.getByRole('button',{name:'Ticket #100 · Shared support question · open · 0 unread',exact:true});
+    await first.waitFor();await keyboard(agent,first);
+    const reference=agent.locator('#ticket-reference');
+    await reference.filter({hasText:'Ticket #101'}).waitFor();
+    assert.equal(await agent.getByRole('heading',{name:'Shared support question',exact:true}).count(),1);
+    let release,started;const gate=new Promise(resolve=>release=resolve),began=new Promise(resolve=>started=resolve);
+    await context.route('**/support-api.php?**',async route=>{
+        const url=new URL(route.request().url());
+        if(url.searchParams.get('action')==='history'&&url.searchParams.get('conversation')==='100'){
+            const response=await route.fetch();started();await gate;return route.fulfill({response});
+        }return route.continue();
+    });
+    await second.click();await began;
+    assert.equal(await reference.isHidden(),true);assert.equal(await reference.textContent(),'');
+    release();await reference.filter({hasText:'Ticket #100'}).waitFor();
+    await context.unrouteAll({behavior:'wait'});
+    assert.equal(await reference.textContent(),'Ticket #100');
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    fixture('revoke');
+    await reference.waitFor({state:'hidden'});
+    assert.equal(await reference.textContent(),'');
+    assert.equal(await agent.locator('#inbox button').count(),0);
 });
