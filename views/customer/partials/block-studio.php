@@ -62,4 +62,4 @@ $studioJson = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON
 <?php if ($hasStack): ?>
     <noscript><p class="alert alert-info">This page uses the block editor. Turn on JavaScript to edit its blocks. Other page settings can still be saved.</p></noscript>
 <?php endif; ?>
-<script src="/assets/block-studio.js?v=14" defer></script>
+<script src="/assets/block-studio.js?v=15" defer></script>

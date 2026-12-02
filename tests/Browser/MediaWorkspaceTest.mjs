@@ -382,6 +382,7 @@ for (const width of [390, 1440]) {
 test('a Builder gallery keeps image order and avoids duplicates across repeated Media choices', {timeout: 35000}, async t => {
     const {page, context, control, origin} = await environment(t);
     const first = await control({op: 'seed', service: 10, name: 'First gallery image.png'});
+    const third = await control({op: 'seed', service: 10, name: 'Extra gallery image.png'});
     const editor = origin + '/services/10/builder/pages/1';
     const before = await control({op: 'state'});
     await page.goto(editor);
@@ -392,7 +393,14 @@ test('a Builder gallery keeps image order and avoids duplicates across repeated 
     const gallery = studio.locator('.studio-card').filter({has: page.getByRole('heading', {name: /\. Gallery$/})}).last();
     const controls = gallery.locator('.studio-media-controls');
     await controls.locator('summary').press('Enter');
-    await controls.getByLabel('Image URLs, one per line (up to 12)', {exact: true}).fill(first.public_path);
+    const urls = controls.getByLabel('Image URLs, one per line (up to 12)', {exact: true});
+    await urls.fill(first.public_path);
+    const stackInput = studio.locator('[data-stack-input]');
+    const form = page.locator('#builder-editor-form');
+    await form.evaluate(el => {
+        el.dataset.galleryChanges = '0';
+        el.addEventListener('builder:block-change', () => el.dataset.galleryChanges = String(Number(el.dataset.galleryChanges) + 1));
+    });
     const browse = controls.getByRole('link', {name: 'Choose or upload an image (new tab)', exact: true});
     const [picker] = await Promise.all([context.waitForEvent('page'), browse.press('Enter')]);
     await picker.waitForLoadState();
@@ -403,11 +411,37 @@ test('a Builder gallery keeps image order and avoids duplicates across repeated 
     const second = (await control({op: 'state'})).assets.find(asset => asset.original_name === 'Second gallery image.png');
     await picker.getByRole('button', {name: /^Choose this image.*Second gallery image/}).press('Enter');
     await picker.getByRole('status').filter({hasText: 'Image selected.'}).waitFor();
+    assert.equal(await form.getAttribute('data-gallery-changes'), '1');
+    assert.equal(await urls.evaluate(node => node === document.activeElement), true);
+    const afterFirstChoice = await stackInput.inputValue();
     const [again] = await Promise.all([context.waitForEvent('page'), browse.press('Enter')]);
     await again.waitForLoadState();
-    await again.getByRole('button', {name: /^Choose this image.*Second gallery image/}).press('Enter');
+    const duplicate = again.getByRole('button', {name: /^Choose this image.*Second gallery image/});
+    await duplicate.press('Enter');
+    await again.getByRole('status').filter({hasText: 'This image is already in the gallery.'}).waitFor();
+    assert.equal(await duplicate.evaluate(node => node === document.activeElement), true);
+    assert.equal(await stackInput.inputValue(), afterFirstChoice);
+    assert.equal(await form.getAttribute('data-gallery-changes'), '1');
+    const extra = again.getByRole('button', {name: /^Choose this image.*Extra gallery image/});
+    await extra.press('Enter'); // Retrying within the same popup session still works.
     await again.getByRole('status').filter({hasText: 'Image selected.'}).waitFor();
-    const stack = () => studio.locator('[data-stack-input]').inputValue().then(JSON.parse);
+    assert.deepEqual(JSON.parse(await stackInput.inputValue()).at(-1).items, [first.public_path, second.public_path, third.public_path]);
+    assert.equal(await form.getAttribute('data-gallery-changes'), '2');
+    assert.equal(await urls.evaluate(node => node === document.activeElement), true);
+    const full = [first.public_path, second.public_path, ...Array.from({length: 10}, (_, i) => '/uploads/service-10/fixture-' + i + '.png')];
+    await urls.fill(full.join('\n'));
+    const beforeRejection = await stackInput.inputValue();
+    const changesBeforeRejection = await form.getAttribute('data-gallery-changes');
+    const [capacity] = await Promise.all([context.waitForEvent('page'), browse.press('Enter')]);
+    await capacity.waitForLoadState();
+    const capacityChoice = capacity.getByRole('button', {name: /^Choose this image.*Extra gallery image/});
+    await capacityChoice.press('Enter');
+    await capacity.getByRole('status').filter({hasText: 'This gallery already has 12 images.'}).waitFor();
+    assert.equal(await capacityChoice.evaluate(node => node === document.activeElement), true);
+    assert.equal(await stackInput.inputValue(), beforeRejection);
+    assert.equal(await form.getAttribute('data-gallery-changes'), changesBeforeRejection);
+    await urls.fill([first.public_path, second.public_path].join('\n'));
+    const stack = () => stackInput.inputValue().then(JSON.parse);
     assert.deepEqual((await stack()).filter(block => block.type === 'gallery').at(-1).items, [first.public_path, second.public_path]);
     const chosen = await control({op: 'state'});
     assert.equal(chosen.revisions, before.revisions); assert.equal(chosen.jobs, before.jobs); assert.deepEqual(chosen.published, before.published);

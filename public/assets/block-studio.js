@@ -231,9 +231,10 @@
                 const opened = window.SiteCritterMediaPicker.open(service, asset => {
                     if (!stack.includes(block) || !input.isConnected) return false;
                     const paths = multi ? lineList(input.value) : [];
-                    if (multi && !paths.includes(asset.public_path) && paths.length >= 12) { setStatus('A gallery can hold up to 12 images.'); return false; }
+                    if (multi && paths.includes(asset.public_path)) return 'gallery-duplicate';
+                    if (multi && paths.length >= 12) return 'gallery-full';
                     if (!assets.some(item => item.path === asset.public_path)) assets.push({path: asset.public_path, label: asset.original_name});
-                    if (multi && !paths.includes(asset.public_path)) paths.push(asset.public_path);
+                    if (multi) paths.push(asset.public_path);
                     input.value = multi ? paths.join('\n') : asset.public_path;
                     let longDescription = false;
                     if (!multi && !String(block.image_alt || '').trim() && asset.alt_text) {

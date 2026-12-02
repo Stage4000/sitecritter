@@ -1102,4 +1102,4 @@
     })();
 </script>
 
-<script src="/assets/media-picker.js" defer></script>
+<script src="/assets/media-picker.js?v=2" defer></script>

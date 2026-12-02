@@ -85,4 +85,4 @@ $freshMedia = $mediaBase . ($nativeProduct !== null ? '?native_product=' . (int)
     </nav>
 </section>
 <link rel="stylesheet" href="/assets/media-library.css?v=appearance-1">
-<script src="/assets/media-picker.js" defer></script>
+<script src="/assets/media-picker.js?v=2" defer></script>
