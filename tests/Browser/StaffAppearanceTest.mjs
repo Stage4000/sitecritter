@@ -190,3 +190,84 @@ for (const [from, to] of [['dark', 'light'], ['light', 'dark']]) {
         }
     });
 }
+
+for (const [from, to] of [['dark', 'light'], ['light', 'dark']]) {
+    test('Themed actions stay readable during ' + from + ' to ' + to + ' appearance changes', {timeout:90000}, async t => {
+        const shared = ':is(.site-dashboard,.site-catalog,.site-service-overview,#sitecritter-app-main > :is(.site-workspace,.site-admin)) .btn';
+        const header = '.site-header :is(.nav-link,.btn)';
+        const targets = entries.map(entry => ({entry, scope:'staff'}));
+        for (const entry of manifest.entries.filter(entry => entry.role === 'customer')) {
+            const html = readFileSync(resolve(directory, entry.file), 'utf8');
+            const kind = html.match(/\bclass="[^"]*\bsite-(dashboard|catalog|service-overview|workspace)\b/);
+            if (kind && /\bbtn\b/.test(html)) targets.push({entry, scope:kind[1]});
+        }
+        const home = manifest.entries.find(entry => entry.view === 'home');
+        assert.ok(home);
+        targets.push({entry:home, scope:'header'});
+        targets.push({entry:entries.find(entry => entry.view === 'admin/customers'), scope:'staff-header'});
+        targets.push({entry:manifest.entries.find(entry => entry.role === 'customer' && entry.view === 'customer/dashboard'), scope:'customer-header'});
+        const scopes = new Set(), names = new Set(), failures = [];
+        let checked = 0;
+        for (const {entry, scope} of targets) {
+            if (scope !== 'staff' && scopes.has(scope)) continue;
+            const page = await open(t, entry, {width:360, theme:from});
+            assert.ok(entry, 'Provide the real ' + scope + ' view');
+            const selector = scope.endsWith('header') ? header : shared;
+            await page.evaluate(async selector => {
+                for (const details of document.querySelectorAll('details')) details.open = true;
+                const controls = [...document.querySelectorAll(selector)];
+                for (const control of controls) getComputedStyle(control).backgroundColor;
+                await Promise.all(controls.flatMap(control => control.getAnimations().map(animation => animation.finished)));
+                await new Promise(requestAnimationFrame);
+                await new Promise(requestAnimationFrame);
+            }, selector);
+            const controls = page.locator(selector + ':visible:not(:disabled):not(.disabled):not([aria-disabled=true])');
+            if (await controls.count()) {
+                await page.evaluate(({selector, to}) => {
+                    document.documentElement.dataset.bsTheme = to;
+                    for (const control of document.querySelectorAll(selector)) {
+                        getComputedStyle(control).backgroundColor;
+                        for (const animation of control.getAnimations()) {
+                            animation.pause();
+                            animation.currentTime = 75;
+                        }
+                    }
+                }, {selector, to});
+                const results = await controls.evaluateAll(controls => {
+                    const rgb = value => { const n = value.match(/[\d.]+/g).map(Number); return [n[0], n[1], n[2], n[3] ?? 1]; };
+                    const blend = (a, b) => a.slice(0, 3).map((n, i) => n * a[3] + b[i] * (1 - a[3]));
+                    const background = el => {
+                        if (!el) return [255, 255, 255];
+                        const c = rgb(getComputedStyle(el).backgroundColor);
+                        return c[3] === 1 ? c.slice(0, 3) : blend(c, background(el.parentElement));
+                    };
+                    const luminance = c => {
+                        const n = c.map(x => x / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
+                        return n[0] * .2126 + n[1] * .7152 + n[2] * .0722;
+                    };
+                    return controls.map(el => {
+                        const paper = background(el), ink = blend(rgb(getComputedStyle(el).color), paper);
+                        const a = luminance(ink), b = luminance(paper);
+                        return {name:(el.textContent || el.getAttribute('aria-label') || el.value || '').trim().replace(/\s+/g, ' '),
+                            contrast:(Math.max(a, b) + .05) / (Math.min(a, b) + .05)};
+                    });
+                });
+                for (const result of results) {
+                    checked++;
+                    names.add(result.name);
+                    if (result.contrast < 4.5) failures.push({view:entry.view, scope, ...result});
+                }
+                scopes.add(scope);
+            }
+            await page.context().close();
+        }
+        assert.ok(checked >= 12, 'Exercise visible actions across the actual themed surfaces');
+        for (const scope of ['staff', 'dashboard', 'catalog', 'workspace', 'header', 'staff-header', 'customer-header']) {
+            assert.ok(scopes.has(scope), 'Exercise ' + scope + ' actions');
+        }
+        for (const name of ['Add customer', 'Save settings', 'Create template', 'Create business email plan', 'Search']) {
+            assert.ok(names.has(name), 'Exercise ' + name);
+        }
+        assert.deepEqual(failures, []);
+    });
+}
