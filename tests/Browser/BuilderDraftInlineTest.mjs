@@ -45,7 +45,7 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
         const form = Object.fromEntries(new URLSearchParams(req.postData() || ''));
         if (req.method() === 'POST') posts.push(form);
         else if (req.isNavigationRequest() && url.pathname === path) ++documents;
-        const r = await fixture({ method: req.method(), path: url.pathname, form, headers: { HTTP_ACCEPT: req.headers().accept || '' } }); responses.push(r);
+        const r = await fixture({ method: req.method(), path: url.pathname, form, headers: { HTTP_ACCEPT: req.headers().accept || '' } }); responses.push({ ...r, browserUrl: url.href });
         assert.deepEqual(r.state.published, initial.state.published, 'Draft saves never alter published file bytes');
         assert.equal(String(r.state.page.published_revision_id), String(initial.state.page.published_revision_id));
         assert.equal(r.state.page.is_published, initial.state.page.is_published);
@@ -218,8 +218,10 @@ for (const control of ['signed-out', 'admin', 'other-customer', 'plan-revoked', 
         if (control === 'other-customer') {
             // The lazy preview may finish while the save response is still in flight.
             // Force that ordering using the actual fixture's harmless preview GET.
-            await editorPage.evaluate(url => fetch(url), path + '/preview');
-            assert.equal(responses.at(-1).status, 302, 'The background preview redirects independently of the rejected save');
+            const probeUrl = origin + path + '/preview?test=response-order';
+            await editorPage.evaluate(url => fetch(url), probeUrl);
+            assert.equal(responses.find(response => response.browserUrl === probeUrl)?.status, 302,
+                'The background preview redirects independently of the rejected save');
         }
         return deliver(route, result);
     } });
