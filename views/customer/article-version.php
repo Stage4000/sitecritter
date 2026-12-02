@@ -5,6 +5,30 @@
 <?php if($sourceRevision===$currentRevision): ?><p><strong>This is your current saved draft.</strong> There is nothing to restore from this version.</p><?php endif; ?>
 <?php if($notice!==''): ?><div class="article-notice" role="alert"><?= e($notice) ?></div><?php endif; ?>
 <a class="site-link" href="<?= e($base) ?>">Open current draft (last loaded: version <?= e((string)$currentRevision) ?>)</a>
+<?php if(isset($currentArticleContent)): ?>
+<?php
+$comparisonLabels=['title'=>'Title','body'=>'Article text','summary'=>'Summary','author_name'=>'Author','category'=>'Topic','slug'=>'Web address','seo_title'=>'Search title','seo_description'=>'Search description','alt_text'=>'Photo description','asset_id'=>'Image choice'];
+$changedFields=[];
+foreach($comparisonLabels as $field=>$label){if(($content[$field]??null)!==($currentArticleContent[$field]??null)){$changedFields[$field]=$label;}}
+?>
+<details class="my-4" aria-labelledby="article-version-comparison-heading">
+    <summary id="article-version-comparison-heading" style="min-height:48px">Compare with current saved draft</summary>
+    <p>Compared with saved draft version <?= (int)$currentRevision ?> loaded when you opened this page. Unsaved editor changes are not included. Reviewing this comparison does not restore or publish anything.</p>
+    <?php if($changedFields===[]): ?><p>No saved field differences were found.</p><?php else: ?>
+        <?php foreach($changedFields as $field=>$label): ?>
+            <section class="border rounded p-3 mb-3" aria-labelledby="version-difference-<?= e($field) ?>">
+                <h3 class="h6" id="version-difference-<?= e($field) ?>"><?= e($label) ?></h3>
+                <?php if($field==='asset_id'): ?><p>The saved image choices differ. Review each version’s image before restoring.</p><?php else: ?>
+                    <dl class="mb-0">
+                        <dt>Saved version <?= (int)$sourceRevision ?></dt><dd class="article-preview-body"><?= e(($content[$field]??'')!==''?(string)$content[$field]:'No text saved') ?></dd>
+                        <dt>Current saved draft <?= (int)$currentRevision ?></dt><dd class="article-preview-body"><?= e(($currentArticleContent[$field]??'')!==''?(string)$currentArticleContent[$field]:'No text saved') ?></dd>
+                    </dl>
+                <?php endif; ?>
+            </section>
+        <?php endforeach; ?>
+    <?php endif; ?>
+</details>
+<?php endif; ?>
 <?php if($sourcePhotoUnavailable): ?><p class="article-notice">The photo saved with this version is no longer available. This version cannot be restored while that photo is missing. You can copy its text into your current draft instead.</p><?php endif; ?>
 <article><h2><?= e((string)$content['title']) ?></h2>
 <?php if($photoPath!==''): ?><img class="article-photo" src="<?= e($photoPath) ?>" alt="<?= e((string)($content['alt_text']??'')) ?>"><?php endif; ?>
