@@ -78,11 +78,14 @@ return [
             test_assert_true(str_contains($checks[2]['description'], 'do not need to publish in Builder'));
             test_assert_same('failed', $checks[3]['state']);
         }
-        $service['website']['builder_enrolled'] = 1;
+        // An enrolled website can lose plan access without losing its publication history.
+        $service['builder_enabled'] = 0;
+        $service['website']['builder_enrolled'] = '1';
         $service['website']['publish_status'] = 'failed';
         $checks = $health->checks($service);
         test_assert_same('Publish state', $checks[2]['title']);
         test_assert_same('failed', $checks[2]['state']);
+        test_assert_same('/services/23#website', $checks[2]['action_url']);
     },
     'Site health records DNS checks and withdrawal without implying verified delivery' => static function (): void {
         $policy = new SiteHealthChecklist();

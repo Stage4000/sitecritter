@@ -70,7 +70,9 @@ final class SiteHealthChecklist
         $checks[] = $this->check('HTTPS', $sslState, $sslText, null, 'Review SSL details', $base . '#ssl', $issued, 'Certificate issued');
 
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
-        if ($website !== [] && ($service['service_type'] ?? null) === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
+        // Saved content ownership does not depend on the current plan's Builder access.
+        $builderOwnsWebsite = in_array($website['builder_enrolled'] ?? null, [1, '1', true], true);
+        if ($website !== [] && ($service['service_type'] ?? null) === 'website_hosting' && !$builderOwnsWebsite) {
             $checks[] = $this->check('Website delivery', 'unknown',
                 'This website is managed outside Builder. SiteCritter has not verified public delivery here. Review your hosting setup; you do not need to publish in Builder.',
                 null, 'Review hosting setup', $base . '#website');

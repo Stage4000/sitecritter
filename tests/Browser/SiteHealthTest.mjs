@@ -183,5 +183,6 @@ for (const width of [390, 1280]) {
         assert.match(await publication.innerText(), /Last verification: Not verified here/);
         assert.match(await publication.innerText(), /Withdrawal recorded: [^\n]+ UTC/);
         assert.equal(await publication.getByRole('link').getAttribute('href'), '/services/22#website');
+        assert.equal(await page.getByRole('link', { name: 'Open builder', exact: true }).count(), 0);
     });
 }

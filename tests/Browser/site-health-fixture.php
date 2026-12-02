@@ -28,6 +28,7 @@ if ($id === 10) {
             'integrity'=>['sha256'=>str_repeat('a',64),'size_bytes'=>123]]]];
 }
 if ($id === 22) {
+    $service['builder_enabled'] = 0;
     $service['website'] = ['id'=>2,'builder_enrolled'=>1,'publish_status'=>'unpublished',
         'published_at'=>gmdate('Y-m-d H:i:s',time()-1800),'site_path'=>'/synthetic/unpublished','pages'=>[]];
 }
