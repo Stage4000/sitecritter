@@ -2,7 +2,11 @@
 $quoteSearch = $quoteSearch ?? '';
 $quoteSearchInvalid = $quoteSearchInvalid ?? false;
 $quoteListSuffix = $quoteListSuffix ?? '';
-$quoteSearchQuery = $quoteSearch === '' ? [] : ['q' => $quoteSearch];
+$quoteRelatedId = $quoteRelatedId ?? null;
+$relatedQuote = $relatedQuote ?? null;
+$quoteSearchQuery = ($quoteSearch === '' ? [] : ['q' => $quoteSearch]) + ($quoteRelatedId === null ? [] : ['related' => $quoteRelatedId]);
+$clearSearchPath = $quotesPath . ($quoteRelatedId === null ? '' : '?related=' . (int) $quoteRelatedId);
+$clearRelatedPath = $quotesPath . ($quoteSearch === '' ? '' : '?' . http_build_query(['q' => $quoteSearch], '', '&', PHP_QUERY_RFC3986));
 $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_build_query($quoteSearchQuery, '', '&', PHP_QUERY_RFC3986));
 ?>
 <div class="site-workspace store-quotes-preview" style="overflow-wrap:anywhere">
@@ -11,14 +15,23 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <p>Private saved estimates only — not published. Opening a quote previews its recorded item, quantity and price; checkout is not enabled.</p>
     <a class="site-link mb-3" href="<?= e($productsPath) ?>">Back to products</a>
+    <?php if ($relatedQuote !== null): ?>
+        <section class="card card-body mb-3" aria-label="Recorded item history">
+            <h2 class="h4">Same recorded item as Quote <?= e((string) $relatedQuote['id']) ?></h2>
+            <p><?= e($relatedQuote['product_name']) ?><?php if ($relatedQuote['variant_name'] !== null): ?> · <?= e($relatedQuote['variant_name']) ?><?php else: ?> · No option selected<?php endif; ?></p>
+            <p>Quotes share this recorded source item, even if its name or SKU changed. Each estimate keeps its own saved terms; current availability is not confirmed here.</p>
+            <div><a class="site-link" href="<?= e($clearRelatedPath) ?>">Clear recorded item filter</a></div>
+        </section>
+    <?php endif; ?>
     <form method="get" action="<?= e($quotesPath) ?>" class="card card-body mb-3" role="search" aria-label="Saved quotes">
+        <?php if ($quoteRelatedId !== null): ?><input type="hidden" name="related" value="<?= e((string) $quoteRelatedId) ?>"><?php endif; ?>
         <label class="form-label fw-semibold" for="quote-search">Find a saved quote by item name or SKU</label>
         <input class="form-control" style="min-height:48px" type="search" id="quote-search" name="q" maxlength="80"
             value="<?= e($quoteSearch) ?>" aria-describedby="quote-search-help"<?= $quoteSearchInvalid ? ' aria-invalid="true"' : '' ?>>
         <p class="form-text mb-2" id="quote-search-help">Search the product or variant name and SKU recorded on the quote, or a quote number such as #12.</p>
         <div class="d-flex flex-wrap align-items-center gap-3">
             <button type="submit" class="btn btn-primary" style="min-height:44px">Search</button>
-            <?php if ($quoteSearch !== '' || $quoteSearchInvalid): ?><a class="site-link" href="<?= e($quotesPath) ?>">Clear search</a><?php endif; ?>
+            <?php if ($quoteSearch !== '' || $quoteSearchInvalid): ?><a class="site-link" href="<?= e($clearSearchPath) ?>">Clear search</a><?php endif; ?>
         </div>
     </form>
     <?php if ($quoteSearchInvalid): ?>

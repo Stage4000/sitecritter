@@ -38,6 +38,11 @@ final class StoreCheckoutController
             $invalidSearch = $rawSearch !== null && (!is_string($rawSearch) || !mb_check_encoding($rawSearch, 'UTF-8')
                 || mb_strlen($rawSearch, 'UTF-8') > 80 || preg_match('/[\x00-\x1F\x7F]/', $rawSearch) === 1);
             $search = !$invalidSearch && is_string($rawSearch) ? trim($rawSearch) : '';
+            $related = null;
+            if ($request->input('related') !== null) {
+                try { $related = $this->identifier($request->input('related')); }
+                catch (DomainException $error) { if (!$detail) { throw $error; } }
+            }
             $before = null;
             $rawBefore = $request->input('before');
             if (!$invalidSearch && $rawBefore !== null) {
@@ -52,7 +57,7 @@ final class StoreCheckoutController
                 }
             }
             $context = $this->app->storeCheckoutDrafts()->workspace($customer, $service, $draft,
-                $detail ? null : $before, $detail ? '' : $search);
+                $detail ? null : $before, $detail ? '' : $search, relatedDraftId: $detail ? null : $related);
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
@@ -61,11 +66,13 @@ final class StoreCheckoutController
         $links = $this->links($service);
         $query = [];
         if ($search !== '') { $query['q'] = $search; }
+        if ($related !== null) { $query['related'] = $related; }
         if ($before !== null) { $query['before'] = $before; }
         $suffix = $query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
         $context['quoteListSuffix'] = $suffix;
         $context['quotesReturnPath'] = $links['quotesPath'] . $suffix;
         $context['quoteSearch'] = $search;
+        $context['quoteRelatedId'] = $related;
         $context['quoteSearchInvalid'] = !$detail && $invalidSearch;
         return $this->app->render('customer/' . ($detail ? 'store-quote-detail' : 'store-quotes'), $context + $links,
             !$detail && $invalidSearch ? 422 : 200);
