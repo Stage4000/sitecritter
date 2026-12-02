@@ -3,6 +3,7 @@ const panelSurface=document.querySelector('[data-support-surface=admin-panel]')!
 let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch=0,notify=false,quiet=false,known=new Map(),booted=false,pending=null,activeUser=0,rendered=new Set();
 let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false;
+let moreHistoryRequest=null;
 let inboxBefore=0,nextInboxBefore=0,inboxStatus='';
 const state=(text,error=false)=>{$('status').textContent=text;$('status').dataset.error=String(error)};
 async function api(action,data={},get=false){
@@ -76,13 +77,25 @@ async function openTicket(id){
  if(Number(id)===conversation){try{await loadHistory()}catch(error){state(error.message,true)};return}
  if(!canLeave())return;
  $('ticket-reference').textContent='';$('ticket-reference').hidden=true;
- conversation=Number(id);cursor=0;version=0;ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;rendered.clear();$('messages').replaceChildren();$('internal').checked=false;epoch++;
+ conversation=Number(id);cursor=0;version=0;ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;rendered.clear();$('messages').replaceChildren();clearHistoryPage();$('internal').checked=false;epoch++;
  try{await loadHistory()}catch(e){state(e.message,true)}; // No implicit read acknowledgement until content is actually shown.
 }
+function clearHistoryPage(){
+ moreHistoryRequest=null;$('more-messages').hidden=true;$('more-messages').disabled=false;$('history-page-hint').hidden=true;
+}
+$('more-messages').onclick=async()=>{
+ if(!conversation||moreHistoryRequest)return;
+ const request={generation:epoch};moreHistoryRequest=request;$('more-messages').disabled=true;
+ try{
+  const count=await loadHistory();
+  if(moreHistoryRequest===request&&request.generation===epoch&&typeof count==='number')state(count?'Loaded '+count+' more saved messages. Your reply draft is kept.':'All available saved messages are shown. Your reply draft is kept.');
+ }catch(error){if(moreHistoryRequest===request)state(error.message,true)}
+ finally{if(moreHistoryRequest===request){moreHistoryRequest=null;$('more-messages').disabled=false}}
+};
 async function loadHistory(){
  if(!conversation)return;
- const generation=epoch,id=conversation,result=await api('history',{conversation:id,after:cursor},true);
- if(generation!==epoch||conversation!==id||Number(result.ticket.version)<version)return;
+ const generation=epoch,id=conversation,after=cursor,result=await api('history',{conversation:id,after},true);
+ if(generation!==epoch||conversation!==id||after!==cursor||Number(result.ticket.version)<version)return;
  $('subject').textContent=result.ticket.subject;version=Number(result.ticket.version);
  $('ticket-reference').textContent='Ticket #'+result.ticket.id;$('ticket-reference').hidden=false;
  if(!ticketDirty&&document.activeElement!==$('ticket-status'))$('ticket-status').value=result.ticket.status;
@@ -94,7 +107,9 @@ async function loadHistory(){
   $('messages').append(row);
  }
  cursor=Math.max(cursor,Number(result.cursor));
+ $('more-messages').hidden=result.has_more!==true;$('history-page-hint').hidden=result.has_more!==true;
  if(cursor&&document.visibilityState==='visible')await api('read',{conversation:id,message:cursor});
+ return result.messages.length;
 }
 async function poll(){
  if(!workspace||busy)return;busy=true;
@@ -112,7 +127,7 @@ $('workspace-form').onsubmit=async e=>{
  if(!canLeave()){$('workspace').value=workspace?String(workspace):'';return}
  clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;inboxBefore=0;nextInboxBefore=0;inboxStatus='';$('ticket-filter-status').value='';$('inbox-empty').hidden=true;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
- $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('internal').checked=false;$('subject').textContent='Select a ticket';$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
+ $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('internal').checked=false;$('subject').textContent='Select a ticket';$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
  workspace=Number($('workspace').value);if(!Number.isSafeInteger(workspace)||workspace<1)return;
  history.replaceState(null,'','?workspace='+workspace);
  await poll();timer=setInterval(poll,5000);
@@ -163,7 +178,7 @@ function deviceControls(result){
 function clearPrivate(heading){
  epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;activeUser=0;inboxBefore=0;nextInboxBefore=0;inboxStatus='';$('ticket-filter-status').value='';$('inbox-empty').hidden=true;
  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
- $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('subject').textContent=heading;$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
+ $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('subject').textContent=heading;$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
  $('workspace').replaceChildren(option('','Choose a support workspace'));$('assigned').replaceChildren(option('','Unassigned'));
  clearDeviceView();$('remember').disabled=true;$('manage-devices').disabled=true;$('support-signin').hidden=false;
 }
