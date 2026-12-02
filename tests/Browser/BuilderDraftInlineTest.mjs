@@ -212,9 +212,29 @@ test('Builder late failure keeps edits and permits comparison in a separate fres
     assert.equal(posts.length, 2); assert.equal(await version(page).inputValue(), old); assert.equal(await title(page).inputValue(), 'Keep unconfirmed typing');
 });
 for (const control of ['signed-out', 'admin', 'other-customer', 'plan-revoked', 'scope-moved']) test(`Builder stops after ${control} without losing local typing`, async t => {
-    const { page, fixture, posts, responses } = await environment(t); const old = await version(page).inputValue();
-    await fixture({ control }); await title(page).fill('Retained after access change'); await save(page); await waitPaused(page);
-    assert.ok([401, 403, 404].includes(responses.at(-1).status)); assert.equal(await version(page).inputValue(), old);
+    let editorPage, rejectedRevision;
+    const { page, fixture, posts, responses } = await environment(t, { intercept: async (route, result) => {
+        rejectedRevision = String(result.state.page.current_revision_id);
+        if (control === 'other-customer') {
+            // The lazy preview may finish while the save response is still in flight.
+            // Force that ordering using the actual fixture's harmless preview GET.
+            await editorPage.evaluate(url => fetch(url), path + '/preview');
+            assert.equal(responses.at(-1).status, 302, 'The background preview redirects independently of the rejected save');
+        }
+        return deliver(route, result);
+    } });
+    editorPage = page;
+    const old = await version(page).inputValue();
+    await fixture({ control }); await title(page).fill('Retained after access change');
+    const [rejected] = await Promise.all([
+        page.waitForResponse(response => response.url() === origin + path && response.request().method() === 'POST'),
+        save(page),
+    ]);
+    await waitPaused(page);
+    assert.ok([401, 403, 404].includes(rejected.status()), 'The exact inline save POST must be denied');
+    assert.equal((await rejected.json()).ok, false);
+    assert.equal(rejectedRevision, old);
+    assert.equal(await version(page).inputValue(), old);
     assert.equal(await title(page).inputValue(), 'Retained after access change'); assert.equal(posts.length, 1);
 });
 for (const field of ['request_id', 'service_id', 'page_id', 'previous_revision', 'revision']) test(`Builder rejects an unbound ${field} acknowledgement`, async t => {
