@@ -294,6 +294,7 @@ test('customer dashboard searches saved names and domains and can clear the sear
     await page.waitForFunction(()=>document.activeElement?.id==='services');
     const clear=search.getByRole('link',{name:'Clear search'});
     assert.equal(await clear.getAttribute('href'),'/dashboard#services');
+    await page.waitForFunction(()=>document.activeElement?.id==='services');
     await clear.focus();
     assert.equal(await clear.evaluate(link=>link===document.activeElement),true);
     await Promise.all([

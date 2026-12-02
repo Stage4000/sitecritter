@@ -81,7 +81,8 @@
             if (guidance) guidance.hidden = !(acknowledged || paused);
         };
         const pause = text => { paused = true; uncertain = true; recovery.hidden = false; notice(text); };
-        const changed = () => { if (!pending && !paused && dirty()) feedback.hidden = true; update(); };
+        // Blur/change can occur between pointerdown and pointerup on an action. Keep its layout stable.
+        const changed = event => { if (event.type === 'input' && !pending && !paused && dirty()) feedback.hidden = true; update(); };
         form.addEventListener('input',changed); form.addEventListener('change',changed);
         discard?.addEventListener('click', () => {
             if (!savedTrusted || !dirty() || pending || paused || uncertain) return;

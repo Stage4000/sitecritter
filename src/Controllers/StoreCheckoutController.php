@@ -77,6 +77,15 @@ final class StoreCheckoutController
         } catch (Throwable) {
             return $this->app->render('customer/store-products-unavailable', [], 503);
         }
+        if ($detail && $request->input('download') === 'text') {
+            return new Response(\App\Services\StoreQuoteText::render($context['draft']), 200, [
+                'Content-Type' => 'text/plain; charset=utf-8',
+                'Content-Disposition' => 'attachment; filename="sitecritter-quote-' . (int) $context['draft']['id'] . '.txt"',
+                'Cache-Control' => 'private, no-store, max-age=0',
+                'X-Content-Type-Options' => 'nosniff',
+                'Referrer-Policy' => 'no-referrer',
+            ]);
+        }
         $links = $this->links($service);
         $query = [];
         if ($search !== '') { $query['q'] = $search; }

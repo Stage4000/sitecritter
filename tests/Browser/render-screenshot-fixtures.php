@@ -83,6 +83,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/templates/{id}/preview', 'builder-preview', 'customer'],
         ['/admin/staff', 'admin/staff', 'admin'], ['/admin/support', 'admin/support-inbox', 'admin'],
         ['/admin/platform-settings', 'admin/platform-settings', 'admin'],
+        ['/admin/trial-offers', 'admin/trial-offers', 'admin'],
         ['/services/{id}', 'customer/service-detail', 'customer'], ['/services/{id}/builder', 'customer/builder-index', 'customer'],
         ['/services/{id}/builder/releases', 'customer/builder-publication', 'customer'],
         ['/services/{id}/builder/pages/create', 'customer/builder-page-form', 'customer'],
@@ -145,6 +146,13 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ];
     foreach ($routes as $i => [$route, $view, $role]) {
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($view === 'admin/trial-offers') {
+            $data['offers'] = [[
+                'id' => 1, 'product_name' => 'Synthetic website hosting', 'name' => 'Monthly fixture plan',
+                'price_monthly' => '19.00', 'currency' => 'USD', 'enabled' => false,
+                'revision' => 0, 'eligible' => true, 'trial_days' => 14,
+            ]];
+        }
         if ($role === 'admin' && str_starts_with($view, 'admin/') && !in_array($view, ['admin/support-inbox', 'admin/customer-preview'], true)) {
             // Populate real staff tables with disposable, explicitly synthetic data.
             $data['customers'] = [['id'=>1,'name'=>'Synthetic organization with a longer name','billing_email'=>'synthetic-accounts@example.invalid','status'=>'active','service_count'=>2]];

@@ -61,6 +61,51 @@ return [
         });
     },
 
+    'Saved quote text downloads retain ownership and recorded values without writes' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {
+            $product = '/services/10/store/products/1';
+            $quote = '/services/10/store/quotes/1';
+            test_assert_same(302, $send('POST', '/services/10/store/products/new', store_product_draft())['status']);
+            test_assert_same(302, $send('POST', $product . '/quote', store_quote_fields())['status']);
+            $createdAt = (string) $db->query('SELECT created_at FROM website_store_checkout_drafts WHERE id = 1')->fetchColumn();
+            test_assert_same(302, $send('POST', $product, store_product_draft([
+                'revision' => '1', 'name' => 'Changed product', 'price' => '25', 'available' => '0',
+            ]))['status']);
+            $snapshot = static fn(): array => [
+                $db->query('SELECT * FROM website_store_checkout_drafts')->fetchAll(),
+                $db->query('SELECT * FROM website_store_products')->fetchAll(),
+                $db->query('SELECT * FROM audit_logs')->fetchAll(),
+                $db->query('SELECT * FROM jobs')->fetchAll(),
+            ];
+            $before = $snapshot();
+            test_assert_true(str_contains($send('GET', $quote)['body'], 'href="' . $quote . '?download=text">Download saved quote (.txt)'));
+            $download = $send('GET', $quote . '?download=text&q=ignored&before=broken');
+            test_assert_same(200, $download['status']);
+            test_assert_same('text/plain; charset=utf-8', $download['headers']['Content-Type']);
+            test_assert_same('attachment; filename="sitecritter-quote-1.txt"', $download['headers']['Content-Disposition']);
+            test_assert_same('private, no-store, max-age=0', $download['headers']['Cache-Control']);
+            test_assert_same('nosniff', $download['headers']['X-Content-Type-Options']);
+            test_assert_same('no-referrer', $download['headers']['Referrer-Policy']);
+            foreach (['Item: Sample <b>mug</b>', 'Quantity: 3', 'Estimated item subtotal: 59.70 USD', 'Saved (recorded time): ' . $createdAt] as $expected) {
+                test_assert_true(str_contains($download['body'], $expected), $expected);
+            }
+            test_assert_true(!str_contains($download['body'], 'Changed product'));
+            foreach ([$quote . '?download[]=text', $quote . '?download=unknown'] as $normal) {
+                test_assert_true(str_contains($send('GET', $normal)['body'], '<h1>Checkout quote 1</h1>'));
+            }
+            foreach ([$send('GET', $quote . '?download=text', [], 2),
+                $send('GET', $quote . '?download=text', [], 1, ['support']),
+                $send('GET', '/services/11/store/quotes/1?download=text'),
+                $send('GET', '/services/10/store/quotes/999?download=text')] as $denied) {
+                test_assert_same(404, $denied['status']);
+                test_assert_true(!isset($denied['headers']['Content-Disposition']));
+                test_assert_true(!str_contains($denied['body'], '59.70 USD'));
+            }
+            test_assert_same('/login', $send('GET', $quote . '?download=text', [], null)['headers']['Location']);
+            test_assert_same($before, $snapshot());
+            test_assert_same(['.', '..'], scandir($fixture->root . '/published'));
+        });
+    },
     'Saved date ranges include whole recorded days before scoped search counts and paging' => static function (): void {
         with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {
             $quotes='/services/10/store/quotes';
