@@ -5,6 +5,13 @@ declare(strict_types=1);
 /** @param array<string,mixed> $context */
 function form_delivery_view(string $name, array $context): string
 {
+    if ($name === 'email-alert-settings') {
+        $context['settingsSnapshot'] = App\Services\FormsSettingsSnapshot::forSettings([
+            'website_id'=>20, 'service_id'=>10, 'customer_id'=>1,
+            'recipient'=>$context['recipient'], 'enabled'=>$context['enabled'],
+            'revision'=>$context['revision'], 'platform_enabled'=>$context['platform_enabled'],
+        ],1);
+    }
     extract($context);
     ob_start();
     try { require dirname(__DIR__, 2) . '/views/customer/' . $name . '.php'; return (string)ob_get_contents(); }
@@ -28,7 +35,9 @@ return [
         test_assert_true(str_contains($html, 'Save email settings') && str_contains($html, 'Back to messages'));
         test_assert_true(str_contains($html, 'min-height: 48px') && str_contains($html, ':focus-visible'));
         test_assert_true(str_contains($html, 'cannot be recalled') && !str_contains($html, 'Edit website'));
-        test_assert_true(!str_contains($html, 'aria-invalid') && !str_contains($html, 'recipient-error'));
+        test_assert_true(!str_contains($html, 'aria-invalid="true"') && str_contains($html, 'aria-describedby="recipient-help forms-settings-status"'));
+        test_assert_true(str_contains($html, 'name="settings_identity" value="1:1:10:20"'));
+        test_assert_true(str_contains($html, 'type="application/json" data-settings-snapshot'));
     },
     'Recipient validation links the error summary and input to each other' => static function (): void {
         $html = form_delivery_view('email-alert-settings', [
@@ -37,7 +46,7 @@ return [
             'unsaved'=>true, 'recipient'=>'', 'enabled'=>false, 'values'=>['recipient'=>'', 'enabled'=>true], 'revision'=>0,
         ]);
         test_assert_true(str_contains($html, '<p id="recipient-error">Enter an email address.</p>'));
-        test_assert_true(str_contains($html, '<a href="#alert-recipient">'));
+        test_assert_true(str_contains($html, '<a href="#alert-recipient" data-recipient-link>'));
         test_assert_true(preg_match('/<input id="alert-recipient"[^>]+aria-invalid="true"[^>]+aria-describedby="recipient-error recipient-help forms-settings-status"/', $html) === 1);
     },
     'Message status renders safe uncertainty guidance without offering unsafe retry' => static function (): void {
