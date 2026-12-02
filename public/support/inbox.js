@@ -89,13 +89,19 @@ function clearTicketLink(){
 }
 async function openTicket(id){
  if(pending){state('Resolve the uncertain reply before switching tickets, or reload to abandon it.',true);return}
- if(Number(id)===conversation){try{await loadHistory()}catch(error){state(error.message,true)};return}
+ const idNumber=Number(id);
+ if(idNumber===conversation){
+  const requestedEpoch=epoch;
+  try{await loadHistory()}catch(error){if(requestedEpoch===epoch&&idNumber===conversation)state(error.message,true)}
+  return;
+ }
  if(!canLeave())return;
  history.replaceState(null,'','?'+new URLSearchParams({workspace:String(workspace),ticket:String(id)}));
  $('ticket-reference').textContent='';$('ticket-reference').hidden=true;
- conversation=Number(id);cursor=0;version=0;ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;rendered.clear();$('messages').replaceChildren();$('internal').checked=false;updateReplyMode();epoch++;$('assign-self').disabled=true;
+ conversation=idNumber;cursor=0;version=0;ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;rendered.clear();$('messages').replaceChildren();$('internal').checked=false;updateReplyMode();epoch++;$('assign-self').disabled=true;
+ const requestedEpoch=epoch;
  try{await loadHistory()}catch(e){
-  if(conversation!==Number(id))return;
+  if(requestedEpoch!==epoch||conversation!==idNumber)return;
   if(e.status===404){conversation=0;cursor=0;version=0;epoch++;$('subject').textContent='Ticket unavailable';clearTicketLink()}
   state(e.message,true);
  }; // No implicit read acknowledgement until content is actually shown.

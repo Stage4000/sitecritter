@@ -700,6 +700,48 @@ for(const width of [390,1280])test('ticket links restore an authorized older thr
     assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
+for(const reselect of [false,true]){
+ test('a delayed unavailable history cannot change a reopened ticket, same-selection request: '+reselect,{timeout:45000},async t=>{
+  const {agent,origin,fixture}=await environment(t,390,false,false);fixture('many-tickets');
+  await agent.addInitScript(()=>{
+   const json=Response.prototype.json;
+   Response.prototype.json=async function(...args){
+    const value=await json.apply(this,args);
+    if(this.headers.get('x-fixture-stale-history')==='1')setTimeout(()=>{window.staleHistorySettled=true},0);
+    return value;
+   };
+  });
+  await agent.goto(origin+'/support/?workspace=1');
+  const a=agent.getByRole('button',{name:/Paged ticket 100/});
+  const b=agent.getByRole('button',{name:/Paged ticket 99/});
+  const reopened=agent.locator('#ticket-reference').filter({hasText:'Ticket #101'});
+  if(reselect){await a.click();await reopened.waitFor()}
+  let release,started,held=false;
+  const gate=new Promise(r=>{release=r}),began=new Promise(r=>{started=r});
+  try{
+   await agent.route('**/support-api.php?**',async route=>{
+    const q=new URL(route.request().url()).searchParams;
+    if(!held&&q.get('action')==='history'&&q.get('conversation')==='101'){
+     held=true;started();await gate;
+     return route.fulfill({status:404,headers:{'x-fixture-stale-history':'1'},json:{error:'Delayed unavailable fixture history'}});
+    }
+    return route.continue();
+   });
+   await a.click();await began;
+   await b.click();await agent.locator('#ticket-reference').filter({hasText:'Ticket #100'}).waitFor();
+   await a.click();await reopened.waitFor();
+   await agent.getByRole('heading',{name:'Paged ticket 100',exact:true}).waitFor();
+   await agent.getByLabel('Reply',{exact:true}).fill('Keep the reopened draft');
+   release();await agent.waitForFunction(()=>window.staleHistorySettled===true);
+   assert.equal(new URL(agent.url()).searchParams.get('ticket'),'101');
+   assert.equal(await agent.getByRole('heading',{name:'Paged ticket 100',exact:true}).count(),1);
+   assert.equal(await reopened.isVisible(),true);
+   assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep the reopened draft');
+   assert.doesNotMatch(await agent.locator('#status').innerText(),/Delayed unavailable fixture history/);
+  }finally{release();await agent.unrouteAll({behavior:'wait'})}
+ });
+}
+
 for(const timezoneId of ['America/New_York','Europe/Berlin']){
  test('agent message saved times preserve UTC instants in '+timezoneId,{timeout:30000},async t=>{
   const {context,visitor,agent,origin}=await environment(t,390,false,true,null,timezoneId);
