@@ -269,6 +269,9 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                                     <div class="fw-semibold">Invoice #<?= e((string) $invoice['id']) ?></div>
                                                     <div class="small text-muted"><?= e((string) ucfirst($invoice['order_type'])) ?> charge</div>
                                                     <div class="small text-muted">Due <?= e((string) $invoice['due_at']) ?></div>
+                                                    <?php if (!$inCustomerSupport && (int) ($invoice['billed_service_id'] ?? 0) > 0 && !empty($invoice['billed_service_name'])): ?>
+                                                        <div class="small text-break">Service: <a href="/services/<?= (int) $invoice['billed_service_id'] ?>"><?= e((string) $invoice['billed_service_name']) ?></a></div>
+                                                    <?php endif; ?>
                                                 </div>
                                                 <span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status'] === 'waived' ? 'Payment waived' : $invoice['status']) ?></span>
                                             </div>
