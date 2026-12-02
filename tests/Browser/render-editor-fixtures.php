@@ -47,6 +47,15 @@ try {
     }
     $app = builder_draft_controller_application($fixture);
     file_put_contents($directory . '/settings.html', '<!doctype html><meta charset="utf-8">' . $fixture->settingsHtml($builder->websiteForCustomerService(1, 10)));
+    $pageFilterContext = $builder->websiteForCustomerService(1, 10);
+    $pageFilterContext['website']['pages'] = array_map(static fn (array $page): array => $page + [
+        'is_homepage' => 0, 'is_published' => 0, 'updated_at' => '2026-12-01 01:02:03',
+    ], [
+        ['id' => 21, 'title' => 'Home gallery', 'slug' => 'home', 'quality_report' => ['errors' => ['Missing heading'], 'warnings' => []]],
+        ['id' => 22, 'title' => 'Photo gallery', 'slug' => 'photos', 'quality_report' => ['errors' => [], 'warnings' => ['Image crop']]],
+        ['id' => 23, 'title' => 'Contact', 'slug' => 'contact', 'quality_report' => ['errors' => [], 'warnings' => []]],
+    ]);
+    file_put_contents($directory . '/builder-page-filters.html', '<!doctype html><meta charset="utf-8">' . $fixture->settingsHtml($pageFilterContext));
     foreach (['settings-failed', 'settings-storage-failed'] as $failure) {
         if ($failure === 'settings-storage-failed') {
             $app->db()->pdo()->exec("CREATE TRIGGER reject_settings BEFORE UPDATE ON websites BEGIN SELECT RAISE(ABORT, 'PRIVATE-STORAGE-DETAIL'); END");

@@ -12,7 +12,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
     ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 const fixtureDirectory = process.env.BUILDER_TEST_HTML_DIR;
 assert.ok(fixtureDirectory, 'Render fixtures with php tests/Browser/render-editor-fixtures.php DIR first.');
-const fixtures = Object.fromEntries(['edit', 'create', 'settings', 'settings-failed', 'settings-storage-failed', 'media-preview', 'media-published', 'edit-failed', 'create-failed', 'edit-storage-failed', 'create-storage-failed']
+const fixtures = Object.fromEntries(['edit', 'create', 'settings', 'settings-failed', 'settings-storage-failed', 'media-preview', 'media-published', 'edit-failed', 'create-failed', 'edit-storage-failed', 'create-storage-failed', 'builder-page-filters']
     .map(mode => [mode, readFileSync(resolve(fixtureDirectory, mode + '.html'), 'utf8')]));
 let browser;
 const test = (name, callback) => browserTest(name, { timeout: 20000 }, callback);
@@ -70,6 +70,28 @@ async function editor(t, mode = 'edit', { pending = false, fixture = mode, block
         || url === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css'));
     return { page, requests, external, path, release };
 }
+
+test('Builder page search combines title or slug with saved draft-quality filters', async t => {
+    const {page, requests} = await editor(t, 'edit', {fixture:'builder-page-filters'});
+    await page.setViewportSize({width:390,height:844});
+    const search=page.getByLabel('Find by title or slug',{exact:true}), quality=page.getByLabel('Draft quality',{exact:true});
+    const rows=page.locator('.builder-page-row:visible');
+    const state=page.locator('#builder-page-filter-state');
+    assert.equal(await state.textContent(),'3 of 3 pages');
+    await search.fill('gallery');
+    assert.equal(await rows.count(),2);
+    await quality.press('ArrowDown');
+    assert.equal(await state.textContent(),'1 of 3 pages');
+    assert.match(await rows.first().textContent(),/Home gallery/);
+    await search.fill('photos');
+    assert.equal(await state.textContent(),'No pages match these filters.');
+    await quality.press('ArrowDown');
+    assert.match(await rows.first().textContent(),/Photo gallery/);
+    await search.fill('');
+    await quality.selectOption('');
+    assert.equal(await rows.count(),3);
+    assert.equal(requests.some(row=>row.method==='POST'),false);
+});
 
 test('responsive preview matches both dimensions of each saved draft viewport with keyboard controls', async t => {
     const {page, requests} = await editor(t, 'edit');
