@@ -186,7 +186,8 @@ final class StoreCheckoutDrafts
         return '';
     }
 
-    private function quantity(mixed $input): int
+    /** Normalize a suggested quantity using the same bounds as an explicit save. */
+    public function quantity(mixed $input): int
     {
         if (is_string($input) && preg_match('/\A[0-9]{1,10}\z/D', $input)) {
             $count = filter_var(ltrim($input, '0'), FILTER_VALIDATE_INT, [

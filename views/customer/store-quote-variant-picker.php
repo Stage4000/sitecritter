@@ -1,3 +1,4 @@
+<?php $quotePrefillQuery = isset($quotePrefillQuantity) ? ['quantity' => $quotePrefillQuantity] : []; ?>
 <div class="site-workspace">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1>Choose a variant for your quote</h1>
@@ -17,7 +18,7 @@
             <?php endif; ?>
         </div>
     <?php else: ?>
-        <?php $choiceQuery = $before === null ? '' : '?choices_before=' . (int) $before; ?>
+        <?php $choiceParameters = ($before === null ? [] : ['choices_before' => (int) $before]) + $quotePrefillQuery; $choiceQuery = $choiceParameters === [] ? '' : '?' . http_build_query($choiceParameters, '', '&', PHP_QUERY_RFC3986); ?>
         <ul class="list-unstyled vstack gap-3">
             <?php foreach ($variants as $variant): ?>
                 <li class="card">
@@ -35,7 +36,7 @@
     <?php if ($nextBefore !== null || $before !== null): ?>
         <nav class="d-flex flex-wrap gap-2 mt-3" aria-label="Variant choices">
             <?php if ($before !== null): ?><a class="site-link" href="<?= e($variantPickerPath) ?>">Newest choices</a><?php endif; ?>
-            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($variantPickerPath) ?>?before=<?= e((string) $nextBefore) ?>">Older choices</a><?php endif; ?>
+            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($variantPickerPath . (str_contains($variantPickerPath, '?') ? '&' : '?') . 'before=' . (int) $nextBefore) ?>">Older choices</a><?php endif; ?>
         </nav>
     <?php endif; ?>
 </div>

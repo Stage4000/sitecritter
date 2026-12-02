@@ -657,3 +657,46 @@ for(const [width,javascript] of [[390,false],[1280,true]])test('compare a saved 
     await fits(page);await fits(current);
     await current.close();
 });
+
+for(const [width,javaScriptEnabled] of [[390,false],[1440,true]]) test(`prepare a fresh estimate from saved quantity at ${width}px, JS ${javaScriptEnabled}`,async t=>{
+    const {page,context,fixture,responses}=await environment(t,width,javaScriptEnabled);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:productFields})).status,302);
+    assert.equal((await fixture({method:'POST',path:product+'/quote',form:{...csrf,product_revision:'1',operation_key:'a'.repeat(64),quantity:'3'}})).status,302);
+    const before=(await fixture({method:'POST',path:product,form:{...productFields,revision:'1',price:'25.00'}})).state;
+    await page.goto(origin+base+'/quotes/1');
+    const link=page.getByRole('link',{name:'Prepare another estimate with this quantity (new tab)',exact:true});
+    const [editor]=await Promise.all([context.waitForEvent('page'),keyboard(page,link)]);
+    await editor.getByRole('heading',{name:'Prepare checkout quote',exact:true}).waitFor();
+    assert.equal(await editor.evaluate(()=>window.opener),null);
+    assert.equal(await editor.getByLabel('Quantity',{exact:true}).inputValue(),'3');
+    await editor.getByText('25.00 USD per unit',{exact:false}).waitFor();
+    await editor.getByText('Quantity was prefilled',{exact:false}).waitFor();
+    assert.deepEqual(responses.at(-1).state,before,'Opening the current editor cannot save or alter the old quote');
+    assert.equal(page.url(),origin+base+'/quotes/1');
+    await keyboard(editor,editor.getByRole('button',{name:'Save quote',exact:true}));
+    await editor.getByRole('heading',{name:'Checkout quote 2',exact:true}).waitFor();
+    await editor.getByText('75.00 USD',{exact:true}).waitFor();
+    await page.reload();await page.getByText('59.70 USD',{exact:true}).waitFor();
+    const after=responses.at(-1).state;
+    assert.equal(after.jobs,0);assert.deepEqual(after.published,['.','..']);
+    await fits(page);await fits(editor);
+});
+
+test('recorded quantity follows newly required variant choice pagination without JavaScript',async t=>{
+    const {page,context,fixture,responses}=await environment(t,390,false);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:productFields})).status,302);
+    assert.equal((await fixture({method:'POST',path:product+'/quote',form:{...csrf,product_revision:'1',operation_key:'a'.repeat(64),quantity:'3'}})).status,302);
+    for(let i=1;i<=26;i++) assert.equal((await fixture({method:'POST',path:product+'/variants/new',form:{...variantFields,name:'Option '+i,sku:'OPT-'+i}})).status,302);
+    const before=(await fixture({path:base+'/quotes/1'})).state;
+    await page.goto(origin+base+'/quotes/1');
+    const [picker]=await Promise.all([context.waitForEvent('page'),keyboard(page,page.getByRole('link',{name:'Prepare another estimate with this quantity (new tab)',exact:true}))]);
+    await picker.getByRole('heading',{name:'Choose a variant for your quote',exact:true}).waitFor();
+    const older=picker.getByRole('link',{name:'Older choices',exact:true});await older.focus();await keyboard(picker,older);
+    await picker.waitForURL(url=>url.searchParams.get('before')==='2'&&url.searchParams.get('quantity')==='3');
+    await keyboard(picker,picker.getByRole('link',{name:'Option 1',exact:true}));
+    await picker.getByRole('heading',{name:'Prepare checkout quote',exact:true}).waitFor();
+    assert.equal(await picker.getByLabel('Quantity',{exact:true}).inputValue(),'3');
+    assert.match(await picker.getByRole('link',{name:'Back to these variant choices',exact:true}).getAttribute('href'),/before=2&quantity=3/);
+    assert.deepEqual(responses.at(-1).state,before);
+    await fits(picker);
+});
