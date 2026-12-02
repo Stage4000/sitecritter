@@ -1,4 +1,6 @@
-<?php $variantPath = $variantsPath . '/' . ($variant['id'] ?? 'new'); ?>
+<?php
+$variantPath = $variantsPath . '/' . ($variant['id'] ?? 'new');
+?>
 <div class="site-workspace" data-store-draft data-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>" data-save-paused="<?= $recovery ? 'true' : 'false' ?>">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1><?= $variant === null ? 'Add variant' : 'Edit variant draft' ?></h1>
@@ -8,16 +10,16 @@
         <p class="alert alert-warning" role="alert"><?= e($notice) ?></p>
     <?php endif; ?>
     <?php if ($recovery): ?>
-        <a class="site-link mb-3" target="_blank" rel="noopener" href="<?= e($variant === null ? $variantsPath : $variantPath) ?>"><?= $variant === null ? 'Check your variants (new tab)' : 'Open saved variant draft (new tab)' ?></a>
+        <a class="site-link mb-3" target="_blank" rel="noopener" href="<?= e($variant === null ? $variantsPath : $variantPath . $variantListSuffix) ?>"><?= $variant === null ? 'Check your variants (new tab)' : 'Open saved variant draft (new tab)' ?></a>
         <div class="card card-body p-4">
     <?php else: ?>
         <div class="d-flex flex-wrap gap-2 mb-3">
-            <a class="site-link" href="<?= e($variantsPath) ?>">Back to variants and stock</a>
+            <a class="site-link" href="<?= e($variantsPath . $variantListSuffix) ?>"><?= $variantListSuffix === '' ? 'Back to variants and stock' : 'Back to older variants' ?></a>
             <?php if ($variant !== null && (int) $product['available'] === 1 && (int) $variant['available'] === 1 && (int) $variant['stock_quantity'] > 0): ?>
                 <a class="site-link" href="<?= e($variantPath) ?>/quote">Prepare quote</a>
             <?php endif; ?>
         </div>
-        <form class="card card-body p-4" method="post" action="<?= e($variantPath) ?>">
+        <form class="card card-body p-4" method="post" action="<?= e($variantPath . $variantListSuffix) ?>">
             <?= csrf_input() ?>
             <input type="hidden" name="revision" value="<?= e((string) $revision) ?>">
     <?php endif; ?>

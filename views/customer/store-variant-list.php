@@ -1,3 +1,4 @@
+<?php $variantListSuffix = $before === null ? '' : '?before=' . (string) $before; ?>
 <div class="site-workspace">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1>Variants and stock</h1>
@@ -37,7 +38,7 @@
                 <li class="card">
                     <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
                         <div>
-                            <a class="fw-semibold d-inline-flex align-items-center" style="min-height:44px" href="<?= e($variantsPath) ?>/<?= e((string) $draft['id']) ?>"><?= e($draft['name']) ?></a>
+                            <a class="fw-semibold d-inline-flex align-items-center" style="min-height:44px" href="<?= e($variantsPath . '/' . (string) $draft['id'] . $variantListSuffix) ?>"><?= e($draft['name']) ?></a>
                             <div class="small text-muted">SKU <?= e($draft['sku']) ?></div>
                         </div>
                         <div>

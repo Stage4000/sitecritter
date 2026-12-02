@@ -511,3 +511,50 @@ test('a quote opened from older options returns to those choices after a native 
     assert.equal(await page.getByRole('link', {name:'Choose variant', exact:true}).getAttribute('href'), product + '/quote');
     assert.equal(await page.getByRole('form', {name:'Prepare checkout quote'}).getAttribute('action'), variant + '/quote');
 });
+
+test('older variants stay in context after native validation and a successful stock edit', {timeout:30000}, async t => {
+    const {page, fixture, responses} = await environment(t, 390, false);
+    const variants = product + '/variants';
+    assert.equal((await fixture({method:'POST', path:base + '/products/new', form:productFields})).status, 302);
+    for (let n = 1; n <= 26; n++) {
+        assert.equal((await fixture({method:'POST', path:variants + '/new', form:{
+            ...variantFields, name:'Stock option ' + n, sku:'STOCK-' + n,
+        }})).status, 302);
+    }
+    const initial = await fixture({path:variants});
+    await page.goto(origin + variants);
+    await keyboard(page, page.getByRole('link', {name:'Older variants', exact:true}));
+    await page.waitForURL(url => url.pathname === variants && url.searchParams.has('before'));
+    const older = page.url();
+    const draft = origin + variant + new URL(older).search;
+    await keyboard(page, page.getByRole('link', {name:'Stock option 1', exact:true}));
+    await page.waitForURL(draft);
+    const back = page.getByRole('link', {name:'Back to older variants', exact:true});
+    const stock = page.getByRole('textbox', {name:'Stock on hand', exact:true});
+    const save = page.getByRole('button', {name:'Save variant draft', exact:true});
+
+    await stock.fill('1.1');
+    await keyboard(page, save);
+    await page.getByRole('alert').filter({hasText:'whole number'}).waitFor();
+    assert.equal(await stock.inputValue(), '1.1');
+    assert.equal(responses.at(-1).status, 422);
+    assert.deepEqual(responses.at(-1).state, initial.state);
+    assert.equal(page.url(), draft);
+    assert.equal(new URL(await back.getAttribute('href'), origin).href, older);
+
+    await stock.fill('8');
+    await keyboard(page, save);
+    await page.getByText('Variant draft saved.', {exact:true}).waitFor();
+    assert.equal(page.url(), draft);
+    await keyboard(page, back);
+    await page.waitForURL(older);
+    assert.equal(await page.getByRole('link', {name:'Stock option 1', exact:true}).count(), 1);
+    assert.equal(await page.getByRole('link', {name:'Stock option 26', exact:true}).count(), 0);
+    assert.equal(await page.getByText('Stock on hand 8', {exact:true}).count(), 1);
+    const final = responses.at(-1).state;
+    assert.equal(final.audits, initial.state.audits + 1);
+    assert.equal(final.jobs, initial.state.jobs);
+    assert.deepEqual(final.website_store_checkout_drafts, initial.state.website_store_checkout_drafts);
+    assert.deepEqual(final.published, initial.state.published);
+    await fits(page);
+});
