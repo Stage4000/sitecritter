@@ -61,8 +61,11 @@ try {
     $hosting = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
     $app->catalog()->createProductWithPlan($base + ['service_type'=>'email_service', 'price_monthly'=>'10.00'], null);
     $legacy = (int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
-    $app->billing()->createOrderFromPlan(1, $hosting, 2);
+    $hostingInvoice = $app->billing()->createOrderFromPlan(1, $hosting, 2);
     $parent = (int) $pdo->query('SELECT MAX(id) FROM services')->fetchColumn();
+    test_assert_same('19.00', $pdo->query("SELECT total_amount FROM invoices WHERE id=$hostingInvoice")->fetchColumn());
+    $siteTerm = $pdo->query("SELECT current_amount, billing_interval FROM subscriptions WHERE service_id=$parent")->fetch(PDO::FETCH_ASSOC);
+    test_assert_same(['current_amount'=>'19.00', 'billing_interval'=>'month'], $siteTerm);
     $pdo->exec("UPDATE services SET status='active' WHERE id=$parent");
     $legacyInvoice = $app->billing()->createOrderFromPlan(1, $legacy, 2, $parent);
     $app->catalog()->createProductWithPlan($base + ['service_type'=>'email_service', 'billing_unit_amount'=>'4.17'], 1);

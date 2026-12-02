@@ -7,7 +7,7 @@ return [
         $email_parent_services = [['id' => 12, 'name' => 'Fixture hosting', 'plan_name' => 'Eligible plan']];
         $plans = [
             ['id' => 18, 'name' => 'Team Mail', 'product_name' => 'Business email', 'service_type' => 'email_service',
-                'price_monthly' => 4, 'billing_unit_amount' => '3.25', 'billing_model' => 'email_per_inbox_month',
+                'price_monthly' => 4, 'billing_unit_amount' => '3.25', 'billing_model' => 'email_per_inbox_month', 'currency' => 'USD',
                 'storage_gb' => 10, 'email_accounts' => 6],
             ['id' => 19, 'name' => 'Annual Domain', 'product_name' => 'Domain', 'service_type' => 'domain_service',
                 'price_monthly' => 4, 'billing_unit_amount' => '24.00', 'billing_model' => 'domain_annual'],
@@ -19,6 +19,9 @@ return [
         $html = (string) ob_get_clean();
         test_assert_true(str_contains($html, '3.25<span'));
         test_assert_true(str_contains($html, 'per inbox / month'));
+        test_assert_same(1, substr_count($html, 'data-inbox-unit-cents="325"'));
+        test_assert_same(1, substr_count($html, 'data-inbox-monthly-estimate'));
+        test_assert_same(1, substr_count($html, '/assets/catalog-inbox-estimate.js'));
         test_assert_true(str_contains($html, 'for="plan-18-inboxes">Number of inboxes'));
         test_assert_true(str_contains($html, 'name="inbox_quantity" min="1" max="6" step="1"'));
         test_assert_true(str_contains($html, '24.00<span'));
@@ -51,5 +54,22 @@ return [
         test_assert_true(str_contains($render([$parents[1]]), '<option value="12" selected>'));
         test_assert_true(str_contains($render([$parents[1]], '999'), 'That website is not available'));
         test_assert_true(str_contains($render([$parents[1]], '999'), '<option value="" selected>Choose a website'));
+    },
+    'email estimate respects the exact invoice ceiling and invalid price settings' => static function (): void {
+        $email_parent_services = [['id' => 12, 'name' => 'Fixture hosting', 'plan_name' => 'Eligible plan']];
+        $base = ['name' => 'Mail', 'product_name' => 'Business email', 'service_type' => 'email_service',
+            'price_monthly' => '0.00', 'billing_model' => 'email_per_inbox_month', 'currency' => 'USD',
+            'storage_gb' => 10, 'email_accounts' => 50];
+        $plans = [
+            array_replace($base, ['id' => 31, 'billing_unit_amount' => '500000.00']),
+            array_replace($base, ['id' => 32, 'billing_unit_amount' => '0.00']),
+            array_replace($base, ['id' => 33, 'billing_unit_amount' => '4.17', 'currency' => 'CAD']),
+        ];
+        ob_start();
+        require dirname(__DIR__, 2) . '/views/customer/catalog.php';
+        $html = (string) ob_get_clean();
+        test_assert_same(1, substr_count($html, 'data-inbox-unit-cents="50000000"'));
+        test_assert_same(1, substr_count($html, 'name="inbox_quantity" min="1" max="1" step="1"'));
+        test_assert_same(2, substr_count($html, 'This email plan can’t be ordered right now.'));
     },
 ];

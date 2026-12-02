@@ -1,6 +1,10 @@
 <?php
+use App\Services\RecurringPrice;
+use App\Services\UsdAmount;
+
 $emailParents = array_values($email_parent_services ?? []);
 $hasEmailHosting = $emailParents !== [];
+$hasInboxEstimate = false;
 $websiteHint = $email_website_hint ?? null;
 $selectedEmailParent = null;
 if ($websiteHint === null && count($emailParents) === 1) {
@@ -58,8 +62,21 @@ foreach ($plans as $plan) {
                 $annualDomain = $isDomain && $model === 'domain_annual';
                 $modelRate = $plan['billing_unit_amount'] ?? null;
                 $rateReady = $modelRate !== null && is_numeric($modelRate);
-                $inboxLimit = max(0, (int) ($plan['email_accounts'] ?? 0));
-                $canConfigureEmail = $hasEmailHosting && (!$perInbox || ($inboxLimit > 0 && $rateReady));
+                $inboxUnitCents = null;
+                $inboxLimit = 0;
+                if ($perInbox) {
+                    try {
+                        $inboxUnitCents = UsdAmount::minorUnits($modelRate, $plan['currency'] ?? null);
+                        $inboxLimit = min(
+                            RecurringPrice::seats($plan['email_accounts'] ?? null),
+                            intdiv(RecurringPrice::MAX_INVOICE_CENTS, $inboxUnitCents)
+                        );
+                    } catch (RuntimeException) {
+                        $inboxUnitCents = null;
+                    }
+                    $rateReady = $inboxUnitCents !== null && $inboxLimit > 0;
+                }
+                $canConfigureEmail = $hasEmailHosting && (!$perInbox || $rateReady);
                 $planFragment = 'plan-' . (string) $plan['id'];
             ?>
             <div class="col-md-4" id="<?= e($planFragment) ?>"<?= $signupPlan !== null && (string) $plan['id'] === $signupPlanId ? ' data-signup-choice' : '' ?>>
@@ -109,8 +126,11 @@ foreach ($plans as $plan) {
                                 <?php if ($perInbox && $inboxLimit > 0 && $rateReady): ?>
                                     <div class="mb-3">
                                         <label class="form-label" for="<?= e($planFragment . '-inboxes') ?>">Number of inboxes</label>
-                                        <input class="form-control" type="number" id="<?= e($planFragment . '-inboxes') ?>" name="inbox_quantity" min="1" max="<?= $inboxLimit ?>" step="1" value="1" required aria-describedby="<?= e($planFragment . '-inbox-help') ?>" <?= !$canConfigureEmail ? 'disabled' : '' ?>>
+                                        <input class="form-control" type="number" id="<?= e($planFragment . '-inboxes') ?>" name="inbox_quantity" min="1" max="<?= $inboxLimit ?>" step="1" value="1" required aria-describedby="<?= e($planFragment . '-inbox-help') ?>" <?= !$canConfigureEmail ? 'disabled' : '' ?><?= $canConfigureEmail && $inboxUnitCents !== null ? ' data-inbox-unit-cents="' . $inboxUnitCents . '"' : '' ?>>
                                         <p class="form-text" id="<?= e($planFragment . '-inbox-help') ?>">The monthly invoice is the price per inbox times the number you choose.</p>
+                                        <?php if ($canConfigureEmail): $hasInboxEstimate = true; ?>
+                                            <p class="small mb-0" data-inbox-monthly-estimate role="status" aria-atomic="true" hidden></p>
+                                        <?php endif; ?>
                                     </div>
                                 <?php elseif ($perInbox): ?>
                                     <p>This email plan can’t be ordered right now.</p>
@@ -160,3 +180,6 @@ foreach ($plans as $plan) {
         <?php endforeach; ?>
     </div>
 </div>
+<?php if ($hasInboxEstimate): ?>
+    <script src="/assets/catalog-inbox-estimate.js" defer></script>
+<?php endif; ?>

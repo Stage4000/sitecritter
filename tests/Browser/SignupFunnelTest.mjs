@@ -28,6 +28,7 @@ async function environment(t,{width=390,theme='light',javascript=true}={}) {
   if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
   assert.equal(url.origin,origin,'No external traffic');
   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:css});
+  if(url.pathname==='/assets/catalog-inbox-estimate.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
   assert.ok(['/','/register','/login','/catalog','/dashboard'].includes(url.pathname),url.pathname);
@@ -136,4 +137,33 @@ test('expired CSRF returns to the chosen-plan signup without creating an account
 
 test('an empty website catalog offers account setup without advertising email as standalone hosting',async t=>{
  const {page,fixture}=await environment(t);await fixture({control:'remove-all-plans'});await page.goto(origin);await page.getByRole('heading',{name:'Website plans aren’t available right now.'}).waitFor();assert.equal(await page.locator('.site-home-plan').count(),0);assert.equal(await page.locator('.site-home-empty a').getAttribute('href'),'/register');await noOverflow(page);
+});
+
+for (const javascript of [true,false]) test(`business-email price guidance at 390px with JavaScript ${javascript}`,async t=>{
+ const {page,requests}=await environment(t,{javascript});await page.goto(origin+'/login');
+ await page.getByLabel('Email',{exact:true}).fill('existing@example.invalid');
+ await page.getByLabel('Password',{exact:true}).fill('SYNTHETIC-FUNNEL-PASSWORD');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await page.waitForURL(origin+'/dashboard');
+ await page.goto(origin+'/catalog');
+ const email=page.locator('#plan-24'), quantity=email.getByRole('spinbutton',{name:'Number of inboxes'});
+ const total=email.locator('[data-inbox-monthly-estimate]');
+ assert.match(await email.textContent(),/price per inbox times the number you choose/);
+ if(javascript) {
+  await email.getByText('Estimated monthly total: $4.17',{exact:true}).waitFor();
+  await quantity.press('ArrowUp');
+  await email.getByText('Estimated monthly total: $8.34',{exact:true}).waitFor();
+  await quantity.fill('7');
+  assert.equal(await total.textContent(),'Estimated monthly total: $29.19');
+  for(const bad of ['0','1.5','1e1','11','']) {
+   await quantity.fill(bad);
+   assert.equal(await total.textContent(),'');
+  }
+  await quantity.fill('10');assert.equal(await total.textContent(),'Estimated monthly total: $41.70');
+ } else {
+  assert.equal(await total.isVisible(),false);
+  await quantity.fill('7');assert.equal(await quantity.inputValue(),'7');
+ }
+ assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>r.path),['/login']);
+ await noOverflow(page);
 });
