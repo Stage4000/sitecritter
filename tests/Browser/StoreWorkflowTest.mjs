@@ -409,6 +409,15 @@ test('find saved quotes on a phone and return from detail without losing the sea
     await keyboard(page, page.getByRole('link', {name:'Back to checkout drafts', exact:true}));
     await page.waitForURL(origin + quotes + '?q=ceramic-01');
     assert.equal(await search.inputValue(), 'ceramic-01');
+    await search.fill('#2');
+    await keyboard(page,page.getByRole('button',{name:'Search',exact:true}));
+    await page.getByRole('link',{name:'Quote 2',exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Quote 1',exact:true}).count(),0);
+    await keyboard(page,page.getByRole('link',{name:'Quote 2',exact:true}));
+    await page.getByRole('heading',{name:'Checkout quote 2',exact:true}).waitFor();
+    await keyboard(page,page.getByRole('link',{name:'Back to checkout drafts',exact:true}));
+    assert.equal(new URL(page.url()).searchParams.get('q'),'#2');
+    assert.equal(await search.inputValue(),'#2');
     await keyboard(page, page.getByRole('link', {name:'Clear search', exact:true}));
     await page.waitForURL(origin + quotes);
     assert.equal(await page.getByRole('link', {name:'Quote 2', exact:true}).count(), 1);

@@ -15,7 +15,7 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
         <label class="form-label fw-semibold" for="quote-search">Find a saved quote by item name or SKU</label>
         <input class="form-control" style="min-height:48px" type="search" id="quote-search" name="q" maxlength="80"
             value="<?= e($quoteSearch) ?>" aria-describedby="quote-search-help"<?= $quoteSearchInvalid ? ' aria-invalid="true"' : '' ?>>
-        <p class="form-text mb-2" id="quote-search-help">Search the product or variant name and SKU recorded on the quote.</p>
+        <p class="form-text mb-2" id="quote-search-help">Search the product or variant name and SKU recorded on the quote, or a quote number such as #12.</p>
         <div class="d-flex flex-wrap align-items-center gap-3">
             <button type="submit" class="btn btn-primary" style="min-height:44px">Search</button>
             <?php if ($quoteSearch !== '' || $quoteSearchInvalid): ?><a class="site-link" href="<?= e($quotesPath) ?>">Clear search</a><?php endif; ?>

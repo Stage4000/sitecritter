@@ -262,6 +262,14 @@ return [
                 test_assert_true(str_contains($variant['body'], '>Quote 27</a>') && !str_contains($variant['body'], '>Quote 26</a>'));
             }
             test_assert_true(str_contains($send('GET', $quotes . '?q=STONE-1')['body'], '>Quote 26</a>'));
+            $reference=$send('GET',$quotes.'?q=%2327');
+            test_assert_true(str_contains($reference['body'],'>Quote 27</a>'));
+            test_assert_true(!str_contains($reference['body'],'>Quote 26</a>'));
+            test_assert_true(str_contains($send('GET',$quotes.'?q=%231')['body'],'>Quote 1</a>'));
+            foreach (['%2328','%230','%23999999999999999999999999999','%231%27%20OR%201%3D1'] as $missingReference) {
+                test_assert_true(str_contains($send('GET',$quotes.'?q='.$missingReference)['body'],'No matching quotes'));
+            }
+
             test_assert_true(str_contains($send('GET', $quotes . '?q=%25_%21')['body'], '>Quote 26</a>'));
             test_assert_true(str_contains($send('GET', $quotes . '?q=%25missing')['body'], 'No matching quotes'));
             foreach (['q%5B%5D=ceramic', 'q=ceramic%0Ainvalid', 'q=%FF', 'q=' . str_repeat('a', 81)] as $invalid) {
