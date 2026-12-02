@@ -10,6 +10,7 @@ final class RecurringPrice
     public const EMAIL = 'email_per_inbox_month';
     public const DOMAIN = 'domain_annual';
     public const MAX_SEATS = 1000;
+    public const MAX_INVOICE_CENTS = 99_999_999;
 
     public static function seats(mixed $value): int
     {
@@ -24,7 +25,7 @@ final class RecurringPrice
     public static function line(mixed $amount, mixed $currency, int $quantity): array
     {
         $unit = UsdAmount::minorUnits($amount, $currency);
-        if ($quantity < 1 || $quantity > intdiv(99_999_999, $unit)) {
+        if ($quantity < 1 || $quantity > intdiv(self::MAX_INVOICE_CENTS, $unit)) {
             throw new RuntimeException('The total exceeds the supported invoice amount.');
         }
         $cents = $unit * $quantity;

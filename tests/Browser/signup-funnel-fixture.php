@@ -35,7 +35,7 @@ INSERT INTO roles VALUES(1,'customer'),(2,'admin');
 INSERT INTO customers VALUES(1,'Existing business','existing@example.invalid','active',NOW(),NOW());
 INSERT INTO user_roles VALUES(1,1,NOW());
 INSERT INTO products VALUES(1,'Website Hosting','Synthetic hosting','website_hosting',1),(2,'Business Email','Synthetic email','email_service',1),(3,'Domains','Synthetic domains','domain_service',1),(4,'Hidden product','Inactive','website_hosting',0);
-INSERT INTO plans VALUES(22,1,'Starter','12.00',NULL,NULL,'USD',10,0,1,1),(23,1,'Your own site','20.00',NULL,NULL,'USD',25,0,0,1),(24,2,'Team email','0.00','email_per_inbox_month','2.00','USD',5,10,0,1),(25,3,'Domain','0.00','domain_annual','15.00','USD',0,0,0,1),(26,1,'Retired','9.00',NULL,NULL,'USD',1,0,0,0),(27,4,'Hidden','9.00',NULL,NULL,'USD',1,0,0,1);
+INSERT INTO plans VALUES(22,1,'Starter','12.00',NULL,NULL,'USD',10,0,1,1),(23,1,'Your own site','20.00',NULL,NULL,'USD',25,0,0,1),(24,2,'Team email','0.00','email_per_inbox_month','4.17','USD',5,10,0,1),(25,3,'Domain','0.00','domain_annual','15.00','USD',0,0,0,1),(26,1,'Retired','9.00',NULL,NULL,'USD',1,0,0,0),(27,4,'Hidden','9.00',NULL,NULL,'USD',1,0,0,1);
 INSERT INTO services VALUES(701,1,22,'Existing site','active','website_hosting');");
 // Keep the disposable SQLite schema in step with the production plan designation.
 $freePlanMigration = file_get_contents(dirname(__DIR__, 2).'/migrations/062_free_website_signup.sql');
