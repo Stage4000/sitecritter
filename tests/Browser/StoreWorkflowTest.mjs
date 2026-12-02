@@ -380,6 +380,42 @@ for (const width of [390, 1440]) {
     });
 }
 
+test('find saved quotes on a phone and return from detail without losing the search', {timeout:30000}, async t => {
+    const {page, fixture, responses} = await environment(t, 390, false);
+    const quotes = base + '/quotes';
+    assert.equal((await fixture({method:'POST', path:base + '/products/new', form:{
+        ...productFields, name:'Ceramic mug 100%', sku:'CERAMIC-01',
+    }})).status, 302);
+    assert.equal((await fixture({method:'POST', path:product + '/quote', form:{
+        ...csrf, operation_key:'a'.repeat(64), product_revision:'1', quantity:'2',
+    }})).status, 302);
+    assert.equal((await fixture({method:'POST', path:base + '/products/new', form:{
+        ...productFields, name:'Paper pouch', sku:'PAPER-01',
+    }})).status, 302);
+    assert.equal((await fixture({method:'POST', path:base + '/products/2/quote', form:{
+        ...csrf, operation_key:'b'.repeat(64), product_revision:'1', quantity:'2',
+    }})).status, 302);
+    const initial = await fixture({path:quotes});
+    await page.goto(origin + quotes);
+    const search = page.getByRole('searchbox', {name:'Find a saved quote by item name or SKU', exact:true});
+    await search.fill('ceramic-01');
+    await keyboard(page, page.getByRole('button', {name:'Search', exact:true}));
+    const first = page.getByRole('link', {name:'Quote 1', exact:true});
+    await first.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('q'), 'ceramic-01');
+    assert.equal(await page.getByRole('link', {name:'Quote 2', exact:true}).count(), 0);
+    await keyboard(page, first);
+    await page.getByRole('heading', {name:'Checkout quote 1'}).waitFor();
+    await keyboard(page, page.getByRole('link', {name:'Back to checkout drafts', exact:true}));
+    await page.waitForURL(origin + quotes + '?q=ceramic-01');
+    assert.equal(await search.inputValue(), 'ceramic-01');
+    await keyboard(page, page.getByRole('link', {name:'Clear search', exact:true}));
+    await page.waitForURL(origin + quotes);
+    assert.equal(await page.getByRole('link', {name:'Quote 2', exact:true}).count(), 1);
+    await fits(page);
+    assert.deepEqual(responses.at(-1).state, initial.state);
+});
+
 for (const width of [390, 1440]) {
     test(`saved quote cart-style preview preserves recorded terms and original edits at ${width}px`, { timeout: 60000 }, async t => {
         const { page, context, fixture, responses } = await environment(t, width);

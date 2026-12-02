@@ -3,7 +3,7 @@
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1>Checkout quote <?= e((string) $draft['id']) ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
-    <a class="site-link mb-3" href="<?= e($quotesPath) ?>">Back to checkout drafts</a>
+    <a class="site-link mb-3" href="<?= e($quotesReturnPath) ?>">Back to checkout drafts</a>
     <p><strong>Private quote preview — not published.</strong></p>
     <p>This is a saved item estimate, not an order or a working checkout. No stock is reserved and no payment is taken.</p>
     <div class="store-quote-preview__layout">
