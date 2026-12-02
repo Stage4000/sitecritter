@@ -8,9 +8,9 @@ if (!in_array($scenario, ['failure', 'pending'], true)) { exit(1); }
 
 $_SESSION = ['_csrf_token' => 'synthetic-backup-summary'];
 $base = ['backup_type' => 'manual', 'storage_path' => null, 'size_bytes' => null, 'last_error' => null];
-$older = ['status' => 'completed', 'created_at' => '2026-12-01 05:00:00',
-    'completed_at' => '2026-12-01 05:16:00', 'storage_path' => 'fixture/site.backup'] + $base;
-$failed = ['status' => 'failed', 'created_at' => '2026-12-02 05:00:00', 'last_error' => 'Synthetic backup failure'] + $base;
+$older = ['id' => 41, 'status' => 'completed', 'created_at' => '2026-12-01 05:00:00',
+    'completed_at' => '2026-12-01 05:16:00', 'storage_path' => '/private/fixture/site.backup'] + $base;
+$failed = ['id' => 42, 'status' => 'failed', 'created_at' => '2026-12-02 05:00:00', 'last_error' => 'SQL error: /private/fixture/site.backup'] + $base;
 $queued = ['status' => 'queued', 'created_at' => '2026-12-02 05:00:00'] + $base;
 $manual_backup_pending = $scenario === 'pending';
 $service = ['id' => 10, 'backups' => $manual_backup_pending ? [$queued] : [$failed, $older]];

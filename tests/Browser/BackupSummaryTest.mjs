@@ -41,7 +41,10 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
         if(scenario==='failure'){
             assert.match(await summary.innerText(),/Latest entry\s+Failed/);
             assert.match(await summary.innerText(),/Completed 2026-12-01 05:16:00/);
-            assert.equal(await page.getByText('Synthetic backup failure',{exact:true}).isVisible(),true);
+            assert.equal(await page.getByText('Backup reference #42',{exact:true}).isVisible(),true);
+            assert.equal(await page.getByText('This backup failed. Contact support with its backup reference.',{exact:true}).isVisible(),true);
+            assert.equal((await page.locator('#backups').innerText()).includes('/private/fixture'),false);
+            assert.equal((await page.locator('#backups').innerText()).includes('SQL error'),false);
             assert.equal(await button.isEnabled(),true);
         }else{
             assert.match(await summary.innerText(),/Latest entry\s+Queued/);
