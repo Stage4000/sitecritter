@@ -925,6 +925,8 @@
                 return;
             }
 
+            // Hand edits made during an enhancement download to its own guard.
+            if (form.dataset) form.dataset.unsaved = 'true';
             if (!dirty) {
                 dirty = true;
                 setSaveState('dirty');

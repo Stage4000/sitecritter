@@ -12,7 +12,7 @@ const publicRoot = fileURLToPath(new URL('../../public', import.meta.url));
 const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS); let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
-async function environment(t, { width = 390, theme = 'light', javascript = true, fetch = true, asset = true, blocks = true, intercept } = {}) {
+async function environment(t, { width = 390, theme = 'light', javascript = true, fetch = true, asset = true, blocks = true, deferEnhancement = false, intercept } = {}) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./builder-draft-save-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let stderr = ''; child.stderr.on('data', data => stderr += data); const completed = once(child, 'exit');
@@ -25,6 +25,8 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
     const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: javascript, colorScheme: theme });
     if (!fetch) await context.addInitScript(() => { window.fetch = undefined; });
     let documents = 0; const posts = [], responses = [], errors = [];
+    let releaseEnhancement; const enhancementGate = new Promise(resolve => releaseEnhancement = resolve);
+    t.after(() => releaseEnhancement());
     t.after(async () => {
         await context.close(); await pending; child.stdin.end(); assert.equal((await completed)[0], 0, stderr); assert.deepEqual(errors, []);
     });
@@ -33,6 +35,7 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
         if (url.origin !== origin) return route.abort(); // No external requests or provider effects.
         if (url.pathname === '/assets/builder-draft-save.js' && !asset) return route.abort();
+        if (url.pathname === '/assets/builder-draft-save.js' && deferEnhancement) await enhancementGate;
         if (url.pathname === '/assets/block-studio.js' && !blocks) return route.abort();
         if (url.pathname.startsWith('/assets/')) {
             const file = resolve(publicRoot, '.' + url.pathname); assert.ok(file.startsWith(publicRoot + '/assets/') && existsSync(file), file);
@@ -54,7 +57,8 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
         return deliver(route, r);
     });
     const page = await context.newPage(); page.setDefaultTimeout(5000); page.on('pageerror', error => errors.push(error.message));
-    await page.goto(origin + path); return { page, context, fixture, posts, responses, documents: () => documents };
+    await page.goto(origin + path, { waitUntil: deferEnhancement ? 'commit' : 'load' });
+    return { page, context, fixture, posts, responses, releaseEnhancement, documents: () => documents };
 }
 const deliver = (route, result) => route.fulfill({ status: result.status, headers: result.headers, body: result.body });
 const save = page => page.locator('#builder-save-button').click();
@@ -62,6 +66,20 @@ const title = page => page.getByRole('textbox', { name: 'Title', exact: true });
 const version = page => page.locator('#builder-editor-form [name=access_revision]');
 const waitIdle = page => page.waitForFunction(() => document.querySelector('#builder-editor-form').getAttribute('aria-busy') === 'false');
 const waitPaused = page => page.waitForFunction(() => document.querySelector('#builder-editor-form').dataset.draftPaused === 'true');
+for (const kind of ['metadata', 'block order']) test(`Builder retains ${kind} edited before its inline asset finishes loading`, async t => {
+    const { page, posts, releaseEnhancement } = await environment(t, { deferEnhancement: true, blocks: kind === 'block order' });
+    if (kind === 'metadata') await title(page).fill('Typed before inline download');
+    else await page.getByRole('button', { name: 'Move block 1 down', exact: true }).click();
+    await page.waitForFunction(() => document.getElementById('builder-save-status').textContent === 'Unsaved changes');
+    const retained = kind === 'metadata' ? await title(page).inputValue() : await page.locator('[data-stack-input]').inputValue();
+    releaseEnhancement(); await page.waitForFunction(() => document.getElementById('builder-editor-form').dataset.inlineActive === 'true');
+    assert.equal(await page.locator('#builder-save-status').textContent(), 'Unsaved changes');
+    assert.equal(await page.locator('#builder-editor-form').getAttribute('data-unsaved'), 'true');
+    const prompt = page.waitForEvent('dialog'); const leave = page.getByRole('link', { name: 'Back to builder', exact: true }).click();
+    const dialog = await prompt; assert.equal(dialog.type(), 'beforeunload'); await dialog.dismiss(); await leave;
+    assert.equal(kind === 'metadata' ? await title(page).inputValue() : await page.locator('[data-stack-input]').inputValue(), retained);
+    assert.equal(posts.length, 0); await save(page); await waitIdle(page); assert.equal(posts.length, 1);
+});
 test('Builder legacy fields save inline when the separate block enhancement is unavailable', async t => {
     const { page, responses, documents } = await environment(t, { blocks: false });
     await page.getByRole('textbox', { name: 'Hero body', exact: true }).fill('Legacy inline content');
