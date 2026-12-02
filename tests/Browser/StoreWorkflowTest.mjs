@@ -603,3 +603,29 @@ test('older variants stay in context after native validation and a successful st
     assert.deepEqual(final.published, initial.state.published);
     await fits(page);
 });
+
+for(const [width,javascript] of [[390,false],[1280,true]])test('compare a saved quote with the current item in a separate tab at '+width+'px',{timeout:30000},async t=>{
+    const {page,context,fixture,responses}=await environment(t,width,javascript);
+    await fixture({method:'POST',path:base+'/products/new',form:productFields});
+    await fixture({method:'POST',path:product+'/variants/new',form:variantFields});
+    await fixture({method:'POST',path:variant+'/quote',form:{...csrf,operation_key:'9'.repeat(64),product_revision:'1',variant_revision:'1',quantity:'2'}});
+    await fixture({method:'POST',path:variant,form:{...variantFields,revision:'1',name:'Changed current option',sku:'CURRENT-OPTION'}});
+    const before=await fixture({path:base+'/quotes/1'});
+    await page.goto(origin+base+'/quotes/1');
+    assert.equal(await page.locator('.store-quote-preview h3').innerText(),'Studio mug');
+    assert.match(await page.locator('.store-quote-preview').innerText(),/Blue glaze/);
+    assert.match(await page.locator('.store-quote-preview').innerText(),/39.80 USD/);
+    const compare=page.getByRole('link',{name:'Review current variant draft (new tab)',exact:true});
+    assert.equal(await compare.getAttribute('href'),variant);
+    const popup=context.waitForEvent('page');
+    await keyboard(page,compare);
+    const current=await popup;await current.waitForLoadState();
+    assert.equal(await current.evaluate(()=>window.opener),null);
+    assert.equal(await current.getByLabel('Variant name',{exact:true}).inputValue(),'Changed current option');
+    assert.equal(await current.getByLabel('SKU',{exact:true}).inputValue(),'CURRENT-OPTION');
+    assert.equal(page.url(),origin+base+'/quotes/1');
+    assert.match(await page.locator('.store-quote-preview').innerText(),/Blue glaze/);
+    assert.deepEqual(responses.at(-1).state,before.state);
+    await fits(page);await fits(current);
+    await current.close();
+});
