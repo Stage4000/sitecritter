@@ -25,5 +25,8 @@
             <div><button class="btn btn-primary" style="min-height:48px" type="submit">Save settings</button></div>
         </form>
         <?php endif; ?>
+    <?php if (!$recovery): ?>
+        <?php require __DIR__ . '/partials/store-stock-guide.php'; ?>
+    <?php endif; ?>
     <?php require __DIR__ . '/partials/store-draft-guard.php'; ?>
 </div>
