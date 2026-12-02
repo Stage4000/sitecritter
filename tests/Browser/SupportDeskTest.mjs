@@ -31,7 +31,7 @@ async function freePort() {
     const server = net.createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening');
     const port = server.address().port; await new Promise(resolve => server.close(resolve)); return port;
 }
-async function environment(t, width, remember=false, legacySetup=true) {
+async function environment(t, width, remember=false, legacySetup=true, firstBackendPort=null) {
     const directory = mkdtempSync(join(tmpdir(), 'sc-support-browser-'));
     writeFileSync(join(directory, '.support-browser-fixture'), 'synthetic\n');
     mkdirSync(join(directory, 'bootstrap')); mkdirSync(join(directory, 'public'));
@@ -40,7 +40,7 @@ async function environment(t, width, remember=false, legacySetup=true) {
     for (const name of ['support-api.php', 'support-widget.php']) cpSync(join(root, 'public', name), join(directory, 'public', name));
     command('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=localhost', '-days', '1',
         '-keyout', join(directory, 'key.pem'), '-out', join(directory, 'cert.pem')]);
-    const backend = await freePort();
+    let backend = firstBackendPort ?? await freePort();
     const proxy = https.createServer({ key: readFileSync(join(directory, 'key.pem')), cert: readFileSync(join(directory, 'cert.pem')) }, (req, res) => {
         const upstream = http.request({ hostname: '127.0.0.1', port: backend, path: req.url, method: req.method, headers: req.headers }, response => {
             res.writeHead(response.statusCode, response.headers); response.pipe(res);
@@ -51,19 +51,31 @@ async function environment(t, width, remember=false, legacySetup=true) {
     const origin = 'https://localhost:' + proxy.address().port;
     const fixture = (...args) => command(php, [join(root, 'tests/Fixtures/SupportBrowser.php'), directory, ...args]);
     fixture('seed', origin);
-    const child = spawn(php, ['-d', 'display_errors=0', '-d', 'session.save_path=' + directory, '-S', '127.0.0.1:' + backend, '-t', join(directory, 'public')],
-        { env: { ...process.env, SUPPORT_PUBLIC_ORIGIN: origin, SUPPORT_TRUSTED_DEVICES_ENABLED: remember?'1':'0', SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED: legacySetup?'1':'0' }, stdio: ['ignore', 'ignore', 'pipe'] });
-    let errors = ''; child.stderr.on('data', value => { errors += value; });
-    const exit = once(child, 'exit');
+    let errors = '';
+    const startBackend = () => {
+        const child = spawn(php, ['-d', 'display_errors=0', '-d', 'session.save_path=' + directory, '-S', '127.0.0.1:' + backend, '-t', join(directory, 'public')],
+            { env: { ...process.env, SUPPORT_PUBLIC_ORIGIN: origin, SUPPORT_TRUSTED_DEVICES_ENABLED: remember?'1':'0', SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED: legacySetup?'1':'0' }, stdio: ['ignore', 'ignore', 'pipe'] });
+        child.stderr.on('data', value => { errors += value; });
+        return { process: child, exit: once(child, 'exit') };
+    };
+    let running = startBackend();
     const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce' });
     t.after(async () => {
-        await context.close(); child.kill(); await exit;
+        await context.close(); running.process.kill(); await running.exit;
         proxy.closeAllConnections(); await new Promise(resolve => proxy.close(resolve));
         rmSync(directory, { recursive: true, force: true });
     });
+    let bindRetries = 0;
     for (let attempt = 0; attempt < 50; attempt++) {
-        assert.equal(child.exitCode, null, errors);
-        try { const response = await context.request.get(origin + '/support-api.php?workspace=1'); if (response.ok()) break; } catch {}
+        if (running.process.exitCode !== null) {
+            await running.exit;
+            if (!/Failed to listen on 127\.0\.0\.1:\d+ \(reason: Address already in use\)/.test(errors) || bindRetries++ >= 4)
+                assert.fail('Loopback support server exited before readiness: ' + errors);
+            backend = await freePort();
+            errors = '';
+            running = startBackend();
+        }
+        try { const response = await context.request.get(origin + '/support-api.php?workspace=1', { timeout: 1000 }); if (response.ok()) break; } catch {}
         if (attempt === 49) assert.fail('Loopback support server did not become ready: ' + errors);
         await new Promise(resolve => setTimeout(resolve, 50));
     }
@@ -74,6 +86,19 @@ async function environment(t, width, remember=false, legacySetup=true) {
     await visitor.goto(origin + '/support-widget.php?site=browser-site-000001');
     return { context, visitor, agent, origin, fixture, directory };
 }
+
+test('fixture retries a loopback backend bind collision without changing the visitor origin', {timeout:30000}, async t => {
+    const occupied = net.createServer(socket => socket.destroy());
+    occupied.listen(0, '127.0.0.1');
+    await once(occupied, 'listening');
+    try {
+        const {context, origin} = await environment(t, 390, false, true, occupied.address().port);
+        const response = await context.request.get(origin + '/support-api.php?action=inbox&workspace=1');
+        assert.equal(response.status(), 200);
+    } finally {
+        await new Promise(resolve => occupied.close(resolve));
+    }
+});
 test('regular support access does not expose the legacy setup screen or API', { timeout: 30000 }, async t => {
     const { context, agent, origin } = await environment(t, 390, false, false);
     await agent.goto(origin + '/support/');
