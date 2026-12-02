@@ -16,9 +16,14 @@
         </div>
     <?php endif; ?>
     <?php if ($available): ?>
+        <nav class="d-flex flex-wrap gap-3 mb-3" aria-label="Reply visibility">
+            <?php foreach (['all' => 'All replies', 'visible' => 'Visible replies', 'hidden' => 'Hidden replies'] as $filter => $label): ?>
+                <a class="site-link" href="<?= e($repliesPath . ($filter === 'all' ? '' : '?visibility=' . $filter)) ?>"<?= $visibility === $filter ? ' aria-current="page"' : '' ?>><?= $label ?></a>
+            <?php endforeach; ?>
+        </nav>
         <h2 class="h4">Saved replies</h2>
         <p>Newest replies first. Times are shown as recorded.</p>
-        <?php if ($replies === []): ?><p><?= $before === null ? 'No replies yet.' : 'No older replies.' ?></p><?php endif; ?>
+        <?php if ($replies === []): ?><p><?= $before !== null ? 'No older replies in this view.' : ($visibility === 'hidden' ? 'No hidden replies.' : ($visibility === 'visible' ? 'No visible replies.' : 'No replies yet.')) ?></p><?php endif; ?>
         <ol class="list-unstyled d-grid gap-3" aria-label="Saved replies">
             <?php foreach ($replies as $reply): ?>
                 <li class="card card-body">
@@ -31,8 +36,8 @@
         </ol>
         <?php if ($before !== null || $nextBefore !== null): ?>
             <nav aria-label="Reply pages">
-                <?php if ($before !== null): ?><a class="site-link" href="<?= e($repliesPath) ?>">Newest replies</a><?php endif; ?>
-                <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($repliesPath . '?before=' . (int) $nextBefore) ?>">Older replies</a><?php endif; ?>
+                <?php if ($before !== null): ?><a class="site-link" href="<?= e($repliesPath . ($visibility === 'all' ? '' : '?visibility=' . $visibility)) ?>">Newest replies</a><?php endif; ?>
+                <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($repliesPath . '?before=' . (int) $nextBefore . ($visibility === 'all' ? '' : '&visibility=' . $visibility)) ?>">Older replies</a><?php endif; ?>
             </nav>
         <?php endif; ?>
     <?php endif; ?>

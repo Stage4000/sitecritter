@@ -32,6 +32,8 @@ final class ForumReplyController
             $context = $this->app->forumThreads()->workspace($customer, $service, threadId: $thread);
             $before = $request->input('before');
             $before = $before === null ? null : $this->id($before);
+            $visibility = $request->input('visibility') ?? 'all';
+            if (!is_string($visibility) || !in_array($visibility, ['all', 'visible', 'hidden'], true)) { throw new DomainException(); }
         } catch (DomainException) { return $this->app->render('customer/forum-unavailable', [], 404); }
         catch (Throwable) { return $this->app->render('customer/forum-unavailable', [], 503); }
 
@@ -41,7 +43,7 @@ final class ForumReplyController
         $path = '/services/' . $service . '/forum/threads/' . $thread . '/replies';
         $notice = ''; $status = 200; $paused = false; $available = true;
         $replies = new ForumReplyService($this->app);
-        try { $listing = $replies->listing($customer, $service, $thread, $before); }
+        try { $listing = $replies->listing($customer, $service, $thread, $before, $visibility); }
         catch (Throwable) {
             $listing = ['replies' => [], 'nextBefore' => null];
             $notice = 'Private replies are unavailable right now. Your thread is safe. Return to the thread or open this page again later.';
@@ -72,7 +74,8 @@ final class ForumReplyController
         }
         $data = array_merge($context, $listing, ['workspaceSection' => 'forum', 'workspaceForumEditor' => true,
             'body' => $body, 'createKey' => $key, 'repliesPath' => $path, 'notice' => $notice,
-            'paused' => $paused, 'available' => $available, 'posted' => $posted, 'before' => $before]);
+            'paused' => $paused, 'available' => $available, 'posted' => $posted, 'before' => $before,
+            'visibility' => $visibility]);
         return new Response($this->app->view()->render('customer/forum-replies', $data), $status,
             ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'private, no-store']);
     }
