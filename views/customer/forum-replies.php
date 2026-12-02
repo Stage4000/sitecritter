@@ -1,3 +1,4 @@
+<?php $visibility ??= 'all'; ?>
 <div class="site-workspace forum-workspace" data-forum-reply data-unsaved="<?= $posted ? 'true' : 'false' ?>" data-paused="<?= $paused ? 'true' : 'false' ?>">
     <p><?= e($website['name']) ?></p>
     <h1>Private replies</h1>
