@@ -1,6 +1,6 @@
 # SiteCritter identity evidence and exploratory scene brief
 
-Status: identity UNAPPROVED; bounded research deliverable, not broad branding completion.
+Historical exploration: the concepts in this document were not selected. The original SiteCritter character is now in use; see the [current mascot specification and scene map](sitecritter-brand-spec.md). The evidence below records what was available at the time, not the current asset inventory.
 Inspected 2026-11-16, current main 58e22ebac2c142e54287c2f0415027ce5077f5e0.
 
 ## Evidence inventory and provenance
