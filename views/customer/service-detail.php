@@ -27,6 +27,12 @@
             && (int) ($parent['customer_id'] ?? 0) === (int) ($service['customer_id'] ?? 0)
             && ($parent['service_type'] ?? '') === 'website_hosting'
             ? (int) $parent['id'] : 0;
+        $linkedEmailServices = array_values(array_filter($service['child_services'] ?? [], static fn (array $child): bool =>
+            ($child['service_type'] ?? null) === 'email_service'
+            && (int) ($child['customer_id'] ?? 0) > 0
+            && (int) $child['customer_id'] === (int) ($service['customer_id'] ?? 0)
+            && (int) ($child['parent_service_id'] ?? 0) === (int) $service['id']
+            && (int) ($child['id'] ?? 0) > 0));
         $sectionLinks = $isEmailService
             ? ['business-email' => 'Mailboxes', 'forwarders' => 'Forwarders', 'dns-records' => 'DNS records', 'ssl' => 'SSL certificates']
             : ['website' => 'Website setup', 'primary-domain' => 'Connect a domain', 'domains' => 'Connected domains',
@@ -430,18 +436,27 @@
                     </div>
                     <?php $mailNotice('business-email'); ?>
                     <?php if ($service['service_type'] !== 'email_service'): ?>
-                        <?php if (empty($service['child_services'])): ?>
-                            <p class="text-muted mb-0">Business email is ordered as a separate add-on once this hosting service is active.</p>
+                        <?php if ($linkedEmailServices === []): ?>
+                            <?php if ($isWebsiteService && $service['status'] === 'active' && empty($service['parent_hold_service_id'])): ?>
+                                <p class="text-muted">No business email is linked to this website yet. Choose a plan with this website preselected.</p>
+                                <a class="btn btn-outline-primary d-inline-flex align-items-center" href="/catalog?website=<?= (int) $service['id'] ?>">Add business email for this website</a>
+                            <?php else: ?>
+                                <p class="text-muted mb-0">Business email can be added after this website hosting service is active.</p>
+                            <?php endif; ?>
                         <?php else: ?>
                             <div class="vstack gap-3">
-                                <?php foreach ($service['child_services'] as $childService): ?>
+                                <?php foreach ($linkedEmailServices as $childService): ?>
                                     <div class="border rounded p-3 bg-white">
-                                        <div class="d-flex justify-content-between align-items-start">
+                                        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start">
                                             <div>
                                                 <div class="fw-semibold"><a href="/services/<?= e((string) $childService['id']) ?>"><?= e($childService['name']) ?></a></div>
                                                 <div class="small text-muted"><?= e($childService['product_name']) ?> / <?= e($childService['plan_name']) ?></div>
                                             </div>
                                             <span class="<?= e(status_class($childService['status'])) ?>"><?= e($childService['status']) ?></span>
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-2 mt-2" role="group" aria-label="<?= e('Email actions for ' . $childService['name']) ?>">
+                                            <a class="btn btn-outline-primary d-inline-flex align-items-center" href="/services/<?= (int) $childService['id'] ?>#business-email">Manage mailboxes</a>
+                                            <a class="btn btn-outline-secondary d-inline-flex align-items-center" href="/services/<?= (int) $childService['id'] ?>#forwarders">Manage forwarders</a>
                                         </div>
                                     </div>
                                 <?php endforeach; ?>
@@ -451,6 +466,9 @@
                         <p class="text-muted mb-0">This email add-on does not currently include mailbox capacity.</p>
                     <?php else: ?>
                         <p class="small text-muted">This add-on uses the parent hosting service's primary domain and DNS authority.</p>
+                        <?php if ($parentId > 0): ?>
+                            <p><a href="/services/<?= $parentId ?>#business-email">View linked email on the hosting site</a></p>
+                        <?php endif; ?>
                         <?php if (!$emailActive): ?>
                             <p class="text-muted mb-3">This email service must be active before you can create mailboxes. <a href="#email-setup">Review setup and billing steps</a>.</p>
                         <?php elseif (count($service['mailboxes']) >= (int) $service['email_accounts']): ?>
