@@ -296,6 +296,7 @@ class CustomerController
 
         return $this->app->render('customer/service-detail', [
             'mail_action_feedback' => $mailFeedback,
+            'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply($service['dns_records'] ?? [], $request->input('dns_type')),
             'domain_check_feedback' => $this->takeDomainCheckFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']),
             'service' => $service,
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
