@@ -4,6 +4,7 @@ let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch
 let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false;
 let inboxBefore=0,nextInboxBefore=0;
+const pendingGuidance='Reply confirmation is pending. Use Send with the original text and Internal note setting to retry safely. Polling does not resend replies.';
 const state=(text,error=false)=>{$('status').textContent=text;$('status').dataset.error=String(error)};
 async function api(action,data={},get=false){
  if(navigator.onLine===false)throw Error('You are offline. Reconnect before sending or loading support updates.');
@@ -64,7 +65,8 @@ async function loadInbox(){
  for(const old of [...$('inbox').children])if(!buttons.includes(old)){
   const focused=old===document.activeElement;old.remove();if(focused)buttons[0]?.focus();
  }
- if(ticketConflict)state('Ticket changed. Reload ticket settings before trying again. Your reply draft is kept.',true);
+ if(pending)state(pendingGuidance,true);
+ else if(ticketConflict)state('Ticket changed. Reload ticket settings before trying again. Your reply draft is kept.',true);
  else if(ticketDirty)state('Ticket settings have unsaved changes. Update or reload them.');
  else if(notificationProblem)state('Browser notifications are unavailable. The inbox is still connected.');
  else state('Connected. Messages are saved on the server.');
@@ -96,7 +98,7 @@ async function loadHistory(){
 }
 async function poll(){
  if(!workspace||busy)return;busy=true;
- try{await loadInbox();await loadHistory()}catch(e){state(e.message,true)}finally{busy=false}
+ try{await loadInbox();await loadHistory()}catch(e){state(e.message+(pending?' '+pendingGuidance:''),true)}finally{busy=false}
 }
 async function ticketPage(before){
  if(busy)return;busy=true;const previous=inboxBefore,wasBooted=booted;inboxBefore=before;booted=false;epoch++;
@@ -125,7 +127,7 @@ $('reply').onsubmit=async e=>{
  const button=e.submitter;button.disabled=true;
  try{
   await api(draft.internal?'note':'send',{conversation:draft.conversation,body:draft.body,client_id:pending.client_id});
-  pending=null;if($('body').value===draft.body)$('body').value='';await poll();
+  pending=null;if($('body').value===draft.body)$('body').value='';state('Reply saved.');await poll();
  }catch(error){if(!retrying&&[400,422].includes(error.status))pending=null;state(error.message+' Your text is kept; Retry uses the same message ID.',true)}
  finally{button.disabled=false}
 };
