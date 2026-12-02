@@ -150,6 +150,43 @@ test('the library searches literal names paginates and keeps two same-owner site
     assert.deepEqual(await control({op: 'state'}), before);
 });
 
+
+test('newest matching images keep the exact search and chooser context without JavaScript', {timeout: 35000}, async t => {
+    const {page, control, origin} = await environment(t, {javaScriptEnabled: false});
+    for (let n = 0; n < 25; n++) {
+        await control({op: 'seed', service: 10, name: 'Garden & porch ' + n + '.png'});
+    }
+    await control({op: 'seed', service: 10, name: 'Unrelated image.png'});
+    const before = await control({op: 'state'});
+    const search = 'Garden & porch';
+    for (const [mode, value] of [['pick', '1'], ['native_product', '1']]) {
+        const url = new URL('/services/10/media', origin);
+        url.searchParams.set(mode, value);
+        await page.goto(url.href);
+        const field = page.getByLabel('Search image names and descriptions', {exact: true});
+        await field.fill(search);
+        await page.getByRole('button', {name: 'Search images', exact: true}).press('Enter');
+        await page.getByRole('link', {name: 'Older images', exact: true}).press('Enter');
+        assert.equal(await page.locator('.media-card').count(), 1);
+        assert.equal(new URL(page.url()).searchParams.get(mode), value);
+        assert.ok(new URL(page.url()).searchParams.has('before'));
+        const newest = page.getByRole('link', {name: 'Newest images', exact: true});
+        assert.ok((await newest.boundingBox()).height >= 44);
+        await newest.press('Enter');
+        assert.equal(await field.inputValue(), search);
+        assert.equal(new URL(page.url()).searchParams.get(mode), value);
+        assert.ok(!new URL(page.url()).searchParams.has('before'));
+        assert.equal(await page.locator('.media-card').count(), 24);
+        assert.equal(await page.getByRole('heading', {name: 'Unrelated image.png'}).count(), 0);
+        await page.getByRole('link', {name: 'Clear search', exact: true}).press('Enter');
+        assert.equal(await field.inputValue(), '');
+        assert.equal(new URL(page.url()).searchParams.get(mode), value);
+        await page.getByRole('heading', {name: 'Unrelated image.png'}).waitFor();
+        await fits(page);
+    }
+    assert.deepEqual(await control({op: 'state'}), before);
+});
+
 test('storage allowance and a replaced upload directory refuse before any file or database effects', {timeout: 30000}, async t => {
     const {control, upload} = await environment(t);
     const before = await control({op: 'state'});
