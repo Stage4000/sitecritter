@@ -36,10 +36,57 @@ final class FreeWebsiteSignup
             FROM services s JOIN plans pl ON pl.id = s.plan_id JOIN products p ON p.id = pl.product_id
             WHERE s.id = ? AND s.customer_id = ? AND s.plan_id = ? AND s.service_type = 'website_hosting'
                 AND s.billing_status = 'not_required'
+                AND EXISTS (SELECT 1 FROM free_website_enrollments g WHERE g.customer_id = s.customer_id
+                    AND g.plan_id = s.plan_id AND g.service_id = s.id AND g.consumed_at IS NOT NULL)
                 AND EXISTS (SELECT 1 FROM service_events e WHERE e.service_id = s.id AND e.event_type = 'free_website_granted')");
         $query->execute([(int) ($service['id'] ?? 0), (int) ($service['customer_id'] ?? 0), (int) ($service['plan_id'] ?? 0)]);
         $terms = $query->fetch(PDO::FETCH_ASSOC);
         return is_array($terms) && self::eligible($terms);
+    }
+
+    /** @return list<int> */
+    public function approvedPlanIds(int $customerId): array
+    {
+        $query = $this->app->db()->pdo()->prepare('SELECT plan_id FROM free_website_enrollments
+            WHERE customer_id = ? AND (consumed_at IS NULL OR service_id IS NOT NULL)');
+        $query->execute([$customerId]);
+        return array_values(array_map('intval', $query->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    public function approve(int $customerId, int $planId, int $actorUserId): bool
+    {
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql' || $pdo->inTransaction() || !$pdo->beginTransaction()) {
+            throw new RuntimeException('Free website enrollment is unavailable.');
+        }
+        try {
+            $this->requireTransactionalStorage($pdo);
+            if (PlatformSuperAdmin::ownerId($pdo, true) === null
+                || (new PlatformSuperAdmin($this->app))->currentAccess() === null
+                || PlatformSuperAdmin::id($this->app->auth()->user()['id'] ?? null) !== $actorUserId) {
+                throw new RuntimeException('Super admin access is required.');
+            }
+            $this->lockOffer($pdo, $planId);
+            $customer = $pdo->prepare("SELECT id FROM customers WHERE id = ? AND status = 'active' FOR UPDATE");
+            $customer->execute([$customerId]);
+            if ($customer->fetchColumn() === false) {
+                throw new RuntimeException('Choose an active customer for enrollment.');
+            }
+            if ($this->lockEnrollment($pdo, $customerId, $planId) !== null) {
+                $pdo->commit();
+                return false;
+            }
+            $add = $pdo->prepare('INSERT INTO free_website_enrollments (customer_id, plan_id, approved_by, approved_at) VALUES (?, ?, ?, NOW())');
+            $add->execute([$customerId, $planId, $actorUserId]);
+            $this->app->audit()->log($actorUserId, 'catalog.free_website_approved', 'customer', $customerId, ['plan_id' => $planId]);
+            if (!$pdo->commit()) {
+                throw new RuntimeException('Enrollment could not be confirmed.');
+            }
+            return true;
+        } catch (\Throwable $error) {
+            self::rollbackIfOpen($pdo);
+            throw $error;
+        }
     }
 
     public function start(int $customerId, int $planId, int $actorUserId): int
@@ -53,31 +100,28 @@ final class FreeWebsiteSignup
         }
 
         try {
-            $storage = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES
-                WHERE TABLE_SCHEMA = DATABASE() AND ENGINE = 'InnoDB'
-                AND TABLE_NAME IN ('products','plans','services','service_events','jobs','audit_logs')");
-            if (!$storage instanceof \PDOStatement || (int) $storage->fetchColumn() !== 6) {
-                throw new RuntimeException('Free signup requires transactional service storage.');
+            $this->requireTransactionalStorage($pdo);
+            $plan = $this->lockOffer($pdo, $planId);
+            $customer = $pdo->prepare("SELECT id FROM customers WHERE id = ? AND status = 'active' FOR UPDATE");
+            $customer->execute([$customerId]);
+            if ($customer->fetchColumn() === false) {
+                throw new RuntimeException('This customer account cannot start a free website.');
             }
-            // The plan and product locks serialize claims and sale retirement.
-            $offer = $pdo->prepare('SELECT pl.price_monthly, pl.currency, pl.billing_model, pl.billing_unit_amount,
-                    pl.free_website_signup, pl.name AS plan_name, p.name AS product_name, p.service_type
-                FROM plans pl JOIN products p ON p.id = pl.product_id
-                WHERE pl.id = ? AND pl.is_active = 1 AND p.is_active = 1 FOR UPDATE');
-            $offer->execute([$planId]);
-            $plan = $offer->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($plan) || !self::eligible($plan)) {
-                throw new RuntimeException('That free website plan is no longer available.');
+            $grant = $this->lockEnrollment($pdo, $customerId, $planId);
+            if ($grant === null) {
+                throw new RuntimeException('This free website requires approval for your account. Contact SiteCritter support.');
             }
-            $existing = $pdo->prepare('SELECT id, billing_status FROM services WHERE customer_id = ? AND plan_id = ? ORDER BY id LIMIT 1 FOR UPDATE');
-            $existing->execute([$customerId, $planId]);
-            $prior = $existing->fetch(PDO::FETCH_ASSOC);
-            if (is_array($prior)) {
-                if ($prior['billing_status'] !== 'not_required') {
-                    throw new RuntimeException('This website plan is already associated with your account.');
+            if ($grant['consumed_at'] !== null) {
+                if ($grant['service_id'] === null) {
+                    throw new RuntimeException('This free website approval has already been used.');
+                }
+                $serviceId = (int) $grant['service_id'];
+                if (!$this->grantedTo(['id'=>$serviceId, 'customer_id'=>$customerId, 'plan_id'=>$planId,
+                    'service_type'=>'website_hosting', 'billing_status'=>'not_required'])) {
+                    throw new RuntimeException('This free website approval has already been used.');
                 }
                 $pdo->commit();
-                return (int) $prior['id'];
+                return $serviceId;
             }
 
             $create = $pdo->prepare("INSERT INTO services
@@ -85,6 +129,12 @@ final class FreeWebsiteSignup
                 VALUES (?, ?, ?, 'website_hosting', 'queued', 'not_required', NOW(), NOW())");
             $create->execute([$customerId, $planId, $plan['product_name'] . ' - ' . $plan['plan_name']]);
             $serviceId = (int) $pdo->lastInsertId();
+            $consume = $pdo->prepare('UPDATE free_website_enrollments SET service_id = ?, consumed_at = NOW()
+                WHERE customer_id = ? AND plan_id = ? AND consumed_at IS NULL');
+            $consume->execute([$serviceId, $customerId, $planId]);
+            if ($consume->rowCount() !== 1) {
+                throw new RuntimeException('Free website approval could not be consumed.');
+            }
             $event = $pdo->prepare("INSERT INTO service_events (service_id, event_type, message, created_at)
                 VALUES (?, 'free_website_granted', 'Free website queued for provisioning. No payment required.', NOW())");
             $event->execute([$serviceId]);
@@ -97,6 +147,41 @@ final class FreeWebsiteSignup
         } catch (\Throwable $error) {
             self::rollbackIfOpen($pdo);
             throw $error;
+        }
+    }
+
+    /** @return array<mixed> */
+    private function lockOffer(PDO $pdo, int $planId): array
+    {
+        // Serialize admission with other claims and removal from sale.
+        $offer = $pdo->prepare('SELECT pl.price_monthly, pl.currency, pl.billing_model, pl.billing_unit_amount,
+                pl.free_website_signup, pl.name AS plan_name, p.name AS product_name, p.service_type
+            FROM plans pl JOIN products p ON p.id = pl.product_id
+            WHERE pl.id = ? AND pl.is_active = 1 AND p.is_active = 1 FOR UPDATE');
+        $offer->execute([$planId]);
+        $plan = $offer->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($plan) || !self::eligible($plan)) {
+            throw new RuntimeException('That free website plan is no longer available.');
+        }
+        return $plan;
+    }
+
+    /** @return array<mixed>|null */
+    private function lockEnrollment(PDO $pdo, int $customerId, int $planId): ?array
+    {
+        $stmt = $pdo->prepare('SELECT service_id, consumed_at FROM free_website_enrollments WHERE customer_id = ? AND plan_id = ? FOR UPDATE');
+        $stmt->execute([$customerId, $planId]);
+        $grant = $stmt->fetch(PDO::FETCH_ASSOC);
+        return is_array($grant) ? $grant : null;
+    }
+
+    private function requireTransactionalStorage(PDO $pdo): void
+    {
+        $storage = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES
+            WHERE TABLE_SCHEMA = DATABASE() AND ENGINE = 'InnoDB'
+            AND TABLE_NAME IN ('products','plans','services','service_events','jobs','audit_logs','free_website_enrollments')");
+        if (!$storage instanceof \PDOStatement || (int) $storage->fetchColumn() !== 7) {
+            throw new RuntimeException('Free signup requires transactional service storage.');
         }
     }
 

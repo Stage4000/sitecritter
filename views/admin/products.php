@@ -75,8 +75,8 @@ $productTypes = [
                                     <?php if (!empty($canEditProducts)): ?>
                                         <div class="form-check mb-3">
                                             <input class="form-check-input" type="checkbox" name="free_website_signup" id="hosting-free-signup" value="1">
-                                            <label class="form-check-label" for="hosting-free-signup">Offer as a free website plan</label>
-                                            <div class="form-text">Enter $0.00. No invoice or renewal charge is created, and each customer can start one website on this plan.</div>
+                                            <label class="form-check-label" for="hosting-free-signup">Offer free websites by approval</label>
+                                            <div class="form-text">Enter $0.00. A Super Admin must approve a customer before they can start one website on this plan.</div>
                                         </div>
                                     <?php endif; ?>
                                 <?php endif; ?>

@@ -109,8 +109,11 @@ class CustomerController
             return $user;
         }
 
+        $plans = $this->app->catalog()->listPlans();
+        $freePlans = array_filter($plans, [\App\Services\FreeWebsiteSignup::class, 'eligible']);
         return $this->app->render('customer/catalog', [
-            'plans' => $this->app->catalog()->listPlans(),
+            'plans' => $plans,
+            'free_website_approvals' => $freePlans === [] ? [] : (new \App\Services\FreeWebsiteSignup($this->app))->approvedPlanIds((int) $user['customer_id']),
             'email_parent_services' => $this->app->services()->listActiveHostingParentsForCustomer((int) $user['customer_id']),
             'email_website_hint' => $request->input('website'),
             'signup_plan_id' => \App\Services\CatalogService::signupPlanId($request->input('plan')),

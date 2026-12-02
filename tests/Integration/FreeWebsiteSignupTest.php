@@ -5,6 +5,7 @@ declare(strict_types=1);
 require dirname(__DIR__) . '/bootstrap.php';
 
 use App\Application;
+use App\Controllers\AdminFreeWebsiteEnrollmentController;
 use App\Controllers\CustomerController;
 use App\Http\Request;
 use App\Http\Response;
@@ -62,12 +63,29 @@ try {
         $r=$app->router()->dispatch(new Request('POST','/orders/free-website',[],['plan_id'=>(string)$plan,'_csrf'=>$token],'',['REMOTE_ADDR'=>'192.0.2.70']),$app);
         return [(new ReflectionProperty(Response::class,'status'))->getValue($r),(new ReflectionProperty(Response::class,'headers'))->getValue($r)];
     };
+    $app->router()->post('/admin/customers/{id}/free-website-enrollment',[AdminFreeWebsiteEnrollmentController::class,'approve']);
+    $approve = static function (int $customer, int $plan, string $token='free-fixture') use ($app): int {
+        $r=$app->router()->dispatch(new Request('POST','/admin/customers/'.$customer.'/free-website-enrollment',[],
+            ['plan_id'=>(string)$plan,'_csrf'=>$token],'',['REMOTE_ADDR'=>'192.0.2.70']),$app);
+        return (new ReflectionProperty(Response::class,'status'))->getValue($r);
+    };
     $role(2);
+    test_assert_same(403,$approve(1,$free));
     test_assert_same(403,$dispatch($free,'wrong')[0]);
     test_assert_same('/catalog',$dispatch($legacy)[1]['Location']);
     test_assert_same('/catalog',$dispatch($paid)[1]['Location']);
+    test_assert_same('/catalog',$dispatch($free)[1]['Location']);
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM services')->fetchColumn());
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+    $role(1);
+    test_assert_same(403,$approve(1,$free,'wrong'));
+    test_assert_same(303,$approve(1,$legacy));
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM free_website_enrollments')->fetchColumn());
+    test_assert_same(303,$approve(1,$free));
+    test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM free_website_enrollments WHERE customer_id=1 AND approved_by=1 AND consumed_at IS NULL')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM services')->fetchColumn());
 
+    $role(2);
     $r=$dispatch($free);
     test_assert_same(303,$r[0]);
     test_assert_true(preg_match('/^\/services\/[1-9][0-9]*#website$/D',$r[1]['Location'])===1);
@@ -104,13 +122,22 @@ try {
         test_assert_true(str_contains($error->getMessage(), 'held or inactive'));
     }
     $role(3);
+    test_assert_same('/catalog',$dispatch($free)[1]['Location']);
+    $role(1);
+    test_assert_same(303,$approve(1,$free));
+    test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM free_website_enrollments WHERE customer_id=1 AND consumed_at IS NOT NULL')->fetchColumn());
+    test_assert_same(303,$approve(2,$free));
+    $role(3);
     $pdo->exec("CREATE TRIGGER fixture_refuse_free_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Fixture error'");
     test_assert_same('/catalog',$dispatch($free)[1]['Location']);
     $pdo->exec('DROP TRIGGER fixture_refuse_free_audit');
+    test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM free_website_enrollments WHERE customer_id=2 AND consumed_at IS NULL AND service_id IS NULL')->fetchColumn());
     test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM services')->fetchColumn());
     test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
     $other=$dispatch($free);
     test_assert_true($other[1]['Location']!==$r[1]['Location'] && str_starts_with($other[1]['Location'],'/services/'));
+    $pdo->exec('UPDATE free_website_enrollments SET service_id=NULL WHERE customer_id=2 AND plan_id='.$free);
+    test_assert_same('/catalog',$dispatch($free)[1]['Location']);
     $pdo->exec('UPDATE plans SET is_active=0 WHERE id='.$free);
     test_assert_same('/catalog',$dispatch($free)[1]['Location']);
     test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());

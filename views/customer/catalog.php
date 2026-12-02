@@ -86,7 +86,8 @@ foreach ($plans as $plan) {
                             <?php endif; ?>
                         </ul>
                         <?php $freeWebsiteSignup = \App\Services\FreeWebsiteSignup::eligible($plan); ?>
-                        <?php if ($freeWebsiteSignup): ?><p class="small">No invoice or renewal charge. One website per customer on this plan.</p><?php endif; ?>
+                        <?php if ($freeWebsiteSignup): ?><p class="small">Requires approval for your account. Contact SiteCritter support if you are not enrolled. No invoice or renewal charge.</p><?php endif; ?>
+                        <?php if (!$freeWebsiteSignup || in_array((int) $plan['id'], $free_website_approvals ?? [], true)): ?>
                         <form method="post" action="<?= $freeWebsiteSignup ? '/orders/free-website' : '/orders' ?>">
                             <?= csrf_input() ?>
                             <input type="hidden" name="plan_id" value="<?= e((string) $plan['id']) ?>">
@@ -134,9 +135,10 @@ foreach ($plans as $plan) {
                                 </div>
                             <?php endif; ?>
                             <button class="btn btn-primary w-100" type="submit" <?= $isEmail && !$canConfigureEmail ? 'disabled' : '' ?>>
-                                <?= $freeWebsiteSignup ? 'Start free website' : 'Create order' ?>
+                                <?= $freeWebsiteSignup ? 'Start approved free website' : 'Create order' ?>
                             </button>
                         </form>
+                        <?php endif; ?>
                         <?php endif; ?>
                     </div>
                 </div>
