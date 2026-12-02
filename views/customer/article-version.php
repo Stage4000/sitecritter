@@ -1,7 +1,8 @@
 <?php $content=(array)$article['content'];$base='/services/'.(int)$service['id'].'/articles/'.(int)$article['id'];$photo=$selectedAsset??null;$photoPath=is_array($photo)?(string)($photo['public_path']??''):'';if(!preg_match('~^/[A-Za-z0-9/_.,-]+$~D',$photoPath)||str_starts_with($photoPath,'//')||str_contains($photoPath,'..')){$photoPath='';} ?>
 <div class="site-workspace"><p><?= e($website['name']) ?></p><h1>Review saved version <?= e((string)$sourceRevision) ?></h1>
 <?php require __DIR__.'/partials/site-navigation.php';require __DIR__.'/partials/article-style.php'; ?>
-<p><strong>Private saved version — not published.</strong> Opening this page does not change your current draft.</p>
+<p><strong>Private saved version - not published.</strong> Opening this page does not change your current draft.</p>
+<?php if($sourceRevision===$currentRevision): ?><p><strong>This is your current saved draft.</strong> There is nothing to restore from this version.</p><?php endif; ?>
 <?php if($notice!==''): ?><div class="article-notice" role="alert"><?= e($notice) ?></div><?php endif; ?>
 <a class="site-link" href="<?= e($base) ?>">Open current draft (last loaded: version <?= e((string)$currentRevision) ?>)</a>
 <?php if($sourcePhotoUnavailable): ?><p class="article-notice">The photo saved with this version is no longer available. This version cannot be restored while that photo is missing. You can copy its text into your current draft instead.</p><?php endif; ?>
@@ -9,7 +10,7 @@
 <?php if($photoPath!==''): ?><img class="article-photo" src="<?= e($photoPath) ?>" alt="<?= e((string)($content['alt_text']??'')) ?>"><?php endif; ?>
 <p><?= e((string)($content['summary']??'')) ?></p><div class="article-preview-body"><?= e((string)($content['body']??'')) ?></div>
 <details><summary>Details saved with this version</summary><dl><?php foreach(['slug'=>'Web address','author_name'=>'Author','category'=>'Topic','alt_text'=>'Photo description','seo_title'=>'Search title','seo_description'=>'Search description'] as $key=>$label): ?><dt><?= e($label) ?></dt><dd><?= e((string)($content[$key]??'')) ?></dd><?php endforeach; ?></dl></details></article>
-<?php if($canRestore&&!$sourcePhotoUnavailable): ?>
+<?php if($canRestore&&!$sourcePhotoUnavailable&&$sourceRevision!==$currentRevision): ?>
 <form class="article-form" method="post" action="<?= e($base.'/versions/'.(int)$sourceRevision.'/restore') ?>">
 <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="current_revision" value="<?= e((string)$currentRevision) ?>">
 <h2>Use this version as your draft?</h2><p>This creates a new private draft from version <?= e((string)$sourceRevision) ?>. Your current draft remains in saved versions. Nothing will be published.</p>

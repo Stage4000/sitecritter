@@ -49,7 +49,7 @@ class CustomerController
                 'inCustomerSupport' => true,
                 'support_ordering_enabled' => $supportOrdering,
                 'services' => $services,
-                'invoices' => $supportOrdering ? $this->customerInvoices((int) $user['customer_id']) : [],
+                'invoices' => $supportOrdering ? $this->customerInvoices((int) $user['customer_id'], false) : [],
                 'subscriptions' => [], 'notifications' => [],
                 'mailbox_metrics' => ['total_mailboxes' => 0, 'active_mailboxes' => 0],
                 'stripe_checkout_enabled' => $supportOrdering && $this->app->billing()->stripeCheckoutEnabled(),
@@ -226,12 +226,22 @@ class CustomerController
     }
 
     /** @return list<array<mixed>> */
-    private function customerInvoices(int $customer): array
+    private function customerInvoices(int $customer, bool $includeBilledService = true): array
     {
+        $serviceColumns = $includeBilledService ? ', s.id AS billed_service_id, s.name AS billed_service_name' : '';
+        $serviceJoin = $includeBilledService
+            ? ' LEFT JOIN services s ON s.customer_id = i.customer_id
+                AND s.id = (
+                    SELECT MIN(oi.service_id)
+                    FROM order_items oi
+                    WHERE oi.order_id = o.id
+                    HAVING COUNT(*) = COUNT(oi.service_id) AND COUNT(DISTINCT oi.service_id) = 1
+                )'
+            : '';
         $statement = $this->app->db()->pdo()->prepare(
-            'SELECT i.*, o.order_type
+            'SELECT i.*, o.order_type' . $serviceColumns . '
              FROM invoices i
-             INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id
+             INNER JOIN orders o ON o.id = i.order_id AND o.customer_id = i.customer_id' . $serviceJoin . '
              WHERE i.customer_id = :customer_id
              ORDER BY i.id DESC'
         );

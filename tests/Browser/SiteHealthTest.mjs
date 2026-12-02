@@ -41,6 +41,7 @@ for (const width of [390, 1280]) {
         const domain = panel.locator('li').filter({ has: page.getByRole('heading', { name: /Domain and DNS/ }) });
         assert.match(await domain.innerText(), /Last verification: Not verified here/);
         assert.match(await domain.innerText(), /Last delegation check: [^\n]+ UTC/);
+        assert.match(await domain.innerText(), /Last delegation check: 2 days ago \([^\n]+ UTC\)/);
         const essential = domain.getByRole('link', { name: 'Review domain setup', exact: true });
         const guide = domain.locator('.health-dns-guide');
         const guideControl = guide.getByText('Help: read your DNS check', { exact: true });
@@ -73,6 +74,7 @@ for (const width of [390, 1280]) {
         assert.match(await domain.innerText(), /Last delegation check: [^\n]+ UTC/);
         assert.equal(requests, 1);
         assert.match(await panel.innerText(), /Latest completion:/);
+        assert.match(await panel.innerText(), /Latest completion: 1 hour ago \([^\n]+ UTC\)/);
         assert.equal(await panel.locator('form,button,input').count(), 0);
         const manual = panel.getByText('Check your site before sharing it', { exact: true });
         await manual.focus();
@@ -182,6 +184,7 @@ for (const width of [390, 1280]) {
         assert.equal(await publication.locator('.badge').innerText(), 'Withdrawn');
         assert.match(await publication.innerText(), /Last verification: Not verified here/);
         assert.match(await publication.innerText(), /Withdrawal recorded: [^\n]+ UTC/);
+        assert.match(await publication.innerText(), /Withdrawal recorded: 30 minutes ago \([^\n]+ UTC\)/);
         assert.equal(await publication.getByRole('link').getAttribute('href'), '/services/22#website');
         const hosting = page.locator('#website');
         await Promise.all([page.waitForURL('https://health.example.test/services/22#website'), publication.getByRole('link').press('Enter')]);
