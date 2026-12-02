@@ -345,6 +345,52 @@ class ReleaseAudit(unittest.TestCase):
         self.assertNotIn(SECRET, result.stdout + result.stderr)
         self.assertEqual(result.stderr, '')
 
+    def test_resolution_loops_return_redacted_results_in_all_resolution_inputs(self):
+        f = self.fixture
+        for shape in ('root', 'current', '.env', 'storage', 'public/uploads', 'worker', 'archive'):
+            with self.subTest(shape=shape):
+                loop = Path(self.temp.name) / SECRET
+                loop.symlink_to(loop)
+                restore = None
+                try:
+                    root, archive, worker = f.root, f.archive, dict(f.worker)
+                    if shape == 'root':
+                        root = loop
+                    elif shape == 'archive':
+                        archive = loop
+                    elif shape == 'worker':
+                        target = f.root / 'releases' / SECRET
+                        target.symlink_to(target)
+                        worker['cwd'] = str(target)
+                        restore = (target, None)
+                    else:
+                        target = f.root / 'current' if shape == 'current' else f.release / shape
+                        destination = os.readlink(target)
+                        target.unlink()
+                        target.symlink_to(loop)
+                        restore = (target, destination)
+                    result = MODULE.Audit(root, f.commit, archive, f.digest, owner_uid=os.geteuid(), worker=lambda: dict(worker)).run()
+                    self.assertNotEqual(result['status'], 'verified', result)
+                    self.assertNotIn(SECRET, json.dumps(result))
+                finally:
+                    if restore:
+                        restore[0].unlink()
+                        if restore[1] is not None:
+                            restore[0].symlink_to(restore[1])
+                    loop.unlink()
+
+    def test_cli_root_resolution_loop_is_json_not_a_traceback(self):
+        f = self.fixture
+        loop = Path(self.temp.name) / SECRET
+        loop.symlink_to(loop)
+        result = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPT), '--root', str(loop),
+                                 '--commit', f.commit, '--archive', str(f.archive), '--sha256', f.digest],
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(json.loads(result.stdout)['status'], 'unverified')
+        self.assertEqual(result.stderr, '')
+        self.assertNotIn(SECRET, result.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

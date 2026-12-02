@@ -264,7 +264,7 @@ class Audit:
             try:
                 self.expected = ARTIFACT.verified_payload(self.archive, self.commit, self.digest)
                 self.checks['archive'] = True
-            except (OSError, ValueError, TypeError, KeyError, UnicodeError, EOFError, RecursionError, ARTIFACT.zlib.error, ARTIFACT.tarfile.TarError):
+            except (OSError, ValueError, TypeError, KeyError, UnicodeError, EOFError, RuntimeError, ARTIFACT.zlib.error, ARTIFACT.tarfile.TarError):
                 self.issue('inconsistent', 'artifact_rejected')
             artifact = record.get('release_artifact')
             if not isinstance(artifact, dict) or artifact.get('commit') != self.commit or artifact.get('sha256') != self.digest:
@@ -312,7 +312,7 @@ class Audit:
                             self.issue('inconsistent', 'worker_backend_unavailable', name)
                 self.observations.update(worker_pid=before_worker['pid'], worker_release=str(cwd), backend_files_checked=checked)
                 self.checks['worker'] = self.checks['archive'] and cwd == release and sum(self.counts.values()) == before_backend
-            except (OSError, ValueError, TypeError, KeyError, ObservationError, subprocess.SubprocessError):
+            except (OSError, ValueError, TypeError, KeyError, RuntimeError, ObservationError, subprocess.SubprocessError):
                 self.issue('unverified', 'worker_unavailable')
             if self.checks['archive']:
                 before_payload = sum(self.counts.values())
@@ -323,7 +323,7 @@ class Audit:
                 try:
                     if self.worker() != before_worker:
                         raise ObservationError('worker_changed')
-                except (OSError, ValueError, TypeError, KeyError, ObservationError, subprocess.SubprocessError):
+                except (OSError, ValueError, TypeError, KeyError, RuntimeError, ObservationError, subprocess.SubprocessError):
                     self.issue('unverified', 'worker_changed')
                     self.checks['worker'] = False
             if (signature((self.root / 'current').lstat()) != link_info or os.readlink(self.root / 'current') != link or
@@ -332,7 +332,7 @@ class Audit:
             self.checks['stable'] = True
         except ObservationError as error:
             self.issue('unverified', error.code)
-        except (OSError, ValueError, TypeError, KeyError, UnicodeError, RecursionError):
+        except (OSError, ValueError, TypeError, KeyError, UnicodeError, RuntimeError):
             self.issue('unverified', 'observation_unavailable_or_changed')
         finally:
             for snapshot in reversed(snapshots):

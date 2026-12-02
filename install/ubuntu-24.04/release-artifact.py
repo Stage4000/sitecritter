@@ -138,7 +138,12 @@ def make_proof(repository, commit):
 
 
 def regular_open(path):
-    require(Path(path).is_absolute() and str(Path(path).resolve()) == str(Path(path)), 'Archive path must be absolute and canonical')
+    # Python 3.12 reports resolution loops as RuntimeError rather than OSError.
+    try:
+        canonical = Path(path).is_absolute() and str(Path(path).resolve()) == str(Path(path))
+    except RuntimeError:
+        raise ValueError('Archive path must be absolute and canonical') from None
+    require(canonical, 'Archive path must be absolute and canonical')
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         require(stat.S_ISREG(os.fstat(fd).st_mode), 'Archive must be a regular local file')

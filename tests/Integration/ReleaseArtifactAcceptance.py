@@ -370,6 +370,18 @@ quick_main "$@"
         with self.assertRaises(ValueError):
             ARTIFACT.verified_payload(self.archive, self.commit, '0' * 64)
 
+    def test_archive_resolution_loop_is_redacted_by_reader_and_cli(self):
+        loop = self.root / SECRET
+        loop.symlink_to(loop)
+        with self.assertRaises((OSError, ValueError)):
+            ARTIFACT.verified_payload(loop, self.commit, self.digest)
+        run = subprocess.run([sys.executable, '-I', '-S', '-B', str(TOOL), 'verify',
+                              '--archive', str(loop), '--commit', self.commit, '--sha256', self.digest],
+                             capture_output=True, text=True, timeout=5)
+        self.assertEqual(run.returncode, 1)
+        self.assertNotIn(SECRET, run.stdout + run.stderr)
+        self.assertNotIn('Traceback', run.stderr)
+
     @unittest.skipUnless(os.environ.get('RELEASE_TEST_CURRENT_SOURCE') == '1', 'CI additionally requires an artifact of the exact tracked repository commit')
     def test_exact_current_repository_commit_packages_and_verifies(self):
         commit = subprocess.check_output(['git', '-C', str(SOURCE), 'rev-parse', 'HEAD']).strip().decode()
