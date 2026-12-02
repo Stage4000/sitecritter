@@ -11,11 +11,14 @@
                 <option value="">All saved types</option>
                 <?php foreach ($savedDnsFilter['types'] as $type): ?><option value="<?= e($type) ?>"<?= $savedDnsFilter['type'] === $type ? ' selected' : '' ?>><?= e($type) ?></option><?php endforeach; ?>
             </select>
+            <label class="form-label mb-0" for="saved-dns-host">Host contains</label>
+            <input class="form-control w-auto flex-grow-1" id="saved-dns-host" type="search" name="dns_host" maxlength="120" value="<?= e($savedDnsFilter['host']) ?>" placeholder="e.g. selector._domainkey">
             <button class="btn btn-outline-secondary" type="submit">Filter records</button>
-            <?php if ($savedDnsFilter['type'] !== ''): ?><a class="site-link" href="/services/<?= (int) $service['id'] ?>#dns-records">Show all saved records</a><?php endif; ?>
+            <?php if ($savedDnsFilter['type'] !== '' || $savedDnsFilter['host'] !== ''): ?><a class="site-link" href="/services/<?= (int) $service['id'] ?>#dns-records">Show all saved records</a><?php endif; ?>
         </div>
     </form>
     <p class="small text-muted">Showing <?= count($savedDnsFilter['records']) ?> of <?= count($service['dns_records']) ?> saved records.</p>
+    <?php if (!$savedDnsFilter['records']): ?><p class="small text-muted" role="status">No saved DNS records match these filters. Clear filters to review all saved records.</p><?php endif; ?>
     <ul class="vstack gap-3 list-unstyled mb-0" aria-label="Saved DNS records" role="list">
         <?php foreach ($savedDnsFilter['records'] as $record): ?>
             <li class="border rounded p-3 bg-white">

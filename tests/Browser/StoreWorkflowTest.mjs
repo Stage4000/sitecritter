@@ -47,7 +47,7 @@ async function environment(t, width, javaScriptEnabled = true) {
         // This suite keeps exercising the native Store form fallback.
         if (url.pathname === '/assets/store-settings-save.js') return route.abort();
         if (url.pathname === '/assets/store-product-save.js') return route.abort();
-        if (['/assets/store-draft.js', '/assets/media-picker.js', '/assets/store-product-media.js'].includes(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
+        if (['/assets/store-draft.js', '/assets/media-picker.js', '/assets/store-product-media.js', '/assets/store-quote-estimate.js'].includes(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
         assert.ok(url.pathname === '/dashboard' || /^\/services\/(10|11)(?:\/store\/[a-z0-9/-]+)?$/.test(url.pathname));
         const result = await fixture({ method: req.method(), path: url.pathname + url.search,
             form: Object.fromEntries(new URLSearchParams(req.postData() || '')) });
@@ -105,11 +105,13 @@ test('product draft search works on a phone without JavaScript', async t => {
     const search = page.getByRole('searchbox', { name: 'Find a product draft by name or SKU' });
     await search.fill('mug-01');
     await keyboard(page, page.getByRole('button', { name: 'Search', exact: true }));
+    await page.waitForURL(url => url.pathname === base + '/products' && url.searchParams.get('q') === 'mug-01');
     await page.getByRole('link', { name: 'Studio mug', exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('q'), 'mug-01');
     assert.equal(await page.getByRole('link', { name: 'Canvas bag', exact: true }).count(), 0);
     await fits(page);
     await keyboard(page, page.getByRole('link', { name: 'Clear search', exact: true }));
+    await page.waitForURL(origin + base + '/products');
     await page.getByRole('link', { name: 'Canvas bag', exact: true }).waitFor();
     assert.equal(new URL(page.url()).search, '');
 });
@@ -125,6 +127,7 @@ test('availability filter combines with search and clears independently without 
     await page.getByRole('searchbox', { name: 'Find a product draft by name or SKU' }).fill('canvas');
     await page.getByLabel('Product availability setting').selectOption('unavailable');
     await keyboard(page, page.getByRole('button', { name: 'Search', exact: true }));
+    await page.waitForURL(url => url.pathname === base + '/products' && url.searchParams.get('q') === 'canvas' && url.searchParams.get('availability') === 'unavailable');
     await page.getByRole('link', { name: 'Canvas bag', exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('availability'), 'unavailable');
     assert.equal(await page.getByRole('link', { name: 'Canvas mug', exact: true }).count(), 0);
@@ -132,6 +135,7 @@ test('availability filter combines with search and clears independently without 
     await page.getByText('Availability setting: Unavailable', { exact: true }).waitFor();
     await fits(page);
     await keyboard(page, page.getByRole('link', { name: 'Clear availability filter', exact: true }));
+    await page.waitForURL(origin + base + '/products?q=canvas');
     await page.getByRole('link', { name: 'Canvas mug', exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('q'), 'canvas');
     assert.equal(new URL(page.url()).searchParams.has('availability'), false);
@@ -645,6 +649,55 @@ test('older variants stay in context after native validation and a successful st
     await fits(page);
 });
 
+for (const [width,javascript] of [[390,true],[1280,true],[390,false]]) test('unsaved quote subtotal preview and authoritative save at '+width+'px JavaScript '+javascript,{timeout:30000},async t=>{
+    const {page,fixture,responses}=await environment(t,width,javascript);
+    await fixture({method:'POST',path:base+'/products/new',form:{...productFields,price:'0.10'}});
+    const initial=await fixture({path:product+'/quote'});
+    await page.goto(origin+product+'/quote');
+    const quantity=page.getByLabel('Quantity',{exact:true});
+    const output=page.locator('[data-quote-subtotal]');
+    await quantity.fill('3');
+    if(javascript){
+        await output.filter({hasText:'Unsaved item subtotal: 0.30 USD.'}).waitFor();
+        assert.equal(await page.locator('form[data-quote-estimate]').getAttribute('data-quote-max-quantity'),'2147483647');
+        await quantity.fill('0003');
+        assert.equal(await output.innerText(),'Unsaved item subtotal: 0.30 USD.');
+        await quantity.fill('2147483648');
+        assert.match(await output.innerText(),/within the quantity limit/);
+        await quantity.fill('3');
+        assert.deepEqual(responses.at(-1).state,initial.state,'Local previews never create a quote or reserve stock');
+    }else{
+        assert.equal(await output.isVisible(),false);
+    }
+    assert.match(await page.locator('form[data-quote-estimate]').innerText(),/Taxes, delivery and a final checkout total are not calculated/);
+    await fits(page);
+    await keyboard(page,page.getByRole('button',{name:'Save quote',exact:true}));
+    await page.getByRole('heading',{name:'Checkout quote 1',exact:true}).waitFor();
+    assert.match(await page.locator('.store-quote-preview').innerText(),/0.30 USD/);
+    assert.equal(responses.at(-1).state.website_store_checkout_drafts.length,1);
+});
+
+test('quote subtotal arithmetic stays exact for zero cents maximum bounds and overflow',async t=>{
+    const page=await browser.newPage();t.after(()=>page.close());
+    const script=readFileSync(new URL('../../public/assets/store-quote-estimate.js',import.meta.url),'utf8');
+    const cases=[
+        ['0.00','2147483647','', 'Unsaved item subtotal: 0.00 USD.'],
+        ['0.01','3','', 'Unsaved item subtotal: 0.03 USD.'],
+        ['0.10','3','', 'Unsaved item subtotal: 0.30 USD.'],
+        ['92233720368547758.07','1','', 'Unsaved item subtotal: 92233720368547758.07 USD.'],
+        ['92233720368547758.07','2','', 'This amount is too large to preview. Review the quantity before saving.'],
+        ['1.00','0000000002','', 'Unsaved item subtotal: 2.00 USD.'],
+        ['0.01','2','1', 'Choose a quantity within the recorded stock to preview the subtotal.'],
+        ['0.01','0','', 'Enter a positive whole number within the quantity limit to preview the subtotal.'],
+        ['0.01','1e2','', 'Enter a positive whole number within the quantity limit to preview the subtotal.'],
+    ];
+    for(const [price,count,stock,expected] of cases){
+        await page.setContent('<form data-quote-estimate data-quote-unit-price="'+price+'" data-quote-max-quantity="2147483647" data-quote-max-minor="9223372036854775807" data-quote-recorded-stock="'+stock+'"><input name="quantity" value="'+count+'"><p data-quote-subtotal hidden role="status"></p></form>');
+        await page.addScriptTag({content:script});
+        assert.equal(await page.locator('[data-quote-subtotal]').innerText(),expected);
+    }
+});
+
 for(const [width,javascript] of [[390,false],[1280,true]])test('find eligible quote variants and return to filtered older choices at '+width+'px',{timeout:40000},async t=>{
     const {page,fixture,responses}=await environment(t,width,javascript);
     await fixture({method:'POST',path:base+'/products/new',form:productFields});
@@ -739,4 +792,57 @@ test('quote result totals stay scoped to the search across older and empty pages
     await page.getByText('0 matching saved quotes',{exact:true}).waitFor();
     await fits(page);assert.deepEqual(responses.at(-1).state,before);
     assert.equal(before.jobs,0);assert.deepEqual(before.published,['.','..']);
+});
+
+for(const [width,javaScriptEnabled] of [[390,false],[1440,true]]) test(`prepare a fresh estimate from saved quantity at ${width}px, JS ${javaScriptEnabled}`,async t=>{
+    const {page,context,fixture,responses}=await environment(t,width,javaScriptEnabled);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:productFields})).status,302);
+    assert.equal((await fixture({method:'POST',path:product+'/quote',form:{...csrf,product_revision:'1',operation_key:'a'.repeat(64),quantity:'3'}})).status,302);
+    const before=(await fixture({method:'POST',path:product,form:{...productFields,revision:'1',price:'25.00'}})).state;
+    await page.goto(origin+base+'/quotes/1');
+    const link=page.getByRole('link',{name:'Prepare another estimate with this quantity (new tab)',exact:true});
+    const [editor]=await Promise.all([context.waitForEvent('page'),keyboard(page,link)]);
+    await editor.getByRole('heading',{name:'Prepare checkout quote',exact:true}).waitFor();
+    assert.equal(await editor.evaluate(()=>window.opener),null);
+    assert.equal(await editor.getByLabel('Quantity',{exact:true}).inputValue(),'3');
+    await editor.getByText('25.00 USD per unit',{exact:false}).waitFor();
+    await editor.getByText('Quantity was prefilled',{exact:false}).waitFor();
+    assert.deepEqual(responses.at(-1).state,before,'Opening the current editor cannot save or alter the old quote');
+    assert.equal(page.url(),origin+base+'/quotes/1');
+    await keyboard(editor,editor.getByRole('button',{name:'Save quote',exact:true}));
+    await editor.getByRole('heading',{name:'Checkout quote 2',exact:true}).waitFor();
+    await editor.getByText('75.00 USD',{exact:true}).waitFor();
+    await page.reload();await page.getByText('59.70 USD',{exact:true}).waitFor();
+    const after=responses.at(-1).state;
+    assert.equal(after.jobs,0);assert.deepEqual(after.published,['.','..']);
+    await fits(page);await fits(editor);
+});
+
+test('recorded quantity follows newly required variant choice pagination without JavaScript',async t=>{
+    const {page,context,fixture,responses}=await environment(t,390,false);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:productFields})).status,302);
+    assert.equal((await fixture({method:'POST',path:product+'/quote',form:{...csrf,product_revision:'1',operation_key:'a'.repeat(64),quantity:'3'}})).status,302);
+    for(let i=1;i<=26;i++) assert.equal((await fixture({method:'POST',path:product+'/variants/new',form:{...variantFields,name:'Option '+i,sku:'OPT-'+i}})).status,302);
+    const before=(await fixture({path:base+'/quotes/1'})).state;
+    await page.goto(origin+base+'/quotes/1');
+    const [picker]=await Promise.all([context.waitForEvent('page'),keyboard(page,page.getByRole('link',{name:'Prepare another estimate with this quantity (new tab)',exact:true}))]);
+    await picker.getByRole('heading',{name:'Choose a variant for your quote',exact:true}).waitFor();
+    const search = picker.getByRole('search', {name:'Find quote variants'});
+    await search.getByRole('searchbox').fill('Option 1');
+    await keyboard(picker,search.getByRole('button',{name:'Search choices',exact:true}));
+    await picker.waitForURL(url=>url.searchParams.get('q')==='Option 1'&&url.searchParams.get('quantity')==='3');
+    const filtered = picker.getByRole('link',{name:'Option 1',exact:true});
+    const filteredHref = new URL(await filtered.getAttribute('href'),origin);
+    assert.equal(filteredHref.searchParams.get('choices_q'),'Option 1');
+    assert.equal(filteredHref.searchParams.get('quantity'),'3');
+    await keyboard(picker,search.getByRole('link',{name:'Clear choice search',exact:true}));
+    await picker.waitForURL(url=>!url.searchParams.has('q')&&url.searchParams.get('quantity')==='3');
+    const older=picker.getByRole('link',{name:'Older choices',exact:true});await older.focus();await keyboard(picker,older);
+    await picker.waitForURL(url=>url.searchParams.get('before')==='2'&&url.searchParams.get('quantity')==='3');
+    await keyboard(picker,picker.getByRole('link',{name:'Option 1',exact:true}));
+    await picker.getByRole('heading',{name:'Prepare checkout quote',exact:true}).waitFor();
+    assert.equal(await picker.getByLabel('Quantity',{exact:true}).inputValue(),'3');
+    assert.match(await picker.getByRole('link',{name:'Back to these variant choices',exact:true}).getAttribute('href'),/before=2&quantity=3/);
+    assert.deepEqual(responses.at(-1).state,before);
+    await fits(picker);
 });
