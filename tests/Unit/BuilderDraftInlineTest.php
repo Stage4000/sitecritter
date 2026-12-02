@@ -84,8 +84,8 @@ return [
             with_builder_draft_controller(static function ($app) use ($case): void {
                 $input = inline_builder_values($app); $path = '/services/10/builder/pages/2';
                 if ($case === 'signed-out') $app->signedIn = null;
-                elseif ($case === 'admin') $app->signedIn = ['id' => 8, 'customer_id' => null, 'roles' => ['admin']];
-                elseif ($case === 'other-customer') $app->signedIn = ['id' => 9, 'customer_id' => 2, 'roles' => ['customer']];
+                elseif ($case === 'admin') $app->signedIn = ['id' => 8, 'customer_id' => null, 'name' => 'Synthetic admin', 'roles' => ['admin']];
+                elseif ($case === 'other-customer') $app->signedIn = ['id' => 9, 'customer_id' => 2, 'name' => 'Other customer', 'roles' => ['customer']];
                 elseif ($case === 'wrong-page') $path = '/services/10/builder/pages/999';
                 elseif ($case === 'wrong-service') $path = '/services/999/builder/pages/2';
                 elseif ($case === 'plan-revoked') $app->db()->pdo()->exec('UPDATE plans SET builder_enabled=0');
