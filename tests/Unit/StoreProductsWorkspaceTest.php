@@ -200,7 +200,7 @@ return [
                 foreach ($writes as [$route, $fields]) {
                     $denied = $send('POST', $route, $fields);
                     test_assert_same(403, $denied['status']);
-                    test_assert_true(str_contains($denied['body'], 'Your website permissions changed'));
+                    test_assert_true(str_contains($denied['body'], 'Your website permissions may have changed.'));
                     test_assert_true(!str_contains($denied['body'], 'Sample &lt;b&gt;mug&lt;/b&gt;') && !str_contains($denied['body'], 'action="' . $route . '"'));
                     test_assert_true(!isset($denied['headers']['Location']));
                 }
