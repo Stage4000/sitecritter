@@ -28,20 +28,22 @@ return [
                     'sku' => 'variant-' . $index, 'stock_quantity' => $quantity, 'available' => $available,
                 ]))['status']);
             }
-            test_assert_true(!str_contains($send('GET', $variants)['body'], '>Low stock<'));
+            // The filter menu shares these labels; count only the rendered variant statuses.
+            $statusCount = static fn (string $body, string $label): int => substr_count($body, '<div class="fw-semibold">' . $label . '</div>');
+            test_assert_same(0, $statusCount($send('GET', $variants)['body'], 'Low stock'));
             $saved = $send('POST', $settings, store_threshold_input('5'));
             test_assert_same(302, $saved['status']);
             test_assert_same($settings, $saved['headers']['Location']);
             $list = $send('GET', $variants)['body'];
-            test_assert_same(2, substr_count($list, '>Low stock<'));
-            test_assert_same(1, substr_count($list, '>Available<'));
-            test_assert_same(1, substr_count($list, '>Out of stock<'));
-            test_assert_same(1, substr_count($list, '>Unavailable<'));
+            test_assert_same(2, $statusCount($list, 'Low stock'));
+            test_assert_same(1, $statusCount($list, 'Available'));
+            test_assert_same(1, $statusCount($list, 'Out of stock'));
+            test_assert_same(1, $statusCount($list, 'Unavailable'));
             test_assert_true(str_contains($list, '19.90 USD per variant'));
             test_assert_same(302, $send('POST', $settings, store_threshold_input('0', '1'))['status']);
             $off = $send('GET', $variants)['body'];
-            test_assert_same(0, substr_count($off, '>Low stock<'));
-            test_assert_same(3, substr_count($off, '>Available<'));
+            test_assert_same(0, $statusCount($off, 'Low stock'));
+            test_assert_same(3, $statusCount($off, 'Available'));
             test_assert_same(302, $send('POST', $settings, store_threshold_input('0', '2'))['status']);
             test_assert_same(2, (int) $db->query('SELECT revision FROM website_store_settings WHERE website_id = 20')->fetchColumn());
             test_assert_same(2, (int) $db->query("SELECT COUNT(*) FROM audit_logs WHERE action = 'store.stock_threshold_saved'")->fetchColumn());
