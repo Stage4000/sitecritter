@@ -202,6 +202,15 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         if ($view === 'admin/customer-new') {
             $data = array_merge($data, ['name' => '', 'billingEmail' => '', 'errors' => [], 'customerFormNonce' => 'synthetic-form-marker']);
         }
+        if ($view === 'customer/dashboard') {
+            $data['subscriptions'] = [[
+                'product_name' => 'Business Email', 'plan_name' => 'Synthetic inbox plan',
+                'status' => 'active', 'service_status' => 'active',
+                'current_amount' => '12.51', 'currency' => 'USD', 'billing_interval' => 'month', 'interval_count' => 1,
+                'billing_model' => 'email_per_inbox_month', 'billing_unit_amount' => '4.17', 'billing_quantity' => 3,
+                'current_period_ends_at' => '2026-12-15 00:00:00', 'next_invoice_at' => '2026-12-15 00:00:00',
+            ]];
+        }
         if ($view === 'admin/customer-preview') {
             $data = array_merge($data, ['name' => 'Synthetic Customer', 'expires' => '12:10:00 UTC', 'services' => [], 'invoices' => []]);
         }
