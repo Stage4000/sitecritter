@@ -124,7 +124,10 @@ return [
             test_assert_true(str_contains($first['body'], 'href="' . $picker . '?before=3">Older choices'));
             $older = $send('GET', $picker . '?before=3');
             test_assert_same(200, $older['status']);
-            test_assert_same(2, preg_match_all('~href="/services/10/store/products/1/variants/\d+/quote"~', $older['body']));
+            test_assert_same(2, preg_match_all('~href="/services/10/store/products/1/variants/\d+/quote\?choices_before=3"~', $older['body']));
+            foreach ([2, 1] as $id) {
+                test_assert_true(str_contains($older['body'], 'href="/services/10/store/products/1/variants/' . $id . '/quote?choices_before=3">Finish ' . $id . '</a>'));
+            }
             test_assert_true(str_contains($older['body'], 'href="' . $picker . '">Newest choices'));
             test_assert_same(404, $send('GET', $picker . '?before[]=3')['status']);
             test_assert_same(404, $send('GET', $picker, [], 2)['status']);
