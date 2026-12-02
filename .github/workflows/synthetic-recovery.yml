@@ -2,12 +2,12 @@ name: Synthetic custom-site recovery
 
 on:
   push:
-    branches: [main]
     tags: ['**']
   pull_request:
+  workflow_dispatch:
 
 # Only the first attempt on a feature branch or PR supersedes older work.
-# Main, tags and deliberate reruns keep independent check evidence.
+# Tags, manual runs and deliberate reruns keep independent check evidence.
 concurrency:
   group: sitecritter-recovery-${{ github.run_attempt == '1' && github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true

@@ -2,11 +2,14 @@ name: PHP 8.5 and MariaDB 11.8 compatibility (not Ubuntu26 host acceptance)
 
 on:
   push:
+    branches-ignore: [main]
+    tags: ['**']
+  workflow_dispatch:
 
 # Only the first attempt on a feature branch or PR supersedes older work.
-# Main, tags and deliberate reruns keep independent check evidence.
+# Tags, manual runs and deliberate reruns keep independent check evidence.
 concurrency:
-  group: sitecritter-compat-${{ github.run_attempt == '1' && github.ref_type == 'branch' && github.ref_name != 'main' && github.ref || github.run_id }}
+  group: sitecritter-compat-${{ github.run_attempt == '1' && github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 permissions:
