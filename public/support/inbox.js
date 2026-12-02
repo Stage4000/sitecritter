@@ -23,6 +23,13 @@ async function api(action,data={},get=false,operation=null){
  }return result;
 }
 function node(tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n}
+function messageTime(value){
+ if(!['number','string'].includes(typeof value))return null;
+ const seconds=Number(value);if(!Number.isSafeInteger(seconds)||seconds<=0)return null;
+ const date=new Date(seconds*1000);if(!Number.isFinite(date.getTime()))return null;
+ const label=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(date);
+ const time=node('time','Saved '+label);time.dateTime=date.toISOString();time.title='Saved '+date.toISOString();return time;
+}
 function option(value,text){const n=node('option',text);n.value=String(value);return n}
 function choices(id,rows,empty,force=false){
  const select=$(id),selected=select.value;
@@ -108,7 +115,9 @@ async function loadHistory(){
  for(const message of result.messages){
   if(rendered.has(String(message.id)))continue;rendered.add(String(message.id));
   const row=node('article','','message'+(message.visibility==='internal'?' internal':''));
-  row.append(node('div',message.author_kind+(message.visibility==='internal'?' · Internal note':''),'meta'),node('div',message.body));
+  const meta=node('div',message.author_kind+(message.visibility==='internal'?' · Internal note':''),'meta'),time=messageTime(message.created_at);
+  if(time)meta.append(' · ',time);
+  row.append(meta,node('div',message.body));
   $('messages').append(row);
  }
  cursor=Math.max(cursor,Number(result.cursor));
