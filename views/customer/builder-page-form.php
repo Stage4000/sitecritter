@@ -39,6 +39,13 @@
             : '/services/' . (string) $service['id'] . '/builder/pages/' . (string) $page['id'];
     ?>
 
+    <?php if ($mode === 'create' && isset($copied_page_title)): ?>
+        <div class="alert alert-info" role="status" data-builder-copy-guide>
+            Copied the saved draft from <strong><?= e((string) $copied_page_title) ?></strong> into this unsaved page.
+            Review its title, address, links, images, and contact form before saving. Copying does not change the live site.
+        </div>
+    <?php endif; ?>
+
     <?php if ($mode === 'create'): ?>
         <details class="card table-card mb-4"<?= $selectedTemplatePage !== null ? ' open' : '' ?>>
             <summary class="card-body fw-semibold">Optional: start from a sample page</summary>
