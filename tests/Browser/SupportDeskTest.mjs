@@ -666,6 +666,57 @@ for(const ambiguous of [false,true]){
  });
 }
 
+
+test('subject search reaches older matching tickets and keeps the open reply draft',{timeout:45000},async t=>{
+ const {agent,origin,fixture,context}=await environment(t,390);fixture('search-tickets');
+ await agent.goto(origin+'/support/?workspace=1');
+ await agent.getByRole('button',{name:/Findable ticket 240 ·/}).click();
+ await agent.getByRole('heading',{name:'Findable ticket 240',exact:true}).waitFor();
+ await agent.getByLabel('Reply',{exact:true}).fill('Keep this selected ticket draft');
+ const search=agent.getByLabel('Search ticket subjects',{exact:true}),submit=agent.getByRole('button',{name:'Search',exact:true});
+ await search.fill('Findable');await submit.click();
+ await agent.locator('#ticket-search-summary').filter({hasText:'Subject contains: Findable.'}).waitFor();
+ assert.equal(await agent.locator('#inbox button').count(),100);
+ await agent.getByRole('button',{name:'Older tickets',exact:true}).click();
+ await agent.getByRole('button',{name:/Findable ticket 0 ·/}).waitFor();
+ assert.equal(await agent.locator('#inbox button').count(),21);
+ assert.equal(await agent.getByRole('heading',{name:'Findable ticket 240',exact:true}).count(),1);
+ assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep this selected ticket draft');
+ await agent.getByRole('button',{name:'Clear search',exact:true}).click();
+ await agent.getByRole('button',{name:/Invoice 100% _done!/}).waitFor();
+ assert.equal(await agent.getByRole('button',{name:'Newest tickets',exact:true}).isDisabled(),true);
+ await search.fill('100% _done!');await submit.click();
+ await agent.locator('#ticket-search-summary').filter({hasText:'Subject contains: 100% _done!.'}).waitFor();
+ assert.equal(await agent.locator('#inbox button').count(),1);
+ await search.fill("' OR 1=1 --");await submit.click();
+ await agent.locator('#empty-inbox').filter({hasText:'No tickets match this subject search.'}).waitFor();
+ assert.equal(await agent.locator('#inbox button').count(),0);
+ assert.equal((await context.request.get(origin+'/support-api.php?action=inbox&workspace=2&search=Findable')).status(),403);
+ assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+test('failed subject search restores its applied query and revoked access clears private search text',{timeout:30000},async t=>{
+ const {agent,origin,fixture,context}=await environment(t,1280);fixture('search-tickets');
+ await agent.goto(origin+'/support/?workspace=1');await agent.getByRole('button',{name:/Findable ticket 240 ·/}).waitFor();
+ const search=agent.getByLabel('Search ticket subjects',{exact:true}),submit=agent.getByRole('button',{name:'Search',exact:true});
+ await search.fill('Findable');await submit.click();
+ await agent.locator('#ticket-search-summary').filter({hasText:'Subject contains: Findable.'}).waitFor();
+ await context.route('**/support-api.php?**',async route=>{
+  const url=new URL(route.request().url());
+  if(url.searchParams.get('action')==='inbox'&&url.searchParams.get('search')==='Unavailable')return route.fulfill({status:503,json:{error:'Synthetic search unavailable'}});
+  return route.continue();
+ });
+ await search.fill('Unavailable');await submit.click();
+ await agent.locator('#status').filter({hasText:'Synthetic search unavailable'}).waitFor();
+ assert.equal(await search.inputValue(),'Findable');assert.equal(await agent.locator('#inbox button').count(),100);
+ assert.equal(await agent.locator('#ticket-search-summary').innerText(),'Subject contains: Findable.');
+ await context.unrouteAll({behavior:'wait'});
+ fixture('revoke');await search.fill('Sensitive search draft');await submit.click();
+ await agent.locator('#status').filter({hasText:'Support access'}).waitFor();
+ assert.equal(await search.inputValue(),'');assert.equal(await agent.locator('#ticket-search-summary').innerText(),'');
+ assert.equal(await agent.locator('#inbox button').count(),0);assert.equal(await agent.getByRole('button',{name:'Clear search',exact:true}).isDisabled(),true);
+});
+
 for(const [width,internal] of [[390,false],[1280,true]])test('a confirmed send retains an unchanged reply when its visibility mode changed while waiting at '+width+'px',{timeout:45000},async t=>{
     const {visitor,agent,context,origin,fixture}=await environment(t,width);await create(visitor);await open(agent,origin);
     const input=agent.getByLabel('Reply',{exact:true}),mode=agent.getByLabel('Internal note (agents only)');
@@ -719,6 +770,10 @@ for(const width of [390,1280])test('ticket status filter reaches older matches a
     const response=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&status=pending');
     const rows=(await response.json()).tickets;
     assert.equal(rows.length,100);assert.ok(rows.every(row=>row.status==='pending'));
+    const combined=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&status=pending&search=Status+ticket+240');
+    assert.deepEqual((await combined.json()).tickets.map(row=>row.subject),['Status ticket 240']);
+    const wrongStatus=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&status=open&search=Status+ticket+240');
+    assert.deepEqual((await wrongStatus.json()).tickets,[]);
     const bad=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&status[]=pending');
     assert.equal(bad.status(),400);
     const invalid=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&status=secret');
@@ -808,5 +863,50 @@ for(const mode of ['polling','validation','recovery','pending']){
    assert.equal(sends.length,2);assert.equal(sends[0],sends[1]);
   }else assert.equal(await visitor.locator('#status').innerText(),protectedNotice);
   assert.equal(JSON.parse(fixture('counts')).messages,before,'History reconnection must not resend messages.');
+ });
+}
+
+for(const oldOutcome of ['saved','failed','forbidden']){
+ test('late reply '+oldOutcome+' cannot change a new account send in a shared workspace',{timeout:45000},async t=>{
+  const {context,visitor,agent,origin,fixture}=await environment(t,390);fixture('shared-workspace');
+  await create(visitor);await open(agent,origin);
+  let releaseOld,releaseNew,startedOld,startedNew;
+  const oldGate=new Promise(r=>{releaseOld=r}),newGate=new Promise(r=>{releaseNew=r});
+  const oldStarted=new Promise(r=>{startedOld=r}),newStarted=new Promise(r=>{startedNew=r}),sends=[];
+  await context.route('**/support-api.php',async route=>{
+   const input=route.request().postDataJSON();
+   if(!['send','note'].includes(input?.action))return route.continue();
+   sends.push({id:input.client_id,user:route.request().headers()['x-support-user'],action:input.action});
+   const index=sends.length,response=await route.fetch();
+   if(index===1){startedOld();await oldGate;if(oldOutcome==='failed')return route.fulfill({status:503,json:{error:'Old sender acknowledgement unavailable'}});if(oldOutcome==='forbidden')return route.fulfill({status:403,json:{error:'Old account access expired'}})}
+   else if(index===2){startedNew();await newGate}
+   return route.fulfill({response});
+  });
+  try{
+   await agent.getByLabel('Reply',{exact:true}).fill('Same text in separate account drafts');
+   await agent.getByRole('button',{name:'Send',exact:true}).click();await oldStarted;
+   fixture('switch');
+   await agent.getByRole('heading',{name:'Select a ticket',exact:true}).waitFor();
+   assert.equal(await agent.locator('#messages').innerText(),'');
+   await agent.getByRole('button',{name:/Synthetic browser ticket ·/}).click();
+   await agent.getByRole('heading',{name:'Synthetic browser ticket',exact:true}).waitFor();
+   await agent.getByLabel('Reply',{exact:true}).fill('Same text in separate account drafts');
+   await agent.getByLabel('Internal note (agents only)').check();
+   assert.equal(await agent.getByRole('button',{name:'Send',exact:true}).isDisabled(),false,'The new account must own its send control after private state resets.');
+   await agent.getByRole('button',{name:'Send',exact:true}).click();await newStarted;
+   const nextPoll=agent.waitForResponse(response=>new URL(response.url()).searchParams.get('action')==='inbox'&&response.ok());
+   releaseOld();await nextPoll;
+   await agent.waitForFunction(()=>document.querySelector('#assigned').querySelector('option[value="2"]'));
+   assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Same text in separate account drafts');
+   assert.equal(await agent.getByLabel('Internal note (agents only)').isChecked(),true);
+   assert.equal(await agent.getByRole('button',{name:'Send',exact:true}).isDisabled(),true,'An old callback must not release the new send control.');
+   assert.equal(sends.length,2);assert.notEqual(sends[0].id,sends[1].id);
+   assert.deepEqual(sends.map(send=>[send.user,send.action]),[['1','send'],['2','note']]);
+   releaseNew();
+   await agent.waitForFunction(()=>document.querySelector('#body').value===''&&!document.querySelector('#reply button').disabled);
+   assert.equal(JSON.parse(fixture('counts')).messages,3);
+   await visitor.reload();await visitor.getByText('Support: Same text in separate account drafts',{exact:true}).waitFor();
+   assert.equal(await visitor.getByText('Support: Same text in separate account drafts',{exact:true}).count(),1,'The new account internal note remains private.');
+  }finally{releaseOld();releaseNew();await context.unrouteAll({behavior:'wait'})}
  });
 }
