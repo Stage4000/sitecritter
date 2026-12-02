@@ -52,7 +52,10 @@ export async function environment(t, options = {}) {
     });
     t.after(() => assert.deepEqual(unexpected, []));
     const login = async (email = 'media-owner@example.test') => {
-        const response = await context.request.get(ready.origin + '/login');
+        // A revoked actor can still have cookies after a denied request. Do not let
+        // a restored fixture actor silently resume that session instead of signing in.
+        await context.clearCookies();
+        const response = await context.request.get(ready.origin + '/login', {maxRedirects: 0});
         assert.equal(response.status(), 200);
         const csrf = (await response.text()).match(/name="_csrf" value="([a-f0-9]+)"/)?.[1];
         assert.ok(csrf);
