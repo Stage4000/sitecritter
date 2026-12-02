@@ -17,6 +17,16 @@ $config = static fn (string $database, bool $enabled = true): array => [
         'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]],
 ];
 // Concurrent claims run in independent PHP processes/connections, never fork a live PDO.
+if (($argv[1] ?? null) === '--order') {
+    $app = new Application($config($argv[2]));
+    $app->db()->pdo()->exec('SET SESSION innodb_lock_wait_timeout=1');
+    try {
+        echo json_encode(['invoice_id'=>$app->billing()->createOrderFromPlan((int)$argv[3],2,null)],JSON_THROW_ON_ERROR);
+    } catch (PDOException $error) {
+        echo json_encode(['mysql_error'=>$error->errorInfo[1] ?? null],JSON_THROW_ON_ERROR);
+    }
+    exit;
+}
 if (($argv[1] ?? null) === '--claim') {
     $app = new Application($config($argv[2]));
     $_SESSION = ['auth_user_id'=>(int)$argv[3]+100];
@@ -178,6 +188,36 @@ try {
         }
     }
     echo "Two real connection races verified: same terms return one service; different offers claim one customer trial.\n";
+
+    $paidWorker = static function (int $customer) use ($database): array {
+        $pipes=[];
+        $process=proc_open([PHP_BINARY,__FILE__,'--order',$database,(string)$customer],
+            [0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
+        test_assert_true(is_resource($process));fclose($pipes[0]);
+        stream_set_timeout($pipes[1],10);
+        $output=stream_get_contents($pipes[1]);$error=stream_get_contents($pipes[2]);
+        fclose($pipes[1]);fclose($pipes[2]);test_assert_same(0,proc_close($process),$error);
+        return json_decode($output,true,512,JSON_THROW_ON_ERROR);
+    };
+    // The paid order's customer foreign key takes a shared InnoDB record lock.
+    // It cannot insert the order while trial eligibility holds an exclusive lock,
+    // even when the paid order selected a different plan.
+    $pdo->beginTransaction();$pdo->query('SELECT id FROM customers WHERE id=6 FOR UPDATE');
+    $before=$counts();
+    test_assert_same(['mysql_error'=>1205],$paidWorker(6));
+    test_assert_same($before,$counts());
+    $unrelated=$paidWorker(8);test_assert_true(isset($unrelated['invoice_id']));
+    $pdo->commit();
+    // Trial wins first: a later ordinary paid order remains allowed.
+    test_assert_true($start(6,1,$originalHash)>0);
+    test_assert_true(isset($paidWorker(6)['invoice_id']));
+    test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM services WHERE customer_id=6')->fetchColumn());
+    test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM signup_trial_enrollments WHERE customer_id=6')->fetchColumn());
+    // Paid order wins first: its committed service removes first-service eligibility.
+    test_assert_true(isset($paidWorker(7)['invoice_id']));
+    test_assert_throws(static fn()=>$start(7,1,$originalHash),RuntimeException::class,'before your first service');
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM signup_trial_enrollments WHERE customer_id=7')->fetchColumn());
+    echo "Existing paid-order foreign-key lock blocks behind trial eligibility across plans; unrelated customers proceed and both admission orderings are safe.\n";
 } finally {
     if(isset($pdo)&&$pdo->inTransaction()){$pdo->rollBack();}
     $server->exec('DROP DATABASE `'.$database.'`');

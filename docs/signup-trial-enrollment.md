@@ -38,8 +38,10 @@ claim is denied. A retry does not restart a canceled or converted trial.
 Remaining integration work includes the public terms review and CSRF-protected
 submission, customer-facing trial dates and cancellation, guarded lifecycle
 admission, and exactly-once expiry conversion into existing paid invoices and
-subscriptions. Existing regular order creation must also participate in the
-customer eligibility lock before public signup admission is enabled. Native
+subscriptions. Existing regular order creation participates through its InnoDB
+customer foreign key: inserting an order reserves a shared customer record lock,
+which serializes with trial eligibility's exclusive customer lock across plans.
+Native
 hosting readers continue to require their existing paid/current provenance;
 these pending records do not authorize hosting. Automatic paid billing must use
 the existing settlement flow; a consent snapshot is not a stored payment mandate
@@ -51,4 +53,7 @@ The latter requires all migrations including 076, explicit
 `MIGRATION_TEST_ALLOW_CREATE=1`, and a server-only `MIGRATION_TEST_DSN` without a
 database name. It creates and drops a random fixture database and checks authority,
 stale offers, atomic failure, unchanged retry snapshots and two independent-PHP
-connection races. It does not connect to a payment or hosting provider.
+connection races. It also holds the eligibility lock against a real paid-order
+process, checks its timeout leaves no partial writes, lets an unrelated customer
+order, and checks both paid-first and trial-first admission orderings. It does
+not connect to a payment or hosting provider.

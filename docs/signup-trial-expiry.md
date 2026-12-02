@@ -42,7 +42,7 @@ notification. Wrong amounts are rejected. Issuing an invoice does not mark it
 paid or create a stored payment mandate.
 
 This does not complete the trial feature. Public terms review/submission,
-customer-visible dates and cancellation, ordinary-order eligibility locking, and
+customer-visible dates and cancellation, and
 guarded trial lifecycle admission still need implementation before public
 enablement. Active trial states in the billing integration test are synthetic;
 they do not establish any native runtime or public-serving acceptance.
@@ -56,3 +56,6 @@ signed payment settlement with a provider transport that throws if called. The
 existing native `BillingSettlementTest.php` and `SignupTrialEnrollmentTest.php`
 also run against the assembled source with exact migration 076. Each test creates
 and drops its own database under the explicit disposable-server configuration.
+The enrollment test also verifies the existing paid-order InnoDB customer
+foreign-key lock against trial eligibility, including different plans,
+an unrelated customer and both admission orderings.
