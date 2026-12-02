@@ -1,0 +1,117 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Application;
+use App\Controllers\CustomerController;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\AuthService;
+use App\Services\BillingService;
+use App\Services\NotificationService;
+use App\Services\ServiceQueryService;
+
+return [
+    'dashboard links an invoice only to the unambiguous billed service owned by the customer' => static function (): void {
+        $session = $_SESSION ?? [];
+        try {
+            $_SESSION = [];
+            $app = new class(['db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '',
+                'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]]]) extends Application {
+                public array $data = [];
+
+                public function auth(): AuthService
+                {
+                    return new class extends AuthService {
+                        public function __construct() {}
+                        public function user(): ?array { return ['id' => 7, 'customer_id' => 1, 'roles' => ['customer']]; }
+                        public function hasRole(string $role): bool { return $role === 'customer'; }
+                        public function inCustomerSupport(): bool { return false; }
+                    };
+                }
+
+                public function services(): ServiceQueryService
+                {
+                    return new class extends ServiceQueryService {
+                        public function __construct() {}
+                        public function forCustomer(int $customerId, int $serviceId): ?array { return null; }
+                    };
+                }
+
+                public function billing(): BillingService
+                {
+                    return new class extends BillingService {
+                        public function __construct() {}
+                        public function listSubscriptionsForCustomer(int $customerId): array { return []; }
+                        public function stripeCheckoutEnabled(): bool { return true; }
+                    };
+                }
+
+                public function notifications(): NotificationService
+                {
+                    return new class extends NotificationService {
+                        public function __construct() {}
+                        public function recentForCustomer(int $customerId, int $limit = 10): array { return []; }
+                    };
+                }
+
+                public function render(string $template, array $data = [], int $status = 200): Response
+                {
+                    test_assert_same('customer/dashboard', $template);
+                    $this->data = $data;
+                    return new Response('', $status);
+                }
+            };
+            $app->db()->pdo()->exec(<<<'SQL'
+                CREATE TABLE invoices (id INTEGER PRIMARY KEY, customer_id INTEGER, order_id INTEGER, status TEXT,
+                    total_amount TEXT DEFAULT '19.00', due_at TEXT DEFAULT '2026-12-02', paid_at TEXT);
+                CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
+                CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
+                CREATE TABLE services (id INTEGER PRIMARY KEY, customer_id INTEGER, plan_id INTEGER, name TEXT,
+                    service_type TEXT, status TEXT DEFAULT 'active', billing_status TEXT DEFAULT 'paid');
+                CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT);
+                CREATE TABLE plans (id INTEGER PRIMARY KEY, product_id INTEGER, name TEXT, builder_enabled INTEGER);
+                CREATE TABLE mailboxes (id INTEGER PRIMARY KEY, service_id INTEGER, status TEXT);
+                INSERT INTO products VALUES (1,'Hosting');
+                INSERT INTO plans VALUES (1,1,'Standard',0);
+                INSERT INTO services (id,customer_id,plan_id,name,service_type) VALUES
+                    (10,1,1,'Studio <North>','website_hosting'), (11,1,1,'Workshop mail','email_service'),
+                    (20,2,1,'Different account','website_hosting');
+                INSERT INTO orders VALUES (101,1,'initial'), (102,1,'renewal'), (103,1,'renewal'),
+                    (104,1,'initial'), (105,1,'initial'), (106,2,'initial'), (107,1,'initial');
+                INSERT INTO order_items VALUES (101,10), (102,11), (102,11), (103,10), (103,11),
+                    (104,20), (105,10), (105,NULL), (106,20);
+                INSERT INTO invoices (id,customer_id,order_id,status) VALUES (201,1,101,'unpaid'), (202,1,102,'paid'),
+                    (203,1,103,'unpaid'), (204,1,104,'unpaid'), (205,1,105,'waived'),
+                    (206,1,106,'unpaid'), (207,1,107,'unpaid'), (208,2,106,'unpaid');
+                SQL);
+            (new CustomerController($app))->dashboard(new Request('GET', '/dashboard', [], [], '', []));
+            $invoices = array_column($app->data['invoices'], null, 'id');
+            test_assert_same([207, 205, 204, 203, 202, 201], array_keys($invoices));
+            test_assert_same('Studio <North>', $invoices[201]['billed_service_name']);
+            test_assert_same(10, (int) $invoices[201]['billed_service_id']);
+            test_assert_same('Workshop mail', $invoices[202]['billed_service_name']);
+            test_assert_same(11, (int) $invoices[202]['billed_service_id']);
+            foreach ([203, 204, 205, 207] as $ambiguous) {
+                test_assert_same(null, $invoices[$ambiguous]['billed_service_id']);
+                test_assert_same(null, $invoices[$ambiguous]['billed_service_name']);
+            }
+
+            $render = static function (array $data): string {
+                extract($data, EXTR_SKIP);
+                ob_start();
+                try { require dirname(__DIR__, 2) . '/views/customer/dashboard.php'; return (string) ob_get_contents(); }
+                finally { ob_end_clean(); }
+            };
+            $output = $render($app->data);
+            test_assert_true(str_contains($output, 'Service: <a href="/services/10">Studio &lt;North&gt;</a>'));
+            test_assert_true(str_contains($output, 'Service: <a href="/services/11">Workshop mail</a>'));
+            test_assert_true(!str_contains($output, 'Different account'));
+            test_assert_same(4, substr_count($output, 'action="/billing/checkout"'));
+            $support = $render(array_replace($app->data, ['inCustomerSupport' => true, 'support_ordering_enabled' => true]));
+            test_assert_true(!str_contains($support, 'Service: <a'));
+        } finally {
+            $_SESSION = $session;
+        }
+    },
+];

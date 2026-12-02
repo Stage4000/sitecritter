@@ -219,3 +219,20 @@ test('validation of an earlier submission does not mark newer typing invalid', a
     assert.equal(await page.locator('#error-full_name').isVisible(), false);
     assert.equal(await page.locator('[name=profile_version]').inputValue(), 'a'.repeat(64));
 });
+
+test('billing cards keep each service link and payment action attached to the matching invoice', async t => {
+    const { page, posts } = await profile(t, 'billing-context');
+    const unpaid = page.locator('#invoice-201');
+    const history = page.locator('#invoice-202');
+    const unresolved = page.locator('#invoice-203');
+    const destination = unpaid.getByRole('link', { name: 'Studio <North>', exact: true });
+    assert.equal(await destination.getAttribute('href'), '/services/10');
+    await destination.focus();
+    assert.equal(await destination.evaluate(el => document.activeElement === el), true);
+    assert.equal(await history.getByRole('link', { name: 'Workshop mail', exact: true }).getAttribute('href'), '/services/11');
+    assert.equal(await history.getByRole('button', { name: 'Pay with Stripe' }).count(), 0);
+    assert.equal(await unresolved.getByRole('link').count(), 0);
+    assert.equal(await unpaid.getByRole('button', { name: 'Pay with Stripe' }).evaluate(el => el.form.elements.invoice_id.value), '201');
+    assert.equal(await unresolved.getByRole('button', { name: 'Pay with Stripe' }).evaluate(el => el.form.elements.invoice_id.value), '203');
+    assert.equal(posts.length, 0);
+});

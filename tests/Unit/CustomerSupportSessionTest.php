@@ -400,6 +400,8 @@ return [
             test_assert_same(200, $part($request($app, 'GET', '/dashboard'), 'status'));
             test_assert_true($app->rendered['support_ordering_enabled']);
             test_assert_same([91], array_map('intval', array_column($app->rendered['invoices'], 'id')));
+            test_assert_true(!array_key_exists('billed_service_id', $app->rendered['invoices'][0]));
+            test_assert_true(!array_key_exists('billed_service_name', $app->rendered['invoices'][0]));
             test_assert_same(200, $part($request($app, 'GET', '/catalog'), 'status'));
             test_assert_same('/catalog', $part($request($app, 'POST', '/orders', ['plan_id'=>'3']), 'headers')['Location']);
             test_assert_same(403, $part($request($app, 'POST', '/orders/free-website', ['plan_id'=>'3']), 'status'));

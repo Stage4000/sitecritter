@@ -114,3 +114,21 @@ foreach (['profile', 'profile-failed'] as $mode) {
     })($mode);
     file_put_contents($directory . '/' . $mode . '.html', $html);
 }
+
+$billingHtml = (static function (): string {
+    $_SESSION = ['_csrf_token' => 'synthetic-billing-browser-token'];
+    $services = $subscriptions = $notifications = [];
+    $stripe_checkout_enabled = true;
+    $invoices = [
+        ['id' => 201, 'status' => 'unpaid', 'order_type' => 'initial', 'total_amount' => '19.00',
+            'due_at' => '2026-12-02', 'billed_service_id' => 10, 'billed_service_name' => 'Studio <North>'],
+        ['id' => 202, 'status' => 'paid', 'order_type' => 'renewal', 'total_amount' => '39.00',
+            'due_at' => '2026-12-02', 'paid_at' => '2026-12-01', 'billed_service_id' => 11, 'billed_service_name' => 'Workshop mail'],
+        ['id' => 203, 'status' => 'unpaid', 'order_type' => 'renewal', 'total_amount' => '29.00',
+            'due_at' => '2026-12-02', 'billed_service_id' => null, 'billed_service_name' => null],
+    ];
+    ob_start();
+    try { require dirname(__DIR__, 2) . '/views/customer/dashboard.php'; return (string) ob_get_contents(); }
+    finally { ob_end_clean(); }
+})();
+file_put_contents($directory . '/billing-context.html', $billingHtml);
