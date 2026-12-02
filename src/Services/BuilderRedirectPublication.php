@@ -63,7 +63,10 @@ final class BuilderRedirectPublication
     {
         $this->write($customer, $service, $actor, $revision, 'revert', function (array $context): void {
             $id = $context['redirect_state']['selected_release_id'];
-            $draft = $id === null ? ['rules' => '', 'omitted' => []] : $this->releaseDraft((int) $context['website']['id'], (string) $id);
+            if ($id === null) {
+                throw new RuntimeException('There is no selected release to restore from. Your saved redirect draft was not changed.');
+            }
+            $draft = $this->releaseDraft((int) $context['website']['id'], (string) $id);
             $this->validateDraft($context, $draft['rules'], $draft['omitted']);
             $this->updateDraft((int) $context['website']['id'], $draft['rules'], $draft['omitted']);
         });

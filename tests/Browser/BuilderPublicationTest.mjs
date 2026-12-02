@@ -59,7 +59,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  assert.equal((await call({method:'GET',path:'/services/10/builder/releases',customer:2})).status,404);assert.deepEqual(unexpected,[]);
 });
 
-test('publication review can jump past the redirect controls on a phone without JavaScript', async t => {
+test('no selected release preserves the redirect draft and the link checks remain reachable without JavaScript', async t => {
  const call=bridge(t), origin='https://platform.example.test', release='/services/10/builder/releases';
  const ctx=await browser.newContext({viewport:{width:390,height:900},javaScriptEnabled:false});
  t.after(()=>ctx.close());const methods=[];
@@ -73,7 +73,23 @@ test('publication review can jump past the redirect controls on a phone without 
   const response=await call({method:request.method(),path:release,form:{}});
   return route.fulfill({status:response.status,contentType:'text/html',body:response.body});
  });
+ const original=await call({method:'GET',path:release});
+ assert.equal(original.selected,null);
+ const rules='/previous-contact -> /contact';
+ const saved=await call({method:'POST',path:release,form:{_csrf:'publication-fixture-token',action:'save',revision:original.revision,redirects:rules}});
+ assert.equal(saved.status,200);
+ assert.equal(saved.revision,original.revision+1);
+ const rejected=await call({method:'POST',path:release,form:{_csrf:'publication-fixture-token',action:'revert',revision:saved.revision}});
+ assert.equal(rejected.status,409);
+ assert.equal(rejected.revision,saved.revision);
+ assert.equal(rejected.audits,saved.audits);
+ assert.equal(rejected.selected,null);
+ assert.match(rejected.body,/saved redirect draft was not changed/);
  const page=await ctx.newPage();await page.goto(origin+release);
+ assert.equal(await page.getByLabel('Same-site redirects',{exact:true}).inputValue(),rules);
+ assert.equal(await page.getByRole('button',{name:'Restore selected redirect draft',exact:true}).count(),0);
+ assert.ok(await page.getByText('There is no verified selected release to restore from.',{exact:false}).isVisible());
+ assert.ok(await page.getByRole('button',{name:'Save redirect draft',exact:true}).isVisible());
  const jump=page.getByRole('link',{name:'Jump to saved link checks',exact:true});
  for(let i=0;i<45&&!(await jump.evaluate(el=>el===document.activeElement));i++)await page.keyboard.press('Tab');
  assert.ok(await jump.evaluate(el=>el===document.activeElement&&el.matches(':focus-visible')&&el.getBoundingClientRect().height>=44));
