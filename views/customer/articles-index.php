@@ -48,6 +48,17 @@ $filteredPath = $topic === null ? $articlesPath : $articlesPath . '?topic=' . ra
                 <h3 class="h5 text-break" id="article-draft-<?= (int) $item['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem"><?= e($draftTitle) ?></h3>
                 <span>Draft · Not published</span>
                 <span>Saved <?= e((string) $item['updated_at']) ?> (server time)</span>
+                <?php if (isset($articlePlans[(int)$item['id']])): ?>
+                    <?php $savedPlan = $articlePlans[(int)$item['id']]; ?>
+                    <section class="border rounded p-3 my-2" aria-label="Time plan for <?= e($draftTitle) ?>">
+                        <h4 class="h6"><?= $savedPlan['cancelled'] ? 'Cancelled time plan' : 'Saved time plan' ?></h4>
+                        <p class="small text-break mb-1"><?= e(str_replace('T', ' ', $savedPlan['localTime'])) ?> in <?= e($savedPlan['timezone']) ?> (<?= e($savedPlan['utc']) ?>) for saved version <?= (int)$savedPlan['articleRevision'] ?>.</p>
+                        <?php if ($savedPlan['cancelled']): ?><p class="small mb-1">This plan was cancelled. Review it before making another plan.</p>
+                        <?php elseif ($savedPlan['articleRevision'] !== $savedPlan['currentRevision']): ?><p class="small mb-1">A newer draft version is saved. Review the article and time plan together.</p><?php endif; ?>
+                        <p class="small mb-1">A saved time plan alone does not confirm scheduling or publication.</p>
+                        <a class="site-link" href="<?= e($articlesPath . '/time-preview?article=' . (int)$item['id']) ?>" aria-label="Review saved time plan: <?= e($draftTitle) ?>">Review saved time plan</a>
+                    </section>
+                <?php endif; ?>
                 <div class="d-flex flex-wrap gap-2 mt-2">
                     <a class="site-link" href="<?= e($draftPath) ?>"
                         aria-label="Edit draft: <?= e($draftTitle) ?>">Edit draft</a>

@@ -292,6 +292,7 @@ final class BlogController
             $topic = $topic === '' ? null : $topic;
             $context = $this->app->blog()->workspace($customer, $service, $id, $before,
                 includeLayout: $mode === 'preview', topic: $topic, includeTopics: $mode === 'list');
+            if ($mode === 'list') { $context['articlePlans'] = $this->app->blog()->publicationPlansForDrafts($customer, $service, array_column($context['articles'], 'id')); }
         }catch(\DomainException){return $this->app->render('customer/articles-unavailable',[],404);}
         catch(\Throwable){return $this->app->render('customer/articles-unavailable',[],503);}
         if ($mode === 'preview' && $id !== null) {

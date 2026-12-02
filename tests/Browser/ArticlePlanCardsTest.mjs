@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {test,before,after} from 'node:test';
+import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
+const css=readFileSync(process.env.FORMS_BOOTSTRAP_CSS,'utf8'),fixture=fileURLToPath(new URL('./article-plan-card-fixture.php',import.meta.url));
+let browser;before(async()=>browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'}));after(async()=>browser?.close());
+for(const width of [390,1280])test('review recorded time plans from draft cards without scheduling at '+width+'px',{timeout:25000},async t=>{
+    const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false});t.after(()=>context.close());const page=await context.newPage(),origin='https://plan-cards.example.test';
+    await context.route('**/*',async route=>{
+        const request=route.request(),url=new URL(request.url());assert.equal(url.origin,origin);assert.equal(request.method(),'GET','Plan card review must not change a plan or publish.');
+        const response=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',[fixture,url.pathname+url.search],{encoding:'utf8'}));
+        await route.fulfill({status:response.status,contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style></head><body>'+response.html+'</body></html>'});
+    });
+    await page.goto(origin+'/services/10/articles');
+    const active=page.getByRole('region',{name:'Time plan for Tip 27',exact:true});
+    assert.match(await active.innerText(),/2099-01-02 12:30 in UTC \(2099-01-02T12:30:00Z\) for saved version 1/);
+    assert.match(await active.innerText(),/does not confirm scheduling or publication/);
+    assert.match(await page.getByRole('region',{name:'Time plan for Newer planned draft',exact:true}).innerText(),/A newer draft version is saved/);
+    assert.match(await page.getByRole('region',{name:'Time plan for Tip 25',exact:true}).innerText(),/Cancelled time plan.*This plan was cancelled/s);
+    assert.equal(await page.locator('article').filter({has:page.getByRole('heading',{name:'Tip 24',exact:true})}).getByRole('region').count(),0);
+    assert.equal(await active.locator('form,button,input').count(),0);
+    const review=active.getByRole('link',{name:'Review saved time plan: Tip 27',exact:true});
+    await page.keyboard.press('Tab');await review.focus();assert.ok((await review.boundingBox()).height>=44);
+    await review.press('Enter');await page.waitForURL(origin+'/services/10/articles/time-preview?article=27');
+    await page.getByRole('heading',{name:'Saved publication plan',exact:true}).waitFor();
+    assert.match(await page.locator('body').innerText(),/does not schedule or publish/);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.equal((await page.goto(origin+'/services/11/articles')).status(),404);
+});

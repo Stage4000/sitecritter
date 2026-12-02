@@ -147,6 +147,31 @@ final class BlogService
         }, withPlan: true);
     }
 
+    /** @param array<mixed> $articleIds Values are validated before constructing the bounded query.
+     * @return array<int,array{articleRevision:int,currentRevision:int,localTime:string,timezone:string,utc:string,cancelled:bool}>
+     */
+    public function publicationPlansForDrafts(int $customer, int $service, array $articleIds): array
+    {
+        if (count($articleIds) > 25) { throw new DomainException('Too many article drafts.'); }
+        foreach ($articleIds as $id) { if (!is_int($id) || $id < 1) { throw new DomainException('Invalid article draft.'); } }
+        $site = (int)$this->owned($customer, $service)['id'];
+        if ($articleIds === []) { return []; }
+        $parameters = ['site'=>$site];$placeholders = [];
+        foreach (array_values(array_unique($articleIds)) as $key=>$id) {
+            $name = 'article' . $key;$placeholders[] = ':' . $name;$parameters[$name] = $id;
+        }
+        $rows = $this->rows('SELECT a.id,a.revision AS current_revision,p.article_revision,p.local_time,p.timezone,p.planned_at_utc,p.cancelled
+            FROM website_blog_publication_plans p INNER JOIN website_articles a ON a.id=p.article_id
+            WHERE a.website_id=:site AND a.id IN (' . implode(',', $placeholders) . ') ORDER BY a.id', $parameters);
+        $plans = [];
+        foreach ($rows as $row) {
+            $plans[(int)$row['id']] = ['articleRevision'=>(int)$row['article_revision'], 'currentRevision'=>(int)$row['current_revision'],
+                'localTime'=>(string)$row['local_time'], 'timezone'=>(string)$row['timezone'],
+                'utc'=>str_replace(' ', 'T', (string)$row['planned_at_utc']) . 'Z', 'cancelled'=>(bool)$row['cancelled']];
+        }
+        return $plans;
+    }
+
     /**
      * The caller supplies an already-authorized website and article.
      * @return array{articleRevision: int, version: int, localTime: string, timezone: string, utc: string, cancelled: bool}|null
