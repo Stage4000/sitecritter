@@ -197,6 +197,22 @@
 
         <?php require __DIR__ . '/partials/block-studio.php'; ?>
 
+        <details class="border rounded bg-body text-body px-3 mb-4" data-contact-preview-guide>
+            <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Help: preview a contact form</summary>
+            <div class="d-flex flex-column flex-sm-row align-items-start gap-2 mt-2">
+                <img class="flex-shrink-0" src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy" decoding="async">
+                <div class="small">
+                    <ol class="mb-2 ps-3">
+                        <li>Save the draft, then check the form in <?= $mode === 'edit' && $initialPreviewPreset === null ? 'Preview at the top of this page' : 'Responsive preview' ?>. Sample entries there do not create a Messages inbox record or send an email alert.</li>
+                        <li>If the page is already public, visitors still see its previously published form. Saving edits or removing the form in the draft does not change the live page until you publish.</li>
+                    </ol>
+                    <?php if ($mode === 'create' || ($mode === 'edit' && $initialPreviewPreset !== null)): ?>
+                        <a class="d-inline-flex align-items-center mb-2" style="min-height:44px" href="#section-preview">Go to Responsive preview</a>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </details>
+
         <div class="row g-4">
             <div class="col-lg-4">
                 <div class="card table-card mb-4">
