@@ -1,3 +1,7 @@
+<?php
+$customerSearch ??= '';
+$customerSearchInvalid ??= false;
+?>
 <div class="container py-4 site-admin">
     <div class="card table-card">
         <div class="card-body">
@@ -10,6 +14,31 @@
                 </div>
                 <?php endif; ?>
             </div>
+            <form action="/admin/customers" method="get" class="mb-3" role="search" aria-label="Customers">
+                <label class="form-label fw-semibold" for="customer-search">Search by name or billing email</label>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <input class="form-control w-auto mw-100" type="search" id="customer-search" name="q"
+                           maxlength="120" value="<?= e($customerSearch) ?>" style="min-height:44px"<?= $customerSearchInvalid ? ' aria-invalid="true" aria-describedby="customer-search-error"' : '' ?>>
+                    <button class="btn btn-outline-primary" style="min-height:44px" type="submit">Search</button>
+                    <?php if ($customerSearch !== '' || $customerSearchInvalid): ?>
+                        <a class="btn btn-outline-secondary" style="min-height:44px" href="/admin/customers">Clear search</a>
+                    <?php endif; ?>
+                </div>
+                <?php if ($customerSearchInvalid): ?>
+                    <p class="mb-0 mt-2" id="customer-search-error" role="alert">That search could not be run. Enter up to 120 characters on one line, or clear the search.</p>
+                <?php endif; ?>
+            </form>
+
+            <?php if (!$customerSearchInvalid && $customers === []): ?>
+                <?php if ($customerSearch !== ''): ?>
+                    <p class="mb-0">No matching customers. Try another name or billing email, or clear the search.</p>
+                <?php else: ?>
+                    <p class="mb-0">No customers yet.</p>
+                <?php endif; ?>
+            <?php elseif (!$customerSearchInvalid): ?>
+            <?php if ($customerSearch !== ''): ?>
+                <p class="small" role="status"><?= count($customers) ?> matching <?= count($customers) === 1 ? 'customer' : 'customers' ?>.</p>
+            <?php endif; ?>
             <div class="table-responsive" tabindex="0" role="region" aria-label="Customers table">
                 <table class="table align-middle mb-0">
                     <thead><tr><th>ID</th><th>Name</th><th>Billing email</th><th>Status</th><th>Services</th><th></th></tr></thead>
@@ -27,6 +56,7 @@
                     </tbody>
                 </table>
             </div>
+            <?php endif; ?>
         </div>
     </div>
 </div>

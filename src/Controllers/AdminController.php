@@ -79,16 +79,41 @@ class AdminController
             return $guard;
         }
 
-        $statement = $this->app->db()->query(
-            'SELECT c.*, COUNT(s.id) AS service_count
-             FROM customers c
-             LEFT JOIN services s ON s.customer_id = c.id
-             GROUP BY c.id
-             ORDER BY c.id DESC'
-        );
+        $rawSearch = $request->input('q', '');
+        $search = is_string($rawSearch) && strlen($rawSearch) <= 480 && mb_check_encoding($rawSearch, 'UTF-8')
+            ? trim($rawSearch, " \t\r\n")
+            : null;
+        $invalidSearch = $search === null || mb_strlen($search, 'UTF-8') > 120
+            || preg_match('/[\x00-\x1F\x7F]/', $search) === 1;
+        $customers = [];
+        if (!$invalidSearch) {
+            $where = '';
+            $params = [];
+            if ($search !== '') {
+                // Treat LIKE metacharacters as literal characters in names and email addresses.
+                $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+                $where = "WHERE c.name LIKE :name ESCAPE '!' OR c.billing_email LIKE :email ESCAPE '!'";
+                $params = ['name' => $pattern, 'email' => $pattern];
+            }
+            $statement = $this->app->db()->pdo()->prepare(
+                "SELECT c.*, COUNT(s.id) AS service_count
+                 FROM customers c
+                 LEFT JOIN services s ON s.customer_id = c.id
+                 $where
+                 GROUP BY c.id
+                 ORDER BY c.id DESC"
+            );
+            $statement->execute($params);
+            $customers = $statement->fetchAll(PDO::FETCH_ASSOC);
+        }
 
         return $this->app->render('admin/customers', [
-            'customers' => $statement->fetchAll(PDO::FETCH_ASSOC),
+            'customers' => $customers,
+            'customerSearch' => $invalidSearch ? '' : $search,
+            'customerSearchInvalid' => $invalidSearch,
+        ], $invalidSearch ? 422 : 200)->withHeaders([
+            'Cache-Control' => 'private, no-store',
+            'Referrer-Policy' => 'no-referrer',
         ]);
     }
 
