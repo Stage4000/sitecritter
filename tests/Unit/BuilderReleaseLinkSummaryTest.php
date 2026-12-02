@@ -17,6 +17,8 @@ return [
         };
         $base = ['complete' => true, 'errors' => [], 'issues' => []];
         $zero = $render($base + ['scanned_pages' => 0]);
+        test_assert_same(1, substr_count($zero, 'href="#saved-link-checks"'));
+        test_assert_same(1, substr_count($zero, 'id="saved-link-checks" tabindex="-1"'));
         test_assert_true(str_contains($zero, 'No pages were checked.'));
         test_assert_true(str_contains($zero, 'href="/services/317/builder">Open this site’s Builder</a>'));
         test_assert_true(!str_contains($zero, 'No link issues found'));

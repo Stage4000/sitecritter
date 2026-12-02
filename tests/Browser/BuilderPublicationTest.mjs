@@ -58,3 +58,29 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  const revoked=await call({method:'POST',path:'/services/10/builder/releases',active:false,form:{_csrf:'publication-fixture-token',action:'save',revision:before.revision,redirects:'/x -> /'}});assert.equal(revoked.status,409);assert.equal(revoked.selected.id,first.id);assert.equal(revoked.revision,before.revision);
  assert.equal((await call({method:'GET',path:'/services/10/builder/releases',customer:2})).status,404);assert.deepEqual(unexpected,[]);
 });
+
+test('publication review can jump past the redirect controls on a phone without JavaScript', async t => {
+ const call=bridge(t), origin='https://platform.example.test', release='/services/10/builder/releases';
+ const ctx=await browser.newContext({viewport:{width:390,height:900},javaScriptEnabled:false});
+ t.after(()=>ctx.close());const methods=[];
+ await ctx.route('**/*',async route=>{
+  const request=route.request(),url=new URL(request.url());
+  if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
+  if(url.origin!==origin)return route.abort();
+  if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
+  if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+  assert.equal(url.pathname,release);methods.push(request.method());
+  const response=await call({method:request.method(),path:release,form:{}});
+  return route.fulfill({status:response.status,contentType:'text/html',body:response.body});
+ });
+ const page=await ctx.newPage();await page.goto(origin+release);
+ const jump=page.getByRole('link',{name:'Jump to saved link checks',exact:true});
+ for(let i=0;i<45&&!(await jump.evaluate(el=>el===document.activeElement));i++)await page.keyboard.press('Tab');
+ assert.ok(await jump.evaluate(el=>el===document.activeElement&&el.matches(':focus-visible')&&el.getBoundingClientRect().height>=44));
+ await page.keyboard.press('Enter');
+ await page.waitForURL(origin+release+'#saved-link-checks');
+ const heading=page.getByRole('heading',{name:'Saved link checks',exact:true});
+ assert.ok(await heading.evaluate(el=>el===document.activeElement));
+ assert.deepEqual(methods,['GET']);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+});
