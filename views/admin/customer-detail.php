@@ -21,6 +21,23 @@
         </div>
     </div>
 
+    <?php if (!empty($freePlans)): ?>
+        <details class="mb-4">
+            <summary>Approve one free website for this customer</summary>
+            <form method="post" action="/admin/customers/<?= (int) $customer['id'] ?>/free-website-enrollment" class="mt-2">
+                <?= csrf_input() ?>
+                <label class="form-label" for="free-enrollment-plan">Free hosting plan</label>
+                <select id="free-enrollment-plan" name="plan_id" class="form-select mb-2" required>
+                    <?php foreach ($freePlans as $freePlan): ?>
+                        <option value="<?= (int) $freePlan['id'] ?>"><?= e($freePlan['product_name'] . ' / ' . $freePlan['name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <p>The customer can start one site on this plan from the catalog. This approval does not start provisioning.</p>
+                <button class="btn btn-outline-primary" type="submit">Approve free website</button>
+            </form>
+        </details>
+    <?php endif; ?>
+
     <?php if (!empty($supportEnabled)): ?>
         <p class="text-muted mb-4">Open this customer's workspace for up to 10 minutes. No customer login is needed. Open sites, edit supported drafts, order services, and view invoices from the customer’s workspace.</p>
     <?php endif; ?>

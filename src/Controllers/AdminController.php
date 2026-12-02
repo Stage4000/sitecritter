@@ -117,7 +117,10 @@ class AdminController
                 $supportUnavailable = true;
             }
         }
-        $response = $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets'));
+        $freePlans = $customer['status'] === 'active' && (new \App\Services\PlatformSuperAdmin($this->app))->currentAccess() !== null
+            ? array_filter($this->app->catalog()->listPlans(), [\App\Services\FreeWebsiteSignup::class, 'eligible'])
+            : [];
+        $response = $this->app->render('admin/customer-detail', compact('customer', 'supportEnabled', 'supportUnavailable', 'supportTargets', 'freePlans'));
         return $supportEnabled ? $response->withHeaders(['Cache-Control' => 'private, no-store, max-age=0']) : $response;
     }
 
