@@ -1,4 +1,7 @@
 <?php
+$quoteSearch = $quoteSearch ?? '';
+$quoteSearchInvalid = $quoteSearchInvalid ?? false;
+$quoteListSuffix = $quoteListSuffix ?? '';
 $quoteSearchQuery = $quoteSearch === '' ? [] : ['q' => $quoteSearch];
 $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_build_query($quoteSearchQuery, '', '&', PHP_QUERY_RFC3986));
 ?>
