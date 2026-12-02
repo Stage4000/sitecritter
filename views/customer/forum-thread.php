@@ -74,6 +74,10 @@ $threadPath = $thread === null
             </div>
         </section>
     <?php endif; ?>
-    <a class="site-link" href="<?= e($categoryPath) ?>">Back to category threads</a>
+    <?php if (isset($threadResultsPath)): ?>
+        <a class="site-link" href="<?= e($threadResultsPath) ?>">Back to thread results</a>
+    <?php else: ?>
+        <a class="site-link" href="<?= e($categoryPath) ?>">Back to category threads</a>
+    <?php endif; ?>
     <script src="/assets/forum-thread.js" defer></script>
 </div>
