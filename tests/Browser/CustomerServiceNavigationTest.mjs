@@ -170,11 +170,32 @@ for(const width of [320,1440])test(`native mailbox context, large text and form 
     await page.emulateMedia({forcedColors:'active'});const create=page.getByRole('button',{name:'Create mailbox',exact:true});await create.focus();assert.equal(await create.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');await fits(page);
 });
 
+test('domain card distinguishes the previous DNS check from the next action',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/10#ssl');
+    await follow(page,page.locator('#ssl').getByRole('link',{name:'Review this domain’s DNS'}),origin+'/services/10#connected-domain-21');
+    const domain=page.getByRole('region',{name:'first.example.invalid',exact:true});
+    assert.equal(await domain.getByText('2026-12-01 15:25:00',{exact:true}).count(),1);
+    assert.equal(await domain.getByText('Expected nameservers: ns1.example.invalid. Observed: ns1.old.example.invalid.',{exact:true}).count(),1);
+    const button=domain.getByRole('button',{name:'Run delegation check'});
+    assert.ok((await button.boundingBox()).height>=44);
+    assert.equal(await button.evaluate(el=>el.form.getAttribute('action')),'/services/10/domains/21/verify');
+    await follow(page,domain.getByRole('link',{name:'Compare expected nameservers'}),origin+'/services/10#site-dns-nameservers');
+    assert.equal(await page.locator(':target').getAttribute('id'),'site-dns-nameservers');
+    await fits(page);
+    await page.goto(origin+'/services/17#connected-domain-22');
+    const additional=page.getByRole('region',{name:'second.example.invalid',exact:true});
+    assert.equal(await additional.getByText('No result yet',{exact:true}).count(),1);
+    assert.equal(await additional.getByRole('button',{name:'Run delegation check'}).count(),0);
+    await page.goto(origin+'/services/11#domains');
+    assert.equal(await page.getByText('Last recorded DNS check:',{exact:false}).count(),0);
+});
+
 test('SSL panel leads to the missing or unverified primary domain without submitting at 390px',async t=>{
     const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
     for(const [id,message,label,target] of [
         [16,'Connect a primary domain before requesting a certificate.','Connect a domain','#primary-domain'],
-        [10,'Verify this domain’s DNS before requesting a certificate.','Review connected domains','#domains'],
+        [10,'Verify this domain’s DNS before requesting a certificate.','Review this domain’s DNS','#connected-domain-21'],
     ]){
         const service=origin+'/services/'+id;await page.goto(service+'#ssl');
         const ssl=page.locator('#ssl');

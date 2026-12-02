@@ -327,15 +327,28 @@
                             <p class="text-muted mb-0">No domains attached yet.</p>
                         <?php endif; ?>
                         <?php foreach ($service['domains'] as $domain): ?>
-                            <div class="border rounded p-3 bg-white">
+                            <section class="border rounded p-3 bg-white" id="connected-domain-<?= (int) $domain['id'] ?>" aria-labelledby="connected-domain-heading-<?= (int) $domain['id'] ?>" tabindex="-1">
                                 <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
                                     <div>
-                                        <div class="fw-semibold"><?= e($domain['domain_name']) ?></div>
+                                        <h3 class="h6 fw-semibold text-break mb-1" id="connected-domain-heading-<?= (int) $domain['id'] ?>"><?= e($domain['domain_name']) ?></h3>
                                         <div class="small text-muted"><?= (int) $domain['is_primary'] === 1 ? 'Primary domain' : 'Additional domain' ?></div>
                                     </div>
                                     <span class="<?= e(status_class($domain['status'])) ?>"><?= e($domain['status']) ?></span>
                                 </div>
                                 <div class="small text-muted">DNS target: <code><?= e((string) $domain['dns_target']) ?></code></div>
+                                <?php if ($isWebsiteService): ?>
+                                    <div class="small mt-2">Last recorded DNS check:
+                                        <strong><?= e((string) ($domain['delegation_checked_at'] ?? 'No result yet')) ?></strong>
+                                    </div>
+                                    <?php if ($domain['status'] === 'pending_dns'): ?>
+                                        <?php if (!empty($service['dns_nameservers'])): ?>
+                                            <p class="small text-muted mb-2">Compare your registrar’s nameservers with the ones SiteCritter lists for this website. After correcting them, run another check. A queued check is not a result.</p>
+                                            <a class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center mb-2" style="min-height:44px" href="#site-dns-nameservers">Compare expected nameservers</a>
+                                        <?php else: ?>
+                                            <p class="small text-muted mb-2">No expected nameservers are listed here. If you’re unsure what to enter, contact support before changing them at your registrar.</p>
+                                        <?php endif; ?>
+                                    <?php endif; ?>
+                                <?php endif; ?>
                                 <?php if (!empty($domain['registrar_provider'])): ?>
                                     <div class="small text-muted mt-1">Registrar: <?= e((string) $domain['registrar_provider']) ?> / status <?= e((string) ($domain['registrar_status'] ?? 'pending')) ?></div>
                                 <?php endif; ?>
@@ -349,10 +362,10 @@
                                     <div class="small text-danger mt-2"><?= e((string) $domain['registrar_last_error']) ?></div>
                                 <?php endif; ?>
                                 <div class="d-flex flex-wrap gap-2 mt-3">
-                                    <?php if ($service['service_type'] === 'website_hosting' && $domain['status'] === 'pending_dns'): ?>
+                                    <?php if ($isWebsiteService && $domain['status'] === 'pending_dns'): ?>
                                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/domains/<?= e((string) $domain['id']) ?>/verify" class="m-0">
                                             <?= csrf_input() ?>
-                                            <button class="btn btn-outline-primary btn-sm" type="submit">Run delegation check</button>
+                                            <button class="btn btn-outline-primary btn-sm d-inline-flex align-items-center" style="min-height:44px" type="submit">Run delegation check</button>
                                         </form>
                                     <?php endif; ?>
                                     <?php if ($isWebsiteService && $domain['status'] === 'dns_ready' && !isset($certificateRequests[(int) $domain['id']])): ?>
@@ -378,7 +391,7 @@
                                         </form>
                                     <?php endif; ?>
                                 </div>
-                            </div>
+                            </section>
                         <?php endforeach; ?>
                     </div>
                 </div>
@@ -412,7 +425,7 @@
                                     <p class="small text-muted mb-0">A certificate request is already pending for this domain.</p>
                                 <?php elseif (!in_array($primaryTlsDomain['status'], ['dns_ready', 'ssl_active'], true)): ?>
                                     <p class="small text-muted mb-2">Verify this domain’s DNS before requesting a certificate.</p>
-                                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#domains">Review connected domains</a>
+                                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#connected-domain-<?= (int) $primaryTlsDomain['id'] ?>">Review this domain’s DNS</a>
                                 <?php else: ?>
                                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/ssl/request" class="m-0">
                                         <?= csrf_input() ?>

@@ -507,16 +507,17 @@ class CustomerController
             return $user;
         }
 
+        $returnPath = '/services/' . (int) $request->route('id') . '#domains';
         if (!verify_csrf((string) $request->input('_csrf'))) {
             flash('danger', 'Your session expired. Please try again.');
 
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->app->redirect($returnPath);
         }
 
         try {
             $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
 
-            if (!$service) {
+            if (!$service || ($service['service_type'] ?? null) !== 'website_hosting') {
                 throw new RuntimeException('Service not found.');
             }
 
@@ -534,16 +535,17 @@ class CustomerController
                 throw new RuntimeException('Domain not found.');
             }
 
+            $returnPath = '/services/' . (int) $service['id'] . '#connected-domain-' . $domainId;
             $this->app->domains()->queueDelegationCheck((int) $service['id'], $domainId, (int) $user['id']);
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
 
-            return $this->app->redirect('/services/' . $request->route('id'));
+            return $this->app->redirect($returnPath);
         }
 
-        flash('success', 'Delegation check queued. The domain will become DNS-ready once platform nameservers are detected.');
+        flash('success', 'DNS check queued. The last recorded result stays visible until the new check finishes.');
 
-        return $this->app->redirect('/services/' . $request->route('id'));
+        return $this->app->redirect($returnPath);
     }
 
     public function requestSsl(Request $request): Response
