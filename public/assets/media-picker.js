@@ -2,6 +2,11 @@
     'use strict';
     if (window.SiteCritterMediaPicker) return;
     let pending = null;
+    const galleryRejection = result => result === 'gallery-duplicate'
+        ? 'This image is already in the gallery. Choose a different image. Your draft has not changed.'
+        : result === 'gallery-full'
+            ? 'This gallery already has 12 images. Remove one in the editor before adding another. Your draft has not changed.'
+            : '';
     const validAsset = (asset, service) => asset && Number.isSafeInteger(asset.id) && asset.id > 0
         && typeof asset.original_name === 'string' && asset.original_name.length <= 1020 && [...asset.original_name].length <= 255
         && typeof asset.alt_text === 'string' && asset.alt_text.length <= 1020 && [...asset.alt_text].length <= 255
@@ -24,9 +29,11 @@
         if (!pending || event.origin !== location.origin || event.source !== pending.popup
             || !message || message.type !== 'sitecritter:media-selected' || message.token !== pending.token
             || message.service !== pending.service || !validAsset(message.asset, pending.service)) return;
-        let accepted = false;
-        try { accepted = pending.apply(message.asset) !== false; } catch (_) { /* A replaced editor cannot accept the selection. */ }
-        event.source.postMessage({type: 'sitecritter:media-accepted', token: pending.token, accepted}, location.origin);
+        let result = false;
+        try { result = pending.apply(message.asset); } catch (_) { /* A replaced editor cannot accept the selection. */ }
+        const rejected = galleryRejection(result) !== '';
+        const accepted = !rejected && result !== false;
+        event.source.postMessage({type: 'sitecritter:media-accepted', token: pending.token, accepted, reason: rejected ? result : null}, location.origin);
         if (accepted) { pending = null; window.focus(); }
     });
     document.addEventListener('click', event => {
@@ -92,16 +99,20 @@
     }
     let waiting = false;
     let timer;
-    const finish = accepted => {
+    let submittedChoice;
+    const finish = (accepted, reason = null) => {
         clearTimeout(timer); waiting = false;
         for (const choice of choices) choice.disabled = accepted;
+        const rejected = galleryRejection(reason);
         if (status) status.textContent = accepted
             ? 'Image selected. Return to your editor and save the draft to keep this change.'
-            : 'The editor could not accept this image. Open the image chooser again from the editor. Your drafts have not changed.';
+            : rejected || 'The editor could not accept this image. Open the image chooser again from the editor. Your drafts have not changed.';
+        if (!accepted && rejected) submittedChoice?.focus();
+        submittedChoice = null;
     };
     window.addEventListener('message', event => {
         if (waiting && event.origin === location.origin && event.source === window.opener && event.data
-            && event.data.type === 'sitecritter:media-accepted' && event.data.token === token) finish(event.data.accepted === true);
+            && event.data.type === 'sitecritter:media-accepted' && event.data.token === token) finish(event.data.accepted === true, event.data.reason);
     });
     for (const choice of choices) choice.addEventListener('click', () => {
         if (waiting) return;
@@ -110,6 +121,7 @@
             original_name: choice.dataset.assetName, alt_text: choice.dataset.assetAlt};
         if (!validAsset(asset, service)) return;
         waiting = true;
+        submittedChoice = choice;
         for (const button of choices) button.disabled = true;
         if (status) status.textContent = 'Returning the image to your editor…';
         window.opener.postMessage({type: 'sitecritter:media-selected', service, token, asset}, location.origin);
