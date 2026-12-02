@@ -275,4 +275,30 @@ return [
             test_assert_same(['.', '..'], scandir($fixture->root . '/published'));
         });
     },
+    'Saved quote comparison links require current source items in the same website and never change the estimate' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $products='/services/10/store/products';$quote='/services/10/store/quotes/1';
+            test_assert_same(302,$send('POST',$products.'/new',store_product_draft())['status']);
+            test_assert_same(302,$send('POST',$products.'/1/variants/new',store_variant_draft())['status']);
+            test_assert_same(302,$send('POST',$products.'/1/variants/1/quote',store_quote_fields(['variant_revision'=>'1']))['status']);
+            $saved=$db->query('SELECT * FROM website_store_checkout_drafts WHERE id=1')->fetch(PDO::FETCH_ASSOC);
+            $html=$send('GET',$quote)['body'];
+            test_assert_true(str_contains($html,'target="_blank" rel="noopener" href="'.$products.'/1/variants/1"'));
+            test_assert_true(str_contains($html,'Review current variant draft (new tab)'));
+            test_assert_same(302,$send('POST',$products.'/new',store_product_draft(['sku'=>'SECOND']))['status']);
+            $db->exec('UPDATE website_store_variants SET product_id=2 WHERE id=1');
+            $html=$send('GET',$quote)['body'];
+            test_assert_true(str_contains($html,'Review current product draft (new tab)'));
+            test_assert_true(!str_contains($html,$products.'/1/variants/1'));
+            $db->exec('UPDATE website_store_products SET website_id=21 WHERE id=1');
+            $html=$send('GET',$quote)['body'];
+            test_assert_true(!str_contains($html,'Review current product draft (new tab)'));
+            test_assert_true(!str_contains($html,'Review current variant draft (new tab)'));
+            test_assert_true(str_contains($html,'The original item is not available in this website'));
+            test_assert_true(str_contains($html,'href="'.$products.'">Review current products'));
+            test_assert_same($saved,$db->query('SELECT * FROM website_store_checkout_drafts WHERE id=1')->fetch(PDO::FETCH_ASSOC));
+            test_assert_same(0,(int)$db->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+            test_assert_same(404,$send('GET',$quote,[],2)['status']);
+        });
+    },
 ];

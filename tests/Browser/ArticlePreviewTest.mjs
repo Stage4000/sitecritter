@@ -63,8 +63,11 @@ test('return from a saved preview to the original filtered older draft and focus
     });
     const list = origin + '/services/10/articles?topic=Tips%20%26%20Tools';
     await page.goto(list);
+    assert.equal(await page.getByText('Quick & useful <draft> overview', { exact: true }).count(), 0);
     await page.getByRole('link', { name: 'Older articles' }).press('Enter');
     await page.waitForURL(list + '&before=3');
+    assert.equal(await page.getByText('Quick & useful <draft> overview', { exact: true }).count(), 1);
+    assert.equal(await page.locator('article.message-card draft').count(), 0);
     const preview = page.getByRole('link', { name: 'Preview saved draft: Tip 2' });
     await preview.press('Enter');
     await page.getByRole('heading', { name: 'Preview saved draft' }).waitFor();

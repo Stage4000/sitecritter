@@ -76,6 +76,33 @@
     });
     const library = document.querySelector('[data-media-library]');
     if (!library) return;
+    // Copy only the displayed address after an explicit action; manual copying remains available.
+    for (const address of library.querySelectorAll('.media-address')) {
+        const input = address.querySelector('input[readonly]');
+        const copy = address.querySelector('[data-media-copy]');
+        const feedback = address.querySelector('[data-media-copy-status]');
+        if (!input || !copy || !feedback || typeof navigator.clipboard?.writeText !== 'function') continue;
+        copy.hidden = false;
+        copy.addEventListener('click', async () => {
+            if (copy.disabled) return;
+            copy.disabled = true;
+            feedback.textContent = 'Copying image address...';
+            try {
+                await navigator.clipboard.writeText(input.value);
+                feedback.textContent = 'Image address copied. Your drafts have not changed.';
+            } catch (_) {
+                if (document.activeElement === copy || document.activeElement === document.body) {
+                    input.focus();
+                    input.select();
+                    feedback.textContent = "Could not copy automatically. The address is selected. Use your browser's Copy command.";
+                } else {
+                    feedback.textContent = "Could not copy automatically. Select the address above and use your browser's Copy command.";
+                }
+            } finally {
+                copy.disabled = false;
+            }
+        });
+    }
     window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
     const service = Number(library.dataset.serviceId);
     const token = new URLSearchParams(location.hash.slice(1)).get('request');

@@ -1,9 +1,23 @@
+<?php $savedDnsFilter = $dnsRecordFilter ?? \App\Services\SavedDnsRecordFilter::apply($service['dns_records'], null); ?>
 <?php if (!$service['dns_records']): ?>
     <p class="text-muted mb-0"><?= $parentId > 0 ? 'No DNS records are listed for the linked website yet.' : 'No DNS records generated yet.' ?></p>
 <?php else: ?>
     <p class="small text-muted">These are saved records. They don’t confirm what is currently published by your DNS provider.</p>
+    <?php if ($savedDnsFilter['notice'] !== ''): ?><p class="alert alert-warning" role="alert"><?= e($savedDnsFilter['notice']) ?></p><?php endif; ?>
+    <form method="get" action="/services/<?= (int) $service['id'] ?>#dns-records" class="mb-3" aria-label="Filter saved DNS records">
+        <label class="form-label" for="saved-dns-type">DNS record type</label>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <select class="form-select w-auto" id="saved-dns-type" name="dns_type">
+                <option value="">All saved types</option>
+                <?php foreach ($savedDnsFilter['types'] as $type): ?><option value="<?= e($type) ?>"<?= $savedDnsFilter['type'] === $type ? ' selected' : '' ?>><?= e($type) ?></option><?php endforeach; ?>
+            </select>
+            <button class="btn btn-outline-secondary" type="submit">Filter records</button>
+            <?php if ($savedDnsFilter['type'] !== ''): ?><a class="site-link" href="/services/<?= (int) $service['id'] ?>#dns-records">Show all saved records</a><?php endif; ?>
+        </div>
+    </form>
+    <p class="small text-muted">Showing <?= count($savedDnsFilter['records']) ?> of <?= count($service['dns_records']) ?> saved records.</p>
     <ul class="vstack gap-3 list-unstyled mb-0" aria-label="Saved DNS records" role="list">
-        <?php foreach ($service['dns_records'] as $record): ?>
+        <?php foreach ($savedDnsFilter['records'] as $record): ?>
             <li class="border rounded p-3 bg-white">
                 <dl class="row g-2 mb-0">
                     <div class="col-12 col-sm-8">

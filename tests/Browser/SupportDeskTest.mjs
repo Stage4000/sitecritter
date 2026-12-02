@@ -670,3 +670,31 @@ for(const width of [390,1280])test('ticket status filter reaches older matches a
     assert.equal(foreign.status(),403);
     assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+for(const width of [390,1280])test('stable ticket references distinguish duplicate subjects and clear before replacement or revoked access at '+width+'px',{timeout:45000},async t=>{
+    const {agent,context,origin,fixture}=await environment(t,width);fixture('many-tickets');fixture('duplicate-subjects');
+    await agent.goto(origin+'/support/?workspace=1');
+    const first=agent.getByRole('button',{name:'Ticket #101 · Shared support question · open · 0 unread',exact:true});
+    const second=agent.getByRole('button',{name:'Ticket #100 · Shared support question · open · 0 unread',exact:true});
+    await first.waitFor();await keyboard(agent,first);
+    const reference=agent.locator('#ticket-reference');
+    await reference.filter({hasText:'Ticket #101'}).waitFor();
+    assert.equal(await agent.getByRole('heading',{name:'Shared support question',exact:true}).count(),1);
+    let release,started;const gate=new Promise(resolve=>release=resolve),began=new Promise(resolve=>started=resolve);
+    await context.route('**/support-api.php?**',async route=>{
+        const url=new URL(route.request().url());
+        if(url.searchParams.get('action')==='history'&&url.searchParams.get('conversation')==='100'){
+            const response=await route.fetch();started();await gate;return route.fulfill({response});
+        }return route.continue();
+    });
+    await second.click();await began;
+    assert.equal(await reference.isHidden(),true);assert.equal(await reference.textContent(),'');
+    release();await reference.filter({hasText:'Ticket #100'}).waitFor();
+    await context.unrouteAll({behavior:'wait'});
+    assert.equal(await reference.textContent(),'Ticket #100');
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    fixture('revoke');
+    await reference.waitFor({state:'hidden'});
+    assert.equal(await reference.textContent(),'');
+    assert.equal(await agent.locator('#inbox button').count(),0);
+});

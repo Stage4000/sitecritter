@@ -21,7 +21,17 @@ final class StoreCheckoutDrafts
     {
         $catalog = $this->app->storeProducts()->workspace($customerId, $serviceId);
         $scope = ['website' => (int) $catalog['website']['id'], 'customer' => $customerId, 'service' => $serviceId];
-        $sql = 'SELECT q.id, q.product_name, q.variant_name, q.sku, q.quantity, q.currency, q.unit_price_minor, q.subtotal_minor, q.created_at
+        $currentTargets = $draftId === null ? '' : ',
+            CASE WHEN EXISTS (SELECT 1 FROM website_store_products current_product
+                WHERE current_product.id=q.product_id AND current_product.website_id=q.website_id)
+                THEN q.product_id ELSE NULL END AS current_product_id,
+            CASE WHEN EXISTS (SELECT 1 FROM website_store_variants current_variant
+                INNER JOIN website_store_products current_parent ON current_parent.id=current_variant.product_id
+                    AND current_parent.website_id=current_variant.website_id
+                WHERE current_variant.id=q.variant_id AND current_variant.product_id=q.product_id
+                    AND current_variant.website_id=q.website_id)
+                THEN q.variant_id ELSE NULL END AS current_variant_id';
+        $sql = 'SELECT q.id, q.product_name, q.variant_name, q.sku, q.quantity, q.currency, q.unit_price_minor, q.subtotal_minor, q.created_at' . $currentTargets . '
             FROM website_store_checkout_drafts q
             INNER JOIN websites w ON w.id = q.website_id
             INNER JOIN services s ON s.id = w.service_id AND s.customer_id = q.customer_id

@@ -14,19 +14,27 @@ final class ForumReplyService
     public function __construct(private readonly Application $app) {}
 
     /** @return array{replies: list<array<string, mixed>>, nextBefore: ?int} */
-    public function listing(int $customer, int $service, int $thread, ?int $before = null): array
+    public function listing(int $customer, int $service, int $thread, ?int $before = null, string $visibility = 'all'): array
     {
         $this->app->forumThreads()->workspace($customer, $service, threadId: $thread);
+        if (!in_array($visibility, ['all', 'visible', 'hidden'], true)) {
+            throw new \DomainException('Reply filter unavailable.');
+        }
         $params = ['customer' => $customer, 'service' => $service, 'thread' => $thread];
         $cursor = '';
         if ($before !== null) {
             if ($before < 1) { throw new \DomainException('Reply page unavailable.'); }
             $cursor = ' AND r.id < :before'; $params['before'] = $before;
         }
+        $visibilityClause = match ($visibility) {
+            'visible' => ' AND COALESCE(d.is_hidden,0)=0',
+            'hidden' => ' AND COALESCE(d.is_hidden,0)=1',
+            default => '',
+        };
         $query = $this->app->db()->prepare('SELECT r.id, r.body_text, r.created_at,COALESCE(d.is_hidden,0) AS is_hidden'
             . ForumWorkspaceRules::SITE_JOINS . ' INNER JOIN forum_categories c ON c.website_id=w.id
             INNER JOIN forum_threads t ON t.category_id=c.id INNER JOIN forum_thread_replies r ON r.thread_id=t.id'
-            . ForumReplyModeration::LATEST . ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE . ' AND t.id=:thread' . $cursor . ' ORDER BY r.id DESC LIMIT 26');
+            . ForumReplyModeration::LATEST . ' WHERE ' . ForumWorkspaceRules::SITE_SCOPE . ' AND t.id=:thread' . $visibilityClause . $cursor . ' ORDER BY r.id DESC LIMIT 26');
         $query->execute($params);
         $rows = [];
         foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {

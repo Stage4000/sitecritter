@@ -46,10 +46,21 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
             assert.equal((await page.locator('#backups').innerText()).includes('/private/fixture'),false);
             assert.equal((await page.locator('#backups').innerText()).includes('SQL error'),false);
             assert.equal(await button.isEnabled(),true);
+            for(const [label,reference] of [['View latest backup (#42)',42],['View last completed backup (#41)',41]]){
+                const link=summary.getByRole('link',{name:label,exact:true});
+                assert.ok((await link.boundingBox()).height>=44);
+                await link.press('Enter');
+                await page.waitForURL(url=>url.hash==='#backup-record-'+reference);
+                const entry=page.locator('#backup-record-'+reference);
+                assert.equal(await entry.evaluate(el=>document.activeElement===el),true);
+                assert.match(await entry.innerText(),new RegExp('Backup reference #'+reference));
+            }
         }else{
             assert.match(await summary.innerText(),/Latest entry\s+Queued/);
             assert.match(await summary.innerText(),/No completed backup is recorded/);
             assert.equal(await button.isEnabled(),false);
+            assert.equal(await summary.getByRole('link').count(),0);
+            assert.equal(await page.locator('[id^=backup-record-]').count(),0);
         }
         const disclosure=page.locator('#backups details summary');await disclosure.press('Enter');
         assert.equal(await page.locator('#backups details').evaluate(el=>el.open),true);
