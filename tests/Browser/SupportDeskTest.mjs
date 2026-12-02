@@ -31,7 +31,7 @@ async function freePort() {
     const server = net.createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening');
     const port = server.address().port; await new Promise(resolve => server.close(resolve)); return port;
 }
-async function environment(t, width, remember=false, legacySetup=true) {
+async function environment(t, width, remember=false, legacySetup=true, timezoneId=undefined) {
     const directory = mkdtempSync(join(tmpdir(), 'sc-support-browser-'));
     writeFileSync(join(directory, '.support-browser-fixture'), 'synthetic\n');
     mkdirSync(join(directory, 'bootstrap')); mkdirSync(join(directory, 'public'));
@@ -55,7 +55,7 @@ async function environment(t, width, remember=false, legacySetup=true) {
         { env: { ...process.env, SUPPORT_PUBLIC_ORIGIN: origin, SUPPORT_TRUSTED_DEVICES_ENABLED: remember?'1':'0', SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED: legacySetup?'1':'0' }, stdio: ['ignore', 'ignore', 'pipe'] });
     let errors = ''; child.stderr.on('data', value => { errors += value; });
     const exit = once(child, 'exit');
-    const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce', ...(timezoneId?{timezoneId}:{}) });
     t.after(async () => {
         await context.close(); child.kill(); await exit;
         proxy.closeAllConnections(); await new Promise(resolve => proxy.close(resolve));
@@ -631,5 +631,41 @@ for(const ambiguous of [false,true]){
   await agent.getByText(ambiguous?'The right inbox could not be identified. Contact SiteCritter for help.':'No support inbox is available for this account.',{exact:true}).waitFor();
   assert.equal(await agent.locator('#inbox button').count(),0);
   assert.equal(await agent.locator('#messages').innerText(),'');
+ });
+}
+
+
+for(const timezoneId of ['America/New_York','Europe/Berlin']){
+ test('agent message saved times preserve UTC instants in '+timezoneId,{timeout:30000},async t=>{
+  const {context,visitor,agent,origin}=await environment(t,390,false,true,timezoneId);
+  await create(visitor);await open(agent,origin);
+  await agent.getByLabel('Reply',{exact:true}).fill('Public timestamp reply');
+  await agent.getByRole('button',{name:'Send',exact:true}).click();await agent.getByText('Public timestamp reply',{exact:true}).waitFor();
+  await agent.getByLabel('Internal note (agents only)').check();
+  await agent.getByLabel('Reply',{exact:true}).fill('Private timestamp note');
+  await agent.getByRole('button',{name:'Send',exact:true}).click();await agent.getByText('Private timestamp note',{exact:true}).waitFor();
+  const stamps=[1730611800,1730615400,'<script>invalid timestamp</script>'];
+  await context.route('**/support-api.php?**',async route=>{
+   if(new URL(route.request().url()).searchParams.get('action')!=='history')return route.continue();
+   const response=await route.fetch(),value=await response.json();
+   value.messages.forEach((message,index)=>{message.created_at=stamps[index]});
+   await route.fulfill({response,json:value});
+  });
+  await open(agent,origin);
+  const rows=agent.locator('#messages article');await rows.nth(2).waitFor();
+  assert.equal(await rows.count(),3);assert.equal(await agent.locator('#messages time').count(),2);
+  for(let index=0;index<2;index++){
+   const expected=new Date(stamps[index]*1000).toISOString(),time=rows.nth(index).locator('time');
+   assert.equal(await time.getAttribute('datetime'),expected);
+   assert.equal(await time.getAttribute('title'),'Saved '+expected);
+   const label=await agent.evaluate(seconds=>'Saved '+new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(new Date(seconds*1000)),stamps[index]);
+   assert.equal(await time.innerText(),label);
+  }
+  const labels=await agent.locator('#messages time').allTextContents();assert.notEqual(labels[0],labels[1],'The repeated clock hour must remain distinguishable by timezone.');
+  assert.equal(await agent.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone),timezoneId);
+  assert.match(await rows.nth(2).innerText(),/Internal note/);
+  assert.doesNotMatch(await agent.locator('#messages').innerText(),/Invalid Date|invalid timestamp/);
+  await visitor.reload();await visitor.getByText('Support: Public timestamp reply',{exact:true}).waitFor();
+  assert.doesNotMatch(await visitor.locator('body').innerText(),/Private timestamp note/);
  });
 }
