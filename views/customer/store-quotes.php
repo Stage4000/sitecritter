@@ -34,6 +34,12 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
             <?php if ($quoteSearch !== '' || $quoteSearchInvalid): ?><a class="site-link" href="<?= e($clearSearchPath) ?>">Clear search</a><?php endif; ?>
         </div>
     </form>
+    <?php if (!$quoteSearchInvalid && isset($quoteResultTotal)): ?>
+        <p class="text-break" data-quote-result-summary>
+            <strong><?= e((string) $quoteResultTotal) ?> <?= $quoteSearch !== '' ? 'matching saved' : 'saved' ?> <?= $quoteResultTotal === 1 ? 'quote' : 'quotes' ?></strong>
+            · <?= e((string) count($drafts)) ?> on this page
+        </p>
+    <?php endif; ?>
     <?php if ($quoteSearchInvalid): ?>
         <p role="alert" class="alert alert-warning">Enter a single search of 80 characters or fewer, without line breaks.</p>
     <?php elseif ($drafts === []): ?>
