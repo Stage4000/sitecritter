@@ -56,6 +56,6 @@ $savedTopic = $article['content']['category'] ?? '';
 <a class="site-link" target="_blank" rel="noopener" href="<?= e($base) ?>">Article list (new tab)</a>
 <?php endif; ?>
 <?php if(($revisions??[])!==[]): ?><details><summary>Saved versions</summary><p>The 50 most recent versions are shown. Open a version to review it before restoring. Times use server time.</p><ul><?php foreach($revisions as $saved): ?><li><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/versions/'.(int)$saved['revision']) ?>">Review version <?= e((string)$saved['revision']) ?> (new tab)</a> · <?= e((string)$saved['created_at']) ?></li><?php endforeach; ?></ul></details><?php endif; ?>
-</div><script src="/assets/article-draft.js?v=article-discard-1" defer></script>
+</div><script src="/assets/article-draft.js?v=article-feedback-1" defer></script>
 
 <script src="/assets/media-picker.js" defer></script>
