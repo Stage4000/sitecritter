@@ -7,7 +7,7 @@ return [
         $render = static function (array $pages): string {
             $service = ['id' => 317, 'product_name' => 'Website hosting', 'service_type' => 'website_hosting'];
             $website = [
-                'name' => 'Fixture website', 'publish_status' => 'draft', 'published_at' => null,
+                'id' => 23, 'name' => 'Fixture website', 'publish_status' => 'draft', 'published_at' => null,
                 'pages' => $pages, 'theme' => ['business_name' => ''], 'assets' => [], 'import_jobs' => [],
                 'recent_submissions' => [], 'available_templates' => [],
             ];
@@ -18,13 +18,22 @@ return [
         };
         $empty = $render([]);
         test_assert_same(1, substr_count($empty, 'data-builder-empty-pages'));
+        test_assert_true(!str_contains($empty, 'id="builder-page-filter"'));
         test_assert_true(str_contains($empty, 'Start with a homepage'));
         test_assert_true(str_contains($empty, 'Saving does not change the live site.'));
         test_assert_true(str_contains($empty, 'href="/services/317/builder/pages/create">Create your first page</a>'));
+        test_assert_true(preg_match('~<details class="border rounded bg-body text-body px-3 mt-2">\s*<summary[^>]*>Help: plan your homepage</summary>~', $empty) === 1);
+        [$essential, $guide] = explode('Help: plan your homepage', $empty, 2);
+        test_assert_true(str_contains($essential, 'Create your first page'));
+        test_assert_true(str_contains($essential, 'Saving does not change the live site.'));
+        test_assert_true(str_contains($guide, 'src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy"'));
+        test_assert_true(str_contains($guide, 'Set as homepage'));
 
         $populated = $render([['id' => 11, 'title' => 'About <Us>', 'slug' => 'about', 'is_homepage' => 0,
             'is_published' => 0, 'updated_at' => '2026-12-01 01:02:03']]);
         test_assert_true(!str_contains($populated, 'data-builder-empty-pages'));
+        test_assert_true(str_contains($populated, 'id="builder-page-filter"'));
+        test_assert_true(!str_contains($populated, 'Help: plan your homepage'));
         test_assert_true(str_contains($populated, 'About &lt;Us&gt;'));
         test_assert_true(str_contains($populated, 'href="/services/317/builder/pages/11">Edit</a>'));
     },

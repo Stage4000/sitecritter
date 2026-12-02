@@ -64,6 +64,24 @@
                     <?php endif; ?>
                 </div>
             </div>
+            <?php if (!$website['pages']): ?>
+                <div class="py-3" data-builder-empty-pages>
+                    <p class="fw-semibold mb-1">Start with a homepage</p>
+                    <p class="text-muted mb-2">Create a page and save it as a draft. Saving does not change the live site. Preview the page before you publish.</p>
+                    <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create your first page</a>
+                    <details class="border rounded bg-body text-body px-3 mt-2">
+                        <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Help: plan your homepage</summary>
+                        <div class="d-flex flex-column flex-sm-row align-items-start gap-2 mt-2">
+                            <img class="flex-shrink-0" src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy" decoding="async">
+                            <ol class="mb-3 ps-3">
+                                <li>Give the page a recognizable title, such as your business name.</li>
+                                <li>Select <strong>Set as homepage</strong> so this is the page visitors will see first after publishing.</li>
+                                <li>Use the saved draft preview to check the page before deciding to publish.</li>
+                            </ol>
+                        </div>
+                    </details>
+                </div>
+            <?php else: ?>
             <div class="row g-2 align-items-center mb-3">
                 <div class="col-md-7">
                     <input id="builder-page-filter" class="form-control form-control-sm" type="search" placeholder="Filter pages by title or slug">
@@ -76,17 +94,6 @@
                 <table class="table align-middle mb-0">
                     <thead><tr><th>Page</th><th>Slug</th><th>Homepage</th><th>Published</th><th>Quality</th><th>Updated</th><th></th></tr></thead>
                     <tbody>
-                        <?php if (!$website['pages']): ?>
-                            <tr>
-                                <td colspan="7">
-                                    <div class="py-3" data-builder-empty-pages>
-                                        <p class="fw-semibold mb-1">Start with a homepage</p>
-                                        <p class="text-muted mb-2">Create a page and save it as a draft. Saving does not change the live site. Preview the page before you publish.</p>
-                                        <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create your first page</a>
-                                    </div>
-                                </td>
-                            </tr>
-                        <?php endif; ?>
                         <?php foreach ($website['pages'] as $page): ?>
                             <?php
                                 $pageQuality = (array) ($page['quality_report'] ?? ['errors' => [], 'warnings' => []]);
@@ -116,6 +123,7 @@
                     </tbody>
                 </table>
             </div>
+            <?php endif; ?>
         </div>
     </div>
 
