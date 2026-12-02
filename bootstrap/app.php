@@ -147,6 +147,8 @@ $app->router()->post('/services/{id}/articles/new', [App\Controllers\BlogControl
 $app->router()->get('/services/{id}/articles/{articleId}/versions/{version}', [App\Controllers\BlogController::class, 'version']);
 $app->router()->post('/services/{id}/articles/{articleId}/versions/{version}/restore', [App\Controllers\BlogController::class, 'restore']);
 $app->router()->get('/services/{id}/articles/{articleId}/preview', [App\Controllers\BlogController::class, 'preview']);
+$app->router()->get('/services/{id}/articles/{articleId}/download', [App\Controllers\BlogController::class, 'download']);
+$app->router()->get('/services/{id}/articles/{articleId}/versions/{version}/download', [App\Controllers\BlogController::class, 'download']);
 $app->router()->post('/services/{id}/articles/{articleId}/publication-plan', [App\Controllers\BlogController::class, 'savePublicationPlan']);
 $app->router()->get('/services/{id}/articles/{articleId}/release', [App\Controllers\BlogReleaseController::class, 'show']);
 $app->router()->post('/services/{id}/articles/{articleId}/release', [App\Controllers\BlogReleaseController::class, 'confirm']);
