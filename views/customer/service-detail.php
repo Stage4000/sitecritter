@@ -641,17 +641,7 @@
                             <button class="btn btn-primary btn-sm mt-3" type="submit">Create forwarder</button>
                         </form>
                     <?php endif; ?>
-                    <div class="vstack gap-3">
-                            <?php if (!$service['mail_forwarders']): ?>
-                                <p class="text-muted mb-0">No forwarders configured.</p>
-                            <?php endif; ?>
-                            <?php foreach ($service['mail_forwarders'] as $forwarder): ?>
-                                <div class="border rounded p-3 bg-white">
-                                    <div class="fw-semibold"><?= e($forwarder['source_address']) ?></div>
-                                    <div class="small text-muted">Forwards to <?= e($forwarder['destination_address']) ?></div>
-                                </div>
-                            <?php endforeach; ?>
-                    </div>
+                    <?php require __DIR__ . '/partials/forwarder-directory.php'; ?>
                 </div>
             </div>
             <?php endif; ?>
