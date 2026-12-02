@@ -36,9 +36,11 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
             <?php foreach ($drafts as $item): ?>
                 <li class="card">
                     <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
-                        <div>
+                        <div style="min-width:0; max-width:100%">
                             <a class="fw-semibold d-inline-flex align-items-center" style="min-height:44px" href="<?= e($quotesPath . '/' . (string) $item['id'] . $quoteListSuffix) ?>">Quote <?= e((string) $item['id']) ?></a>
                             <p class="mb-0"><?= e($item['product_name']) ?><?php if ($item['variant_name'] !== null): ?> · <?= e($item['variant_name']) ?><?php endif; ?></p>
+                            <p class="small mt-2 mb-0 text-break">Recorded SKU: <?= e($item['sku'] !== '' ? $item['sku'] : 'Not recorded') ?> · Quantity: <?= e((string) $item['quantity']) ?></p>
+                            <p class="small text-muted mb-0">Saved <?= e((string) $item['created_at']) ?> (recorded time)</p>
                         </div>
                         <p class="mb-0 fw-semibold"><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($item['subtotal_minor'])) ?> <?= e($item['currency']) ?></p>
                     </div>

@@ -397,8 +397,8 @@ for (const width of [390, 1440]) {
     });
 }
 
-test('find saved quotes on a phone and return from detail without losing the search', {timeout:30000}, async t => {
-    const {page, fixture, responses} = await environment(t, 390, false);
+for (const [width,javascript] of [[390,false],[1280,true]]) test('find saved quotes and recorded item details without losing search at '+width+'px', {timeout:30000}, async t => {
+    const {page, fixture, responses} = await environment(t, width, javascript);
     const quotes = base + '/quotes';
     assert.equal((await fixture({method:'POST', path:base + '/products/new', form:{
         ...productFields, name:'Ceramic mug 100%', sku:'CERAMIC-01',
@@ -412,6 +412,9 @@ test('find saved quotes on a phone and return from detail without losing the sea
     assert.equal((await fixture({method:'POST', path:base + '/products/2/quote', form:{
         ...csrf, operation_key:'b'.repeat(64), product_revision:'1', quantity:'2',
     }})).status, 302);
+    assert.equal((await fixture({method:'POST',path:product,form:{
+        ...productFields,revision:'1',name:'Changed live draft name',sku:'CURRENT-99',price:'45.00',
+    }})).status,302);
     const initial = await fixture({path:quotes});
     await page.goto(origin + quotes);
     const search = page.getByRole('searchbox', {name:'Find a saved quote by item name or SKU', exact:true});
@@ -421,8 +424,16 @@ test('find saved quotes on a phone and return from detail without losing the sea
     await first.waitFor();
     assert.equal(new URL(page.url()).searchParams.get('q'), 'ceramic-01');
     assert.equal(await page.getByRole('link', {name:'Quote 2', exact:true}).count(), 0);
+    const card=page.locator('li.card').filter({has:first});
+    assert.match(await card.innerText(),/Recorded SKU: CERAMIC-01 · Quantity: 2/);
+    assert.ok((await card.innerText()).includes('Saved '+initial.state.website_store_checkout_drafts[0].created_at+' (recorded time)'));
+    assert.ok(!(await card.innerText()).includes('CURRENT-99'));
+    assert.ok(!(await card.innerText()).includes('Changed live draft name'));
+    await fits(page);
     await keyboard(page, first);
     await page.getByRole('heading', {name:'Checkout quote 1'}).waitFor();
+    assert.equal(await page.locator('dt').filter({hasText:/^SKU$/}).locator('xpath=following-sibling::dd[1]').innerText(),'CERAMIC-01');
+    assert.equal(await page.locator('dt').filter({hasText:/^Quantity$/}).locator('xpath=following-sibling::dd[1]').innerText(),'2');
     await keyboard(page, page.getByRole('link', {name:'Back to checkout drafts', exact:true}));
     await page.waitForURL(origin + quotes + '?q=ceramic-01');
     assert.equal(await search.inputValue(), 'ceramic-01');
