@@ -38,9 +38,9 @@ class FormService
     /** Standalone workspace, including sites not enrolled in the builder.
      * @return array<mixed>
      */
-    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = ''): array
+    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = '', ?int $sourcePage = null): array
     {
-        if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1)) {
+        if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1) || ($sourcePage !== null && $sourcePage < 1)) {
             throw new RuntimeException('Website messages are unavailable.');
         }
         $messageSearch = self::messageSearch($messageSearch);
@@ -53,7 +53,7 @@ class FormService
         $websiteId = (int) $service['website']['id'];
         // Keep the full visitor message and contact fields on detail only.
         $content = $submissionId !== null
-            ? 'm.submitted_email, m.submitted_phone, m.submitted_message'
+            ? 'm.submitted_email, m.submitted_phone, m.submitted_message, COALESCE(m.source_page_id,m.page_id) AS recorded_page_id'
             : 'SUBSTR(m.submitted_message, 1, 121) AS message_opening';
         $sql = "SELECT m.id, m.submitted_name, " . $content . ",
                        m.created_at, m.inbox_archived_at, m.inbox_revision,
@@ -71,6 +71,7 @@ class FormService
             $sql .= $archiveView ? ' AND m.inbox_archived_at IS NOT NULL' : ' AND m.inbox_archived_at IS NULL';
             if ($alertAttention) { $sql .= " AND d.state IN ('failed_preflight', 'unknown')"; }
             if ($before !== null) { $sql .= ' AND m.id<:before'; }
+            if ($sourcePage !== null) { $sql .= ' AND COALESCE(m.source_page_id,m.page_id)=:source_page'; }
             if ($messageSearch !== '') {
                 $sql .= " AND (m.submitted_name LIKE :search_name ESCAPE '!' OR m.submitted_email LIKE :search_email ESCAPE '!' OR m.submitted_message LIKE :search_body ESCAPE '!')";
             }
@@ -80,6 +81,7 @@ class FormService
         $parameters = ['service'=>$serviceId, 'customer'=>$customerId, 'website'=>$websiteId];
         if ($submissionId !== null) { $parameters['submission']=$submissionId; }
         elseif ($before !== null) { $parameters['before']=$before; }
+        if ($submissionId === null && $sourcePage !== null) { $parameters['source_page']=$sourcePage; }
         foreach ($parameters as $key=>$value) { $query->bindValue($key, $value, PDO::PARAM_INT); }
         if ($submissionId === null && $messageSearch !== '') {
             $pattern = '%' . strtr($messageSearch, ['!'=>'!!', '%'=>'!%', '_'=>'!_']) . '%';
@@ -106,7 +108,7 @@ class FormService
             'canEdit'=>BuilderEnrollmentPolicy::allows($service), 'messages'=>$messages, 'delivery_settings'=>$deliverySettings,
             'message'=>$submissionId !== null ? $messages[0] : null,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
-            'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention, 'messageSearch'=>$messageSearch];
+            'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention, 'messageSearch'=>$messageSearch, 'messageSourcePage'=>$sourcePage];
     }
 
     public static function messageSearch(mixed $value): ?string

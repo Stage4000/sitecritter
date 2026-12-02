@@ -29,7 +29,21 @@
         </section>
     </div>
     <p class="mt-3">The decorative accent uses this website's current saved design. The estimate keeps its original saved amounts.</p>
-    <a class="site-link" href="<?= e($productsPath) ?>">Review current products</a>
+    <?php if ((int) ($draft['current_product_id'] ?? 0) > 0): ?>
+        <?php
+            $currentItemPath = $productsPath . '/' . (int) $draft['current_product_id'];
+            $currentItemLabel = 'Review current product draft (new tab)';
+            if ((int) ($draft['current_variant_id'] ?? 0) > 0) {
+                $currentItemPath .= '/variants/' . (int) $draft['current_variant_id'];
+                $currentItemLabel = 'Review current variant draft (new tab)';
+            }
+        ?>
+        <p>Compare the current item in a separate tab. This saved quote keeps its original details and prices.</p>
+        <a class="site-link" target="_blank" rel="noopener" href="<?= e($currentItemPath) ?>"><?= e($currentItemLabel) ?></a>
+    <?php else: ?>
+        <p>The original item is not available in this website’s current drafts. You can still review this saved estimate.</p>
+        <a class="site-link" href="<?= e($productsPath) ?>">Review current products</a>
+    <?php endif; ?>
 </div>
 <style>
 .store-quote-preview { overflow-wrap:anywhere; }
