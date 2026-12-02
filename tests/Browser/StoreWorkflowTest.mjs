@@ -61,7 +61,7 @@ async function environment(t, width, javaScriptEnabled = true) {
             return route.fulfill({ status: 200, contentType: 'text/html',
                 headers: { refresh: `0; url=${destination.href}` }, body: '' });
         }
-        return route.fulfill({ status: result.status, headers: { 'content-type': 'text/html', ...(result.headers.Location ? { location: result.headers.Location } : {}) }, body: result.body });
+        return route.fulfill({ status: result.status, headers: { 'content-type': result.headers['Content-Type'] || 'text/html', ...result.headers }, body: result.body });
     });
     const page = await context.newPage(); page.setDefaultTimeout(5000);
     return { page, context, fixture, responses };
@@ -733,6 +733,31 @@ for(const [width,javascript] of [[390,false],[1280,true]])test('find eligible qu
     await fits(page);
     assert.deepEqual(responses.at(-1).state,initial.state);
 });
+
+for (const [width, javaScriptEnabled] of [[390, false], [1440, true]]) {
+    test(`private saved quote text downloads preserve recorded data at ${width}px, JS ${javaScriptEnabled}`, async t => {
+        const { page, fixture, responses } = await environment(t, width, javaScriptEnabled);
+        assert.equal((await fixture({ method:'POST', path:base+'/products/new', form:productFields })).status, 302);
+        assert.equal((await fixture({ method:'POST', path:product+'/quote', form:{...csrf, product_revision:'1', operation_key:'a'.repeat(64), quantity:'3'} })).status, 302);
+        assert.equal((await fixture({ method:'POST', path:product, form:{...productFields, revision:'1', name:'Changed product', price:'25.00', available:'0'} })).status, 302);
+        const quote = origin + base + '/quotes/1?q=mug&before=5';
+        await page.goto(quote);
+        await page.getByRole('heading', {name:'Checkout quote 1', exact:true}).waitFor();
+        const before = responses.at(-1).state;
+        const pending = page.waitForEvent('download');
+        await keyboard(page, page.getByRole('link', {name:'Download saved quote (.txt)', exact:true}));
+        const download = await pending;
+        assert.equal(download.suggestedFilename(), 'sitecritter-quote-1.txt');
+        const text = readFileSync(await download.path(), 'utf8');
+        for (const expected of ['Item: Studio mug', 'Recorded SKU: MUG-01', 'Quantity: 3', 'Estimated unit price: 19.90 USD', 'Estimated item subtotal: 59.70 USD', 'not an order or payment receipt', 'Taxes, delivery and a final checkout total are not calculated here.', 'does not reserve stock or take payment']) assert.ok(text.includes(expected), expected);
+        assert.ok(!text.includes('Changed product'));
+        assert.equal(page.url(), quote);
+        assert.equal(responses.at(-1).headers['Content-Type'], 'text/plain; charset=utf-8');
+        assert.deepEqual(responses.at(-1).state, before);
+        assert.equal(before.jobs, 0); assert.deepEqual(before.published, ['.', '..']);
+        await fits(page);
+    });
+}
 
 for(const [width,javascript] of [[390,false],[1280,true]])test('compare a saved quote with the current item in a separate tab at '+width+'px',{timeout:30000},async t=>{
     const {page,context,fixture,responses}=await environment(t,width,javascript);

@@ -24,6 +24,7 @@ $productTypes = [
 ];
 ?>
 <div class="container py-4 site-admin">
+    <?php if (!empty($canEditProducts)): ?><p><a href="/admin/trial-offers">Configure website trial offers</a></p><?php endif; ?>
     <div class="row g-4">
         <div class="col-lg-5">
             <div class="card table-card">

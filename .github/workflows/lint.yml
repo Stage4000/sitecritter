@@ -48,7 +48,8 @@ jobs:
       fail-fast: true
       matrix:
         profile: [standard, compatibility]
-        lane: [Core, Database, Browser A, Browser B, Browser C]
+        # One backend runner per PHP profile handles core and MariaDB tests.
+        lane: [Backend, Browser A, Browser B, Browser C]
     uses: ./.github/workflows/ci-run-lane.yml
     with:
       profile: ${{ matrix.profile }}
