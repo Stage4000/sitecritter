@@ -8,6 +8,7 @@
     const revision = form?.elements.namedItem('revision');
     const identity = form?.elements.namedItem('settings_identity');
     const button = form?.querySelector('button[type=submit]');
+    const discard = form?.querySelector('[data-discard-alert-edits]');
     const status = root.querySelector('#forms-settings-status');
     const feedback = root.querySelector('[data-settings-feedback]');
     const error = root.querySelector('#recipient-error');
@@ -41,6 +42,7 @@
     const changed = () => !equal(read(), saved.values);
     const update = () => {
         button.disabled = !!pending || paused;
+        if (discard) discard.hidden = !!pending || paused || uncertain || !changed();
         root.dataset.unsaved = changed() || uncertain || !!pending ? 'true' : 'false';
         root.dataset.savePaused = paused ? 'true' : 'false';
         if (paused) status.textContent = 'Saving is paused. Keep this page open while you compare your edits with a fresh copy.';
@@ -116,6 +118,15 @@
                 update();
             }
         }
+    });
+    discard?.addEventListener('click', () => {
+        if (pending || paused || uncertain || !changed()) return;
+        recipient.value = saved.values.recipient;
+        enabled.checked = saved.values.enabled;
+        clearError();
+        update();
+        recipient.focus();
+        status.textContent = 'Unsaved edits discarded. Your saved settings did not change.';
     });
     const input = () => { if (!paused) clearError(); update(); };
     form.addEventListener('input', input);
