@@ -1,4 +1,4 @@
-<div class="container py-4">
+<div class="container py-4 site-admin">
     <div class="card table-card">
         <div class="card-body">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -10,7 +10,7 @@
                 </div>
                 <?php endif; ?>
             </div>
-            <div class="table-responsive">
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Customers table">
                 <table class="table align-middle mb-0">
                     <thead><tr><th>ID</th><th>Name</th><th>Billing email</th><th>Status</th><th>Services</th><th></th></tr></thead>
                     <tbody>

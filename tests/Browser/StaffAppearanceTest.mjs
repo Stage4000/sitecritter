@@ -1,0 +1,115 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+const directory = process.env.STAFF_APPEARANCE_HTML_DIR;
+assert.ok(directory, 'Generate the real-view screenshot fixtures first.');
+const manifest = JSON.parse(readFileSync(resolve(directory, 'manifest.json'), 'utf8'));
+const entries = manifest.entries.filter(e => e.role === 'admin' && e.view.startsWith('admin/') && !['admin/support-inbox', 'admin/customer-preview'].includes(e.view));
+assert.equal(new Set(entries.map(e => e.view)).size, 13, 'Cover every ordinary staff screen.');
+const css = readFileSync(process.env.STAFF_APPEARANCE_CSS || new URL('../../public/assets/app.css', import.meta.url));
+const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
+const reports = []; let browser;
+before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
+after(async () => {
+    await browser?.close();
+    if (process.env.STAFF_APPEARANCE_REPORT) writeFileSync(resolve(process.env.STAFF_APPEARANCE_REPORT), JSON.stringify({ scope: 'synthetic real staff views; no login, provider or action acceptance', selected_staff_inputs: entries.length, renders: reports }, null, 2) + '\n');
+});
+async function open(t, entry, { width = 360, theme = 'light', javascript = true, textScale = 1, forcedColors = false } = {}) {
+    const context = await browser.newContext({ viewport: { width, height: 1000 }, javaScriptEnabled: javascript, colorScheme: javascript ? (theme === 'dark' ? 'light' : 'dark') : theme, forcedColors: forcedColors ? 'active' : 'none' });
+    t.after(() => context.close()); await context.addInitScript(theme => localStorage.setItem('sitecritter:appearance', theme), theme);
+    const html = readFileSync(resolve(directory, entry.file), 'utf8');
+    await context.route('**/*', async route => {
+        const req = route.request(), url = new URL(req.url()); assert.equal(req.method(), 'GET', 'Appearance checks never submit staff actions');
+        if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
+        assert.equal(url.origin, 'https://staff.example.test');
+        if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: Buffer.concat([css, Buffer.from('\nhtml{font-size:' + textScale * 100 + '%;}')]) });
+        if (url.pathname === '/' + entry.file) return route.fulfill({ contentType: 'text/html', body: html });
+        // Dedicated inbox scripts and all action endpoints stay unavailable.
+        if (url.pathname.endsWith('.js')) return route.abort();
+        return route.fulfill({ status: 204 });
+    });
+    const page = await context.newPage(); await page.goto('https://staff.example.test/' + entry.file); return page;
+}
+async function audit(page, theme, { forcedColors = false } = {}) {
+    return page.evaluate(({ theme, forcedColors }) => {
+        const root = document.querySelector('#sitecritter-app-main > .site-admin') || [...document.querySelectorAll('#sitecritter-app-main > .container')].find(el => el.querySelector('h1'));
+        const issues = []; if (!root) return ['Staff view root is missing'];
+        if (!root.classList.contains('site-admin')) issues.push('Staff appearance scope is missing');
+        const rgb = s => { const n = s.match(/[\d.]+/g).map(Number); return [n[0], n[1], n[2], n[3] ?? 1]; };
+        const blend = (a, b) => a.slice(0, 3).map((n, i) => n * a[3] + b[i] * (1 - a[3]));
+        const bg = el => { if (!el) return [255, 255, 255]; const c = rgb(getComputedStyle(el).backgroundColor); return c[3] === 1 ? c.slice(0, 3) : blend(c, bg(el.parentElement)); };
+        const lum = c => { const n = c.map(x => x / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return n[0] * .2126 + n[1] * .7152 + n[2] * .0722; };
+        const ratio = (a, b) => (Math.max(lum(a), lum(b)) + .05) / (Math.min(lum(a), lum(b)) + .05);
+        const visible = el => { const r = el.getBoundingClientRect(), c = getComputedStyle(el); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.display !== 'none'; };
+        const name = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + ' ' + (el.textContent || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 55);
+        const same = (a, b) => a.slice(0, 3).join(',') === b.join(',');
+        if (!forcedColors) {
+            if (!same(bg(document.body), theme === 'dark' ? [17, 35, 46] : [238, 244, 248])) issues.push('Canvas differs from the shared panel palette');
+            for (const el of root.querySelectorAll('.card,.bg-white')) if (visible(el) && !same(bg(el), theme === 'dark' ? [25, 47, 58] : [255, 255, 255])) issues.push('Fixed or inconsistent panel surface: ' + name(el));
+            for (const el of root.querySelectorAll('*')) {
+                if (!visible(el) || el.closest(':disabled,[aria-disabled=true]')) continue;
+                const own = [...el.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join('').trim();
+                if (!own && !el.matches('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=color]),select,textarea')) continue;
+                const c = getComputedStyle(el), paper = bg(el), contrast = ratio(blend(rgb(c.color), paper), paper);
+                const large = parseFloat(c.fontSize) >= 24 || (parseFloat(c.fontSize) >= 18.66 && parseInt(c.fontWeight) >= 700);
+                if (contrast < (large ? 3 : 4.5)) issues.push('Text contrast ' + contrast.toFixed(2) + ': ' + name(el));
+            }
+        }
+        for (const el of root.querySelectorAll('a,button,input:not([type=hidden]),select,summary')) {
+            if (!visible(el)) continue;
+            if (el.matches('input[type=checkbox],input[type=radio]') && [...el.labels].some(label => visible(label) && label.getBoundingClientRect().height >= 43.5)) continue;
+            if (el.getBoundingClientRect().height < 43.5) issues.push('Target shorter than 44px: ' + name(el));
+        }
+        for (const el of root.querySelectorAll('.table-responsive')) {
+            if (!visible(el)) continue;
+            if (el.tabIndex < 0 || el.getAttribute('role') !== 'region' || !el.getAttribute('aria-label')) issues.push('Table scroll area is not keyboard reachable and named');
+            if (el.clientWidth > root.clientWidth) issues.push('Table exceeds the staff content width');
+        }
+        const focused = document.activeElement;
+        if (root.contains(focused) && focused.matches('a,button,input,select,textarea,summary,[tabindex="0"]')) {
+            const c = getComputedStyle(focused);
+            if (c.outlineStyle === 'none' || parseFloat(c.outlineWidth) < 2) issues.push('Keyboard outline missing: ' + name(focused));
+            else if (!forcedColors && ratio(rgb(c.outlineColor), bg(focused.parentElement)) < 3) issues.push('Keyboard outline contrast below 3: ' + name(focused));
+        }
+        if (document.documentElement.scrollWidth > innerWidth) issues.push('Horizontal document overflow ' + document.documentElement.scrollWidth + ' > ' + innerWidth);
+        return [...new Set(issues)];
+    }, { theme, forcedColors });
+}
+for (const entry of entries) for (const options of [{ width: 360, theme: 'light' }, { width: 1440, theme: 'dark' }, { width: 320, theme: 'dark', javascript: false, textScale: 2 }]) test(`${entry.id} ${entry.view} ${options.width}px ${options.theme}${options.textScale ? ' 200% native text' : ''}`, { timeout: 30000 }, async t => {
+    const page = await open(t, entry, options); const issues = await audit(page, options.theme);
+    const target = page.locator('.site-admin :is(a,button,input:not([type=hidden]),select):visible').first();
+    if (await target.count()) { await target.focus(); issues.push(...await audit(page, options.theme)); }
+    if (!options.textScale && process.env.STAFF_APPEARANCE_SCREENSHOTS) {
+        // Capture the initial reading position after the separate focus audit.
+        await page.evaluate(() => { document.activeElement?.blur(); for (const area of document.querySelectorAll('.table-responsive')) area.scrollLeft = 0; window.scrollTo(0, 0); });
+        mkdirSync(process.env.STAFF_APPEARANCE_SCREENSHOTS, { recursive: true }); await page.screenshot({ path: resolve(process.env.STAFF_APPEARANCE_SCREENSHOTS, `${entry.id}-${options.width}-${options.theme}.png`), fullPage: true });
+    }
+    reports.push({ id: entry.id, view: entry.view, ...options, issues }); assert.deepEqual([...new Set(issues)], []);
+});
+test('Jobs table is named and scrolls by keyboard without JavaScript on a phone', async t => {
+    const page = await open(t, entries.find(e => e.view === 'admin/jobs'), { width: 360, theme: 'dark', javascript: false });
+    const region = page.getByRole('region', { name: 'Jobs table', exact: true });
+    for (let i = 0; i < 50 && !(await region.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    assert.equal(await region.evaluate(el => el === document.activeElement), true);
+    const before = await region.evaluate(el => el.scrollLeft); await page.keyboard.press('ArrowRight');
+    for (let i = 0; i < 20 && await region.evaluate(el => el.scrollLeft) === 0; i++) await new Promise(r => setTimeout(r, 25));
+    assert.ok(await region.evaluate(el => el.scrollLeft) > before); assert.deepEqual(await audit(page, 'dark'), []);
+});
+test('Phone table headings and numeric IDs remain readable on one line', async t => {
+    const page = await open(t, entries.find(e => e.view === 'admin/jobs'), { width: 360, theme: 'light' });
+    const fragments = await page.locator('.site-admin .table').evaluate(table => [...table.querySelectorAll('th,td:first-child')].map(el => {
+        const range = document.createRange(); range.selectNodeContents(el);
+        return { text: el.textContent.trim(), lines: new Set([...range.getClientRects()].map(r => Math.round(r.top))).size };
+    }));
+    for (const fragment of fragments) assert.equal(fragment.lines, 1, fragment.text + ' must not split into fragments');
+});
+test('Forced colors preserve staff form focus and named scroll regions', async t => {
+    const page = await open(t, entries.find(e => e.view === 'admin/products'), { theme: 'dark', forcedColors: true });
+    await page.locator('.site-admin input:not([type=hidden])').first().focus(); assert.deepEqual(await audit(page, 'dark', { forcedColors: true }), []);
+});
+for (const view of ['home', 'customer/dashboard', 'customer/forum-index', 'admin/support-inbox', 'admin/customer-preview', 'member/downloads']) test(`${view} does not inherit staff scope`, async t => {
+    const entry = manifest.entries.find(e => e.view === view); assert.ok(entry); const page = await open(t, entry, { width: 1440, theme: 'dark' }); assert.equal(await page.locator('.site-admin').count(), 0);
+});

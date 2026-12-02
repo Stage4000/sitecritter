@@ -1,4 +1,4 @@
-<div class="container py-4">
+<div class="container py-4 site-admin">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div>
             <h1 class="h3 mb-1"><?= e($customer['name']) ?></h1>
@@ -47,7 +47,7 @@
             <div class="card table-card">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Services</h2>
-                    <div class="table-responsive">
+                    <div class="table-responsive" tabindex="0" role="region" aria-label="Customer services table">
                         <table class="table align-middle mb-0">
                             <thead><tr><th>Service</th><th>Status</th><th>Billing</th></tr></thead>
                             <tbody>
@@ -73,7 +73,7 @@
             <div class="card table-card mb-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Invoices</h2>
-                    <div class="table-responsive">
+                    <div class="table-responsive" tabindex="0" role="region" aria-label="Customer invoices table">
                         <table class="table align-middle mb-0">
                             <thead><tr><th>ID</th><th>Type</th><th>Status</th><th>Total</th><th>Due</th></tr></thead>
                             <tbody>

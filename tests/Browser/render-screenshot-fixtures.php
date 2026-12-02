@@ -137,6 +137,25 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ];
     foreach ($routes as $i => [$route, $view, $role]) {
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($role === 'admin' && str_starts_with($view, 'admin/') && !in_array($view, ['admin/support-inbox', 'admin/customer-preview'], true)) {
+            // Populate real staff tables with disposable, explicitly synthetic data.
+            $data['customers'] = [['id'=>1,'name'=>'Synthetic organization with a longer name','billing_email'=>'synthetic-accounts@example.invalid','status'=>'active','service_count'=>2]];
+            $data['services'] = [array_replace($service, ['status'=>'active','billing_status'=>'paid','updated_at'=>'2026-10-27 00:00:00']),
+                array_replace($service, ['id'=>11,'status'=>'suspended','billing_status'=>'unpaid','updated_at'=>'2026-10-27 00:00:00','suspension_reason'=>'Synthetic hold for visual review'])];
+            $data['jobs'] = [array_replace($job, ['status'=>'failed','attempts'=>2,'reserved_by'=>'synthetic-worker-for-rendering-only',
+                'last_error'=>'Synthetic failed operation: no provider was contacted.'])];
+            $data['job'] = $data['jobs'][0];
+            $data['entries'] = [['id'=>1,'actor_name'=>'Synthetic operator','action'=>'synthetic.visual_review','entity_type'=>'service','entity_id'=>10,
+                'context_json'=>'{"fixture":"read-only display with a longer context value"}','created_at'=>'2026-10-27 00:00:00']];
+            $data['customer']['services'] = $data['services'];
+            $data['customer']['invoices'] = [['id'=>1,'order_type'=>'initial','status'=>'unpaid','total_amount'=>'12.00','due_at'=>'2026-10-27 00:00:00']];
+            $data['service']['dns_records'] = [['zone_name'=>'synthetic.example.invalid','type'=>'TXT','host'=>'synthetic.example.invalid',
+                'value'=>'synthetic-display-value-that-does-not-represent-a-provider-record']];
+            $data['service']['website'] = ['publish_status'=>'draft','site_path'=>'/synthetic/held-output',
+                'pages'=>[['title'=>'Synthetic homepage','slug'=>'synthetic-homepage','is_homepage'=>1]]];
+            $data['paymentHistory'] = ['available'=>true,'rows'=>[['month'=>'2026-09','label'=>'Sep 2026','payment_count'=>2,'amount_cents'=>2400],
+                ['month'=>'2026-10','label'=>'Oct 2026','payment_count'=>1,'amount_cents'=>1200]]];
+        }
         if ($view === 'admin/service-detail') {
             // Render the held/running restore partial without dispatching any recovery action.
             $data['service']['backup_restores'] = [[
