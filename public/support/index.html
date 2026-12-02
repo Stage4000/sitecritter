@@ -77,7 +77,8 @@
                 <button id="more-messages" type="button" aria-controls="messages" hidden>Load more messages</button>
                 <form id="reply">
                     <label for="body">Reply</label>
-                    <textarea id="body" maxlength="12000" required></textarea>
+                    <textarea id="body" maxlength="12000" required aria-describedby="reply-mode-hint"></textarea>
+                    <p id="reply-mode-hint" class="meta">Send saves a reply visible to the visitor in this conversation.</p>
                     <div class="support-reply-actions">
                         <label class="support-check" for="internal"><input type="checkbox" id="internal"> Internal note (agents only)</label>
                         <button class="support-primary">Send</button>
@@ -123,6 +124,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=history-pages-1"></script>
+    <script type="module" src="inbox.js?v=history-pages-reply-mode-1"></script>
 </body>
 </html>

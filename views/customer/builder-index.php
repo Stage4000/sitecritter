@@ -132,6 +132,9 @@
                                         <a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center text-start" style="min-height:44px"
                                            href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $page['id'] ?>/preview" target="_blank" rel="noopener noreferrer"
                                            aria-label="Preview saved draft: <?= e($page['title']) ?> (new tab)">Preview saved draft</a>
+                                        <a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px"
+                                           href="/services/<?= (int) $service['id'] ?>/builder/pages/create?copy_page_id=<?= (int) $page['id'] ?>"
+                                           aria-label="Copy saved draft: <?= e($page['title']) ?>">Copy draft</a>
                                     </div>
                                 </th>
                                 <td data-page-slug><code><?= e($page['slug']) ?></code></td>

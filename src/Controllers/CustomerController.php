@@ -296,11 +296,23 @@ class CustomerController
             $mailFeedback = null;
         }
 
+        // Search only the already authorized domains on this service. Keep the full
+        // service record for the launch checklist, certificate and email sections.
+        $domainSearch = $service['service_type'] === 'website_hosting'
+            ? \App\Services\DashboardServiceSearch::query($request->input('domain_search')) : '';
+        $connectedDomains = $service['domains'] ?? [];
+        if ($service['service_type'] === 'website_hosting' && $domainSearch !== '') {
+            $connectedDomains = array_values(array_filter($connectedDomains, static fn (array $domain): bool =>
+                stripos((string) ($domain['domain_name'] ?? ''), $domainSearch) !== false));
+        }
+
         return $this->app->render('customer/service-detail', [
             'mail_action_feedback' => $mailFeedback,
-            'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply($service['dns_records'] ?? [], $request->input('dns_type')),
+            'dnsRecordFilter' => \App\Services\SavedDnsRecordFilter::apply($service['dns_records'] ?? [], $request->input('dns_type'), $request->input('dns_host')),
             'domain_check_feedback' => $this->takeDomainCheckFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']),
             'service' => $service,
+            'domainSearch' => $domainSearch,
+            'connectedDomains' => $connectedDomains,
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
         ]);

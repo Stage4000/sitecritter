@@ -15,8 +15,14 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 82);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 84);
     assert.equal(actual.routes.filter(isHtmlRoute).length, 78);
+    for (const route of [
+        '/services/{id}/articles/{articleId}/download',
+        '/services/{id}/articles/{articleId}/versions/{version}/download',
+    ]) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && !isHtmlRoute(r)));
+    }
     assert.ok(actual.views.includes('customer/builder-support-widget'));
     assert.ok(actual.routes.some(r => r.route === '/services/{id}/builder/releases'));
     assert.ok(actual.views.includes('customer/builder-publication'));
@@ -170,5 +176,20 @@ test('Only the registered private media image handler bypasses HTML captures', (
     });
     for (const handler of ["[App\\Controllers\\OtherController::class, 'image']", "[App\\Controllers\\MediaController::class, 'index']", '$handler']) {
         assert.throws(() => withRouteSource(prefix + handler + ');', () => {}), /Image route handler changed/);
+    }
+});
+
+test('Only explicit private saved-article text handlers bypass HTML captures', () => {
+    for (const route of [
+        '/services/{id}/articles/{articleId}/download',
+        '/services/{id}/articles/{articleId}/versions/{version}/download',
+    ]) {
+        const prefix = "$app->router()->get('/', $handler);\n$app->router()->get('" + route + "', ";
+        withRouteSource(prefix + "[App\\Controllers\\BlogController::class, 'download']);", actual => {
+            assert.equal(validateCoverage(actual, fixture())[0].status, 'excluded-text-download');
+        });
+        for (const handler of ["[App\\Controllers\\OtherController::class, 'download']", "[App\\Controllers\\BlogController::class, 'preview']", '$handler']) {
+            assert.throws(() => withRouteSource(prefix + handler + ');', () => {}), /Text download route handler changed/);
+        }
     }
 });

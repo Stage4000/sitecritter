@@ -94,8 +94,14 @@ final class StoreCheckoutController
         $sourcePath = $variant === null ? $productPath : $productPath . '/variants/' . $variant;
         // This optional cursor only controls the return link, never quote eligibility or ownership.
         $choicesBefore = $hasVariant ? filter_var($request->input('choices_before'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
-        $variantPickerPath = $productPath . '/quote' . ($choicesBefore === false ? '' : '?before=' . $choicesBefore);
-        $quotePath = $sourcePath . '/quote' . ($choicesBefore === false ? '' : '?choices_before=' . $choicesBefore);
+        $rawChoiceSearch = $request->input($hasVariant ? 'choices_q' : 'q');
+        $choiceSearchInvalid = $rawChoiceSearch !== null && (!is_string($rawChoiceSearch) || !mb_check_encoding($rawChoiceSearch, 'UTF-8')
+            || mb_strlen($rawChoiceSearch, 'UTF-8') > 80 || preg_match('/[\\x00-\\x1F\\x7F]/', $rawChoiceSearch) === 1);
+        $choiceSearch = !$choiceSearchInvalid && is_string($rawChoiceSearch) ? trim($rawChoiceSearch) : '';
+        $choiceReturnQuery = array_filter(['before'=>$choicesBefore === false ? null : $choicesBefore, 'q'=>$choiceSearch === '' ? null : $choiceSearch], static fn ($value): bool => $value !== null);
+        $choiceFormQuery = array_filter(['choices_before'=>$choicesBefore === false ? null : $choicesBefore, 'choices_q'=>$choiceSearch === '' ? null : $choiceSearch], static fn ($value): bool => $value !== null);
+        $variantPickerPath = $productPath . '/quote' . ($choiceReturnQuery === [] ? '' : '?' . http_build_query($choiceReturnQuery, '', '&', PHP_QUERY_RFC3986));
+        $quotePath = $sourcePath . '/quote' . ($choiceFormQuery === [] ? '' : '?' . http_build_query($choiceFormQuery, '', '&', PHP_QUERY_RFC3986));
         $notice = '';
         $status = 200;
         $recovery = false;
@@ -104,6 +110,16 @@ final class StoreCheckoutController
         $key = '';
         $expectedProduct = null;
         $expectedVariant = null;
+        $prefillQuantity = null;
+        if (!$saving && $request->input('quantity') !== null) {
+            try {
+                $quantity = (string) $checkout->quantity($request->input('quantity'));
+                $prefillQuantity = $quantity;
+                $variantPickerPath .= (str_contains($variantPickerPath, '?') ? '&' : '?') . 'quantity=' . $quantity;
+            } catch (StoreQuoteQuantityValidation) {
+                // Optional navigation hints cannot override the editor's safe default.
+            }
+        }
         if ($saving) {
             $input = $request->input('quantity');
             $quantity = is_string($input) && strlen($input) <= 10 ? $input : '';
@@ -143,7 +159,7 @@ final class StoreCheckoutController
             'variantRevision' => $expectedVariant, 'quotePath' => $quotePath,
             'sourcePath' => $sourcePath, 'variantPickerPath' => $variantPickerPath,
             'fromOlderChoices' => $choicesBefore !== false,
-            'hasSelectedVariant' => $hasVariant, 'recovery' => $recovery, 'notice' => $notice,
+            'prefilledQuantity' => $prefillQuantity !== null, 'hasSelectedVariant' => $hasVariant, 'recovery' => $recovery, 'notice' => $notice,
         ];
         // A conflict or uncertain write is recoverable without reading changing source data again.
         if (!$recovery) {
@@ -153,10 +169,13 @@ final class StoreCheckoutController
                 if (!$saving && !$hasVariant && $estimate['source']['product_available'] && $estimate['source']['has_variants']) {
                     $before = $request->input('before');
                     $before = $before === null ? null : $this->identifier($before);
-                    $choices = $this->app->storeProducts()->variantWorkspace($customer, $service, $product, null, $before, true, forQuote: true);
+                    $choices = $this->app->storeProducts()->variantWorkspace($customer, $service, $product, null, $before, true, forQuote: true, search: $choiceSearch);
+                    if ($choiceSearchInvalid) { $choices = array_replace($choices, ['variants'=>[], 'nextBefore'=>null]); }
                     return $this->app->render('customer/store-quote-variant-picker', $choices + $links + [
                         'productPath' => $productPath, 'variantPickerPath' => $form['variantPickerPath'],
-                    ]);
+                        'quotePrefillQuantity' => $prefillQuantity,
+                        'choiceSearch'=>$choiceSearch, 'choiceSearchInvalid'=>$choiceSearchInvalid,
+                    ], $choiceSearchInvalid ? 422 : 200);
                 }
                 if ($saving && ($expectedProduct !== $estimate['source']['product_revision'] || $expectedVariant !== $estimate['source']['variant_revision'])) {
                     $form['notice'] = 'The saved product changed. Review it before preparing another quote.';

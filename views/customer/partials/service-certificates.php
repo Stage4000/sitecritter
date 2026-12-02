@@ -34,7 +34,7 @@ $certificateDomains = $isWebsiteService ? array_column($service['domains'], null
                 <p class="small mb-1">If you contact support, include this domain<?= $certificateId > 0 ? ' and certificate #' . $certificateId : '' ?>.</p>
                 <?php if ($certificateDomainId > 0 && $certificateDomain !== null): ?>
                     <a class="btn btn-outline-secondary d-inline-block mw-100 text-break mt-1" style="min-height:44px"
-                       href="#connected-domain-<?= $certificateDomainId ?>">Review DNS for <?= e($certificateDomain['domain_name']) ?></a>
+                       href="/services/<?= (int) $service['id'] ?>#connected-domain-<?= $certificateDomainId ?>">Review DNS for <?= e($certificateDomain['domain_name']) ?></a>
                 <?php endif; ?>
             <?php endif; ?>
         </div>

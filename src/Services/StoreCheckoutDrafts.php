@@ -48,7 +48,14 @@ final class StoreCheckoutDrafts
         if ($search !== '') {
             $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
             $sql .= " AND (q.product_name LIKE :search_product ESCAPE '!' OR q.variant_name LIKE :search_variant ESCAPE '!'
-                OR q.sku LIKE :search_sku ESCAPE '!')";
+                OR q.sku LIKE :search_sku ESCAPE '!'";
+            $reference = preg_match('/\A#([1-9][0-9]*)\z/D', $search, $referenceMatch) === 1
+                ? filter_var($referenceMatch[1], FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]) : false;
+            if ($reference !== false) {
+                $sql .= ' OR q.id = :search_reference';
+                $scope['search_reference'] = (int) $reference;
+            }
+            $sql .= ')';
             $scope += ['search_product' => $pattern, 'search_variant' => $pattern, 'search_sku' => $pattern];
         }
         if ($before !== null) {
@@ -186,7 +193,8 @@ final class StoreCheckoutDrafts
         return '';
     }
 
-    private function quantity(mixed $input): int
+    /** Normalize a suggested quantity using the same bounds as an explicit save. */
+    public function quantity(mixed $input): int
     {
         if (is_string($input) && preg_match('/\A[0-9]{1,10}\z/D', $input)) {
             $count = filter_var(ltrim($input, '0'), FILTER_VALIDATE_INT, [
