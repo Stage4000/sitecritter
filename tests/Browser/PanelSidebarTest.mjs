@@ -28,7 +28,12 @@ async function environment(t,{mode='customer',width=390,javascript=true,path='/d
         if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
         assert.equal(route.request().method(),'GET','No form submissions');
         assert.equal(url.pathname,path);
-        return route.fulfill({contentType:'text/html',body:html});
+        let body=html;
+        if(data.invoiceFilterJourney){
+            const rendered=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./panel-sidebar-fixture.php',import.meta.url))],{encoding:'utf8',input:JSON.stringify({mode,path:url.pathname+url.search,...data})+'\n'});
+            assert.equal(rendered.status,0,rendered.stderr);body=JSON.parse(rendered.stdout.trim()).html;
+        }
+        return route.fulfill({contentType:'text/html',body});
     });
     const page=await context.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));
     t.after(()=>assert.deepEqual(errors,[]));
@@ -183,5 +188,35 @@ for(const width of [390,1280])test(`dashboard payment-needed invoices precede hi
     await page.goto(origin+'/dashboard#invoice-4');
     assert.equal(await page.locator(':target').getAttribute('id'),'invoice-4');
     assert.match(await page.locator(':target').textContent(),/Payment waived/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+for(const [width,colorScheme] of [[390,'dark'],[1280,'light']])test('dashboard invoice filters retain saved statuses without submitting payment at '+width+'px',async t=>{
+    const {page}=await environment(t,{surface:'dashboard',width,colorScheme,javascript:false,invoiceFixture:true,invoiceFilterJourney:true});
+    const filter=page.getByRole('form',{name:'Filter invoices',exact:true});
+    const type=filter.getByLabel('Invoice status',{exact:true});
+    await type.selectOption('needs_payment');
+    const apply=filter.getByRole('button',{name:'Filter invoices',exact:true});
+    await page.keyboard.press('Tab');await apply.focus();
+    assert.equal(await apply.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
+    assert.ok((await apply.boundingBox()).height>=44);
+    await apply.press('Enter');await page.waitForURL(origin+'/dashboard?invoice_status=needs_payment#invoices');
+    const rows=()=>page.locator('[id^="invoice-"]').filter({has:page.getByText(/^Invoice #/)});
+    assert.deepEqual(await rows().evaluateAll(items=>items.map(el=>el.id)),['invoice-5','invoice-3']);
+    assert.equal(await page.getByRole('button',{name:'Pay with Stripe',exact:true}).count(),2);
+    await type.selectOption('paid');await apply.press('Enter');
+    await page.waitForURL(origin+'/dashboard?invoice_status=paid#invoices');
+    assert.deepEqual(await rows().evaluateAll(items=>items.map(el=>el.id)),['invoice-6']);
+    assert.equal(await page.getByRole('button',{name:'Pay with Stripe',exact:true}).count(),0);
+    await type.selectOption('waived');await apply.press('Enter');
+    await page.waitForURL(origin+'/dashboard?invoice_status=waived#invoices');
+    assert.deepEqual(await rows().evaluateAll(items=>items.map(el=>el.id)),['invoice-4']);
+    await page.getByText('No payment was collected for this invoice.',{exact:false}).waitFor();
+    await filter.getByRole('link',{name:'Show all invoices',exact:true}).press('Enter');
+    await page.waitForURL(origin+'/dashboard#invoices');
+    assert.equal(await rows().count(),4);
+    await page.goto(origin+'/dashboard?invoice_status[]=paid#invoices');
+    await page.getByRole('alert').filter({hasText:'Showing all invoices'}).waitFor();
+    assert.equal(await rows().count(),4);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });

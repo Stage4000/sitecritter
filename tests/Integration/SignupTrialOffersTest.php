@@ -47,7 +47,7 @@ try {
     test_assert_same(14,$first['trial_days']);
     $get=$app->router()->dispatch(new Request('GET','/admin/trial-offers',[],[],'',[]),$app);
     test_assert_same(200,$status($get));
-    test_assert_true(str_contains((new ReflectionProperty(Response::class,'headers'))->getValue($get)['Cache-Control'],'private, no-store')); 
+    test_assert_true(str_contains((new ReflectionProperty(Response::class,'headers'))->getValue($get)['Cache-Control'],'private, no-store'));
     echo "[PASS] Migration seeds no offers; absent offers are disabled\n";
 
     $input=['_csrf'=>'synthetic-trial-csrf','trial_days'=>'14','revision'=>'0','enabled'=>'1'];

@@ -134,6 +134,31 @@ return [
                 test_assert_true(str_contains($older['body'], 'href="/services/10/store/products/1/variants/' . $id . '/quote?choices_before=3">Finish ' . $id . '</a>'));
             }
             test_assert_true(str_contains($older['body'], 'href="' . $picker . '">Newest choices'));
+
+            $filtered=$send('GET',$picker.'?q=Finish');
+            test_assert_same(25,preg_match_all('~>Finish [0-9]+</a>~',$filtered['body']));
+            test_assert_true(str_contains($filtered['body'],'?q=Finish&amp;before=3">Older choices'));
+            $filteredOlder=$send('GET',$picker.'?q=Finish&before=3');
+            test_assert_true(str_contains($filteredOlder['body'],'choices_before=3&amp;choices_q=Finish">Finish 1'));
+            test_assert_true(str_contains($filteredOlder['body'],$picker.'?q=Finish">Newest choices'));
+            foreach (['SKU-28','SKU-29','SKU-30'] as $excludedSearch) {
+                test_assert_true(str_contains($send('GET',$picker.'?q='.$excludedSearch)['body'],'No matching available variants'));
+            }
+            $db->exec("UPDATE website_store_variants SET sku='100%_!' WHERE id=1");
+            $literal=$send('GET',$picker.'?q=100%25_%21');
+            test_assert_true(str_contains($literal['body'],'>Finish 1</a>'));
+            test_assert_same(1,preg_match_all('~>Finish [0-9]+</a>~',$literal['body']));
+            foreach (['q[]=Finish','q=bad%0Avalue','q='.str_repeat('a',81)] as $invalidSearch) {
+                $rejected=$send('GET',$picker.'?'.$invalidSearch);
+                test_assert_same(422,$rejected['status']);
+                test_assert_true(str_contains($rejected['body'],'Clear choice search'));
+            }
+            $choiceForm=$send('GET',$products.'/1/variants/1/quote?choices_before=3&choices_q=Finish');
+            test_assert_true(str_contains($choiceForm['body'],$picker.'?before=3&amp;q=Finish'));
+            test_assert_true(str_contains($choiceForm['body'],'choices_before=3&amp;choices_q=Finish'));
+            $invalidQuantity=$send('POST',$products.'/1/variants/1/quote?choices_before=3&choices_q=Finish',store_quote_fields(['variant_revision'=>'1','quantity'=>'3']));
+            test_assert_same(422,$invalidQuantity['status']);
+            test_assert_true(str_contains($invalidQuantity['body'],$picker.'?before=3&amp;q=Finish'));
             test_assert_same(404, $send('GET', $picker . '?before[]=3')['status']);
             test_assert_same(404, $send('GET', $picker, [], 2)['status']);
             test_assert_same(404, $send('GET', $picker, [], 1, ['support'])['status']);
@@ -262,6 +287,14 @@ return [
                 test_assert_true(str_contains($variant['body'], '>Quote 27</a>') && !str_contains($variant['body'], '>Quote 26</a>'));
             }
             test_assert_true(str_contains($send('GET', $quotes . '?q=STONE-1')['body'], '>Quote 26</a>'));
+            $reference=$send('GET',$quotes.'?q=%2327');
+            test_assert_true(str_contains($reference['body'],'>Quote 27</a>'));
+            test_assert_true(!str_contains($reference['body'],'>Quote 26</a>'));
+            test_assert_true(str_contains($send('GET',$quotes.'?q=%231')['body'],'>Quote 1</a>'));
+            foreach (['%2328','%230','%23999999999999999999999999999','%231%27%20OR%201%3D1'] as $missingReference) {
+                test_assert_true(str_contains($send('GET',$quotes.'?q='.$missingReference)['body'],'No matching quotes'));
+            }
+
             test_assert_true(str_contains($send('GET', $quotes . '?q=%25_%21')['body'], '>Quote 26</a>'));
             test_assert_true(str_contains($send('GET', $quotes . '?q=%25missing')['body'], 'No matching quotes'));
             foreach (['q%5B%5D=ceramic', 'q=ceramic%0Ainvalid', 'q=%FF', 'q=' . str_repeat('a', 81)] as $invalid) {
@@ -273,6 +306,32 @@ return [
             test_assert_same(404, $send('GET', $quotes . '?q=ceramic', [], 2)['status']);
             test_assert_same($before, $counts());
             test_assert_same(['.', '..'], scandir($fixture->root . '/published'));
+        });
+    },
+    'Saved quote comparison links require current source items in the same website and never change the estimate' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $products='/services/10/store/products';$quote='/services/10/store/quotes/1';
+            test_assert_same(302,$send('POST',$products.'/new',store_product_draft())['status']);
+            test_assert_same(302,$send('POST',$products.'/1/variants/new',store_variant_draft())['status']);
+            test_assert_same(302,$send('POST',$products.'/1/variants/1/quote',store_quote_fields(['variant_revision'=>'1']))['status']);
+            $saved=$db->query('SELECT * FROM website_store_checkout_drafts WHERE id=1')->fetch(PDO::FETCH_ASSOC);
+            $html=$send('GET',$quote)['body'];
+            test_assert_true(str_contains($html,'target="_blank" rel="noopener" href="'.$products.'/1/variants/1"'));
+            test_assert_true(str_contains($html,'Review current variant draft (new tab)'));
+            test_assert_same(302,$send('POST',$products.'/new',store_product_draft(['sku'=>'SECOND']))['status']);
+            $db->exec('UPDATE website_store_variants SET product_id=2 WHERE id=1');
+            $html=$send('GET',$quote)['body'];
+            test_assert_true(str_contains($html,'Review current product draft (new tab)'));
+            test_assert_true(!str_contains($html,$products.'/1/variants/1'));
+            $db->exec('UPDATE website_store_products SET website_id=21 WHERE id=1');
+            $html=$send('GET',$quote)['body'];
+            test_assert_true(!str_contains($html,'Review current product draft (new tab)'));
+            test_assert_true(!str_contains($html,'Review current variant draft (new tab)'));
+            test_assert_true(str_contains($html,'The original item is not available in this website'));
+            test_assert_true(str_contains($html,'href="'.$products.'">Review current products'));
+            test_assert_same($saved,$db->query('SELECT * FROM website_store_checkout_drafts WHERE id=1')->fetch(PDO::FETCH_ASSOC));
+            test_assert_same(0,(int)$db->query('SELECT COUNT(*) FROM jobs')->fetchColumn());
+            test_assert_same(404,$send('GET',$quote,[],2)['status']);
         });
     },
 ];
