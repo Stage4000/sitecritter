@@ -18,7 +18,7 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
             <a class="site-link" href="<?= e($storeSettingsPath) ?>">Store settings</a>
             <a class="site-link" href="/services/<?= e((string) $service['id']) ?>/store/quotes">Checkout drafts</a>
             <?php if ($products !== [] || $before !== null || $productSearch !== '' || $productAvailability !== ''): ?>
-                <a class="btn btn-primary text-white text-decoration-none d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productsPath) ?>/new">Add product</a>
+                <a class="btn btn-primary text-decoration-none d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productsPath) ?>/new">Add product</a>
             <?php endif; ?>
         </div>
     </div>
@@ -50,7 +50,7 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
                     <p class="mb-0">Try a different name or SKU, or clear a filter to see more drafts.</p>
                 <?php elseif ($before === null): ?>
                     <p>Add your first product and save it as a draft. You can preview it privately. Saving a draft doesn’t publish it.</p>
-                    <a class="btn btn-primary text-white text-decoration-none d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productsPath) ?>/new">Add product</a>
+                    <a class="btn btn-primary text-decoration-none d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productsPath) ?>/new">Add product</a>
                 <?php else: ?>
                     <p>There aren’t any older drafts here. Return to the newest drafts to keep working.</p>
                     <a class="site-link" href="<?= e($productListUrl()) ?>">Newest drafts</a>

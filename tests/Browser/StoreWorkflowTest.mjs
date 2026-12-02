@@ -314,7 +314,7 @@ for (const width of [390, 1440]) {
             snapshot = (await fixture({ path: product + '/preview', theme })).state;
             await page.goto(origin + product + '/preview');
             const card = page.locator('article.store-product-preview__card');
-            assert.deepEqual(await card.evaluate(el => { const s = getComputedStyle(el); return [s.color, s.backgroundColor, s.borderInlineStartColor]; }), ['rgb(15, 23, 42)', 'rgb(255, 255, 255)', border]);
+            assert.deepEqual(await card.evaluate(el => { const s = getComputedStyle(el); return [s.color, s.backgroundColor, s.borderInlineStartColor]; }), ['rgb(23, 44, 58)', 'rgb(255, 255, 255)', border]);
             assert.equal(await card.locator('.store-product-preview__description').innerText(), fields.description);
             assert.equal(await page.locator('.store-product-preview script:not([data-workspace-navigation]), .store-product-preview script[src], .store-product-preview img, .store-product-preview form').count(), 0);
             assert.equal(await page.locator('.store-product-preview script[data-workspace-navigation]').count(), 1);
@@ -403,7 +403,7 @@ for (const width of [390, 1440]) {
             await page.reload();
             const panel = page.locator('.store-quote-preview__panel').first();
             assert.deepEqual(await panel.evaluate(el => { const s=getComputedStyle(el);return [s.color,s.backgroundColor,s.borderInlineStartColor]; }),
-                ['rgb(15, 23, 42)', 'rgb(255, 255, 255)', border]);
+                ['rgb(23, 44, 58)', 'rgb(255, 255, 255)', border]);
             assert.ok(!(await page.content()).includes('PRIVATE-QUOTE-THEME'));
             assert.equal(await page.locator('.store-quote-preview h3').innerText(), fields.name);
             await fits(page);

@@ -17,8 +17,8 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
     <p>Contact form messages are saved here even if an email alert is delayed, turned off, or not sent.</p>
     <p>Keep messages that need attention in the inbox. You can restore archived messages at any time.</p>
     <nav aria-label="Message folders">
-        <a class="site-link<?= !$messageArchiveView ? ' fw-semibold bg-light' : '' ?>" href="<?= e($messageListUrl(null, $messageAttention)) ?>" <?= !$messageArchiveView ? 'aria-current="page"' : '' ?>>Inbox</a>
-        <a class="site-link<?= $messageArchiveView ? ' fw-semibold bg-light' : '' ?>" href="<?= e($messageListUrl('archived', $messageAttention)) ?>" <?= $messageArchiveView ? 'aria-current="page"' : '' ?>>Archive</a>
+        <a class="site-link<?= !$messageArchiveView ? ' fw-semibold' : '' ?>" href="<?= e($messageListUrl(null, $messageAttention)) ?>" <?= !$messageArchiveView ? 'aria-current="page"' : '' ?>>Inbox</a>
+        <a class="site-link<?= $messageArchiveView ? ' fw-semibold' : '' ?>" href="<?= e($messageListUrl('archived', $messageAttention)) ?>" <?= $messageArchiveView ? 'aria-current="page"' : '' ?>>Archive</a>
     </nav>
     <nav aria-label="Email alert filter">
         <a class="site-link" href="<?= e($messageListUrl($messageFolder, false)) ?>"<?= !$messageAttention ? ' aria-current="true"' : '' ?>>All messages</a>

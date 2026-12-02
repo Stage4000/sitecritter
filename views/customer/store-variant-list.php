@@ -11,7 +11,7 @@
             <h2 class="h4 mb-1"><?= e($product['name']) ?></h2>
             <div class="text-muted small"><?= e($product['price_usd']) ?> USD per variant</div>
         </div>
-        <a class="btn btn-primary text-white text-decoration-none d-inline-flex align-items-center" style="min-height:44px" href="<?= e($variantsPath) ?>/new">Add variant</a>
+        <a class="btn btn-primary text-decoration-none d-inline-flex align-items-center" style="min-height:44px" href="<?= e($variantsPath) ?>/new">Add variant</a>
     </div>
 
     <?php if ($variants === []): ?>

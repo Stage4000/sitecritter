@@ -127,14 +127,20 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           CHROMIUM_BIN: /usr/bin/google-chrome
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          WORKSPACE_APPEARANCE_HTML_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
+          WORKSPACE_APPEARANCE_REPORT: ${{ runner.temp }}/workspace-appearance-report.json
+          WORKSPACE_APPEARANCE_SCREENSHOTS: ${{ runner.temp }}/workspace-appearance-renders
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
+          mkdir -p "$WORKSPACE_APPEARANCE_HTML_DIR"
+          php tests/Browser/render-screenshot-fixtures.php "$WORKSPACE_APPEARANCE_HTML_DIR"
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test tests/Browser/BuilderEditorFormsTest.mjs
           node --test tests/Browser/BuilderSettingsInlineTest.mjs
           node --test tests/Browser/EmailAlertSettingsInlineTest.mjs
           node --test tests/Browser/BlogLayoutInlineTest.mjs
           node --test tests/Browser/StoreSettingsInlineTest.mjs
+          node --test tests/Browser/WorkspaceAppearanceTest.mjs
           node --test tests/Browser/BuilderQuickFactsTest.mjs
           node --test tests/Browser/StatisticsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
@@ -146,6 +152,17 @@ jobs:
           node --test tests/Browser/SupportDeskTest.mjs
           node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
+
+      - name: Retain synthetic private workspace appearance captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: private-workspace-appearance-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/workspace-appearance-report.json
+            ${{ runner.temp }}/workspace-appearance-renders
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Verify shared Media with native MariaDB and two HTTP workers
         env:

@@ -1,0 +1,9 @@
+# Shared private workspace appearance
+
+Customer module workspaces use the same neutral Light/Dark palette as Dashboard and Plans. Navigation, saved folder/filter selection, cards, reading text, inputs, primary and secondary actions, warnings, errors and success feedback share these colors. Form controls and keyboard outlines remain visible; scrollable areas inherit the palette. Existing website accents remain decorative in Forum and Blog previews.
+
+This changes presentation in the private panel. Public website documents, public entry pages, member pages and staff screens retain their own styles. Routes, form fields, guards, permissions, save behavior and publication remain unchanged. The shared navigation partial uses palette variables rather than separate fixed Messages colors. Obsolete forced-white Store button text and fixed-light folder backgrounds are removed. Flexible fieldsets keep Paid Access choices within a narrow screen with enlarged text.
+
+`WorkspaceAppearanceTest.mjs` loads all 48 existing customer workspace HTML fixtures produced by the real views. It checks phone Light and desktop Dark rendering, opposite-device explicit choices, text and focus contrast, common control sizes, neutral surfaces, selected navigation and retained decorative accents. Fourteen native phone cases use 200% text, with a separate forced-color keyboard check and public/staff controls. Module scripts are deliberately unavailable in this appearance suite; existing routed browser journeys verify actual interactions separately. Fixtures inject roles and disposable records; they do not prove live authentication or human usability.
+
+The current matrix has 115 checks and 96 captured PNGs, separate from the broader 122-screen HTML inventory and its unrun full capture grid. CI retains the appearance report and captures. Novice, physical-device and screen-reader acceptance stays open in Trello.
