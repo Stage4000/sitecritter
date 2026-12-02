@@ -3,7 +3,6 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {readFileSync,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {tmpdir} from 'node:os';
 import {createInterface} from 'node:readline';
 import {before,after,test} from 'node:test';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -53,7 +52,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
  await page.getByLabel('I approve selecting this reviewed release.').check();await submit(page.getByRole('button',{name:'Publish checked release'}));await page.getByRole('status').waitFor();assert.ok(!results.at(-1).selected.files['reach/index.html']);assert.ok(!results.at(-1).selected.files['sitemap.xml'].includes('/reach'));
  await page.getByLabel('Release',{exact:true}).selectOption(first.id);await page.getByLabel('I approve selecting this previous release.').check();await submit(page.getByRole('button',{name:'Select previous release'}),true);await page.getByRole('status').waitFor();assert.equal(results.at(-1).selected.id,first.id);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- const dir=process.env.BUILDER_RELEASE_SCREENSHOTS||resolve(tmpdir(),'builder-release-renders');mkdirSync(dir,{recursive:true});await page.screenshot({path:resolve(dir,`publication-${width}.png`),fullPage:true});
+ const dir=process.env.BUILDER_RELEASE_SCREENSHOTS;if(dir){mkdirSync(dir,{recursive:true});await page.screenshot({path:resolve(dir,`publication-${width}.png`),fullPage:true});}
  const before=results.at(-1);const denied=await call({method:'POST',path:'/services/10/builder/releases',form:{_csrf:'wrong',action:'save',revision:before.revision,redirects:'/x -> /'}});assert.equal(denied.status,409);assert.equal(denied.revision,before.revision);assert.equal(denied.selected.id,first.id);
  const revoked=await call({method:'POST',path:'/services/10/builder/releases',active:false,form:{_csrf:'publication-fixture-token',action:'save',revision:before.revision,redirects:'/x -> /'}});assert.equal(revoked.status,409);assert.equal(revoked.selected.id,first.id);assert.equal(revoked.revision,before.revision);
  assert.equal((await call({method:'GET',path:'/services/10/builder/releases',customer:2})).status,404);assert.deepEqual(unexpected,[]);

@@ -140,9 +140,6 @@ jobs:
 
       - name: Run native browser editor form regressions
         env:
-          BUILDER_DRAFT_SCREENSHOTS: ${{ runner.temp }}/builder-draft-renders
-          ARTICLE_DRAFT_SCREENSHOTS: ${{ runner.temp }}/article-draft-renders
-          STORE_PRODUCT_SCREENSHOTS: ${{ runner.temp }}/store-product-renders
           BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
           FORUM_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-forum-fixtures
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
@@ -151,18 +148,9 @@ jobs:
           STAFF_APPEARANCE_HTML_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
           PANEL_FIELD_LABELS_HTML_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
           PANEL_FIELD_LABELS_REPORT: ${{ runner.temp }}/panel-field-labels-report.json
-          PANEL_FIELD_LABELS_SCREENSHOTS: ${{ runner.temp }}/panel-field-labels-renders
           STAFF_APPEARANCE_REPORT: ${{ runner.temp }}/staff-appearance-report.json
-          STAFF_APPEARANCE_SCREENSHOTS: ${{ runner.temp }}/staff-appearance-renders
           WORKSPACE_APPEARANCE_REPORT: ${{ runner.temp }}/workspace-appearance-report.json
-          WORKSPACE_APPEARANCE_SCREENSHOTS: ${{ runner.temp }}/workspace-appearance-renders
-          FORUM_CATEGORY_SCREENSHOT_DIR: ${{ runner.temp }}/forum-category-renders
           CHROMIUM_BIN: /usr/bin/google-chrome
-          BUILDER_RELEASE_SCREENSHOTS: ${{ runner.temp }}/builder-release-renders
-          CONTEXT_GUIDE_SCREENSHOTS: ${{ runner.temp }}/sitecritter-context-guide
-          STORE_MEDIA_SCREENSHOT_DIR: ${{ runner.temp }}/sitecritter-store-media
-          MEDIA_SCREENSHOT_DIR: ${{ runner.temp }}/sitecritter-media
-          STATISTICS_SCREENSHOT_DIR: ${{ runner.temp }}/sitecritter-statistics
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
@@ -182,7 +170,6 @@ jobs:
           node --test tests/Browser/CustomerProfileTest.mjs
           node --test tests/Browser/SignupFunnelTest.mjs
           node --test tests/Browser/CustomerServiceNavigationTest.mjs
-          mkdir -p "$MEDIA_SCREENSHOT_DIR"
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test tests/Browser/StoreMediaTest.mjs
           php tests/Browser/render-forum-fixtures.php "$FORUM_TEST_HTML_DIR"
@@ -196,7 +183,6 @@ jobs:
           node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
           node --test tests/Browser/SiteHealthTest.mjs
-          mkdir -p "$STATISTICS_SCREENSHOT_DIR"
           node --test tests/Browser/StatisticsTest.mjs
           node --test tests/Browser/ModuleRecoveryTest.mjs
           node --test tests/Browser/FormsReceiptWorkflowTest.mjs
@@ -209,33 +195,6 @@ jobs:
           node --test tests/Browser/PaidAccessOfferTest.mjs
           node --test tests/Browser/ContextGuideTest.mjs
 
-      - name: Retain inline Builder draft captures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: builder-draft-inline-${{ github.sha }}
-          path: ${{ runner.temp }}/builder-draft-renders
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Retain inline article draft captures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: article-draft-inline-${{ github.sha }}
-          path: ${{ runner.temp }}/article-draft-renders
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Retain inline Store product captures
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: store-product-inline-${{ github.sha }}
-          path: ${{ runner.temp }}/store-product-renders
-          if-no-files-found: warn
-          retention-days: 14
-
       - name: Retain synthetic panel field label evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -243,75 +202,26 @@ jobs:
           name: panel-field-labels-${{ github.sha }}
           path: |
             ${{ runner.temp }}/panel-field-labels-report.json
-            ${{ runner.temp }}/panel-field-labels-renders
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Retain synthetic staff screen appearance captures
+      - name: Retain synthetic staff screen appearance report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: staff-screen-appearance-${{ github.sha }}
           path: |
             ${{ runner.temp }}/staff-appearance-report.json
-            ${{ runner.temp }}/staff-appearance-renders
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Retain synthetic private workspace appearance captures
+      - name: Retain synthetic private workspace appearance report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: private-workspace-appearance-${{ github.sha }}
           path: |
             ${{ runner.temp }}/workspace-appearance-report.json
-            ${{ runner.temp }}/workspace-appearance-renders
-            ${{ runner.temp }}/forum-category-renders
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Retain Builder publication rendering evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: builder-publication-renders-${{ github.sha }}
-          path: ${{ runner.temp }}/builder-release-renders
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Retain Store product photo evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: synthetic-store-media-${{ github.sha }}
-          path: ${{ runner.temp }}/sitecritter-store-media
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Retain shared Media rendering evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: synthetic-media-${{ github.sha }}
-          path: ${{ runner.temp }}/sitecritter-media
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Retain synthetic statistics rendering evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: synthetic-statistics-${{ github.sha }}
-          path: ${{ runner.temp }}/sitecritter-statistics
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Retain exploratory guide rendering evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: contextual-guide-renders-${{ github.sha }}
-          path: ${{ runner.temp }}/sitecritter-context-guide
           if-no-files-found: warn
           retention-days: 14
 
