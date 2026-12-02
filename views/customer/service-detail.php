@@ -322,11 +322,32 @@
             <div class="card table-card" id="domains" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Domains</h2>
+                    <?php
+                        $domainSearch ??= '';
+                        $connectedDomains ??= $service['domains'];
+                    ?>
+                    <?php if ($isWebsiteService && count($service['domains']) > 1): ?>
+                        <form method="get" action="/services/<?= (int) $service['id'] ?>#domains" role="search" aria-label="Find connected domain" class="mb-3">
+                            <label class="form-label" for="connected-domain-search">Find connected domain</label>
+                            <div class="d-flex flex-wrap gap-2">
+                                <input class="form-control flex-grow-1" style="min-width: 12rem; width: auto" id="connected-domain-search" type="search" name="domain_search" value="<?= e($domainSearch) ?>" maxlength="120" placeholder="Search by domain name">
+                                <button class="btn btn-outline-primary" type="submit">Find</button>
+                                <?php if ($domainSearch !== ''): ?>
+                                    <a class="btn btn-outline-secondary" href="/services/<?= (int) $service['id'] ?>#domains">Show all</a>
+                                <?php endif; ?>
+                            </div>
+                        </form>
+                        <?php if ($domainSearch !== ''): ?>
+                            <p class="small text-muted" role="status">Showing <?= count($connectedDomains) ?> of <?= count($service['domains']) ?> saved connected domains. This does not run a live DNS check.</p>
+                        <?php endif; ?>
+                    <?php endif; ?>
                     <div class="vstack gap-3">
                         <?php if (!$service['domains']): ?>
                             <p class="text-muted mb-0">No domains attached yet.</p>
+                        <?php elseif (!$connectedDomains): ?>
+                            <p class="text-muted mb-0">No connected domains match this name. Try another name or show all.</p>
                         <?php endif; ?>
-                        <?php foreach ($service['domains'] as $domain): ?>
+                        <?php foreach ($connectedDomains as $domain): ?>
                             <section class="border rounded p-3 bg-white" id="connected-domain-<?= (int) $domain['id'] ?>" aria-labelledby="connected-domain-heading-<?= (int) $domain['id'] ?>" tabindex="-1">
                                 <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
                                     <div>
@@ -428,7 +449,7 @@
                                     <p class="small text-muted mb-0">A certificate request is already pending for this domain.</p>
                                 <?php elseif (!in_array($primaryTlsDomain['status'], ['dns_ready', 'ssl_active'], true)): ?>
                                     <p class="small text-muted mb-2">Verify this domain’s DNS before requesting a certificate.</p>
-                                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#connected-domain-<?= (int) $primaryTlsDomain['id'] ?>">Review this domain’s DNS</a>
+                                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>#connected-domain-<?= (int) $primaryTlsDomain['id'] ?>">Review this domain’s DNS</a>
                                 <?php else: ?>
                                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/ssl/request" class="m-0">
                                         <?= csrf_input() ?>
