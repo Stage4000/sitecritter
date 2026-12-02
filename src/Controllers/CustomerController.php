@@ -284,6 +284,7 @@ class CustomerController
 
         return $this->app->render('customer/service-detail', [
             'mail_action_feedback' => $mailFeedback,
+            'domain_check_feedback' => $this->takeDomainCheckFeedback((int) $user['id'], (int) $user['customer_id'], (int) $service['id']),
             'service' => $service,
             'onboarding' => $this->app->onboarding()->serviceChecklist($service),
             'manual_backup_pending' => $this->app->backups()->hasPendingManualBackup((int) $service['id']),
@@ -507,13 +508,14 @@ class CustomerController
             return $user;
         }
 
-        $returnPath = '/services/' . (int) $request->route('id') . '#domains';
+        $returnPath = '/services/' . (int) $request->route('id');
         if (!verify_csrf((string) $request->input('_csrf'))) {
             flash('danger', 'Your session expired. Please try again.');
 
             return $this->app->redirect($returnPath);
         }
 
+        $verifiedDomainId = null;
         try {
             $service = $this->app->services()->forCustomer((int) $user['customer_id'], (int) $request->route('id'));
 
@@ -535,17 +537,18 @@ class CustomerController
                 throw new RuntimeException('Domain not found.');
             }
 
-            $returnPath = '/services/' . (int) $service['id'] . '#connected-domain-' . $domainId;
+            $verifiedDomainId = $domainId;
             $this->app->domains()->queueDelegationCheck((int) $service['id'], $domainId, (int) $user['id']);
         } catch (RuntimeException $exception) {
+            if ($verifiedDomainId !== null) {
+                return $this->domainCheckFeedbackRedirect($user, (int) $request->route('id'), $verifiedDomainId, 'danger', 'The DNS check could not be queued. Please try again.');
+            }
             flash('danger', $exception->getMessage());
 
             return $this->app->redirect($returnPath);
         }
 
-        flash('success', 'DNS check queued. The last recorded result stays visible until the new check finishes.');
-
-        return $this->app->redirect($returnPath);
+        return $this->domainCheckFeedbackRedirect($user, (int) $request->route('id'), $domainId, 'success', 'DNS check queued. The last recorded result stays visible until the new check finishes.');
     }
 
     public function requestSsl(Request $request): Response
@@ -755,6 +758,35 @@ class CustomerController
         }
 
         return $this->mailFeedbackRedirect($request, $user, 'forwarders', 'success', 'Forwarder created.');
+    }
+
+    /** @param array<mixed> $user */
+    private function domainCheckFeedbackRedirect(array $user, int $serviceId, int $domainId, string $type, string $message): Response
+    {
+        $_SESSION['customer_domain_check_feedback'] = [
+            'user_id' => (int) $user['id'], 'customer_id' => (int) $user['customer_id'], 'service_id' => $serviceId,
+            'domain_id' => $domainId, 'type' => $type, 'message' => $message,
+        ];
+
+        return $this->app->redirect('/services/' . $serviceId . '#connected-domain-' . $domainId);
+    }
+
+    /** @return array{domain_id:int,type:string,message:string}|null */
+    private function takeDomainCheckFeedback(int $userId, int $customerId, int $serviceId): ?array
+    {
+        $feedback = $_SESSION['customer_domain_check_feedback'] ?? null;
+        if (!is_array($feedback) || ($feedback['user_id'] ?? null) !== $userId
+            || ($feedback['customer_id'] ?? null) !== $customerId || ($feedback['service_id'] ?? null) !== $serviceId) {
+            return null;
+        }
+
+        unset($_SESSION['customer_domain_check_feedback']);
+        if (!is_int($feedback['domain_id'] ?? null) || !is_string($feedback['message'] ?? null)
+            || !in_array($feedback['type'] ?? null, ['success', 'danger'], true)) {
+            return null;
+        }
+
+        return ['domain_id' => $feedback['domain_id'], 'type' => $feedback['type'], 'message' => $feedback['message']];
     }
 
     /** @param array<mixed> $user */

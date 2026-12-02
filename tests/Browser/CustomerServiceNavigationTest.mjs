@@ -177,6 +177,7 @@ test('domain card distinguishes the previous DNS check from the next action',asy
     const domain=page.getByRole('region',{name:'first.example.invalid',exact:true});
     assert.equal(await domain.getByText('2026-12-01 15:25:00',{exact:true}).count(),1);
     assert.equal(await domain.getByText('Expected nameservers: ns1.example.invalid. Observed: ns1.old.example.invalid.',{exact:true}).count(),1);
+    assert.match(await domain.getByRole('status').innerText(),/^DNS check queued/);
     const button=domain.getByRole('button',{name:'Run delegation check'});
     assert.ok((await button.boundingBox()).height>=44);
     assert.equal(await button.evaluate(el=>el.form.getAttribute('action')),'/services/10/domains/21/verify');

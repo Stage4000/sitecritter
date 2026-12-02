@@ -340,6 +340,9 @@
                                     <div class="small mt-2">Last recorded DNS check:
                                         <strong><?= e((string) ($domain['delegation_checked_at'] ?? 'No result yet')) ?></strong>
                                     </div>
+                                    <?php if (($domain_check_feedback['domain_id'] ?? null) === (int) $domain['id']): ?>
+                                        <p class="alert alert-<?= e($domain_check_feedback['type']) ?> mt-2 mb-2" role="status"><?= e($domain_check_feedback['message']) ?></p>
+                                    <?php endif; ?>
                                     <?php if ($domain['status'] === 'pending_dns'): ?>
                                         <?php if (!empty($service['dns_nameservers'])): ?>
                                             <p class="small text-muted mb-2">Compare your registrar’s nameservers with the ones SiteCritter lists for this website. After correcting them, run another check. A queued check is not a result.</p>
