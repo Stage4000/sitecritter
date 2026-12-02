@@ -1,0 +1,57 @@
+import {test, before, after} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {pathToFileURL, fileURLToPath} from 'node:url';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
+const assets=new Map([
+    ['/assets/app.css', ['text/css', readFileSync(new URL('../../public/assets/app.css',import.meta.url))]],
+    ['/assets/sitecritter-guide-mascot.webp', ['image/webp', readFileSync(new URL('../../public/assets/sitecritter-guide-mascot.webp',import.meta.url))]],
+    ['/test-bootstrap.css', ['text/css', bootstrap]],
+]);
+const origin='https://backup-summary.example.test';
+let browser;
+before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
+after(async()=>{await browser?.close();});
+
+for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'light']]) {
+    test(`backup summary: ${scenario}, ${width}px, JavaScript off`,async t=>{
+        const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),scenario],{encoding:'utf8'});
+        assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
+        const context=await browser.newContext({viewport:{width,height:950},colorScheme:theme,javaScriptEnabled:false});
+        t.after(()=>context.close());
+        const unexpected=[];
+        await context.route('**/*',route=>{
+            const request=route.request(),url=new URL(request.url());
+            if(url.origin!==origin||request.method()!=='GET'){unexpected.push(request.method()+' '+url.href);return route.abort();}
+            if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:php.stdout});
+            if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+            const asset=assets.get(url.pathname);
+            if(asset)return route.fulfill({contentType:asset[0],body:asset[1]});
+            unexpected.push(url.pathname);return route.abort();
+        });
+        const page=await context.newPage();await page.goto(origin);page.setDefaultTimeout(5000);
+        const summary=page.getByRole('region',{name:'Backup activity',exact:true});
+        const button=page.getByRole('button',{name:'Back up builder content and settings',exact:true});
+        assert.equal(await summary.isVisible(),true);
+        assert.match(await summary.innerText(),/A completed entry does not verify that a restore will work/);
+        if(scenario==='failure'){
+            assert.match(await summary.innerText(),/Latest entry\s+failed/);
+            assert.match(await summary.innerText(),/Completed 2026-12-01 05:16:00/);
+            assert.equal(await page.getByText('Synthetic backup failure',{exact:true}).isVisible(),true);
+            assert.equal(await button.isEnabled(),true);
+        }else{
+            assert.match(await summary.innerText(),/Latest entry\s+queued/);
+            assert.match(await summary.innerText(),/No completed backup is recorded/);
+            assert.equal(await button.isEnabled(),false);
+        }
+        const disclosure=page.locator('#backups details summary');await disclosure.press('Enter');
+        assert.equal(await page.locator('#backups details').evaluate(el=>el.open),true);
+        assert.equal(await summary.isVisible(),true);
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        assert.deepEqual(unexpected,[]);
+    });
+}

@@ -70,4 +70,29 @@ return [
         test_assert_true(str_contains($render([]),'No backups yet.'));
         $row['last_error']='<script>bad</script>';test_assert_true(!str_contains($render([$row]),'<script>'));
     },
+    'backup activity distinguishes a newer failure from the latest recorded completion' => static function (): void {
+        $row = ['backup_type' => 'manual', 'storage_path' => null, 'size_bytes' => null, 'last_error' => null];
+        $failure = ['status' => 'failed', 'created_at' => '<today>', 'last_error' => 'Fixture error'] + $row;
+        $completion = ['status' => 'completed', 'created_at' => '2026-12-01', 'completed_at' => '2026-12-01 05:16:00'] + $row;
+        $render = static function (array $backups): string {
+            $service = ['id' => 10, 'backups' => $backups];
+            ob_start();
+            try {
+                require dirname(__DIR__, 2) . '/views/customer/partials/service-backups.php';
+                return (string) ob_get_contents();
+            } finally {
+                ob_end_clean();
+            }
+        };
+        $html = $render([$failure, $completion]);
+        test_assert_true(str_contains($html, 'Recorded &lt;today&gt;'));
+        test_assert_true(str_contains($html, 'Review the error in the history below.'));
+        test_assert_true(str_contains($html, 'Completed 2026-12-01 05:16:00'));
+        test_assert_true(str_contains($html, 'A completed entry does not verify that a restore will work.'));
+        test_assert_true(!str_contains($html, 'No completed backup is recorded.'));
+        unset($completion['completed_at']);
+        test_assert_true(str_contains($render([$completion]), 'Recorded 2026-12-01; completion time not recorded.'));
+        test_assert_true(str_contains($render([$failure]), 'No completed backup is recorded.'));
+        test_assert_true(!str_contains($render([]), 'id="backup-summary-heading"'));
+    },
 ];
