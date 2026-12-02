@@ -29,7 +29,7 @@ function screenshot_workspace_context(string $view, string $route, array $base):
       'canChooseProductPhoto'=>true,'productPhoto'=>null,'photoSelectionPending'=>false,
       'productPath'=>$prefix.'/store/products/1','variantsPath'=>$prefix.'/store/products/1/variants','variant'=>$variant,'variants'=>[$variant],
       'storeSettingsPath'=>$prefix.'/store/settings','settingsPath'=>$prefix.'/store/settings','threshold'=>'3','lowStockThreshold'=>3,
-      'quotesPath'=>$prefix.'/store/quotes','drafts'=>[],'draft'=>['id'=>1,'product_name'=>$product['name'],'variant_name'=>null,'sku'=>$product['sku'],'quantity'=>2,'unit_price_minor'=>1250,'subtotal_minor'=>2500,'currency'=>'USD'],
+      'quotesPath'=>$prefix.'/store/quotes','drafts'=>[],'draft'=>['id'=>1,'product_name'=>$product['name'],'variant_name'=>null,'sku'=>$product['sku'],'quantity'=>2,'unit_price_minor'=>1250,'subtotal_minor'=>2500,'currency'=>'USD','created_at'=>'2026-10-27 12:34:56'],
       'sourcePath'=>$prefix.'/store/products/1','quotePath'=>$prefix.'/store/products/1/quote','variantPickerPath'=>$prefix.'/store/products/1/quote','hasSelectedVariant'=>false,
       'source'=>['product_name'=>$product['name'],'variant_name'=>null,'price'=>'12.50','sku'=>$product['sku'],'stock_quantity'=>null,'has_variants'=>false,'product_available'=>true],
       'key'=>str_repeat('a',64),'quantity'=>'2','productRevision'=>1,'variantRevision'=>null,
