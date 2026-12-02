@@ -5,6 +5,32 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/Support/FormsDeliveryFixture.php';
 
 return [
+    'origin page filter keeps saved deleted-page receipts scoped through inbox and archive' => static function (): void {
+        [$fixture, $app, $pdo] = forms_delivery_fixture(false);
+        try {
+            $insert = $pdo->prepare('INSERT INTO website_form_submissions
+                (id, website_id, page_id, source_page_id, source_page_title, submitted_name, submitted_email, submitted_message, created_at, inbox_archived_at)
+                VALUES (?, 20, ?, ?, ?, ?, ?, ?, NOW(), ?)');
+            $insert->execute([701, $fixture->contactPageId, $fixture->contactPageId, 'Contact', 'A', 'a@example.test', 'First', null]);
+            $insert->execute([702, null, 9001, 'Retired page', 'B', 'b@example.test', 'Second', null]);
+            $insert->execute([703, null, 9001, 'Retired page', 'C', 'c@example.test', 'Third', '2026-01-01']);
+            $forms = $app->forms();
+            $all = $forms->workspace(1, 10);
+            test_assert_same([702, 701], array_map('intval', array_column($all['messages'], 'id')));
+            $old = $forms->workspace(1, 10, null, null, false, false, '', 9001);
+            test_assert_same([702], array_map('intval', array_column($old['messages'], 'id')));
+            test_assert_same([703], array_map('intval', array_column($forms->workspace(1, 10, null, null, true, false, '', 9001)['messages'], 'id')));
+            test_assert_same([], $forms->workspace(1, 10, null, null, false, false, 'First', 9001)['messages']);
+            test_assert_same([701], array_map('intval', array_column($forms->workspace(1, 10, null, null, false, false, '', $fixture->contactPageId)['messages'], 'id')));
+            test_assert_same('Retired page', $old['sourcePages'][array_search(9001, array_map('intval', array_column($old['sourcePages'], 'id')), true)]['title']);
+            $view = new App\View\View(dirname(__DIR__, 2) . '/views', $app);
+            $html = $view->renderStandalone('customer/messages-index', $old);
+            test_assert_true(str_contains($html, 'name="page"') && str_contains($html, 'page=9001') && str_contains($html, 'Clear page filter'));
+            test_assert_true(!str_contains($html, 'a@example.test') && !str_contains($html, 'b@example.test'));
+            test_assert_throws(fn () => $forms->workspace(2, 10, null, null, false, false, '', 9001), RuntimeException::class);
+            test_assert_throws(fn () => $forms->workspace(1, 10, null, null, false, false, '', -1), RuntimeException::class);
+        } finally { $fixture->cleanup(); }
+    },
     'site-scoped inbox and archive show escaped bounded openings while detail keeps the original' => static function (): void {
         [$fixture, $app, $pdo] = forms_delivery_fixture(false);
         try {

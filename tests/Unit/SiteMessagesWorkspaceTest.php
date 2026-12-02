@@ -165,6 +165,8 @@ return [
             $before=$pdo->query('SELECT total_changes()')->fetchColumn();$controller=new App\Controllers\SiteWorkspaceController($app);
             $controller->messages(new App\Http\Request('GET','/services/10/forms',[],[],'',[],[],['id'=>'10']));
             test_assert_same('customer/messages-index',$app->captured[0]);test_assert_same(25,count($app->captured[1]['messages']));
+            $controller->messages(new App\Http\Request('GET','/services/10/forms',['page'=>(string)$fixture->contactPageId],[],'',[],[],['id'=>'10']));
+            test_assert_same($fixture->contactPageId,$app->captured[1]['sourcePageId']);
             $controller->message(new App\Http\Request('GET','/services/10/forms/32',['before'=>'33'],[],'',[],[],['id'=>'10','submissionId'=>'32']));
             test_assert_same('customer/message-detail',$app->captured[0]);test_assert_same(32,(int)$app->captured[1]['message']['id']);test_assert_same(33,$app->captured[1]['before']);
             $pdo->exec('UPDATE services SET customer_id=2 WHERE id=10');
@@ -194,6 +196,11 @@ return [
             if($user!==null) {foreach(['0','-1','1e2','999999999999999999999999'] as $cursor) {
                 $controller->messages(new App\Http\Request('GET','/services/10/forms',['before'=>$cursor],[],'',[],[],['id'=>'10']));test_assert_same(['customer/messages-unavailable',[],404],$app->captured);
             }test_assert_same(0,$app->formCalls);
+                foreach (['0','-1','1e2','999999999999999999999999'] as $page) {
+                    $controller->messages(new App\Http\Request('GET','/services/10/forms',['page'=>$page],[],'',[],[],['id'=>'10']));
+                    test_assert_same(['customer/messages-unavailable',[],404],$app->captured);
+                }
+                test_assert_same(0,$app->formCalls);
                 $controller->messages(new App\Http\Request('GET','/services/10/forms',[],[],'',[],[],['id'=>'10']));
                 test_assert_same(1,$app->formCalls);test_assert_same(['customer/messages-unavailable',[],404],$app->captured);
             }

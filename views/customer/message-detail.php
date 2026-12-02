@@ -1,5 +1,6 @@
 <?php
 $messageWorkspacePath = '/services/' . (string)$service['id'] . '/forms';
+$sourcePageId = $sourcePageId ?? null;
 $messageSearch = $messageSearch ?? '';
 $messageIsArchived = !empty($message['inbox_archived_at']);
 $messageReplyAddress = (string)($message['submitted_email'] ?? '');
@@ -8,10 +9,11 @@ $messageArchiveView = !empty($archiveView);
 $messageEmailState = (string)($message['email_state'] ?? 'not_recorded');
 $emailAlertFailedBeforeSending = $messageEmailState === 'failed_preflight';
 $messageListQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$before,
-    'alerts'=>!empty($alertAttention) ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch]);
+    'alerts'=>!empty($alertAttention) ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch, 'page'=>$sourcePageId]);
 $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
 // Do not target the row when a move or alert-state change excluded it from these results.
 $messageMatchesList = $messageSearch === '' && $messageIsArchived === $messageArchiveView
+    && ($sourcePageId === null || (int)($message['source_page_id'] ?? 0) === $sourcePageId)
     && (empty($alertAttention) || in_array($message['email_state'] ?? '', ['failed_preflight', 'unknown'], true))
     && ($before === null || (int)$message['id'] < $before);
 $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message['id'] : '';
