@@ -191,7 +191,7 @@ final class StoreProducts
                     throw new DomainException('Product variant unavailable.');
                 }
             } else {
-                if (!$forQuote && $search !== '') {
+                if ($search !== '') {
                     $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
                     $sql .= " AND (v.name LIKE :search_name ESCAPE '!' OR v.sku LIKE :search_sku ESCAPE '!')";
                     $parameters['search_name'] = $pattern;

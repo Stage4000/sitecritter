@@ -17,6 +17,7 @@ try {
             'title' => 'Tip ' . $n,
             'slug' => 'tip-' . $n,
             'body' => 'Synthetic draft body',
+            'summary' => $n === 2 ? 'Quick & useful <draft> overview' : '',
             'category' => 'Tips & Tools',
         ], 0, 1);
     }
