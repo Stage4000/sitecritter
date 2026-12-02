@@ -15,6 +15,7 @@
         <h2 class="h4"><?= e($source['product_name']) ?><?php if ($source['variant_name'] !== null): ?> · <?= e($source['variant_name']) ?><?php endif; ?></h2>
         <p><?= e($source['price']) ?> USD per unit · SKU <?= e($source['sku']) ?></p>
     <?php endif; ?>
+    <?php if (!empty($prefilledQuantity)): ?><p>Quantity was prefilled. Review the current item price and availability before saving a new estimate. The original saved quote has not changed.</p><?php endif; ?>
     <?php if ($recovery): ?>
         <?php if (($submittedQuantity ?? null) !== null): ?><p>Entered quantity <?= e($submittedQuantity) ?></p><?php endif; ?>
     <?php elseif ($source !== null): ?>
