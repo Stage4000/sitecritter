@@ -529,6 +529,9 @@ return [
         test_assert_same(200, $status);
         test_assert_true(str_contains($html, 'category=1&amp;q=50%25_&amp;before=3'));
         test_assert_true(!str_contains($html, 'Offer 50XP'));
+        [$foreignStatus, , $foreignBody] = $send('GET', '/services/12/forum/threads', [], ['q' => '50%_']);
+        test_assert_same(404, $foreignStatus);
+        test_assert_true(!str_contains($foreignBody, 'Offer 50%_'));
         [$invalid, , $error] = $send('GET', '/services/10/forum/threads', [], ['q' => str_repeat('x', 121)]);
         test_assert_same(422, $invalid);
         test_assert_true(str_contains($error, 'forum-search-error'));
