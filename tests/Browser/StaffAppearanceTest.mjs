@@ -113,3 +113,53 @@ test('Forced colors preserve staff form focus and named scroll regions', async t
 for (const view of ['home', 'customer/dashboard', 'customer/forum-index', 'admin/support-inbox', 'admin/customer-preview', 'member/downloads']) test(`${view} does not inherit staff scope`, async t => {
     const entry = manifest.entries.find(e => e.view === view); assert.ok(entry); const page = await open(t, entry, { width: 1440, theme: 'dark' }); assert.equal(await page.locator('.site-admin').count(), 0);
 });
+
+for (const theme of ['light', 'dark']) for (const reduced of ['no-preference', 'reduce']) test(`Staff destructive outline text remains readable at rest, hover and keyboard focus: ${theme}, ${reduced}`, {timeout:30000}, async t => {
+    const entry = entries.find(e => e.view === 'admin/platform-settings');
+    const page = await open(t, entry, {width:1440,theme});
+    await page.emulateMedia({reducedMotion:reduced});
+    // Open only the synthetic disclosure; never activate either grant/revoke action.
+    await page.locator('button[value="revoke"]').evaluate(el => { el.closest('details').open = true; });
+    const button = page.getByRole('button', {name:'Revoke Super admin',exact:true});
+    await button.scrollIntoViewIfNeeded();
+    const box = await button.boundingBox();
+    const snapshot = () => button.evaluate(el => {
+        const style = getComputedStyle(el);
+        return { color:style.color, background:style.backgroundColor, hovered:el.matches(':hover'),
+            focused:el.matches(':focus-visible'), outline:style.outlineWidth,
+            properties:style.transitionProperty, duration:style.transitionDuration };
+    });
+    const check = async state => {
+        for (const ms of [0, 75, 150]) {
+            await button.evaluate((el, ms) => {
+                getComputedStyle(el).color;
+                for (const animation of el.getAnimations()) {
+                    animation.pause();
+                    animation.currentTime = ms;
+                }
+            }, ms);
+            const issues = (await audit(page, theme)).filter(issue => issue.includes('Revoke Super admin'));
+            assert.deepEqual(issues, [], state + ' at ' + ms + 'ms');
+        }
+    };
+    await page.mouse.move(1, 1);
+    await check('rest');
+    const rest = await snapshot();
+    assert.equal(rest.properties, 'box-shadow', 'Foreground, background, and border changes must be instantaneous');
+    if (reduced === 'reduce') assert.equal(rest.duration, '0s');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await check('hover');
+    const hover = await snapshot();
+    assert.equal(hover.hovered, true);
+    assert.notEqual(hover.color, rest.color);
+    assert.notEqual(hover.background, rest.background);
+    await page.mouse.move(1, 1);
+    await page.keyboard.press('Tab');
+    await button.focus();
+    await check('focus');
+    const focus = await snapshot();
+    assert.equal(focus.focused, true);
+    assert.ok(parseFloat(focus.outline) >= 2);
+    assert.equal(focus.color, hover.color);
+    assert.equal(focus.background, hover.background);
+});
