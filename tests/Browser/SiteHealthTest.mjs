@@ -183,6 +183,12 @@ for (const width of [390, 1280]) {
         assert.match(await publication.innerText(), /Last verification: Not verified here/);
         assert.match(await publication.innerText(), /Withdrawal recorded: [^\n]+ UTC/);
         assert.equal(await publication.getByRole('link').getAttribute('href'), '/services/22#website');
+        const hosting = page.locator('#website');
+        await Promise.all([page.waitForURL('https://health.example.test/services/22#website'), publication.getByRole('link').press('Enter')]);
+        assert.match(await hosting.innerText(), /enrolled in Builder, but Builder editing isn’t available on this plan/);
+        assert.doesNotMatch(await hosting.innerText(), /not enrolled|hosts your custom website/i);
+        assert.equal(await hosting.getByRole('link', { name: 'Review the saved publication status' }).getAttribute('href'), '#site-health');
+        assert.equal(await page.getByRole('button', { name: 'Enable website builder', exact: true }).count(), 0);
         assert.equal(await page.getByRole('link', { name: 'Open builder', exact: true }).count(), 0);
     });
 }
