@@ -150,6 +150,7 @@ $fixture = static function (callable $exercise): void {
     $app->router()->get('/account', static function () use ($app): Response { $app->unexpectedWrites++; return new Response('private profile'); });
     $app->router()->get('/catalog', static fn (): Response => new Response('catalog fixture'));
     $app->router()->post('/orders', [CustomerController::class, 'createOrder']);
+    $app->router()->post('/orders/free-website', [CustomerController::class, 'startFreeWebsite']);
     $app->router()->post('/billing/checkout', [CustomerController::class, 'startStripeCheckout']);
     $app->router()->get('/services/{id}', static fn (): Response => new Response('service fixture'));
     $app->router()->get('/services/{id}/builder', static fn (): Response => new Response('builder fixture'));
@@ -205,6 +206,7 @@ return [
             test_assert_same(403, $part($request($app, 'GET', '/support/services/7/pages/71'), 'status'));
             test_assert_same(404, $part($request($app, 'GET', '/support/services/8'), 'status'));
             test_assert_same(403, $part($request($app, 'GET', '/account'), 'status'));
+            test_assert_same(403, $part($request($app, 'POST', '/orders/free-website', $csrf + ['plan_id'=>'3']), 'status'));
             test_assert_same(403, $part($request($app, 'POST', '/billing/checkout', $csrf), 'status'));
             test_assert_same(0, $app->unexpectedWrites);
             test_assert_same(403, $part($request($app, 'POST', '/admin/customer-support/end'), 'status'));
@@ -400,6 +402,8 @@ return [
             test_assert_same([91], array_map('intval', array_column($app->rendered['invoices'], 'id')));
             test_assert_same(200, $part($request($app, 'GET', '/catalog'), 'status'));
             test_assert_same('/catalog', $part($request($app, 'POST', '/orders', ['plan_id'=>'3']), 'headers')['Location']);
+            test_assert_same(403, $part($request($app, 'POST', '/orders/free-website', ['plan_id'=>'3']), 'status'));
+            test_assert_same('/catalog', $part($request($app, 'POST', '/orders/free-website', $csrf + ['plan_id'=>'3']), 'headers')['Location']);
             test_assert_same([], $app->purchaseCalls);
             test_assert_same('/dashboard#invoice-91', $part($request($app, 'POST', '/orders', $csrf + ['plan_id'=>'3', 'parent_service_id'=>'7']), 'headers')['Location']);
             test_assert_same('/dashboard', $part($request($app, 'POST', '/billing/checkout', $csrf + ['invoice_id'=>'92']), 'headers')['Location']);

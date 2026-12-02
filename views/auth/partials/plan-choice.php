@@ -4,7 +4,9 @@
         <?php if (isset($signup_plan)): ?>
             <p class="site-auth-plan-name"><?= e($signup_plan['product_name']) ?> · <?= e($signup_plan['name']) ?></p>
             <p><?= format_money($signup_plan['price_monthly']) ?> / month</p>
-            <p>You’ll review the current price and details before creating an order.</p>
+            <p><?= \App\Services\FreeWebsiteSignup::eligible($signup_plan)
+                ? 'This free plan requires approval for your account. No payment is required.'
+                : 'You’ll review the current price and details before creating an order.' ?></p>
         <?php else: ?>
             <p>That plan can’t be confirmed right now. You can choose from the current plans after account setup.</p>
         <?php endif; ?>
