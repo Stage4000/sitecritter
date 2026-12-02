@@ -27,6 +27,20 @@ $filteredPath = $topic === null ? $articlesPath : $articlesPath . '?topic=' . ra
         </form>
     <?php endif; ?>
 
+    <?php if (!empty($savedTopics)): ?>
+        <form class="my-4" method="get" action="<?= e($articlesPath) ?>" aria-label="Choose a saved article topic">
+            <label class="form-label fw-semibold" for="article-saved-topic">Saved topic</label>
+            <div class="d-flex flex-wrap gap-2">
+                <select class="form-select" style="max-width:22rem; min-height:44px" id="article-saved-topic" name="topic" aria-describedby="article-saved-topic-help">
+                    <option value="">All topics</option>
+                    <?php foreach ($savedTopics as $savedTopic): ?><option value="<?= e($savedTopic) ?>"<?= $topic === $savedTopic ? ' selected' : '' ?>><?= e($savedTopic) ?></option><?php endforeach; ?>
+                </select>
+                <button class="btn btn-outline-primary" type="submit" style="min-height:44px">Show saved topic</button>
+            </div>
+            <p class="form-text mb-0" id="article-saved-topic-help"><?= !empty($savedTopicsLimited) ? 'Showing the first 50 saved topics. Enter another exact topic above if it is not listed.' : 'Choose a topic already used by this website’s saved drafts, including drafts on older pages.' ?> Choosing a topic does not save or publish anything.</p>
+        </form>
+    <?php endif; ?>
+
     <?php if ($articles === []): ?>
         <?php if ($before !== null): ?>
             <h2>No older articles</h2>
