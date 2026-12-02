@@ -49,8 +49,12 @@ class FormService
             throw new RuntimeException('Website messages are unavailable.');
         }
         $websiteId = (int) $service['website']['id'];
-        $sql = "SELECT m.id, m.submitted_name, m.submitted_email, m.submitted_phone,
-                       m.submitted_message, m.created_at, m.inbox_archived_at, m.inbox_revision,
+        // Keep the full visitor message and contact fields on detail only.
+        $content = $submissionId !== null
+            ? 'm.submitted_email, m.submitted_phone, m.submitted_message'
+            : 'SUBSTR(m.submitted_message, 1, 121) AS message_opening';
+        $sql = "SELECT m.id, m.submitted_name, " . $content . ",
+                       m.created_at, m.inbox_archived_at, m.inbox_revision,
                        m.page_id IS NULL AS page_removed, " . self::RECEIPT_TITLE . ",
                        d.id AS email_intent_id,d.state AS email_state,d.attempts AS email_attempts,d.updated_at AS email_updated_at,
                        d.config_revision,d.recipient
@@ -79,6 +83,11 @@ class FormService
             $entry['email_state']=$entry['email_state']??'not_recorded';
             $entry['email_can_retry']=$this->app->formDelivery()->retryAllowed(['service_id'=>$serviceId,'customer_id'=>$customerId,'state'=>$entry['email_state'],'attempts'=>$entry['email_attempts'],'recipient'=>$entry['recipient'],'config_revision'=>$entry['config_revision']],$deliverySettings);
             unset($entry['recipient'],$entry['config_revision']);
+            if ($submissionId === null) {
+                $opening = (string) ($entry['message_opening'] ?? '');
+                $entry['message_preview'] = self::previewOpening($opening);
+                unset($entry['message_opening']);
+            }
         }
         unset($entry);
         $hasOlder = count($messages) > 25;
@@ -89,6 +98,14 @@ class FormService
             'message'=>$submissionId !== null ? $messages[0] : null,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
             'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention];
+    }
+
+    private static function previewOpening(string $opening): string
+    {
+        $truncated = mb_strlen($opening, 'UTF-8') > 120;
+        $visible = mb_substr($opening, 0, 120, 'UTF-8');
+        $visible = trim(preg_replace('/[\s\p{Cc}\p{Cf}]+/u', ' ', $visible) ?? '');
+        return $visible === '' ? '' : $visible . ($truncated ? '…' : '');
     }
 
     public function changeInboxStatus(int $customer, int $service, int $submission, int $actor, int $revision, bool $archive): string

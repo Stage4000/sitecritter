@@ -53,6 +53,9 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
             <li><a class="message-card" href="<?= e($messageWorkspacePath . '/' . $item['id'] . ($messageListQuery !== '' ? '?' . $messageListQuery : '')) ?>">
                 <strong><?= e($item['submitted_name']) ?></strong>
                 <span><?= e($item['created_at']) ?> · <?= e($item['page_title']) ?></span>
+                <?php if (!empty($item['message_preview'])): ?>
+                    <span class="text-break"><?= e($item['message_preview']) ?></span>
+                <?php endif; ?>
                 <span>Email alert: <?= e(\App\Services\FormsDeliveryService::statusLabel((string)($item['email_state'] ?? 'not_recorded'))) ?></span>
                 <span>Read message</span>
             </a></li>
