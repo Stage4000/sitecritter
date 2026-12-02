@@ -142,6 +142,9 @@ jobs:
           FORUM_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-forum-fixtures
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          WORKSPACE_APPEARANCE_HTML_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
+          WORKSPACE_APPEARANCE_REPORT: ${{ runner.temp }}/workspace-appearance-report.json
+          WORKSPACE_APPEARANCE_SCREENSHOTS: ${{ runner.temp }}/workspace-appearance-renders
           CHROMIUM_BIN: /usr/bin/google-chrome
           BUILDER_RELEASE_SCREENSHOTS: ${{ runner.temp }}/builder-release-renders
           CONTEXT_GUIDE_SCREENSHOTS: ${{ runner.temp }}/sitecritter-context-guide
@@ -156,6 +159,7 @@ jobs:
           node --test tests/Browser/EmailAlertSettingsInlineTest.mjs
           node --test tests/Browser/BlogLayoutInlineTest.mjs
           node --test tests/Browser/StoreSettingsInlineTest.mjs
+          node --test tests/Browser/WorkspaceAppearanceTest.mjs
           node --test tests/Browser/BuilderQuickFactsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
           node --test tests/Browser/SignupFunnelTest.mjs
@@ -185,6 +189,17 @@ jobs:
           node --test tests/Browser/BuilderPublicationTest.mjs
           node --test tests/Browser/PaidAccessOfferTest.mjs
           node --test tests/Browser/ContextGuideTest.mjs
+
+      - name: Retain synthetic private workspace appearance captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: private-workspace-appearance-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/workspace-appearance-report.json
+            ${{ runner.temp }}/workspace-appearance-renders
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Retain Builder publication rendering evidence
         if: always()

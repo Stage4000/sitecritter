@@ -171,7 +171,7 @@ for (const width of [320, 768, 1280]) {
             const colors = await page.locator('.forum-thread').evaluate(el => {
                 const css = getComputedStyle(el); return [css.color, css.backgroundColor, css.borderInlineStartColor];
             });
-            assert.deepEqual(colors.slice(0, 2), ['rgb(15, 23, 42)', 'rgb(255, 255, 255)']);
+            assert.deepEqual(colors.slice(0, 2), ['rgb(23, 44, 58)', 'rgb(255, 255, 255)']);
             assert.equal(colors[2], { '#ffffff': 'rgb(255, 255, 255)', '#000000': 'rgb(0, 0, 0)', '#ff00ff': 'rgb(255, 0, 255)' }[accent]);
             await fits(page);
         }
@@ -215,7 +215,7 @@ for (const width of [390, 1280]) {
                 const colors = await page.locator(selector).first().evaluate(el => {
                     const style = getComputedStyle(el); return [style.borderInlineStartColor, style.color, style.backgroundColor];
                 });
-                assert.deepEqual(colors, [expected, 'rgb(15, 23, 42)', 'rgb(255, 255, 255)']);
+                assert.deepEqual(colors, [expected, 'rgb(23, 44, 58)', 'rgb(255, 255, 255)']);
                 assert.ok(!(await page.content()).includes('PRIVATE-THEME-DETAIL'));
                 assert.equal(await page.evaluate(() => window.themeInjected), undefined);
                 await fits(page);
@@ -438,7 +438,7 @@ for (const [width, javascript] of [[390, true], [1280, true], [390, false]]) {
         for (const [theme, border] of [['{"accent":"#fff"}', 'rgb(255, 255, 255)'], ['{"accent":"#000"}', 'rgb(0, 0, 0)'], ['{"accent":"#fff; color:red"}', 'rgb(13, 110, 253)']]) {
             await fixture({ path: previewPath, theme });
             await page.goto(origin + previewPath);
-            assert.deepEqual(await page.locator('.forum-category').first().evaluate(el => { const s=getComputedStyle(el);return [s.color,s.backgroundColor,s.borderInlineStartColor]; }), ['rgb(15, 23, 42)', 'rgb(255, 255, 255)', border]);
+            assert.deepEqual(await page.locator('.forum-category').first().evaluate(el => { const s=getComputedStyle(el);return [s.color,s.backgroundColor,s.borderInlineStartColor]; }), ['rgb(23, 44, 58)', 'rgb(255, 255, 255)', border]);
             await fits(page);
         }
         if (process.env.FORUM_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.FORUM_SCREENSHOT_DIR, `appearance-${width}-${javascript}.png`), fullPage: true });
