@@ -43,6 +43,12 @@ return [
             test_assert_true(str_contains($s,$cue));
             test_assert_true(str_contains($s,'demo@example.invalid'));
             test_assert_same($owned, str_contains($s,'href="/services/10#domains"'));
+            test_assert_same($owned, str_contains($s,'href="/services/10#dns-records">View DNS records on the hosting service'));
+            test_assert_same($owned, str_contains($s,'href="/services/10#ssl">View HTTPS certificates on the hosting service'));
+            test_assert_same($owned, str_contains($s,'No DNS records are listed for the linked website yet.'));
+            test_assert_same($owned, str_contains($s,'No HTTPS certificates are listed for the linked website yet.'));
+            test_assert_same(!$owned, str_contains($s,'No linked hosting service is available from this page.'));
+            test_assert_true(!str_contains($s,'action="/services/12/ssl/request"'));
             if ($expectsMailbox) {
                 test_assert_true(str_contains($s,'for="new-mailbox-domain"'));
                 test_assert_true(str_contains($s,'id="new-mailbox-domain"'));
