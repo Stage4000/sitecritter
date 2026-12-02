@@ -38,6 +38,7 @@ async function environment(t,{width=390,theme='light',javascript=true,fetch=true
 
 for(const width of [390,1440])for(const theme of ['light','dark'])test(`Store product saves canonical fields in place at ${width}px ${theme}`,async t=>{
     const e=await environment(t,{width,theme});const {page,posts,context,control,initial}=e;
+    assert.equal(await page.locator('script[src="/assets/store-draft.js?v=product-inline-1"]').count(),1);
     const token=await page.evaluate(()=>window.productDocumentToken=crypto.randomUUID());
     await name(page).fill('  Studio mug  ');await page.getByLabel('SKU',{exact:true}).fill(' calm-mug ');
     await page.getByLabel('Price in USD',{exact:true}).fill('14.5');await page.getByLabel('Description (optional)',{exact:true}).fill(' First paragraph.\n\nSecond paragraph. ');
