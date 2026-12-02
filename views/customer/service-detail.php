@@ -20,6 +20,24 @@
     <?php
         $isEmailService = $service['service_type'] === 'email_service';
         $isWebsiteService = $service['service_type'] === 'website_hosting';
+        $primaryTlsDomain = null;
+        $certificateRequests = [];
+        if ($isWebsiteService) {
+            foreach ($service['domains'] as $domain) {
+                if ((int) $domain['is_primary'] === 1) {
+                    $primaryTlsDomain = $domain;
+                    break;
+                }
+            }
+            foreach ($service['certificates'] as $certificate) {
+                $certificateDomainId = (int) ($certificate['domain_id'] ?? 0);
+                if ($certificateDomainId > 0 && $certificate['status'] === 'active') {
+                    $certificateRequests[$certificateDomainId] = 'active';
+                } elseif ($certificateDomainId > 0 && $certificate['status'] === 'pending') {
+                    $certificateRequests[$certificateDomainId] ??= 'pending';
+                }
+            }
+        }
         $emailActive = $isEmailService && $service['status'] === 'active';
         $parent = $service['parent_service'] ?? null;
         $parentId = $isEmailService && is_array($parent)
@@ -337,7 +355,7 @@
                                             <button class="btn btn-outline-primary btn-sm" type="submit">Run delegation check</button>
                                         </form>
                                     <?php endif; ?>
-                                    <?php if ($service['service_type'] === 'website_hosting' && $domain['status'] === 'dns_ready'): ?>
+                                    <?php if ($isWebsiteService && $domain['status'] === 'dns_ready' && !isset($certificateRequests[(int) $domain['id']])): ?>
                                         <form method="post" action="/services/<?= e((string) $service['id']) ?>/ssl/request" class="m-0">
                                             <?= csrf_input() ?>
                                             <input type="hidden" name="domain_id" value="<?= e((string) $domain['id']) ?>">
@@ -396,15 +414,32 @@
 
             <div class="card table-card mt-4" id="ssl" tabindex="-1">
                 <div class="card-body">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h2 class="h5 mb-0">SSL certificates</h2>
-                        <?php if ($service['service_type'] === 'website_hosting'): ?>
-                            <form method="post" action="/services/<?= e((string) $service['id']) ?>/ssl/request" class="m-0">
-                                <?= csrf_input() ?>
-                                <button class="btn btn-outline-primary btn-sm" type="submit">Request for primary domain</button>
-                            </form>
-                        <?php endif; ?>
-                    </div>
+                    <h2 class="h5 mb-3">SSL certificates</h2>
+                    <?php if ($isWebsiteService): ?>
+                        <div class="mb-3">
+                            <?php if ($primaryTlsDomain === null): ?>
+                                <p class="small text-muted mb-2">Connect a primary domain before requesting a certificate.</p>
+                                <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#primary-domain">Connect a domain</a>
+                            <?php else: ?>
+                                <?php $primaryCertificateState = $certificateRequests[(int) $primaryTlsDomain['id']] ?? null; ?>
+                                <p class="small mb-2">Primary domain: <strong class="text-break"><?= e($primaryTlsDomain['domain_name']) ?></strong></p>
+                                <?php if ($primaryCertificateState === 'active'): ?>
+                                    <p class="small text-muted mb-0">A certificate is listed as active for this domain.</p>
+                                <?php elseif ($primaryCertificateState === 'pending'): ?>
+                                    <p class="small text-muted mb-0">A certificate request is already pending for this domain.</p>
+                                <?php elseif (!in_array($primaryTlsDomain['status'], ['dns_ready', 'ssl_active'], true)): ?>
+                                    <p class="small text-muted mb-2">Verify this domain’s DNS before requesting a certificate.</p>
+                                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#domains">Review connected domains</a>
+                                <?php else: ?>
+                                    <form method="post" action="/services/<?= e((string) $service['id']) ?>/ssl/request" class="m-0">
+                                        <?= csrf_input() ?>
+                                        <input type="hidden" name="domain_id" value="<?= (int) $primaryTlsDomain['id'] ?>">
+                                        <button class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" type="submit">Request for primary domain</button>
+                                    </form>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
                     <?php if ($parentId > 0): ?>
                         <p class="small text-muted">These certificates come from the linked hosting service. Open it to review website HTTPS or request a certificate.</p>
                         <a class="btn btn-outline-secondary d-inline-flex align-items-center mb-3" style="min-height:44px" href="/services/<?= $parentId ?>#ssl">View HTTPS certificates on the hosting service</a>

@@ -148,3 +148,38 @@ for(const width of [320,1440])test(`native mailbox context, large text and form 
     }
     await page.emulateMedia({forcedColors:'active'});const create=page.getByRole('button',{name:'Create mailbox',exact:true});await create.focus();assert.equal(await create.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');await fits(page);
 });
+
+test('SSL panel leads to the missing or unverified primary domain without submitting at 390px',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    for(const [id,message,label,target] of [
+        [16,'Connect a primary domain before requesting a certificate.','Connect a domain','#primary-domain'],
+        [10,'Verify this domain’s DNS before requesting a certificate.','Review connected domains','#domains'],
+    ]){
+        const service=origin+'/services/'+id;await page.goto(service+'#ssl');
+        const ssl=page.locator('#ssl');
+        assert.equal(await ssl.getByText(message,{exact:true}).count(),1);
+        assert.equal(await ssl.locator('form[action$="/ssl/request"]').count(),0);
+        await follow(page,ssl.getByRole('link',{name:label,exact:true}),service+target);
+        assert.equal(await page.locator(':target').getAttribute('id'),target.slice(1));
+        await fits(page);
+    }
+});
+test('SSL forms bind the ready primary domain and do not duplicate a listed request',async t=>{
+    const {page}=await environment(t,{width:390,theme:'light',javascript:false});
+    for(const [id,message] of [
+        [17,null],[18,'A certificate request is already pending for this domain.'],[19,'A certificate is listed as active for this domain.'],
+    ]){
+        await page.goto(origin+'/services/'+id+'#ssl');
+        const ssl=page.locator('#ssl');
+        assert.equal(await ssl.getByText('first.example.invalid',{exact:true}).first().isVisible(),true);
+        const primaryForm=ssl.locator('form[action$="/ssl/request"]');
+        const domainForms=page.locator('#domains form[action$="/ssl/request"]');
+        assert.equal(await primaryForm.count(),message===null?1:0);
+        assert.equal(await domainForms.count(),message===null?1:0);
+        if(message===null){
+            assert.equal(await primaryForm.locator('[name=domain_id]').inputValue(),'21');
+            assert.equal(await domainForms.locator('[name=domain_id]').inputValue(),'21');
+        } else { assert.equal(await ssl.getByText(message,{exact:true}).count(),1); }
+        await fits(page);
+    }
+});

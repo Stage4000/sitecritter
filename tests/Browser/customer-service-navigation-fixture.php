@@ -45,7 +45,7 @@ unset($item);
 while (($line = fgets(STDIN)) !== false) {
     $input = json_decode($line, true, 8, JSON_THROW_ON_ERROR);
     $path = $input['path'];
-    if (!in_array($path, ['/dashboard', '/services/10', '/services/11', '/services/12', '/services/13', '/services/14', '/services/15'], true)) { throw new RuntimeException('Read-only fixture route required.'); }
+    if (!in_array($path, ['/dashboard', '/services/10', '/services/11', '/services/12', '/services/13', '/services/14', '/services/15', '/services/16', '/services/17', '/services/18', '/services/19'], true)) { throw new RuntimeException('Read-only fixture route required.'); }
     $_SERVER['REQUEST_URI'] = $path;
     $authUser = $app->auth()->user();
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
@@ -60,6 +60,22 @@ while (($line = fgets(STDIN)) !== false) {
             if ($path === '/services/14') { $service['parent_hold_service_id'] = 99; }
         }
         if ($path === '/services/15') { $service = array_replace($email, ['id' => 15, 'parent_service' => array_replace($website, ['customer_id' => 2])]); }
+        if (in_array($path, ['/services/16', '/services/17', '/services/18', '/services/19'], true)) {
+            $fixtureId = (int) basename($path);
+            $service = array_replace($website, ['id' => $fixtureId, 'child_services' => [],
+                'domains' => $fixtureId === 16 ? [] : [array_replace($domain, ['status' => 'dns_ready'])]]);
+            if ($fixtureId === 17) {
+                // A pending certificate for an additional domain cannot block the primary retry.
+                $service['domains'][] = array_replace($domain, ['id' => 22, 'is_primary' => 0,
+                    'domain_name' => 'second.example.invalid', 'status' => 'dns_ready']);
+                $service['certificates'][] = array_replace($website['certificates'][0], ['id' => 42,
+                    'domain_id' => 22, 'common_name' => 'second.example.invalid', 'status' => 'pending', 'last_error' => null]);
+            }
+            if ($fixtureId === 18 || $fixtureId === 19) {
+                $service['certificates'][0]['status'] = $fixtureId === 18 ? 'pending' : 'active';
+                $service['certificates'][0]['last_error'] = null;
+            }
+        }
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'onboarding' => (new App\Services\OnboardingService())->serviceChecklist($service)]);
     }
