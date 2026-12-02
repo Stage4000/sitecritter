@@ -87,6 +87,10 @@ jobs:
         if: matrix.lane == 'Core'
         run: php bin/test.php
 
+      - name: Run PHPStan level 7
+        if: matrix.lane == 'Core'
+        run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
+
       - name: Run unprivileged native preparation broker acceptance
         if: matrix.lane == 'Core'
         run: |
@@ -373,10 +377,6 @@ jobs:
         run: |
           python3 tests/Integration/InstallerSecretRetirementAcceptance.py
           QUICKSTART_TEST_ENTRY=legacy python3 tests/Integration/QuickstartWizardAcceptance.py
-
-      - name: Run PHPStan level 7
-        if: matrix.lane == 'Core'
-        run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
 
       - name: Run atomic MariaDB builder settings regressions
         if: matrix.lane == 'Database'
