@@ -170,10 +170,12 @@ try {
         // settings, public submission, worker, or retry routes.
         $app->showTestRetryEligibility = ($input['showTestRetryEligibility'] ?? false)
             && $input['method'] === 'GET' && in_array($input['path'], ['/services/10/forms/26','/services/10/forms/27','/services/10/forms/28'], true);
+        $query = $input['query'] ?? [];
+        if (isset($input['queryString'])) { parse_str($input['queryString'], $query); }
         try {
             $response = $input['path'] === '/contact'
                 ? new Response($contact)
-                : $router->dispatch(new Request($input['method'], $input['path'], $input['query'] ?? [], $input['form'] ?? [], '', $input['server'] ?? []), $app);
+                : $router->dispatch(new Request($input['method'], $input['path'], $query, $input['form'] ?? [], '', $input['server'] ?? []), $app);
         } finally {
             $app->showTestRetryEligibility = false;
             if ($failure) {

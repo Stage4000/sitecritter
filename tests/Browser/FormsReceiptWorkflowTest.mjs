@@ -96,7 +96,7 @@ async function environment(t, { width, javascript }) {
         }
         const result = await fixture({
             method: request.method(), path: url.pathname, customer: visiting || saving || archiving || settingsSave ? controls.customer : null,
-            query: Object.fromEntries(url.searchParams),
+            queryString: url.search.slice(1),
             form: Object.fromEntries(new URLSearchParams(request.postData() || '')),
             failAudit: (submitting || settingsSave) && controls.failAudit,
             showTestRetryEligibility: visiting && controls.showTestRetryEligibility === true,
@@ -614,4 +614,56 @@ test('email settings save without JavaScript while sending stays off', { timeout
     const final = await fixture({ method: 'GET', path, customer: 1 });
     assert.equal(final.settings[0].recipient, 'no-script@example.test'); assert.equal(final.state.jobs, 0);
     assert.deepEqual(final.state.alerts, []); await checkWidth(page); assert.deepEqual(unexpected, []);
+});
+
+for (const [width,javascript] of [[390,false],[1280,true]]) test('Inbox search preserves folder alert and return context at '+width+'px', {timeout:40000}, async t=>{
+    const {page,fixture,controls,unexpected}=await environment(t,{width,javascript});
+    await fixture({method:'GET',path:'/services/10/forms',customer:1,seedInbox:true,seedAlertAttention:true});
+    await page.goto(inbox+'?alerts=attention&q=visitor');
+    const search=page.getByRole('searchbox',{name:'Search sender or message',exact:true});
+    assert.equal(await search.inputValue(),'visitor');
+    await search.fill('visitor');
+    await page.getByRole('button',{name:'Search messages',exact:true}).press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('q')==='visitor'&&url.searchParams.get('alerts')==='attention');
+    await page.getByRole('navigation',{name:'Message folders',exact:true}).getByRole('link',{name:'Archive',exact:true}).press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('view')==='archived');
+    assert.equal(await search.inputValue(),'visitor');
+    await page.getByRole('link',{name:/Archived sample visitor/}).press('Enter');
+    const back=page.getByRole('link',{name:'Back to archive',exact:true});
+    assert.match(await back.getAttribute('href'),/view=archived.*alerts=attention.*q=visitor/);
+    const restore=page.getByRole('button',{name:'Restore to inbox',exact:true});
+    assert.match(await restore.evaluate(el=>el.form.getAttribute('action')),/q=visitor/);
+    await restore.press('Enter');
+    await page.getByRole('button',{name:'Archive message',exact:true}).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('q'),'visitor');
+    await back.press('Enter');
+    await page.getByRole('heading',{name:'No matching messages',exact:true}).waitFor();
+    const clear=page.getByRole('link',{name:'Clear search',exact:true});
+    assert.match(await clear.getAttribute('href'),/view=archived.*alerts=attention/);
+    assert.ok(!(await clear.getAttribute('href')).includes('q='));
+    await clear.press('Enter');
+    await page.getByRole('navigation',{name:'Message folders',exact:true}).getByRole('link',{name:'Inbox',exact:true}).press('Enter');
+    await page.getByRole('link',{name:'All messages',exact:true}).press('Enter');
+    await search.fill('visitor');await page.getByRole('button',{name:'Search messages',exact:true}).press('Enter');
+    await page.getByRole('link',{name:'Older messages',exact:true}).press('Enter');
+    assert.equal(new URL(page.url()).searchParams.get('q'),'visitor');
+    const cursor=new URL(page.url()).searchParams.get('before');
+    assert.ok(cursor);
+    await page.locator('.message-card').first().press('Enter');
+    const returnTo=page.getByRole('link',{name:'Back to messages',exact:true});
+    assert.match(await returnTo.getAttribute('href'),new RegExp('before='+cursor+'.*q=visitor'));
+    await returnTo.press('Enter');
+    assert.equal(await search.inputValue(),'visitor');
+    await checkWidth(page);
+    const invalid=await page.goto(inbox+'?q[]=bad');
+    assert.equal(invalid.status(),422);
+    await page.getByRole('alert').filter({hasText:'Use up to 120 characters'}).waitFor();
+    assert.equal(await search.inputValue(),'');
+    await search.fill('0');await page.getByRole('button',{name:'Search messages',exact:true}).press('Enter');
+    await page.locator('.message-card').first().press('Enter');
+    await page.getByRole('button',{name:'Archive message',exact:true}).press('Enter');
+    assert.equal(new URL(page.url()).searchParams.get('q'),'0');
+    controls.customer=2;
+    assert.equal((await page.goto(inbox+'?q=visitor')).status(),404);
+    assert.deepEqual(unexpected,[]);
 });

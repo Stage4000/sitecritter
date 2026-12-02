@@ -38,11 +38,13 @@ class FormService
     /** Standalone workspace, including sites not enrolled in the builder.
      * @return array<mixed>
      */
-    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false): array
+    public function workspace(int $customerId, int $serviceId, ?int $before = null, ?int $submissionId = null, bool $archiveView = false, bool $alertAttention = false, string $messageSearch = ''): array
     {
         if ($customerId < 1 || $serviceId < 1 || ($before !== null && $before < 1) || ($submissionId !== null && $submissionId < 1)) {
             throw new RuntimeException('Website messages are unavailable.');
         }
+        $messageSearch = self::messageSearch($messageSearch);
+        if ($messageSearch === null) { throw new RuntimeException('Invalid message search.'); }
         $service = $this->app->services()->forCustomer($customerId, $serviceId);
         if (!$service || ($service['service_type'] ?? null) !== 'website_hosting'
             || !is_array($service['website'] ?? null)) {
@@ -69,6 +71,9 @@ class FormService
             $sql .= $archiveView ? ' AND m.inbox_archived_at IS NOT NULL' : ' AND m.inbox_archived_at IS NULL';
             if ($alertAttention) { $sql .= " AND d.state IN ('failed_preflight', 'unknown')"; }
             if ($before !== null) { $sql .= ' AND m.id<:before'; }
+            if ($messageSearch !== '') {
+                $sql .= " AND (m.submitted_name LIKE :search_name ESCAPE '!' OR m.submitted_email LIKE :search_email ESCAPE '!' OR m.submitted_message LIKE :search_body ESCAPE '!')";
+            }
         }
         $sql .= ' ORDER BY m.id DESC LIMIT ' . ($submissionId !== null ? '1' : '26');
         $query = $this->app->db()->pdo()->prepare($sql);
@@ -76,6 +81,10 @@ class FormService
         if ($submissionId !== null) { $parameters['submission']=$submissionId; }
         elseif ($before !== null) { $parameters['before']=$before; }
         foreach ($parameters as $key=>$value) { $query->bindValue($key, $value, PDO::PARAM_INT); }
+        if ($submissionId === null && $messageSearch !== '') {
+            $pattern = '%' . strtr($messageSearch, ['!'=>'!!', '%'=>'!%', '_'=>'!_']) . '%';
+            foreach (['search_name','search_email','search_body'] as $key) { $query->bindValue($key, $pattern, PDO::PARAM_STR); }
+        }
         $query->execute();$messages = $query->fetchAll(PDO::FETCH_ASSOC);
         if ($submissionId !== null && $messages === []) { throw new RuntimeException('Website message is unavailable.'); }
         $deliverySettings=$this->app->formDelivery()->settingsForCustomer($customerId,$serviceId);
@@ -97,7 +106,16 @@ class FormService
             'canEdit'=>BuilderEnrollmentPolicy::allows($service), 'messages'=>$messages, 'delivery_settings'=>$deliverySettings,
             'message'=>$submissionId !== null ? $messages[0] : null,
             'before'=>$before, 'nextBefore'=>$hasOlder ? (int)$messages[count($messages)-1]['id'] : null,
-            'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention];
+            'archiveView'=>$archiveView, 'alertAttention'=>$alertAttention, 'messageSearch'=>$messageSearch];
+    }
+
+    public static function messageSearch(mixed $value): ?string
+    {
+        if (!is_string($value) || strlen($value) > 480 || preg_match('//u', $value) !== 1
+            || preg_match('/[\\x00-\\x1F\\x7F]/', $value) || mb_strlen($value, 'UTF-8') > 120) {
+            return null;
+        }
+        return trim($value);
     }
 
     private static function previewOpening(string $opening): string
