@@ -32,6 +32,33 @@ async function environment(t,{width=390,theme='light',javascript=true}={}) {
 }
 async function fits(page){const result=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,offenders:[...document.querySelectorAll('main *')].filter(el=>!el.children.length&&!el.closest('.table-responsive')&&el.checkVisibility()&&el.getBoundingClientRect().right>innerWidth+1).slice(0,15).map(el=>({tag:el.tagName,id:el.id,classes:el.className,width:el.clientWidth,right:el.getBoundingClientRect().right,minWidth:getComputedStyle(el).minWidth,text:el.textContent.trim().slice(0,60)}))}));assert.equal(result.fits,true,'No horizontal overflow: '+JSON.stringify(result.offenders));}
 async function follow(page,link,target){await link.press('Enter');await page.waitForURL(target);await page.waitForLoadState('networkidle');}
+for(const [width,theme,javascript] of [[390,'dark',false],[1440,'light',true]])test(`connected-domain search keeps all setup context at ${width}px`,async t=>{
+    const {page}=await environment(t,{width,theme,javascript});
+    await page.goto(origin+'/services/17#domains');
+    const domains=page.locator('#domains');
+    assert.equal(await domains.getByRole('region',{name:'first.example.invalid'}).count(),1);
+    assert.equal(await domains.getByRole('region',{name:'second.example.invalid'}).count(),1);
+    const search=domains.getByRole('searchbox',{name:'Find connected domain'});
+    await search.focus();await search.fill('SECOND');
+    await domains.getByRole('button',{name:'Find',exact:true}).press('Enter');
+    await page.waitForURL(origin+'/services/17?domain_search=SECOND#domains');
+    assert.equal(await domains.getByRole('region',{name:'first.example.invalid'}).count(),0);
+    assert.equal(await domains.getByRole('region',{name:'second.example.invalid'}).count(),1);
+    assert.match(await domains.getByRole('status').textContent(),/Showing 1 of 2 saved connected domains/);
+    assert.equal(await page.locator('#primary-domain').getByRole('heading',{name:'Primary domain'}).count(),1,'Filtering must not change primary-domain setup');
+    await fits(page);
+    await follow(page,domains.getByRole('link',{name:'Show all'}),origin+'/services/17#domains');
+    assert.equal(await domains.getByRole('region').count(),2);
+    await page.goto(origin+'/services/17?domain_search=nope#domains');
+    assert.match(await domains.textContent(),/No connected domains match this name/);
+    assert.equal(await domains.getByRole('region').count(),0);
+    assert.equal(await page.locator('#ssl').count(),1,'Filtering must not remove certificate controls');
+    await page.goto(origin+'/services/17?domain_search='+encodeURIComponent('"<script>fixture</script>')+'#domains');
+    assert.equal(await domains.getByRole('searchbox',{name:'Find connected domain'}).inputValue(),'"<script>fixture</script>');
+    assert.equal(await page.locator('script').filter({hasText:'fixture'}).count(),0,'Query must be escaped as an input value');
+    await page.goto(origin+'/services/11');
+    assert.equal(await page.getByRole('searchbox',{name:'Find connected domain'}).count(),0,'Email uses parent hosting domain controls');
+});
 test('saved DNS values and priority fit a 320px screen without changing the copyable value',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/10#dns-records');
@@ -285,12 +312,27 @@ test('certificate errors use safe guidance and the exact connected domain withou
     assert.match(await ssl.innerText(),/certificate #41/);
     assert.doesNotMatch(await ssl.innerHTML(),/backend-state\.log|Synthetic certificate provider failure/);
     const domain=ssl.getByRole('link',{name:'Review DNS for first.example.invalid',exact:true});
-    assert.equal(await domain.getAttribute('href'),'#connected-domain-21');
+    assert.equal(await domain.getAttribute('href'),'/services/17#connected-domain-21');
     assert.equal(await ssl.getByRole('link',{name:'Review DNS for second.example.invalid',exact:true}).count(),0);
     assert.ok((await domain.boundingBox()).height>=44);
     await fits(page);
     await follow(page,domain,origin+'/services/17#connected-domain-21');
     assert.equal(await page.locator(':focus').getAttribute('id'),'connected-domain-21');
+});
+
+test('DNS review links clear a connected-domain search that hides their target',async t=>{
+    const {page}=await environment(t,{width:390,javascript:false});
+    await page.goto(origin+'/services/17?domain_search=nope#ssl');
+    assert.equal(await page.locator('#connected-domain-21').count(),0);
+    const domain=page.locator('#ssl').getByRole('link',{name:'Review DNS for first.example.invalid',exact:true});
+    assert.equal(await domain.getAttribute('href'),'/services/17#connected-domain-21');
+    await follow(page,domain,origin+'/services/17#connected-domain-21');
+    assert.equal(await page.locator('#connected-domain-21').count(),1);
+    await page.goto(origin+'/services/10?domain_search=nope#ssl');
+    const primary=page.locator('#ssl').getByRole('link',{name:'Review this domain’s DNS'});
+    if(await primary.count()) {
+        assert.match(await primary.getAttribute('href'),/^\/services\/10#connected-domain-\d+$/);
+    }
 });
 
 test('linked email and recorded active certificates do not imply live HTTPS',async t=>{
@@ -337,4 +379,23 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1280,'light',true]])t
     await dns.getByRole('alert').filter({hasText:'Showing all saved records'}).waitFor();
     assert.equal(await rows.count(),2);
     await fits(page);
+});
+
+test('invoice group counts lead to the exact section by keyboard without JavaScript',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/dashboard?invoice_fixture=1');
+    const menu=page.getByRole('navigation',{name:'Invoice sections'});
+    for(const [label,group,invoice] of [['Needs payment (2)','payment',41],['Invoice history (2)','history',43]]){
+        const link=menu.getByRole('link',{name:label,exact:true});
+        assert.ok((await link.boundingBox()).height>=44);
+        const hash='#invoices-'+group+'-heading';
+        await link.press('Enter');
+        await page.waitForURL(url=>url.hash===hash);
+        const heading=page.locator(hash);
+        assert.equal(await heading.evaluate(el=>el===document.activeElement),true);
+        assert.equal(await heading.locator('..').getByText('Invoice #'+invoice,{exact:true}).count(),1);
+    }
+    await fits(page);
+    await page.goto(origin+'/dashboard');
+    assert.equal(await page.getByRole('navigation',{name:'Invoice sections'}).count(),0);
 });
