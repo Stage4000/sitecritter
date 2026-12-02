@@ -718,6 +718,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
     --dash-action: #086760;
     --dash-action-hover: #064e49;
     --dash-on-action: #fff;
+    --dash-danger: #b42338;
     --dash-next: #dff3ed;
     --dash-scroll-thumb: #6a8291;
     color-scheme: light;
@@ -734,6 +735,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
         --dash-action: #8ce5d3;
         --dash-action-hover: #b0f1e3;
         --dash-on-action: #102d2b;
+        --dash-danger: #ffadb6;
         --dash-next: #213f42;
         --dash-scroll-thumb: #8ca8b8;
         color-scheme: dark;
@@ -750,6 +752,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
         --dash-action: #8ce5d3;
         --dash-action-hover: #b0f1e3;
         --dash-on-action: #102d2b;
+        --dash-danger: #ffadb6;
         --dash-next: #213f42;
         --dash-scroll-thumb: #8ca8b8;
         color-scheme: dark;
@@ -947,6 +950,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
 }
 
 .site-service-overview code { color: var(--dash-action); }
+.site-service-overview .text-danger { color: var(--dash-danger) !important; }
 .site-service-overview .btn-outline-secondary {
     --bs-btn-color: var(--dash-muted);
     --bs-btn-border-color: var(--dash-muted);

@@ -25,6 +25,8 @@ focus, 44px controls and measured text contrast. The native cases include 320px
 and desktop layouts with 200% text, empty-mailbox creation and forced colors.
 Contrast checks include keyboard-focused outline actions and links inside alerts;
 alert links inherit the alert's own palette, including the native device theme.
+Synthetic registrar, certificate and mailbox failures check that provider-error
+text remains readable on each surface in Light, Dark and the native device theme.
 The fixture rejects every non-GET request; no service action is submitted.
 
 The original tests reproduced an unnamed progress indicator and overflowing

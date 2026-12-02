@@ -33,6 +33,7 @@ async function environment(t,{width=390,theme='light',javascript=true}={}) {
 async function fits(page){const result=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,offenders:[...document.querySelectorAll('main *')].filter(el=>!el.children.length&&!el.closest('.table-responsive')&&el.checkVisibility()&&el.getBoundingClientRect().right>innerWidth+1).slice(0,15).map(el=>({tag:el.tagName,id:el.id,classes:el.className,width:el.clientWidth,right:el.getBoundingClientRect().right,minWidth:getComputedStyle(el).minWidth,text:el.textContent.trim().slice(0,60)}))}));assert.equal(result.fits,true,'No horizontal overflow: '+JSON.stringify(result.offenders));}
 async function follow(page,link,target){await link.press('Enter');await page.waitForURL(target);await page.waitForLoadState('networkidle');}
 async function readable(page){
+    assert.equal(await page.locator('.site-service-overview .text-danger').count(),3,'Registrar, certificate and mailbox failure messages are present');
     await page.mouse.move(0,0);
     await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))));
     const values=await page.evaluate(()=>{
@@ -40,7 +41,7 @@ async function readable(page){
         const blend=(a,b)=>a.slice(0,3).map((n,i)=>n*a[3]+b[i]*(1-a[3]));
         const bg=el=>{if(!el)return [255,255,255];const c=rgb(getComputedStyle(el).backgroundColor);return c[3]===1?c.slice(0,3):blend(c,bg(el.parentElement));};
         const lum=c=>{const n=c.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return n[0]*.2126+n[1]*.7152+n[2]*.0722;};
-        return [...document.querySelectorAll('.site-mailbox h3,.site-mailbox label,.site-mailbox .text-muted,.site-mailbox button,#email-setup-heading,.site-service-overview .alert a')].map(el=>{
+        return [...document.querySelectorAll('.site-mailbox h3,.site-mailbox label,.site-mailbox .text-muted,.site-mailbox button,#email-setup-heading,.site-service-overview .alert a,.site-service-overview .text-danger')].map(el=>{
             const background=bg(el),foreground=blend(rgb(getComputedStyle(el).color),background);const a=lum(background),b=lum(foreground);return {text:el.textContent.trim(),ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
         });
     });

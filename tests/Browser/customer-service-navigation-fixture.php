@@ -17,7 +17,8 @@ $app = new class(['name' => 'SiteCritter', 'paths' => ['views' => dirname(__DIR_
 $_SESSION = ['_csrf_token' => 'synthetic-navigation-token'];
 $domain = ['id' => 21, 'is_primary' => 1, 'domain_name' => 'first.example.invalid', 'status' => 'pending_dns',
     'dns_target' => '192.0.2.10', 'delegation_checked_at' => null, 'delegation_error' => null,
-    'registrar_provider' => null, 'registrar_status' => null, 'expires_at' => null];
+    'registrar_provider' => null, 'registrar_status' => null, 'expires_at' => null,
+    'registrar_last_error' => 'Synthetic registrar provider failure'];
 $website = ['id' => 10, 'customer_id' => 1, 'product_name' => 'Website Hosting', 'plan_name' => 'Custom website',
     'name' => 'First website', 'service_type' => 'website_hosting', 'status' => 'runtime_ready', 'billing_status' => 'paid',
     'storage_gb' => 5, 'email_accounts' => 0, 'builder_enabled' => 0, 'website' => null,
@@ -25,12 +26,15 @@ $website = ['id' => 10, 'customer_id' => 1, 'product_name' => 'Website Hosting',
     'mail_settings' => ['hostname' => 'mail.example.invalid', 'imap_port' => 993, 'pop_port' => 995, 'smtp_port' => 465, 'security' => 'SSL/TLS'],
     'domains' => [$domain], 'dashboard_domains' => [$domain['domain_name']]];
 foreach (['backups', 'backup_restores', 'events', 'dns_records', 'certificates', 'child_services', 'mailboxes', 'mail_forwarders', 'dns_nameservers', 'provisioning_steps'] as $key) { $website[$key] = []; }
+$website['certificates'] = [['id' => 41, 'domain_id' => 21, 'common_name' => 'first.example.invalid',
+    'status' => 'failed', 'provider' => 'synthetic', 'issued_at' => null, 'expires_at' => null,
+    'last_error' => 'Synthetic certificate provider failure']];
 $email = array_merge($website, ['id' => 11, 'name' => 'First email service', 'service_type' => 'email_service',
     'product_name' => 'Business Email', 'plan_name' => 'Two inboxes', 'status' => 'active', 'email_accounts' => 2, 'parent_service' => $website]);
 foreach ([31 => 'info@first.example.invalid', 32 => 'billing@first.example.invalid'] as $id => $address) {
     $email['mailboxes'][] = ['id' => $id, 'email_address' => $address, 'display_name' => 'Synthetic <Owner>',
         'status' => $id === 31 ? 'active' : 'suspended', 'quota_mb' => 1024, 'provisioned_at' => null,
-        'last_error' => null, 'responder_enabled' => 0, 'responder_subject' => '', 'responder_message' => ''];
+        'last_error' => $id === 31 ? 'Synthetic mailbox provider failure' : null, 'responder_enabled' => 0, 'responder_subject' => '', 'responder_message' => ''];
 }
 $website['child_services'] = [$email];
 $services = [$website, $email];
