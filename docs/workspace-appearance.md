@@ -1,6 +1,6 @@
 # Shared private workspace appearance
 
-Customer module workspaces use the same neutral Light/Dark palette as Dashboard and Plans. Navigation, saved folder/filter selection, cards, reading text, inputs, primary and secondary actions, warnings, errors and success feedback share these colors. Form controls and keyboard outlines remain visible; scrollable areas inherit the palette. Existing website accents remain decorative in Forum and Blog previews.
+Customer module workspaces use the same neutral Light/Dark palette as Dashboard and Plans. Navigation, saved folder/filter selection, cards, reading text, inputs, primary and secondary actions, warnings, errors and success feedback share these colors. The article body keeps its 320px writing area and secondary article textareas keep their 140px minimum. Form controls and keyboard outlines remain visible; scrollable areas inherit the palette. Existing website accents remain decorative in Forum and Blog previews.
 
 This changes presentation in the private panel. Public website documents, public entry pages, member pages and staff screens retain their own styles. Routes, form fields, guards, permissions, save behavior and publication remain unchanged. The shared navigation partial uses palette variables rather than separate fixed Messages colors. Obsolete forced-white Store button text and fixed-light folder backgrounds are removed. Flexible fieldsets keep Paid Access choices within a narrow screen with enlarged text.
 

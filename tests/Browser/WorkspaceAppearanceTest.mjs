@@ -90,6 +90,10 @@ async function audit(page,theme,{forcedColors=false}={}){
             if(outline.outlineStyle==='none'||parseFloat(outline.outlineWidth)<2)issues.push('Visible keyboard outline missing: '+name(focused));
             else if(!forcedColors&&ratio(rgb(outline.outlineColor),bg(focused.parentElement))<3)issues.push('Keyboard outline contrast below 3: '+name(focused));
         }
+        for(const el of root.querySelectorAll('.article-form textarea')){
+            const minimum=el.classList.contains('article-body')?320:140;
+            if(visible(el)&&el.getBoundingClientRect().height<minimum)issues.push('Article writing area collapsed below '+minimum+'px: '+name(el));
+        }
         for(const el of root.querySelectorAll('button,.site-link,.form-control:not(textarea),.form-select,.site-navigation-compact summary,.article-form input,.article-form select')){
             if(el.matches('input[type=checkbox],input[type=radio]')&&[...el.labels].some(label=>visible(label)&&label.getBoundingClientRect().height>=43.5))continue;
             if(visible(el)&&el.getBoundingClientRect().height<43.5)issues.push('Target shorter than 44px: '+name(el));
