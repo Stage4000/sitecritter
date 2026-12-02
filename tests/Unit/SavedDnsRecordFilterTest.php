@@ -38,5 +38,11 @@ return [
         test_assert_same($records,SavedDnsRecordFilter::apply($records,null,[])['records']);
         test_assert_true(SavedDnsRecordFilter::apply($records,null,[])['notice'] !== '');
         test_assert_same($records,SavedDnsRecordFilter::apply($records,null,str_repeat('a',121))['records']);
+        $invalidType = SavedDnsRecordFilter::apply($records,'AAAA','SELECTOR');
+        test_assert_same([$records[0],$records[2]],$invalidType['records']);
+        test_assert_true(str_contains($invalidType['notice'],'The host filter still applies.'));
+        $invalidHost = SavedDnsRecordFilter::apply($records,'TXT',[]);
+        test_assert_same([$records[0],$records[1]],$invalidHost['records']);
+        test_assert_true(str_contains($invalidHost['notice'],'The type filter still applies.'));
     },
 ];

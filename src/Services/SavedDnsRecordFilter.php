@@ -30,8 +30,14 @@ final class SavedDnsRecordFilter
                 is_array($record) && is_string($record['host'] ?? null) && stripos($record['host'], $host) !== false));
         }
         $notices = [];
-        if ($invalid) { $notices[] = 'Choose a type from this website\'s saved records. Showing all saved records.'; }
-        if ($hostInvalid) { $notices[] = 'Enter a host search up to 120 characters. Showing all saved hosts.'; }
+        if ($invalid) {
+            $notices[] = 'Choose a type from this website\'s saved records. '
+                . ($host === '' ? 'Showing all saved records.' : 'The host filter still applies.');
+        }
+        if ($hostInvalid) {
+            $notices[] = 'Enter a host search up to 120 characters. '
+                . ($type === '' ? 'Showing all saved hosts.' : 'The type filter still applies.');
+        }
         return ['records'=>$shown, 'types'=>$types, 'type'=>$type, 'host'=>$host,
             'notice'=>implode(' ', $notices)];
     }
