@@ -104,11 +104,13 @@ test('product draft search works on a phone without JavaScript', async t => {
     const search = page.getByRole('searchbox', { name: 'Find a product draft by name or SKU' });
     await search.fill('mug-01');
     await keyboard(page, page.getByRole('button', { name: 'Search', exact: true }));
+    await page.waitForURL(url => url.pathname === base + '/products' && url.searchParams.get('q') === 'mug-01');
     await page.getByRole('link', { name: 'Studio mug', exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('q'), 'mug-01');
     assert.equal(await page.getByRole('link', { name: 'Canvas bag', exact: true }).count(), 0);
     await fits(page);
     await keyboard(page, page.getByRole('link', { name: 'Clear search', exact: true }));
+    await page.waitForURL(origin + base + '/products');
     await page.getByRole('link', { name: 'Canvas bag', exact: true }).waitFor();
     assert.equal(new URL(page.url()).search, '');
 });
@@ -124,6 +126,7 @@ test('availability filter combines with search and clears independently without 
     await page.getByRole('searchbox', { name: 'Find a product draft by name or SKU' }).fill('canvas');
     await page.getByLabel('Product availability setting').selectOption('unavailable');
     await keyboard(page, page.getByRole('button', { name: 'Search', exact: true }));
+    await page.waitForURL(url => url.pathname === base + '/products' && url.searchParams.get('q') === 'canvas' && url.searchParams.get('availability') === 'unavailable');
     await page.getByRole('link', { name: 'Canvas bag', exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('availability'), 'unavailable');
     assert.equal(await page.getByRole('link', { name: 'Canvas mug', exact: true }).count(), 0);
@@ -131,6 +134,7 @@ test('availability filter combines with search and clears independently without 
     await page.getByText('Availability setting: Unavailable', { exact: true }).waitFor();
     await fits(page);
     await keyboard(page, page.getByRole('link', { name: 'Clear availability filter', exact: true }));
+    await page.waitForURL(origin + base + '/products?q=canvas');
     await page.getByRole('link', { name: 'Canvas mug', exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('q'), 'canvas');
     assert.equal(new URL(page.url()).searchParams.has('availability'), false);
