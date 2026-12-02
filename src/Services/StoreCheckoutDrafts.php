@@ -63,6 +63,8 @@ final class StoreCheckoutDrafts
         }
         $filteredSql = $sql;
         $filteredScope = $scope;
+        // Reuse the exact ownership and literal-search predicate, before applying the page cursor.
+        $resultTotal = (int) ($this->rows('SELECT COUNT(*) AS total FROM (' . $sql . ') quote_results', $scope)[0]['total'] ?? 0);
         if ($before !== null) {
             $sql .= ' AND q.id < :before';
             $scope['before'] = $before;
@@ -95,7 +97,7 @@ final class StoreCheckoutDrafts
             }
         }
         return array_replace($catalog, ['drafts' => $drafts, 'before' => $before, 'after' => $after,
-            'nextBefore' => $next, 'nextAfter' => $newer]);
+            'nextBefore' => $next, 'nextAfter' => $newer, 'quoteResultTotal' => $resultTotal]);
     }
 
     /** @return array<mixed> */
