@@ -44,6 +44,7 @@
         const status = document.getElementById('article-save-status'), feedback = form.querySelector('[data-article-feedback]');
         const message = feedback?.querySelector('[data-article-message]'), recovery = feedback?.querySelector('[data-article-recovery]');
         const buttons = [...form.querySelectorAll('button[type=submit]')];
+        const discard = form.querySelector('[data-article-discard]'), discardHelp = form.querySelector('[data-article-discard-help]');
         const validRevision = value => typeof value === 'string' && /^[1-9][0-9]{0,18}$/.test(value);
         if (!/^[1-9][0-9]{0,18}$/.test(service) || !/^[1-9][0-9]{0,18}$/.test(article) || form.getAttribute('action') !== path
             || !revision || !validRevision(revision.value) || !identity || !/^[1-9][0-9]*(?::[1-9][0-9]*){4}$/.test(identity.value)
@@ -56,6 +57,8 @@
         };
         let saved = Object.fromEntries(fields.map(field => [field, defaults(field)]));
         let retained = form.dataset.unsaved === 'true', paused = false, uncertain = false, pending = null, generation = 0, acknowledged = false;
+        // Native error responses contain submitted values as defaults, not a verified saved baseline.
+        let savedTrusted = !retained;
         const dirty = () => retained || !equal(values(),saved);
         const notice = (text,kind='warning') => {
             feedback.className = 'alert site-notice site-notice--' + kind;
@@ -64,6 +67,11 @@
         };
         const update = () => {
             for (const button of buttons) button.disabled = !!pending || paused;
+            if (discard) {
+                discard.hidden = !savedTrusted;
+                discard.disabled = !savedTrusted || !dirty() || !!pending || paused || uncertain;
+                if (discardHelp) discardHelp.hidden = !savedTrusted;
+            }
             form.setAttribute('aria-busy',pending ? 'true' : 'false');
             form.dataset.unsaved = dirty() || !!pending || uncertain ? 'true' : 'false';
             form.dataset.savePaused = paused ? 'true' : 'false';
@@ -75,6 +83,19 @@
         const pause = text => { paused = true; uncertain = true; recovery.hidden = false; notice(text); };
         const changed = () => { if (!pending && !paused && dirty()) feedback.hidden = true; update(); };
         form.addEventListener('input',changed); form.addEventListener('change',changed);
+        discard?.addEventListener('click', () => {
+            if (!savedTrusted || !dirty() || pending || paused || uncertain) return;
+            if (!fields.every(field => !(controls[field] instanceof HTMLSelectElement)
+                || [...controls[field].options].some(option => option.value === saved[field]))) {
+                pause('The saved photo choice is no longer listed in this editor. Keep your edits and compare a fresh saved draft.'); update(); return;
+            }
+            if (!window.confirm('Discard unsaved edits and restore the last saved values confirmed in this tab? Nothing will be saved.')) return;
+            // Do not reset the form: that would also reset a newer acknowledged revision or session token.
+            for (const field of fields) controls[field].value = saved[field];
+            retained = false;
+            notice('Unsaved edits discarded. Showing the last saved values confirmed in this tab. Nothing was saved.', 'info');
+            update(); controls.title.focus();
+        });
         const validValues = value => value && typeof value === 'object' && !Array.isArray(value)
             && Object.keys(value).length === fields.length && fields.every(field => typeof value[field] === 'string' && value[field].length <= 50000)
             && value.title !== '' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.slug) && /^(?:[1-9][0-9]{0,18})?$/.test(value.asset_id);
@@ -98,7 +119,7 @@
                 if (response.status === 200 && result.ok === true && result.identity === operation.identity && receipt?.service_id === service && receipt.article_id === article
                     && receipt.previous_revision === operation.revision && validRevision(receipt.revision) && BigInt(receipt.revision) === BigInt(operation.revision) + 1n && validValues(receipt.values)) {
                     for (const field of fields) if (controls[field].value === operation.values[field]) controls[field].value = receipt.values[field];
-                    saved = receipt.values; retained = false; revision.value = receipt.revision; acknowledged = true;
+                    saved = receipt.values; savedTrusted = true; retained = false; revision.value = receipt.revision; acknowledged = true;
                     const topic = form.querySelector('[data-article-topic-preview]');
                     if (topic) { topic.hidden = !saved.category; topic.href = '/services/' + service + '/builder/blog-layout/preview?topic=' + encodeURIComponent(saved.category); }
                     notice(dirty() ? 'The submitted draft was saved. Your newer edits are still unsaved.' : 'Draft saved. Preview the saved draft in a new tab. Your public site and publication plans have not changed.','success');

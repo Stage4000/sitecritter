@@ -3,7 +3,7 @@ const panelSurface=document.querySelector('[data-support-surface=admin-panel]')!
 let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch=0,notify=false,quiet=false,known=new Map(),booted=false,pending=null,activeUser=0,rendered=new Set();
 let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false;
-let inboxBefore=0,nextInboxBefore=0,inboxStatus='';
+let inboxBefore=0,nextInboxBefore=0,inboxStatus='',inboxSearch='';
 const state=(text,error=false)=>{$('status').textContent=text;$('status').dataset.error=String(error)};
 async function api(action,data={},get=false){
  if(navigator.onLine===false)throw Error('You are offline. Reconnect before sending or loading support updates.');
@@ -30,7 +30,7 @@ function choices(id,rows,empty,force=false){
  select.value=selected;
 }
 async function loadInbox(){
- const generation=epoch,result=await api('inbox',{...(inboxBefore?{before:inboxBefore}:{}),status:inboxStatus},true);
+ const generation=epoch,result=await api('inbox',{...(inboxBefore?{before:inboxBefore}:{}),status:inboxStatus,...(inboxSearch?{search:inboxSearch}:{})},true);
  if(generation!==epoch)return;
  const changedUser=activeUser&&activeUser!==Number(result.user_id);
  if(changedUser)clearPrivate('Select a ticket');
@@ -39,7 +39,7 @@ async function loadInbox(){
  choices('assigned',result.agents,'Unassigned',changedUser);
  selfAssignmentControl();
  deviceControls(result);
- $('inbox-empty').hidden=result.tickets.length>0;
+ $('inbox-empty').hidden=result.tickets.length>0||Boolean(inboxSearch);
  $('inbox-empty').textContent=inboxBefore?'No older tickets match this filter.':'No tickets match this filter.';
  nextInboxBefore=result.tickets.length===100?Math.min(...result.tickets.map(ticket=>Number(ticket.id))):0;
  $('older-tickets').disabled=!nextInboxBefore;$('newest-tickets').disabled=!inboxBefore;
@@ -58,6 +58,10 @@ async function loadInbox(){
   }
   known.set(ticket.id,ticket.unread);
  }
+ $('ticket-search-summary').textContent=inboxSearch?'Subject contains: '+inboxSearch+'.':'Showing all ticket subjects.';
+ $('clear-search').disabled=!inboxSearch;
+ $('empty-inbox').textContent=inboxSearch?'No tickets match this subject search.':'No tickets on this page.';
+ $('empty-inbox').hidden=result.tickets.length!==0||!inboxSearch;
  booted=true;
  // Insert new tickets without replacing a focused existing control. Skipping
  // the whole list while focused would hide incoming tickets indefinitely.
@@ -71,6 +75,7 @@ async function loadInbox(){
  else if(ticketDirty)state('Ticket settings have unsaved changes. Update or reload them.');
  else if(notificationProblem)state('Browser notifications are unavailable. The inbox is still connected.');
  else state('Connected. Messages are saved on the server.');
+ return result.tickets.length;
 }
 async function openTicket(id){
  if(pending){state('Resolve the uncertain reply before switching tickets, or reload to abandon it.',true);return}
@@ -103,16 +108,37 @@ async function poll(){
  try{await loadInbox();await loadHistory()}catch(e){state(e.message,true)}finally{busy=false}
 }
 async function ticketPage(before,status=inboxStatus){
- if(busy)return;busy=true;const previous=inboxBefore,previousStatus=inboxStatus,wasBooted=booted;inboxBefore=before;inboxStatus=status;booted=false;epoch++;
- try{await loadInbox()}catch(error){inboxBefore=previous;inboxStatus=previousStatus;$('ticket-filter-status').value=inboxStatus;booted=wasBooted;state(error.message,true)}finally{busy=false}
+ if(busy)return;busy=true;const previous=inboxBefore,previousStatus=inboxStatus,wasBooted=booted;inboxBefore=before;inboxStatus=status;booted=false;const generation=++epoch;
+ try{await loadInbox()}catch(error){if(generation===epoch){inboxBefore=previous;inboxStatus=previousStatus;$('ticket-filter-status').value=inboxStatus;booted=wasBooted;state(error.message,true)}}finally{busy=false}
 }
 $('ticket-filter-form').onsubmit=e=>{e.preventDefault();if(busy){$('ticket-filter-status').value=inboxStatus;state('Inbox updates are loading. Try the filter again in a moment.');return}ticketPage(0,$('ticket-filter-status').value)};
 $('older-tickets').onclick=()=>{if(nextInboxBefore)ticketPage(nextInboxBefore)};
 $('newest-tickets').onclick=()=>ticketPage(0);
+async function searchTickets(value){
+ if(busy){state('Loading support updates. Try Search again when loading finishes.');return}
+ const search=value.trim();
+ if(new TextEncoder().encode(search).length>160){state('Search text must be at most 160 UTF-8 bytes.',true);return}
+ const previous=inboxSearch,previousBefore=inboxBefore,wasBooted=booted;
+ busy=true;inboxSearch=search;inboxBefore=0;booted=false;epoch++;const generation=epoch;
+ $('apply-search').disabled=true;$('clear-search').disabled=true;
+ try{
+  const count=await loadInbox();
+  if(generation===epoch){$('ticket-search').value=inboxSearch;state((inboxSearch?'Subject search applied. ':'Search cleared. ')+count+' tickets on this page.')}
+ }catch(error){
+  if(generation===epoch){inboxSearch=previous;inboxBefore=previousBefore;booted=wasBooted;$('ticket-search').value=previous;state(error.message,true)}
+ }finally{
+  busy=false;$('apply-search').disabled=false;$('clear-search').disabled=!inboxSearch;
+ }
+}
+$('ticket-search-form').onsubmit=e=>{e.preventDefault();searchTickets($('ticket-search').value)};
+$('clear-search').onclick=()=>searchTickets('');
+function clearSearch(){
+ inboxSearch='';$('ticket-search').value='';$('ticket-search-summary').textContent='';$('empty-inbox').hidden=true;$('clear-search').disabled=true;
+}
 $('workspace-form').onsubmit=async e=>{
  e.preventDefault();
  if(!canLeave()){$('workspace').value=workspace?String(workspace):'';return}
- clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;inboxBefore=0;nextInboxBefore=0;inboxStatus='';$('ticket-filter-status').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
+ clearSearch();clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;inboxBefore=0;nextInboxBefore=0;inboxStatus='';$('ticket-filter-status').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('internal').checked=false;updateReplyMode();$('subject').textContent='Select a ticket';$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
  workspace=Number($('workspace').value);if(!Number.isSafeInteger(workspace)||workspace<1)return;
@@ -181,7 +207,7 @@ function deviceControls(result){
  $('support-signin').hidden=result.persistent===false;
 }
 function clearPrivate(heading){
- epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;activeUser=0;inboxBefore=0;nextInboxBefore=0;inboxStatus='';$('ticket-filter-status').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
+ clearSearch();epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;activeUser=0;inboxBefore=0;nextInboxBefore=0;inboxStatus='';$('ticket-filter-status').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('subject').textContent=heading;$('internal').checked=false;updateReplyMode();$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
  $('workspace').replaceChildren(option('','Choose a support workspace'));$('assigned').replaceChildren(option('','Unassigned'));
