@@ -13,9 +13,9 @@ const paused=page=>page.locator('[data-store-product-form][data-save-paused=true
 const stable=(a,b)=>{for(const key of ['jobs','revisions','articles','article_revisions','published'])assert.deepEqual(b[key],a[key],key);};
 async function until(check){const end=Date.now()+7000;while(Date.now()<end){if(check())return;await new Promise(resolve=>setTimeout(resolve,20));}assert.fail('The pending save did not reach its controlled acknowledgement.');}
 
-async function environment(t,{width=390,theme='light',javascript=true,fetch=true,asset=true,defer=false,query='',intercept}={}){
+async function environment(t,{width=390,theme='light',javascript=true,fetch=true,asset=true,defer=false,query='',beforePost,intercept}={}){
     const e=await mediaEnvironment(t,{viewport:{width,height:950},colorScheme:theme,javaScriptEnabled:javascript});
-    const {page,context,origin}=e;const initial=await e.control({op:'state'});const posts=[],dialogs=[],errors=[];let documents=0;
+    const {page,context,origin}=e;const initial=await e.control({op:'state'});const requests=[],posts=[],dialogs=[],errors=[];let documents=0;
     let release;const gate=new Promise(resolve=>release=resolve);t.after(()=>release());
     if(!fetch)await context.addInitScript(()=>window.fetch=undefined);
     if(!asset||defer)await context.route('**/assets/store-product-save.js*',async route=>{if(!asset)return route.abort();await gate;return route.continue();});
@@ -25,6 +25,8 @@ async function environment(t,{width=390,theme='light',javascript=true,fetch=true
     await context.route('**/store/products/1',async route=>{
         if(route.request().method()!=='POST')return route.continue();
         const submitted=Object.fromEntries(new URLSearchParams(route.request().postData()||''));
+        requests.push(submitted);
+        if(beforePost)await beforePost(requests.length);
         const response=await route.fetch({maxRedirects:0});const text=await response.text();
         const record={submitted,status:response.status(),headers:response.headers(),body:text};posts.push(record);
         if(intercept)return intercept(route,response,record,posts.length);
@@ -33,7 +35,7 @@ async function environment(t,{width=390,theme='light',javascript=true,fetch=true
     t.after(()=>assert.deepEqual(errors,[]));
     await page.goto(origin+path+query,{waitUntil:defer?'commit':'load'});
     if(javascript&&fetch&&asset&&!defer)await page.locator('[data-store-product-form][data-inline-active=true]').waitFor();
-    return {...e,posts,dialogs,initial,release,documents:()=>documents};
+    return {...e,requests,posts,dialogs,initial,release,documents:()=>documents};
 }
 
 for(const width of [390,1440])for(const theme of ['light','dark'])test(`Store product saves canonical fields in place at ${width}px ${theme}`,async t=>{
@@ -58,21 +60,31 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`Store pr
 });
 
 test('Store keeps newer name price description and photo choices while saving the submitted snapshot',async t=>{
-    let release;const gate=new Promise(resolve=>release=resolve);t.after(()=>release());
-    const e=await environment(t,{intercept:async(route,response,_,count)=>{if(count===1)await gate;return route.fulfill({response});}});
+    let release,releaseBackend,e;const gate=new Promise(resolve=>release=resolve),backend=new Promise(resolve=>releaseBackend=resolve);
+    // Release both holds and drain routes before the underlying fixture stops,
+    // including when an assertion fails while a request is still outstanding.
+    t.after(async()=>{releaseBackend();release();if(e){await e.context.unrouteAll({behavior:'wait'});await e.context.close();}});
+    e=await environment(t,{beforePost:async count=>{if(count===1)await backend;},intercept:async(route,response,_,count)=>{if(count===1)await gate;return route.fulfill({response});}});
     const {page,control,posts}=e;const asset=await control({op:'seed',service:10,name:'Newer photo.png'});
+    await page.evaluate(()=>{const nativeFetch=window.fetch;window.productSaveFetches=0;window.fetch=function(...args){++window.productSaveFetches;return nativeFetch.apply(this,args);};});
     await name(page).fill('Submitted mug');await page.getByLabel('Price in USD',{exact:true}).fill('12.5');await save(page);
     await page.waitForFunction(()=>document.querySelector('[data-store-product-form]').getAttribute('aria-busy')==='true');
+    await until(()=>e.requests.length===1);
     await name(page).fill('Newer mug');await page.getByLabel('Price in USD',{exact:true}).fill('19.7');await page.getByLabel('Description (optional)',{exact:true}).fill('Newer authored description.');
     await page.getByText('Product photo (optional)',{exact:true}).click();
     await page.getByLabel('Photo from this website',{exact:true}).evaluate((select,id)=>{select.add(new Option('Newer photo',String(id)));select.value=String(id);select.dispatchEvent(new Event('change',{bubbles:true}));},asset.id);
     await page.getByLabel('Photo description (optional)',{exact:true}).fill('Newer photo description');
-    await form(page).evaluate(el=>el.requestSubmit());assert.equal(posts.length,1);release();await idle(page);
+    await form(page).evaluate(el=>el.requestSubmit());
+    assert.equal(await page.evaluate(()=>window.productSaveFetches),1,'A pending save blocks another fetch before the server responds');
+    assert.equal(e.requests.length,1);assert.equal(posts.length,0,'The backend is deliberately held before its response');
+    releaseBackend();await until(()=>posts.length===1);assert.equal(await form(page).getAttribute('aria-busy'),'true');
+    release();await idle(page);
     assert.equal(await name(page).inputValue(),'Newer mug');assert.equal(await page.getByLabel('Price in USD',{exact:true}).inputValue(),'19.7');
     assert.equal(await page.getByLabel('Photo from this website',{exact:true}).inputValue(),String(asset.id));assert.equal(await form(page).getAttribute('data-unsaved'),'true');
     assert.match(await page.locator('[data-product-message]').textContent(),/newer edits are still unsaved/);
     const before=await control({op:'state'});assert.equal(before.products[0].name,'Submitted mug');assert.equal(before.products[0].image_asset_id,null);
-    await save(page);await idle(page);const after=await control({op:'state'});assert.equal(after.products[0].name,'Newer mug');assert.equal(after.products[0].price_usd,'19.70');
+    await save(page);await idle(page);assert.equal(await page.evaluate(()=>window.productSaveFetches),2);assert.equal(e.requests.length,2);assert.equal(posts.length,2);
+    const after=await control({op:'state'});assert.equal(after.products[0].name,'Newer mug');assert.equal(after.products[0].price_usd,'19.70');
     assert.equal(Number(after.products[0].image_asset_id),Number(asset.id));assert.equal(after.products[0].image_alt_text,'Newer photo description');stable(e.initial,after);
 });
 
