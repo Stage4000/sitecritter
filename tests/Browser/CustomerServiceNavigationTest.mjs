@@ -101,6 +101,32 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1440,'light',true]])t
     await page.goto(origin+'/services/15#business-email');
     assert.equal(await page.getByRole('link',{name:'View linked email on the hosting site',exact:true}).count(),0);
 });
+test('linked email points directly to its owning website DNS and HTTPS by keyboard with no JavaScript',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    const service=origin+'/services/11', hosting=origin+'/services/10';
+    const sections=page.getByRole('navigation',{name:'Service sections',exact:true});
+    for(const [local,label,target,linkLabel] of [
+        ['#dns-records','DNS records','#dns-records','View DNS records on the hosting service'],
+        ['#ssl','SSL certificates','#ssl','View HTTPS certificates on the hosting service'],
+    ]) {
+        await page.goto(service);
+        await follow(page,sections.getByRole('link',{name:label,exact:true}),service+local);
+        const link=page.locator(local).getByRole('link',{name:linkLabel,exact:true});
+        for(let index=0;index<12 && !(await link.evaluate(el=>el===document.activeElement));index++) await page.keyboard.press('Tab');
+        assert.ok(await link.evaluate(el=>el===document.activeElement && el.getBoundingClientRect().height>=44
+            && el.matches(':focus-visible')),'An obvious keyboard target appears inside the relevant section');
+        await page.keyboard.press('Enter');
+        await page.waitForURL(hosting+target);
+        assert.equal(await page.locator(target).evaluate(el=>el===document.activeElement),true);
+        assert.equal(await page.getByRole('heading',{name:'First website',exact:true}).count(),1);
+        assert.equal(await page.getByRole('link',{name:'Open builder',exact:true}).count(),0);
+        assert.equal(await page.getByRole('link',{name:linkLabel,exact:true}).count(),0);
+        await fits(page);
+    }
+    await page.goto(origin+'/services/15');
+    assert.equal(await page.getByRole('link',{name:'View DNS records on the hosting service',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'View HTTPS certificates on the hosting service',exact:true}).count(),0);
+});
 for(const width of [320,1440])test(`native mailbox context, large text and form targets at ${width}px`,async t=>{
     const {page}=await environment(t,{width,theme:'dark',javascript:false});await page.goto(origin+'/services/11');
     await page.locator('html').evaluate(el=>el.style.fontSize='200%');await fits(page);await readable(page);

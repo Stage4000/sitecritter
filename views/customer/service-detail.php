@@ -26,7 +26,7 @@
             && (int) ($parent['customer_id'] ?? 0) > 0
             && (int) ($parent['customer_id'] ?? 0) === (int) ($service['customer_id'] ?? 0)
             && ($parent['service_type'] ?? '') === 'website_hosting'
-            ? (int) $parent['id'] : 0;
+            ? (int) ($parent['id'] ?? 0) : 0;
         $linkedEmailServices = array_values(array_filter($service['child_services'] ?? [], static fn (array $child): bool =>
             ($child['service_type'] ?? null) === 'email_service'
             && (int) ($child['customer_id'] ?? 0) > 0
@@ -94,7 +94,7 @@
         <div class="container px-0 mb-4">
             <div class="alert alert-info mb-0">
                 <div class="fw-semibold">Parent hosting service</div>
-                <div>Manage this email service’s domain and DNS on <a href="/services/<?= $parentId ?>#domains"><?= e((string) $parent['name']) ?></a>.</div>
+                <div>Manage this email service’s connected domains on <a href="/services/<?= $parentId ?>#domains"><?= e((string) $parent['name']) ?></a>.</div>
             </div>
         </div>
     <?php endif; ?>
@@ -366,12 +366,16 @@
             <div class="card table-card mt-4" id="dns-records" tabindex="-1">
                 <div class="card-body">
                     <h2 class="h5 mb-3">DNS records</h2>
+                    <?php if ($parentId > 0): ?>
+                        <p class="small text-muted">These DNS records come from the linked hosting service. Open it to review the domain’s DNS and setup options.</p>
+                        <a class="btn btn-outline-secondary d-inline-flex align-items-center mb-3" style="min-height:44px" href="/services/<?= $parentId ?>#dns-records">View DNS records on the hosting service</a>
+                    <?php endif; ?>
                     <div class="table-responsive">
                         <table class="table align-middle mb-0">
                             <thead><tr><th>Zone</th><th>Type</th><th>Host</th><th>Value</th></tr></thead>
                             <tbody>
                                 <?php if (!$service['dns_records']): ?>
-                                    <tr><td colspan="4" class="text-muted">No DNS records generated yet.</td></tr>
+                                    <tr><td colspan="4" class="text-muted"><?= $parentId > 0 ? 'No DNS records are listed for the linked website yet.' : 'No DNS records generated yet.' ?></td></tr>
                                 <?php endif; ?>
                                 <?php foreach ($service['dns_records'] as $record): ?>
                                     <tr>
@@ -398,12 +402,15 @@
                             </form>
                         <?php endif; ?>
                     </div>
-                    <?php if ($service['service_type'] === 'email_service'): ?>
-                        <p class="small text-muted">SSL is issued and renewed from the parent hosting service because domain authority stays with hosting.</p>
+                    <?php if ($parentId > 0): ?>
+                        <p class="small text-muted">These certificates come from the linked hosting service. Open it to review website HTTPS or request a certificate.</p>
+                        <a class="btn btn-outline-secondary d-inline-flex align-items-center mb-3" style="min-height:44px" href="/services/<?= $parentId ?>#ssl">View HTTPS certificates on the hosting service</a>
+                    <?php elseif ($isEmailService): ?>
+                        <p class="small text-muted">Website HTTPS is managed on a website hosting service. No linked hosting service is available from this page.</p>
                     <?php endif; ?>
                     <div class="vstack gap-3">
                         <?php if (!$service['certificates']): ?>
-                            <p class="text-muted mb-0">No certificates requested yet.</p>
+                            <p class="text-muted mb-0"><?= $parentId > 0 ? 'No HTTPS certificates are listed for the linked website yet.' : 'No certificates requested yet.' ?></p>
                         <?php endif; ?>
                         <?php foreach ($service['certificates'] as $certificate): ?>
                             <div class="border rounded p-3 bg-white">
