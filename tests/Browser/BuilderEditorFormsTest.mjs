@@ -58,7 +58,8 @@ async function editor(t, mode = 'edit', { pending = false, fixture = mode, block
         requests.push({ method: request.method(), url, data: new URLSearchParams(request.postData() || '') });
         if (pending && url.searchParams.has('pixabay_q')) await gate;
         try {
-            await route.fulfill({ contentType: 'text/html', body: request.method() === 'POST' ? '<p>Saved synthetic draft</p>' : fixtures[fixture] });
+            const styles = javascript ? '' : '<style>' + readFileSync(process.env.FORMS_BOOTSTRAP_CSS,'utf8') + '</style>';
+            await route.fulfill({ contentType: 'text/html', body: request.method() === 'POST' ? '<p>Saved synthetic draft</p>' : fixtures[fixture] + styles });
         } catch (error) {
             if (!page.isClosed() && !pending) throw error;
         }
@@ -466,7 +467,6 @@ test('stopping a pending search leaves the editor clean, editable and savable', 
 test('Builder Pages puts named edit links beside page titles at 390px without JavaScript', async t => {
     const {page, requests} = await editor(t, 'edit', {fixture:'builder-page-filters', javascript:false});
     await page.setViewportSize({width:390,height:844});
-    await page.addStyleTag({content:readFileSync(process.env.FORMS_BOOTSTRAP_CSS,'utf8')});
     const rows = page.locator('.builder-page-row');
     const edit = page.getByRole('link',{name:'Edit page Home gallery',exact:true});
     assert.equal(await rows.count(),3);
@@ -480,8 +480,11 @@ test('Builder Pages puts named edit links beside page titles at 390px without Ja
     assert.ok(target && container && target.x >= container.x && target.x + target.width <= Math.min(container.x+container.width,390));
     assert.ok(target.height >= 44);
     assert.equal(await table.evaluate(el=>el.scrollLeft),0,'No horizontal scroll is needed for Edit');
-    const navigation = page.waitForRequest(req=>new URL(req.url()).pathname===destination && req.method()==='GET');
-    await edit.press('Enter');
-    await navigation;
+    await edit.focus();
+    await Promise.all([
+        page.waitForURL('http://editor.test' + destination),
+        page.keyboard.press('Enter'),
+    ]);
+    assert.ok(requests.some(row=>row.method==='GET' && row.url.pathname===destination));
     assert.equal(requests.some(row=>row.method==='POST'),false);
 });
