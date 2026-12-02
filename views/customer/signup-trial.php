@@ -1,0 +1,53 @@
+<div class="container py-3 text-break" style="max-width:48rem">
+    <?php if (isset($accepted)): ?>
+        <h1>Your recorded trial</h1>
+        <p><?= e($accepted['product_name']) ?> · <?= e($accepted['plan_name']) ?></p>
+        <dl>
+            <dt>Trial starts</dt><dd><time datetime="<?= e(str_replace(' ','T',$accepted['trial_starts_at']).'Z') ?>"><?= e($accepted['trial_starts_at']) ?> UTC</time></dd>
+            <dt><?= $record['status']==='canceled' ? 'Original trial end / scheduled paid start' : 'Trial ends / paid billing starts' ?></dt><dd><time datetime="<?= e(str_replace(' ','T',$accepted['trial_ends_at']).'Z') ?>"><?= e($accepted['trial_ends_at']) ?> UTC</time></dd>
+            <dt>Accepted monthly price after the trial</dt><dd>$<?= e($accepted['paid_amount']) ?> USD per month</dd>
+        </dl>
+        <?php if ($record['status'] === 'pending'): ?>
+            <p role="status">Your trial request is recorded. Website setup has not started.</p>
+        <?php elseif ($record['status'] === 'canceled'): ?>
+            <p role="status">This trial was canceled. Automatic paid conversion is stopped.</p>
+            <?php if ($record['canceled_at'] !== null): ?><p>Canceled <time datetime="<?= e(str_replace(' ','T',$record['canceled_at']).'Z') ?>"><?= e($record['canceled_at']) ?> UTC</time>.</p><?php endif; ?>
+        <?php elseif ($record['status'] === 'converted'): ?>
+            <p role="status">This trial has converted to paid billing. Check your dashboard for its invoice and payment status.</p>
+        <?php else: ?>
+            <p role="status">Your trial is active. Paid billing begins automatically when the trial ends under the terms you accepted.</p>
+        <?php endif; ?>
+        <?php if (in_array($record['status'],['pending','active'],true)): ?>
+            <form method="post" action="/trials/<?= e((string)$planId) ?>/cancel" class="mt-4">
+                <?= csrf_input() ?>
+                <input type="hidden" name="trial_identity" value="<?= e($identity) ?>">
+                <input type="hidden" name="terms_sha256" value="<?= e($accepted['terms_sha256']) ?>">
+                <p>Cancel this trial to stop automatic paid conversion. A canceled trial cannot be restarted.</p>
+                <div class="form-check my-3">
+                    <input class="form-check-input" type="checkbox" id="cancel-trial" name="cancel_trial" value="1" required>
+                    <label class="form-check-label" for="cancel-trial">I want to cancel this trial and stop automatic paid conversion.</label>
+                </div>
+                <button type="submit" class="btn btn-outline-danger">Cancel trial and paid conversion</button>
+            </form>
+        <?php endif; ?>
+    <?php else: ?>
+        <h1>Review your trial terms</h1>
+        <h2 class="h4"><?= e($terms['product_name']) ?> · <?= e($terms['plan_name']) ?></h2>
+        <p>Your <?= e((string)$terms['trial_days']) ?>-day trial begins when you confirm. The exact start and end dates will be recorded and shown on this page.</p>
+        <p><strong>Paid billing begins automatically after the trial at $<?= e($terms['paid_amount']) ?> USD per month.</strong></p>
+        <p>A paid invoice will be created at that monthly price. Pay through the invoice’s checkout to start the paid billing period.</p>
+        <p>One signup trial per customer account, before its first service.</p>
+        <form method="post" action="/trials/<?= e((string)$planId) ?>">
+            <?= csrf_input() ?>
+            <input type="hidden" name="trial_identity" value="<?= e($identity) ?>">
+            <input type="hidden" name="terms_sha256" value="<?= e($terms['terms_sha256']) ?>">
+            <div class="form-check my-3">
+                <input class="form-check-input" id="accept-paid-conversion" name="accept_paid_conversion" value="1" type="checkbox" required>
+                <label class="form-check-label" for="accept-paid-conversion">I accept the <?= e((string)$terms['trial_days']) ?>-day trial and automatic paid billing at $<?= e($terms['paid_amount']) ?> USD per month after it ends.</label>
+            </div>
+            <button class="btn btn-primary" type="submit">Accept terms and request trial</button>
+        </form>
+    <?php endif; ?>
+    <a class="btn btn-outline-secondary mt-3" href="/catalog">Back to plans</a>
+    <a class="btn btn-link mt-3" href="/dashboard">Dashboard</a>
+</div>
