@@ -46,6 +46,7 @@ while (($line = fgets(STDIN)) !== false) {
     $_SERVER['REQUEST_URI'] = $input['path'] ?? '/dashboard';
     $content = '<div class="container"><h1>Navigation fixture</h1><p>Isolated synthetic content.</p><a href="#last-section">Last section</a><div style="height:1200px"></div><h2 id="last-section">Last section</h2></div>';
     if (($input['surface'] ?? '') === 'dashboard') {
+        parse_str((string) parse_url($input['path'] ?? '/dashboard', PHP_URL_QUERY), $invoiceQuery);
         $invoices = [];
         $showInvoiceFixture = !empty($input['invoiceFixture']);
         if ($showInvoiceFixture) {
@@ -58,6 +59,7 @@ while (($line = fgets(STDIN)) !== false) {
             ];
         }
         $content = $app->view()->renderStandalone('customer/dashboard', [
+            'invoiceFilterInput' => $invoiceQuery['invoice_status'] ?? null,
             'services' => [], 'invoices' => $invoices, 'subscriptions' => [], 'notifications' => [],
             'stripe_checkout_enabled' => $showInvoiceFixture,
         ]);
