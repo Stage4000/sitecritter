@@ -40,6 +40,7 @@ final class BlogService
                 $articleSummary += ['summary' => $content['summary'], 'author_name' => $content['author_name'], 'category' => $content['category']];
             } elseif ($includeTopics) {
                 $articleSummary['category'] = $content['category'];
+                $articleSummary['summary'] = $content['summary'];
             }
             $articles[] = $articleSummary;
         }
