@@ -834,7 +834,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
     background: var(--dash-action);
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview) :is(a, button, select, .site-dashboard-services):focus-visible {
+:is(.site-dashboard, .site-catalog) :is(a, button, select, .site-dashboard-services):focus-visible {
     outline: 3px solid var(--dash-action, #126a5e);
     outline-offset: 3px;
 }

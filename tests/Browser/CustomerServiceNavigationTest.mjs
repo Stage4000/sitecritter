@@ -16,7 +16,7 @@ async function environment(t,{width=390,theme='light',javascript=true}={}) {
     const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url))]);
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
     const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
-    const context=await browser.newContext({viewport:{width,height:950},colorScheme:theme,javaScriptEnabled:javascript});
+    const context=await browser.newContext({viewport:{width,height:950},colorScheme:javascript?(theme==='light'?'dark':'light'):theme,javaScriptEnabled:javascript});
     if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
     t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
     await context.route('**/*',async route=>{
@@ -48,7 +48,7 @@ async function readable(page){
 }
 for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/domain/email keyboard navigation and mailbox identity at ${width}px ${theme}`,async t=>{
     const {page,context}=await environment(t,{width,theme});await page.goto(origin+'/dashboard');
-    assert.equal(await page.getByRole('main').count(),1);await fits(page);
+    assert.equal(await page.getByRole('main').count(),1);assert.equal(await page.getByLabel('Appearance',{exact:true}).inputValue(),theme);await fits(page);
     const website=page.getByRole('article').filter({has:page.getByRole('heading',{name:'First website',exact:true})});
     await follow(page,website.getByRole('link',{name:'Website setup',exact:true}),origin+'/services/10#website');
     await page.getByText('Your website is not public yet',{exact:true}).waitFor();
