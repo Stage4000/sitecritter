@@ -46,8 +46,20 @@ while (($line = fgets(STDIN)) !== false) {
     $_SERVER['REQUEST_URI'] = $input['path'] ?? '/dashboard';
     $content = '<div class="container"><h1>Navigation fixture</h1><p>Isolated synthetic content.</p><a href="#last-section">Last section</a><div style="height:1200px"></div><h2 id="last-section">Last section</h2></div>';
     if (($input['surface'] ?? '') === 'dashboard') {
+        $invoices = [];
+        $showInvoiceFixture = !empty($input['invoiceFixture']);
+        if ($showInvoiceFixture) {
+            $detail = ['order_type' => 'initial', 'due_at' => '2026-04-25 00:00:00', 'total_amount' => '19.00', 'paid_at' => null];
+            $invoices = [
+                ['id' => 6, 'status' => 'paid', 'paid_at' => '2026-04-24 00:00:00'] + $detail,
+                ['id' => 5, 'status' => 'overdue'] + $detail,
+                ['id' => 4, 'status' => 'waived'] + $detail,
+                ['id' => 3, 'status' => 'unpaid'] + $detail,
+            ];
+        }
         $content = $app->view()->renderStandalone('customer/dashboard', [
-            'services' => [], 'invoices' => [], 'subscriptions' => [], 'notifications' => [],
+            'services' => [], 'invoices' => $invoices, 'subscriptions' => [], 'notifications' => [],
+            'stripe_checkout_enabled' => $showInvoiceFixture,
         ]);
     } elseif (($input['surface'] ?? '') === 'catalog') {
         $content = $app->view()->renderStandalone('customer/catalog', [

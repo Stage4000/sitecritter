@@ -245,41 +245,57 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
 
                     <?php endif; ?>
                     <h2 class="h5 mb-3" id="invoices" tabindex="-1">Invoices</h2>
+                    <?php
+                    $invoiceGroups = ['payment' => [], 'history' => []];
+                    foreach ($invoices as $invoice) {
+                        $group = in_array($invoice['status'], ['unpaid', 'overdue'], true) ? 'payment' : 'history';
+                        $invoiceGroups[$group][] = $invoice;
+                    }
+                    ?>
+                    <?php if (!$invoices): ?>
+                        <p class="text-muted mb-0">No invoices yet.</p>
+                    <?php else: ?>
                     <div class="vstack gap-3">
-                        <?php if (!$invoices): ?>
-                            <p class="text-muted mb-0">No invoices yet.</p>
-                        <?php endif; ?>
-                        <?php foreach ($invoices as $invoice): ?>
-                            <div class="border rounded p-3 site-dashboard-record" id="invoice-<?= (int) $invoice['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
-                                    <div>
-                                        <div class="fw-semibold">Invoice #<?= e((string) $invoice['id']) ?></div>
-                                        <div class="small text-muted"><?= e((string) ucfirst($invoice['order_type'])) ?> charge</div>
-                                        <div class="small text-muted">Due <?= e((string) $invoice['due_at']) ?></div>
-                                    </div>
-                                    <span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status'] === 'waived' ? 'Payment waived' : $invoice['status']) ?></span>
-                                </div>
-                                <div class="fw-bold mb-3"><?= format_money($invoice['total_amount']) ?></div>
-                                <?php if ($invoice['status'] === 'waived'): ?>
-                                    <p class="small mb-0">No payment was collected for this invoice. Future invoices follow your normal plan terms.</p>
-                                <?php elseif (in_array($invoice['status'], ['unpaid', 'overdue'], true)): ?>
-                                    <?php if (!empty($stripe_checkout_enabled)): ?>
-                                        <form method="post" action="/billing/checkout" class="m-0">
-                                            <?= csrf_input() ?>
-                                            <input type="hidden" name="invoice_id" value="<?= e((string) $invoice['id']) ?>">
-                                            <button class="btn btn-primary btn-sm w-100" type="submit">Pay with Stripe</button>
-                                        </form>
-                                    <?php else: ?>
-                                        <div class="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded p-2">
-                                            Stripe checkout is temporarily unavailable. Contact support to complete payment setup.
+                        <?php foreach ($invoiceGroups as $group => $groupInvoices): ?>
+                            <?php if (!$groupInvoices) continue; ?>
+                            <section aria-labelledby="invoices-<?= e($group) ?>-heading">
+                                <h3 class="h6 mb-2" id="invoices-<?= e($group) ?>-heading"><?= $group === 'payment' ? 'Needs payment' : 'Invoice history' ?></h3>
+                                <div class="vstack gap-3">
+                                    <?php foreach ($groupInvoices as $invoice): ?>
+                                        <div class="border rounded p-3 site-dashboard-record" id="invoice-<?= (int) $invoice['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem">
+                                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                                <div>
+                                                    <div class="fw-semibold">Invoice #<?= e((string) $invoice['id']) ?></div>
+                                                    <div class="small text-muted"><?= e((string) ucfirst($invoice['order_type'])) ?> charge</div>
+                                                    <div class="small text-muted">Due <?= e((string) $invoice['due_at']) ?></div>
+                                                </div>
+                                                <span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status'] === 'waived' ? 'Payment waived' : $invoice['status']) ?></span>
+                                            </div>
+                                            <div class="fw-bold mb-3"><?= format_money($invoice['total_amount']) ?></div>
+                                            <?php if ($invoice['status'] === 'waived'): ?>
+                                                <p class="small mb-0">No payment was collected for this invoice. Future invoices follow your normal plan terms.</p>
+                                            <?php elseif ($group === 'payment'): ?>
+                                                <?php if (!empty($stripe_checkout_enabled)): ?>
+                                                    <form method="post" action="/billing/checkout" class="m-0">
+                                                        <?= csrf_input() ?>
+                                                        <input type="hidden" name="invoice_id" value="<?= e((string) $invoice['id']) ?>">
+                                                        <button class="btn btn-primary btn-sm w-100" type="submit">Pay with Stripe</button>
+                                                    </form>
+                                                <?php else: ?>
+                                                    <div class="small text-warning-emphasis bg-warning-subtle border border-warning-subtle rounded p-2">
+                                                        Stripe checkout is temporarily unavailable. Contact support to complete payment setup.
+                                                    </div>
+                                                <?php endif; ?>
+                                            <?php elseif ($invoice['status'] === 'paid'): ?>
+                                                <div class="small text-muted">Paid <?= e((string) $invoice['paid_at']) ?></div>
+                                            <?php endif; ?>
                                         </div>
-                                    <?php endif; ?>
-                                <?php elseif ($invoice['status'] === 'paid'): ?>
-                                    <div class="small text-muted">Paid <?= e((string) $invoice['paid_at']) ?></div>
-                                <?php endif; ?>
-                            </div>
+                                    <?php endforeach; ?>
+                                </div>
+                            </section>
                         <?php endforeach; ?>
                     </div>
+                    <?php endif; ?>
                 </div>
             </div>
 

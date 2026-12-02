@@ -109,4 +109,32 @@ return [
         test_assert_true(!str_contains($output, 'Record manual payment'));
         test_assert_true(str_contains($output, 'Stripe checkout is temporarily unavailable.'));
     },
+    'payment-needed invoices appear before history with stable anchors and no extra checkout actions' => static function (): void {
+        $_SESSION = [];
+        $subscriptions = $services = $notifications = [];
+        $stripe_checkout_enabled = true;
+        $defaults = ['order_type' => 'renewal', 'due_at' => '2026-04-25 00:00:00',
+            'total_amount' => '19.00', 'paid_at' => null];
+        $invoices = [
+            ['id' => 406, 'status' => 'paid', 'paid_at' => '2026-04-24 00:00:00'] + $defaults,
+            ['id' => 405, 'status' => 'overdue'] + $defaults,
+            ['id' => 404, 'status' => 'waived'] + $defaults,
+            ['id' => 403, 'status' => 'unpaid'] + $defaults,
+            ['id' => 402, 'status' => 'cancelled'] + $defaults,
+        ];
+        $render = static function () use ($services, $subscriptions, $notifications, $invoices, $stripe_checkout_enabled): string {
+            ob_start();
+            require dirname(__DIR__, 2) . '/views/customer/dashboard.php';
+            return (string) ob_get_clean();
+        };
+
+        $output = $render();
+        preg_match_all('/id="invoice-([0-9]+)"/', $output, $seen);
+        test_assert_same(['405', '403', '406', '404', '402'], $seen[1]);
+        test_assert_same(2, substr_count($output, 'action="/billing/checkout"'));
+        test_assert_true(str_contains($output, 'id="invoices-payment-heading">Needs payment'));
+        test_assert_true(str_contains($output, 'id="invoices-history-heading">Invoice history'));
+        test_assert_true(str_contains($output, 'No payment was collected for this invoice.'));
+        test_assert_true(str_contains($output, 'Paid 2026-04-24 00:00:00'));
+    },
 ];
