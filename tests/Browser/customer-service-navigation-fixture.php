@@ -35,7 +35,7 @@ $website['dns_records'] = [
 ];
 $website['certificates'] = [['id' => 41, 'domain_id' => 21, 'common_name' => 'first.example.invalid',
     'status' => 'failed', 'provider' => 'synthetic', 'issued_at' => null, 'expires_at' => null,
-    'last_error' => 'Synthetic certificate provider failure']];
+    'last_error' => 'Synthetic certificate provider failure: /private/acme/backend-state.log']];
 $email = array_merge($website, ['id' => 11, 'name' => 'First email service', 'service_type' => 'email_service',
     'product_name' => 'Business Email', 'plan_name' => 'Two inboxes', 'status' => 'active', 'email_accounts' => 2,
     'parent_service_id' => 10, 'parent_service' => $website]);
@@ -84,7 +84,7 @@ while (($line = fgets(STDIN)) !== false) {
             }
             if ($fixtureId === 18 || $fixtureId === 19) {
                 $service['certificates'][0]['status'] = $fixtureId === 18 ? 'pending' : 'active';
-                $service['certificates'][0]['last_error'] = null;
+                $service['certificates'][0]['last_error'] = $fixtureId === 19 ? 'Synthetic renewal worker diagnostic' : null;
             }
         }
         if ($path === '/services/10') {

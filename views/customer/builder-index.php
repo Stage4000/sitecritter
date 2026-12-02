@@ -124,7 +124,12 @@
                             <tr class="builder-page-row" data-page-quality="<?= e($quality) ?>">
                                 <th scope="row" class="fw-normal">
                                     <span data-page-title class="d-block fw-semibold text-break"><?= e($page['title']) ?></span>
-                                    <a class="btn btn-sm btn-outline-primary d-inline-flex align-items-center mt-1" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" aria-label="Edit page <?= e($page['title']) ?>">Edit</a>
+                                    <div class="d-flex flex-wrap gap-2 mt-1">
+                                        <a class="btn btn-sm btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" aria-label="Edit page <?= e($page['title']) ?>">Edit</a>
+                                        <a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center text-start" style="min-height:44px"
+                                           href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $page['id'] ?>/preview" target="_blank" rel="noopener noreferrer"
+                                           aria-label="Preview saved draft: <?= e($page['title']) ?> (new tab)">Preview saved draft</a>
+                                    </div>
                                 </th>
                                 <td data-page-slug><code><?= e($page['slug']) ?></code></td>
                                 <td><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>

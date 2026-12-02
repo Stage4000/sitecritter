@@ -445,28 +445,7 @@
                     <?php elseif ($isEmailService): ?>
                         <p class="small text-muted">Website HTTPS is managed on a website hosting service. No linked hosting service is available from this page.</p>
                     <?php endif; ?>
-                    <div class="vstack gap-3">
-                        <?php if (!$service['certificates']): ?>
-                            <p class="text-muted mb-0"><?= $parentId > 0 ? 'No HTTPS certificates are listed for the linked website yet.' : 'No certificates requested yet.' ?></p>
-                        <?php endif; ?>
-                        <?php foreach ($service['certificates'] as $certificate): ?>
-                            <div class="border rounded p-3 bg-white">
-                                <div class="d-flex justify-content-between align-items-start mb-2">
-                                    <div>
-                                        <div class="fw-semibold"><?= e($certificate['common_name']) ?></div>
-                                        <div class="small text-muted"><?= e($certificate['provider']) ?></div>
-                                    </div>
-                                    <span class="<?= e(status_class($certificate['status'])) ?>"><?= e($certificate['status']) ?></span>
-                                </div>
-                                <?php if ($certificate['issued_at']): ?>
-                                    <div class="small text-muted">Issued <?= e((string) $certificate['issued_at']) ?>, expires <?= e((string) $certificate['expires_at']) ?></div>
-                                <?php endif; ?>
-                                <?php if ($certificate['last_error']): ?>
-                                    <div class="small text-danger"><?= e($certificate['last_error']) ?></div>
-                                <?php endif; ?>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
+                    <?php require __DIR__ . '/partials/service-certificates.php'; ?>
                 </div>
             </div>
 
@@ -513,6 +492,7 @@
                         <?php if ($parentId > 0): ?>
                             <p><a href="/services/<?= $parentId ?>#business-email">View linked email on the hosting site</a></p>
                         <?php endif; ?>
+                        <?php require __DIR__ . '/partials/mailbox-directory.php'; ?>
                         <?php if (!$emailActive): ?>
                             <p class="text-muted mb-3">This email service must be active before you can create mailboxes. <a href="#email-setup">Review setup and billing steps</a>.</p>
                         <?php elseif (count($service['mailboxes']) >= (int) $service['email_accounts']): ?>
@@ -576,7 +556,7 @@
                                 <section class="site-mailbox border rounded p-3 bg-white" aria-labelledby="mailbox-address-<?= (int) $mailbox['id'] ?>">
                                     <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
                                         <div>
-                                            <h3 class="h6 mb-1" id="mailbox-address-<?= (int) $mailbox['id'] ?>"><?= e($mailbox['email_address']) ?></h3>
+                                            <h3 class="h6 mb-1 text-break" tabindex="-1" style="scroll-margin-top:1rem" id="mailbox-address-<?= (int) $mailbox['id'] ?>"><?= e($mailbox['email_address']) ?></h3>
                                             <div class="small text-muted"><?= e((string) ($mailbox['display_name'] ?: 'No display name')) ?></div>
                                         </div>
                                         <span class="<?= e(status_class($mailbox['status'])) ?>"><?= e($mailbox['status']) ?></span>

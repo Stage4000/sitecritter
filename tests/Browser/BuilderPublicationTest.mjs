@@ -141,3 +141,42 @@ test('Builder homepage needs explicit confirmation before the native form submit
         assert.equal(await page.getByRole('link',{name:'Publish reviewed release'}).count(),mode==='checked'?1:0);
     }
 });
+
+test('open a saved Builder draft directly from the overview by keyboard without changing publication', async t=>{
+ const call=bridge(t),ctx=await browser.newContext({viewport:{width:390,height:850},javaScriptEnabled:false});
+ t.after(()=>ctx.close());
+ const origin='https://platform.example.test',base='/services/10/builder';
+ const previewPath=base+'/pages/2/preview';
+ const requests=[];
+ await ctx.route('**/*',async route=>{
+  const req=route.request(),url=new URL(req.url());
+  if(url.hostname==='cdn.jsdelivr.net') return route.fulfill({contentType:'text/css',body:bootstrap});
+  assert.equal(url.origin,origin);
+  if(url.pathname==='/assets/app.css') return route.fulfill({contentType:'text/css',body:styles});
+  if(url.pathname.startsWith('/assets/')||url.pathname==='/favicon.ico') return route.fulfill({status:204});
+  assert.equal(req.method(),'GET');
+  assert.ok([base,previewPath].includes(url.pathname),url.pathname);
+  const result=await call({method:'GET',path:url.pathname});
+  requests.push({path:url.pathname,result});
+  return route.fulfill({status:result.status,contentType:'text/html',body:result.body});
+ });
+ const page=await ctx.newPage();
+ const overview=await page.goto(origin+base);
+ assert.equal(overview.status(),200);
+ const shortcut=page.getByRole('link',{name:'Preview saved draft: Contact (new tab)',exact:true});
+ assert.equal(await shortcut.getAttribute('href'),previewPath);
+ assert.equal(await shortcut.getAttribute('rel'),'noopener noreferrer');
+ assert.ok((await shortcut.boundingBox()).height>=44);
+ const [tab]=await Promise.all([ctx.waitForEvent('page'),shortcut.press('Enter')]);
+ await tab.waitForURL(origin+previewPath);
+ await tab.getByRole('heading',{name:'Contact',exact:true}).waitFor();
+ assert.equal(page.url(),origin+base);
+ assert.equal(requests.length,2);
+ const before=requests[0].result,after=requests[1].result;
+ assert.equal(after.status,200);
+ assert.deepEqual(after.pages,before.pages);
+ assert.equal(after.audits,before.audits);
+ assert.deepEqual(after.selected,before.selected);
+ const foreign=await call({method:'GET',path:previewPath,customer:2});
+ assert.notEqual(foreign.status,200);
+});

@@ -187,14 +187,15 @@ class EmailService
 
     public function updateMailboxStatus(int $customerId, int $serviceId, int $mailboxId, string $status, ?int $actorUserId): void
     {
-        $allowed = ['active', 'suspended'];
-
-        if (!in_array($status, $allowed, true)) {
-            throw new RuntimeException('Unsupported mailbox status change.');
-        }
-
-        $this->serviceContext($customerId, $serviceId);
+        $service = $this->serviceContext($customerId, $serviceId);
         $mailbox = $this->mailboxForService($serviceId, $mailboxId);
+        $mailboxPath = (string) ($mailbox['mailbox_path'] ?? '');
+        (new MailboxStatusPolicy())->assertCustomerTransition(
+            $service,
+            $mailbox,
+            $status,
+            $mailboxPath !== '' && is_dir($mailboxPath)
+        );
 
         $statement = $this->app->db()->pdo()->prepare(
             'UPDATE mailboxes
