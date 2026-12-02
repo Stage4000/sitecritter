@@ -501,3 +501,35 @@ test('find private thread titles by category using only the keyboard on a phone'
     await keyboard(page, page.getByRole('link', { name: 'Clear search', exact: true }));
     await page.waitForURL(origin + root + '/threads?category=1');
 });
+
+test('a private result category link keeps the search and resets the cursor without JavaScript', async t => {
+    const { page, fixture } = await environment(t, 390, false);
+    const create = root + '/categories/1/threads/new';
+    const form = await fixture({ path: create });
+    const key = form.body.match(/name="create_key" value="([a-f0-9]{32})"/)?.[1];
+    assert.ok(key);
+    const saved = await fixture({ method: 'POST', path: create, form: {
+        _csrf: 'forum-browser-token', action: 'save', category_revision: '1', create_key: key,
+        title: 'Offer 50% & more', body: 'Private body'
+    } });
+    assert.equal(saved.status, 303);
+    assert.equal((await fixture({ method: 'POST', path: root + '/categories/new', form: {
+        _csrf: 'forum-browser-token', action: 'save', name: 'Second topic', description: 'Synthetic'
+    } })).status, 303);
+    assert.equal((await fixture({ method: 'POST', path: root + '/categories/2/threads/new', form: {
+        _csrf: 'forum-browser-token', action: 'save', category_revision: '1', create_key: 'f'.repeat(32),
+        title: 'Another 50% & discussion', body: 'Private body'
+    } })).status, 303);
+    await page.goto(origin + root + '/threads?q=50%25%20%26&before=99');
+    assert.equal(await page.getByRole('link', { name: 'Another 50% & discussion', exact: true }).count(), 1);
+    const category = page.locator('.forum-thread__category').getByRole('link', { name: 'Questions <guide>', exact: true });
+    assert.equal(await category.getAttribute('href'), root + '/threads?category=1&q=50%25%20%26');
+    for (let i = 0; i < 45 && !(await category.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    assert.ok(await category.evaluate(el => el === document.activeElement && el.matches(':focus-visible')));
+    await page.keyboard.press('Enter');
+    await page.waitForURL(origin + root + '/threads?category=1&q=50%25%20%26');
+    assert.equal(await page.getByRole('searchbox', { name: 'Search thread titles' }).inputValue(), '50% &');
+    assert.equal(await page.getByRole('link', { name: 'Offer 50% & more', exact: true }).count(), 1);
+    assert.equal(await page.getByRole('link', { name: 'Another 50% & discussion', exact: true }).count(), 0);
+    await fits(page);
+});
