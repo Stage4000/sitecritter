@@ -8,7 +8,10 @@ use RuntimeException;
 
 final class MailboxStatusPolicy
 {
-    /** @param array<mixed> $service @param array<mixed> $mailbox */
+    /**
+     * @param array<mixed> $service
+     * @param array<mixed> $mailbox
+     */
     public function assertCustomerTransition(array $service, array $mailbox, string $target, bool $storageExists): void
     {
         if (!in_array($target, ['active', 'suspended'], true)) {
