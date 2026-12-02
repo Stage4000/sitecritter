@@ -101,10 +101,22 @@ final class StoreProducts
     /** @param array<mixed> $input */
     public function saveDraft(int $customerId, int $serviceId, ?int $productId, int $revision, array $input, int $actorId): int
     {
+        return (int) $this->saveDraftWithReceipt($customerId, $serviceId, $productId, $revision, $input, $actorId)['product_id'];
+    }
+
+    /** @param array<mixed> $input
+     * @param (callable():void)|null $authorize
+     * @return array{service_id:string,product_id:string,previous_revision:string,revision:string,values:array<string,string>}
+     */
+    public function saveDraftWithReceipt(int $customerId, int $serviceId, ?int $productId, int $revision, array $input, int $actorId,
+        ?int $websiteIdentity = null, ?callable $authorize = null): array
+    {
         $this->verifyRevision($productId, $revision);
-        $fields = $this->fields($input);
-        $photo = $this->photoFields($input);
-        return $this->writeForOwnedSite($customerId, $serviceId, $actorId, [...self::CATALOG_TABLES, 'website_assets'], function (PDO $pdo, int $websiteId) use ($fields, $photo, $productId, $revision, $actorId, $customerId, $serviceId): int {
+        try { $fields = $this->fields($input); $photo = $this->photoFields($input); }
+        catch (DomainException $error) { throw new StoreProductValidation($error->getMessage(), 0, $error); }
+        return $this->writeForOwnedSite($customerId, $serviceId, $actorId, [...self::CATALOG_TABLES, 'website_assets'], function (PDO $pdo, int $websiteId) use ($fields, $photo, $productId, $revision, $actorId, $customerId, $serviceId, $websiteIdentity, $authorize): array {
+            if ($authorize !== null) $authorize();
+            if ($websiteIdentity !== null && $websiteIdentity !== $websiteId) throw new StoreWritePermissionChanged('This form belongs to a different website.');
             $fields['website'] = $websiteId;
             $product = null;
             if ($productId !== null) {
@@ -120,11 +132,13 @@ final class StoreProducts
             $fields['image'] = $photo['supplied'] ? $photo['id'] : ($product['image_asset_id'] ?? null);
             $fields['image_alt'] = $photo['supplied'] ? $photo['description'] : (string) ($product['image_alt_text'] ?? '');
             if ($photo['supplied'] && $photo['id'] !== null) {
-                $reference = (new WebsiteMedia($this->app))->reference($customerId, $serviceId, $actorId, $photo['id'], true);
-                if (!$reference['available']) { throw new DomainException('This photo is unavailable. Choose another image in Media or select No photo.'); }
+                try { $reference = (new WebsiteMedia($this->app))->reference($customerId, $serviceId, $actorId, $photo['id'], true); }
+                catch (DomainException $error) { throw new StoreProductValidation('Choose an available photo from this website’s Media library.', 0, $error); }
+                if (!$reference['available']) { throw new StoreProductValidation('This photo is unavailable. Choose another image in Media or select No photo.'); }
             }
             if ($fields['image'] === null) { $fields['image_alt'] = ''; }
-            $this->verifyAvailableSku($websiteId, $fields['sku'], $productId, null);
+            try { $this->verifyAvailableSku($websiteId, $fields['sku'], $productId, null); }
+            catch (DomainException $error) { throw new StoreProductValidation($error->getMessage(), 0, $error); }
 
             if ($productId === null) {
                 $insert = $pdo->prepare('INSERT INTO website_store_products
@@ -146,7 +160,12 @@ final class StoreProducts
                 'website_id' => $fields['website'],
                 'revision' => $revision + 1,
             ]);
-            return $productId;
+            return ['service_id' => (string) $serviceId, 'product_id' => (string) $productId,
+                'previous_revision' => (string) $revision, 'revision' => (string) ($revision + 1), 'values' => [
+                    'name' => $fields['name'], 'sku' => $fields['sku'], 'description' => $fields['description'],
+                    'price' => $fields['price'], 'available' => (string) $fields['available'],
+                    'image_asset_id' => $fields['image'] === null ? '' : (string) $fields['image'], 'image_alt_text' => $fields['image_alt'],
+                ]];
         });
     }
 
@@ -330,10 +349,12 @@ final class StoreProducts
         );
     }
 
-    /** @param list<string> $tables
-     * @param callable(PDO,int):int $save
+    /** @template T
+     * @param list<string> $tables
+     * @param callable(PDO,int):T $save
+     * @return T
      */
-    private function writeForOwnedSite(int $customerId, int $serviceId, int $actorId, array $tables, callable $save): int
+    private function writeForOwnedSite(int $customerId, int $serviceId, int $actorId, array $tables, callable $save): mixed
     {
         $pdo = $this->app->db()->pdo();
         $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);

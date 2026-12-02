@@ -40,6 +40,10 @@ final class StoreProductsController
 
     private function handle(Request $request, string $action): Response
     {
+        $accept = $request->header('Accept');
+        if ($action === 'update' && is_string($accept) && str_contains(strtolower($accept), 'application/json')) {
+            return $this->saveInlineProduct($request);
+        }
         try {
             $identity = $this->identity();
             if ($identity instanceof Response) {
@@ -161,12 +165,70 @@ final class StoreProductsController
         }
 
         return $this->app->render('customer/store-product-editor', $context + [
+            'productDraftIdentity' => $actorId . ':' . $customerId . ':' . $serviceId . ':' . (int) $context['website']['id'] . ':' . ($productId ?? 0),
             'values' => $values, 'revision' => $revision, 'notice' => $notice, 'recovery' => $recovery,
             'productPhoto' => $this->photo($customerId, $serviceId, $actorId, $values['image_asset_id']),
             'photoSelectionPending' => $photoSelectionPending,
             'canChooseProductPhoto' => in_array('customer', (array) ($this->app->auth()->user()['roles'] ?? []), true)
                 && !$this->app->auth()->inCustomerSupport(),
         ], $status);
+    }
+
+    private function saveInlineProduct(Request $request): Response
+    {
+        $nonce = $request->bodyInput('draft_request_id');
+        $nonce = is_string($nonce) && preg_match('/^[a-f0-9]{32}$/D', $nonce) ? $nonce : '';
+        $reply = static fn (array $body, int $status = 200): Response => new Response(
+            json_encode($body + ['request_id' => $nonce], JSON_THROW_ON_ERROR), $status,
+            ['Content-Type' => 'application/json; charset=utf-8', 'Cache-Control' => 'private, no-store', 'Vary' => 'Accept']);
+        try {
+            $user = $this->app->auth()->refreshUser();
+            if ($user === null) return $reply(['ok' => false, 'message' => 'Sign in before saving this product.'], 401);
+            $roles = (array) ($user['roles'] ?? []);
+            if (!in_array('customer', $roles, true) || in_array('admin', $roles, true)) {
+                return $reply(['ok' => false, 'message' => 'Use this website’s customer account.'], 403);
+            }
+            $actor = $this->number($user['id'] ?? null, 1); $customer = $this->number($user['customer_id'] ?? null, 1);
+            $service = $this->number($request->route('id'), 1); $product = $this->number($request->route('productId'), 1);
+            $context = $this->app->storeProducts()->workspace($customer, $service, $product);
+            $website = (int) $context['website']['id']; $identity = $actor . ':' . $customer . ':' . $service . ':' . $website . ':' . $product;
+            if ($request->bodyInput('draft_identity') !== $identity) {
+                return $reply(['ok' => false, 'message' => 'This form belongs to a different account or website. Open a fresh saved copy.'], 403);
+            }
+        } catch (DomainException) {
+            return $reply(['ok' => false, 'message' => 'This product is unavailable. Keep your edits and reopen the website.'], 404);
+        } catch (Throwable) {
+            return $reply(['ok' => false, 'message' => 'The saved product could not be opened. Keep your edits and compare a fresh copy.'], 503);
+        }
+        $csrf = $request->bodyInput('_csrf');
+        if (!is_string($csrf) || !verify_csrf($csrf)) return $reply(['ok' => false, 'message' => 'Your session needs refreshing. Keep your edits and compare a fresh copy.'], 419);
+        $version = $request->bodyInput('revision');
+        if ($nonce === '' || !is_string($version) || !preg_match('/^[1-9][0-9]*$/D', $version)) {
+            return $reply(['ok' => false, 'message' => 'The draft version could not be verified. Open a fresh saved copy.'], 409);
+        }
+        try {
+            $expected = $this->number($version, 1); $raw = [];
+            foreach (self::FIELDS as $field) $raw[$field] = $request->bodyInput($field);
+            $authorize = function () use ($actor, $customer): void {
+                $fresh = $this->app->auth()->refreshUser(); $roles = (array) ($fresh['roles'] ?? []);
+                if ((int) ($fresh['id'] ?? 0) !== $actor || (int) ($fresh['customer_id'] ?? 0) !== $customer
+                    || !in_array('customer', $roles, true) || in_array('admin', $roles, true)) {
+                    throw new StoreWritePermissionChanged('Product access changed.');
+                }
+            };
+            $receipt = $this->app->storeProducts()->saveDraftWithReceipt($customer, $service, $product, $expected, $raw, $actor, $website, $authorize);
+            return $reply(['ok' => true, 'identity' => $identity, 'receipt' => $receipt]);
+        } catch (StoreWritePermissionChanged) {
+            return $reply(['ok' => false, 'message' => 'Product access changed. Keep your edits and compare a fresh copy.'], 403);
+        } catch (StoreProductConflict) {
+            return $reply(['ok' => false, 'message' => 'This product changed in another save. Compare a fresh saved copy before saving again.'], 409);
+        } catch (\App\Services\StoreProductValidation $error) {
+            return $reply(['ok' => false, 'errors' => ['draft' => $error->getMessage()]], 422);
+        } catch (DomainException) {
+            return $reply(['ok' => false, 'message' => 'This draft could not be verified. Keep your edits and compare a fresh copy.'], 403);
+        } catch (Throwable) {
+            return $reply(['ok' => false, 'message' => 'Saving could not be confirmed. Keep your edits and compare a fresh saved copy.'], 503);
+        }
     }
 
     /** No unverified library metadata is projected into the product editor.
