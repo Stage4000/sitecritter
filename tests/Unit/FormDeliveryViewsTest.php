@@ -56,6 +56,21 @@ return [
         test_assert_true(str_contains($html,'&lt;script&gt;payload&lt;/script&gt;') && !str_contains($html,'<script>payload'));
         test_assert_true(str_contains($html,'To reply, copy the email address') && !str_contains($html,'mailto:'));
     },
+    'A failed alert does not blame settings and links only for the existing customer role' => static function (): void {
+        $message=['id'=>3,'submitted_name'=>'Synthetic','created_at'=>'2026-10-31','page_title'=>'Contact',
+            'submitted_email'=>'visitor@example.test','submitted_phone'=>null,'submitted_message'=>'Fixture',
+            'email_state'=>'failed_preflight','email_can_retry'=>false];
+        $context=['website'=>['name'=>'Fixture'],'service'=>['id'=>10],'canEdit'=>false,'message'=>$message,
+            'before'=>null,'delivery_settings'=>['revision'=>2]];
+        foreach ([false,true] as $mayReview) {
+            $html=form_delivery_view('message-detail', $context+['canChangeInbox'=>$mayReview]);
+            test_assert_true(str_contains($html,'Email alert wasn’t sent') && str_contains($html,'The visitor’s message is still saved here.'));
+            test_assert_true(str_contains($html,'This alert can’t be retried from this message.') && !str_contains($html,'/retry-email'));
+            test_assert_same($mayReview, str_contains($html,'href="/services/10/forms/email-settings">Review email alert settings'));
+            test_assert_same($mayReview, str_contains($html,'If the settings look right, contact SiteCritter support.'));
+        }
+        test_assert_same('Not sent', App\Services\FormsDeliveryService::statusLabel('failed_preflight'));
+    },
     'Known-safe retry uses scoped POST and CSRF rather than a sending link' => static function (): void {
         $message=['id'=>3,'submitted_name'=>'Synthetic','created_at'=>'2026-10-31','page_title'=>'Contact','submitted_email'=>'visitor@example.test','submitted_phone'=>null,'submitted_message'=>'Fixture','email_state'=>'failed','email_can_retry'=>true];
         $html=form_delivery_view('message-detail', ['website'=>['name'=>'Fixture'],'service'=>['id'=>10],'canEdit'=>false,'message'=>$message,'before'=>25,'archiveView'=>true,'delivery_settings'=>['revision'=>9]]);

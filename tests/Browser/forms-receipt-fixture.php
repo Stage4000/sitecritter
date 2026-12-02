@@ -55,6 +55,16 @@ try {
             return $this->fixtureAuth;
         }
 
+        public bool $showTestRetryEligibility = false;
+
+        public function config(?string $key = null, mixed $default = null): mixed
+        {
+            if ($this->showTestRetryEligibility && $key === 'forms_delivery.enabled') {
+                return true;
+            }
+            return parent::config($key, $default);
+        }
+
         public function db(): App\Database\Database
         {
             return $this->source->db();
@@ -139,6 +149,11 @@ try {
                     VALUES (27,20,10,1,'fixture@example.test',1,'unknown',NOW(),NOW()),
                     (28,20,10,1,'fixture@example.test',1,'failed_preflight',NOW(),NOW())");
             }
+            if ($input['seedReadOnlyRetryCases'] ?? false) {
+                $database->exec("UPDATE form_delivery_intents SET recipient='sample-recipient@example.test' WHERE submission_id=28");
+                $database->exec("INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,attempts,created_at,updated_at)
+                    VALUES (26,20,10,1,'sample-recipient@example.test',1,'failed_preflight',3,NOW(),NOW())");
+            }
             if ($app->forms()->changeInboxStatus(1, 10, 28, 1, 0, true) !== 'saved') {
                 throw new RuntimeException('The synthetic archive could not be initialized.');
             }
@@ -151,11 +166,16 @@ try {
         if ($failure) {
             $database->exec("CREATE TRIGGER fail_sample_form_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT, 'fixture-audit-fault'); END");
         }
+        // Only a select GET can exercise the eligible retry button. Never activate the fixture's
+        // settings, public submission, worker, or retry routes.
+        $app->showTestRetryEligibility = ($input['showTestRetryEligibility'] ?? false)
+            && $input['method'] === 'GET' && in_array($input['path'], ['/services/10/forms/26','/services/10/forms/27','/services/10/forms/28'], true);
         try {
             $response = $input['path'] === '/contact'
                 ? new Response($contact)
                 : $router->dispatch(new Request($input['method'], $input['path'], $input['query'] ?? [], $input['form'] ?? [], '', $input['server'] ?? []), $app);
         } finally {
+            $app->showTestRetryEligibility = false;
             if ($failure) {
                 $database->exec('DROP TRIGGER fail_sample_form_audit');
             }
