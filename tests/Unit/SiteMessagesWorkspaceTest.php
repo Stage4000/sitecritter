@@ -247,4 +247,31 @@ return [
         test_assert_same('sender', \App\Services\FormService::messageSearch(' sender '));
         test_assert_same('', \App\Services\FormService::messageSearch('  '));
     },
+    'Messages can be filtered by original page even after that page was removed' => static function (): void {
+        [$fixture,$app,$pdo]=site_messages_fixture();
+        try {
+            $pdo->exec("UPDATE website_form_submissions SET page_id=NULL,source_page_id=999,source_page_title='Removed contact page' WHERE id=57");
+            $forms=$app->forms();
+            $list=$forms->workspace(1,10,null,null,false,false,'',999);
+            test_assert_same([57],array_map('intval',array_column($list['messages'],'id')));
+            test_assert_same([], $forms->workspace(1,10,57,null,false,false,'',999)['messages']);
+            $first=$forms->workspace(1,10,null,null,false,false,'',(int)$fixture->contactPageId);
+            test_assert_same(range(56,32),array_map('intval',array_column($first['messages'],'id')));
+            test_assert_same(32,$first['nextBefore']);
+            $detail=$forms->workspace(1,10,null,57,false,false,'',999);
+            test_assert_same(999,(int)$detail['message']['recorded_page_id']);
+            extract($detail,EXTR_SKIP);
+            ob_start();require dirname(__DIR__,2).'/views/customer/message-detail.php';$html=(string)ob_get_clean();
+            test_assert_true(str_contains($html,'source_page=999'));
+            test_assert_true(str_contains($html,'Messages from this page in this folder'));
+            test_assert_true(str_contains($html,'Removed contact page'));
+            $pdo->exec("UPDATE website_form_submissions SET inbox_archived_at=NOW() WHERE id=57;
+                INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at)
+                VALUES(57,20,10,1,'fixture@example.test',1,'unknown',NOW(),NOW());");
+            test_assert_same([], $forms->workspace(1,10,null,null,false,false,'',999)['messages']);
+            test_assert_same([57],array_map('intval',array_column($forms->workspace(1,10,null,null,true,true,'Visitor',999)['messages'],'id')));
+            test_assert_throws(fn()=>$forms->workspace(2,10,null,null,true,true,'',999),RuntimeException::class);
+            test_assert_throws(fn()=>$forms->workspace(1,10,null,null,false,false,'',0),RuntimeException::class);
+        } finally {$fixture->cleanup();}
+    },
 ];
