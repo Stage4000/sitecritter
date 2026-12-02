@@ -5,6 +5,39 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/Support/StoreProductsFixture.php';
 
 return [
+    'Product draft availability filters before paging, with search, and never changes saved state' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $base = '/services/10/store/products';
+            for ($i = 1; $i <= 26; $i++) {
+                test_assert_same(302, $send('POST', $base . '/new', store_product_draft([
+                    'sku' => 'DRAFT-' . $i, 'name' => 'Available sample ' . $i, 'available' => '1',
+                ]))['status']);
+            }
+            foreach ([[$base, 'DRAFT-HIDDEN', 'Unavailable sample', '0'], [$base, 'OTHER-SKU', 'Different row', '1'],
+                ['/services/11/store/products', 'DRAFT-FOREIGN', 'Other site row', '1']] as [$path, $sku, $name, $available]) {
+                test_assert_same(302, $send('POST', $path . '/new', store_product_draft(compact('sku', 'name', 'available')))['status']);
+            }
+            $before = $db->query('SELECT id,revision,available FROM website_store_products ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+            $first = $send('GET', $base . '?q=draft&availability=available');
+            test_assert_same(200, $first['status']);
+            test_assert_true(str_contains($first['body'], 'q=draft&amp;availability=available&amp;before=2'));
+            test_assert_true(!str_contains($first['body'], 'DRAFT-HIDDEN') && !str_contains($first['body'], 'OTHER-SKU') && !str_contains($first['body'], 'DRAFT-FOREIGN'));
+            test_assert_true(str_contains($first['body'], 'Availability setting: Available'));
+            test_assert_true(str_contains($first['body'], 'href="' . $base . '?availability=available">Clear search'));
+            test_assert_true(str_contains($first['body'], 'href="' . $base . '?q=draft">Clear availability filter'));
+            $older = $send('GET', $base . '?q=draft&availability=available&before=2');
+            test_assert_true(str_contains($older['body'], 'DRAFT-1') && !str_contains($older['body'], 'DRAFT-2'));
+            test_assert_true(str_contains($older['body'], 'href="' . $base . '?q=draft&amp;availability=available">Newest drafts'));
+            $disabled = $send('GET', $base . '?availability=unavailable');
+            test_assert_true(str_contains($disabled['body'], 'DRAFT-HIDDEN') && str_contains($disabled['body'], 'Availability setting: Unavailable'));
+            test_assert_true(str_contains($send('GET', $base . '?q=OTHER&availability=unavailable')['body'], 'No matching drafts'));
+            foreach (['availability=stock', 'availability%5B%5D=available'] as $query) {
+                test_assert_same(422, $send('GET', $base . '?' . $query)['status']);
+            }
+            test_assert_same(404, $send('GET', $base . '?availability=available', [], 2)['status']);
+            test_assert_same($before, $db->query('SELECT id,revision,available FROM website_store_products ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
+        });
+    },
     'Product draft search preserves site scope and filters before paging' => static function (): void {
         with_store_products_fixture(static function (callable $send): void {
             $base = '/services/10/store/products';

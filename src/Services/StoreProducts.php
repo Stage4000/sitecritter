@@ -23,7 +23,7 @@ final class StoreProducts
     }
 
     /** @return array<mixed> */
-    public function workspace(int $customerId, int $serviceId, ?int $productId = null, ?int $before = null, bool $list = false, string $search = ''): array
+    public function workspace(int $customerId, int $serviceId, ?int $productId = null, ?int $before = null, bool $list = false, string $search = '', string $availability = ''): array
     {
         $site = $this->ownedSite($customerId, $serviceId);
         $websiteId = (int) $site['id'];
@@ -50,6 +50,10 @@ final class StoreProducts
                     $sql .= " AND (d.name LIKE :search_name ESCAPE '!' OR d.sku LIKE :search_sku ESCAPE '!')";
                     $parameters['search_name'] = $pattern;
                     $parameters['search_sku'] = $pattern;
+                }
+                if (in_array($availability, ['available', 'unavailable'], true)) {
+                    $sql .= ' AND d.available = :available';
+                    $parameters['available'] = $availability === 'available' ? 1 : 0;
                 }
                 if ($before !== null) {
                     $sql .= ' AND d.id < :before';
