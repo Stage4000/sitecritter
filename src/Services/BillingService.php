@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Application;
 use DateTimeImmutable;
+use DateTimeZone;
 use PDO;
 use RuntimeException;
 
@@ -512,6 +513,26 @@ class BillingService
      */
     public function handleRenewalSweep(array $job): void
     {
+        $trialFailure = null;
+        $trialFailureCount = 0;
+        if ($this->app->config('billing.signup_trials_enabled', false) === true) {
+            try {
+                $due = $this->app->db()->query("SELECT e.customer_id FROM signup_trial_enrollments e
+                    JOIN customers c ON c.id=e.customer_id JOIN services s ON s.id=e.service_id
+                        AND s.customer_id=e.customer_id AND s.plan_id=e.plan_id
+                    WHERE e.status='active' AND e.trial_ends_at<=UTC_TIMESTAMP() AND c.status='active'
+                        AND s.status='active' AND s.billing_status='trialing' AND s.service_type='website_hosting'
+                        AND s.parent_hold_service_id IS NULL AND (s.suspension_reason IS NULL OR s.suspension_reason='')
+                    ORDER BY e.trial_ends_at,e.customer_id")->fetchAll(PDO::FETCH_COLUMN);
+                foreach ($due as $customerId) {
+                    try { $this->convertExpiredSignupTrial((int) $customerId); }
+                    catch (\Throwable $error) {
+                        $trialFailure ??= new RuntimeException('Trial conversion failed for customer '.(int) $customerId.'.',0,$error);
+                        $trialFailureCount++;
+                    }
+                }
+            } catch (\Throwable $error) { $trialFailure = $error; $trialFailureCount++; }
+        }
         $statement = $this->app->db()->query(
             "SELECT sub.*, s.name AS service_name, s.status AS service_status,
                     p.name AS product_name, pl.name AS plan_name
@@ -537,6 +558,106 @@ class BillingService
         foreach ($subscriptions as $subscription) {
             $this->createRenewalInvoice($subscription);
         }
+        if ($trialFailure !== null) {
+            throw new RuntimeException($trialFailureCount.' signup trial conversions failed; completed billing work remains committed.',0,$trialFailure);
+        }
+    }
+
+    /** Convert an admitted, expired trial once. Pending/held/canceled trials never generate a bill. */
+    public function convertExpiredSignupTrial(int $customerId): ?int
+    {
+        if ($this->app->config('billing.signup_trials_enabled', false) !== true) { return null; }
+        if ($customerId < 1) { throw new RuntimeException('Choose a valid trial customer.'); }
+        $pdo = $this->app->db()->pdo();
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql' || $pdo->inTransaction() || !$pdo->beginTransaction()) {
+            throw new RuntimeException('Trial conversion requires an available billing transaction.');
+        }
+        try {
+            $storage = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
+                AND ENGINE='InnoDB' AND TABLE_NAME IN ('customers','services','subscriptions','signup_trial_enrollments',
+                    'orders','order_items','invoices','invoice_items','service_events','audit_logs','notifications','jobs')");
+            if (!$storage instanceof \PDOStatement || (int) $storage->fetchColumn() !== 12) {
+                throw new RuntimeException('Trial conversion requires transactional billing storage.');
+            }
+            $customer = $pdo->prepare('SELECT status FROM customers WHERE id = ? FOR UPDATE');
+            $customer->execute([$customerId]);
+            $query = $pdo->prepare('SELECT * FROM signup_trial_enrollments WHERE customer_id = ? FOR UPDATE');
+            $query->execute([$customerId]);$record = $query->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($record)) { $pdo->commit(); return null; }
+            if ($record['status'] === 'converted') {
+                // A deleted invoice is a consumed conversion, never an invitation to bill again.
+                $id = PlatformSuperAdmin::id($record['converted_invoice_id']);
+                $pdo->commit(); return $id;
+            }
+            $clock = $pdo->query('SELECT UTC_TIMESTAMP()');
+            if (!$clock instanceof \PDOStatement || !is_string($now = $clock->fetchColumn())) {
+                throw new RuntimeException('Trial conversion time could not be confirmed.');
+            }
+            if ($record['status'] !== 'active' || $customer->fetchColumn() !== 'active'
+                || (string) $record['trial_ends_at'] > $now) { $pdo->commit(); return null; }
+            $terms = SignupTrialConversionTerms::accepted($record);
+            $serviceId = PlatformSuperAdmin::id($record['service_id']);
+            if ($serviceId === null) { throw new RuntimeException('The original trial service is unavailable.'); }
+            $serviceQuery = $pdo->prepare('SELECT * FROM services WHERE id = ? FOR UPDATE');
+            $serviceQuery->execute([$serviceId]);$service = $serviceQuery->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($service) || (int) $service['customer_id'] !== $customerId
+                || (int) $service['plan_id'] !== (int) $terms['plan_id'] || $service['service_type'] !== 'website_hosting') {
+                throw new RuntimeException('Trial service ownership does not match its acceptance.');
+            }
+            if ($service['status'] !== 'active' || $service['billing_status'] !== 'trialing'
+                || $service['parent_hold_service_id'] !== null
+                || !in_array($service['suspension_reason'], [null, ''], true)) { $pdo->commit(); return null; }
+            $subQuery = $pdo->prepare('SELECT * FROM subscriptions WHERE service_id = ? FOR UPDATE');
+            $subQuery->execute([$serviceId]);$sub = $subQuery->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($sub) || (int) $sub['customer_id'] !== $customerId || $sub['status'] !== 'trialing'
+                || $sub['currency'] !== 'USD' || $sub['current_amount'] !== $terms['paid_amount']
+                || $sub['billing_interval'] !== 'month' || (int) $sub['interval_count'] !== 1
+                || $sub['billing_model'] !== null || $sub['billing_unit_amount'] !== null || $sub['billing_quantity'] !== null
+                || $sub['activated_at'] !== null || $sub['last_invoice_id'] !== null
+                || $sub['current_period_starts_at'] !== $terms['trial_starts_at']
+                || $sub['current_period_ends_at'] !== $terms['trial_ends_at'] || $sub['next_invoice_at'] !== $terms['trial_ends_at']) {
+                throw new RuntimeException('The trial subscription does not match its accepted billing terms.');
+            }
+            $prior = $pdo->prepare('SELECT id FROM order_items WHERE service_id = ? LIMIT 1 FOR UPDATE');
+            $prior->execute([$serviceId]);
+            if ($prior->fetchColumn() !== false) { throw new RuntimeException('The trial service already has a billing order.'); }
+            $description = mb_substr('After trial - ' . $terms['product_name'] . ' / ' . $terms['plan_name'], 0, 255, 'UTF-8');
+            $order = $pdo->prepare("INSERT INTO orders(customer_id,order_type,status,total_amount,currency,created_at,updated_at)
+                VALUES(?,'renewal','pending',?,'USD',UTC_TIMESTAMP(),UTC_TIMESTAMP())");
+            $order->execute([$customerId,$terms['paid_amount']]);$orderId = (int) $pdo->lastInsertId();
+            $item = $pdo->prepare('INSERT INTO order_items(order_id,service_id,description,unit_amount,quantity,total_amount,created_at)
+                VALUES(?,?,?,?,1,?,UTC_TIMESTAMP())');
+            $item->execute([$orderId,$serviceId,$description,$terms['paid_amount'],$terms['paid_amount']]);
+            $invoiceId = $this->insertInvoice($pdo,$customerId,$orderId,$description,'USD',(string) $terms['paid_amount'],
+                $this->invoiceDueAt(new DateTimeImmutable($now, new DateTimeZone('UTC'))));
+            $updateSub = $pdo->prepare("UPDATE subscriptions SET status='pending_activation', current_period_starts_at=NULL,
+                current_period_ends_at=NULL, next_invoice_at=NULL, last_invoice_id=?, updated_at=UTC_TIMESTAMP() WHERE id=?");
+            $updateSub->execute([$invoiceId,$sub['id']]);
+            $pdo->prepare("UPDATE services SET billing_status='unpaid', updated_at=UTC_TIMESTAMP() WHERE id=?")->execute([$serviceId]);
+            $complete = $pdo->prepare("UPDATE signup_trial_enrollments SET status='converted', converted_invoice_id=?,
+                converted_at=UTC_TIMESTAMP(), updated_at=UTC_TIMESTAMP() WHERE customer_id=? AND status='active'");
+            $complete->execute([$invoiceId,$customerId]);
+            if ($complete->rowCount() !== 1) { throw new RuntimeException('Trial conversion could not be recorded.'); }
+            $pdo->prepare("INSERT INTO service_events(service_id,event_type,message,created_at)
+                VALUES(?,'signup_trial_converted',?,UTC_TIMESTAMP())")->execute([$serviceId,'Trial ended; paid invoice #'.$invoiceId.' created at the accepted monthly price.']);
+            $this->app->audit()->log(null,'billing.signup_trial_converted','service',$serviceId,
+                ['customer_id'=>$customerId,'invoice_id'=>$invoiceId,'terms_sha256'=>$terms['terms_sha256'],
+                    'paid_amount'=>$terms['paid_amount'],'currency'=>'USD','trial_ends_at'=>$terms['trial_ends_at']]);
+            $this->app->notifications()->notifyCustomer($customerId,'billing.signup_trial_converted','Your trial has ended',
+                'Your trial has ended and a paid invoice is ready at the monthly price you accepted. Payment is required; no payment has been recorded.',
+                ['invoice_id'=>$invoiceId,'service_id'=>$serviceId,'trial_ends_at'=>$terms['trial_ends_at']]);
+            if (!$pdo->commit()) { throw new RuntimeException('Trial conversion could not be confirmed. Retry the same customer.'); }
+            return $invoiceId;
+        } catch (\Throwable $error) {
+            self::rollbackTrialConversionIfOpen($pdo);
+            throw $error;
+        }
+    }
+
+    /** Re-read mutable transaction state after an error, including a failed commit. */
+    private static function rollbackTrialConversionIfOpen(PDO $pdo): void
+    {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
     }
 
     /**
@@ -677,6 +798,15 @@ class BillingService
 
                 if ($invoice['order_type'] === 'renewal') {
                     $shouldReactivate = $this->settleRenewalPayment($pdo, $serviceId, $invoiceId, (int) $invoice['customer_id']);
+                    if ($this->app->config('billing.signup_trials_enabled', false) === true) {
+                        $trial = $pdo->prepare("SELECT converted_invoice_id FROM signup_trial_enrollments
+                            WHERE customer_id=? AND service_id=? AND status='converted' FOR UPDATE");
+                        $trial->execute([(int) $invoice['customer_id'],$serviceId]);
+                        if ((int) $trial->fetchColumn() === $invoiceId) {
+                            $pdo->prepare('UPDATE subscriptions SET activated_at=COALESCE(activated_at,NOW())
+                                WHERE service_id=? AND customer_id=?')->execute([$serviceId,(int) $invoice['customer_id']]);
+                        }
+                    }
 
                     if ($shouldReactivate) {
                         $this->queuePaidReactivation($serviceId, (int) $invoice['customer_id'], $invoiceId, $actorUserId,
@@ -1156,11 +1286,11 @@ class BillingService
         return $subscription;
     }
 
-    private function invoiceDueAt(): string
+    private function invoiceDueAt(?DateTimeImmutable $from = null): string
     {
         $days = max(0, (int) $this->app->config('billing.invoice_due_days', 1));
 
-        return (new DateTimeImmutable())->modify('+' . $days . ' day')->format('Y-m-d H:i:s');
+        return ($from ?? new DateTimeImmutable())->modify('+' . $days . ' day')->format('Y-m-d H:i:s');
     }
 
     private function addBillingInterval(DateTimeImmutable $date, string $interval, int $count): DateTimeImmutable
