@@ -47,6 +47,8 @@ $app->router()->post('/support/services/{id}/pages/{pageId}', [App\Controllers\C
 $app->router()->get('/templates/{id}/preview', static fn (App\Http\Request $request, App\Application $app) =>
     (new App\Controllers\TemplatePreviewController($app))->show($request));
 $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'catalog']);
+$app->router()->get('/trials/{id}', [App\Controllers\SignupTrialController::class, 'show']);
+$app->router()->post('/trials/{id}', [App\Controllers\SignupTrialController::class, 'accept']);
 $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
 $app->router()->post('/orders/free-website', [App\Controllers\CustomerController::class, 'startFreeWebsite']);
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);
