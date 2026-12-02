@@ -62,14 +62,17 @@ final class ForumThreadController
                 default => null,
             };
             $threadId = in_array($screen, ['edit', 'move'], true) ? $this->id($request->route('threadId')) : null;
-            $rawSearch = $screen === 'list' ? $request->input('q') : null;
+            $returnScope = $screen === 'edit' && $request->method() === 'GET' ? $request->input('from') : null;
+            $returnFromList = in_array($returnScope, ['all', 'category'], true);
+            $rawSearch = $screen === 'list' || $returnFromList ? $request->input('q') : null;
             $search = is_string($rawSearch) && strlen($rawSearch) <= 480 && mb_check_encoding($rawSearch, 'UTF-8') ? trim($rawSearch) : '';
             $searchInvalid = $rawSearch !== null && (!is_string($rawSearch) || strlen($rawSearch) > 480
                 || !mb_check_encoding($rawSearch, 'UTF-8') || mb_strlen($search, 'UTF-8') > 120);
             if ($searchInvalid) { $search = ''; }
             $threads = $this->app->forumThreads();
             $context = $threads->workspace($customerId, $serviceId, $categoryId, $threadId,
-                $screen === 'list' && !$searchInvalid ? $this->optionalId($request->input('before')) : null, $search);
+                $screen === 'list' && !$searchInvalid ? $this->optionalId($request->input('before')) : null,
+                $screen === 'list' ? $search : '');
             $context += ['workspaceSection' => 'forum', 'workspaceForumEditor' => true];
 
             if ($screen === 'list') {
@@ -78,6 +81,18 @@ final class ForumThreadController
                 $context['threadCategoryLinksMore'] = $directory['nextBefore'] !== null;
                 return $this->app->render('customer/forum-threads', $context + ['threadSearch' => $search, 'threadSearchInvalid' => $searchInvalid],
                     $searchInvalid ? 422 : 200);
+            }
+            if ($returnFromList && !$searchInvalid) {
+                // Use only authorized scope, bounded search and a positive internal list cursor.
+                $cursor = filter_var($request->input('before'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                if ($search !== '' || $cursor !== false) {
+                    $query = array_filter([
+                        'category' => $returnScope === 'category' ? (int) $context['category']['id'] : null,
+                        'q' => $search !== '' ? $search : null,
+                        'before' => $cursor !== false ? $cursor : null,
+                    ], static fn (mixed $value): bool => $value !== null);
+                    $context['threadResultsPath'] = '/services/' . $serviceId . '/forum/threads?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+                }
             }
             if ($screen === 'move') {
                 $context['destinations'] = $this->app->forumCategories()->workspace(

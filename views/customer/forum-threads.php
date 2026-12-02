@@ -81,7 +81,7 @@ $activeCategoryId = $category === null ? null : (int) $category['id'];
         <ul class="forum-threads">
             <?php $threadRenderer = new \App\Services\ForumThreadRenderer(); ?>
             <?php foreach ($threads as $entry): ?>
-                <?= $threadRenderer->render((int) $service['id'], $entry, titleSearch: $threadSearch) ?>
+                <?= $threadRenderer->render((int) $service['id'], $entry, titleSearch: $threadSearch, cursor: $before, fromAllThreads: $activeCategoryId === null) ?>
             <?php endforeach; ?>
         </ul>
     <?php endif; ?>

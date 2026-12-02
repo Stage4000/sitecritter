@@ -504,7 +504,7 @@ test('find private thread titles by category using only the keyboard on a phone'
     await page.waitForURL(origin + root + '/threads?category=1');
 });
 
-test('a private result category link keeps the search and resets the cursor without JavaScript', async t => {
+test('a private thread returns to its previous results while category links reset the cursor without JavaScript', async t => {
     const { page, fixture } = await environment(t, 390, false);
     const create = root + '/categories/1/threads/new';
     const form = await fixture({ path: create });
@@ -524,6 +524,15 @@ test('a private result category link keeps the search and resets the cursor with
     } })).status, 303);
     await page.goto(origin + root + '/threads?q=50%25%20%26&before=99');
     assert.equal(await page.getByRole('link', { name: 'Another 50% & discussion', exact: true }).count(), 1);
+    const result = page.getByRole('link', {name:'Offer 50% & more', exact:true});
+    await keyboard(page, result);
+    await page.waitForURL(url => url.pathname === root + '/threads/1');
+    assert.equal(new URL(page.url()).searchParams.get('from'), 'all');
+    const back = page.getByRole('link', {name:'Back to thread results', exact:true});
+    assert.equal(await back.getAttribute('href'), root + '/threads?q=50%25%20%26&before=99');
+    await keyboard(page, back);
+    await page.waitForURL(origin + root + '/threads?q=50%25%20%26&before=99');
+    assert.equal(await page.getByRole('link', {name:'Another 50% & discussion', exact:true}).count(), 1);
     const category = page.locator('.forum-thread__category').getByRole('link', { name: 'Questions <guide>', exact: true });
     assert.equal(await category.getAttribute('href'), root + '/threads?category=1&q=50%25%20%26');
     for (let i = 0; i < 45 && !(await category.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
@@ -533,5 +542,15 @@ test('a private result category link keeps the search and resets the cursor with
     assert.equal(await page.getByRole('searchbox', { name: 'Search thread titles' }).inputValue(), '50% &');
     assert.equal(await page.getByRole('link', { name: 'Offer 50% & more', exact: true }).count(), 1);
     assert.equal(await page.getByRole('link', { name: 'Another 50% & discussion', exact: true }).count(), 0);
+    await keyboard(page, result);
+    await page.waitForURL(url => url.pathname === root + '/threads/1');
+    assert.equal(await back.getAttribute('href'), root + '/threads?category=1&q=50%25%20%26');
+    await keyboard(page, back);
+    await page.waitForURL(origin + root + '/threads?category=1&q=50%25%20%26');
     await fits(page);
+    await page.goto(origin + root + '/threads/1?from=category&q[]=ignored&before=99');
+    assert.equal(await page.getByRole('link', {name:'Back to category threads', exact:true}).getAttribute('href'), root + '/threads?category=1');
+    const snapshot = await fixture({path:root + '/threads/1'});
+    assert.equal((await fixture({path:root + '/threads/1?from=all&q=50%25%20%26', customer:2})).status, 404);
+    assert.deepEqual((await fixture({path:root + '/threads/1'})).threads, snapshot.threads);
 });
