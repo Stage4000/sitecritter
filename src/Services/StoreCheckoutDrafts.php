@@ -58,6 +58,8 @@ final class StoreCheckoutDrafts
             $sql .= ')';
             $scope += ['search_product' => $pattern, 'search_variant' => $pattern, 'search_sku' => $pattern];
         }
+        // Reuse the exact ownership and literal-search predicate, before applying the page cursor.
+        $resultTotal = (int) ($this->rows('SELECT COUNT(*) AS total FROM (' . $sql . ') quote_results', $scope)[0]['total'] ?? 0);
         if ($before !== null) {
             $sql .= ' AND q.id < :before';
             $scope['before'] = $before;
@@ -68,7 +70,7 @@ final class StoreCheckoutDrafts
             array_pop($drafts);
             $next = (int) $drafts[self::PAGE_SIZE - 1]['id'];
         }
-        return array_replace($catalog, ['drafts' => $drafts, 'before' => $before, 'nextBefore' => $next]);
+        return array_replace($catalog, ['drafts' => $drafts, 'before' => $before, 'nextBefore' => $next, 'quoteResultTotal' => $resultTotal]);
     }
 
     /** @return array<mixed> */
@@ -193,7 +195,8 @@ final class StoreCheckoutDrafts
         return '';
     }
 
-    private function quantity(mixed $input): int
+    /** Normalize a suggested quantity using the same bounds as an explicit save. */
+    public function quantity(mixed $input): int
     {
         if (is_string($input) && preg_match('/\A[0-9]{1,10}\z/D', $input)) {
             $count = filter_var(ltrim($input, '0'), FILTER_VALIDATE_INT, [

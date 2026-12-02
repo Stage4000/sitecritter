@@ -58,6 +58,24 @@ support_denied(fn()=>$desk->send(1,$id,$visitor,'bad','hello'),400);
 support_denied(fn()=>$desk->send(1,$id,$visitor,'valid-key-000001',str_repeat('x',12001)),400);
 support_denied(fn()=>$desk->send(1,$id,$visitor,'valid-key-000002',"\xff"),400);
 support_check($desk->history(1,$id,$visitor)['messages'][0]['body']==='Hello <script>alert(1)</script>','stored plain text, UI must escape');
+// Subject search is applied before the cursor limit and never broadens workspace access.
+for($i=0;$i<121;$i++){$desk->start('site-a','search-ticket-'.sprintf('%05d',$i),bin2hex(random_bytes(32)),'Findable subject '.$i,'Search fixture');}
+$desk->start('site-a','search-literal-001',bin2hex(random_bytes(32)),'Invoice 100% _done!','Literal wildcard fixture');
+$desk->start('site-b','search-other-tenant',bin2hex(random_bytes(32)),'Findable subject foreign','Foreign fixture');
+$found=$desk->inbox(1,$agent,PHP_INT_MAX,'','findable subject');
+support_check(count($found)===100,'search first page limit');
+$next=$desk->inbox(1,$agent,(int)$found[99]['id'],'','findable subject');
+support_check(count($next)===21,'search older page keeps the subject filter');
+support_check(count(array_unique(array_merge(array_column($found,'id'),array_column($next,'id'))))===121,'search pages neither duplicate nor miss matches');
+support_check(count($desk->inbox(1,$agent,PHP_INT_MAX,'','100% _done!'))===1,'search wildcard characters are literal');
+support_check(count($desk->inbox(1,$agent,PHP_INT_MAX,'',"' OR 1=1 --"))===0,'search values are bound SQL parameters');
+support_check(count($desk->inbox(1,$agent,PHP_INT_MAX,'','unmatched subject'))===0,'search does not fall back to all tickets');
+support_check(count($desk->inbox(1,$agent,PHP_INT_MAX,'','   '))===100,'blank search retains the normal inbox');
+support_denied(fn()=>$desk->inbox(1,$agent,PHP_INT_MAX,'',str_repeat('x',161)),400);
+support_denied(fn()=>$desk->inbox(1,$agent,PHP_INT_MAX,'',"\xff"),400);
+support_denied(fn()=>$desk->inbox(1,Actor::agent(2),PHP_INT_MAX,'',str_repeat('x',161)),403);
+support_denied(fn()=>$desk->inbox(1,$visitor,PHP_INT_MAX,'','Findable'),403);
+support_denied(fn()=>$desk->inbox(2,$agent,PHP_INT_MAX,'','Findable'),403);
 $db->exec('UPDATE support_members SET active=0 WHERE user_id=1');
 support_denied(fn()=>$desk->history(1,$id,$agent),403);
 $db->exec('UPDATE support_members SET active=1 WHERE user_id=1');
