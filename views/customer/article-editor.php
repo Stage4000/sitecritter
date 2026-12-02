@@ -40,8 +40,9 @@ $savedTopic = $article['content']['category'] ?? '';
 <div class="alert site-notice" data-article-feedback tabindex="-1" hidden><p data-article-message></p><a class="site-link" data-article-recovery href="<?= e($base.'/'.$articleId) ?>" target="_blank" rel="noopener noreferrer" hidden>Open latest saved draft (new tab) to compare</a></div>
 <p data-article-loaded-guidance hidden>Preview opens saved content; save newer edits first. The version list below was loaded when this editor opened. <a href="<?= e($base.'/'.$articleId) ?>" target="_blank" rel="noopener noreferrer">Open a fresh saved draft (new tab)</a> to refresh it.</p>
 <?php endif; ?>
-<div class="article-actions"><button type="submit">Save draft</button><?php if($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/preview') ?>">Preview saved draft (new tab)</a><?php endif; ?>
+<div class="article-actions"><button type="submit">Save draft</button><?php if ($articleId!==null): ?><button type="button" data-article-discard aria-describedby="article-discard-help" hidden>Discard unsaved edits</button><?php endif; ?><?php if($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/preview') ?>">Preview saved draft (new tab)</a><?php endif; ?>
 <?php if ($articleId!==null): ?><a class="site-link" data-article-topic-preview target="_blank" rel="noopener" href="<?= e('/services/' . (int) $service['id'] . '/builder/blog-layout/preview?topic=' . rawurlencode($savedTopic)) ?>"<?= $savedTopic===''?' hidden':'' ?>>Preview saved topic archive (new tab)</a><?php endif; ?></div>
+<?php if ($articleId!==null): ?><p id="article-discard-help" data-article-discard-help hidden>Discard restores the last saved values confirmed in this tab. It does not save or check changes made elsewhere. You will be asked to confirm.</p><?php endif; ?>
 <p>Save first to include your latest changes in the preview. Unsaved changes stay only on this page.</p></form>
 <?php endif; ?>
 <section aria-labelledby="article-time-heading">
@@ -53,6 +54,6 @@ $savedTopic = $article['content']['category'] ?? '';
 <a class="site-link" target="_blank" rel="noopener" href="<?= e($base) ?>">Article list (new tab)</a>
 <?php endif; ?>
 <?php if(($revisions??[])!==[]): ?><details><summary>Saved versions</summary><p>The 50 most recent versions are shown. Open a version to review it before restoring. Times use server time.</p><ul><?php foreach($revisions as $saved): ?><li><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/versions/'.(int)$saved['revision']) ?>">Review version <?= e((string)$saved['revision']) ?> (new tab)</a> · <?= e((string)$saved['created_at']) ?></li><?php endforeach; ?></ul></details><?php endif; ?>
-</div><script src="/assets/article-draft.js?v=article-inline-1" defer></script>
+</div><script src="/assets/article-draft.js?v=article-discard-1" defer></script>
 
 <script src="/assets/media-picker.js" defer></script>
