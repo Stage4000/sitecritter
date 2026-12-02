@@ -108,7 +108,10 @@
                     </select>
                 </div>
                 </div>
-                <p class="small text-muted mt-2 mb-0" id="builder-page-filter-state" role="status"></p>
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                    <button id="builder-page-filters-clear" type="button" class="btn btn-sm btn-outline-secondary" style="min-height:44px" disabled>Clear filters</button>
+                    <p class="small text-muted mb-0" id="builder-page-filter-state" role="status"></p>
+                </div>
             </div>
             <div class="table-responsive">
                 <table class="table align-middle mb-0">
@@ -463,9 +466,10 @@
         const controls = document.getElementById('builder-page-filters');
         const quality = document.getElementById('builder-page-quality');
         const state = document.getElementById('builder-page-filter-state');
+        const clear = document.getElementById('builder-page-filters-clear');
         const rows = Array.from(document.querySelectorAll('.builder-page-row'));
 
-        if (!input || !controls || !quality || !state || rows.length === 0) {
+        if (!input || !controls || !quality || !state || !clear || rows.length === 0) {
             return;
         }
 
@@ -489,12 +493,19 @@
                 }
             });
 
+            clear.disabled = input.value === '' && selected === '';
             state.textContent = visible === 0 ? 'No pages match these filters.'
                 : visible + ' of ' + rows.length + (rows.length === 1 ? ' page' : ' pages');
         };
 
         input.addEventListener('input', update);
         quality.addEventListener('change', update);
+        clear.addEventListener('click', () => {
+            input.value = '';
+            quality.value = '';
+            input.focus();
+            update();
+        });
         update();
         controls.hidden = false;
     })();
