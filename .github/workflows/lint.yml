@@ -37,7 +37,26 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Detect documentation-only branch changes
+        id: scope
+        if: github.event_name == 'push' && github.ref_type == 'branch' && github.run_attempt == '1'
+        shell: bash
+        run: |
+          # Fetch only the current main tree. An unavailable baseline keeps the full suite.
+          if git fetch --no-tags --depth=1 origin refs/heads/main &&
+             python3 bin/ci-docs-only.py FETCH_HEAD HEAD; then
+            echo 'docs_only=true' >> "$GITHUB_OUTPUT"
+            echo 'Only top-level Markdown under docs/ changed; application suites are not needed.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Full application suite selected (code changed or the diff could not be classified).' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Verify CI documentation scope
+        if: steps.scope.outputs.docs_only != 'true'
+        run: python3 tests/Integration/CiDocumentationScopeTest.py
+
       - name: Set up PHP
+        if: steps.scope.outputs.docs_only != 'true'
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
@@ -45,12 +64,15 @@ jobs:
           tools: phpstan:2.1.51
 
       - name: Run repository lint checks
+        if: steps.scope.outputs.docs_only != 'true'
         run: php bin/lint.php
 
       - name: Run unit tests
+        if: steps.scope.outputs.docs_only != 'true'
         run: php bin/test.php
 
       - name: Run unprivileged native preparation broker acceptance
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           php -l native/current-authority.php
           python3 tests/Integration/NativePreparationBrokerTest.py
@@ -74,6 +96,7 @@ jobs:
           python3 tests/Integration/NativeCompositionTest.py
 
       - name: Parse and probe complete denied Apache frontend candidates
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
           python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools
@@ -89,14 +112,17 @@ jobs:
           python3 tests/Integration/FrontendProcessObservationTest.py --require-tools
 
       - name: Verify Builder redirect release and rollback on rootless Apache
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           python3 tests/Integration/ApacheBuilderRedirectAcceptance.py --require-tools
           python3 tests/Integration/BuilderOwnerPublishAcceptance.py --require-tools
 
       - name: Verify checked Blog releases over disposable HTTP
+        if: steps.scope.outputs.docs_only != 'true'
         run: python3 tests/Integration/BlogCheckedPublicationAcceptance.py
 
       - name: Run primary MariaDB preparation authority regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -109,6 +135,7 @@ jobs:
           php tests/Integration/ConditionalAdmissionTest.php
 
       - name: Run unprivileged installer component acceptance
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -117,6 +144,7 @@ jobs:
         run: python3 tests/Integration/InstallerComponentAcceptance.py --require-ubuntu --require-systemd-host --require-mariadb
 
       - name: Verify local release artifacts without installation
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           RELEASE_TEST_CURRENT_SOURCE: '1'
         run: |
@@ -124,12 +152,15 @@ jobs:
           python3 tests/Integration/DevReleaseAuditTest.py
 
       - name: Verify quickstart wizard with synthetic credentials only
+        if: steps.scope.outputs.docs_only != 'true'
         run: python3 tests/Integration/QuickstartWizardAcceptance.py
 
       - name: Run builder editor interaction regressions
+        if: steps.scope.outputs.docs_only != 'true'
         run: node --test tests/Browser/BuilderSectionOrderTest.mjs tests/Browser/ArticleDraftGuardTest.mjs tests/Browser/StoreDraftGuardTest.mjs tests/Fixtures/ContextGuide/guide-unit-test.mjs
 
       - name: Inventory every screenshot route, view and seeded template
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           SCREENSHOT_FIXTURE_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
           SCREENSHOT_SOURCE_REVISION: ${{ github.sha }}
@@ -140,7 +171,7 @@ jobs:
           node tests/Browser/ScreenshotCoverageCheck.mjs
 
       - name: Retain synthetic screenshot inputs and coverage (not PNG captures)
-        if: always()
+        if: always() && steps.scope.outputs.docs_only != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: synthetic-screenshot-inputs-${{ github.sha }}
@@ -149,6 +180,7 @@ jobs:
           retention-days: 14
 
       - name: Run native browser editor form regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
           FORUM_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-forum-fixtures
@@ -204,7 +236,7 @@ jobs:
           node --test tests/Browser/ContextGuideTest.mjs
 
       - name: Retain synthetic panel field label evidence
-        if: always()
+        if: always() && steps.scope.outputs.docs_only != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: panel-field-labels-${{ github.sha }}
@@ -214,7 +246,7 @@ jobs:
           retention-days: 14
 
       - name: Retain synthetic staff screen appearance report
-        if: always()
+        if: always() && steps.scope.outputs.docs_only != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: staff-screen-appearance-${{ github.sha }}
@@ -224,7 +256,7 @@ jobs:
           retention-days: 14
 
       - name: Retain synthetic private workspace appearance report
-        if: always()
+        if: always() && steps.scope.outputs.docs_only != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: private-workspace-appearance-${{ github.sha }}
@@ -234,6 +266,7 @@ jobs:
           retention-days: 14
 
       - name: Verify shared Media with native MariaDB and two HTTP workers
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           SITECRITTER_MEDIA_MYSQL: '1'
           MIGRATION_TEST_ALLOW_CREATE: '1'
@@ -248,6 +281,7 @@ jobs:
           node --test tests/Browser/StoreMediaTest.mjs
 
       - name: Run real MariaDB migration CLI regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -259,6 +293,7 @@ jobs:
           php tests/Integration/CatalogProductEditTest.php
 
       - name: Run concurrent MariaDB lifecycle publication regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -267,6 +302,7 @@ jobs:
         run: php tests/Integration/LifecycleConcurrencyTest.php
 
       - name: Run disposable MariaDB frontend activation contention regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -278,6 +314,7 @@ jobs:
           php tests/Integration/RegistrarOperationConcurrencyTest.php
 
       - name: Run durable MariaDB Builder restore admission regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -286,6 +323,7 @@ jobs:
         run: php tests/Integration/RestoreExecutionClaimsTest.php
 
       - name: Run interrupted lifecycle job recovery regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -294,14 +332,17 @@ jobs:
         run: php tests/Integration/InterruptedLifecycleJobTest.php
 
       - name: Verify legacy account-secret retirement with isolated fixtures
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           python3 tests/Integration/InstallerSecretRetirementAcceptance.py
           QUICKSTART_TEST_ENTRY=legacy python3 tests/Integration/QuickstartWizardAcceptance.py
 
       - name: Run PHPStan level 7
+        if: steps.scope.outputs.docs_only != 'true'
         run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
 
       - name: Run atomic MariaDB builder settings regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -310,6 +351,7 @@ jobs:
         run: php tests/Integration/BuilderSettingsTransactionTest.php
 
       - name: Run atomic MariaDB Store settings and Forum category regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -320,6 +362,7 @@ jobs:
           php tests/Integration/ForumCategoryTransactionTest.php
 
       - name: Run atomic contact receipt transaction regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -328,6 +371,7 @@ jobs:
         run: php tests/Integration/FormSubmissionTransactionTest.php
 
       - name: Run website email alert outbox regressions with fake transport
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -338,6 +382,7 @@ jobs:
           php tests/Integration/NotificationDeliveryWorkflowTest.php
 
       - name: Run support persistence, concurrent writers and revocation regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -348,6 +393,7 @@ jobs:
           php tests/Integration/SupportBuilderWidgetTest.php
 
       - name: Run MariaDB article draft and rollback regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -356,6 +402,7 @@ jobs:
         run: php tests/Integration/BlogDraftWorkflowTest.php
 
       - name: Run atomic manual backup request and contention regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -364,6 +411,7 @@ jobs:
         run: php tests/Integration/ManualBackupRequestWorkflowTest.php
 
       - name: Run checked Builder release recovery on MariaDB
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           SITECRITTER_CHECKED_RELEASE_TEST_ALLOW_CREATE: '1'
           SITECRITTER_CHECKED_RELEASE_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -372,6 +420,7 @@ jobs:
         run: php tests/Integration/CheckedBuilderReleaseWorkflowTest.php
 
       - name: Run paid invoice settlement and contention regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -382,6 +431,7 @@ jobs:
           php tests/Integration/InitialInvoiceWaiverTest.php
 
       - name: Run account privacy and real authentication regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -390,6 +440,7 @@ jobs:
         run: php tests/Integration/AuthPrivacyTest.php
 
       - name: Run exact catalog admin purchase and renewal regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -399,6 +450,7 @@ jobs:
           php tests/Integration/CatalogPriceTest.php
           php tests/Integration/FreeWebsiteSignupTest.php
       - name: Verify owned catalog edit transactions and storage faults
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -409,6 +461,7 @@ jobs:
           php tests/Integration/CatalogProductEditTest.php
 
       - name: Run customer profile authorization and atomic save regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -417,6 +470,7 @@ jobs:
         run: php tests/Integration/CustomerProfileTest.php
 
       - name: Run read-only native PHP pool configuration regressions
+        if: steps.scope.outputs.docs_only != 'true'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -425,9 +479,11 @@ jobs:
         run: php tests/Integration/HostingPoolConfigTest.php
 
       - name: Run ShellCheck
+        if: steps.scope.outputs.docs_only != 'true'
         run: shellcheck install/ubuntu-24.04/bootstrap.sh
 
       - name: Run actionlint
+        if: steps.scope.outputs.docs_only != 'true'
         run: |
           mkdir -p "$HOME/.local/bin"
           GOBIN="$HOME/.local/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
