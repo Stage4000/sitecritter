@@ -38,6 +38,7 @@ $website['certificates'] = [['id' => 41, 'domain_id' => 21, 'common_name' => 'fi
 $email = array_merge($website, ['id' => 11, 'name' => 'First email service', 'service_type' => 'email_service',
     'product_name' => 'Business Email', 'plan_name' => 'Two inboxes', 'status' => 'active', 'email_accounts' => 2,
     'parent_service_id' => 10, 'parent_service' => $website]);
+unset($email['dashboard_domains']);
 foreach ([31 => 'info@first.example.invalid', 32 => 'billing@first.example.invalid'] as $id => $address) {
     $email['mailboxes'][] = ['id' => $id, 'email_address' => $address, 'display_name' => 'Synthetic <Owner>',
         'status' => $id === 31 ? 'active' : 'suspended', 'quota_mb' => 1024, 'provisioned_at' => null,
@@ -50,13 +51,16 @@ foreach ($services as &$item) { $item['onboarding'] = (new App\Services\Onboardi
 unset($item);
 while (($line = fgets(STDIN)) !== false) {
     $input = json_decode($line, true, 8, JSON_THROW_ON_ERROR);
-    $path = $input['path'];
+    $uri = $input['path'];
+    $path = parse_url($uri, PHP_URL_PATH);
+    parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
     if (!in_array($path, ['/dashboard', '/services/10', '/services/11', '/services/12', '/services/13', '/services/14', '/services/15', '/services/16', '/services/17', '/services/18', '/services/19'], true)) { throw new RuntimeException('Read-only fixture route required.'); }
-    $_SERVER['REQUEST_URI'] = $path;
+    $_SERVER['REQUEST_URI'] = $uri;
     $authUser = $app->auth()->user();
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
         'invoices' => [], 'subscriptions' => [], 'notifications' => []];
     if ($path === '/dashboard') {
+        $data['serviceSearch'] = App\Services\DashboardServiceSearch::query($query['service_search'] ?? null);
         $content = $app->view()->renderStandalone('customer/dashboard', $data);
     } else {
         $service = $path === '/services/10' ? $website : $email;

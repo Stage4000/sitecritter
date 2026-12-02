@@ -25,7 +25,7 @@ async function environment(t,{width=390,theme='light',javascript=true}={}) {
         assert.equal(url.origin,origin);assert.equal(req.method(),'GET','This acceptance must not submit service/provider actions.');
         if(url.pathname.startsWith('/assets/')){const file=new URL('../../public'+url.pathname,import.meta.url);return route.fulfill({body:readFileSync(file),contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp'});}
         if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
-        return route.fulfill({contentType:'text/html',body:await fixture(url.pathname)});
+        return route.fulfill({contentType:'text/html',body:await fixture(url.pathname+url.search)});
     });
     const page=await context.newPage();page.setDefaultTimeout(5000);const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
     return {page,context};
@@ -203,4 +203,33 @@ test('SSL forms bind the ready primary domain and do not duplicate a listed requ
         } else { assert.equal(await ssl.getByText(message,{exact:true}).count(),1); }
         await fits(page);
     }
+});
+
+test('customer dashboard searches saved names and domains and can clear the search without JavaScript',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/dashboard');
+    const search=page.getByRole('search',{name:'Find a service'});
+    const input=search.getByRole('searchbox',{name:'Find by service name or connected domain'});
+    await input.fill('FIRST.EXAMPLE.INVALID');
+    await input.press('Enter');
+    await page.waitForURL(origin+'/dashboard?service_search=FIRST.EXAMPLE.INVALID#services');
+    assert.equal(await input.inputValue(),'FIRST.EXAMPLE.INVALID');
+    assert.equal(await page.getByText('1 matching service',{exact:true}).count(),1);
+    assert.equal(await page.getByRole('region',{name:'Your websites'}).getByRole('article',{name:'First website'}).count(),1);
+    assert.equal(await page.getByRole('region',{name:'Your domains'}).getByText('first.example.invalid',{exact:true}).count(),1);
+    assert.equal(await page.getByRole('article',{name:'First email service'}).count(),0);
+    await fits(page);
+    await input.fill('email service');
+    await input.press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('service_search')==='email service');
+    assert.equal(await page.getByRole('article',{name:'First email service'}).count(),1);
+    assert.equal(await page.getByText('No matching websites to show connected domains for.',{exact:true}).count(),1);
+    await input.fill('<not a service>');
+    await input.press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('service_search')==='<not a service>');
+    assert.equal(await page.getByText('0 matching services',{exact:true}).count(),1);
+    await search.getByRole('link',{name:'Clear search'}).press('Enter');
+    await page.waitForURL(origin+'/dashboard#services');
+    assert.equal(await input.inputValue(),'');
+    assert.equal(await page.getByRole('article',{name:'First email service'}).count(),1);
 });
