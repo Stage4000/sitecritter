@@ -168,17 +168,25 @@ class BuilderController
 
     private function savePageSubmission(Request $request, string $mode): Response
     {
+        $accept = $request->header('Accept');
+        $json = $mode === 'edit' && is_string($accept) && str_contains(strtolower($accept), 'application/json');
+        $requestId = $request->input('draft_request_id');
+        $requestId = is_string($requestId) && preg_match('/\A[a-f0-9]{32}\z/D', $requestId) === 1 ? $requestId : '';
+        $signedIn = $json ? $this->app->auth()->refreshUser() : null;
         $user = $this->requireCustomer();
         if ($user instanceof Response) {
-            return $user;
+            return $json ? $this->draftJson(['ok' => false, 'message' => 'Use this website’s customer account before saving.'], $signedIn === null ? 401 : 403, $requestId) : $user;
         }
         $serviceId = (int) $request->route('id');
         $pageId = (int) $request->route('pageId');
         $editorUrl = '/services/' . $serviceId . '/builder/pages/' . $pageId;
-        if (!verify_csrf((string) $request->input('_csrf'))) {
+        $csrf = $request->input('_csrf');
+        if (!is_string($csrf) || !verify_csrf($csrf)) {
+            if ($json) return $this->draftJson(['ok' => false, 'message' => 'Your session expired. Keep your edits and open a fresh saved copy.'], 419, $requestId);
             flash('danger', 'Your session expired. Please try again.');
             return $this->app->redirect($mode === 'create' ? '/services/' . $serviceId . '/builder' : $editorUrl);
         }
+        if ($json && $requestId === '') return $this->draftJson(['ok' => false, 'message' => 'This save request could not be verified. Keep your edits and open a fresh saved copy.'], 400, $requestId);
 
         // Fetch this request's authorized page before retaining any submitted data.
         try {
@@ -186,6 +194,7 @@ class BuilderController
                 ? $this->app->builder()->createPageDraftForCustomerService((int) $user['customer_id'], $serviceId)
                 : $this->app->builder()->pageForCustomerService((int) $user['customer_id'], $serviceId, $pageId);
         } catch (RuntimeException) {
+            if ($json) return $this->draftJson(['ok' => false, 'message' => 'This website editor is unavailable. Keep your edits and open a fresh saved copy.'], 404, $requestId);
             flash('danger', 'Unable to open this builder page.');
             return $this->app->redirect('/services/' . $serviceId . '/builder');
         }
@@ -196,21 +205,35 @@ class BuilderController
             $submission['errors']['_form'] = 'This editor is missing its saved draft version. Keep your edits here and open the saved page in a new tab to compare before saving.';
         }
         if ($submission['errors'] !== []) {
+            if ($json) {
+                if ($submission['too_large']) $submission['errors']['_form'] = 'This draft exceeds the 256 KiB editor limit. Your text remains here. Shorten it before saving.';
+                return $this->draftJson(['ok' => false, 'errors' => $submission['errors']], $submission['too_large'] ? 413 : 422, $requestId);
+            }
             return $this->pageSubmissionFailure($context, $submission['values'], $submission['errors'], $submission['too_large'] ? 413 : 422);
         }
         try {
             if ($mode === 'create') {
                 $pageId = $this->app->builder()->createPage((int) $user['customer_id'], $serviceId, $submission['values'], $this->editorActor($user));
             } else {
-                $this->app->builder()->saveDraft((int) $user['customer_id'], $serviceId, $pageId, $submission['values'], $this->editorActor($user));
+                $receipt = $this->app->builder()->saveDraft((int) $user['customer_id'], $serviceId, $pageId, $submission['values'], $this->editorActor($user));
+                if ($json) return $this->draftJson(['ok' => true, 'receipt' => $receipt], 200, $requestId);
             }
         } catch (BuilderPageValidationException $exception) {
-            return $this->pageSubmissionFailure($context, $submission['values'], $exception->errors, 422);
+            if ($json) return $this->draftJson(['ok' => false, 'errors' => $exception->errors], $exception->conflict ? 409 : 422, $requestId);
+            return $this->pageSubmissionFailure($context, $submission['values'], $exception->errors, 422, $exception->conflict);
         } catch (RuntimeException) {
+            if ($json) return $this->draftJson(['ok' => false, 'message' => 'Saving could not be confirmed. Keep this copy open and compare the saved page before retrying.'], 503, $requestId);
             return $this->pageSubmissionFailure($context, $submission['values'], ['_form' => 'The save could not be confirmed. Your submitted edits are below. Check the saved page before trying again.'], 503);
         }
         flash('success', $mode === 'create' ? 'Page created. Open it to start editing content.' : 'Draft saved.');
         return $this->app->redirect('/services/' . $serviceId . '/builder/pages/' . $pageId);
+    }
+
+    /** @param array<mixed> $body */
+    private function draftJson(array $body, int $status, string $requestId): Response
+    {
+        return new Response(json_encode($body + ['request_id' => $requestId], JSON_THROW_ON_ERROR), $status,
+            ['Content-Type' => 'application/json; charset=utf-8', 'Cache-Control' => 'private, no-store', 'Vary' => 'Accept']);
     }
 
     /**
@@ -218,9 +241,10 @@ class BuilderController
      * @param array<string, string> $values
      * @param array<string, string> $errors
      */
-    private function pageSubmissionFailure(array $context, array $values, array $errors, int $status): Response
+    private function pageSubmissionFailure(array $context, array $values, array $errors, int $status, bool $paused = false): Response
     {
         $context = (new BuilderPageSubmission())->restore($context, $values, $errors);
+        $context['draft_inline_paused'] = $paused || $status === 503 || isset($errors['_form']);
         $context['pixabay']['enabled'] = $this->app->pixabay()->enabled();
         return new Response($this->app->view()->render('customer/builder-page-form', $context), $status, [
             'Content-Type' => 'text/html; charset=utf-8',

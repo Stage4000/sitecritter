@@ -98,6 +98,10 @@
     <form
         id="builder-editor-form"
         data-unsaved="<?= !empty($draft_unsaved) ? 'true' : 'false' ?>"
+        data-inline-draft="<?= $mode === 'edit' ? 'true' : 'false' ?>"
+        data-draft-paused="<?= !empty($draft_inline_paused) ? 'true' : 'false' ?>"
+        data-service-id="<?= e((string) $service['id']) ?>"
+        data-page-id="<?= e((string) ($page['id'] ?? 0)) ?>"
         method="post"
         action="<?= $mode === 'create'
         ? '/services/' . e((string) $service['id']) . '/builder/pages'
@@ -175,12 +179,21 @@
                 </div>
                 <div class="d-flex align-items-center gap-2">
                     <?php if ($mode === 'edit'): ?>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" id="builder-preview-refresh">Refresh preview</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="builder-preview-refresh" style="min-height:44px">Refresh preview</button>
                     <?php endif; ?>
-                    <button class="btn btn-primary btn-sm" type="submit" id="builder-save-button"><?= $mode === 'create' ? 'Create page' : 'Save draft' ?></button>
+                    <button class="btn btn-primary btn-sm" type="submit" id="builder-save-button" style="min-height:44px"><?= $mode === 'create' ? 'Create page' : 'Save draft' ?></button>
                 </div>
             </div>
         </div>
+
+        <?php if ($mode === 'edit'): ?>
+            <div id="builder-draft-feedback" class="alert site-notice" role="alert" tabindex="-1" hidden>
+                <p data-draft-message class="mb-2"></p>
+                <ul data-draft-errors class="mb-2" hidden></ul>
+                <a data-draft-recovery class="btn btn-outline-secondary" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener noreferrer" hidden>Open saved page in a new tab to compare</a>
+            </div>
+            <p data-draft-loaded-guidance class="small text-muted" hidden>The preview, quality checks and revision list were loaded when this editor opened. Refresh preview to see the latest saved content, or <a href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" target="_blank" rel="noopener noreferrer">open a fresh saved copy</a> to refresh all three. Saving a draft does not publish it.</p>
+        <?php endif; ?>
 
         <?php require __DIR__ . '/partials/block-studio.php'; ?>
 
@@ -297,6 +310,8 @@
                 <div class="card table-card mb-4">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Responsive Guardrails</h2>
+                        <p data-draft-quality-stale class="text-muted small" hidden>These checks describe the draft loaded when this editor opened. Use the fresh saved copy above to review current quality checks.</p>
+                        <div data-draft-quality-report>
                         <?php if (!empty($draft_unsaved)): ?>
                             <p class="text-muted small mb-0">Save your draft successfully to refresh quality checks for the retained edits.</p>
                         <?php else: ?>
@@ -333,6 +348,7 @@
                             </div>
                         <?php endif; ?>
                         <?php endif; ?>
+                        </div>
                     </div>
                 </div>
 
@@ -342,7 +358,7 @@
                             <h2 class="h5 mb-3">Revision history</h2>
                             <div class="vstack gap-2">
                                 <?php foreach ($page['revisions'] as $revision): ?>
-                                    <div class="border rounded p-2 bg-white small d-flex justify-content-between align-items-center">
+                                    <div class="border rounded p-2 bg-body-tertiary small d-flex justify-content-between align-items-center">
                                         <span>Revision <?= e((string) $revision['revision_number']) ?></span>
                                         <span class="text-muted"><?= e((string) $revision['created_at']) ?></span>
                                     </div>
@@ -635,7 +651,7 @@
                             </div>
                         </div>
                         <p class="form-text mt-3 mb-0">Published forms send submissions to this website’s Messages inbox. You can fill in the preview without sending anything.</p>
-                        <button class="btn btn-outline-primary mt-2" type="submit"><?= $mode === 'create' ? 'Create page' : 'Save draft' ?></button>
+                        <button class="btn btn-outline-primary mt-2" style="min-height:44px" type="submit"><?= $mode === 'create' ? 'Create page' : 'Save draft' ?></button>
                     </div>
                 </div>
             </div>
@@ -905,7 +921,7 @@
         };
 
         const markDirty = () => {
-            if (submitting) {
+            if (form.dataset?.inlineActive === 'true' || submitting) {
                 return;
             }
 
@@ -941,6 +957,7 @@
         });
 
         form.addEventListener('submit', () => {
+            if (form.dataset?.inlineActive === 'true') return;
             submitting = true;
             dirty = false;
             setSaveState('saving');
@@ -951,7 +968,7 @@
         });
 
         window.addEventListener('beforeunload', (event) => {
-            if (!dirty || submitting) {
+            if (form.dataset?.inlineActive === 'true' || !dirty || submitting) {
                 return;
             }
 
@@ -1101,3 +1118,4 @@
 </script>
 
 <script src="/assets/media-picker.js?v=2" defer></script>
+<?php if ($mode === 'edit'): ?><script src="/assets/builder-draft-save.js?v=draft-inline-1" defer></script><?php endif; ?>

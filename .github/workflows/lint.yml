@@ -138,6 +138,7 @@ jobs:
 
       - name: Run native browser editor form regressions
         env:
+          BUILDER_DRAFT_SCREENSHOTS: ${{ runner.temp }}/builder-draft-renders
           BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
           FORUM_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-forum-fixtures
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
@@ -163,6 +164,7 @@ jobs:
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test tests/Browser/BuilderEditorFormsTest.mjs
           node --test tests/Browser/BuilderSettingsInlineTest.mjs
+          node --test tests/Browser/BuilderDraftInlineTest.mjs
           node --test tests/Browser/EmailAlertSettingsInlineTest.mjs
           node --test tests/Browser/BlogLayoutInlineTest.mjs
           node --test tests/Browser/StoreSettingsInlineTest.mjs
@@ -199,6 +201,15 @@ jobs:
           node --test tests/Browser/BuilderPublicationTest.mjs
           node --test tests/Browser/PaidAccessOfferTest.mjs
           node --test tests/Browser/ContextGuideTest.mjs
+
+      - name: Retain inline Builder draft captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: builder-draft-inline-${{ github.sha }}
+          path: ${{ runner.temp }}/builder-draft-renders
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Retain synthetic panel field label evidence
         if: always()

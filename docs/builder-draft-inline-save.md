@@ -1,0 +1,38 @@
+# Inline Builder draft saves
+
+An existing page's **Save draft** action keeps its editor open when the enhancement
+is available. Creating a page still uses the native form. Missing JavaScript,
+fetch, browser features or the enhancement asset leaves the native save and leave
+warning available. Both draft-save buttons and Refresh preview have 44px targets.
+
+The same scoped POST route retains authorization, CSRF, submitted-data limits,
+enrollment and mandatory saved-revision checks. The service returns a receipt
+captured while the transaction holds the page lock; the transaction commits
+before returning it. The receipt identifies the service, page, previous revision
+and committed revision as decimal strings. A request nonce binds the response to
+that browser operation. Receipts never include authored content, credentials or
+a subsequently fetched revision. JSON responses are private/no-store.
+
+One save may run at a time while inputs remain editable. The acknowledgement
+advances only the matching revision and establishes the submitted form as the
+saved baseline. Newer typing, block changes, section order and media selections
+remain untouched and unsaved until another explicit save. A stale save returns
+409 without a replacement revision. Validation retains fields and associated
+help. Unconfirmed responses, access loss, timeouts or history restoration pause
+saving and offer a separate fresh saved copy for comparison. There is no automatic
+retry, stored browser draft or silent adoption of another writer's version.
+
+Saving does not publish or regenerate public files. The existing preview,
+quality report and revision list describe the editor's loaded snapshot. The
+enhancement hides an outdated quality score and explains how to refresh preview
+or open a fresh saved copy. This avoids presenting a loaded report as validation
+of a newer inline save.
+
+Routed SQLite/browser tests exercise the real controller, transaction, views and
+assets using a disposable published site and synthetic authentication. Published
+file hashes and publication pointers are compared after requests. Tests cover
+typing during a save, validation correction, stale writes, uncertain receipts,
+late rollback and commit failure, access loss, separate-tab comparison, history,
+native fallback and page-leave protection. MariaDB tests exercise committed
+receipt fields and competing saves. These component tests do not establish real
+host authentication, native hosting or human/device/screen-reader acceptance.
