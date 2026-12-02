@@ -117,6 +117,9 @@ test('linked email points directly to its owning website DNS and HTTPS by keyboa
             && el.matches(':focus-visible')),'An obvious keyboard target appears inside the relevant section');
         await page.keyboard.press('Enter');
         await page.waitForURL(hosting+target);
+        // URL commit can precede the browser's native fragment-focus update.
+        // Read the actual focus without moving it, including with JS disabled.
+        for(let attempt=0;attempt<40 && !(await page.locator(target).evaluate(el=>el===document.activeElement));attempt++) await new Promise(resolve=>setTimeout(resolve,50));
         assert.equal(await page.locator(target).evaluate(el=>el===document.activeElement),true);
         assert.equal(await page.getByRole('heading',{name:'First website',exact:true}).count(),1);
         assert.equal(await page.getByRole('link',{name:'Open builder',exact:true}).count(),0);
