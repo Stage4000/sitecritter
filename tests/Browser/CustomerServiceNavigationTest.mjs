@@ -304,12 +304,27 @@ test('certificate errors use safe guidance and the exact connected domain withou
     assert.match(await ssl.innerText(),/certificate #41/);
     assert.doesNotMatch(await ssl.innerHTML(),/backend-state\.log|Synthetic certificate provider failure/);
     const domain=ssl.getByRole('link',{name:'Review DNS for first.example.invalid',exact:true});
-    assert.equal(await domain.getAttribute('href'),'#connected-domain-21');
+    assert.equal(await domain.getAttribute('href'),'/services/17#connected-domain-21');
     assert.equal(await ssl.getByRole('link',{name:'Review DNS for second.example.invalid',exact:true}).count(),0);
     assert.ok((await domain.boundingBox()).height>=44);
     await fits(page);
     await follow(page,domain,origin+'/services/17#connected-domain-21');
     assert.equal(await page.locator(':focus').getAttribute('id'),'connected-domain-21');
+});
+
+test('DNS review links clear a connected-domain search that hides their target',async t=>{
+    const {page}=await environment(t,{width:390,javascript:false});
+    await page.goto(origin+'/services/17?domain_search=nope#ssl');
+    assert.equal(await page.locator('#connected-domain-21').count(),0);
+    const domain=page.locator('#ssl').getByRole('link',{name:'Review DNS for first.example.invalid',exact:true});
+    assert.equal(await domain.getAttribute('href'),'/services/17#connected-domain-21');
+    await follow(page,domain,origin+'/services/17#connected-domain-21');
+    assert.equal(await page.locator('#connected-domain-21').count(),1);
+    await page.goto(origin+'/services/10?domain_search=nope#ssl');
+    const primary=page.locator('#ssl').getByRole('link',{name:'Review this domain’s DNS'});
+    if(await primary.count()) {
+        assert.match(await primary.getAttribute('href'),/^\/services\/10#connected-domain-\d+$/);
+    }
 });
 
 test('linked email and recorded active certificates do not imply live HTTPS',async t=>{

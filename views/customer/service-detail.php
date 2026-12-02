@@ -449,7 +449,7 @@
                                     <p class="small text-muted mb-0">A certificate request is already pending for this domain.</p>
                                 <?php elseif (!in_array($primaryTlsDomain['status'], ['dns_ready', 'ssl_active'], true)): ?>
                                     <p class="small text-muted mb-2">Verify this domain’s DNS before requesting a certificate.</p>
-                                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#connected-domain-<?= (int) $primaryTlsDomain['id'] ?>">Review this domain’s DNS</a>
+                                    <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>#connected-domain-<?= (int) $primaryTlsDomain['id'] ?>">Review this domain’s DNS</a>
                                 <?php else: ?>
                                     <form method="post" action="/services/<?= e((string) $service['id']) ?>/ssl/request" class="m-0">
                                         <?= csrf_input() ?>
