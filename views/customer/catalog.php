@@ -52,6 +52,9 @@ foreach ($plans as $plan) {
     <?php if (!$plans): ?>
         <p class="site-catalog-empty">No plans are available right now. You can still manage existing services from your dashboard.</p>
     <?php endif; ?>
+    <?php if (($signup_trial_links['recorded'] ?? null) !== null): ?>
+        <p><a href="/trials/<?= e((string)$signup_trial_links['recorded']) ?>">View your recorded trial terms and dates</a></p>
+    <?php endif; ?>
     <div class="row g-4">
         <?php foreach ($plans as $plan): ?>
             <?php
@@ -85,6 +88,9 @@ foreach ($plans as $plan) {
                         <?php if ($signupPlan !== null && (string) $plan['id'] === $signupPlanId): ?><p class="site-catalog-choice-label">Your plan choice</p><?php endif; ?>
                         <p class="text-muted small mb-1"><?= e($plan['product_name']) ?></p>
                         <h2 class="h4"><?= e($plan['name']) ?></h2>
+                        <?php if (in_array((int)$plan['id'],$signup_trial_links['plans'] ?? [],true)): ?>
+                            <p><a href="/trials/<?= e((string)$plan['id']) ?>">Review trial terms</a></p>
+                        <?php endif; ?>
                         <?php if ((!$isDomain && !$perInbox) || (($annualDomain || $perInbox) && $rateReady)): ?>
                             <div class="display-6 fw-bold mb-2"><?= format_money($perInbox || $annualDomain ? $modelRate : $plan['price_monthly']) ?><span class="fs-6 text-muted"><?= $perInbox ? ' per inbox / month' : ($annualDomain ? ' / year' : '/mo') ?></span></div>
                         <?php endif; ?>

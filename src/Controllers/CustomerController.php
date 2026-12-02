@@ -119,7 +119,35 @@ class CustomerController
             'email_parent_services' => $this->app->services()->listActiveHostingParentsForCustomer((int) $user['customer_id']),
             'email_website_hint' => $request->input('website'),
             'signup_plan_id' => \App\Services\CatalogService::signupPlanId($request->input('plan')),
+            'signup_trial_links' => $this->trialLinks((int)$user['customer_id']),
         ]);
+    }
+
+    /** @return array{plans:list<int>,recorded:?int} */
+    private function trialLinks(int $customerId): array
+    {
+        $none=['plans'=>[],'recorded'=>null];
+        if ($this->app->config('billing.signup_trials_enabled',false) !== true
+            || !\App\Services\PlatformSuperAdmin::isDirectSession() || $this->app->auth()->inCustomerSupport()) { return $none; }
+        try {
+            $pdo=$this->app->db()->pdo();
+            $record=$pdo->prepare('SELECT plan_id FROM signup_trial_enrollments WHERE customer_id=?');$record->execute([$customerId]);
+            $recorded=\App\Services\PlatformSuperAdmin::id($record->fetchColumn());
+            if ($recorded !== null) { return ['plans'=>[],'recorded'=>$recorded]; }
+            $query=$pdo->prepare("SELECT t.plan_id FROM signup_trial_offers t JOIN customers c ON c.id=?
+                JOIN plans pl ON pl.id=t.plan_id JOIN products p ON p.id=pl.product_id
+                WHERE t.enabled=1 AND c.status='active' AND pl.is_active=1 AND p.is_active=1
+                    AND p.service_type='website_hosting' AND pl.currency='USD' AND pl.price_monthly BETWEEN 0.01 AND 999999.99
+                    AND pl.free_website_signup=0 AND pl.billing_model IS NULL AND pl.billing_unit_amount IS NULL
+                    AND NOT EXISTS(SELECT 1 FROM services s WHERE s.customer_id=c.id)");
+            $query->execute([$customerId]);
+            $plans=[];
+            foreach ($query->fetchAll(\PDO::FETCH_COLUMN) as $raw) {
+                $id=\App\Services\PlatformSuperAdmin::id($raw);
+                if ($id !== null) { $plans[]=$id; }
+            }
+            return ['plans'=>$plans,'recorded'=>null];
+        } catch (\PDOException) { return $none; }
     }
 
     public function createOrder(Request $request): Response
