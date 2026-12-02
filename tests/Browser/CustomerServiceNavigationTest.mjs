@@ -267,3 +267,34 @@ test('customer dashboard searches saved names and domains and can clear the sear
     assert.equal(await input.inputValue(),'');
     assert.equal(await page.getByRole('article',{name:'First email service'}).count(),1);
 });
+
+test('certificate errors use safe guidance and the exact connected domain without JavaScript',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/17#ssl');
+    const ssl=page.locator('#ssl');
+    assert.equal(await ssl.getByRole('heading',{name:'first.example.invalid',exact:true}).count(),1);
+    assert.equal(await ssl.getByText('This certificate request did not complete.',{exact:true}).count(),1);
+    assert.match(await ssl.innerText(),/certificate #41/);
+    assert.doesNotMatch(await ssl.innerHTML(),/backend-state\.log|Synthetic certificate provider failure/);
+    const domain=ssl.getByRole('link',{name:'Review DNS for first.example.invalid',exact:true});
+    assert.equal(await domain.getAttribute('href'),'#connected-domain-21');
+    assert.equal(await ssl.getByRole('link',{name:'Review DNS for second.example.invalid',exact:true}).count(),0);
+    assert.ok((await domain.boundingBox()).height>=44);
+    await fits(page);
+    await follow(page,domain,origin+'/services/17#connected-domain-21');
+    assert.equal(await page.locator(':focus').getAttribute('id'),'connected-domain-21');
+});
+
+test('linked email and recorded active certificates do not imply live HTTPS',async t=>{
+    const {page}=await environment(t,{width:1280,javascript:false});
+    await page.goto(origin+'/services/11#ssl');
+    let ssl=page.locator('#ssl');
+    assert.equal(await ssl.getByRole('link',{name:'Review DNS for first.example.invalid',exact:true}).count(),0);
+    assert.equal(await ssl.getByRole('link',{name:'View HTTPS certificates on the hosting service',exact:true}).count(),1);
+    await page.goto(origin+'/services/19#ssl');
+    ssl=page.locator('#ssl');
+    assert.match(await ssl.innerText(),/A certificate is listed as active/);
+    assert.match(await ssl.innerText(),/This record does not verify live HTTPS/);
+    assert.doesNotMatch(await ssl.innerHTML(),/Synthetic renewal worker diagnostic/);
+    await fits(page);
+});
