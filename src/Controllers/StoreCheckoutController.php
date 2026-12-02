@@ -64,6 +64,10 @@ final class StoreCheckoutController
 
         $productPath = $links['productsPath'] . '/' . $product;
         $sourcePath = $variant === null ? $productPath : $productPath . '/variants/' . $variant;
+        // This optional cursor only controls the return link, never quote eligibility or ownership.
+        $choicesBefore = $hasVariant ? filter_var($request->input('choices_before'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+        $variantPickerPath = $productPath . '/quote' . ($choicesBefore === false ? '' : '?before=' . $choicesBefore);
+        $quotePath = $sourcePath . '/quote' . ($choicesBefore === false ? '' : '?choices_before=' . $choicesBefore);
         $notice = '';
         $status = 200;
         $recovery = false;
@@ -103,8 +107,9 @@ final class StoreCheckoutController
         $form = [
             'source' => null, 'quantity' => $quantity, 'key' => $key, 'productRevision' => $expectedProduct,
             'submittedQuantity' => $saving && $quantity !== '' ? $quantity : null,
-            'variantRevision' => $expectedVariant, 'quotePath' => $sourcePath . '/quote',
-            'sourcePath' => $sourcePath, 'variantPickerPath' => $productPath . '/quote',
+            'variantRevision' => $expectedVariant, 'quotePath' => $quotePath,
+            'sourcePath' => $sourcePath, 'variantPickerPath' => $variantPickerPath,
+            'fromOlderChoices' => $choicesBefore !== false,
             'hasSelectedVariant' => $hasVariant, 'recovery' => $recovery, 'notice' => $notice,
         ];
         // A conflict or uncertain write is recoverable without reading changing source data again.
