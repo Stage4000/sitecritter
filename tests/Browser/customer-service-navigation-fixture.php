@@ -1,0 +1,57 @@
+<?php
+declare(strict_types=1);
+if (PHP_SAPI !== 'cli') { exit(1); }
+require dirname(__DIR__) . '/bootstrap.php';
+
+// Production views, layout and onboarding rules; synthetic owned read-only data.
+$app = new class(['name' => 'SiteCritter', 'paths' => ['views' => dirname(__DIR__, 2) . '/views'],
+    'db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '', 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]]]) extends App\Application {
+    public function auth(): App\Services\AuthService {
+        return new class($this) extends App\Services\AuthService {
+            public function __construct(App\Application $app) { parent::__construct($app); }
+            public function user(): ?array { return ['id' => 7, 'customer_id' => 1, 'name' => 'Synthetic Owner', 'roles' => ['customer']]; }
+            public function inCustomerSupport(): bool { return false; }
+        };
+    }
+};
+$_SESSION = ['_csrf_token' => 'synthetic-navigation-token'];
+$domain = ['id' => 21, 'is_primary' => 1, 'domain_name' => 'first.example.invalid', 'status' => 'pending_dns',
+    'dns_target' => '192.0.2.10', 'delegation_checked_at' => null, 'delegation_error' => null,
+    'registrar_provider' => null, 'registrar_status' => null, 'expires_at' => null];
+$website = ['id' => 10, 'customer_id' => 1, 'product_name' => 'Website Hosting', 'plan_name' => 'Custom website',
+    'name' => 'First website', 'service_type' => 'website_hosting', 'status' => 'runtime_ready', 'billing_status' => 'paid',
+    'storage_gb' => 5, 'email_accounts' => 0, 'builder_enabled' => 0, 'website' => null,
+    'suspension_reason' => null, 'suspended_at' => null, 'parent_service' => null,
+    'mail_settings' => ['hostname' => 'mail.example.invalid', 'imap_port' => 993, 'pop_port' => 995, 'smtp_port' => 465, 'security' => 'SSL/TLS'],
+    'domains' => [$domain], 'dashboard_domains' => [$domain['domain_name']]];
+foreach (['backups', 'backup_restores', 'events', 'dns_records', 'certificates', 'child_services', 'mailboxes', 'mail_forwarders', 'dns_nameservers', 'provisioning_steps'] as $key) { $website[$key] = []; }
+$email = array_merge($website, ['id' => 11, 'name' => 'First email service', 'service_type' => 'email_service',
+    'product_name' => 'Business Email', 'plan_name' => 'Two inboxes', 'status' => 'active', 'email_accounts' => 2, 'parent_service' => $website]);
+foreach ([31 => 'info@first.example.invalid', 32 => 'billing@first.example.invalid'] as $id => $address) {
+    $email['mailboxes'][] = ['id' => $id, 'email_address' => $address, 'display_name' => 'Synthetic <Owner>',
+        'status' => $id === 31 ? 'active' : 'suspended', 'quota_mb' => 1024, 'provisioned_at' => null,
+        'last_error' => null, 'responder_enabled' => 0, 'responder_subject' => '', 'responder_message' => ''];
+}
+$website['child_services'] = [$email];
+$services = [$website, $email];
+foreach ($services as &$item) { $item['onboarding'] = (new App\Services\OnboardingService())->serviceChecklist($item); }
+unset($item);
+while (($line = fgets(STDIN)) !== false) {
+    $input = json_decode($line, true, 8, JSON_THROW_ON_ERROR);
+    $path = $input['path'];
+    if (!in_array($path, ['/dashboard', '/services/10', '/services/11', '/services/12'], true)) { throw new RuntimeException('Read-only fixture route required.'); }
+    $_SERVER['REQUEST_URI'] = $path;
+    $authUser = $app->auth()->user();
+    $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
+        'invoices' => [], 'subscriptions' => [], 'notifications' => []];
+    if ($path === '/dashboard') {
+        $content = $app->view()->renderStandalone('customer/dashboard', $data);
+    } else {
+        $service = $path === '/services/10' ? $website : $email;
+        if ($path === '/services/12') { $service['id'] = 12; $service['mailboxes'] = []; }
+        $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
+            'onboarding' => (new App\Services\OnboardingService())->serviceChecklist($service)]);
+    }
+    $html = $app->view()->renderStandalone('layouts/app', $data + ['content' => $content, 'platformDisplayName' => 'SiteCritter']);
+    echo json_encode(['html' => $html], JSON_THROW_ON_ERROR) . "\n";
+}

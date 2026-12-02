@@ -1,0 +1,101 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {createInterface} from 'node:readline';
+import {readFileSync,mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
+const origin='https://navigation.example.test';
+const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
+let browser;
+before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
+after(async()=>browser?.close());
+async function environment(t,{width=390,theme='light',javascript=true}={}) {
+    const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./customer-service-navigation-fixture.php',import.meta.url))]);
+    const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let stderr='';child.stderr.on('data',b=>stderr+=b);const completed=once(child,'exit');let pending=Promise.resolve();
+    const fixture=path=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify({path})+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value).html;});pending=next.catch(()=>{});return next;};
+    const context=await browser.newContext({viewport:{width,height:950},colorScheme:theme,javaScriptEnabled:javascript});
+    if(javascript)await context.addInitScript(theme=>localStorage.setItem('sitecritter:appearance',theme),theme);
+    t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
+    await context.route('**/*',async route=>{
+        const req=route.request(),url=new URL(req.url());
+        if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
+        assert.equal(url.origin,origin);assert.equal(req.method(),'GET','This acceptance must not submit service/provider actions.');
+        if(url.pathname.startsWith('/assets/')){const file=new URL('../../public'+url.pathname,import.meta.url);return route.fulfill({body:readFileSync(file),contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp'});}
+        if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        return route.fulfill({contentType:'text/html',body:await fixture(url.pathname)});
+    });
+    const page=await context.newPage();page.setDefaultTimeout(5000);const errors=[];page.on('pageerror',e=>errors.push(e.message));t.after(()=>assert.deepEqual(errors,[]));
+    return {page,context};
+}
+async function fits(page){const result=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,offenders:[...document.querySelectorAll('main *')].filter(el=>!el.children.length&&!el.closest('.table-responsive')&&el.checkVisibility()&&el.getBoundingClientRect().right>innerWidth+1).slice(0,15).map(el=>({tag:el.tagName,id:el.id,classes:el.className,width:el.clientWidth,right:el.getBoundingClientRect().right,minWidth:getComputedStyle(el).minWidth,text:el.textContent.trim().slice(0,60)}))}));assert.equal(result.fits,true,'No horizontal overflow: '+JSON.stringify(result.offenders));}
+async function follow(page,link,target){await link.press('Enter');await page.waitForURL(target);await page.waitForLoadState('networkidle');}
+async function readable(page){
+    await page.mouse.move(0,0);
+    await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect?.getComputedTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))));
+    const values=await page.evaluate(()=>{
+        const rgb=value=>{const n=value.match(/[\d.]+/g).map(Number);return [n[0],n[1],n[2],n[3]??1];};
+        const blend=(a,b)=>a.slice(0,3).map((n,i)=>n*a[3]+b[i]*(1-a[3]));
+        const bg=el=>{if(!el)return [255,255,255];const c=rgb(getComputedStyle(el).backgroundColor);return c[3]===1?c.slice(0,3):blend(c,bg(el.parentElement));};
+        const lum=c=>{const n=c.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return n[0]*.2126+n[1]*.7152+n[2]*.0722;};
+        return [...document.querySelectorAll('.site-mailbox h3,.site-mailbox label,.site-mailbox .text-muted,.site-mailbox button,#email-setup-heading')].map(el=>{
+            const background=bg(el),foreground=blend(rgb(getComputedStyle(el).color),background);const a=lum(background),b=lum(foreground);return {text:el.textContent.trim(),ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+        });
+    });
+    assert.ok(values.length>=15);for(const value of values)assert.ok(value.ratio>=4.5,'Text contrast >= 4.5:1 '+JSON.stringify(value));
+}
+for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/domain/email keyboard navigation and mailbox identity at ${width}px ${theme}`,async t=>{
+    const {page,context}=await environment(t,{width,theme});await page.goto(origin+'/dashboard');
+    assert.equal(await page.getByRole('main').count(),1);await fits(page);
+    const website=page.getByRole('article').filter({has:page.getByRole('heading',{name:'First website',exact:true})});
+    await follow(page,website.getByRole('link',{name:'Website setup',exact:true}),origin+'/services/10#website');
+    await page.getByText('Your website is not public yet',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Open builder',exact:true}).count(),0,'Custom hosting does not require builder enrollment');
+    await follow(page,page.getByRole('navigation',{name:'Service sections'}).getByRole('link',{name:'Connect a domain',exact:true}),origin+'/services/10#primary-domain');
+    assert.equal(new URL(page.url()).hash,'#primary-domain');
+    assert.equal(await page.locator('#primary-domain').evaluate(el=>el===document.activeElement),true);
+    const domain=page.getByLabel('Domain name',{exact:true});await domain.focus();await domain.fill('draft.example.invalid');
+    assert.equal(await domain.evaluate(el=>el.form.action),origin+'/services/10/domains');
+    await follow(page,page.getByRole('link',{name:'Back to websites',exact:true}),origin+'/dashboard#websites');
+    const email=page.getByRole('article').filter({has:page.getByRole('heading',{name:'First email service',exact:true})});
+    await follow(page,email.getByRole('link',{name:'Manage mailboxes',exact:true}),origin+'/services/11#business-email');
+    const progress=page.getByRole('progressbar',{name:'Launch checklist',exact:true});assert.equal(await progress.count(),1);
+    for(const [id,address,access] of [[31,'info@first.example.invalid','Suspend'],[32,'billing@first.example.invalid','Reactivate']]) {
+        const mailbox=page.getByRole('region',{name:address,exact:true});assert.equal(await mailbox.count(),1);
+        await mailbox.getByRole('heading',{level:3,name:address,exact:true}).waitFor();
+        const input=mailbox.getByLabel('New password',{exact:true});await input.focus();
+        assert.equal(await input.getAttribute('aria-describedby'),'mailbox-address-'+id);
+        const cdp=await context.newCDPSession(page);const {root}=await cdp.send('DOM.getDocument');const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:'#mailbox-password-'+id});const ax=await cdp.send('Accessibility.getPartialAXTree',{nodeId,fetchRelatives:false});
+        assert.equal(ax.nodes[0].name.value,'New password');assert.equal(ax.nodes[0].description.value,address);await cdp.detach();
+        for(const name of ['Update password for '+address,access+' mailbox '+address,'Save autoresponder for '+address]) {
+            const action=mailbox.getByRole('button',{name,exact:true});await action.focus();
+            assert.equal(await action.evaluate(el=>el===document.activeElement),true);assert.ok((await action.boundingBox()).height>=44);
+            assert.equal(await action.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
+            assert.equal(await action.evaluate(el=>el.form.method),'post');
+            assert.equal(await action.evaluate(el=>el.form.querySelector('[name=_csrf]').value),'synthetic-navigation-token');
+        }
+        const responder=mailbox.getByLabel('Enable autoresponder',{exact:true});await responder.focus();await page.keyboard.press('Space');assert.equal(await responder.isChecked(),true);
+    }
+    await fits(page);await readable(page);
+    if(process.env.CUSTOMER_SERVICE_SCREENSHOTS){mkdirSync(process.env.CUSTOMER_SERVICE_SCREENSHOTS,{recursive:true});await page.screenshot({path:resolve(process.env.CUSTOMER_SERVICE_SCREENSHOTS,`email-${width}-${theme}.png`),fullPage:true});}
+    await follow(page,page.getByRole('link',{name:'Back to email services',exact:true}),origin+'/dashboard#email');
+});
+for(const width of [320,1440])test(`native mailbox context, large text and form targets at ${width}px`,async t=>{
+    const {page}=await environment(t,{width,theme:'dark',javascript:false});await page.goto(origin+'/services/11');
+    await page.locator('html').evaluate(el=>el.style.fontSize='200%');await fits(page);await readable(page);
+    const mailbox=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
+    const action=mailbox.getByRole('button',{name:'Reactivate mailbox billing@first.example.invalid',exact:true});await action.focus();assert.equal(await action.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await action.evaluate(el=>el.form.getAttribute('action')),'/services/11/mailboxes/32/status');
+    assert.equal(await action.evaluate(el=>el.form.querySelector('[name=status]').value),'active');
+    assert.equal(await page.locator('script[src*="settings-save"]').count(),0);assert.equal(await page.getByRole('main').count(),1);
+    await page.getByRole('link',{name:'Back to email services',exact:true}).press('Enter');await page.waitForURL(origin+'/dashboard#email');await fits(page);
+    await page.goto(origin+'/services/10');await page.locator('html').evaluate(el=>el.style.fontSize='200%');await fits(page);
+    await page.goto(origin+'/services/12');await page.locator('html').evaluate(el=>el.style.fontSize='200%');await fits(page);
+    for(const selector of ['#new-mailbox-name','#new-mailbox-domain','#new-mailbox-display-name','#new-mailbox-password','#new-mailbox-quota']) {
+        const field=page.locator(selector);await field.focus();assert.ok((await field.boundingBox()).height>=44);
+        assert.equal(await field.evaluate(el=>el.form.action),origin+'/services/12/mailboxes');
+    }
+    await page.emulateMedia({forcedColors:'active'});const create=page.getByRole('button',{name:'Create mailbox',exact:true});await create.focus();assert.equal(await create.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');await fits(page);
+});
