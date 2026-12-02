@@ -633,3 +633,28 @@ for(const ambiguous of [false,true]){
   assert.equal(await agent.locator('#messages').innerText(),'');
  });
 }
+
+for(const [width,internal] of [[390,false],[1280,true]])test('a confirmed send retains an unchanged reply when its visibility mode changed while waiting at '+width+'px',{timeout:45000},async t=>{
+    const {visitor,agent,context,origin,fixture}=await environment(t,width);await create(visitor);await open(agent,origin);
+    const input=agent.getByLabel('Reply',{exact:true}),mode=agent.getByLabel('Internal note (agents only)');
+    await mode.setChecked(internal);await input.fill('Mode-sensitive fixture message');
+    const before=JSON.parse(fixture('counts'));
+    let release,started;const gate=new Promise(resolve=>release=resolve),began=new Promise(resolve=>started=resolve);
+    await context.route('**/support-api.php',async route=>{
+        if(route.request().method()==='POST'&&route.request().postDataJSON()?.action===(internal?'note':'send')){
+            const response=await route.fetch();started();await gate;return route.fulfill({response});
+        }return route.continue();
+    });
+    await agent.getByRole('button',{name:'Send',exact:true}).click();await began;
+    await mode.setChecked(!internal);release();
+    await agent.getByText('Mode-sensitive fixture message',{exact:true}).waitFor();
+    assert.equal(await input.inputValue(),'Mode-sensitive fixture message');
+    assert.equal(await mode.isChecked(),!internal);
+    assert.equal(JSON.parse(fixture('counts')).messages,before.messages+1);
+    await context.unrouteAll({behavior:'wait'});
+    await visitor.reload();
+    if(internal)assert.doesNotMatch(await visitor.locator('body').innerText(),/Mode-sensitive fixture message/);
+    else await visitor.getByText('Support: Mode-sensitive fixture message',{exact:true}).waitFor();
+    assert.match(await agent.locator('#reply-mode-hint').innerText(),internal?/visitor/:/Only agents/);
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
