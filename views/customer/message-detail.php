@@ -2,7 +2,8 @@
 $messageWorkspacePath = '/services/' . (string)$service['id'] . '/forms';
 $messageIsArchived = !empty($message['inbox_archived_at']);
 $messageArchiveView = !empty($archiveView);
-$emailAlertFailedBeforeSending = ($message['email_state'] ?? null) === 'failed_preflight';
+$messageEmailState = (string)($message['email_state'] ?? 'not_recorded');
+$emailAlertFailedBeforeSending = $messageEmailState === 'failed_preflight';
 $messageListQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$before,
     'alerts'=>!empty($alertAttention) ? 'attention' : null]);
 $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
@@ -41,7 +42,7 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
     </form>
     <?php endif; ?>
     <h2>Email alert status</h2>
-    <p><strong><?= $emailAlertFailedBeforeSending ? 'Email alert wasn’t sent' : e(\App\Services\FormsDeliveryService::statusLabel((string)($message['email_state'] ?? 'not_recorded'))) ?></strong></p>
+    <p><strong><?= $emailAlertFailedBeforeSending ? 'Email alert wasn’t sent' : e(\App\Services\FormsDeliveryService::statusLabel($messageEmailState)) ?></strong></p>
     <?php if ($emailAlertFailedBeforeSending): ?>
         <p>The visitor’s message is still saved here. The alert stopped before it was handed to the mail system.</p>
         <?php if (empty($message['email_can_retry'])): ?><p>This alert can’t be retried from this message.</p><?php endif; ?>
@@ -49,6 +50,14 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
             <a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings') ?>">Review email alert settings</a>
             <p>If the settings look right, contact SiteCritter support.</p>
         <?php endif; ?>
+    <?php endif; ?>
+    <?php if ($messageEmailState === 'disabled'): ?>
+        <p>No alert was sent for this message because email alerts were off when it arrived. This message is still saved here.</p>
+        <?php if ($canChangeInbox ?? false): ?>
+            <a class="site-link" href="<?= e($messageWorkspacePath . '/email-settings') ?>">Set up email alerts for future messages</a>
+        <?php endif; ?>
+    <?php elseif ($messageEmailState === 'held'): ?>
+        <p>This alert was held while sending was paused. You can read the saved message and reply directly if the visitor needs an answer now.</p>
     <?php endif; ?>
     <?php if (!empty($message['email_updated_at'])): ?><p>Last updated: <?= e($message['email_updated_at']) ?></p><?php endif; ?>
     <?php if (in_array($message['email_state'] ?? '', ['unknown', 'sending'], true)): ?><p>We cannot confirm what happened to this email. Check the receiving inbox before sending another message. Automatic retry is off to avoid duplicates.</p><?php endif; ?>
