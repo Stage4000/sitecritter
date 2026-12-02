@@ -477,3 +477,27 @@ test('start the first private discussion from All threads without opening the ca
     await page.getByRole('heading', { name: 'Start a thread', exact: true }).waitFor();
     assert.deepEqual(responses.at(-1).threads, []);
 });
+
+test('find private thread titles by category using only the keyboard on a phone', async t => {
+    const { page, fixture } = await environment(t, 390, false);
+    const create = root + '/categories/1/threads/new';
+    const form = await fixture({ path: create });
+    const key = form.body.match(/name="create_key" value="([a-f0-9]{32})"/)?.[1];
+    assert.ok(key);
+    const saved = await fixture({ method: 'POST', path: create, form: {
+        _csrf: 'forum-browser-token', action: 'save', category_revision: '1', create_key: key,
+        title: 'Searchable title', body: 'Private body'
+    } });
+    assert.equal(saved.status, 303);
+    await page.goto(origin + root + '/threads?category=1');
+    const search = page.getByRole('searchbox', { name: 'Search thread titles' });
+    for (let i = 0; i < 45 && !(await search.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    assert.ok(await search.evaluate(el => el === document.activeElement));
+    await page.keyboard.type('SEARCHABLE');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(origin + root + '/threads?category=1&q=SEARCHABLE');
+    await page.getByRole('link', { name: 'Searchable title', exact: false }).waitFor();
+    await fits(page);
+    await keyboard(page, page.getByRole('link', { name: 'Clear search', exact: true }));
+    await page.waitForURL(origin + root + '/threads?category=1');
+});

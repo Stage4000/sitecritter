@@ -1,6 +1,13 @@
 <?php
 $forumPath = '/services/' . (int) $service['id'] . '/forum';
-$listPath = $forumPath . '/threads' . ($category === null ? '' : '?category=' . (int) $category['id']);
+$threadSearch ??= '';
+$threadSearchInvalid ??= false;
+$threadUrl = static function (?int $categoryId, string $search, ?int $cursor = null) use ($forumPath): string {
+    $query = array_filter(['category' => $categoryId, 'q' => $search, 'before' => $cursor],
+        static fn (mixed $value): bool => $value !== null && $value !== '');
+    return $forumPath . '/threads' . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
+};
+$activeCategoryId = $category === null ? null : (int) $category['id'];
 ?>
 <div class="site-workspace forum-workspace"<?= isset($forumAccent) ? ' style="--accent:' . e($forumAccent) . '"' : '' ?>>
     <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
@@ -12,18 +19,34 @@ $listPath = $forumPath . '/threads' . ($category === null ? '' : '?category=' . 
         <div class="d-flex flex-wrap gap-2">
             <a class="site-link" href="<?= e($forumPath) ?>">Categories</a>
             <?php if ($category !== null): ?>
-                <a class="site-link" href="<?= e($forumPath) ?>/threads">All threads</a>
+                <a class="site-link" href="<?= e($threadUrl(null, $threadSearch)) ?>">All threads</a>
                 <?php if (!$category['archived']): ?><a class="site-link" href="<?= e($forumPath) ?>/categories/<?= (int) $category['id'] ?>/threads/new">Start a thread</a><?php endif; ?>
             <?php endif; ?>
         </div>
     </div>
+
+    <form method="get" action="<?= e($forumPath) ?>/threads" class="card card-body bg-body-tertiary mb-4" role="search" aria-label="Forum threads">
+        <?php if ($activeCategoryId !== null): ?>
+            <input type="hidden" name="category" value="<?= $activeCategoryId ?>">
+        <?php endif; ?>
+        <label class="form-label fw-semibold" for="forum-thread-search">Search thread titles</label>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <input class="form-control w-auto mw-100" type="search" id="forum-thread-search" name="q"
+                   value="<?= e($threadSearch) ?>" maxlength="120" style="min-height:44px"<?= $threadSearchInvalid ? ' aria-invalid="true" aria-describedby="forum-search-error"' : '' ?>>
+            <button type="submit" class="btn btn-outline-primary" style="min-height:44px">Search</button>
+            <?php if ($threadSearch !== '' || $threadSearchInvalid): ?>
+                <a class="site-link" href="<?= e($threadUrl($activeCategoryId, '')) ?>">Clear search</a>
+            <?php endif; ?>
+        </div>
+        <?php if ($threadSearchInvalid): ?><p class="mb-0 mt-2" id="forum-search-error">Enter a title search of 120 characters or fewer.</p><?php endif; ?>
+    </form>
 
     <?php if (!empty($threadCategoryLinks)): ?>
         <details class="border rounded p-3 mb-4">
             <summary class="site-link">Browse threads by category</summary>
             <ul class="list-unstyled d-flex flex-wrap gap-2 mb-0 mt-2">
                 <?php foreach ($threadCategoryLinks as $entry): ?>
-                    <li><a class="site-link" href="<?= e($forumPath) ?>/threads?category=<?= (int) $entry['id'] ?>"<?= $category !== null && $entry['id'] === $category['id'] ? ' aria-current="page"' : '' ?>><?= e($entry['name']) ?><?= $entry['archived'] ? ' (archived)' : '' ?></a></li>
+                    <li><a class="site-link" href="<?= e($threadUrl((int) $entry['id'], $threadSearch)) ?>"<?= $category !== null && $entry['id'] === $category['id'] ? ' aria-current="page"' : '' ?>><?= e($entry['name']) ?><?= $entry['archived'] ? ' (archived)' : '' ?></a></li>
                 <?php endforeach; ?>
                 <?php if (!empty($threadCategoryLinksMore)): ?>
                     <li><a class="site-link" href="<?= e($forumPath) ?>">See all categories</a></li>
@@ -34,8 +57,10 @@ $listPath = $forumPath . '/threads' . ($category === null ? '' : '?category=' . 
 
     <?php if ($threads === []): ?>
         <section class="card card-body bg-body-tertiary" aria-labelledby="forum-thread-empty">
-            <h2 class="h5" id="forum-thread-empty"><?= $before === null ? 'No threads yet' : 'No older threads' ?></h2>
-            <?php if ($before === null && $category === null): ?>
+            <h2 class="h5" id="forum-thread-empty"><?= $threadSearch !== '' ? ($before === null ? 'No matching threads' : 'No older matches') : ($before === null ? 'No threads yet' : 'No older threads') ?></h2>
+            <?php if ($threadSearch !== ''): ?>
+                <p class="mb-0">Try a different part of the thread title or clear the search.</p>
+            <?php elseif ($before === null && $category === null && !$threadSearchInvalid): ?>
                 <?php $activeChoices = array_filter($threadCategoryLinks ?? [], static fn (array $entry): bool => !$entry['archived']); ?>
                 <?php if ($activeChoices !== []): ?>
                     <p>Choose a category for your first private discussion.</p>
@@ -63,8 +88,8 @@ $listPath = $forumPath . '/threads' . ($category === null ? '' : '?category=' . 
 
     <?php if ($before !== null || $nextBefore !== null): ?>
         <nav aria-label="Thread pages">
-            <?php if ($before !== null): ?><a class="site-link" href="<?= e($listPath) ?>">Newest threads</a><?php endif; ?>
-            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($listPath . ($category === null ? '?' : '&') . 'before=' . (int) $nextBefore) ?>">Older threads</a><?php endif; ?>
+            <?php if ($before !== null): ?><a class="site-link" href="<?= e($threadUrl($activeCategoryId, $threadSearch)) ?>">Newest threads</a><?php endif; ?>
+            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($threadUrl($activeCategoryId, $threadSearch, (int) $nextBefore)) ?>">Older threads</a><?php endif; ?>
         </nav>
     <?php endif; ?>
 </div>

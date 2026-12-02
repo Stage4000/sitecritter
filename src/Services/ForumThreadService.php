@@ -20,7 +20,7 @@ final class ForumThreadService
     }
 
     /** @return array<mixed> */
-    public function workspace(int $customerId, int $serviceId, ?int $categoryId = null, ?int $threadId = null, ?int $before = null): array
+    public function workspace(int $customerId, int $serviceId, ?int $categoryId = null, ?int $threadId = null, ?int $before = null, string $titleSearch = ''): array
     {
         $params = ['service' => $serviceId, 'customer' => $customerId];
         $categories = ' LEFT JOIN forum_categories c ON c.website_id = w.id';
@@ -35,6 +35,11 @@ final class ForumThreadService
         } elseif ($before !== null) {
             $threads .= ' AND t.id < :before';
             $params['before'] = $before;
+        }
+
+        if ($threadId === null && $titleSearch !== '') {
+            $threads .= " AND LOWER(t.title) LIKE LOWER(:title_search) ESCAPE '!'";
+            $params['title_search'] = '%' . strtr($titleSearch, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
         }
 
         $body = $threadId === null ? '' : ', t.body_text';

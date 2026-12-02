@@ -506,6 +506,34 @@ return [
         test_assert_same([], $threads->workspace(1, 10, 2)['threads']);
     },
 
+    'Forum title search combines literal matches, category, cursor and site scope' => static function (): void {
+        $app = forum_fixture(forum_fixture_auth());
+        $categories = $app->forumCategories();
+        $threads = $app->forumThreads();
+        $categories->save(1, 10, 1, null, null, 'General', '');
+        $categories->save(1, 10, 1, null, null, 'Help', '');
+        $categories->save(1, 11, 1, null, null, 'Other workspace', '');
+        for ($i = 1; $i <= 27; ++$i) {
+            $threads->create(1, 10, 1, 1, 1, 'Offer 50%_' . $i, 'Body not in scope', sprintf('%032x', $i));
+        }
+        $threads->create(1, 10, 1, 1, 1, 'Offer 50XP', '50%_ in body only', sprintf('%032x', 28));
+        $threads->create(1, 10, 1, 2, 1, 'Offer 50%_ other category', 'Note', sprintf('%032x', 29));
+        $threads->create(1, 11, 1, 3, 1, 'Offer 50%_ other site', 'Note', sprintf('%032x', 30));
+        $first = $threads->workspace(1, 10, 1, null, null, 'offer 50%_');
+        test_assert_same(range(27, 3), array_column($first['threads'], 'id'));
+        test_assert_same(3, $first['nextBefore']);
+        test_assert_same([2, 1], array_column($threads->workspace(1, 10, 1, null, 3, 'offer 50%_')['threads'], 'id'));
+        test_assert_same([], $threads->workspace(1, 10, null, null, null, 'other site')['threads']);
+        $send = forum_fixture_dispatch($app);
+        [$status, , $html] = $send('GET', '/services/10/forum/threads', [], ['category' => '1', 'q' => '50%_']);
+        test_assert_same(200, $status);
+        test_assert_true(str_contains($html, 'category=1&amp;q=50%25_&amp;before=3'));
+        test_assert_true(!str_contains($html, 'Offer 50XP'));
+        [$invalid, , $error] = $send('GET', '/services/10/forum/threads', [], ['q' => str_repeat('x', 121)]);
+        test_assert_same(422, $invalid);
+        test_assert_true(str_contains($error, 'forum-search-error'));
+    },
+
     'Forum thread routes keep the workflow private and render opening messages as plain text' => static function (): void {
         $auth = forum_fixture_auth();
         $app = forum_fixture($auth);
