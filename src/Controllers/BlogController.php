@@ -294,7 +294,8 @@ final class BlogController
                 includeLayout: $mode === 'preview', topic: $topic, includeTopics: $mode === 'list');
         }catch(\DomainException){return $this->app->render('customer/articles-unavailable',[],404);}
         catch(\Throwable){return $this->app->render('customer/articles-unavailable',[],503);}
-        if ($mode === 'preview') {
+        if ($mode === 'preview' && $id !== null) {
+            $context['articleListReturnPath'] = $this->articleListReturnPath($r, $service, $id);
             $context['releaseReviewAvailable'] = (new BlogCheckedPublication($this->app))->available($customer, $service);
         }
         $values=(array)($context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice='';$status=200;$unsaved=false;$recoveryRequired=false;
@@ -379,6 +380,40 @@ final class BlogController
         } catch (\Throwable) {
             return $reply(['ok'=>false,'message'=>'Saving could not be confirmed. Keep your edits and compare a fresh saved copy.'],503);
         }
+    }
+
+    private function articleListReturnPath(Request $request, int $service, int $article): string
+    {
+        $path = '/services/' . $service . '/articles';
+        if ($request->input('from_drafts') !== '1') {
+            return $path;
+        }
+
+        $query = [];
+        try {
+            $topic = $this->requestedTopic($request);
+            if ($topic !== null) {
+                // Match the exact topic bounds enforced by BlogService for draft lists.
+                if ($topic === '' || $topic !== trim($topic) || strlen($topic) > 80 || preg_match('//u', $topic) !== 1
+                    || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $topic)
+                ) {
+                    return $path;
+                }
+                $query['topic'] = $topic;
+            }
+            $before = $request->input('before');
+            if ($before !== null) {
+                $query['before'] = $this->number($before, 1);
+                if ($article >= $query['before']) {
+                    return $path;
+                }
+            }
+        } catch (\DomainException) {
+            return $path;
+        }
+
+        $search = $query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+        return $path . $search . '#article-draft-' . $article;
     }
 
     private function requestedTopic(Request $request): ?string

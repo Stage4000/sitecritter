@@ -48,3 +48,41 @@ for (const width of [390, 720, 1440]) {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     });
 }
+
+test('return from a saved preview to the original filtered older draft and focus its heading without JS', { timeout: 20000 }, async t => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 900 }, javaScriptEnabled: false });
+    t.after(() => context.close());
+    const page = await context.newPage();
+    const origin = 'https://private-blog-fixture.test';
+    const served = fileURLToPath(new URL('./article-list-return-fixture.php', import.meta.url));
+    await context.route('**/*', async route => {
+        const url = new URL(route.request().url());
+        assert.equal(url.origin, origin);
+        const rendered = JSON.parse(execFileSync(process.env.PHP_BINARY || 'php', [served, url.pathname + url.search], { encoding: 'utf8' }));
+        await route.fulfill({ status: rendered.status, contentType: 'text/html', body: `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style></head><body>${rendered.html}</body></html>` });
+    });
+    const list = origin + '/services/10/articles?topic=Tips%20%26%20Tools';
+    await page.goto(list);
+    await page.getByRole('link', { name: 'Older articles' }).press('Enter');
+    await page.waitForURL(list + '&before=3');
+    const preview = page.getByRole('link', { name: 'Preview saved draft: Tip 2' });
+    await preview.press('Enter');
+    await page.getByRole('heading', { name: 'Preview saved draft' }).waitFor();
+    const back = page.getByRole('link', { name: 'Back to saved drafts' });
+    assert.equal(await back.getAttribute('href'), '/services/10/articles?topic=Tips%20%26%20Tools&before=3#article-draft-2');
+    assert.ok((await back.boundingBox()).height >= 44);
+    await back.press('Enter');
+    await page.waitForURL(list + '&before=3#article-draft-2');
+    const heading = page.getByRole('heading', { name: 'Tip 2', exact: true });
+    await heading.waitFor();
+    assert.equal(await heading.evaluate(el => el === document.activeElement), true);
+    assert.equal(await page.getByRole('heading', { name: 'Another topic' }).count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+    for (const query of ['', '?from_drafts=1&topic%5B%5D=oops', '?from_drafts=1&before=0',
+        '?from_drafts=1&before=2', '?from_drafts=1&topic=' + 'x'.repeat(81)]) {
+        const response = await page.goto(origin + '/services/10/articles/2/preview' + query);
+        assert.equal(response.status(), 200);
+        assert.equal(await page.getByRole('link', { name: 'Back to saved drafts' }).getAttribute('href'), '/services/10/articles');
+    }
+});
