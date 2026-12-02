@@ -77,6 +77,23 @@ async function keyboard(page, target) {
     await page.keyboard.press('Enter');
 }
 async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+test('variant name or SKU search keeps filtered context on a narrow no-JS screen', async t => {
+    const { page, fixture } = await environment(t, 390, false);
+    const variants = product + '/variants';
+    assert.equal((await fixture({method:'POST', path:base+'/products/new', form:productFields})).status, 302);
+    assert.equal((await fixture({method:'POST', path:variants+'/new', form:variantFields})).status, 302);
+    assert.equal((await fixture({method:'POST', path:variants+'/new', form:{...variantFields, name:'Red clay', sku:'MUG-RED'}})).status, 302);
+    await page.goto(origin + variants);
+    await page.getByRole('searchbox', {name:'Find a variant by name or SKU'}).fill('mug-blue');
+    await keyboard(page, page.getByRole('button', {name:'Filter', exact:true}));
+    await page.getByRole('link', {name:'Blue glaze', exact:true}).waitFor();
+    assert.equal(await page.getByRole('link', {name:'Red clay', exact:true}).count(), 0);
+    assert.equal(new URL(page.url()).searchParams.get('q'), 'mug-blue');
+    await keyboard(page, page.getByRole('link', {name:'Blue glaze', exact:true}));
+    await page.waitForURL(url => url.pathname === variant && url.searchParams.get('q') === 'mug-blue');
+    assert.equal(await page.getByRole('link', {name:'Back to filtered variants'}).count(), 1);
+    await fits(page);
+});
 test('product draft search works on a phone without JavaScript', async t => {
     const { page, fixture } = await environment(t, 390, false);
     assert.equal((await fixture({ method: 'POST', path: base + '/products/new', form: productFields })).status, 302);
