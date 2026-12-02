@@ -39,12 +39,12 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
         assert.equal(await summary.isVisible(),true);
         assert.match(await summary.innerText(),/A completed entry does not verify that a restore will work/);
         if(scenario==='failure'){
-            assert.match(await summary.innerText(),/Latest entry\s+failed/);
+            assert.match(await summary.innerText(),/Latest entry\s+Failed/);
             assert.match(await summary.innerText(),/Completed 2026-12-01 05:16:00/);
             assert.equal(await page.getByText('Synthetic backup failure',{exact:true}).isVisible(),true);
             assert.equal(await button.isEnabled(),true);
         }else{
-            assert.match(await summary.innerText(),/Latest entry\s+queued/);
+            assert.match(await summary.innerText(),/Latest entry\s+Queued/);
             assert.match(await summary.innerText(),/No completed backup is recorded/);
             assert.equal(await button.isEnabled(),false);
         }
