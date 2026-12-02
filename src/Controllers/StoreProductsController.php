@@ -49,17 +49,19 @@ final class StoreProductsController
                 ? $this->number($request->route('productId'), 1) : null;
             $before = in_array($action, ['list', 'preview'], true) && $request->input('before') !== null
                 ? $this->number($request->input('before'), 1) : null;
-            $rawSearch = $action === 'list' ? $request->input('q') : null;
+            $productListQuery = in_array($action, ['list', 'edit', 'update'], true);
+            $rawSearch = $productListQuery ? $request->input('q') : null;
             $invalidSearch = $rawSearch !== null && (!is_string($rawSearch) || !mb_check_encoding($rawSearch, 'UTF-8')
                 || mb_strlen($rawSearch, 'UTF-8') > 80 || preg_match('/[\x00-\x1F\x7F]/', $rawSearch) === 1);
             $search = !$invalidSearch && is_string($rawSearch) ? trim($rawSearch) : '';
-            $rawAvailability = $action === 'list' ? $request->input('availability') : null;
+            $rawAvailability = $productListQuery ? $request->input('availability') : null;
             $invalidAvailability = $rawAvailability !== null && !in_array($rawAvailability, ['', 'available', 'unavailable'], true);
             $availability = !$invalidAvailability && is_string($rawAvailability) ? $rawAvailability : '';
             $products = $this->app->storeProducts();
             $context = $action === 'preview'
                 ? $products->previewWorkspace($customerId, $serviceId, $productId ?? throw new DomainException('Product unavailable.'), $before)
-                : $products->workspace($customerId, $serviceId, $productId, $before, $action === 'list', $search, $availability);
+                : $products->workspace($customerId, $serviceId, $productId, $before, $action === 'list',
+                    $action === 'list' ? $search : '', $action === 'list' ? $availability : '');
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
@@ -82,6 +84,22 @@ final class StoreProductsController
             $context['productAvailabilityInvalid'] = $invalidAvailability;
             return $this->app->render('customer/store-product-' . $action, $context, $invalidSearch || $invalidAvailability ? 422 : 200);
         }
+        // The editor's list context never selects a site, draft, or return URL.
+        $listQuery = [];
+        if (in_array($action, ['edit', 'update'], true) && !$invalidSearch && !$invalidAvailability) {
+            if ($search !== '') { $listQuery['q'] = $search; }
+            if ($availability !== '') { $listQuery['availability'] = $availability; }
+            $rawListBefore = $request->input('before');
+            if ($rawListBefore !== null) {
+                try { $listQuery['before'] = $this->number($rawListBefore, 1); }
+                catch (DomainException) { $listQuery = []; }
+            }
+        }
+        $listSuffix = $listQuery === [] ? '' : '?' . http_build_query($listQuery);
+        $context['productListSuffix'] = $listSuffix;
+        $context['productListLabel'] = isset($listQuery['q']) || isset($listQuery['availability'])
+            ? 'Back to filtered products' : (isset($listQuery['before']) ? 'Back to older products' : 'Back to products');
+
         $values = $product ?? ['name' => '', 'sku' => '', 'description' => '', 'available' => 0];
         $values['image_asset_id'] = (string) ($product['image_asset_id'] ?? '');
         $values['image_alt_text'] = (string) ($product['image_alt_text'] ?? '');
@@ -120,7 +138,7 @@ final class StoreProductsController
                 $this->verifyForm($request);
                 $saved = $products->saveDraft($customerId, $serviceId, $productId, $revision, $raw, $actorId);
                 flash('success', 'Product draft saved.');
-                return $this->app->redirect($productsPath . '/' . $saved);
+                return $this->app->redirect($productsPath . '/' . $saved . $listSuffix);
             } catch (StoreWritePermissionChanged $error) {
                 return $this->permissionChanged($error);
             } catch (StoreProductConflict) {

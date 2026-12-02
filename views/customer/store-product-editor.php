@@ -3,6 +3,7 @@
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1><?= $product === null ? 'Add product' : 'Edit product draft' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <p><a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productsPath . ($productListSuffix ?? '')) ?>"><?= e($productListLabel ?? 'Back to products') ?></a></p>
     <p>Saved product drafts stay in your control panel.</p>
     <p><a class="site-link" target="_blank" rel="noopener" href="<?= e('/services/' . (int) $service['id'] . '/store/quotes') ?>">Preview saved quotes (new tab)</a> Only saved quotes are shown; your unsaved edits stay here.</p>
     <?php if ($product !== null && !$recovery): ?>
@@ -21,7 +22,7 @@
         </div>
         <div class="card card-body p-4">
     <?php else: ?>
-        <form class="card card-body p-4" method="post" action="<?= e($productPath) ?>">
+        <form class="card card-body p-4" method="post" action="<?= e($productPath . ($productListSuffix ?? '')) ?>">
             <?= csrf_input() ?>
             <input type="hidden" name="revision" value="<?= e((string) $revision) ?>">
     <?php endif; ?>

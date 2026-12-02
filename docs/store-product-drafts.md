@@ -3,7 +3,10 @@
 The Products link in the website workspace opens a draft catalog for the selected
 website. Add a product, enter a name, SKU and USD price, and save it. Reopen the
 draft from Products to edit its details or preview the saved product in a new tab.
-The availability label is part of the preview.
+The availability label is part of the preview. When opening a draft from a
+filtered or older results page, use the editor's Back link to return to that
+same list, even after saving a revision. Clearing a filter starts at the newest
+matching drafts; opening a draft directly goes back to the full Products list.
 
 The control panel uses the existing customer identity and builder enrollment
 checks. Product reads bind the current customer, service and website. Saves check
