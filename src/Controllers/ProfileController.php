@@ -37,7 +37,7 @@ final class ProfileController
         }
         $values = ['full_name' => $profile['full_name'], 'company_name' => $profile['company_name']];
         $form_version = $profile['version'];
-        $errors = []; $message = ''; $status = 200; $unsaved = false;
+        $errors = []; $message = ''; $status = 200; $unsaved = false; $discardSafe = true;
         if ($saving) {
             $csrf = $request->input('_csrf');
             if (!is_string($csrf) || !verify_csrf($csrf)) {
@@ -75,13 +75,13 @@ final class ProfileController
                     $message = 'Your account changed in another tab. Compare the saved names below with your edits before saving again.';
                     if ($json) return $this->json(['ok' => false, 'message' => $message, 'current' => $this->snapshot($profile)], 409);
                 } catch (\Throwable) {
-                    $status = 503;
+                    $status = 503; $discardSafe = false;
                     $message = 'Saving could not be confirmed. Your edits remain below. Review your account before retrying.';
                 }
             }
         }
         if ($json) return $this->json(['ok' => false, 'message' => $message !== '' ? $message : 'Review the highlighted fields and save again.', 'errors' => $errors], $status);
-        return $this->app->render('customer/profile', compact('profile', 'values', 'errors', 'message', 'unsaved', 'form_version'), $status);
+        return $this->app->render('customer/profile', compact('profile', 'values', 'errors', 'message', 'unsaved', 'form_version', 'discardSafe'), $status);
     }
 
     /**

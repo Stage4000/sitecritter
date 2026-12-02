@@ -256,12 +256,14 @@ final class Desk
     }
 
     /** @return list<array<mixed>> */
-    public function inbox(int $workspace, Actor $actor, int $before = PHP_INT_MAX, string $search = ''): array
+    public function inbox(int $workspace, Actor $actor, int $before = PHP_INT_MAX, string $status = '', string $search = ''): array
     {
         if ($actor->kind !== 'agent') { throw new SupportError('Agent required.',403); }
         $this->member($workspace,$actor->userId);
+        if (!in_array($status, ['', 'open', 'pending', 'resolved'], true)) { throw new SupportError('Choose a valid ticket status.'); }
         $search = trim($search);
         $parameters = [$actor->userId,$workspace,$before];
+        if ($status !== '') { $parameters[]=$status; }
         $subjectFilter = '';
         if ($search !== '') {
             $search = $this->text($search,160,'search text');
@@ -274,7 +276,7 @@ final class Desk
              AND m.workspace_id=c.workspace_id AND m.author_kind=\'visitor\'
              AND m.id>COALESCE((SELECT r.message_id FROM support_reads r
               WHERE r.workspace_id=c.workspace_id AND r.conversation_id=c.id AND r.user_id=?),0)) AS unread
-            FROM support_conversations c WHERE c.workspace_id=? AND c.id<?'.$subjectFilter.' ORDER BY c.id DESC LIMIT 100');
+            FROM support_conversations c WHERE c.workspace_id=? AND c.id<?' . ($status !== '' ? ' AND c.status=?' : '') . $subjectFilter . ' ORDER BY c.id DESC LIMIT 100');
         $s->execute($parameters); return array_values($s->fetchAll(PDO::FETCH_ASSOC));
     }
 
