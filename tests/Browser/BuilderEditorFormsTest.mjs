@@ -23,8 +23,8 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-async function editor(t, mode = 'edit', { pending = false, fixture = mode, blocks = false } = {}) {
-    const context = await browser.newContext();
+async function editor(t, mode = 'edit', { pending = false, fixture = mode, blocks = false, javascript = true } = {}) {
+    const context = await browser.newContext({ javaScriptEnabled: javascript });
     t.after(() => context.close());
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
@@ -461,4 +461,27 @@ test('stopping a pending search leaves the editor clean, editable and savable', 
     await page.locator('#builder-save-button').click();
     await posted;
     assert.equal(requests.find(request => request.method === 'POST').data.get('form_heading'), 'Edit after stopping search');
+});
+
+test('Builder Pages puts named edit links beside page titles at 390px without JavaScript', async t => {
+    const {page, requests} = await editor(t, 'edit', {fixture:'builder-page-filters', javascript:false});
+    await page.setViewportSize({width:390,height:844});
+    await page.addStyleTag({content:readFileSync(process.env.FORMS_BOOTSTRAP_CSS,'utf8')});
+    const rows = page.locator('.builder-page-row');
+    const edit = page.getByRole('link',{name:'Edit page Home gallery',exact:true});
+    assert.equal(await rows.count(),3);
+    assert.equal(await rows.first().getByRole('rowheader').getByRole('link',{name:'Edit page Home gallery',exact:true}).count(),1);
+    assert.equal(await page.getByRole('link',{name:'Edit page Photo gallery',exact:true}).count(),1);
+    const destination = await edit.getAttribute('href');
+    assert.match(destination,/^\/services\/10\/builder\/pages\/[0-9]+$/);
+    const table = page.locator('.table-responsive').filter({has:rows.first()});
+    await edit.scrollIntoViewIfNeeded();
+    const [target, container] = await Promise.all([edit.boundingBox(),table.boundingBox()]);
+    assert.ok(target && container && target.x >= container.x && target.x + target.width <= Math.min(container.x+container.width,390));
+    assert.ok(target.height >= 44);
+    assert.equal(await table.evaluate(el=>el.scrollLeft),0,'No horizontal scroll is needed for Edit');
+    const navigation = page.waitForRequest(req=>new URL(req.url()).pathname===destination && req.method()==='GET');
+    await edit.press('Enter');
+    await navigation;
+    assert.equal(requests.some(row=>row.method==='POST'),false);
 });

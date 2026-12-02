@@ -102,7 +102,7 @@
             </div>
             <div class="table-responsive">
                 <table class="table align-middle mb-0">
-                    <thead><tr><th>Page</th><th>Slug</th><th>Homepage</th><th>Published</th><th>Quality</th><th>Updated</th><th></th></tr></thead>
+                    <thead><tr><th>Page</th><th>Slug</th><th>Homepage</th><th>Published</th><th>Quality</th><th>Updated</th></tr></thead>
                     <tbody>
                         <?php foreach ($website['pages'] as $page): ?>
                             <?php
@@ -112,7 +112,10 @@
                                 $quality = $pageErrorCount > 0 ? 'blocked' : ($pageWarningCount > 0 ? 'warnings' : 'ready');
                             ?>
                             <tr class="builder-page-row" data-page-quality="<?= e($quality) ?>">
-                                <td data-page-title><?= e($page['title']) ?></td>
+                                <th scope="row" class="fw-normal">
+                                    <span data-page-title class="d-block fw-semibold text-break"><?= e($page['title']) ?></span>
+                                    <a class="btn btn-sm btn-outline-primary d-inline-flex align-items-center mt-1" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" aria-label="Edit page <?= e($page['title']) ?>">Edit</a>
+                                </th>
                                 <td data-page-slug><code><?= e($page['slug']) ?></code></td>
                                 <td><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
                                 <td><?= (int) $page['is_published'] === 1 ? 'Yes' : 'No' ?></td>
@@ -126,9 +129,6 @@
                                     <?php endif; ?>
                                 </td>
                                 <td><?= e((string) $page['updated_at']) ?></td>
-                                <td class="text-end">
-                                    <a class="btn btn-sm btn-outline-primary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>">Edit</a>
-                                </td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
