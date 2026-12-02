@@ -74,6 +74,8 @@ $newestMedia = $search === '' ? $freshMedia : $mediaBase . '?' . http_build_quer
                         <p>For Builder’s image URL field, copy this address. Save any current draft before reopening an editor.</p>
                         <label class="visually-hidden" for="media-address-<?= e((string) $asset['id']) ?>">Image address for <?= e((string) $asset['original_name']) ?></label>
                         <input class="form-control" id="media-address-<?= e((string) $asset['id']) ?>" type="text" readonly value="<?= e($asset['public_path']) ?>">
+                        <button class="btn btn-outline-secondary mt-2" type="button" data-media-copy hidden>Copy image address<span class="visually-hidden">: <?= e((string) $asset['original_name']) ?></span></button>
+                        <p class="small mb-0 mt-2" data-media-copy-status role="status"></p>
                     </details>
                 <?php endif; ?>
             </li>
@@ -86,4 +88,4 @@ $newestMedia = $search === '' ? $freshMedia : $mediaBase . '?' . http_build_quer
     </nav>
 </section>
 <link rel="stylesheet" href="/assets/media-library.css?v=appearance-1">
-<script src="/assets/media-picker.js?v=2" defer></script>
+<script src="/assets/media-picker.js?v=3" defer></script>

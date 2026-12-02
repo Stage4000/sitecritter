@@ -294,11 +294,20 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
 
                         <p class="text-muted mb-0"><?= $invoices === [] ? 'No invoices yet.' : 'No invoices match this filter.' ?></p>
                     <?php else: ?>
+                    <?php if (!$inCustomerSupport): ?>
+                        <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Invoice sections">
+                            <?php foreach ($invoiceGroups as $group => $groupInvoices): ?>
+                                <?php if (!$groupInvoices) continue; ?>
+                                <a class="btn btn-outline-secondary d-inline-block mw-100 text-break" style="min-height:44px"
+                                   href="#invoices-<?= e($group) ?>-heading"><?= $group === 'payment' ? 'Needs payment' : 'Invoice history' ?> (<?= count($groupInvoices) ?>)</a>
+                            <?php endforeach; ?>
+                        </nav>
+                    <?php endif; ?>
                     <div class="vstack gap-3">
                         <?php foreach ($invoiceGroups as $group => $groupInvoices): ?>
                             <?php if (!$groupInvoices) continue; ?>
                             <section aria-labelledby="invoices-<?= e($group) ?>-heading">
-                                <h3 class="h6 mb-2" id="invoices-<?= e($group) ?>-heading"><?= $group === 'payment' ? 'Needs payment' : 'Invoice history' ?></h3>
+                                <h3 class="h6 mb-2" id="invoices-<?= e($group) ?>-heading" tabindex="-1" style="scroll-margin-top:5rem"><?= $group === 'payment' ? 'Needs payment' : 'Invoice history' ?></h3>
                                 <div class="vstack gap-3">
                                     <?php foreach ($groupInvoices as $invoice): ?>
                                         <div class="border rounded p-3 site-dashboard-record" id="invoice-<?= (int) $invoice['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem">

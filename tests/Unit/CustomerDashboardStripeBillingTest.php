@@ -132,8 +132,8 @@ return [
         preg_match_all('/id="invoice-([0-9]+)"/', $output, $seen);
         test_assert_same(['405', '403', '406', '404', '402'], $seen[1]);
         test_assert_same(2, substr_count($output, 'action="/billing/checkout"'));
-        test_assert_true(str_contains($output, 'id="invoices-payment-heading">Needs payment'));
-        test_assert_true(str_contains($output, 'id="invoices-history-heading">Invoice history'));
+        test_assert_true(preg_match('/<h3\b[^>]*\sid="invoices-payment-heading"[^>]*>Needs payment<\/h3>/', $output) === 1);
+        test_assert_true(preg_match('/<h3\b[^>]*\sid="invoices-history-heading"[^>]*>Invoice history<\/h3>/', $output) === 1);
         test_assert_true(str_contains($output, 'No payment was collected for this invoice.'));
         test_assert_true(str_contains($output, 'Paid 2026-04-24 00:00:00'));
     },

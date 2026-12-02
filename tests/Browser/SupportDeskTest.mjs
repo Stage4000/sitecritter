@@ -160,6 +160,7 @@ for (const width of [390, 1280]) {
     test(`support visitor/agent keyboard workflow, privacy and revocation at ${width}px`, { timeout: 60000 }, async t => {
         const { visitor, agent, origin, fixture } = await environment(t, width);
         await create(visitor); await open(agent, origin);
+        await visitor.locator('#visitor-ticket-state').filter({hasText:'Last recorded ticket status: Open.'}).waitFor();
         assert.deepEqual(await agent.getByLabel('Support workspace', { exact: true }).locator('option').allTextContents(), ['Choose a support workspace', 'Synthetic client']);
         assert.deepEqual(await agent.getByLabel('Assigned agent', { exact: true }).locator('option').allTextContents(), ['Unassigned', 'Synthetic agent']);
         await agent.getByLabel('Reply', { exact: true }).fill('Human reply');
@@ -171,13 +172,19 @@ for (const width of [390, 1280]) {
         await agent.getByText('INTERNAL SYNTHETIC NOTE', { exact: true }).waitFor();
         await visitor.reload(); await visitor.getByText('Support: Human reply', { exact: true }).waitFor();
         assert.doesNotMatch(await visitor.locator('body').innerText(), /INTERNAL SYNTHETIC NOTE/);
+        await agent.getByLabel('Status', { exact: true }).selectOption('pending');
+        await agent.getByRole('button', { name: 'Update ticket' }).click();
+        await visitor.locator('#visitor-ticket-state').filter({hasText:'Last recorded ticket status: Pending.'}).waitFor();
         await agent.getByLabel('Assigned agent', { exact: true }).selectOption('1');
         await agent.getByLabel('Status', { exact: true }).selectOption('resolved');
         await agent.getByRole('button', { name: 'Update ticket' }).click();
         await agent.getByRole('button', { name: /Synthetic browser ticket · resolved/ }).waitFor();
+        await visitor.locator('#visitor-ticket-state').filter({hasText:'Last recorded ticket status: Resolved.'}).waitFor();
+        assert.match(await visitor.locator('#visitor-ticket-state').innerText(),/A saved message reopens this ticket/);
         await visitor.getByLabel('Message', { exact: true }).fill('Please reopen');
         await visitor.getByRole('button', { name: 'Send message' }).click();
         await agent.getByRole('button', { name: /Synthetic browser ticket · open/ }).waitFor();
+        await visitor.locator('#visitor-ticket-state').filter({hasText:'Last recorded ticket status: Open.'}).waitFor();
         assert.equal(await agent.locator('main').count(), 1);
         for (const page of [visitor, agent]) assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         for (const page of [visitor, agent]) {
@@ -669,3 +676,68 @@ for(const timezoneId of ['America/New_York','Europe/Berlin']){
   assert.doesNotMatch(await visitor.locator('body').innerText(),/Private timestamp note/);
  });
 }
+
+for(const width of [390,1280])test('ticket status filter reaches older matches and preserves the open reply at '+width+'px',{timeout:45000},async t=>{
+    const {agent,context,origin,fixture}=await environment(t,width);fixture('status-tickets');
+    await agent.goto(origin+'/support/?workspace=1');
+    await agent.getByRole('button',{name:/Status ticket 240 · pending/}).waitFor();
+    const filter=agent.getByLabel('Ticket status',{exact:true});
+    await filter.selectOption('pending');
+    await keyboard(agent,agent.getByRole('button',{name:'Filter tickets',exact:true}));
+    await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===100&&[...document.querySelectorAll('#inbox button')].every(b=>b.textContent.includes(' · pending · ')));
+    await agent.getByRole('button',{name:/Status ticket 240 ·/}).click();
+    await agent.getByRole('heading',{name:'Status ticket 240',exact:true}).waitFor();
+    await agent.getByLabel('Reply',{exact:true}).fill('Keep my unsent reply');
+    await agent.getByRole('button',{name:'Older tickets',exact:true}).click();
+    await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===21);
+    assert.equal(await filter.inputValue(),'pending');
+    assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep my unsent reply');
+    assert.equal(await agent.getByRole('heading',{name:'Status ticket 240',exact:true}).count(),1);
+    await filter.selectOption('resolved');
+    await keyboard(agent,agent.getByRole('button',{name:'Filter tickets',exact:true}));
+    await agent.locator('#inbox-empty').waitFor({state:'visible'});
+    assert.equal(await agent.locator('#inbox button').count(),0);
+    assert.equal(await agent.getByRole('button',{name:'Newest tickets',exact:true}).isDisabled(),true);
+    assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep my unsent reply');
+    await filter.selectOption('open');
+    await keyboard(agent,agent.getByRole('button',{name:'Filter tickets',exact:true}));
+    await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===100&&[...document.querySelectorAll('#inbox button')].every(b=>b.textContent.includes(' · open · ')));
+    const response=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&status=pending');
+    const rows=(await response.json()).tickets;
+    assert.equal(rows.length,100);assert.ok(rows.every(row=>row.status==='pending'));
+    const bad=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&status[]=pending');
+    assert.equal(bad.status(),400);
+    const invalid=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&status=secret');
+    assert.equal(invalid.status(),400);
+    const foreign=await context.request.get(origin+'/support-api.php?action=inbox&workspace=2&status=pending');
+    assert.equal(foreign.status(),403);
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+for(const width of [390,1280])test('stable ticket references distinguish duplicate subjects and clear before replacement or revoked access at '+width+'px',{timeout:45000},async t=>{
+    const {agent,context,origin,fixture}=await environment(t,width);fixture('many-tickets');fixture('duplicate-subjects');
+    await agent.goto(origin+'/support/?workspace=1');
+    const first=agent.getByRole('button',{name:'Ticket #101 · Shared support question · open · 0 unread',exact:true});
+    const second=agent.getByRole('button',{name:'Ticket #100 · Shared support question · open · 0 unread',exact:true});
+    await first.waitFor();await keyboard(agent,first);
+    const reference=agent.locator('#ticket-reference');
+    await reference.filter({hasText:'Ticket #101'}).waitFor();
+    assert.equal(await agent.getByRole('heading',{name:'Shared support question',exact:true}).count(),1);
+    let release,started;const gate=new Promise(resolve=>release=resolve),began=new Promise(resolve=>started=resolve);
+    await context.route('**/support-api.php?**',async route=>{
+        const url=new URL(route.request().url());
+        if(url.searchParams.get('action')==='history'&&url.searchParams.get('conversation')==='100'){
+            const response=await route.fetch();started();await gate;return route.fulfill({response});
+        }return route.continue();
+    });
+    await second.click();await began;
+    assert.equal(await reference.isHidden(),true);assert.equal(await reference.textContent(),'');
+    release();await reference.filter({hasText:'Ticket #100'}).waitFor();
+    await context.unrouteAll({behavior:'wait'});
+    assert.equal(await reference.textContent(),'Ticket #100');
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    fixture('revoke');
+    await reference.waitFor({state:'hidden'});
+    assert.equal(await reference.textContent(),'');
+    assert.equal(await agent.locator('#inbox button').count(),0);
+});
