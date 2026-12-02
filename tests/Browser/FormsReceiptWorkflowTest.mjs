@@ -99,6 +99,7 @@ async function environment(t, { width, javascript }) {
             query: Object.fromEntries(url.searchParams),
             form: Object.fromEntries(new URLSearchParams(request.postData() || '')),
             failAudit: (submitting || settingsSave) && controls.failAudit,
+            showTestRetryEligibility: visiting && controls.showTestRetryEligibility === true,
         });
         if (submitting) submissions.push({ status: result.status, state: result.state });
         if (result.location && (saving || archiving || settingsSave)) {
@@ -241,6 +242,49 @@ test('an owner can filter saved messages with failed or unconfirmed alerts witho
     await page.getByRole('link', { name: /Archived sample visitor/ }).waitFor();
     await page.getByRole('link', { name: 'All messages', exact: true }).press('Enter');
     await page.waitForURL(inbox + '?view=archived');
+    assert.deepEqual(unexpected, []);
+});
+
+test('failed email alerts explain the saved message and link to settings without sending on a phone', { timeout: 30000 }, async t => {
+    const { page, fixture, controls, redirects, unexpected } = await environment(t, { width: 390, javascript: false });
+    const seeded = await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, siteAlerts: true,
+        seedInbox: true, seedAlertAttention: true, seedReadOnlyRetryCases: true });
+    assert.equal(seeded.state.jobs, 0);
+    controls.showTestRetryEligibility = true;
+    const suffix = '?view=archived&before=29&alerts=attention';
+    await page.goto(inbox + '/28' + suffix);
+    await page.getByText('Email alert wasn’t sent', { exact: true }).waitFor();
+    await page.getByText(/The visitor’s message is still saved here/).waitFor();
+    const retry = page.getByRole('button', { name: 'Try this email alert', exact: true });
+    assert.equal(await retry.evaluate(el => el.form.getAttribute('action')), '/services/10/forms/28/retry-email' + suffix);
+    const back = page.getByRole('link', { name: 'Back to archive', exact: true });
+    assert.equal(await back.getAttribute('href'), '/services/10/forms' + suffix + '#website-message-28');
+    const settings = page.getByRole('link', { name: 'Review email alert settings', exact: true });
+    for (let i = 0; i < 30 && !(await settings.evaluate(el => el === document.activeElement)); ++i) await page.keyboard.press('Tab');
+    assert.ok(await settings.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44
+        && getComputedStyle(el).outlineStyle === 'solid'));
+    await page.keyboard.press('Enter');
+    await page.waitForURL(inbox + '/email-settings');
+    await page.getByRole('heading', { name: 'Email alerts', exact: true }).waitFor();
+    await checkWidth(page);
+
+    await page.goto(inbox + '/26?alerts=attention');
+    await page.getByText('Email alert wasn’t sent', { exact: true }).waitFor();
+    await page.getByText('This alert can’t be retried from this message.', { exact: true }).waitFor();
+    assert.equal(await retry.count(), 0);
+    assert.equal(await settings.getAttribute('href'), '/services/10/forms/email-settings');
+    await page.goto(inbox + '/27?alerts=attention');
+    await page.getByText('Email outcome unknown; do not resend automatically', { exact: true }).waitFor();
+    assert.equal(await retry.count(), 0);
+    assert.equal(await settings.count(), 0);
+    await page.getByText(/Automatic retry is off to avoid duplicates/).waitFor();
+    controls.customer = 2;
+    assert.equal((await page.goto(inbox + '/28' + suffix)).status(), 404);
+    assert.equal(await settings.count(), 0);
+    const final = await fixture({ method: 'GET', path: '/services/10/forms', customer: 1 });
+    assert.deepEqual(final.state, seeded.state);
+    assert.deepEqual(final.settings, seeded.settings);
+    assert.deepEqual(redirects, []);
     assert.deepEqual(unexpected, []);
 });
 
