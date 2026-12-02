@@ -15,6 +15,7 @@
     const comparison = root.querySelector('[data-settings-comparison]');
     const recovery = root.querySelector('[data-settings-recovery]');
     const inactive = root.querySelector('[data-sending-inactive]');
+    const confirmedPreference = root.querySelector('[data-confirmed-alert-preference]');
     if (!form || !recipient || !enabled || !revision || !identity || !button || !status || !feedback || !error || !errorLink || !comparison || !recovery || !inactive) return;
     const valid = value => value && typeof value === 'object' && value.identity === identity.value
         && typeof value.revision === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(value.revision)
@@ -90,6 +91,7 @@
                 recipient.defaultValue = saved.values.recipient;
                 enabled.defaultChecked = saved.values.enabled;
                 inactive.hidden = saved.sending_active;
+                if (confirmedPreference) confirmedPreference.textContent = saved.values.enabled ? 'Email alerts requested' : 'Email alerts off';
                 uncertain = false;
                 comparison.hidden = true;
             } else if (response.status === 422 && result?.ok === false && typeof result.errors?.recipient === 'string') {

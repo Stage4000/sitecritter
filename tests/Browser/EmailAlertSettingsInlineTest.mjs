@@ -165,3 +165,42 @@ test('A delayed validation result does not mark a newer address invalid',async t
     assert.equal(await e.recipient.getAttribute('aria-invalid'),null);assert.equal(await e.recipient.inputValue(),'newer-valid@example.invalid');
     await e.save.click();await e.saved();
 });
+
+test('Only confirmed saves update the displayed alert preference while sending is off',async t=>{
+    const e=await environment(t,{width:390});
+    const preference=e.page.locator('[data-confirmed-alert-preference]');
+    const checkbox=e.page.getByRole('checkbox',{name:'Request email alerts for new messages'});
+    assert.equal(await preference.innerText(),'Email alerts off');
+    await e.recipient.fill('owner@example.invalid');await checkbox.check();
+    assert.equal(await preference.innerText(),'Email alerts off');
+    let release;e.controls.hold=new Promise(resolve=>release=resolve);
+    try {
+        await e.save.click();await waitPosts(e.controls,1);
+        assert.equal(await preference.innerText(),'Email alerts off');
+        await checkbox.uncheck();
+        assert.equal(await preference.innerText(),'Email alerts off');
+    } finally { release(); e.controls.hold=null; }
+    await e.saved('You have unsaved email settings. Choose Save email settings when ready.');
+    assert.equal(await preference.innerText(),'Email alerts requested');
+    assert.equal(await checkbox.isChecked(),false);
+    assert.equal(await e.page.locator('[data-sending-inactive]').isVisible(),true);
+    assert.equal(e.controls.posts[0].state.jobs,0);
+    e.controls.mode='lost';
+    await e.save.click();await paused(e.page);
+    assert.equal(await preference.innerText(),'Email alerts requested');
+    assert.equal(e.controls.posts[1].state.jobs,0);
+});
+
+test('Native settings show the confirmed preference after reloading without JavaScript',async t=>{
+    const e=await environment(t,{javascript:false,width:390});
+    const preference=e.page.locator('[data-confirmed-alert-preference]');
+    const checkbox=e.page.getByRole('checkbox',{name:'Request email alerts for new messages'});
+    assert.equal(await preference.innerText(),'Email alerts off');
+    await e.recipient.fill('owner@example.invalid');await checkbox.check();
+    assert.equal(await preference.innerText(),'Email alerts off');
+    const navigation=e.page.waitForEvent('framenavigated',frame=>frame===e.page.mainFrame()&&frame.url()===origin+path);
+    await e.save.click();await navigation;
+    await e.page.getByText('Email alerts requested',{exact:true}).waitFor();
+    assert.equal(await e.page.locator('[data-sending-inactive]').isVisible(),true);
+    assert.equal(e.controls.posts[0].state.jobs,0);
+});
