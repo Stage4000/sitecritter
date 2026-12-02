@@ -46,6 +46,7 @@ async function environment(t, width, javaScriptEnabled = true) {
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
         // This suite keeps exercising the native Store form fallback.
         if (url.pathname === '/assets/store-settings-save.js') return route.abort();
+        if (url.pathname === '/assets/store-product-save.js') return route.abort();
         if (['/assets/store-draft.js', '/assets/media-picker.js', '/assets/store-product-media.js'].includes(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
         assert.ok(url.pathname === '/dashboard' || /^\/services\/(10|11)(?:\/store\/[a-z0-9/-]+)?$/.test(url.pathname));
         const result = await fixture({ method: req.method(), path: url.pathname + url.search,

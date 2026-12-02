@@ -1,7 +1,7 @@
 (() => {
     'use strict';
     const editor = document.querySelector('[data-store-draft]');
-    if (!editor || editor.querySelector('[data-store-settings-form]')?.dataset.inlineActive === 'true') return;
+    if (!editor || editor.querySelector('[data-store-settings-form], [data-store-product-form]')?.dataset.inlineActive === 'true') return;
     let changed = editor.dataset.unsaved === 'true';
     const paused = editor.dataset.savePaused === 'true';
     const status = document.getElementById('store-save-status');

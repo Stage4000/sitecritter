@@ -9,22 +9,23 @@
     <?php if ($product !== null && !$recovery): ?>
         <div class="d-flex flex-wrap gap-2 mb-3">
             <a class="site-link" href="<?= e($productPath) ?>/variants">Manage variants and stock</a>
-            <?php if ((int) $product['available'] === 1): ?><a class="site-link" href="<?= e($productPath) ?>/quote">Prepare quote</a><?php endif; ?>
+            <a class="site-link" data-product-quote href="<?= e($productPath) ?>/quote"<?= (int) $product['available'] === 1 ? '' : ' hidden' ?>>Prepare quote</a>
         </div>
     <?php endif; ?>
     <?php if ($notice !== ''): ?>
-        <p class="alert alert-warning" role="alert"><?= e($notice) ?></p>
+        <p class="alert alert-warning" data-product-native-notice role="alert"><?= e($notice) ?></p>
     <?php endif; ?>
-    <?php if (!empty($photoSelectionPending)): ?><p class="alert alert-info" role="status">Photo selected. Save the product draft to keep this change.</p><?php endif; ?>
+    <?php if (!empty($photoSelectionPending)): ?><p class="alert alert-info" data-product-native-notice role="status">Photo selected. Save the product draft to keep this change.</p><?php endif; ?>
     <?php if ($recovery): ?>
         <div class="mb-3">
             <a class="site-link" target="_blank" rel="noopener" href="<?= e($product === null ? $productsPath : $productPath) ?>"><?= $product === null ? 'Check your products (new tab)' : 'Open saved product draft (new tab)' ?></a>
         </div>
         <div class="card card-body p-4">
     <?php else: ?>
-        <form class="card card-body p-4" method="post" action="<?= e($productPath . ($productListSuffix ?? '')) ?>">
+        <form class="card card-body p-4" method="post" action="<?= e($productPath . ($productListSuffix ?? '')) ?>" data-store-product-form data-inline-product="<?= $product !== null && !empty($productDraftIdentity) ? 'true' : 'false' ?>" data-service-id="<?= e((string) $service['id']) ?>" data-product-id="<?= e((string) ($product['id'] ?? '')) ?>">
             <?= csrf_input() ?>
             <input type="hidden" name="revision" value="<?= e((string) $revision) ?>">
+            <?php if ($product !== null): ?><input type="hidden" name="draft_identity" value="<?= e($productDraftIdentity ?? '') ?>"><?php endif; ?>
     <?php endif; ?>
         <label class="form-label fw-semibold" for="store-product-name">Product name</label>
         <input class="form-control mb-3" style="min-height:48px" id="store-product-name" name="name" value="<?= e((string) $values['name']) ?>" maxlength="150" required>
@@ -53,6 +54,10 @@
             <option value="1" <?= (string) $values['available'] === '1' ? 'selected' : '' ?>>Available</option>
         </select>
         <?php if (!$recovery): ?>
+            <?php if ($product !== null): ?>
+                <div class="alert site-notice" data-product-feedback tabindex="-1" hidden><p data-product-message></p><a class="site-link" data-product-recovery href="<?= e($productPath . ($productListSuffix ?? '')) ?>" target="_blank" rel="noopener noreferrer" hidden>Open saved product draft (new tab) to compare</a></div>
+                <p data-product-loaded-guidance hidden>Previews and quotes use saved product details. Save newer edits first. <a href="<?= e($productPath . ($productListSuffix ?? '')) ?>" target="_blank" rel="noopener noreferrer">Open a fresh saved product (new tab)</a> to refresh the editor. Stock is managed separately.</p>
+            <?php endif; ?>
             <div class="d-flex flex-wrap align-items-center gap-3">
                 <button class="btn btn-primary" type="submit" style="min-height:48px">Save draft</button>
                 <?php if ($product !== null): ?>
@@ -64,7 +69,9 @@
             <p class="mb-0">Keep this tab open while you review the saved details.</p>
         </div>
         <?php endif; ?>
+    <?php if ($product !== null && !$recovery): ?><script src="/assets/store-product-save.js?v=product-inline-1" defer></script><?php endif; ?>
     <?php require __DIR__ . '/partials/store-draft-guard.php'; ?>
 </div>
+<style>[data-product-quote][hidden],[data-store-product-form] [hidden]{display:none!important}</style>
 <script src="/assets/media-picker.js" defer></script>
 <script src="/assets/store-product-media.js" defer></script>

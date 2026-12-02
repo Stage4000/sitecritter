@@ -140,6 +140,7 @@ jobs:
         env:
           BUILDER_DRAFT_SCREENSHOTS: ${{ runner.temp }}/builder-draft-renders
           ARTICLE_DRAFT_SCREENSHOTS: ${{ runner.temp }}/article-draft-renders
+          STORE_PRODUCT_SCREENSHOTS: ${{ runner.temp }}/store-product-renders
           BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
           FORUM_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-forum-fixtures
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
@@ -167,6 +168,7 @@ jobs:
           node --test tests/Browser/BuilderSettingsInlineTest.mjs
           node --test tests/Browser/BuilderDraftInlineTest.mjs
           node --test tests/Browser/ArticleDraftInlineTest.mjs
+          node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/EmailAlertSettingsInlineTest.mjs
           node --test tests/Browser/BlogLayoutInlineTest.mjs
           node --test tests/Browser/StoreSettingsInlineTest.mjs
@@ -219,6 +221,15 @@ jobs:
         with:
           name: article-draft-inline-${{ github.sha }}
           path: ${{ runner.temp }}/article-draft-renders
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Retain inline Store product captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-product-inline-${{ github.sha }}
+          path: ${{ runner.temp }}/store-product-renders
           if-no-files-found: warn
           retention-days: 14
 

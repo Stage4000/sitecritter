@@ -1,0 +1,188 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {environment as mediaEnvironment, fits, png} from './media-workspace-environment.mjs';
+const path='/services/10/store/products/1';
+const form=page=>page.locator('[data-store-product-form]');
+const name=page=>page.getByLabel('Product name',{exact:true});
+const version=page=>form(page).locator('[name=revision]');
+const save=page=>page.getByRole('button',{name:'Save draft',exact:true}).click();
+const idle=page=>page.waitForFunction(()=>document.querySelector('[data-store-product-form]').getAttribute('aria-busy')==='false');
+const paused=page=>page.locator('[data-store-product-form][data-save-paused=true]').waitFor();
+const stable=(a,b)=>{for(const key of ['jobs','revisions','articles','article_revisions','published'])assert.deepEqual(b[key],a[key],key);};
+async function until(check){const end=Date.now()+7000;while(Date.now()<end){if(check())return;await new Promise(resolve=>setTimeout(resolve,20));}assert.fail('The pending save did not reach its controlled acknowledgement.');}
+
+async function environment(t,{width=390,theme='light',javascript=true,fetch=true,asset=true,defer=false,query='',intercept}={}){
+    const e=await mediaEnvironment(t,{viewport:{width,height:950},colorScheme:theme,javaScriptEnabled:javascript});
+    const {page,context,origin}=e;const initial=await e.control({op:'state'});const posts=[],dialogs=[],errors=[];let documents=0;
+    let release;const gate=new Promise(resolve=>release=resolve);t.after(()=>release());
+    if(!fetch)await context.addInitScript(()=>window.fetch=undefined);
+    if(!asset||defer)await context.route('**/assets/store-product-save.js*',async route=>{if(!asset)return route.abort();await gate;return route.continue();});
+    page.on('pageerror',error=>errors.push(error.message));
+    page.on('dialog',async dialog=>{dialogs.push(dialog.type());await dialog.dismiss();});
+    page.on('request',request=>{if(request.isNavigationRequest()&&request.method()==='GET'&&new URL(request.url()).pathname===path)++documents;});
+    await context.route('**/store/products/1',async route=>{
+        if(route.request().method()!=='POST')return route.continue();
+        const submitted=Object.fromEntries(new URLSearchParams(route.request().postData()||''));
+        const response=await route.fetch({maxRedirects:0});const text=await response.text();
+        const record={submitted,status:response.status(),headers:response.headers(),body:text};posts.push(record);
+        if(intercept)return intercept(route,response,record,posts.length);
+        return route.fulfill({response});
+    });
+    t.after(()=>assert.deepEqual(errors,[]));
+    await page.goto(origin+path+query,{waitUntil:defer?'commit':'load'});
+    if(javascript&&fetch&&asset&&!defer)await page.locator('[data-store-product-form][data-inline-active=true]').waitFor();
+    return {...e,posts,dialogs,initial,release,documents:()=>documents};
+}
+
+for(const width of [390,1440])for(const theme of ['light','dark'])test(`Store product saves canonical fields in place at ${width}px ${theme}`,async t=>{
+    const e=await environment(t,{width,theme});const {page,posts,context,control,initial}=e;
+    assert.equal(await page.locator('script[src="/assets/store-draft.js?v=product-inline-1"]').count(),1);
+    const token=await page.evaluate(()=>window.productDocumentToken=crypto.randomUUID());
+    await name(page).fill('  Studio mug  ');await page.getByLabel('SKU',{exact:true}).fill(' calm-mug ');
+    await page.getByLabel('Price in USD',{exact:true}).fill('14.5');await page.getByLabel('Description (optional)',{exact:true}).fill(' First paragraph.\n\nSecond paragraph. ');
+    await save(page);await idle(page);assert.equal(e.documents(),1);assert.equal(await page.evaluate(()=>window.productDocumentToken),token);
+    assert.equal(await version(page).inputValue(),'2');assert.equal(await name(page).inputValue(),'Studio mug');
+    assert.equal(await page.getByLabel('SKU',{exact:true}).inputValue(),'CALM-MUG');assert.equal(await page.getByLabel('Price in USD',{exact:true}).inputValue(),'14.50');
+    assert.equal(await page.getByLabel('Description (optional)',{exact:true}).inputValue(),'First paragraph.\n\nSecond paragraph.');
+    assert.equal(await form(page).getAttribute('data-unsaved'),'false');assert.equal(posts.length,1);assert.equal(posts[0].status,200);
+    assert.equal(posts[0].headers['cache-control'],'private, no-store');stable(initial,await control({op:'state'}));
+    assert.equal(await page.locator('[data-product-recovery]').isVisible(),false);await fits(page);
+    const button=page.getByRole('button',{name:'Save draft',exact:true});await button.focus();await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');
+    assert.equal(await button.evaluate(el=>el===document.activeElement),true);assert.ok((await button.boundingBox()).height>=44);assert.notEqual(await button.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+    if(process.env.STORE_PRODUCT_SCREENSHOTS){mkdirSync(process.env.STORE_PRODUCT_SCREENSHOTS,{recursive:true});await page.screenshot({path:resolve(process.env.STORE_PRODUCT_SCREENSHOTS,`product-${width}-${theme}.png`),fullPage:true});}
+    const popup=context.waitForEvent('page');await page.getByRole('link',{name:'Preview saved product (new tab)',exact:true}).click();const preview=await popup;await preview.waitForLoadState();
+    assert.equal(await preview.evaluate(()=>window.opener),null);assert.ok((await preview.locator('body').textContent()).includes('14.50 USD'));
+    await page.reload();assert.deepEqual(e.dialogs,[],'Confirmed saves release the native and inline leave guards');
+});
+
+test('Store keeps newer name price description and photo choices while saving the submitted snapshot',async t=>{
+    let release;const gate=new Promise(resolve=>release=resolve);t.after(()=>release());
+    const e=await environment(t,{intercept:async(route,response,_,count)=>{if(count===1)await gate;return route.fulfill({response});}});
+    const {page,control,posts}=e;const asset=await control({op:'seed',service:10,name:'Newer photo.png'});
+    await name(page).fill('Submitted mug');await page.getByLabel('Price in USD',{exact:true}).fill('12.5');await save(page);
+    await page.waitForFunction(()=>document.querySelector('[data-store-product-form]').getAttribute('aria-busy')==='true');
+    await name(page).fill('Newer mug');await page.getByLabel('Price in USD',{exact:true}).fill('19.7');await page.getByLabel('Description (optional)',{exact:true}).fill('Newer authored description.');
+    await page.getByText('Product photo (optional)',{exact:true}).click();
+    await page.getByLabel('Photo from this website',{exact:true}).evaluate((select,id)=>{select.add(new Option('Newer photo',String(id)));select.value=String(id);select.dispatchEvent(new Event('change',{bubbles:true}));},asset.id);
+    await page.getByLabel('Photo description (optional)',{exact:true}).fill('Newer photo description');
+    await form(page).evaluate(el=>el.requestSubmit());assert.equal(posts.length,1);release();await idle(page);
+    assert.equal(await name(page).inputValue(),'Newer mug');assert.equal(await page.getByLabel('Price in USD',{exact:true}).inputValue(),'19.7');
+    assert.equal(await page.getByLabel('Photo from this website',{exact:true}).inputValue(),String(asset.id));assert.equal(await form(page).getAttribute('data-unsaved'),'true');
+    assert.match(await page.locator('[data-product-message]').textContent(),/newer edits are still unsaved/);
+    const before=await control({op:'state'});assert.equal(before.products[0].name,'Submitted mug');assert.equal(before.products[0].image_asset_id,null);
+    await save(page);await idle(page);const after=await control({op:'state'});assert.equal(after.products[0].name,'Newer mug');assert.equal(after.products[0].price_usd,'19.70');
+    assert.equal(Number(after.products[0].image_asset_id),Number(asset.id));assert.equal(after.products[0].image_alt_text,'Newer photo description');stable(e.initial,after);
+});
+
+test('A newer photo keeps its caption when an earlier No photo save clears the old caption',async t=>{
+    let release;const gate=new Promise(resolve=>release=resolve);t.after(()=>release());
+    const e=await environment(t,{intercept:async(route,response)=>{await gate;return route.fulfill({response});}});const {page}=e;
+    const asset=await e.control({op:'seed',service:10});await page.getByText('Product photo (optional)',{exact:true}).click();
+    await page.getByLabel('Photo description (optional)',{exact:true}).fill('Retain this caption');await save(page);
+    await page.waitForFunction(()=>document.querySelector('[data-store-product-form]').getAttribute('aria-busy')==='true');
+    await page.getByLabel('Photo from this website',{exact:true}).evaluate((select,id)=>{select.add(new Option('New photo',String(id)));select.value=String(id);select.dispatchEvent(new Event('change',{bubbles:true}));},asset.id);
+    release();await idle(page);assert.equal(await page.getByLabel('Photo description (optional)',{exact:true}).inputValue(),'Retain this caption');
+    assert.equal(await form(page).getAttribute('data-unsaved'),'true');
+});
+
+test('Store photo picker uploads and selects without losing product edits before an inline save',async t=>{
+    const e=await environment(t);const {page,context,control}=e;await name(page).fill('Keep my authored product');
+    await page.getByText('Product photo (optional)',{exact:true}).click();
+    const popup=context.waitForEvent('page');await page.getByRole('link',{name:'Choose or upload a photo (new tab)',exact:true}).click();const library=await popup;await library.waitForLoadState();
+    await library.getByLabel('Image file',{exact:true}).setInputFiles({name:'Inline product photo.png',mimeType:'image/png',buffer:png});
+    await library.getByLabel('Image description (optional)',{exact:true}).fill('A chosen product photo.');await library.getByRole('button',{name:'Upload image',exact:true}).click();
+    await library.getByRole('heading',{name:'Inline product photo.png',exact:true}).waitFor();
+    const asset=(await control({op:'state'})).assets.find(asset=>asset.original_name==='Inline product photo.png');assert.ok(asset);
+    await library.getByRole('button',{name:/^Choose this image/}).first().click();await page.getByLabel('Photo from this website',{exact:true}).waitFor();
+    await page.waitForFunction(id=>document.querySelector('[name=image_asset_id]').value===String(id),asset.id);
+    assert.equal(await name(page).inputValue(),'Keep my authored product');await save(page);await idle(page);
+    const state=await control({op:'state'});assert.equal(state.products[0].name,'Keep my authored product');assert.equal(Number(state.products[0].image_asset_id),Number(asset.id));
+});
+
+test('Store keeps filtered return context and removes only a confirmed native photo-prefill hint',async t=>{
+    const e=await environment(t);const asset=await e.control({op:'seed',service:10});const {page,origin}=e;
+    await page.goto(origin+path+'?q=MUG&availability=available&before=2&photo='+asset.id);assert.equal(await form(page).getAttribute('data-unsaved'),'true');
+    await save(page);await idle(page);const current=new URL(page.url());assert.equal(current.searchParams.has('photo'),false);assert.equal(current.searchParams.get('q'),'MUG');
+    assert.equal(await page.getByRole('link',{name:'Back to filtered products',exact:true}).getAttribute('href'),'/services/10/store/products?q=MUG&availability=available&before=2');
+    assert.equal(await form(page).getAttribute('data-unsaved'),'false');
+});
+
+test('Store quote shortcut follows saved availability while enlarged phone text reflows',async t=>{
+    const {page}=await environment(t,{theme:'dark'});await page.addStyleTag({content:'html{font-size:200%}'});
+    const available=page.getByLabel('Availability shown in preview',{exact:true}),quote=page.locator('[data-product-quote]');
+    await available.selectOption('0');assert.equal(await quote.isVisible(),true);await save(page);await idle(page);assert.equal(await quote.isVisible(),false);
+    await available.selectOption('1');assert.equal(await quote.isVisible(),false);await save(page);await idle(page);assert.equal(await quote.isVisible(),true);await fits(page);
+});
+
+test('Store retains edits typed before its deferred enhancement arrives',async t=>{
+    const e=await environment(t,{defer:true});await name(e.page).fill('Before the download');e.release();await e.page.locator('[data-store-product-form][data-inline-active=true]').waitFor();
+    assert.equal(await form(e.page).getAttribute('data-unsaved'),'true');await e.page.reload().catch(()=>{});assert.ok(e.dialogs.includes('beforeunload'));
+    assert.equal(await name(e.page).inputValue(),'Before the download');
+});
+
+for(const change of ['price','sku','bytes'])test(`Store retains a rejected ${change} entry and accepts explicit correction`,async t=>{
+    const e=await environment(t);const {page,posts}=e;
+    const field=page.getByLabel(change==='price'?'Price in USD':change==='sku'?'SKU':'Description (optional)',{exact:true});
+    const bad=change==='price'?'1.001':change==='sku'?'../unsafe':'é'.repeat(2001);await field.fill(bad);await save(page);await idle(page);
+    assert.equal(posts[0].status,422);assert.equal(await field.inputValue(),bad);assert.equal(await version(page).inputValue(),'1');
+    if(change==='sku')assert.equal(await field.getAttribute('aria-describedby'),'store-product-sku-help');
+    await field.fill(change==='price'?'19.90':change==='sku'?'CORRECTED-SKU':'Short corrected description.');await save(page);await idle(page);assert.equal(posts.length,2);assert.equal(await form(page).getAttribute('data-unsaved'),'false');
+});
+
+test('Store conflict keeps the old revision and compares with a fresh saved product',async t=>{
+    const e=await environment(t);const {page,context,origin}=e;const csrf=await form(page).locator('[name=_csrf]').inputValue();
+    const result=await context.request.post(origin+path,{maxRedirects:0,form:{_csrf:csrf,revision:'1',name:'Peer saved product',sku:'PEER',price:'25.00',description:'Peer details',available:'0'}});assert.equal(result.status(),302);
+    await name(page).fill('Keep my conflicting product');await save(page);await paused(page);assert.equal(await version(page).inputValue(),'1');
+    const popup=context.waitForEvent('page');await page.locator('[data-product-recovery]').click();const fresh=await popup;await fresh.waitForLoadState();
+    assert.equal(await name(fresh).inputValue(),'Peer saved product');assert.equal(await fresh.evaluate(()=>window.opener),null);
+    await name(fresh).fill('Compared and reapplied');await save(fresh);await idle(fresh);assert.equal(await version(fresh).inputValue(),'3');assert.equal(await name(page).inputValue(),'Keep my conflicting product');
+});
+
+for(const fault of ['audit-fault','commit-fault'])test(`Store pauses after ${fault} and never replays an unconfirmed save`,async t=>{
+    const e=await environment(t);await e.control({op:fault,enabled:true});await name(e.page).fill('Unconfirmed product');await save(e.page);await paused(e.page);
+    assert.equal(e.posts[0].status,503);assert.equal(await version(e.page).inputValue(),'1');assert.equal(await name(e.page).inputValue(),'Unconfirmed product');
+    await form(e.page).evaluate(el=>el.requestSubmit());assert.equal(e.posts.length,1);
+    const state=await e.control({op:'state'});assert.equal(state.products[0].name,fault==='commit-fault'?'Unconfirmed product':'Synthetic mug');stable(e.initial,state);
+    await e.control({op:fault,enabled:false});
+});
+
+for(const change of ['role','admin','customer'])test(`Store access loss through ${change} keeps local edits`,async t=>{
+    const e=await environment(t);await e.control({op:'actor',change});await name(e.page).fill('Retained after access loss');await save(e.page);await paused(e.page);
+    assert.ok([401,403,404].includes(e.posts[0].status));assert.equal(await version(e.page).inputValue(),'1');assert.equal(await name(e.page).inputValue(),'Retained after access loss');
+});
+
+test('Store expired CSRF retains entries and pauses the old form',async t=>{
+    const e=await environment(t);await form(e.page).locator('[name=_csrf]').evaluate(el=>el.value='expired');await name(e.page).fill('Expired session product');await save(e.page);await paused(e.page);assert.equal(e.posts[0].status,419);
+});
+
+for(const field of ['request_id','identity','service_id','product_id','previous_revision','revision','values'])test(`Store rejects an unbound ${field} receipt`,async t=>{
+    const e=await environment(t,{intercept:(route,response,r)=>{const body=JSON.parse(r.body);if(field==='request_id'||field==='identity')body[field]='wrong';else body.receipt[field]=field==='values'?{}:'0';return route.fulfill({response,body:JSON.stringify(body)});}});
+    await name(e.page).fill('Unconfirmed response product');await save(e.page);await paused(e.page);assert.equal(await version(e.page).inputValue(),'1');
+    await form(e.page).evaluate(el=>el.requestSubmit());assert.equal(e.posts.length,1);
+});
+
+for(const reply of ['html','invalid-json','network'])test(`Store keeps a possibly committed product after ${reply}`,async t=>{
+    const e=await environment(t,{intercept:(route,response)=>reply==='network'?route.abort():route.fulfill({status:200,contentType:reply==='html'?'text/html':'application/json',body:reply==='html'?'<p>Unknown</p>':'{broken'})});
+    await name(e.page).fill('Possibly committed product');await save(e.page);await paused(e.page);const state=await e.control({op:'state'});
+    assert.equal(state.products[0].name,'Possibly committed product');assert.equal(await version(e.page).inputValue(),'1');assert.equal(e.posts.length,1);
+});
+
+test('Store aborts at its actual timeout without replaying a possibly committed product save',{timeout:45000},async t=>{
+    let release;const gate=new Promise(resolve=>release=resolve);t.after(()=>release());
+    const e=await environment(t,{intercept:async(route,response)=>{await gate;try{await route.fulfill({response});}catch{}}});await name(e.page).fill('Timed out product');await save(e.page);
+    await e.page.locator('[data-store-product-form][data-save-paused=true]').waitFor({timeout:35000});assert.equal(await version(e.page).inputValue(),'1');assert.equal(e.posts.length,1);release();
+});
+
+test('Store history restoration ignores a late receipt and protects restored edits',async t=>{
+    let release;const gate=new Promise(resolve=>release=resolve);t.after(()=>release());
+    const e=await environment(t,{intercept:async(route,response)=>{await gate;try{await route.fulfill({response});}catch{}}});await name(e.page).fill('Submitted before history');await save(e.page);
+    await until(()=>e.posts.length===1);await e.page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));await name(e.page).fill('Restored newer product');release();await paused(e.page);
+    assert.equal(await version(e.page).inputValue(),'1');assert.equal(await name(e.page).inputValue(),'Restored newer product');assert.equal(e.posts.length,1);
+});
+
+for(const options of [{javascript:false},{fetch:false},{asset:false}])test(`Store native save remains available with ${JSON.stringify(options)}`,async t=>{
+    const e=await environment(t,options);await name(e.page).fill('Native saved product');await save(e.page);await form(e.page).locator('[name=revision][value="2"]').waitFor({state:'attached'});
+    assert.equal(e.posts[0].status,302);assert.ok(e.documents()>=2);assert.equal(await name(e.page).inputValue(),'Native saved product');
+});
