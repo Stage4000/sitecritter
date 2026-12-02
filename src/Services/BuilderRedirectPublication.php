@@ -321,7 +321,7 @@ final class BuilderRedirectPublication
             $q->execute(['service' => $service['id']]);$domains = $q->fetchAll(PDO::FETCH_ASSOC);
         }
         if (count($domains) !== 1 || (int) $domains[0]['customer_id'] !== (int) $service['customer_id']
-            || $domains[0]['domain_name'] !== $host || $domains[0]['status'] !== 'dns_ready') {
+            || $domains[0]['domain_name'] !== $host || !in_array($domains[0]['status'], ['dns_ready', 'ssl_active'], true)) {
             throw new RuntimeException('The public origin no longer belongs to this website or is not ready.');
         }
         return $origin;
