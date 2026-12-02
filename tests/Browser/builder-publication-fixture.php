@@ -37,6 +37,7 @@ try {
         public function auth(): AuthService {return $this->identity;}
     };
     $router=$app->router();
+    $router->get('/services/{id}/builder',[App\Controllers\BuilderController::class,'index']);
     $router->get('/services/{id}/builder/releases',[App\Controllers\BuilderPublicationController::class,'show']);
     $router->post('/services/{id}/builder/releases',[App\Controllers\BuilderPublicationController::class,'update']);
     $router->get('/services/{id}/builder/pages/{pageId}',[App\Controllers\BuilderController::class,'editPage']);
