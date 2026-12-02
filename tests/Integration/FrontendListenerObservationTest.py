@@ -92,6 +92,19 @@ class ContractTests(unittest.TestCase):
     def test_non_listening_connections_do_not_require_listening_inode_fields(self):
         self.assertEqual((), observation.tcp_table(table(state='06', inode='0'), socket.AF_INET))
 
+    def test_connected_inode_inventory_includes_live_sessions_and_ignores_closed_timewait(self):
+        for address in ('127.0.0.1','::1','::ffff:127.0.0.1'):
+            family=socket.AF_INET6 if ':' in address else socket.AF_INET
+            self.assertEqual((observation.Listener(address,8081,123,0),),
+                             observation.tcp_table(table(address,state='01',inode='123'),family,include_connected=True))
+        self.assertEqual((),observation.tcp_table(table(state='06',inode='0'),socket.AF_INET,include_connected=True))
+        self.assertEqual((),observation.tcp_table(table(state='01',inode='123'),socket.AF_INET))
+
+    def test_connected_inventory_refuses_partial_unknown_or_zero_listening_inode_rows(self):
+        for raw in [table(state='FF'),table(inode='0'),table(state='01').rsplit(b' ',1)[0]+b'\n']:
+            with self.subTest(raw=raw),self.assertRaises(observation.admission.Denied):
+                observation.tcp_table(raw,socket.AF_INET,include_connected=True)
+
     def test_malformed_and_unbounded_tables_refuse(self):
         cases = [b'', b'wrong header\n', table(inode='0'), table(inode='-1'), table(uid='-1'), table().replace(b'0A', b'ZZ'),
                  table().replace(b'0100007F:', b'NOTHEX00:'), b'x' * (observation.MAX_TABLE + 1)]

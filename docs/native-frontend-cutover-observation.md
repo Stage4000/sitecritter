@@ -2,7 +2,7 @@
 
 `frontend_cutover_observation.CutoverObservation` supplies the finite `cutover`
 scope of the dormant v2 serving contract. It captures actual legacy process and
-TCP-listener identities before cutover, then measures their retirement. It does
+TCP listener/connection identities before cutover, then measures their retirement. It does
 not stop, mask, reload, install or activate anything. The ordinary dev Apache
 service and control-plane installer remain unchanged.
 
@@ -19,11 +19,14 @@ unit, no queued job, trigger, drop-in or daemon-reload drift, and exact
 `/system.slice/apache2.service` cgroup membership. It compares PID/start identity,
 UIDs, executable/argv digests and network namespace and takes two matching
 descriptor/TCP inventories. Missing, extra, shared-port, foreign-UID and changing
-listeners refuse. The immutable in-process capability retains actual socket
+listeners refuse. The immutable in-process capability retains actual listener and connected TCP socket
 inodes. Its seal binds the captured fields; a bare constructor or changed copy
 cannot substitute an empty history. No JSON loader, durable history importer or
 default approval is supplied. Full source/bootstrap must independently approve
 the complete legacy inventory and retain the capability under its root lease.
+The future held-cutover source must quiesce legacy ingress before capture and
+prevent untracked new accepts or out-of-group FD handoffs until retirement. This
+component observes captured resources; it cannot establish that operational hold.
 
 Retirement requires fresh bracketed evidence:
 
@@ -41,8 +44,8 @@ Retirement requires fresh bracketed evidence:
 - No live captured PID/start pair. PID reuse with a different start identity is
   distinct; zombies cannot execute or retain descriptors. Unknown/inaccessible
   status never counts as absence.
-- No captured listener inode in the accepted public network namespace, including
-  an FD inherited or transferred to another process. Rebinding with a new socket
+- No captured TCP inode in the accepted public network namespace, including
+  an established connection FD or listener inherited or transferred to another process. Rebinding with a new socket
   is distinct. The separately measured current process anchors the namespace
   before/after both passes; process or namespace drift refuses.
 
@@ -61,9 +64,9 @@ and [cgroup-v2 populated notifications](https://docs.kernel.org/admin-guide/cgro
 ## Evidence and remaining gates
 
 Run `python3 tests/Integration/FrontendCutoverObservationTest.py` as an ordinary
-Linux user. The 28 cases include four actual owned-process/socket tests: a live
+Linux user. The 30 cases include five actual owned-process/socket tests: a live
 old process refuses, real exit/socket closure permits this finite scope, a
-transferred listening FD still refuses, and a rebound endpoint uses a distinct
+transferred listening or connected FD still refuses, and a rebound endpoint uses a distinct
 socket. They use unprivileged Python children and ephemeral loopback ports.
 Systemd/cgroup inputs are explicit fakes, not Apache/systemd/appliance acceptance.
 Other cases cover seals, unit/recursive-group state, PID reuse, permission and

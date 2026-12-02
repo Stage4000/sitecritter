@@ -237,6 +237,7 @@ class Baseline:
     completed_ns: int
     processes: tuple
     listeners: tuple
+    tcp_inodes: tuple = ()
     seal: object = dataclasses.field(default=None, repr=False)
 
 
@@ -314,15 +315,18 @@ class CutoverObservation:
                         if (want is None or row.inode not in fds[want['owner_pid']] or row.uid != owners[want['owner_pid']].uid):
                             refuse('capture_listeners')
                         captured.append(CapturedListener(**want, inode=row.inode))
-                    return fds, tuple(captured)
+                    tcp = tuple(sorted(known & entries[processes[0].pid].tcp_inodes()))
+                    if not {row.inode for row in captured} <= set(tcp):
+                        refuse('capture_tcp_changed')
+                    return fds, tuple(captured), tcp
                 first = measure(); second = measure()
                 if first != second or any(entries[p.pid].process() != p for p in processes):
                     refuse('capture_changed')
                 if self.unit.read() != state or self.cgroup.read() != group:
                     refuse('capture_changed')
                 end = self.end(boot, start)
-                seal = (_CAPTURED, boot, end, processes, second[1])
-                return Baseline(boot, end, processes, second[1], seal)
+                seal = (_CAPTURED, boot, end, processes, second[1], second[2])
+                return Baseline(boot, end, processes, second[1], second[2], seal)
         except (OSError, ValueError, UnicodeError, IndexError, apache.ObservationRefused, prep.Refused) as error:
             raise admission.Denied('frontend_cutover_capture_unavailable') from error
 
@@ -340,9 +344,9 @@ class CutoverObservation:
 
     def observe(self, baseline, process):
         required = {'pid', 'started_ticks', 'uid', 'executable_sha256', 'argv_sha256', 'config_sha256'}
-        if (type(baseline) is not Baseline or type(baseline.seal) is not tuple or len(baseline.seal) != 5
+        if (type(baseline) is not Baseline or type(baseline.seal) is not tuple or len(baseline.seal) != 6
                 or baseline.seal[0] is not _CAPTURED
-                or baseline.seal[1:] != (baseline.boot, baseline.completed_ns, baseline.processes, baseline.listeners)
+                or baseline.seal[1:] != (baseline.boot, baseline.completed_ns, baseline.processes, baseline.listeners, baseline.tcp_inodes)
                 or type(process) is not dict
                 or set(process) != required or not listener.positive(process['pid']) or not listener.positive(process['started_ticks'])
                 or type(process['uid']) is not int or not 0 <= process['uid'] <= admission.MAX_ID
@@ -363,10 +367,10 @@ class CutoverObservation:
                 if (any(getattr(before, key) != process[key] for key in required - {'config_sha256'})
                         or before.namespace_inode != baseline.processes[0].namespace_inode):
                     refuse('current_process')
-                old_inodes = {row.inode for row in baseline.listeners}
+                old_inodes = set(baseline.tcp_inodes)
                 for _ in range(2):
-                    if any(row.inode in old_inodes for row in entry.listeners()):
-                        refuse('legacy_listener_still_present')
+                    if old_inodes & entry.tcp_inodes():
+                        refuse('legacy_tcp_socket_still_present')
                     self.absent(baseline)
                     if (entry.process() != before or self.unit.read() != state
                             or self.mask.read() != mask or self.cgroup.read() != group):

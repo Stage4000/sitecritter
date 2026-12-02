@@ -999,7 +999,7 @@ The pinned serving closure now includes the
 [legacy retirement collector](native-frontend-cutover-observation.md). It captures
 live legacy process/socket identities and later requires persistent masking,
 stopped systemd state, empty/absent recursive cgroup state, old-process retirement
-and absence of captured listener inodes. An inherited listener does not become
+and absence of captured listener/connected-TCP inodes. An inherited socket does not become
 safe merely because its original process exited. No stop/mask operation is exposed.
 
 Owned-process/socket cases and explicit unit/cgroup/race fixtures exercise this

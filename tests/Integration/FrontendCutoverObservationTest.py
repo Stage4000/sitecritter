@@ -64,6 +64,7 @@ class Clock:
 class Entry:
     def __init__(self, p, rows=()):
         self.value = p; self.rows = tuple(rows); self.fds = frozenset(row.inode for row in rows)
+        self.connected = frozenset()
         self.process_reads = self.table_reads = self.fd_reads = 0
         self.hook = lambda kind, count: None
     def process(self):
@@ -72,6 +73,8 @@ class Entry:
         self.table_reads += 1; self.hook('table', self.table_reads); return self.rows
     def sockets(self):
         self.fd_reads += 1; self.hook('fd', self.fd_reads); return self.fds
+    def tcp_inodes(self):
+        return frozenset(row.inode for row in self.listeners()) | self.connected
 
 
 class Proc:
@@ -155,7 +158,13 @@ class ContractTests(unittest.TestCase):
         for index in (1, 2):
             f, baseline = self.ready()
             f.proc.current.hook = lambda kind, count: setattr(f.proc.current, 'rows', (dataclasses.replace(ROW, uid=33),)) if kind == 'table' and count == index else None
-            with self.subTest(index=index), self.assertRaisesRegex(c.admission.Denied, 'listener_still_present'): f.observe(baseline)
+            with self.subTest(index=index), self.assertRaisesRegex(c.admission.Denied, 'socket_still_present'): f.observe(baseline)
+
+    def test_retained_connected_socket_is_part_of_the_captured_retirement_set(self):
+        f=Fixture();f.proc.old.connected=frozenset((901,));f.proc.old.fds|={901}
+        baseline=f.capture();self.assertEqual((900,901),baseline.tcp_inodes);f.retired()
+        f.proc.current.connected=frozenset((901,))
+        with self.assertRaisesRegex(c.admission.Denied,'socket_still_present'):f.observe(baseline)
 
     def test_current_process_reuse_namespace_uid_exec_and_argv_drift_refuse(self):
         for key, value in dict(pid=6001, started_ticks=201, namespace_inode=43, uid=33, executable_sha256='b'*64, argv_sha256='b'*64).items():
@@ -190,7 +199,7 @@ class ContractTests(unittest.TestCase):
         with self.assertRaises(c.admission.Denied): Fixture().observer.capture((), [])
 
     def test_capture_fields_cannot_be_replaced_while_borrowing_its_seal(self):
-        for fields in [dict(listeners=()),dict(processes=()),dict(completed_ns=1),dict(boot='other')]:
+        for fields in [dict(listeners=()),dict(processes=()),dict(tcp_inodes=()),dict(completed_ns=1),dict(boot='other')]:
             f, baseline = self.ready()
             with self.subTest(fields=fields),self.assertRaisesRegex(c.admission.Denied,'input'):
                 f.observe(dataclasses.replace(baseline,**fields))
@@ -313,12 +322,17 @@ CHILD = r'''
 import array,json,socket,sys
 channel=socket.socket(fileno=int(sys.argv[1]))
 server=socket.socket();server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);server.bind(('127.0.0.1',0));server.listen(1)
+connections=[]
 print(json.dumps(dict(port=server.getsockname()[1])),flush=True)
 for command in sys.stdin:
  if command.strip()=='retain':
   channel.sendmsg([b'fd'],[(socket.SOL_SOCKET,socket.SCM_RIGHTS,array.array('i',[server.fileno()]))]);print('retained',flush=True)
+ if command.strip()=='connected':
+  connection,_=server.accept();connections.append(connection)
+  channel.sendmsg([b'fd'],[(socket.SOL_SOCKET,socket.SCM_RIGHTS,array.array('i',[connection.fileno()]))]);print('connected',flush=True)
  if command.strip()=='stop':break
 server.close();channel.close()
+for connection in connections:connection.close()
 '''
 
 
@@ -365,7 +379,20 @@ class KernelTests(unittest.TestCase):
         values=array.array('i');values.frombytes(ancillary[0][2]);self.assertEqual(1,len(values))
         retained=socket.socket(fileno=values[0]);self.cleanup.callback(retained.close)
         self.stop()
-        with self.assertRaisesRegex(c.admission.Denied,'listener_still_present'):self.observe()
+        with self.assertRaisesRegex(c.admission.Denied,'socket_still_present'):self.observe()
+        retained.close();self.assertEqual([],self.observe()['facts']['remaining_listeners'])
+
+    def test_actual_connected_tcp_fd_surviving_old_server_exit_prevents_retirement(self):
+        client=self.cleanup.enter_context(socket.socket());client.connect(('127.0.0.1',self.port))
+        self.child.stdin.write(b'connected\n');self.child.stdin.flush();self.assertEqual('connected',self.line())
+        self.left.settimeout(3);_,ancillary,_,_=self.left.recvmsg(8,socket.CMSG_SPACE(array.array('i').itemsize))
+        values=array.array('i');values.frombytes(ancillary[0][2]);self.assertEqual(1,len(values))
+        retained=socket.socket(fileno=values[0]);self.cleanup.callback(retained.close)
+        self.f.state=unit(self.old.pid);self.f.group=c.Group((7,8),(self.old.pid,),1,0)
+        self.baseline=self.f.observer.capture((self.old,),[endpoint(self.old,c.listener.Listener('127.0.0.1',self.port,0,self.old.uid))])
+        self.assertEqual(2,len(self.baseline.tcp_inodes))
+        self.f.retired();self.f.observer.clock=c.admission.BootClock();self.stop()
+        with self.assertRaisesRegex(c.admission.Denied,'socket_still_present'):self.observe()
         retained.close();self.assertEqual([],self.observe()['facts']['remaining_listeners'])
 
     def test_same_address_and_port_with_new_kernel_socket_is_not_the_old_listener(self):
