@@ -47,7 +47,7 @@ async function environment(t, width, javaScriptEnabled = true) {
         // This suite keeps exercising the native Store form fallback.
         if (url.pathname === '/assets/store-settings-save.js') return route.abort();
         if (url.pathname === '/assets/store-product-save.js') return route.abort();
-        if (['/assets/store-draft.js', '/assets/media-picker.js', '/assets/store-product-media.js'].includes(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
+        if (['/assets/store-draft.js', '/assets/media-picker.js', '/assets/store-product-media.js', '/assets/store-quote-estimate.js'].includes(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
         assert.ok(url.pathname === '/dashboard' || /^\/services\/(10|11)(?:\/store\/[a-z0-9/-]+)?$/.test(url.pathname));
         const result = await fixture({ method: req.method(), path: url.pathname + url.search,
             form: Object.fromEntries(new URLSearchParams(req.postData() || '')) });
@@ -646,6 +646,55 @@ test('older variants stay in context after native validation and a successful st
     assert.deepEqual(final.website_store_checkout_drafts, initial.state.website_store_checkout_drafts);
     assert.deepEqual(final.published, initial.state.published);
     await fits(page);
+});
+
+for (const [width,javascript] of [[390,true],[1280,true],[390,false]]) test('unsaved quote subtotal preview and authoritative save at '+width+'px JavaScript '+javascript,{timeout:30000},async t=>{
+    const {page,fixture,responses}=await environment(t,width,javascript);
+    await fixture({method:'POST',path:base+'/products/new',form:{...productFields,price:'0.10'}});
+    const initial=await fixture({path:product+'/quote'});
+    await page.goto(origin+product+'/quote');
+    const quantity=page.getByLabel('Quantity',{exact:true});
+    const output=page.locator('[data-quote-subtotal]');
+    await quantity.fill('3');
+    if(javascript){
+        await output.filter({hasText:'Unsaved item subtotal: 0.30 USD.'}).waitFor();
+        assert.equal(await page.locator('form[data-quote-estimate]').getAttribute('data-quote-max-quantity'),'2147483647');
+        await quantity.fill('0003');
+        assert.equal(await output.innerText(),'Unsaved item subtotal: 0.30 USD.');
+        await quantity.fill('2147483648');
+        assert.match(await output.innerText(),/within the quantity limit/);
+        await quantity.fill('3');
+        assert.deepEqual(responses.at(-1).state,initial.state,'Local previews never create a quote or reserve stock');
+    }else{
+        assert.equal(await output.isVisible(),false);
+    }
+    assert.match(await page.locator('form[data-quote-estimate]').innerText(),/Taxes, delivery and a final checkout total are not calculated/);
+    await fits(page);
+    await keyboard(page,page.getByRole('button',{name:'Save quote',exact:true}));
+    await page.getByRole('heading',{name:'Checkout quote 1',exact:true}).waitFor();
+    assert.match(await page.locator('.store-quote-preview').innerText(),/0.30 USD/);
+    assert.equal(responses.at(-1).state.website_store_checkout_drafts.length,1);
+});
+
+test('quote subtotal arithmetic stays exact for zero cents maximum bounds and overflow',async t=>{
+    const page=await browser.newPage();t.after(()=>page.close());
+    const script=readFileSync(new URL('../../public/assets/store-quote-estimate.js',import.meta.url),'utf8');
+    const cases=[
+        ['0.00','2147483647','', 'Unsaved item subtotal: 0.00 USD.'],
+        ['0.01','3','', 'Unsaved item subtotal: 0.03 USD.'],
+        ['0.10','3','', 'Unsaved item subtotal: 0.30 USD.'],
+        ['92233720368547758.07','1','', 'Unsaved item subtotal: 92233720368547758.07 USD.'],
+        ['92233720368547758.07','2','', 'This amount is too large to preview. Review the quantity before saving.'],
+        ['1.00','0000000002','', 'Unsaved item subtotal: 2.00 USD.'],
+        ['0.01','2','1', 'Choose a quantity within the recorded stock to preview the subtotal.'],
+        ['0.01','0','', 'Enter a positive whole number within the quantity limit to preview the subtotal.'],
+        ['0.01','1e2','', 'Enter a positive whole number within the quantity limit to preview the subtotal.'],
+    ];
+    for(const [price,count,stock,expected] of cases){
+        await page.setContent('<form data-quote-estimate data-quote-unit-price="'+price+'" data-quote-max-quantity="2147483647" data-quote-max-minor="9223372036854775807" data-quote-recorded-stock="'+stock+'"><input name="quantity" value="'+count+'"><p data-quote-subtotal hidden role="status"></p></form>');
+        await page.addScriptTag({content:script});
+        assert.equal(await page.locator('[data-quote-subtotal]').innerText(),expected);
+    }
 });
 
 for(const [width,javascript] of [[390,false],[1280,true]])test('find eligible quote variants and return to filtered older choices at '+width+'px',{timeout:40000},async t=>{
