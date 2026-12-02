@@ -71,6 +71,10 @@ jobs:
         if: steps.scope.outputs.docs_only != 'true'
         run: php bin/test.php
 
+      - name: Run PHPStan level 7
+        if: steps.scope.outputs.docs_only != 'true'
+        run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
+
       - name: Run unprivileged native preparation broker acceptance
         if: steps.scope.outputs.docs_only != 'true'
         run: |
@@ -323,10 +327,6 @@ jobs:
         run: |
           python3 tests/Integration/InstallerSecretRetirementAcceptance.py
           QUICKSTART_TEST_ENTRY=legacy python3 tests/Integration/QuickstartWizardAcceptance.py
-
-      - name: Run PHPStan level 7
-        if: steps.scope.outputs.docs_only != 'true'
-        run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
 
       - name: Run atomic MariaDB builder settings regressions
         if: steps.scope.outputs.docs_only != 'true'
