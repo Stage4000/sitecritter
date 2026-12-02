@@ -4,6 +4,7 @@ on:
   push:
     tags: ['**']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # Only the first attempt on a feature branch or PR supersedes older work.
@@ -17,6 +18,8 @@ permissions:
 
 jobs:
   synthetic-recovery:
+    # Draft edits use the normal CI jobs; run recovery when the PR is reviewable.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
