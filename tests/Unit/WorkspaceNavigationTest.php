@@ -112,8 +112,8 @@ return [
             test_assert_true($response['status'] >= 400);
             test_assert_true(str_contains($response['body'], 'data-workspace-unsaved="true"'));
             test_assert_true(str_contains($response['body'], 'value="invalid"'));
-            $response = $send('/services/10/builder/blog-layout', ['_csrf'=>'synthetic-browser-token','revision'=>'0','layout'=>'invalid'], 'POST');
-            test_assert_true($response['status'] >= 400);
+            $response = $send('/services/10/builder/blog-layout', ['_csrf'=>'synthetic-browser-token','layout_identity'=>'7:1:10:20','revision'=>'0','layout'=>'invalid'], 'POST');
+            test_assert_same(422,$response['status']);
             test_assert_true(str_contains($response['body'], 'data-workspace-unsaved="true"'));
         });
     },

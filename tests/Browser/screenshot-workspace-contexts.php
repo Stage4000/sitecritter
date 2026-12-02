@@ -92,6 +92,10 @@ function screenshot_workspace_context(string $view, string $route, array $base):
     }
     if(str_contains($view,'message'))$data['workspaceSection']='messages';
     if($view==='customer/message-detail')$data['message']=$message;
+    if($view==='customer/blog-layout'){
+      $data['layoutSnapshot']=App\Services\BlogLayoutSnapshot::scoped(App\Services\BlogLayoutSnapshot::receipt($data['blogLayout']),'1:1:10:20');
+      $data['layoutRevision']=(string)$data['blogLayout']['revision'];$data['currentLayoutSnapshot']=null;
+    }
     if($view==='customer/email-alert-settings'){
       $data['workspaceSection']='email';$data['values']=['recipient'=>'owner@example.invalid','enabled'=>false];
       $data['settingsSnapshot']=App\Services\FormsSettingsSnapshot::forSettings(['website_id'=>20,'service_id'=>10,'customer_id'=>1]+$data,1);

@@ -145,7 +145,7 @@ foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $
     window.siteWorkspaceNavigation = true;
     const start = () => {
         const guarded = '[data-article-draft], [data-store-draft], [data-paid-offer-draft], [data-forms-settings], [data-forum-editor], [data-forum-thread], [data-forum-reply], [data-forum-decision]';
-        const forms = [...document.forms].filter(form => form.method.toLowerCase() === 'post'
+        const forms = [...document.forms].filter(form => form.dataset?.inlineActive !== 'true' && form.method.toLowerCase() === 'post'
             && form.closest('.site-workspace, .publication-workspace')
             && !form.closest(guarded)
             && !['builder-editor-form', 'builder-site-settings'].includes(form.id));

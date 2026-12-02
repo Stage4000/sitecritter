@@ -75,6 +75,42 @@ try {
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM website_blog_layouts')->fetchColumn());
     echo "[PASS] MariaDB Blog layout rejects stale saves and rolls back an audit failure\n";$passed++;
 
+    $layoutRows=$pdo->query('SELECT * FROM website_blog_layouts ORDER BY revision')->fetchAll();
+    $layoutAudits=(int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='blog.layout_saved'")->fetchColumn();
+    $receipt=$app->blog()->saveLayout(1,10,0,'feature',false,1,20);
+    test_assert_same(['revision'=>'1','values'=>['layout'=>'feature','show_details'=>false]],$receipt);
+    test_assert_same($layoutRows,$pdo->query('SELECT * FROM website_blog_layouts ORDER BY revision')->fetchAll());
+    test_assert_same($layoutAudits,(int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='blog.layout_saved'")->fetchColumn());
+    test_assert_throws(fn()=>$second->blog()->saveLayout(1,10,0,'reading',true,1,20),App\Services\BlogLayoutConflict::class);
+    test_assert_throws(fn()=>$second->blog()->saveLayout(1,10,1,'reading',true,1,21),DomainException::class);
+    echo "[PASS] MariaDB scoped Blog layout receipts acknowledge identical stale values without another version or audit\n";$passed++;
+    $pdo->exec("CREATE TRIGGER reject_scoped_layout BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic scoped layout failure'");
+    try {test_assert_throws(fn()=>$second->blog()->saveLayout(1,10,1,'reading',true,1,20),RuntimeException::class);}
+    finally {$pdo->exec('DROP TRIGGER reject_scoped_layout');}
+    test_assert_same($layoutRows,$pdo->query('SELECT * FROM website_blog_layouts ORDER BY revision')->fetchAll());
+    test_assert_same($layoutAudits,(int)$pdo->query("SELECT COUNT(*) FROM audit_logs WHERE action='blog.layout_saved'")->fetchColumn());
+    test_assert_same('2',$app->blog()->saveLayout(1,10,1,'reading',true,1,20)['revision']);
+    test_assert_same('feature',$pdo->query('SELECT layout FROM website_blog_layouts WHERE revision=1')->fetchColumn());
+    echo "[PASS] MariaDB scoped layout audit rollback preserves history and a deliberate save appends one immutable version\n";$passed++;
+    $layoutRows=$pdo->query('SELECT * FROM website_blog_layouts ORDER BY revision')->fetchAll();
+    $secondLayoutPdo=$second->db()->pdo();$secondLayoutPdo->exec('SET SESSION innodb_lock_wait_timeout=1');
+    foreach(['SELECT id FROM users WHERE id=1 FOR UPDATE','SELECT user_id FROM user_roles WHERE user_id=1 FOR UPDATE',
+        'SELECT website_id FROM website_blog_layouts WHERE website_id=20 ORDER BY revision DESC LIMIT 1 FOR UPDATE'] as $lockSql){
+        $pdo->beginTransaction();
+        try {$pdo->query($lockSql)->fetchAll();test_assert_throws(fn()=>$second->blog()->saveLayout(1,10,2,'feature',false,1,20),RuntimeException::class);}
+        finally {$pdo->rollBack();}
+        test_assert_same($layoutRows,$pdo->query('SELECT * FROM website_blog_layouts ORDER BY revision')->fetchAll());
+    }
+    echo "[PASS] MariaDB independent actor role and layout contention refuses writes instead of joining or retrying\n";$passed++;
+    $pdo->beginTransaction();$pdo->exec('UPDATE services SET customer_id=2 WHERE id=10');
+    try {test_assert_throws(fn()=>$second->blog()->saveLayout(1,10,2,'feature',false,1,20),RuntimeException::class);}
+    finally {$pdo->commit();}
+    try {test_assert_throws(fn()=>$second->blog()->saveLayout(1,10,2,'feature',false,1,20),DomainException::class);}
+    finally {$pdo->exec('UPDATE services SET customer_id=1 WHERE id=10');}
+    test_assert_throws(fn()=>$second->blog()->saveLayout(1,10,2,'feature',false,1,20,static function():void{throw new DomainException('Synthetic session changed');}),DomainException::class);
+    test_assert_same($layoutRows,$pdo->query('SELECT * FROM website_blog_layouts ORDER BY revision')->fetchAll());
+    echo "[PASS] MariaDB current website ownership and in-transaction session confirmation fence the scoped save\n";$passed++;
+
     $blogTables = ['website_articles', 'website_article_revisions', 'website_blog_layouts', 'audit_logs'];
     $counts = static fn (): array => array_map(
         static fn (string $table): int => (int) $pdo->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn(),

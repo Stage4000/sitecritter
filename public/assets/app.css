@@ -709,7 +709,7 @@ body:has(> #sitecritter-app-main > .site-auth) {
 }
 
 /* Customer workspace palette: private dashboard, plans and service details. */
-body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings)) {
+body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings, .site-blog-layout)) {
     --dash-canvas: #eef4f8;
     --dash-surface: #fff;
     --dash-ink: #172c3a;
@@ -726,7 +726,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
 }
 
 @media (prefers-color-scheme: dark) {
-    :root:not([data-bs-theme]) body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings)) {
+    :root:not([data-bs-theme]) body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings, .site-blog-layout)) {
         --dash-canvas: #11232e;
         --dash-surface: #192f3a;
         --dash-ink: #f0f7fb;
@@ -743,7 +743,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
 }
 
 
-    :root[data-bs-theme="dark"] body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings)) {
+    :root[data-bs-theme="dark"] body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings, .site-blog-layout)) {
         --dash-canvas: #11232e;
         --dash-surface: #192f3a;
         --dash-ink: #f0f7fb;
@@ -759,7 +759,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
     }
 
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings) {
+:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings, .site-blog-layout) {
     --bs-border-color: var(--dash-edge);
     --bs-secondary-color: var(--dash-muted);
     color: var(--dash-ink);
@@ -788,14 +788,14 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
     letter-spacing: .035em;
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings) .card,
+:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings, .site-blog-layout) .card,
 .site-dashboard-record {
     color: var(--dash-ink);
     background: var(--dash-surface);
     border: 1px solid var(--dash-edge);
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings) .card {
+:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings, .site-blog-layout) .card {
     border-radius: 1rem;
 }
 
@@ -803,35 +803,35 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
     background: var(--dash-next);
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings) a:not(.btn) {
+:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings, .site-blog-layout) a:not(.btn) {
     color: var(--dash-action);
     text-underline-offset: .2em;
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings) .alert a:not(.btn) {
+:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings, .site-blog-layout) .alert a:not(.btn) {
     color: inherit;
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings) .btn {
+:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings, .site-blog-layout) .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-block-size: 44px;
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings) .btn-primary {
+:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings, .site-blog-layout) .btn-primary {
     color: var(--dash-on-action);
     background: var(--dash-action);
     border-color: var(--dash-action);
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings) .btn-primary:hover {
+:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings, .site-blog-layout) .btn-primary:hover {
     color: var(--dash-on-action);
     background: var(--dash-action-hover);
     border-color: var(--dash-action-hover);
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings) .btn-outline-primary {
+:is(.site-dashboard, .site-catalog, .site-service-overview, .site-alert-settings, .site-blog-layout) .btn-outline-primary {
     --bs-btn-color: var(--dash-action);
     --bs-btn-border-color: var(--dash-action);
     --bs-btn-hover-color: var(--dash-on-action);
