@@ -39,20 +39,26 @@ final class StoreCheckoutController
                 || mb_strlen($rawSearch, 'UTF-8') > 80 || preg_match('/[\x00-\x1F\x7F]/', $rawSearch) === 1);
             $search = !$invalidSearch && is_string($rawSearch) ? trim($rawSearch) : '';
             $before = null;
+            $after = null;
             $rawBefore = $request->input('before');
-            if (!$invalidSearch && $rawBefore !== null) {
+            $rawAfter = $request->input('after');
+            if (!$invalidSearch && ($rawBefore !== null || $rawAfter !== null)) {
                 try {
-                    $before = $this->identifier($rawBefore);
-                } catch (DomainException $error) {
-                    if (!$detail) {
-                        throw $error;
+                    if ($rawBefore !== null && $rawAfter !== null) {
+                        throw new DomainException('Choose one quote page direction.');
                     }
+                    $before = $rawBefore === null ? null : $this->identifier($rawBefore);
+                    $after = $rawAfter === null ? null : $this->identifier($rawAfter);
+                } catch (DomainException $error) {
+                    if (!$detail) { throw $error; }
                     // An invalid list hint never blocks a valid saved quote.
                     $search = '';
+                    $before = null;
+                    $after = null;
                 }
             }
             $context = $this->app->storeCheckoutDrafts()->workspace($customer, $service, $draft,
-                $detail ? null : $before, $detail ? '' : $search);
+                $detail ? null : $before, $detail ? '' : $search, $detail ? null : $after);
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
@@ -62,6 +68,7 @@ final class StoreCheckoutController
         $query = [];
         if ($search !== '') { $query['q'] = $search; }
         if ($before !== null) { $query['before'] = $before; }
+        if ($after !== null) { $query['after'] = $after; }
         $suffix = $query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
         $context['quoteListSuffix'] = $suffix;
         $context['quotesReturnPath'] = $links['quotesPath'] . $suffix;

@@ -13,6 +13,59 @@ function store_quote_fields(array $overrides = []): array
 }
 
 return [
+    'Owners step back through filtered saved quote pages with stable cursors and scoped descending results' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {
+            $quotes='/services/10/store/quotes';
+            test_assert_same(302,$send('POST','/services/10/store/products/new',store_product_draft())['status']);
+            $seed=$db->prepare('INSERT INTO website_store_checkout_drafts
+                (id,website_id,customer_id,operation_key_hash,request_hash,product_id,product_revision,product_name,sku,quantity,currency,unit_price_minor,subtotal_minor,created_at)
+                VALUES (:id,:website,:customer,:key,:request,1,1,:name,:sku,1,\'USD\',1990,1990,NOW())');
+            foreach(range(1,67) as $id) {
+                $seed->execute(['id'=>$id,'website'=>20,'customer'=>1,'key'=>hash('sha256','page-'.$id),'request'=>hash('sha256','request-'.$id),
+                    'name'=>$id<=65?'Needle%_! recorded item':'Other item','sku'=>$id<=65?'RECORDED':'OTHER']);
+            }
+            foreach([[1000,21,1],[1001,22,2]] as [$id,$website,$customer]) {
+                $seed->execute(['id'=>$id,'website'=>$website,'customer'=>$customer,'key'=>hash('sha256','page-'.$id),'request'=>hash('sha256','request-'.$id),
+                    'name'=>'Needle%_! foreign item','sku'=>'FOREIGN']);
+            }
+            $snapshot=static fn(): array=>[$db->query('SELECT * FROM website_store_checkout_drafts ORDER BY id')->fetchAll(),
+                $db->query('SELECT * FROM audit_logs')->fetchAll(),$db->query('SELECT * FROM jobs')->fetchAll()];
+            $before=$snapshot();
+            $ids=static function(array $result): array {
+                test_assert_same(200,$result['status']);preg_match_all('~>Quote ([0-9]+)</a>~',$result['body'],$matches);
+                return array_map('intval',$matches[1]);
+            };
+            $q='?q=Needle%25_%21';
+            $newest=$send('GET',$quotes.$q);test_assert_same(range(65,41),$ids($newest));
+            test_assert_true(!str_contains($newest['body'],'>Newer quotes</a>'));
+            $middle=$send('GET',$quotes.$q.'&before=41');test_assert_same(range(40,16),$ids($middle));
+            test_assert_true(str_contains($middle['body'],'q=Needle%25_%21&amp;after=40">Newer quotes'));
+            $oldest=$send('GET',$quotes.$q.'&before=16');test_assert_same(range(15,1),$ids($oldest));
+            test_assert_true(!str_contains($oldest['body'],'>Older quotes</a>'));
+            $back=$send('GET',$quotes.$q.'&after=15');test_assert_same(range(40,16),$ids($back));
+            test_assert_true(str_contains($back['body'],'q=Needle%25_%21&amp;before=16">Older quotes'));
+            test_assert_true(str_contains($back['body'],'/40?q=Needle%25_%21&amp;after=15">Quote 40'));
+            test_assert_same(range(65,41),$ids($send('GET',$quotes.$q.'&after=40')));
+            test_assert_same(range(65,41),$ids($send('GET',$quotes.$q.'&before=999')));
+            test_assert_true(!str_contains($send('GET',$quotes.$q.'&before=999')['body'],'>Newer quotes</a>'));
+            test_assert_same([65],$ids($send('GET',$quotes.$q.'&after=64')));
+            $empty=$send('GET',$quotes.$q.'&after=65');test_assert_same([],$ids($empty));
+            test_assert_true(str_contains($empty['body'],'No newer matching quotes') && str_contains($empty['body'],'q=Needle%25_%21">Newest quotes'));
+            $detail=$send('GET',$quotes.'/40'.$q.'&after=15');
+            test_assert_true(str_contains($detail['body'],$quotes.'?q=Needle%25_%21&amp;after=15">Back to checkout drafts'));
+            foreach(['after[]=15','after=0','after=-1','after=1e2','after=9223372036854775808','before=41&after=15'] as $bad) {
+                test_assert_same(404,$send('GET',$quotes.'?'.$bad)['status']);
+                $safeDetail=$send('GET',$quotes.'/40?q=Needle&'.$bad);
+                test_assert_same(200,$safeDetail['status']);
+                test_assert_true(str_contains($safeDetail['body'],$quotes.'">Back to checkout drafts'));
+            }
+            test_assert_same(404,$send('GET',$quotes.$q.'&after=15',[],2)['status']);
+            test_assert_same(404,$send('GET',$quotes.$q.'&after=15',[],1,['support'])['status']);
+            test_assert_same([],$ids($send('GET','/services/11/store/quotes'.$q.'&after=1000')));
+            test_assert_same($before,$snapshot());test_assert_same(['.','..'],scandir($fixture->root.'/published'));
+        });
+    },
+
     'Owners create and reopen an exact immutable checkout estimate from an eligible draft' => static function (): void {
         with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {
             $products = '/services/10/store/products';
