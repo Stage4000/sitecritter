@@ -61,6 +61,15 @@ while (($line = fgets(STDIN)) !== false) {
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
         'invoices' => [], 'subscriptions' => [], 'notifications' => []];
     if ($path === '/dashboard') {
+        if (($query['invoice_fixture'] ?? null) === '1') {
+            $invoice = ['order_type' => 'renewal', 'due_at' => '2026-12-10', 'total_amount' => 19.00, 'paid_at' => null];
+            $data['invoices'] = [
+                ['id' => 41, 'status' => 'unpaid'] + $invoice,
+                ['id' => 42, 'status' => 'overdue'] + $invoice,
+                ['id' => 43, 'status' => 'paid', 'paid_at' => '2026-12-01'] + $invoice,
+                ['id' => 44, 'status' => 'waived'] + $invoice,
+            ];
+        }
         $data['serviceSearch'] = App\Services\DashboardServiceSearch::query($query['service_search'] ?? null);
         $content = $app->view()->renderStandalone('customer/dashboard', $data);
     } else {
