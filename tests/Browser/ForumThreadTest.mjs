@@ -554,3 +554,42 @@ test('a private thread returns to its previous results while category links rese
     assert.equal((await fixture({path:root + '/threads/1?from=all&q=50%25%20%26', customer:2})).status, 404);
     assert.deepEqual((await fixture({path:root + '/threads/1'})).threads, snapshot.threads);
 });
+
+test('invalid Forum search explains recovery without showing unfiltered private threads or pagination', async t => {
+    const { page, fixture, responses } = await environment(t, 390, false);
+    const search = page.getByRole('searchbox', { name: 'Search thread titles' });
+    const clear = page.getByRole('link', { name: 'Clear search', exact: true });
+    const invalid = await page.goto(origin + root + '/threads?q%5B%5D=wrong&before=99');
+    assert.equal(invalid.status(), 422);
+    assert.equal(await search.getAttribute('aria-invalid'), 'true');
+    assert.match(await page.getByRole('alert').textContent(), /search could not be run/i);
+    assert.equal(await page.getByRole('heading', { name: 'No threads yet', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('link', { name: 'Manage categories', exact: true }).count(), 0);
+    assert.equal(await clear.getAttribute('href'), root + '/threads');
+    await fits(page);
+    await keyboard(page, clear);
+    await page.waitForURL(origin + root + '/threads');
+    await page.getByRole('heading', { name: 'No threads yet', exact: true }).waitFor();
+    assert.equal(responses.at(-1).status, 200);
+
+    const create = root + '/categories/1/threads/new';
+    const form = await fixture({ path: create });
+    const key = form.body.match(/name="create_key" value="([a-f0-9]{32})"/)?.[1];
+    assert.ok(key);
+    assert.equal((await fixture({ method: 'POST', path: create, form: {
+        _csrf: 'forum-browser-token', action: 'save', category_revision: '1',
+        create_key: key, title: 'Existing private discussion', body: 'Synthetic message'
+    } })).status, 303);
+    const rejected = await page.goto(origin + root + '/threads?category=1&q=' + 'x'.repeat(121) + '&before=99');
+    assert.equal(rejected.status(), 422);
+    await page.getByRole('alert').waitFor();
+    assert.equal(await page.getByText('Existing private discussion', { exact: true }).count(), 0);
+    assert.equal(await page.getByRole('navigation', { name: 'Thread pages' }).count(), 0);
+    assert.equal(await clear.getAttribute('href'), root + '/threads?category=1');
+    await keyboard(page, clear);
+    await page.waitForURL(origin + root + '/threads?category=1');
+    await page.getByRole('link', { name: 'Existing private discussion', exact: true }).waitFor();
+    assert.equal(await search.getAttribute('aria-invalid'), null);
+    assert.equal(responses.at(-1).status, 200);
+    await fits(page);
+});
