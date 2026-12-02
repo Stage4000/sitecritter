@@ -240,6 +240,7 @@ final class BlogService
         if(!$row){throw new DomainException('Saved version unavailable.');}
         $content=$this->decode((string)$row['content_json']);$selected=null;
         foreach($this->assets((int)$context['website']['id'],$serviceId) as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
+        $context['currentArticleContent']=$context['article']['content'];
         $context['currentRevision']=$context['article']['revision'];$context['sourceRevision']=$sourceRevision;
         $context['article']=['id'=>$articleId,'revision'=>$sourceRevision,'content'=>$content];
         $context['selectedAsset']=$selected;$context['sourcePhotoUnavailable']=$content['asset_id']!==null && $selected===null;
