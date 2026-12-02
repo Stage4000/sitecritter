@@ -12,16 +12,16 @@ class ServiceLifecycleService
     {
     }
 
-    public function queueProvisioning(int $serviceId, ?int $actorUserId = null): int
+    public function queueProvisioning(int $serviceId, ?int $actorUserId = null, bool $initialInvoiceWaived = false): int
     {
-        return ServiceLifecycleTransaction::run($this->app->db()->pdo(), $serviceId, function(array $locked) use($serviceId, $actorUserId): int {
-            $this->setState($serviceId, 'queued', 'paid');
+        return ServiceLifecycleTransaction::run($this->app->db()->pdo(), $serviceId, function(array $locked) use($serviceId, $actorUserId, $initialInvoiceWaived): int {
+            $this->setState($serviceId, 'queued', $initialInvoiceWaived ? 'current' : 'paid');
             $this->recordEvent($serviceId, 'queued', 'Service queued for provisioning.');
             $this->app->notifications()->notifyService(
                 $serviceId,
                 'service.provisioning_queued',
                 'Provisioning queued',
-                'Your service payment cleared and provisioning has been queued.',
+                $initialInvoiceWaived ? 'Your initial invoice was waived and service setup is queued.' : 'Your service payment cleared and provisioning has been queued.',
                 []
             );
 

@@ -302,7 +302,9 @@ final class BuilderRedirectPublication
     {
         $service = $context['service'];
         if ($service['status'] !== 'active' || !empty($service['parent_hold_service_id'])
-            || ($service['billing_status'] !== 'paid' && !(new FreeWebsiteSignup($this->app))->grantedTo($service))) {
+            || ($service['billing_status'] !== 'paid'
+                && !(new FreeWebsiteSignup($this->app))->grantedTo($service)
+                && !(new InitialInvoiceWaiverProof($this->app))->currentlyGrantsPublication($service))) {
             throw new RuntimeException('This website is held or inactive. Publication is unavailable.');
         }
         $bindings = $this->app->config('builder.release_bindings', []);

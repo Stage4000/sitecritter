@@ -257,10 +257,12 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                         <div class="small text-muted"><?= e((string) ucfirst($invoice['order_type'])) ?> charge</div>
                                         <div class="small text-muted">Due <?= e((string) $invoice['due_at']) ?></div>
                                     </div>
-                                    <span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status']) ?></span>
+                                    <span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status'] === 'waived' ? 'Payment waived' : $invoice['status']) ?></span>
                                 </div>
                                 <div class="fw-bold mb-3"><?= format_money($invoice['total_amount']) ?></div>
-                                <?php if ($invoice['status'] !== 'paid'): ?>
+                                <?php if ($invoice['status'] === 'waived'): ?>
+                                    <p class="small mb-0">No payment was collected for this invoice. Future invoices follow your normal plan terms.</p>
+                                <?php elseif (in_array($invoice['status'], ['unpaid', 'overdue'], true)): ?>
                                     <?php if (!empty($stripe_checkout_enabled)): ?>
                                         <form method="post" action="/billing/checkout" class="m-0">
                                             <?= csrf_input() ?>
@@ -272,7 +274,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                             Stripe checkout is temporarily unavailable. Contact support to complete payment setup.
                                         </div>
                                     <?php endif; ?>
-                                <?php else: ?>
+                                <?php elseif ($invoice['status'] === 'paid'): ?>
                                     <div class="small text-muted">Paid <?= e((string) $invoice['paid_at']) ?></div>
                                 <?php endif; ?>
                             </div>

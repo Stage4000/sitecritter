@@ -119,6 +119,7 @@ $app->router()->get('/admin/templates', [App\Controllers\AdminController::class,
 $app->router()->post('/admin/templates', [App\Controllers\AdminController::class, 'storeTemplate']);
 $app->router()->get('/admin/services', [App\Controllers\AdminController::class, 'services']);
 $app->router()->get('/admin/services/{id}', [App\Controllers\AdminController::class, 'serviceDetail']);
+$app->router()->post('/admin/services/{id}/waive-initial-invoice', [App\Controllers\AdminController::class, 'waiveInitialInvoice']);
 $app->router()->post('/admin/services/{id}/suspend', [App\Controllers\AdminController::class, 'suspendService']);
 $app->router()->post('/admin/services/{id}/reactivate', [App\Controllers\AdminController::class, 'reactivateService']);
 $app->router()->post('/admin/services/{id}/backups/{backupId}/restore', [App\Controllers\AdminController::class, 'restoreBackup']);
