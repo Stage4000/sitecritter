@@ -204,7 +204,7 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     assert.match(await owner.locator('.message-body').innerText(), /^First message line\nLongMessageWord/);
     assert.equal(await owner.getByText('555-0100', { exact: true }).count(), 1);
     assert.equal(await owner.getByText('sample-visitor@example.test', { exact: true }).count(), 1);
-    assert.equal(await owner.locator('a[href^="mailto:"]').count(), 0);
+    assert.equal(await owner.getByRole('link', { name: 'Reply by email', exact: true }).getAttribute('href'), 'mailto:sample-visitor%40example.test');
     await checkWidth(owner);
 
     await owner.setViewportSize({ width: 1440, height: 950 });
@@ -406,6 +406,8 @@ test('desktop keyboard journey saves once, explains validation or uncertainty, a
     await owner.waitForURL(inbox + '/1');
     assert.equal(await owner.locator('.message-body').innerText(), message);
     assert.equal(await owner.locator('.message-body b').count(), 0);
+    assert.equal(await owner.getByRole('link', { name: 'Reply by email', exact: true }).getAttribute('href'), 'mailto:sample-visitor%40example.test');
+    assert.match(await owner.locator('main').innerText(), /This does not send an email automatically/);
     assert.match(await owner.locator('main').innerText(), /Email notifications were off/);
     await owner.getByText('No alert was sent for this message because email alerts were off when it arrived. This message is still saved here.', { exact: true }).waitFor();
     const setup = owner.getByRole('link', { name: 'Set up email alerts for future messages', exact: true });
