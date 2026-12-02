@@ -152,8 +152,9 @@ jobs:
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test tests/Browser/BuilderEditorFormsTest.mjs
           node --test tests/Browser/BuilderSettingsInlineTest.mjs
-          # These suites start isolated fixture processes. Run at most two browsers at a time.
-          node --test --test-concurrency=2 tests/Browser/BuilderDraftInlineTest.mjs tests/Browser/ArticleDraftInlineTest.mjs tests/Browser/StoreProductInlineTest.mjs
+          # Independent drafts use isolated fixtures; limit this batch to two suite processes.
+          node --test --test-concurrency=2 tests/Browser/BuilderDraftInlineTest.mjs tests/Browser/ArticleDraftInlineTest.mjs
+          node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/EmailAlertSettingsInlineTest.mjs
           node --test tests/Browser/BlogLayoutInlineTest.mjs
           node --test tests/Browser/StoreSettingsInlineTest.mjs
