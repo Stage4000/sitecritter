@@ -271,21 +271,31 @@ final class StoreProducts
         return ['revision' => (int) ($setting['revision'] ?? 0), 'low_stock_threshold' => (int) ($setting['low_stock_threshold'] ?? 0)];
     }
 
-    public function saveStockThreshold(int $customerId, int $serviceId, int $revision, mixed $input, int $actorId): int
+    public function validateStockThreshold(mixed $input): int
+    {
+        return $this->stockQuantity($input);
+    }
+
+    public function saveStockThreshold(int $customerId, int $serviceId, int $revision, mixed $input, int $actorId, ?int $websiteIdentity = null, ?callable $authorize = null): int
     {
         if ($revision < 0 || $revision >= PHP_INT_MAX) {
             throw new DomainException('The settings version could not be verified.');
         }
-        $threshold = $this->stockQuantity($input);
-        return $this->writeForOwnedSite($customerId, $serviceId, $actorId, ['website_store_settings'], function (PDO $pdo, int $websiteId) use ($revision, $threshold, $actorId): int {
+        $threshold = $this->validateStockThreshold($input);
+        return $this->writeForOwnedSite($customerId, $serviceId, $actorId, ['website_store_settings'], function (PDO $pdo, int $websiteId) use ($revision, $threshold, $actorId, $websiteIdentity, $authorize): int {
+            if ($websiteIdentity !== null && $websiteIdentity !== $websiteId) {
+                throw new StoreWritePermissionChanged('This website changed. Reopen its saved settings.');
+            }
+            if ($authorize !== null) { $authorize(); }
             $record = $this->rows('SELECT revision, low_stock_threshold FROM website_store_settings WHERE website_id = :website' . $this->currentRead(),
                 ['website' => $websiteId])[0] ?? null;
             $previous = (int) ($record['low_stock_threshold'] ?? 0);
-            if ($revision !== (int) ($record['revision'] ?? 0)) {
-                throw new StoreProductConflict('These store settings changed in another tab.');
+            $current = (int) ($record['revision'] ?? 0);
+            if ($revision > $current || ($revision !== $current && ($websiteIdentity === null || $threshold !== $previous))) {
+                throw new StoreSettingsConflict($current, $previous);
             }
             if ($threshold === $previous) {
-                return $revision;
+                return $current;
             }
             $fields = ['website' => $websiteId, 'threshold' => $threshold];
             if ($record === null) {

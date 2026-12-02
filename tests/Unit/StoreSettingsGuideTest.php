@@ -17,7 +17,7 @@ return [
             test_assert_true(str_contains($guide[1], 'src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt=""'));
             test_assert_true(!str_contains($guide[1], 'type="submit"') && !str_contains($guide[1], 'id="store-low-stock-threshold"'));
             test_assert_true(str_contains($html, 'Set to 0 to turn the label off.') && str_contains($html, 'Save settings'));
-            $save = ['_csrf' => 'store-fixture-token', 'revision' => '0', 'low_stock_threshold' => '5'];
+            $save = ['_csrf' => 'store-fixture-token', 'revision' => '0', 'low_stock_threshold' => '5', 'settings_identity' => '1:1:10:20'];
             test_assert_same(302, $send('POST', $path, $save)['status']);
             $recovery = $send('POST', $path, array_replace($save, ['low_stock_threshold' => '9']));
             test_assert_same(409, $recovery['status']);

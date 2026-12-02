@@ -60,14 +60,22 @@ function with_store_products_fixture(callable $test): void
             public ?int $customerId = 1;
             /** @var list<string> */
             public array $roles = ['customer'];
+            public ?int $actorId = null;
+            public int $reads = 0;
+            public mixed $onRead = null;
             public function __construct() {}
             public function user(): ?array
             {
                 return $this->customerId === null ? null : [
-                    'id' => $this->customerId, 'customer_id' => $this->customerId, 'name' => 'Sample user', 'roles' => $this->roles,
+                    'id' => $this->actorId ?? $this->customerId, 'customer_id' => $this->customerId, 'name' => 'Sample user', 'roles' => $this->roles,
                 ];
             }
-            public function refreshUser(): ?array { return $this->user(); }
+            public function refreshUser(): ?array
+            {
+                ++$this->reads;
+                if ($this->onRead !== null) { ($this->onRead)($this->reads); }
+                return $this->user();
+            }
         };
         $app = new class($config, $auth, $source) extends Application {
             public function __construct(array $config, private readonly AuthService $fixtureAuth, private readonly Application $source)
@@ -79,20 +87,20 @@ function with_store_products_fixture(callable $test): void
         };
         $production = (static fn (string $projectRoot): Application => require $projectRoot . '/bootstrap/app.php')($root);
         $router = $production->router();
-        $send = static function (string $method, string $url, array $fields = [], ?int $customer = 1, array $roles = ['customer']) use ($app, $auth, $router): array {
+        $send = static function (string $method, string $url, array $fields = [], ?int $customer = 1, array $roles = ['customer'], array $server = []) use ($app, $auth, $router): array {
             $auth->customerId = $customer;
             $auth->roles = $roles;
             $_SESSION = ['_csrf_token' => 'store-fixture-token'];
             $path = (string) parse_url($url, PHP_URL_PATH);
             parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
-            $response = $router->dispatch(new Request($method, $path, $query, $fields, '', []), $app);
+            $response = $router->dispatch(new Request($method, $path, $query, $fields, '', $server), $app);
             return [
                 'status' => (new ReflectionProperty(Response::class, 'status'))->getValue($response),
                 'body' => (new ReflectionProperty(Response::class, 'body'))->getValue($response),
                 'headers' => (new ReflectionProperty(Response::class, 'headers'))->getValue($response),
             ];
         };
-        $test($send, $database, $fixture);
+        $test($send, $database, $fixture, $app, $auth);
     } finally {
         if ($session === null) {
             unset($_SESSION);

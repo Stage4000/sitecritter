@@ -177,7 +177,7 @@ return [
             $products = $store . '/products';
             $variants = $products . '/1/variants';
             $settings = $store . '/settings';
-            $threshold = ['low_stock_threshold' => '5', 'revision' => '0', '_csrf' => 'store-fixture-token'];
+            $threshold = ['settings_identity' => '1:1:10:20', 'low_stock_threshold' => '5', 'revision' => '0', '_csrf' => 'store-fixture-token'];
             test_assert_same(302, $send('POST', $products . '/new', store_product_draft())['status']);
             test_assert_same(302, $send('POST', $variants . '/new', store_variant_draft())['status']);
             test_assert_same(302, $send('POST', $settings, $threshold)['status']);
