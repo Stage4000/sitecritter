@@ -497,6 +497,9 @@ test('a quote opened from older options returns to those choices after a native 
     await quantity.fill('20'); // beyond the fixture's recorded 7 units
     await keyboard(page, page.getByRole('button', {name:'Save quote', exact:true}));
     await page.getByRole('alert').filter({hasText:'recorded stock'}).waitFor();
+    assert.equal(await quantity.getAttribute('aria-invalid'), 'true');
+    assert.deepEqual((await quantity.getAttribute('aria-describedby')).split(' '), ['store-quote-count-help', 'store-quote-quantity-error']);
+    assert.match(await page.locator('#store-quote-quantity-error').innerText(), /recorded stock/);
     assert.equal(await quantity.inputValue(), '20');
     assert.equal(responses.at(-1).status, 422);
     assert.deepEqual(responses.at(-1).state, initial.state);

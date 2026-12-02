@@ -90,11 +90,11 @@ final class StoreCheckoutDrafts
                     throw new DomainException($eligibility);
                 }
                 if ($source['stock_quantity'] !== null && $quantity > $source['stock_quantity']) {
-                    throw new DomainException('Enter a quantity within the variant’s recorded stock.');
+                    throw new StoreQuoteQuantityValidation('Enter a quantity within the variant’s recorded stock.');
                 }
                 $unit = $this->toMinorUnits($source['price']);
                 if ($unit !== 0 && $quantity > intdiv(PHP_INT_MAX, $unit)) {
-                    throw new DomainException('The subtotal is too large. Enter a smaller quantity.');
+                    throw new StoreQuoteQuantityValidation('The subtotal is too large. Enter a smaller quantity.');
                 }
                 $subtotal = $unit * $quantity;
                 $insert = $pdo->prepare('INSERT INTO website_store_checkout_drafts
@@ -180,7 +180,7 @@ final class StoreCheckoutDrafts
                 return $count;
             }
         }
-        throw new DomainException('Enter a positive whole number of units.');
+        throw new StoreQuoteQuantityValidation('Enter a positive whole number of units.');
     }
 
     private function toMinorUnits(string $decimal): int

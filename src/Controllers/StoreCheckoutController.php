@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\StoreProductConflict;
+use App\Services\StoreQuoteQuantityValidation;
 use DomainException;
 use Throwable;
 
@@ -71,6 +72,7 @@ final class StoreCheckoutController
         $notice = '';
         $status = 200;
         $recovery = false;
+        $quantityInvalid = false;
         $quantity = '1';
         $key = '';
         $expectedProduct = null;
@@ -93,6 +95,10 @@ final class StoreCheckoutController
                 $notice = $error->getMessage();
                 $status = 409;
                 $recovery = true;
+            } catch (StoreQuoteQuantityValidation $error) {
+                $notice = $error->getMessage();
+                $status = 422;
+                $quantityInvalid = true;
             } catch (DomainException $error) {
                 $recovery = $expectedProduct === null || ($hasVariant && $expectedVariant === null);
                 $notice = $recovery ? 'The saved details could not be verified. Review the source draft before preparing another quote.' : $error->getMessage();
@@ -105,7 +111,7 @@ final class StoreCheckoutController
         }
 
         $form = [
-            'source' => null, 'quantity' => $quantity, 'key' => $key, 'productRevision' => $expectedProduct,
+            'source' => null, 'quantity' => $quantity, 'quantityInvalid' => $quantityInvalid, 'key' => $key, 'productRevision' => $expectedProduct,
             'submittedQuantity' => $saving && $quantity !== '' ? $quantity : null,
             'variantRevision' => $expectedVariant, 'quotePath' => $quotePath,
             'sourcePath' => $sourcePath, 'variantPickerPath' => $variantPickerPath,
