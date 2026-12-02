@@ -15,6 +15,7 @@ const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join(''),se
 const bytes=s=>{if(typeof s!=='string'||s.length%2||!s.match(/^[a-f0-9]+$/))throw Error('Recovery retry data is unavailable.');return Uint8Array.from(s.match(/../g),n=>parseInt(n,16))};
 const sha=async s=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))));
 let saved=null,pending=null,cursor=0,busy=false,storage=true,generation=0,rendered=new Set(),kit=null,kitConfirmed=false,kitReplacement=false;
+let historyNotice=null;
 try{const raw=localStorage.getItem(storageKey);saved=raw?JSON.parse(raw):null}catch{storage=false}
 if(saved&&(!/^[a-f0-9]{64}$/.test(saved.capability)||!/^[A-Za-z0-9_-]{16,64}$/.test(saved.creationId)||saved.expires<=Date.now())){saved=null;try{localStorage.removeItem(storageKey)}catch{}}
 function persist(){try{localStorage.setItem(storageKey,JSON.stringify(saved))}catch{storage=false}}
@@ -42,7 +43,11 @@ async function refresh(){
   showTicketState(h.ticket?.status);
   for(const m of h.messages){if(rendered.has(String(m.id)))continue;rendered.add(String(m.id));const p=document.createElement('p');p.className='message';p.textContent=(m.author_kind==='agent'?'Support: ':'You: ')+m.body;$('messages').append(p)}
   cursor=Math.max(cursor,Number(h.cursor));
- }catch(e){say(e.message,true)}finally{busy=false}
+  const notice=historyNotice;historyNotice=null;
+  if(notice?.generation===g&&$('status').textContent===notice.text&&$('status').dataset.error==='true'){
+   say(pending?'Connected. Your last message still awaits confirmation. Use Send message with the original text to retry. Polling does not send messages.':'Connected. Your saved conversation is available.',pending!==null);
+  }
+ }catch(e){if(g===generation){historyNotice={text:e.message,generation:g};say(e.message,true)}}finally{busy=false}
 }
 $('message-form').onsubmit=async e=>{
  e.preventDefault();const body=$('body').value,subject=$('subject').value,draft={body,subject};

@@ -755,3 +755,58 @@ for(const width of [390,1280])test('stable ticket references distinguish duplica
     assert.equal(await reference.textContent(),'');
     assert.equal(await agent.locator('#inbox button').count(),0);
 });
+
+
+for(const mode of ['polling','validation','recovery','pending']){
+ test('visitor history reconnect clears only polling notices: '+mode,{timeout:30000},async t=>{
+  const {context,visitor,fixture}=await environment(t,390);
+  if(mode==='recovery'){fixture('enable-recovery');await visitor.reload()}
+  await create(visitor);
+  const sends=[];let lose=true;
+  if(mode==='pending'){
+   await context.route('**/support-api.php',async route=>{
+    const input=route.request().postDataJSON();
+    if(input?.action==='visitor-send'){
+     sends.push(input.client_id);const response=await route.fetch();
+     if(lose){lose=false;return route.abort('failed')}
+     return route.fulfill({response});
+    }return route.continue();
+   });
+   await visitor.getByLabel('Message',{exact:true}).fill('Keep this uncertain visitor message');
+   await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+   await visitor.locator('#status').filter({hasText:'Retry keeps its original ID.'}).waitFor();
+  }else await visitor.getByLabel('Message',{exact:true}).fill('Keep this offline message draft');
+  await context.setOffline(true);await visitor.locator('#status').filter({hasText:'You are offline.'}).waitFor();
+  let protectedNotice='';
+  if(mode==='validation'){
+   await visitor.getByLabel('Message',{exact:true}).fill('   ');
+   await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+   await visitor.locator('#status').filter({hasText:'Enter a message of at most'}).waitFor();
+   protectedNotice=await visitor.locator('#status').innerText();
+  }
+  if(mode==='recovery'){
+   await visitor.getByLabel('Message',{exact:true}).fill('');
+   await visitor.getByText('Save or use a recovery code',{exact:true}).click();
+   await visitor.getByLabel('Your saved recovery code',{exact:true}).fill('invalid recovery JSON');
+   await visitor.getByRole('button',{name:'Recover this conversation',exact:true}).click();
+   await visitor.locator('#status').filter({hasText:'Recovery was not confirmed.'}).waitFor();
+   protectedNotice=await visitor.locator('#status').innerText();
+  }
+  fixture('page-reply');const before=JSON.parse(fixture('counts')).messages;
+  await context.setOffline(false);
+  await visitor.getByText('You: New message on the older page',{exact:true}).waitFor();
+  if(mode==='polling'){
+   await visitor.locator('#status').filter({hasText:'Connected. Your saved conversation is available.'}).waitFor({timeout:2000});
+   assert.equal(await visitor.locator('#status').getAttribute('data-error'),'false');
+   assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'Keep this offline message draft');
+  }else if(mode==='pending'){
+   await visitor.locator('#status').filter({hasText:'Your last message still awaits confirmation.'}).waitFor({timeout:2000});
+   assert.equal(sends.length,1);assert.equal(JSON.parse(fixture('counts')).messages,before);
+   assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'Keep this uncertain visitor message');
+   await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+   await visitor.locator('#status').filter({hasText:'Message saved.'}).waitFor();
+   assert.equal(sends.length,2);assert.equal(sends[0],sends[1]);
+  }else assert.equal(await visitor.locator('#status').innerText(),protectedNotice);
+  assert.equal(JSON.parse(fixture('counts')).messages,before,'History reconnection must not resend messages.');
+ });
+}
