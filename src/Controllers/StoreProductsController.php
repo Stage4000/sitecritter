@@ -53,10 +53,13 @@ final class StoreProductsController
             $invalidSearch = $rawSearch !== null && (!is_string($rawSearch) || !mb_check_encoding($rawSearch, 'UTF-8')
                 || mb_strlen($rawSearch, 'UTF-8') > 80 || preg_match('/[\x00-\x1F\x7F]/', $rawSearch) === 1);
             $search = !$invalidSearch && is_string($rawSearch) ? trim($rawSearch) : '';
+            $rawAvailability = $action === 'list' ? $request->input('availability') : null;
+            $invalidAvailability = $rawAvailability !== null && !in_array($rawAvailability, ['', 'available', 'unavailable'], true);
+            $availability = !$invalidAvailability && is_string($rawAvailability) ? $rawAvailability : '';
             $products = $this->app->storeProducts();
             $context = $action === 'preview'
                 ? $products->previewWorkspace($customerId, $serviceId, $productId ?? throw new DomainException('Product unavailable.'), $before)
-                : $products->workspace($customerId, $serviceId, $productId, $before, $action === 'list', $search);
+                : $products->workspace($customerId, $serviceId, $productId, $before, $action === 'list', $search, $availability);
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
@@ -75,7 +78,9 @@ final class StoreProductsController
             }
             $context['productSearch'] = $search;
             $context['productSearchInvalid'] = $invalidSearch;
-            return $this->app->render('customer/store-product-' . $action, $context, $invalidSearch ? 422 : 200);
+            $context['productAvailability'] = $availability;
+            $context['productAvailabilityInvalid'] = $invalidAvailability;
+            return $this->app->render('customer/store-product-' . $action, $context, $invalidSearch || $invalidAvailability ? 422 : 200);
         }
         $values = $product ?? ['name' => '', 'sku' => '', 'description' => '', 'available' => 0];
         $values['image_asset_id'] = (string) ($product['image_asset_id'] ?? '');

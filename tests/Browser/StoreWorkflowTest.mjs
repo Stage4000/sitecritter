@@ -93,6 +93,30 @@ test('product draft search works on a phone without JavaScript', async t => {
     assert.equal(new URL(page.url()).search, '');
 });
 
+test('availability filter combines with search and clears independently without JavaScript', async t => {
+    const { page, fixture } = await environment(t, 390, false);
+    for (const [name, sku, available] of [['Canvas mug', 'MUG-A', '1'], ['Canvas bag', 'BAG-B', '0'], ['Paper pouch', 'POUCH-A', '0']]) {
+        assert.equal((await fixture({ method: 'POST', path: base + '/products/new', form: {
+            ...productFields, name, sku, available,
+        } })).status, 302);
+    }
+    await page.goto(origin + base + '/products');
+    await page.getByRole('searchbox', { name: 'Find a product draft by name or SKU' }).fill('canvas');
+    await page.getByLabel('Product availability setting').selectOption('unavailable');
+    await keyboard(page, page.getByRole('button', { name: 'Search', exact: true }));
+    await page.getByRole('link', { name: 'Canvas bag', exact: true }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('availability'), 'unavailable');
+    assert.equal(await page.getByRole('link', { name: 'Canvas mug', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('link', { name: 'Paper pouch', exact: true }).count(), 0);
+    await page.getByText('Availability setting: Unavailable', { exact: true }).waitFor();
+    await fits(page);
+    await keyboard(page, page.getByRole('link', { name: 'Clear availability filter', exact: true }));
+    await page.getByRole('link', { name: 'Canvas mug', exact: true }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('q'), 'canvas');
+    assert.equal(new URL(page.url()).searchParams.has('availability'), false);
+    assert.equal(await page.getByRole('link', { name: 'Paper pouch', exact: true }).count(), 0);
+});
+
 async function protectedEdits(page) {
     assert.ok(await page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), 'Retained edits must warn before leaving');
 }
