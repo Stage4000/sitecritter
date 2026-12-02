@@ -40,7 +40,7 @@ async function readable(page){
         const blend=(a,b)=>a.slice(0,3).map((n,i)=>n*a[3]+b[i]*(1-a[3]));
         const bg=el=>{if(!el)return [255,255,255];const c=rgb(getComputedStyle(el).backgroundColor);return c[3]===1?c.slice(0,3):blend(c,bg(el.parentElement));};
         const lum=c=>{const n=c.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return n[0]*.2126+n[1]*.7152+n[2]*.0722;};
-        return [...document.querySelectorAll('.site-mailbox h3,.site-mailbox label,.site-mailbox .text-muted,.site-mailbox button,#email-setup-heading')].map(el=>{
+        return [...document.querySelectorAll('.site-mailbox h3,.site-mailbox label,.site-mailbox .text-muted,.site-mailbox button,#email-setup-heading,.site-service-overview .alert a')].map(el=>{
             const background=bg(el),foreground=blend(rgb(getComputedStyle(el).color),background);const a=lum(background),b=lum(foreground);return {text:el.textContent.trim(),ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
         });
     });
@@ -73,6 +73,7 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/
             const action=mailbox.getByRole('button',{name,exact:true});await action.focus();
             assert.equal(await action.evaluate(el=>el===document.activeElement),true);assert.ok((await action.boundingBox()).height>=44);
             assert.equal(await action.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
+            assert.equal(await action.evaluate(el=>el.matches(':focus-visible')),true);await readable(page);
             assert.equal(await action.evaluate(el=>el.form.method),'post');
             assert.equal(await action.evaluate(el=>el.form.querySelector('[name=_csrf]').value),'synthetic-navigation-token');
         }
@@ -87,6 +88,7 @@ for(const width of [320,1440])test(`native mailbox context, large text and form 
     await page.locator('html').evaluate(el=>el.style.fontSize='200%');await fits(page);await readable(page);
     const mailbox=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
     const action=mailbox.getByRole('button',{name:'Reactivate mailbox billing@first.example.invalid',exact:true});await action.focus();assert.equal(await action.evaluate(el=>el===document.activeElement),true);
+    await readable(page);
     assert.equal(await action.evaluate(el=>el.form.getAttribute('action')),'/services/11/mailboxes/32/status');
     assert.equal(await action.evaluate(el=>el.form.querySelector('[name=status]').value),'active');
     assert.equal(await page.locator('script[src*="settings-save"]').count(),0);assert.equal(await page.getByRole('main').count(),1);

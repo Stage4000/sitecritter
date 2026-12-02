@@ -805,6 +805,10 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
     text-underline-offset: .2em;
 }
 
+:is(.site-dashboard, .site-catalog, .site-service-overview) .alert a:not(.btn) {
+    color: inherit;
+}
+
 :is(.site-dashboard, .site-catalog, .site-service-overview) .btn {
     display: inline-flex;
     align-items: center;
@@ -825,13 +829,14 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
 }
 
 :is(.site-dashboard, .site-catalog, .site-service-overview) .btn-outline-primary {
-    color: var(--dash-action);
-    border-color: var(--dash-action);
-}
-
-:is(.site-dashboard, .site-catalog, .site-service-overview) .btn-outline-primary:hover {
-    color: var(--dash-on-action);
-    background: var(--dash-action);
+    --bs-btn-color: var(--dash-action);
+    --bs-btn-border-color: var(--dash-action);
+    --bs-btn-hover-color: var(--dash-on-action);
+    --bs-btn-hover-bg: var(--dash-action);
+    --bs-btn-hover-border-color: var(--dash-action);
+    --bs-btn-active-color: var(--dash-on-action);
+    --bs-btn-active-bg: var(--dash-action);
+    --bs-btn-active-border-color: var(--dash-action);
 }
 
 :is(.site-dashboard, .site-catalog) :is(a, button, select, .site-dashboard-services):focus-visible {
@@ -943,13 +948,14 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
 
 .site-service-overview code { color: var(--dash-action); }
 .site-service-overview .btn-outline-secondary {
-    color: var(--dash-muted);
-    border-color: var(--dash-muted);
-}
-.site-service-overview .btn-outline-secondary:hover {
-    color: var(--dash-on-action);
-    background-color: var(--dash-action);
-    border-color: var(--dash-action);
+    --bs-btn-color: var(--dash-muted);
+    --bs-btn-border-color: var(--dash-muted);
+    --bs-btn-hover-color: var(--dash-on-action);
+    --bs-btn-hover-bg: var(--dash-action);
+    --bs-btn-hover-border-color: var(--dash-action);
+    --bs-btn-active-color: var(--dash-on-action);
+    --bs-btn-active-bg: var(--dash-action);
+    --bs-btn-active-border-color: var(--dash-action);
 }
 .site-service-overview .progress-bar {
     color: var(--dash-on-action);
