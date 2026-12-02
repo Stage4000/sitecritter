@@ -61,6 +61,27 @@ final class BlogService
             foreach($assets as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
         }
         $workspace = ['service'=>['id'=>$serviceId,'name'=>$site['service_name']],'website'=>['id'=>(int)$site['id'],'name'=>$site['name'],'theme_json'=>$site['theme_json']], 'canEdit'=>true,'articles'=>$articles,'article'=>$article,'assets'=>array_map(static fn(array $a):array=>['id'=>$a['id'],'original_name'=>$a['original_name']],$assets),'revisions'=>$revisions,'nextBefore'=>$more?(int)$articles[count($articles)-1]['id']:null,'selectedAsset'=>$selected];
+        if ($includeTopics) {
+            $categoryJson = "JSON_EXTRACT(r.content_json, '$.category')";
+            $mysql = $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+            $category = $mysql ? "JSON_UNQUOTE($categoryJson)" : $categoryJson;
+            $isText = $mysql ? "JSON_TYPE($categoryJson) = 'STRING'" : "JSON_TYPE(r.content_json, '$.category') = 'text'";
+            // Exact bytes keep case/accent variants distinct even under a database collation.
+            $topicRows = $this->rows("SELECT DISTINCT HEX($category) AS topic_hex
+                FROM website_articles a INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision
+                WHERE a.website_id=:website AND $isText AND $category <> '' ORDER BY topic_hex LIMIT 51",
+                ['website'=>(int)$site['id']]);
+            $workspace['savedTopicsLimited'] = count($topicRows) > 50;
+            $workspace['savedTopics'] = [];
+            foreach (array_slice($topicRows, 0, 50) as $row) {
+                $label = hex2bin((string)$row['topic_hex']);
+                if ($label === false || $label === '' || $label !== trim($label) || strlen($label) > 80
+                    || preg_match('//u', $label) !== 1 || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $label)) {
+                    throw new RuntimeException('Invalid saved article topic.');
+                }
+                $workspace['savedTopics'][] = $label;
+            }
+        }
         if ($includePlan && $articleId !== null) {
             $workspace['publicationPlan'] = $this->publicationPlan((int) $site['id'], $articleId);
         }

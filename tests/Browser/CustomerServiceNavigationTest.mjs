@@ -380,3 +380,22 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1280,'light',true]])t
     assert.equal(await rows.count(),2);
     await fits(page);
 });
+
+test('invoice group counts lead to the exact section by keyboard without JavaScript',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/dashboard?invoice_fixture=1');
+    const menu=page.getByRole('navigation',{name:'Invoice sections'});
+    for(const [label,group,invoice] of [['Needs payment (2)','payment',41],['Invoice history (2)','history',43]]){
+        const link=menu.getByRole('link',{name:label,exact:true});
+        assert.ok((await link.boundingBox()).height>=44);
+        const hash='#invoices-'+group+'-heading';
+        await link.press('Enter');
+        await page.waitForURL(url=>url.hash===hash);
+        const heading=page.locator(hash);
+        assert.equal(await heading.evaluate(el=>el===document.activeElement),true);
+        assert.equal(await heading.locator('..').getByText('Invoice #'+invoice,{exact:true}).count(),1);
+    }
+    await fits(page);
+    await page.goto(origin+'/dashboard');
+    assert.equal(await page.getByRole('navigation',{name:'Invoice sections'}).count(),0);
+});

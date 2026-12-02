@@ -104,11 +104,13 @@ test('product draft search works on a phone without JavaScript', async t => {
     const search = page.getByRole('searchbox', { name: 'Find a product draft by name or SKU' });
     await search.fill('mug-01');
     await keyboard(page, page.getByRole('button', { name: 'Search', exact: true }));
+    await page.waitForURL(url => url.pathname === base + '/products' && url.searchParams.get('q') === 'mug-01');
     await page.getByRole('link', { name: 'Studio mug', exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('q'), 'mug-01');
     assert.equal(await page.getByRole('link', { name: 'Canvas bag', exact: true }).count(), 0);
     await fits(page);
     await keyboard(page, page.getByRole('link', { name: 'Clear search', exact: true }));
+    await page.waitForURL(origin + base + '/products');
     await page.getByRole('link', { name: 'Canvas bag', exact: true }).waitFor();
     assert.equal(new URL(page.url()).search, '');
 });
@@ -124,6 +126,7 @@ test('availability filter combines with search and clears independently without 
     await page.getByRole('searchbox', { name: 'Find a product draft by name or SKU' }).fill('canvas');
     await page.getByLabel('Product availability setting').selectOption('unavailable');
     await keyboard(page, page.getByRole('button', { name: 'Search', exact: true }));
+    await page.waitForURL(url => url.pathname === base + '/products' && url.searchParams.get('q') === 'canvas' && url.searchParams.get('availability') === 'unavailable');
     await page.getByRole('link', { name: 'Canvas bag', exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('availability'), 'unavailable');
     assert.equal(await page.getByRole('link', { name: 'Canvas mug', exact: true }).count(), 0);
@@ -131,6 +134,7 @@ test('availability filter combines with search and clears independently without 
     await page.getByText('Availability setting: Unavailable', { exact: true }).waitFor();
     await fits(page);
     await keyboard(page, page.getByRole('link', { name: 'Clear availability filter', exact: true }));
+    await page.waitForURL(origin + base + '/products?q=canvas');
     await page.getByRole('link', { name: 'Canvas mug', exact: true }).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('q'), 'canvas');
     assert.equal(new URL(page.url()).searchParams.has('availability'), false);
@@ -420,6 +424,7 @@ for (const [width,javascript] of [[390,false],[1280,true]]) test('find saved quo
     const search = page.getByRole('searchbox', {name:'Find a saved quote by item name or SKU', exact:true});
     await search.fill('ceramic-01');
     await keyboard(page, page.getByRole('button', {name:'Search', exact:true}));
+    await page.waitForURL(origin + quotes + '?q=ceramic-01');
     const first = page.getByRole('link', {name:'Quote 1', exact:true});
     await first.waitFor();
     assert.equal(new URL(page.url()).searchParams.get('q'), 'ceramic-01');
@@ -437,6 +442,17 @@ for (const [width,javascript] of [[390,false],[1280,true]]) test('find saved quo
     await keyboard(page, page.getByRole('link', {name:'Back to checkout drafts', exact:true}));
     await page.waitForURL(origin + quotes + '?q=ceramic-01');
     assert.equal(await search.inputValue(), 'ceramic-01');
+    await search.fill('#2');
+    await keyboard(page,page.getByRole('button',{name:'Search',exact:true}));
+    await page.waitForURL(origin + quotes + '?q=%232');
+    await page.getByRole('link',{name:'Quote 2',exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Quote 1',exact:true}).count(),0);
+    await keyboard(page,page.getByRole('link',{name:'Quote 2',exact:true}));
+    await page.getByRole('heading',{name:'Checkout quote 2',exact:true}).waitFor();
+    await keyboard(page,page.getByRole('link',{name:'Back to checkout drafts',exact:true}));
+    await page.waitForURL(origin + quotes + '?q=%232');
+    assert.equal(new URL(page.url()).searchParams.get('q'),'#2');
+    assert.equal(await search.inputValue(),'#2');
     await keyboard(page, page.getByRole('link', {name:'Clear search', exact:true}));
     await page.waitForURL(origin + quotes);
     assert.equal(await page.getByRole('link', {name:'Quote 2', exact:true}).count(), 1);
@@ -630,6 +646,42 @@ test('older variants stay in context after native validation and a successful st
     assert.deepEqual(final.website_store_checkout_drafts, initial.state.website_store_checkout_drafts);
     assert.deepEqual(final.published, initial.state.published);
     await fits(page);
+});
+
+for(const [width,javascript] of [[390,false],[1280,true]])test('find eligible quote variants and return to filtered older choices at '+width+'px',{timeout:40000},async t=>{
+    const {page,fixture,responses}=await environment(t,width,javascript);
+    await fixture({method:'POST',path:base+'/products/new',form:productFields});
+    for(let n=1;n<=28;n++)await fixture({method:'POST',path:product+'/variants/new',form:{...variantFields,name:'Choice '+n,sku:'CHOICE-'+n}});
+    await fixture({method:'POST',path:product+'/variants/new',form:{...variantFields,name:'Choice unavailable',sku:'BLOCKED',available:'0'}});
+    await fixture({method:'POST',path:product+'/variants/new',form:{...variantFields,name:'Choice empty',sku:'EMPTY',stock_quantity:'0'}});
+    const initial=await fixture({path:product+'/quote'});
+    await page.goto(origin+product+'/quote');
+    const search=page.getByRole('searchbox',{name:'Find an available variant by name or SKU',exact:true});
+    await search.fill('Choice');
+    await Promise.all([page.waitForURL(url=>url.searchParams.get('q')==='Choice'&&!url.searchParams.has('before')),keyboard(page,page.getByRole('button',{name:'Search choices',exact:true}))]);
+    assert.equal(await page.getByRole('link',{name:'Choice unavailable',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Choice empty',exact:true}).count(),0);
+    await Promise.all([page.waitForURL(url=>url.searchParams.has('before')),keyboard(page,page.getByRole('link',{name:'Browse older choices',exact:true}))]);
+    const before=new URL(page.url()).searchParams.get('before');
+    assert.ok(before);
+    assert.equal(new URL(page.url()).searchParams.get('q'),'Choice');
+    await Promise.all([page.waitForURL(url=>url.pathname.endsWith('/variants/1/quote')),keyboard(page,page.getByRole('link',{name:'Choice 1',exact:true}))]);
+    assert.equal(new URL(page.url()).searchParams.get('choices_q'),'Choice');
+    await page.getByLabel('Quantity',{exact:true}).fill('8');
+    await keyboard(page,page.getByRole('button',{name:'Save quote',exact:true}));
+    await page.getByRole('alert').filter({hasText:'recorded stock'}).waitFor();
+    const back=page.getByRole('link',{name:'Back to these variant choices',exact:true});
+    assert.equal(await back.getAttribute('href'),product+'/quote?before='+before+'&q=Choice');
+    await Promise.all([page.waitForURL(url=>url.pathname.endsWith('/products/1/quote')),keyboard(page,back)]);
+    assert.equal(await search.inputValue(),'Choice');
+    assert.equal(new URL(page.url()).searchParams.get('before'),before);
+    await Promise.all([page.waitForURL(url=>url.search===''),keyboard(page,page.getByRole('link',{name:'Clear choice search',exact:true}))]);
+    assert.equal(new URL(page.url()).search,'');
+    await search.fill('BLOCKED');
+    await keyboard(page,page.getByRole('button',{name:'Search choices',exact:true}));
+    await page.getByText('No matching available variants',{exact:true}).waitFor();
+    await fits(page);
+    assert.deepEqual(responses.at(-1).state,initial.state);
 });
 
 for(const [width,javascript] of [[390,false],[1280,true]])test('compare a saved quote with the current item in a separate tab at '+width+'px',{timeout:30000},async t=>{
