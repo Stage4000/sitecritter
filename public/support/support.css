@@ -11,3 +11,5 @@ select{max-width:100%}
 #subject-label input{display:block;width:100%}
 header #close-embed{background:transparent;color:inherit;border-color:currentColor;min-height:44px}
 header #close-embed:focus-visible{outline-color:currentColor}
+
+#conversation-topic{font-size:1.1rem;margin:0 0 .5rem;overflow-wrap:anywhere}
