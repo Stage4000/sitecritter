@@ -6,6 +6,16 @@
     <a class="site-link mb-3" href="<?= e($quotesReturnPath ?? $quotesPath) ?>">Back to checkout drafts</a>
     <p><strong>Private quote preview — not published.</strong></p>
     <p>This is a saved item estimate, not an order or a working checkout. No stock is reserved and no payment is taken.</p>
+    <div class="store-quote-preview__screen-only mb-3" data-quote-reference>
+        <label class="form-label fw-semibold" for="store-quote-reference">Quote reference</label>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <input class="form-control" style="min-height:48px;max-width:12rem" id="store-quote-reference" type="text" readonly
+                value="#<?= e((string) (int) $draft['id']) ?>" aria-describedby="store-quote-reference-help">
+            <button class="btn btn-outline-secondary" style="min-height:48px" type="button" data-quote-reference-copy hidden>Copy quote reference</button>
+        </div>
+        <p class="form-text" id="store-quote-reference-help">Select this reference to copy it, then use it in this website’s checkout draft search. The estimate remains private.</p>
+        <p class="small mb-0" data-quote-reference-status role="status"></p>
+    </div>
     <div class="store-quote-preview__layout">
         <section class="store-quote-preview__panel" aria-labelledby="quote-item-heading">
             <h2 id="quote-item-heading" class="h4">Saved item</h2>
@@ -57,3 +67,5 @@
 .store-quote-preview__subtotal { font-size:1.5rem; font-weight:700; }
 @media(min-width:48rem) { .store-quote-preview__layout { grid-template-columns:minmax(0,2fr) minmax(0,1fr); } }
 </style>
+
+<script src="/assets/store-quote-reference.js?v=1" defer></script>
