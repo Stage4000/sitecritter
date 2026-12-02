@@ -3,6 +3,12 @@ name: CI
 on:
   push:
 
+# Only obsolete feature-branch or PR runs share a group. Main and tags keep
+# independent run IDs so each release revision retains its check evidence.
+concurrency:
+  group: sitecritter-ci-${{ github.ref_type == 'branch' && github.ref_name != 'main' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

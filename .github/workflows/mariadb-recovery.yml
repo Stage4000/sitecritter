@@ -2,7 +2,15 @@ name: Synthetic MariaDB recovery
 
 on:
   push:
+    branches: [main]
+    tags: ['**']
   pull_request:
+
+# Only obsolete feature-branch or PR runs share a group. Main and tags keep
+# independent run IDs so each release revision retains its check evidence.
+concurrency:
+  group: sitecritter-mariadb-recovery-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
