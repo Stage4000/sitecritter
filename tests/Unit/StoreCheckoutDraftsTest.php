@@ -385,18 +385,27 @@ return [
             $find = $send('GET', $quotes . '?q=ceramic');
             test_assert_same(200, $find['status']);
             test_assert_same(25, preg_match_all('~>Quote [0-9]+</a>~', $find['body']));
+            test_assert_true(str_contains($find['body'], '<strong>26 matching saved quotes</strong>') && str_contains($find['body'], '· 25 on this page'));
+            $all = $send('GET', $quotes);
+            test_assert_true(str_contains($all['body'], '<strong>27 saved quotes</strong>'));
+            $emptyPage = $send('GET', $quotes . '?q=ceramic&before=1');
+            test_assert_true(str_contains($emptyPage['body'], '<strong>26 matching saved quotes</strong>') && str_contains($emptyPage['body'], '· 0 on this page'));
+            $noMatches = $send('GET', $quotes . '?q=unrecorded');
+            test_assert_true(str_contains($noMatches['body'], '<strong>0 matching saved quotes</strong>') && str_contains($noMatches['body'], '· 0 on this page'));
             test_assert_true(str_contains($find['body'], '?q=ceramic&amp;before=2">Older quotes'));
             foreach (['different website', 'Changed live draft', '>Quote 27</a>', '>Quote 1</a>'] as $notFound) {
                 test_assert_true(!str_contains($find['body'], $notFound));
             }
             $older = $send('GET', $quotes . '?q=ceramic&before=2');
             test_assert_true(str_contains($older['body'], $quotes . '/1?q=ceramic&amp;before=2">Quote 1'));
+            test_assert_true(str_contains($older['body'], '<strong>26 matching saved quotes</strong>') && str_contains($older['body'], '· 1 on this page'));
             test_assert_true(str_contains($older['body'], $quotes . '?q=ceramic">Newest quotes'));
             $detail = $send('GET', $quotes . '/1?q=ceramic&before=2');
             test_assert_true(str_contains($detail['body'], $quotes . '?q=ceramic&amp;before=2">Back to checkout drafts'));
             foreach (['Gloss', 'GLOSS-1'] as $query) {
                 $variant = $send('GET', $quotes . '?q=' . $query);
                 test_assert_true(str_contains($variant['body'], '>Quote 27</a>') && !str_contains($variant['body'], '>Quote 26</a>'));
+                test_assert_true(str_contains($variant['body'], '<strong>1 matching saved quote</strong>'));
             }
             test_assert_true(str_contains($send('GET', $quotes . '?q=STONE-1')['body'], '>Quote 26</a>'));
             $reference=$send('GET',$quotes.'?q=%2327');
@@ -407,11 +416,15 @@ return [
                 test_assert_true(str_contains($send('GET',$quotes.'?q='.$missingReference)['body'],'No matching quotes'));
             }
 
-            test_assert_true(str_contains($send('GET', $quotes . '?q=%25_%21')['body'], '>Quote 26</a>'));
+            $literal = $send('GET', $quotes . '?q=%25_%21');
+            test_assert_true(str_contains($literal['body'], '>Quote 26</a>') && str_contains($literal['body'], '<strong>26 matching saved quotes</strong>'));
+            $otherWebsite = $send('GET', '/services/11/store/quotes?q=ceramic');
+            test_assert_true(str_contains($otherWebsite['body'], '<strong>1 matching saved quote</strong>'));
             test_assert_true(str_contains($send('GET', $quotes . '?q=%25missing')['body'], 'No matching quotes'));
             foreach (['q%5B%5D=ceramic', 'q=ceramic%0Ainvalid', 'q=%FF', 'q=' . str_repeat('a', 81)] as $invalid) {
                 $rejected = $send('GET', $quotes . '?' . $invalid);
                 test_assert_same(422, $rejected['status']);
+                test_assert_true(!str_contains($rejected['body'], 'data-quote-result-summary'));
                 test_assert_true(str_contains($rejected['body'], 'Clear search') && !str_contains($rejected['body'], '>Quote 26</a>'));
             }
             test_assert_true(str_contains($send('GET', $quotes . '/1?q=ceramic&before=broken')['body'], $quotes . '">Back to checkout drafts'));

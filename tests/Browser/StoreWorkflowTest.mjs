@@ -86,7 +86,7 @@ test('variant name or SKU search keeps filtered context on a narrow no-JS screen
     await page.goto(origin + variants);
     await page.getByRole('searchbox', {name:'Find a variant by name or SKU'}).fill('mug-blue');
     await keyboard(page, page.getByRole('button', {name:'Filter', exact:true}));
-    await page.waitForURL(url => url.pathname.endsWith('/variants') && url.searchParams.get('q') === 'mug-blue', { waitUntil: 'commit' });
+    await page.waitForURL(url => url.pathname === variants && url.searchParams.get('q') === 'mug-blue', { waitUntil: 'commit' });
     await page.getByRole('link', {name:'Blue glaze', exact:true}).waitFor();
     assert.equal(await page.getByRole('link', {name:'Red clay', exact:true}).count(), 0);
     assert.equal(new URL(page.url()).searchParams.get('q'), 'mug-blue');
@@ -783,6 +783,40 @@ for(const [width,javascript] of [[390,false],[1280,true]])test('compare a saved 
     assert.deepEqual(responses.at(-1).state,before.state);
     await fits(page);await fits(current);
     await current.close();
+});
+
+test('quote result totals stay scoped to the search across older and empty pages without JavaScript', async t => {
+    const { page, fixture, responses } = await environment(t, 390, false);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:productFields})).status,302);
+    for(let i=0;i<26;i++) assert.equal((await fixture({method:'POST',path:product+'/quote',form:{...csrf,product_revision:'1',quantity:'1',operation_key:i.toString(16).padStart(64,'0')}})).status,302);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:{...productFields,name:'Canvas bag',sku:'BAG-01'}})).status,302);
+    assert.equal((await fixture({method:'POST',path:base+'/products/2/quote',form:{...csrf,product_revision:'1',quantity:'1',operation_key:'b'.repeat(64)}})).status,302);
+    const foreign='/services/11/store/products';
+    assert.equal((await fixture({method:'POST',path:foreign+'/new',form:{...productFields,name:'Outside mug'}})).status,302);
+    const before=(await fixture({method:'POST',path:foreign+'/3/quote',form:{...csrf,product_revision:'1',quantity:'1',operation_key:'c'.repeat(64)}})).state;
+    await page.goto(origin+base+'/quotes');
+    await page.getByText('27 saved quotes',{exact:true}).waitFor();
+    const search=page.getByRole('searchbox',{name:'Find a saved quote by item name or SKU'});
+    await search.fill('MUG-01');
+    await keyboard(page,page.getByRole('button',{name:'Search',exact:true}));
+    await page.getByText('26 matching saved quotes',{exact:true}).waitFor();
+    assert.match(await page.locator('[data-quote-result-summary]').innerText(), /25 on this page/);
+    // Older navigation remains at the end of the 25 visible quote cards.
+    const older=page.getByRole('link',{name:'Older quotes',exact:true});await older.focus();await older.press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('before')==='2');
+    assert.match(await page.locator('[data-quote-result-summary]').innerText(),/26 matching saved quotes[\s\S]*1 on this page/);
+    await page.goto(origin+base+'/quotes?q=MUG-01&before=1');
+    assert.match(await page.locator('[data-quote-result-summary]').innerText(),/26 matching saved quotes[\s\S]*0 on this page/);
+    await page.getByRole('heading',{name:'No older matching quotes',exact:true}).waitFor();
+    await keyboard(page,page.getByRole('link',{name:'Newest quotes',exact:true}));
+    await page.waitForURL(url=>url.searchParams.get('q')==='MUG-01'&&!url.searchParams.has('before'));
+    assert.match(await page.locator('[data-quote-result-summary]').innerText(),/25 on this page/);
+    await page.goto(origin+base+'/quotes?q=BAG-01');
+    await page.getByText('1 matching saved quote',{exact:true}).waitFor();
+    await page.goto(origin+base+'/quotes?q=missing');
+    await page.getByText('0 matching saved quotes',{exact:true}).waitFor();
+    await fits(page);assert.deepEqual(responses.at(-1).state,before);
+    assert.equal(before.jobs,0);assert.deepEqual(before.published,['.','..']);
 });
 
 for(const [width,javaScriptEnabled] of [[390,false],[1440,true]]) test(`prepare a fresh estimate from saved quantity at ${width}px, JS ${javaScriptEnabled}`,async t=>{
