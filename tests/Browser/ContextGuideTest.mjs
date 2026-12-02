@@ -2,7 +2,6 @@ import {test, before, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
 
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE
@@ -10,10 +9,10 @@ const {chromium}=await import(process.env.PLAYWRIGHT_MODULE
 const fixture=new URL('../Fixtures/ContextGuide/',import.meta.url);
 const html=readFileSync(new URL('demo.html',fixture),'utf8');
 const moduleSource=readFileSync(new URL('guide.mjs',fixture),'utf8');
-const screenshots=process.env.CONTEXT_GUIDE_SCREENSHOTS || resolve(tmpdir(),'sitecritter-context-guide');
+const screenshots=process.env.CONTEXT_GUIDE_SCREENSHOTS;
 let browser;
 before(async()=>{
-    mkdirSync(screenshots,{recursive:true});
+    if (screenshots) mkdirSync(screenshots,{recursive:true});
     browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN || '/usr/bin/chromium',headless:true});
 });
 after(async()=>{await browser?.close();});
@@ -60,7 +59,7 @@ for(const width of [320,1440]) for(const colorScheme of ['light','dark']) {
         assert.equal(await page.locator('#preview').innerText(),'About our garden');
         assert.match(await page.getByRole('status').innerText(),/Nothing has been saved or published/);
         await page.locator('#title').fill('Updated title');assert.match(await page.getByRole('status').innerText(),/Review it again/);
-        await page.screenshot({path:resolve(screenshots,`guide-${width}-${colorScheme}.png`),fullPage:true});
+        if (screenshots) await page.screenshot({path:resolve(screenshots,`guide-${width}-${colorScheme}.png`),fullPage:true});
         await page.getByRole('button',{name:'Hide this tip'}).focus();await page.keyboard.press('Enter');
         assert.equal(await panel.isVisible(),false);assert.equal(await page.locator('#instruction').isVisible(),true);
         assert.equal(await page.locator('#title').inputValue(),'Updated title');
