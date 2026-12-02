@@ -17,6 +17,7 @@ $servicePath = '/services/' . (int) $service['id'];
     <div class="article-actions">
         <a class="site-link" href="<?= e($articleListReturnPath ?? $servicePath . '/articles') ?>">Back to saved drafts</a>
         <a class="site-link" href="<?= e($servicePath . '/articles/' . (int) $article['id']) ?>">Back to draft</a>
+        <a class="site-link" href="<?= e($servicePath . '/articles/' . (int) $article['id'] . '/download') ?>">Download latest saved text</a>
         <a class="site-link" href="<?= e($servicePath . '/articles/time-preview?article=' . (int) $article['id']) ?>">Plan a publication time</a>
         <?php if ($releaseReviewAvailable ?? false): ?>
             <a class="site-link" href="<?= e($servicePath . '/articles/' . (int) $article['id'] . '/release') ?>">Review Blog release</a>

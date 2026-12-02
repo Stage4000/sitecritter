@@ -17,6 +17,32 @@ final class BlogController
     public function saveNew(Request $r):Response{return $this->handle($r,'save-new');}
     public function save(Request $r):Response{return $this->handle($r,'save');}
     public function preview(Request $r):Response{return $this->handle($r,'preview');}
+    public function download(Request $request): Response
+    {
+        $headers = ['Cache-Control'=>'private, no-store', 'X-Content-Type-Options'=>'nosniff'];
+        try {
+            $user = $this->app->auth()->refreshUser();
+            if (!$user) return $this->app->redirect('/login')->withHeaders($headers);
+            $roles = (array) ($user['roles'] ?? []);
+            if (in_array('admin', $roles, true)) return $this->app->redirect('/admin')->withHeaders($headers);
+            if (!in_array('customer', $roles, true)) throw new \DomainException('Article unavailable.');
+            $service = $this->number($request->route('id'), 1);
+            $article = $this->number($request->route('articleId'), 1);
+            $customer = (int) ($user['customer_id'] ?? 0);
+            $version = $request->route('version');
+            $context = $version === null ? $this->app->blog()->workspace($customer, $service, $article)
+                : $this->app->blog()->version($customer, $service, $article, $this->number($version, 1));
+            $revision = (int) $context['article']['revision'];
+            $text = \App\Services\BlogDraftText::render($context['article']['content'], $revision);
+        } catch (\DomainException) {
+            return $this->app->render('customer/articles-unavailable', [], 404)->withHeaders($headers);
+        } catch (\Throwable) {
+            return $this->app->render('customer/articles-unavailable', [], 503)->withHeaders($headers);
+        }
+        return new Response($text, 200, $headers + ['Content-Type'=>'text/plain; charset=utf-8',
+            'Content-Disposition'=>'attachment; filename="article-'.$article.'-version-'.$revision.'.txt"']);
+    }
+
     public function layout(Request $request): Response
     {
         return $this->layoutAction($request, 'settings');
