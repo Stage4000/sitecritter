@@ -33,9 +33,24 @@ $listPath = $forumPath . '/threads' . ($category === null ? '' : '?category=' . 
     <?php endif; ?>
 
     <?php if ($threads === []): ?>
-        <section class="card card-body bg-body-tertiary">
-            <h2 class="h5"><?= $before === null ? 'No threads yet' : 'No older threads' ?></h2>
-            <?php if ($before === null && $category === null): ?><p class="mb-0">Open an active category to start a discussion.</p><?php endif; ?>
+        <section class="card card-body bg-body-tertiary" aria-labelledby="forum-thread-empty">
+            <h2 class="h5" id="forum-thread-empty"><?= $before === null ? 'No threads yet' : 'No older threads' ?></h2>
+            <?php if ($before === null && $category === null): ?>
+                <?php $activeChoices = array_filter($threadCategoryLinks ?? [], static fn (array $entry): bool => !$entry['archived']); ?>
+                <?php if ($activeChoices !== []): ?>
+                    <p>Choose a category for your first private discussion.</p>
+                    <ul class="list-unstyled d-flex flex-wrap gap-2 mb-3">
+                        <?php foreach ($activeChoices as $entry): ?>
+                            <li><a class="site-link" href="<?= e($forumPath) ?>/categories/<?= (int) $entry['id'] ?>/threads/new">Start in <?= e($entry['name']) ?></a></li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php else: ?>
+                    <p>Open Categories to find an active category or add one before starting a discussion.</p>
+                <?php endif; ?>
+                <a class="site-link align-self-start" href="<?= e($forumPath) ?>">Manage categories</a>
+            <?php elseif ($before === null && !$category['archived']): ?>
+                <p class="mb-0">Start a thread to add the first private discussion to this category.</p>
+            <?php endif; ?>
         </section>
     <?php else: ?>
         <ul class="forum-threads">

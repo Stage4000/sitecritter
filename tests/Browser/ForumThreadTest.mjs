@@ -464,3 +464,16 @@ for (const [width, javascript] of [[390, true], [1280, true], [390, false]]) {
         assert.equal(responses.at(-1).status, 200); await fits(page);
     });
 }
+
+test('start the first private discussion from All threads without opening the category picker', async t => {
+    const { page, responses } = await environment(t, 320, false);
+    await page.goto(origin + root + '/threads');
+    await page.getByRole('heading', { name: 'No threads yet', exact: true }).waitFor();
+    const direct = page.getByRole('link', { name: 'Start in Questions <guide>', exact: true });
+    assert.equal(await direct.getAttribute('href'), root + '/categories/1/threads/new');
+    await fits(page);
+    await keyboard(page, direct);
+    await page.waitForURL(origin + root + '/categories/1/threads/new');
+    await page.getByRole('heading', { name: 'Start a thread', exact: true }).waitFor();
+    assert.deepEqual(responses.at(-1).threads, []);
+});
