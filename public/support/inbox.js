@@ -69,12 +69,20 @@ async function loadInbox(){
  else if(notificationProblem)state('Browser notifications are unavailable. The inbox is still connected.');
  else state('Connected. Messages are saved on the server.');
 }
+function clearTicketLink(){
+ const url=new URL(location.href);url.searchParams.delete('ticket');history.replaceState(null,'',url.pathname+url.search+url.hash);
+}
 async function openTicket(id){
  if(pending){state('Resolve the uncertain reply before switching tickets, or reload to abandon it.',true);return}
  if(Number(id)===conversation){try{await loadHistory()}catch(error){state(error.message,true)};return}
  if(!canLeave())return;
+ history.replaceState(null,'','?'+new URLSearchParams({workspace:String(workspace),ticket:String(id)}));
  conversation=Number(id);cursor=0;version=0;ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;rendered.clear();$('messages').replaceChildren();$('internal').checked=false;epoch++;
- try{await loadHistory()}catch(e){state(e.message,true)}; // No implicit read acknowledgement until content is actually shown.
+ try{await loadHistory()}catch(e){
+  if(conversation!==Number(id))return;
+  if(e.status===404){conversation=0;cursor=0;version=0;epoch++;$('subject').textContent='Ticket unavailable';clearTicketLink()}
+  state(e.message,true);
+ }; // No implicit read acknowledgement until content is actually shown.
 }
 async function loadHistory(){
  if(!conversation)return;
@@ -110,7 +118,8 @@ $('workspace-form').onsubmit=async e=>{
  $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('internal').checked=false;$('subject').textContent='Select a ticket';
  workspace=Number($('workspace').value);if(!Number.isSafeInteger(workspace)||workspace<1)return;
  history.replaceState(null,'','?workspace='+workspace);
- await poll();timer=setInterval(poll,5000);
+ const restore=initialTicket;initialTicket=0;const generation=epoch;
+ await poll();if(restore&&generation===epoch&&activeUser>0)await openTicket(restore);timer=setInterval(poll,5000);
 };
 $('reply').onsubmit=async e=>{
  e.preventDefault();if(!conversation)return;
@@ -155,7 +164,8 @@ function deviceControls(result){
  $('manage-devices').title=result.persistent===false?'Review your remembered support devices.':'Sign in to SiteCritter to manage remembered devices.';
  $('support-signin').hidden=result.persistent===false;
 }
-function clearPrivate(heading){
+function clearPrivate(heading,forgetLink=true){
+ if(forgetLink)clearTicketLink();
  epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;activeUser=0;inboxBefore=0;nextInboxBefore=0;
  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('subject').textContent=heading;
@@ -220,6 +230,8 @@ $('quiet').onclick=()=>{quiet=!quiet;$('quiet').setAttribute('aria-pressed',Stri
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')poll()});
 const initial=new URL(location.href).searchParams.get('workspace');
 const requestedWorkspace=initial&&/^[0-9]+$/.test(initial)?Number(initial):0;
+const ticketParameter=new URL(location.href).searchParams.get('ticket');
+let initialTicket=ticketParameter&&/^[1-9][0-9]*$/.test(ticketParameter)&&Number.isSafeInteger(Number(ticketParameter))?Number(ticketParameter):0;
 (async()=>{
  try{
   const result=await api('workspaces',{workspace:requestedWorkspace},true);choices('workspace',result.workspaces,'Choose a support workspace');
@@ -244,5 +256,5 @@ const requestedWorkspace=initial&&/^[0-9]+$/.test(initial)?Number(initial):0;
 if(!panelSurface&&'serviceWorker'in navigator)navigator.serviceWorker.register('/support/sw.js',{scope:'/support/'}).catch(()=>{});
 
 // Remove private DOM/password/draft snapshots before history navigation. Network-only SW caches are separate from browser back/forward snapshots.
-window.addEventListener('pagehide',()=>clearPrivate('Sign in to continue'));
+window.addEventListener('pagehide',()=>clearPrivate('Sign in to continue',false));
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});

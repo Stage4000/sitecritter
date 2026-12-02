@@ -633,3 +633,36 @@ for(const ambiguous of [false,true]){
   assert.equal(await agent.locator('#messages').innerText(),'');
  });
 }
+
+for(const width of [390,1280])test('ticket links restore an authorized older thread and keep draft and tenant boundaries at '+width+'px',{timeout:45000},async t=>{
+    const {agent,origin,fixture}=await environment(t,width,false,false);fixture('many-tickets');
+    await agent.goto(origin+'/support/?workspace=1&ticket=1');
+    await agent.getByRole('heading',{name:'Paged ticket 0',exact:true}).waitFor();
+    assert.equal(await agent.locator('#inbox button').count(),100);
+    assert.equal(new URL(agent.url()).searchParams.get('ticket'),'1');
+    const input=agent.getByLabel('Reply',{exact:true});
+    await input.fill('Keep unsent link draft');
+    const other=agent.getByRole('button',{name:/Paged ticket 100 ·/});
+    await other.click();
+    assert.equal(new URL(agent.url()).searchParams.get('ticket'),'1');
+    assert.equal(await input.inputValue(),'Keep unsent link draft');
+    await input.fill('');await keyboard(agent,other);
+    await agent.getByRole('heading',{name:'Paged ticket 100',exact:true}).waitFor();
+    assert.equal(new URL(agent.url()).searchParams.get('ticket'),'101');
+    await agent.reload();
+    await agent.getByRole('heading',{name:'Paged ticket 100',exact:true}).waitFor();
+    assert.equal(new URL(agent.url()).searchParams.get('ticket'),'101');
+    fixture('revoke');
+    await agent.waitForURL(url=>!url.searchParams.has('ticket'));
+    assert.equal(await agent.locator('#inbox button').count(),0);
+    fixture('switch');
+    await agent.goto(origin+'/support/?workspace=1&ticket=1');
+    await agent.locator('#status').filter({hasText:'Conversation not found.'}).waitFor();
+    assert.equal(new URL(agent.url()).searchParams.get('workspace'),'2');
+    assert.equal(new URL(agent.url()).searchParams.has('ticket'),false);
+    assert.doesNotMatch(await agent.locator('body').innerText(),/Paged ticket|Historical unread message/);
+    await agent.goto(origin+'/support/?workspace=2&ticket=not-an-id');
+    await agent.locator('#status').filter({hasText:'Connected.'}).waitFor();
+    assert.equal(new URL(agent.url()).searchParams.has('ticket'),false);
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
