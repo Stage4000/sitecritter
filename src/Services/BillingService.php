@@ -644,7 +644,7 @@ class BillingService
                 ['customer_id'=>$customerId,'invoice_id'=>$invoiceId,'terms_sha256'=>$terms['terms_sha256'],
                     'paid_amount'=>$terms['paid_amount'],'currency'=>'USD','trial_ends_at'=>$terms['trial_ends_at']]);
             $this->app->notifications()->notifyCustomer($customerId,'billing.signup_trial_converted','Your trial has ended',
-                'Your trial has ended and a paid invoice is ready at the monthly price you accepted. Payment is required; no payment has been recorded.',
+                'Your trial has ended and an unpaid invoice is ready at the monthly price you accepted. No automatic charge was made.',
                 ['invoice_id'=>$invoiceId,'service_id'=>$serviceId,'trial_ends_at'=>$terms['trial_ends_at']]);
             if (!$pdo->commit()) { throw new RuntimeException('Trial conversion could not be confirmed. Retry the same customer.'); }
             return $invoiceId;

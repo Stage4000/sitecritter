@@ -38,6 +38,7 @@ for (const [width, javaScriptEnabled] of [[320,false],[1280,true]]) {
         await form.getByRole('button',{name:'Accept terms and request trial'}).click();
         assert.equal(posts,0);
         assert.match(await form.innerText(),/14-day trial and automatic paid billing at \$12\.70 USD per month/);
+        assert.match(await page.locator('main').innerText(), /unpaid invoice.*not be charged automatically/);
         await consent.check();assert.equal(await form.evaluate(f=>f.checkValidity()),true);
         await form.getByRole('button',{name:'Accept terms and request trial'}).click();
         await posted;assert.equal(posts,1);

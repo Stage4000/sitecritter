@@ -35,7 +35,7 @@
         <h2 class="h4"><?= e($terms['product_name']) ?> · <?= e($terms['plan_name']) ?></h2>
         <p>Your <?= e((string)$terms['trial_days']) ?>-day trial begins when you confirm. The exact start and end dates will be recorded and shown on this page.</p>
         <p><strong>Paid billing begins automatically after the trial at $<?= e($terms['paid_amount']) ?> USD per month.</strong></p>
-        <p>A paid invoice will be created at that monthly price. Pay through the invoice’s checkout to start the paid billing period.</p>
+        <p>An unpaid invoice will be created at that monthly price. You will not be charged automatically. Pay through the invoice’s checkout to start the paid billing period.</p>
         <p>One signup trial per customer account, before its first service.</p>
         <form method="post" action="/trials/<?= e((string)$planId) ?>">
             <?= csrf_input() ?>
