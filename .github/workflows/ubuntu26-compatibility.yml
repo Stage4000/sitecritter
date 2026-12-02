@@ -159,6 +159,7 @@ jobs:
           node --test tests/Browser/PanelFieldLabelsTest.mjs
           node --test tests/Browser/BuilderQuickFactsTest.mjs
           node --test tests/Browser/StatisticsTest.mjs
+          node --test tests/Browser/ModuleRecoveryTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
           node --test tests/Browser/SignupFunnelTest.mjs
           node --test tests/Browser/CustomerServiceNavigationTest.mjs

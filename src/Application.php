@@ -495,7 +495,7 @@ class Application
     public function render(string $template, array $data = [], int $status = 200): Response
     {
         return new Response(
-            $this->view()->render($template, $data),
+            $this->view()->render($template, ['responseStatus' => $status] + $data),
             $status,
             ['Content-Type' => 'text/html; charset=utf-8']
         );

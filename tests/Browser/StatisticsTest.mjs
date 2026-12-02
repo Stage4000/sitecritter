@@ -172,8 +172,8 @@ for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[12
         assert.equal((await page.goto('https://statistics.example.test/services/10/statistics')).status(),503);
         assert.match(await page.locator('#statistics-error').innerText(),/Try opening it again/);
         await assertTextContrast(page,'#statistics-error','storage-error',contrastEvidence);
-        await page.getByRole('link',{name:'Return to dashboard'}).focus();
-        assert.equal(await page.getByRole('link',{name:'Return to dashboard'}).evaluate(el=>el.matches(':focus-visible')),true);
+        await page.getByRole('link',{name:'Back to my websites'}).focus();
+        assert.equal(await page.getByRole('link',{name:'Back to my websites'}).evaluate(el=>el.matches(':focus-visible')),true);
         await assertTextContrast(page,'#statistics-error','recovery-focus',contrastEvidence);
         if(process.env.STATISTICS_SCREENSHOT_DIR) await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-error-${width}-${colorScheme}.png`),fullPage:true});
         mode='unavailable';

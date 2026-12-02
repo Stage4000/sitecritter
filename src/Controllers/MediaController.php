@@ -162,7 +162,7 @@ final class MediaController
             return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
                 . '<title>Media unavailable</title><style>:root{color-scheme:light dark}body{font:1.1rem/1.6 system-ui;max-width:42rem;margin:2rem auto;padding:1rem}a{display:inline-block;padding:.75rem;min-height:44px;box-sizing:border-box}a:focus-visible{outline:3px solid currentColor;outline-offset:3px}</style>'
                 . '<main><h1>Media unavailable</h1><p>We could not load Media right now. Before uploading again, check the latest images from your website. Keep any draft edits open in their original tab.</p>'
-                . '<a href="/dashboard">Return to your dashboard</a></main></html>', 503,
+                . '<a href="/dashboard">Back to my websites</a></main></html>', 503,
                 self::PRIVATE_HEADERS + ['Content-Type' => 'text/html; charset=utf-8']);
         }
     }

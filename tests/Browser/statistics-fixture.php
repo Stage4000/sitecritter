@@ -26,11 +26,11 @@ try {
                     $data['report'] = array_replace($data['report'], ['visitors'=>2,'previousVisitors'=>0,'views'=>4,'previousViews'=>4]);
                 }
             }
-            $html=(new App\View\View(dirname(__DIR__,2).'/views',$this))->renderStandalone($template,$data);
+            $html=(new App\View\View(dirname(__DIR__,2).'/views',$this))->renderStandalone($template,['responseStatus'=>$status]+$data);
             $bootstrap = getenv('FORMS_BOOTSTRAP_CSS');
             if (!$bootstrap || !is_readable($bootstrap)) { throw new RuntimeException('Real Bootstrap fixture stylesheet is required.'); }
             $styles = file_get_contents($bootstrap) . "\n" . file_get_contents(dirname(__DIR__,2).'/public/assets/app.css');
-            $html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Statistics synthetic fixture</title><style>'.$styles.'</style></head><body>'.$html.'</body></html>';
+            $html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Statistics synthetic fixture</title><style>'.$styles.'</style></head><body><main id="sitecritter-app-main">'.$html.'</main></body></html>';
             echo json_encode(['html'=>$html,'status'=>$status],JSON_THROW_ON_ERROR);
             return new App\Http\Response('');
         }

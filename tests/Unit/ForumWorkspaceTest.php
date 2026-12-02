@@ -713,7 +713,7 @@ return [
                 foreach ($writes as [$path, $form]) {
                     [$status, , $body] = $send('POST', $path, $form + ['_csrf' => 'forum-permissions-fixture', 'actor_id' => '6']);
                     test_assert_same(403, $status, $path . ' ' . $form['action']);
-                    test_assert_true(str_contains($body, 'Your website permissions changed.'));
+                    test_assert_true(str_contains($body, 'Your website permissions may have changed.'));
                     test_assert_true(str_contains($body, 'href="/dashboard"'));
                 }
                 test_assert_same($savedCategories, $pdo->query('SELECT * FROM forum_categories ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));

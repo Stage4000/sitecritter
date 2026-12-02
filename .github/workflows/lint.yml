@@ -196,6 +196,7 @@ jobs:
           node --test tests/Browser/SiteHealthTest.mjs
           mkdir -p "$STATISTICS_SCREENSHOT_DIR"
           node --test tests/Browser/StatisticsTest.mjs
+          node --test tests/Browser/ModuleRecoveryTest.mjs
           node --test tests/Browser/FormsReceiptWorkflowTest.mjs
           node --test tests/Browser/ArticlePreviewTest.mjs
           node --test tests/Browser/ArticleHistoryTest.mjs

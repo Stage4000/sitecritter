@@ -283,7 +283,7 @@ for (const width of [390, 1440]) {
             ]) {
                 const denied = await fixture({ method: 'POST', path, form, actorChange });
                 assert.equal(denied.status, path.endsWith('/quote') ? 409 : 403, `${actorChange} ${path}: ${denied.body.match(/<p[^>]*role="alert"[^>]*>(.*?)<\/p>/s)?.[1] || denied.status}`); assert.deepEqual(denied.state, current);
-                assert.match(denied.body, /Your website permissions changed/);
+                assert.match(denied.body, path.endsWith('/quote') ? /Your website permissions changed/ : /Your website permissions may have changed\./);
                 await fixture({ path: product, actorChange: 'reset' });
             }
         }
