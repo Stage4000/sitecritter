@@ -120,7 +120,7 @@ class HostingRuntimeService
             $release = $payload['release_suspension_reason_sha256'];
             if (!is_string($release) || preg_match('/\A[a-f0-9]{64}\z/D', $release) !== 1
                 || !hash_equals($release, hash('sha256', (string) ($service['suspension_reason'] ?? '')))) {
-                throw new HostingIntentChanged('Hosting reactivation suspension binding changed.');
+                throw new HostingIntentChanged('Hosting reactivation was superseded by a changed suspension binding.');
             }
         }
     }
