@@ -31,7 +31,7 @@ async function freePort() {
     const server = net.createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening');
     const port = server.address().port; await new Promise(resolve => server.close(resolve)); return port;
 }
-async function environment(t, width, remember=false, legacySetup=true, firstBackendPort=null) {
+async function environment(t, width, remember=false, legacySetup=true, firstBackendPort=null, timezoneId=undefined) {
     const directory = mkdtempSync(join(tmpdir(), 'sc-support-browser-'));
     writeFileSync(join(directory, '.support-browser-fixture'), 'synthetic\n');
     mkdirSync(join(directory, 'bootstrap')); mkdirSync(join(directory, 'public'));
@@ -59,7 +59,7 @@ async function environment(t, width, remember=false, legacySetup=true, firstBack
         return { process: child, exit: once(child, 'exit') };
     };
     let running = startBackend();
-    const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce', ...(timezoneId?{timezoneId}:{}) });
     t.after(async () => {
         await context.close(); running.process.kill(); await running.exit;
         proxy.closeAllConnections(); await new Promise(resolve => proxy.close(resolve));
@@ -698,6 +698,41 @@ for(const width of [390,1280])test('ticket links restore an authorized older thr
     assert.equal(new URL(agent.url()).searchParams.has('ticket'),false);
     assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
+
+for(const timezoneId of ['America/New_York','Europe/Berlin']){
+ test('agent message saved times preserve UTC instants in '+timezoneId,{timeout:30000},async t=>{
+  const {context,visitor,agent,origin}=await environment(t,390,false,true,null,timezoneId);
+  await create(visitor);await open(agent,origin);
+  await agent.getByLabel('Reply',{exact:true}).fill('Public timestamp reply');
+  await agent.getByRole('button',{name:'Send',exact:true}).click();await agent.getByText('Public timestamp reply',{exact:true}).waitFor();
+  await agent.getByLabel('Internal note (agents only)').check();
+  await agent.getByLabel('Reply',{exact:true}).fill('Private timestamp note');
+  await agent.getByRole('button',{name:'Send',exact:true}).click();await agent.getByText('Private timestamp note',{exact:true}).waitFor();
+  const stamps=[1730611800,1730615400,'<script>invalid timestamp</script>'];
+  await context.route('**/support-api.php?**',async route=>{
+   if(new URL(route.request().url()).searchParams.get('action')!=='history')return route.continue();
+   const response=await route.fetch(),value=await response.json();
+   value.messages.forEach((message,index)=>{message.created_at=stamps[index]});
+   await route.fulfill({response,json:value});
+  });
+  await open(agent,origin);
+  const rows=agent.locator('#messages article');await rows.nth(2).waitFor();
+  assert.equal(await rows.count(),3);assert.equal(await agent.locator('#messages time').count(),2);
+  for(let index=0;index<2;index++){
+   const expected=new Date(stamps[index]*1000).toISOString(),time=rows.nth(index).locator('time');
+   assert.equal(await time.getAttribute('datetime'),expected);
+   assert.equal(await time.getAttribute('title'),'Saved '+expected);
+   const label=await agent.evaluate(seconds=>'Saved '+new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(new Date(seconds*1000)),stamps[index]);
+   assert.equal(await time.innerText(),label);
+  }
+  const labels=await agent.locator('#messages time').allTextContents();assert.notEqual(labels[0],labels[1],'The repeated clock hour must remain distinguishable by timezone.');
+  assert.equal(await agent.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone),timezoneId);
+  assert.match(await rows.nth(2).innerText(),/Internal note/);
+  assert.doesNotMatch(await agent.locator('#messages').innerText(),/Invalid Date|invalid timestamp/);
+  await visitor.reload();await visitor.getByText('Support: Public timestamp reply',{exact:true}).waitFor();
+  assert.doesNotMatch(await visitor.locator('body').innerText(),/Private timestamp note/);
+ });
+}
 
 test('subject search reaches older matching tickets and keeps the open reply draft',{timeout:45000},async t=>{
  const {agent,origin,fixture,context}=await environment(t,390);fixture('search-tickets');
