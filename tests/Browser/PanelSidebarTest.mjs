@@ -169,3 +169,19 @@ test('staff pages retain their own canvas without customer palette tokens',async
     const {page}=await environment(t,{mode:'staff',width:1440,path:'/admin/customers'});
     assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).getPropertyValue('--dash-action').trim()),'');
 });
+
+for(const width of [390,1280])test(`dashboard payment-needed invoices precede history without JavaScript at ${width}px`,async t=>{
+    const {page}=await environment(t,{surface:'dashboard',width,javascript:false,invoiceFixture:true});
+    const payment=page.getByRole('region',{name:'Needs payment',exact:true});
+    const history=page.getByRole('region',{name:'Invoice history',exact:true});
+    assert.deepEqual(await payment.locator('[id^="invoice-"]').evaluateAll(rows=>rows.map(row=>row.id)),['invoice-5','invoice-3']);
+    assert.deepEqual(await history.locator('[id^="invoice-"]').evaluateAll(rows=>rows.map(row=>row.id)),['invoice-6','invoice-4']);
+    assert.equal(await payment.getByRole('button',{name:'Pay with Stripe',exact:true}).count(),2);
+    assert.equal(await history.getByRole('button',{name:'Pay with Stripe',exact:true}).count(),0);
+    await page.getByRole('navigation',{name:'Dashboard shortcuts'}).getByRole('link',{name:'Invoices',exact:true}).press('Enter');
+    await page.waitForURL(origin+'/dashboard#invoices');
+    await page.goto(origin+'/dashboard#invoice-4');
+    assert.equal(await page.locator(':target').getAttribute('id'),'invoice-4');
+    assert.match(await page.locator(':target').textContent(),/Payment waived/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
