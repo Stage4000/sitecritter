@@ -224,6 +224,7 @@ class BuilderService
         $context['editor'] = $source['editor'];
         $context['block_stack'] = $source['block_stack'];
         $context['copied_page_title'] = (string) $source['page']['title'];
+        $context['copied_page_id'] = $sourcePageId;
 
         return $context;
     }

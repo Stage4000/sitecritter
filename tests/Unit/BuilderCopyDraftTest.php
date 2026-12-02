@@ -32,6 +32,17 @@ return [
             test_assert_true(str_contains($form, 'Saved customer-authored content.'));
             test_assert_true(str_contains($form, 'name="block_stack_json"'));
             test_assert_true(str_contains($form, 'value="/services-2"'));
+            $searchEditor = $view->render('customer/builder-page-form', $draft + [
+                'mode' => 'create',
+                'pixabay' => ['enabled' => true, 'query' => 'garden', 'error' => null, 'results' => []],
+            ]);
+            test_assert_true(preg_match(
+                '#<form id="builder-image-search" method="get" action="/services/10/builder/pages/create">\s*<input type="hidden" name="copy_page_id" value="' . $sourceId . '">#',
+                $searchEditor
+            ) === 1);
+            test_assert_true(str_contains($searchEditor, 'name="pixabay_q" form="builder-image-search"'));
+            $reopened = $builder->copyPageDraftForCustomerService(1, 10, (int) $draft['copied_page_id']);
+            test_assert_same($draft['editor'], $reopened['editor']);
             $index = $view->render('customer/builder-index', $builder->websiteForCustomerService(1, 10));
             test_assert_true(str_contains($index, '/builder/pages/create?copy_page_id=' . $sourceId));
 

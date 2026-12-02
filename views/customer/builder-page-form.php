@@ -99,6 +99,8 @@
     <form id="builder-image-search" method="get" action="<?= e($pixabayAction) ?>">
         <?php if ($mode === 'create' && $selectedTemplatePageId > 0): ?>
             <input type="hidden" name="template_page_id" value="<?= e((string) $selectedTemplatePageId) ?>">
+        <?php elseif ($mode === 'create' && isset($copied_page_id)): ?>
+            <input type="hidden" name="copy_page_id" value="<?= (int) $copied_page_id ?>">
         <?php endif; ?>
     </form>
 
