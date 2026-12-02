@@ -99,7 +99,9 @@
                     </div>
                     <div class="support-field">
                         <label for="assigned">Assigned agent</label>
-                        <select id="assigned"><option value="">Unassigned</option></select>
+                        <select id="assigned" aria-describedby="assignment-help"><option value="">Unassigned</option></select>
+                        <button id="assign-self" type="button" disabled aria-describedby="assignment-help">Choose me</button>
+                        <p id="assignment-help" class="support-hint">Choose an agent, then Update ticket to save. Choose me only changes this form.</p>
                     </div>
                     <div class="support-ticket-actions">
                         <button>Update ticket</button>
@@ -132,6 +134,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=reply-owner-message-times-subject-search-pending-guide-1"></script>
+    <script type="module" src="inbox.js?v=pending-guide-self-assignment-1"></script>
 </body>
 </html>

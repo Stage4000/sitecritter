@@ -480,6 +480,7 @@ class Application
             \App\Controllers\PlatformSuperAdminController::class => new \App\Controllers\PlatformSuperAdminController($this),
             AdminController::class => new AdminController($this),
             \App\Controllers\AdminFreeWebsiteEnrollmentController::class => new \App\Controllers\AdminFreeWebsiteEnrollmentController($this),
+            \App\Controllers\AdminSignupTrialOffersController::class => new \App\Controllers\AdminSignupTrialOffersController($this),
             \App\Controllers\AdminCustomerController::class => new \App\Controllers\AdminCustomerController($this),
             \App\Controllers\AdminCustomerPreviewController::class => new \App\Controllers\AdminCustomerPreviewController($this),
             \App\Controllers\CustomerSupportController::class => new \App\Controllers\CustomerSupportController($this),
