@@ -30,20 +30,22 @@ $website['certificates'] = [['id' => 41, 'domain_id' => 21, 'common_name' => 'fi
     'status' => 'failed', 'provider' => 'synthetic', 'issued_at' => null, 'expires_at' => null,
     'last_error' => 'Synthetic certificate provider failure']];
 $email = array_merge($website, ['id' => 11, 'name' => 'First email service', 'service_type' => 'email_service',
-    'product_name' => 'Business Email', 'plan_name' => 'Two inboxes', 'status' => 'active', 'email_accounts' => 2, 'parent_service' => $website]);
+    'product_name' => 'Business Email', 'plan_name' => 'Two inboxes', 'status' => 'active', 'email_accounts' => 2,
+    'parent_service_id' => 10, 'parent_service' => $website]);
 foreach ([31 => 'info@first.example.invalid', 32 => 'billing@first.example.invalid'] as $id => $address) {
     $email['mailboxes'][] = ['id' => $id, 'email_address' => $address, 'display_name' => 'Synthetic <Owner>',
         'status' => $id === 31 ? 'active' : 'suspended', 'quota_mb' => 1024, 'provisioned_at' => null,
         'last_error' => $id === 31 ? 'Synthetic mailbox provider failure' : null, 'responder_enabled' => 0, 'responder_subject' => '', 'responder_message' => ''];
 }
-$website['child_services'] = [$email];
+$website['child_services'] = [$email, array_replace($email, ['id' => 91, 'customer_id' => 2, 'name' => 'Foreign mail']),
+    array_replace($email, ['id' => 92, 'parent_service_id' => 20, 'name' => 'Other website mail'])];
 $services = [$website, $email];
 foreach ($services as &$item) { $item['onboarding'] = (new App\Services\OnboardingService())->serviceChecklist($item); }
 unset($item);
 while (($line = fgets(STDIN)) !== false) {
     $input = json_decode($line, true, 8, JSON_THROW_ON_ERROR);
     $path = $input['path'];
-    if (!in_array($path, ['/dashboard', '/services/10', '/services/11', '/services/12'], true)) { throw new RuntimeException('Read-only fixture route required.'); }
+    if (!in_array($path, ['/dashboard', '/services/10', '/services/11', '/services/12', '/services/13', '/services/14', '/services/15'], true)) { throw new RuntimeException('Read-only fixture route required.'); }
     $_SERVER['REQUEST_URI'] = $path;
     $authUser = $app->auth()->user();
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
@@ -53,6 +55,11 @@ while (($line = fgets(STDIN)) !== false) {
     } else {
         $service = $path === '/services/10' ? $website : $email;
         if ($path === '/services/12') { $service['id'] = 12; $service['mailboxes'] = []; }
+        if ($path === '/services/13' || $path === '/services/14') {
+            $service = array_replace($website, ['id' => (int) basename($path), 'status' => 'active', 'child_services' => []]);
+            if ($path === '/services/14') { $service['parent_hold_service_id'] = 99; }
+        }
+        if ($path === '/services/15') { $service = array_replace($email, ['id' => 15, 'parent_service' => array_replace($website, ['customer_id' => 2])]); }
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'onboarding' => (new App\Services\OnboardingService())->serviceChecklist($service)]);
     }

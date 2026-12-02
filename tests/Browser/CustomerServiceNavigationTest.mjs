@@ -84,6 +84,23 @@ for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/
     if(process.env.CUSTOMER_SERVICE_SCREENSHOTS){mkdirSync(process.env.CUSTOMER_SERVICE_SCREENSHOTS,{recursive:true});await page.screenshot({path:resolve(process.env.CUSTOMER_SERVICE_SCREENSHOTS,`email-${width}-${theme}.png`),fullPage:true});}
     await follow(page,page.getByRole('link',{name:'Back to email services',exact:true}),origin+'/dashboard#email');
 });
+for(const [width,theme,javascript] of [[390,'dark',false],[1440,'light',true]])test(`linked email shortcuts stay on the owned website at ${width}px`,async t=>{
+    const {page}=await environment(t,{width,theme,javascript});await page.goto(origin+'/services/10#business-email');
+    const actions=page.getByRole('group',{name:'Email actions for First email service',exact:true});
+    assert.equal(await page.getByText('Foreign mail',{exact:true}).count(),0);
+    assert.equal(await page.getByText('Other website mail',{exact:true}).count(),0);
+    assert.equal(await actions.getByRole('link',{name:'Manage forwarders',exact:true}).getAttribute('href'),'/services/11#forwarders');
+    await follow(page,actions.getByRole('link',{name:'Manage mailboxes',exact:true}),origin+'/services/11#business-email');
+    await follow(page,page.getByRole('link',{name:'View linked email on the hosting site',exact:true}),origin+'/services/10#business-email');
+    await follow(page,actions.getByRole('link',{name:'Manage forwarders',exact:true}),origin+'/services/11#forwarders');
+    await page.goto(origin+'/services/13#business-email');
+    const add=page.getByRole('link',{name:'Add business email for this website',exact:true});
+    assert.equal(await add.getAttribute('href'),'/catalog?website=13');await fits(page);
+    await page.goto(origin+'/services/14#business-email');
+    assert.equal(await add.count(),0);
+    await page.goto(origin+'/services/15#business-email');
+    assert.equal(await page.getByRole('link',{name:'View linked email on the hosting site',exact:true}).count(),0);
+});
 for(const width of [320,1440])test(`native mailbox context, large text and form targets at ${width}px`,async t=>{
     const {page}=await environment(t,{width,theme:'dark',javascript:false});await page.goto(origin+'/services/11');
     await page.locator('html').evaluate(el=>el.style.fontSize='200%');await fits(page);await readable(page);
