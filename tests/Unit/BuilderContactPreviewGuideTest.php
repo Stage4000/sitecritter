@@ -11,10 +11,18 @@ return [
         $fixture = new BuilderSocialLinksFixture();
         try {
             $builder = $fixture->application()->builder();
-            foreach (['create', 'edit'] as $mode) {
+            foreach ([
+                ['create', null, true],
+                ['edit', null, true],
+                ['edit', [], false],
+                ['edit', [['id' => 'missing-layout']], false],
+            ] as [$mode, $overridePresets, $hasTarget]) {
                 $context = $mode === 'edit'
                     ? $builder->pageForCustomerService(1, 10, $fixture->contactPageId)
                     : $builder->createPageDraftForCustomerService(1, 10);
+                if ($overridePresets !== null) {
+                    $context['preview_viewports'] = $overridePresets;
+                }
                 $render = static function (array $context, string $mode): string {
                     extract($context, EXTR_SKIP);
                     ob_start();
@@ -30,10 +38,12 @@ return [
                 test_assert_true(preg_match('~<details[^>]+data-contact-preview-guide>(.*?)</details>~s', $html, $section) === 1);
                 test_assert_true(str_contains($section[1], 'do not create a Messages inbox record or send an email alert'));
                 test_assert_true(str_contains($section[1], 'does not change the live page until you publish'));
-                test_assert_true(str_contains($section[1], 'href="#section-preview"'));
+                test_assert_same($hasTarget, str_contains($section[1], 'href="#section-preview"'));
+                test_assert_same(!$hasTarget, str_contains($section[1], 'Preview at the top of this page'));
                 test_assert_true(str_contains($section[1], 'sitecritter-guide-mascot.webp" width="48" height="48" alt=""'));
                 test_assert_true(!str_contains($section[1], '<button') && !str_contains($section[1], '<input'));
-                test_assert_true(str_contains($html, 'id="section-preview"') && str_contains($html, 'id="builder-save-button"'));
+                test_assert_same($hasTarget, str_contains($html, 'id="section-preview"'));
+                test_assert_true(str_contains($html, 'id="builder-save-button"'));
             }
         } finally {
             $fixture->cleanup();
