@@ -17,7 +17,7 @@ return [
                     'name' => $name, 'sku' => $sku, 'stock_quantity' => $quantity, 'available' => $available,
                 ]))['status']);
             }
-            $send('POST', '/services/10/store/settings', ['_csrf' => 'store-fixture-token', 'revision' => '0', 'low_stock_threshold' => '7']);
+            $send('POST', '/services/10/store/settings', ['settings_identity' => '1:1:10:20', '_csrf' => 'store-fixture-token', 'revision' => '0', 'low_stock_threshold' => '7']);
             $snapshot = $db->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn();
             $preview = $send('GET', $base . '/1/preview');
             test_assert_same(200, $preview['status']);

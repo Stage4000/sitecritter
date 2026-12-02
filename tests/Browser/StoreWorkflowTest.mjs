@@ -44,6 +44,8 @@ async function environment(t, width, javaScriptEnabled = true) {
         assert.equal(url.origin, origin, 'No external requests');
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
+        // This suite keeps exercising the native Store form fallback.
+        if (url.pathname === '/assets/store-settings-save.js') return route.abort();
         if (['/assets/store-draft.js', '/assets/media-picker.js', '/assets/store-product-media.js'].includes(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
         assert.ok(url.pathname === '/dashboard' || /^\/services\/(10|11)(?:\/store\/[a-z0-9/-]+)?$/.test(url.pathname));
         const result = await fixture({ method: req.method(), path: url.pathname + url.search,
@@ -254,7 +256,7 @@ for (const width of [390, 1440]) {
         assert.equal(await stock.getByRole('button', { name: 'Save variant draft', exact: true }).count(), 0);
         await protectedEdits(stock); await fits(stock);
         const settings = await context.newPage(); await settings.goto(origin + base + '/settings');
-        assert.equal((await fixture({ method: 'POST', path: base + '/settings', form: { ...csrf, revision: '1', low_stock_threshold: '5' } })).status, 302);
+        assert.equal((await fixture({ method: 'POST', path: base + '/settings', form: { ...csrf, settings_identity: '1:1:10:20', revision: '1', low_stock_threshold: '5' } })).status, 302);
         await settings.getByLabel('Low-stock threshold', { exact: true }).fill('8');
         await keyboard(settings, settings.getByRole('button', { name: 'Save settings', exact: true }));
         await settings.getByRole('alert').waitFor();
@@ -275,7 +277,7 @@ for (const width of [390, 1440]) {
             for (const [path, form] of [
                 [product, { ...productFields, revision: '4' }],
                 [variant, { ...variantFields, revision: '3' }],
-                [base + '/settings', { ...csrf, revision: '2', low_stock_threshold: '6' }],
+                [base + '/settings', { ...csrf, settings_identity: '1:1:10:20', revision: '2', low_stock_threshold: '6' }],
                 [variant + '/quote', { ...csrf, operation_key: 'e'.repeat(64), product_revision: '4', variant_revision: '3', quantity: '1' }],
             ]) {
                 const denied = await fixture({ method: 'POST', path, form, actorChange });
@@ -301,7 +303,7 @@ for (const width of [390, 1440]) {
             { ...variantFields, name: 'Hidden <script> option', sku: 'OFF', available: '0' }]) {
             assert.equal((await fixture({ method: 'POST', path: product + '/variants/new', form })).status, 302);
         }
-        await fixture({ method: 'POST', path: base + '/settings', form: { ...csrf, revision: '0', low_stock_threshold: '7' } });
+        await fixture({ method: 'POST', path: base + '/settings', form: { ...csrf, settings_identity: '1:1:10:20', revision: '0', low_stock_threshold: '7' } });
         let snapshot;
         for (const [theme, border] of [
             ['{"accent":"#ffffff","business_phone":"PRIVATE-PREVIEW-SETTING"}', 'rgb(255, 255, 255)'],

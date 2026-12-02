@@ -9,6 +9,8 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\StoreProductConflict;
 use App\Services\StoreWritePermissionChanged;
+use App\Services\StoreSettingsConflict;
+use App\Services\StoreSettingsSnapshot;
 use App\Services\WebsiteMedia;
 use DomainException;
 use Throwable;
@@ -252,49 +254,94 @@ final class StoreProductsController
 
     private function handleSettings(Request $request, bool $saving): Response
     {
+        $accept = $request->header('Accept');
+        $json = $saving && is_string($accept) && str_contains(strtolower($accept), 'application/json');
         try {
-            $identity = $this->identity();
-            if ($identity instanceof Response) {
-                return $identity;
+            $user = $this->app->auth()->refreshUser();
+            if ($user === null) {
+                return $json ? $this->settingsJson(['ok'=>false], 401) : $this->app->redirect('/login');
             }
-            [$customerId, $actorId] = $identity;
+            $roles = (array) ($user['roles'] ?? []);
+            if (in_array('admin', $roles, true)) {
+                return $json ? $this->settingsJson(['ok'=>false], 403) : $this->app->redirect('/admin');
+            }
+            if (!in_array('customer', $roles, true)) { throw new DomainException('Store settings unavailable.'); }
+            $customerId = $this->number($user['customer_id'] ?? null, 1);
+            $actorId = $this->number($user['id'] ?? null, 1);
             $serviceId = $this->number($request->route('id'), 1);
             $store = $this->app->storeProducts();
             $context = $store->settingsWorkspace($customerId, $serviceId);
         } catch (DomainException) {
-            return $this->app->render('customer/store-products-unavailable', [], 404);
+            return $json ? $this->settingsJson(['ok'=>false], 404) : $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
-            return $this->app->render('customer/store-products-unavailable', [], 503);
+            return $json ? $this->settingsJson(['ok'=>false], 503) : $this->app->render('customer/store-products-unavailable', [], 503);
         }
 
         $settingsPath = '/services/' . $serviceId . '/store/settings';
         $threshold = (string) $context['settings']['low_stock_threshold'];
         $revision = (int) $context['settings']['revision'];
+        $identity = StoreSettingsSnapshot::identity($actorId, $customerId, $serviceId, (int) $context['website']['id']);
+        $snapshot = StoreSettingsSnapshot::receipt($identity, $revision, (int) $context['settings']['low_stock_threshold']);
+        $current = null;
         $notice = '';
         $recovery = false;
         $status = 200;
         if ($saving) {
-            $raw = $request->input('low_stock_threshold');
+            if ($request->bodyInput('settings_identity') !== $identity) {
+                return $json ? $this->settingsJson(['ok'=>false], 403)
+                    : new Response('This form belongs to a different account or website. Reopen its saved settings.', 403);
+            }
+            $raw = $request->bodyInput('low_stock_threshold');
             $threshold = is_string($raw) ? $raw : '';
             $expected = null;
+            $attempted = false;
             try {
-                $expected = $this->number($request->input('revision'), 0);
+                $rawRevision = $request->bodyInput('revision');
+                if ((!is_string($rawRevision) && !is_int($rawRevision)) || !preg_match('/^(0|[1-9][0-9]*)$/D', (string) $rawRevision)) {
+                    throw new DomainException('The settings version could not be verified.');
+                }
+                $expected = $this->number($rawRevision, 0);
                 $revision = $expected;
-                $this->verifyForm($request);
-                $store->saveStockThreshold($customerId, $serviceId, $revision, $raw, $actorId);
+                $token = $request->bodyInput('_csrf');
+                if (!is_string($token) || !verify_csrf($token)) {
+                    if ($json) { return $this->settingsJson(['ok'=>false], 419); }
+                    $recovery = true;
+                    throw new DomainException('Your session needs refreshing. Keep this copy open while you compare fresh settings.');
+                }
+                $value = $store->validateStockThreshold($raw);
+                $authorize = function () use ($actorId, $customerId): void {
+                    $fresh = $this->app->auth()->refreshUser();
+                    if ((int) ($fresh['id'] ?? 0) !== $actorId || (int) ($fresh['customer_id'] ?? 0) !== $customerId
+                        || !in_array('customer', (array) ($fresh['roles'] ?? []), true)
+                        || in_array('admin', (array) ($fresh['roles'] ?? []), true)) {
+                        throw new StoreWritePermissionChanged('Your website permissions changed. Reopen its saved settings.');
+                    }
+                };
+                $attempted = true;
+                $saved = $store->saveStockThreshold($customerId, $serviceId, $revision, $raw, $actorId, (int) $context['website']['id'], $authorize);
+                if ($json) { return $this->settingsJson(['ok'=>true, 'snapshot'=>StoreSettingsSnapshot::receipt($identity, $saved, $value)]); }
                 flash('success', 'Store settings saved.');
                 return $this->app->redirect($settingsPath);
             } catch (StoreWritePermissionChanged $error) {
-                return $this->permissionChanged($error);
+                return $json ? $this->settingsJson(['ok'=>false], 403) : $this->permissionChanged($error);
+            } catch (StoreSettingsConflict $error) {
+                $current = StoreSettingsSnapshot::receipt($identity, $error->revision, $error->threshold);
+                if ($json) { return $this->settingsJson(['ok'=>false, 'current'=>$current], 409); }
+                $notice = 'These store settings changed in another tab. Compare the latest setting with your entry below.';
+                $status = 409;
+                $recovery = true;
             } catch (StoreProductConflict) {
+                if ($json) { return $this->settingsJson(['ok'=>false], 409); }
                 $notice = 'These store settings changed in another tab. Compare the latest setting with your entry below.';
                 $status = 409;
                 $recovery = true;
             } catch (DomainException $error) {
-                $recovery = $expected === null;
+                $recovery = $recovery || $expected === null || $attempted;
+                if ($json) { return $this->settingsJson($recovery ? ['ok'=>false] : ['ok'=>false, 'errors'=>['threshold'=>$error->getMessage()]], $attempted ? 403 : 422); }
                 $notice = $recovery ? 'The settings version could not be verified. Review your saved settings first.' : $error->getMessage();
                 $status = 422;
             } catch (Throwable) {
+                if ($json) { return $this->settingsJson(['ok'=>false], 503); }
                 $notice = 'We could not confirm the save. Check the saved settings before trying again.';
                 $status = 503;
                 $recovery = true;
@@ -304,7 +351,15 @@ final class StoreProductsController
             'workspaceSection' => 'products', 'settingsPath' => $settingsPath,
             'productsPath' => '/services/' . $serviceId . '/store/products', 'threshold' => $threshold,
             'revision' => $revision, 'notice' => $notice, 'recovery' => $recovery,
+            'settingsSnapshot' => $snapshot, 'currentSettingsSnapshot' => $current,
         ], $status);
+    }
+
+    /** @param array<mixed> $body */
+    private function settingsJson(array $body, int $status = 200): Response
+    {
+        return new Response(json_encode($body, JSON_THROW_ON_ERROR), $status,
+            ['Content-Type'=>'application/json; charset=utf-8', 'Cache-Control'=>'no-store', 'Vary'=>'Accept']);
     }
 
     private function permissionChanged(StoreWritePermissionChanged $error): Response

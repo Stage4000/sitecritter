@@ -6,7 +6,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require dirname(__DIR__) . '/bootstrap.php';
 require dirname(__DIR__) . '/Support/StoreProductsFixture.php';
 
-with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {
+with_store_products_fixture(static function (callable $send, PDO $db, object $fixture, App\Application $app, App\Services\AuthService $auth): void {
     // Empty read-only dashboard dependencies; no provider or financial operation.
     $db->exec('CREATE TABLE invoices (id INTEGER PRIMARY KEY, order_id INTEGER, customer_id INTEGER);
         CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
@@ -19,6 +19,7 @@ with_store_products_fixture(static function (callable $send, PDO $db, object $fi
             $result[$table] = $db->query('SELECT * FROM ' . $table . ' ORDER BY website_id')->fetchAll(PDO::FETCH_ASSOC);
         }
         $result['audits'] = (int) $db->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn();
+        $result['settingsAudits'] = (int) $db->query("SELECT COUNT(*) FROM audit_logs WHERE action='store.stock_threshold_saved'")->fetchColumn();
         $result['jobs'] = (int) $db->query('SELECT COUNT(*) FROM jobs')->fetchColumn();
         $result['published'] = scandir($fixture->root . '/published');
         return $result;
@@ -26,6 +27,11 @@ with_store_products_fixture(static function (callable $send, PDO $db, object $fi
     echo "{\"ready\":true}\n"; flush();
     while (($line = fgets(STDIN)) !== false) {
         $input = json_decode($line, true, 32, JSON_THROW_ON_ERROR);
+        if ($input['largeRevision'] ?? false) {
+            $app->storeProducts()->saveStockThreshold(1,10,0,'5',1);
+            $db->exec('UPDATE website_store_settings SET revision=9007199254740993 WHERE website_id=20');
+        }
+        $auth->actorId = $input['actor'] ?? null;
         if (array_key_exists('theme', $input)) {
             $db->prepare('UPDATE websites SET theme_json=? WHERE service_id=?')->execute([
                 $input['theme'], ($input['themeService'] ?? 10) === 11 ? 11 : 10]);
@@ -47,8 +53,13 @@ with_store_products_fixture(static function (callable $send, PDO $db, object $fi
         if (($input['quoteStorage'] ?? true) === false) {
             $db->exec('ALTER TABLE website_store_checkout_drafts RENAME TO held_quote_preview');
         }
-        $response = $send($input['method'] ?? 'GET', $input['path'], $input['form'] ?? [],
-            $input['customer'] ?? 1, $input['roles'] ?? ['customer']);
+        if ($input['failAudit'] ?? false) { $db->exec("CREATE TRIGGER fail_settings_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'private-settings-fixture-fault'); END"); }
+        try {
+            $response = $send($input['method'] ?? 'GET', $input['path'], $input['form'] ?? [],
+                ($input['signedOut'] ?? false) ? null : ($input['customer'] ?? 1), $input['roles'] ?? ['customer'], $input['server'] ?? []);
+        } finally {
+            if ($input['failAudit'] ?? false) { $db->exec('DROP TRIGGER fail_settings_audit'); }
+        }
         if (($input['previewStorage'] ?? true) === false) {
             $db->exec('ALTER TABLE held_preview_options RENAME TO website_store_variants');
         }

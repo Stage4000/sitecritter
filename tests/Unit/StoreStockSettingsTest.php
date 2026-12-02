@@ -7,7 +7,7 @@ require_once dirname(__DIR__) . '/Support/StoreProductsFixture.php';
 /** @return array<string,string> */
 function store_threshold_input(string $value, string $revision = '0', string $token = 'store-fixture-token'): array
 {
-    return ['low_stock_threshold' => $value, 'revision' => $revision, '_csrf' => $token];
+    return ['low_stock_threshold' => $value, 'revision' => $revision, '_csrf' => $token, 'settings_identity' => '1:1:10:20'];
 }
 
 return [

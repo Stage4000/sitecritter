@@ -155,6 +155,7 @@ jobs:
           node --test tests/Browser/BuilderSettingsInlineTest.mjs
           node --test tests/Browser/EmailAlertSettingsInlineTest.mjs
           node --test tests/Browser/BlogLayoutInlineTest.mjs
+          node --test tests/Browser/StoreSettingsInlineTest.mjs
           node --test tests/Browser/BuilderQuickFactsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
           node --test tests/Browser/SignupFunnelTest.mjs
@@ -305,6 +306,14 @@ jobs:
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/BuilderSettingsTransactionTest.php
+
+      - name: Run atomic MariaDB Store settings regressions
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: php tests/Integration/StoreSettingsTransactionTest.php
 
       - name: Run atomic contact receipt transaction regressions
         env:
