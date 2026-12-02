@@ -5,7 +5,7 @@ let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false;
 let inboxBefore=0,nextInboxBefore=0,inboxStatus='',inboxSearch='',inboxAssignment='';
 const state=(text,error=false)=>{$('status').textContent=text;$('status').dataset.error=String(error)};
-async function api(action,data={},get=false){
+async function api(action,data={},get=false,operation=null){
  if(navigator.onLine===false)throw Error('You are offline. Reconnect before sending or loading support updates.');
  const payload={action,workspace,...data};
  const options={credentials:'same-origin',cache:'no-store'};
@@ -15,7 +15,7 @@ async function api(action,data={},get=false){
  if(panelSurface)options.headers={...options.headers,'X-SiteCritter-Support-Surface':'admin-panel'};
  const response=await fetch(url,options);const result=await response.json();
  if(!response.ok){
- if(response.status===401||response.status===403){
+ if((response.status===401||response.status===403)&&(!operation||pending===operation)){
   clearPrivate(response.status===401?'Sign in to continue':'Support access unavailable');state(result.error||'Support unavailable',true);
  }
  const error=Error(result.error||'Support unavailable');error.status=response.status;throw error;
@@ -158,12 +158,14 @@ $('reply').onsubmit=async e=>{
  if(pending&&JSON.stringify(pending.draft)!==JSON.stringify(draft)){state('Retry the unchanged message first, or reload to abandon the uncertain send.',true);return}
  const retrying=pending!==null;
  pending??={draft,client_id:crypto.randomUUID()};
+ const operation=pending;
  const button=e.submitter;button.disabled=true;
  try{
-  await api(draft.internal?'note':'send',{conversation:draft.conversation,body:draft.body,client_id:pending.client_id});
+  await api(draft.internal?'note':'send',{conversation:draft.conversation,body:draft.body,client_id:operation.client_id},false,operation);
+  if(pending!==operation)return; // A cleared or replaced operation no longer owns this view.
   pending=null;if($('body').value===draft.body&&$('internal').checked===draft.internal)$('body').value='';await poll();
- }catch(error){if(!retrying&&[400,422].includes(error.status))pending=null;state(error.message+' Your text is kept; Retry uses the same message ID.',true)}
- finally{button.disabled=false}
+ }catch(error){if(pending!==operation)return;if(!retrying&&[400,422].includes(error.status))pending=null;state(error.message+' Your text is kept; Retry uses the same message ID.',true)}
+ finally{if(!pending||pending===operation)button.disabled=false}
 };
 $('ticket-form').onsubmit=async e=>{
  e.preventDefault();if(!conversation)return;
@@ -194,6 +196,7 @@ function deviceControls(result){
  $('support-signin').hidden=result.persistent===false;
 }
 function clearPrivate(heading){
+ $('reply').querySelector('button').disabled=false;
  clearSearch();epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;activeUser=0;inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('inbox-empty').hidden=true;
  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('subject').textContent=heading;$('internal').checked=false;updateReplyMode();$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
