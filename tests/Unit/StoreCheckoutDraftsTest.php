@@ -25,6 +25,10 @@ return [
             $form = $send('GET', $formPath);
             test_assert_same(200, $form['status']);
             test_assert_true(str_contains($form['body'], '19.90 USD per unit'));
+            test_assert_true(str_contains($form['body'], 'data-quote-unit-price="19.90"'));
+            test_assert_true(str_contains($form['body'], 'data-quote-max-quantity="'.\App\Services\StoreProducts::MAX_STOCK_QUANTITY.'"'));
+            test_assert_true(str_contains($form['body'], 'data-quote-max-minor="'.PHP_INT_MAX.'"'));
+
             test_assert_same(1, preg_match('/name="operation_key" value="([a-f0-9]{64})"/', $form['body'], $key));
             $fields = store_quote_fields(['operation_key' => $key[1], 'quantity' => '0003']);
             $saved = $send('POST', $formPath, $fields);
