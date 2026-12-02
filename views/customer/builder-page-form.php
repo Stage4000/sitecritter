@@ -179,7 +179,9 @@
                 </div>
                 <div class="d-flex align-items-center gap-2">
                     <?php if ($mode === 'edit'): ?>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" id="builder-preview-refresh" style="min-height:44px">Refresh preview</button>
+                        <span id="builder-preview-refresh-controls" hidden>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="builder-preview-refresh" style="min-height:44px">Refresh preview</button>
+                        </span>
                     <?php endif; ?>
                     <button class="btn btn-primary btn-sm" type="submit" id="builder-save-button" style="min-height:44px"><?= $mode === 'create' ? 'Create page' : 'Save draft' ?></button>
                 </div>
@@ -387,10 +389,11 @@
 
             <div class="col-lg-8">
                 <?php if ($mode === 'edit' && $initialPreviewPreset !== null): ?>
-                    <div class="card table-card mb-4" id="section-preview">
+                    <section class="card table-card mb-4" id="section-preview" aria-labelledby="builder-preview-heading" tabindex="-1">
                         <div class="card-body">
                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                                <h2 class="h5 mb-0">Responsive preview</h2>
+                                <h2 class="h5 mb-0" id="builder-preview-heading">Responsive preview</h2>
+                                <div id="builder-preview-device-controls" hidden>
                                 <div class="btn-group" role="group" aria-label="Preview viewport">
                                     <?php foreach ($previewViewports as $preset): ?>
                                         <?php
@@ -406,8 +409,10 @@
                                         ><?= e((string) $preset['label']) ?></button>
                                     <?php endforeach; ?>
                                 </div>
+                                </div>
                             </div>
-                            <p class="text-muted small mb-3">This preview shows your last saved draft. Save again to include any edits. Switch device sizes to check spacing, text wrapping, and image crops before publishing.</p>
+                            <p class="text-muted small mb-2">This preview shows your last saved draft. Save again to include any edits.<span id="builder-preview-device-guidance" hidden> Switch device sizes to check spacing, text wrapping, and image crops before publishing.</span></p>
+                            <a class="d-inline-flex align-items-center mb-2" style="min-height:44px" href="/services/<?= (int) $service['id'] ?>/builder/pages/<?= (int) $page['id'] ?>/preview" target="_blank" rel="noopener noreferrer">Open saved draft preview (new tab)</a>
                             <div class="builder-preview-shell">
                                 <div class="builder-preview-stage" id="builder-preview-stage" style="width: <?= e((string) $initialPreviewPreset['width']) ?>px;">
                                     <iframe
@@ -423,7 +428,7 @@
                                 Viewport: <?= e((string) $initialPreviewPreset['width']) ?>px x <?= e((string) $initialPreviewPreset['height']) ?>px
                             </div>
                         </div>
-                    </div>
+                    </section>
                 <?php elseif ($mode === 'create'): ?>
                     <div class="card table-card mb-4" id="section-preview">
                         <div class="card-body">
@@ -867,22 +872,25 @@
         const stage = document.getElementById('builder-preview-stage');
         const meta = document.getElementById('builder-preview-meta');
         const frame = stage?.querySelector('iframe');
-        const buttons = Array.from(document.querySelectorAll('.preview-viewport-btn'));
+        const controls = document.getElementById('builder-preview-device-controls');
+        const guidance = document.getElementById('builder-preview-device-guidance');
+        const buttons = Array.from(controls?.querySelectorAll('.preview-viewport-btn') || []);
 
-        if (!stage || !meta || !frame || buttons.length === 0) {
+        if (!stage || !meta || !frame || !controls || buttons.length === 0) {
             return;
         }
 
         const applyPreset = (button) => {
+            const currentFrame = stage.querySelector('iframe');
             const width = Number.parseInt(button.getAttribute('data-preview-width') || '0', 10);
             const height = Number.parseInt(button.getAttribute('data-preview-height') || '0', 10);
 
-            if (!Number.isFinite(width) || width < 1 || !Number.isFinite(height) || height < 1) {
+            if (!currentFrame || !Number.isFinite(width) || width < 1 || !Number.isFinite(height) || height < 1) {
                 return;
             }
 
             stage.style.width = width + 'px';
-            frame.style.height = height + 'px';
+            currentFrame.style.height = height + 'px';
             meta.textContent = 'Viewport: ' + width + 'px x ' + height + 'px';
 
             buttons.forEach((item) => {
@@ -899,12 +907,15 @@
 
         const initial = buttons.find((button) => button.classList.contains('active')) || buttons[0];
         applyPreset(initial);
+        controls.hidden = false;
+        if (guidance) guidance.hidden = false;
     })();
 
     (function () {
         const form = document.getElementById('builder-editor-form');
         const saveStatus = document.getElementById('builder-save-status');
         const saveButton = document.getElementById('builder-save-button');
+        const refreshControls = document.getElementById('builder-preview-refresh-controls');
         const refreshButton = document.getElementById('builder-preview-refresh');
         const previewFrame = document.querySelector('.builder-preview-frame');
         const heroImageInput = document.getElementById('hero_image_url');
@@ -1010,10 +1021,17 @@
             }
         });
 
-        if (refreshButton && previewFrame instanceof HTMLIFrameElement) {
+        if (refreshControls && refreshButton && previewFrame instanceof HTMLIFrameElement) {
             refreshButton.addEventListener('click', () => {
-                previewFrame.src = previewFrame.src;
+                const current = document.querySelector('.builder-preview-frame');
+                if (!(current instanceof HTMLIFrameElement)) return;
+                const next = current.cloneNode(false);
+                if (!(next instanceof HTMLIFrameElement)) return;
+                // A fresh eager frame requests the same saved draft even while offscreen.
+                next.loading = 'eager';
+                current.replaceWith(next);
             });
+            refreshControls.hidden = false;
         }
 
         const counterTargets = [
