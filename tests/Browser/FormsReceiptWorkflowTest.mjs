@@ -398,6 +398,14 @@ test('desktop keyboard journey saves once, explains validation or uncertainty, a
     assert.equal(await owner.locator('.message-body').innerText(), message);
     assert.equal(await owner.locator('.message-body b').count(), 0);
     assert.match(await owner.locator('main').innerText(), /Email notifications were off/);
+    await owner.getByText('No alert was sent for this message because email alerts were off when it arrived. This message is still saved here.', { exact: true }).waitFor();
+    const setup = owner.getByRole('link', { name: 'Set up email alerts for future messages', exact: true });
+    assert.equal(await setup.getAttribute('href'), '/services/10/forms/email-settings');
+    assert.equal(await owner.getByRole('button', { name: 'Try this email alert', exact: true }).count(), 0);
+    await setup.press('Enter');
+    await owner.waitForURL(inbox + '/email-settings');
+    await owner.getByRole('heading', { name: 'Email alerts', exact: true }).waitFor();
+    await owner.goto(inbox + '/1');
     await owner.getByRole('link', { name: 'Back to messages', exact: true }).press('Enter');
     await owner.waitForURL(inbox + '#website-message-1');
     assert.equal(await owner.getByText('Another sample sender').count(), 0);
@@ -458,6 +466,8 @@ test('phone-sized no-JavaScript journey submits a message and distinguishes a he
     await owner.waitForURL(inbox + '/1');
     assert.equal(await owner.locator('.message-body').innerText(), message);
     assert.match(await owner.locator('main').innerText(), /Saved; email sending is paused/);
+    await owner.getByText('This alert was held while sending was paused. You can read the saved message and reply directly if the visitor needs an answer now.', { exact: true }).waitFor();
+    assert.equal(await owner.getByRole('link', { name: 'Set up email alerts for future messages', exact: true }).count(), 0);
     assert.deepEqual(await owner.locator('.message-body').evaluate(el => [getComputedStyle(el).color,getComputedStyle(el).backgroundColor]), ['rgb(240, 247, 251)','rgb(33, 58, 71)']);
     await owner.emulateMedia({ colorScheme: 'light' });
     assert.deepEqual(await owner.locator('.message-body').evaluate(el => [getComputedStyle(el).color,getComputedStyle(el).backgroundColor]), ['rgb(23, 44, 58)','rgb(229, 237, 243)']);
