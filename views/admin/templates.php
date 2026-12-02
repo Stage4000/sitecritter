@@ -7,28 +7,28 @@
                     <form method="post" action="/admin/templates">
                         <?= csrf_input() ?>
                         <div class="mb-3">
-                            <label class="form-label">Template name</label>
-                            <input class="form-control" type="text" name="name" required>
+                            <label class="form-label" for="staff-template-name">Template name</label>
+                            <input class="form-control" id="staff-template-name" type="text" name="name" required>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Category</label>
-                            <input class="form-control" type="text" name="category" placeholder="local service businesses" required>
+                            <label class="form-label" for="staff-template-category">Category</label>
+                            <input class="form-control" id="staff-template-category" type="text" name="category" placeholder="local service businesses" required>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Description</label>
-                            <textarea class="form-control" name="description" rows="3"></textarea>
+                            <label class="form-label" for="staff-template-description">Description</label>
+                            <textarea class="form-control" id="staff-template-description" name="description" rows="3"></textarea>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Accent color</label>
-                            <input class="form-control form-control-color" type="color" name="accent_color" value="#0d6efd">
+                            <label class="form-label" for="staff-template-accent">Accent color</label>
+                            <input class="form-control form-control-color" id="staff-template-accent" type="color" name="accent_color" value="#0d6efd">
                         </div>
                         <div class="form-check mb-3">
                             <input class="form-check-input" type="checkbox" name="is_active" id="is_active" value="1" checked>
                             <label class="form-check-label" for="is_active">Active</label>
                         </div>
                         <div class="mb-4">
-                            <label class="form-label">Template pages JSON</label>
-                            <textarea class="form-control font-monospace" name="template_pages_json" rows="14" required>[
+                            <label class="form-label" for="staff-template-pages">Template pages JSON</label>
+                            <textarea class="form-control font-monospace" id="staff-template-pages" name="template_pages_json" rows="14" required aria-describedby="staff-template-pages-help">[
   {
     "title": "Home",
     "slug": "/",
@@ -58,7 +58,7 @@
     }
   }
 ]</textarea>
-                            <div class="form-text">Each entry becomes a page when the template is applied.</div>
+                            <div class="form-text" id="staff-template-pages-help">Each entry becomes a page when the template is applied.</div>
                         </div>
                         <button class="btn btn-primary w-100" type="submit">Create template</button>
                     </form>

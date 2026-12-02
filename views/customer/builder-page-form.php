@@ -45,8 +45,8 @@
             <div class="card-body pt-0">
                 <form method="get" action="/services/<?= e((string) $service['id']) ?>/builder/pages/create" class="row g-3 align-items-end">
                     <div class="col-md-8">
-                        <label class="form-label">Template page</label>
-                        <select class="form-select" name="template_page_id">
+                        <label class="form-label" for="builder-template-page">Template page</label>
+                        <select class="form-select" id="builder-template-page" name="template_page_id">
                             <option value="">Blank page</option>
                             <?php foreach ($templatePageOptions as $option): ?>
                                 <option value="<?= e((string) $option['page_id']) ?>" <?= $selectedTemplatePageId === (int) $option['page_id'] ? 'selected' : '' ?>>
@@ -194,27 +194,27 @@
                             <input class="form-control form-control-color" type="color" id="page-accent" name="accent_color" value="<?= e((string) $editor['accent_color']) ?>">
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Title</label>
-                            <input class="form-control" type="text" name="title" value="<?= e((string) $page['title']) ?>" required <?= isset($draftErrors['title']) ? 'aria-invalid="true" aria-describedby="draft-title-error"' : '' ?>>
+                            <label class="form-label" for="builder-page-title">Title</label>
+                            <input class="form-control" id="builder-page-title" type="text" name="title" value="<?= e((string) $page['title']) ?>" required <?= isset($draftErrors['title']) ? 'aria-invalid="true" aria-describedby="draft-title-error"' : '' ?>>
                             <?php if (isset($draftErrors['title'])): ?>
                                 <div class="invalid-feedback d-block" id="draft-title-error"><?= e((string) $draftErrors['title']) ?></div>
                             <?php endif; ?>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Slug</label>
-                            <input class="form-control" type="text" name="slug" value="<?= e((string) $page['slug']) ?>" required <?= isset($draftErrors['slug']) ? 'aria-invalid="true" aria-describedby="draft-slug-error"' : '' ?>>
+                            <label class="form-label" for="builder-page-slug">Slug</label>
+                            <input class="form-control" id="builder-page-slug" type="text" name="slug" value="<?= e((string) $page['slug']) ?>" required aria-describedby="builder-page-slug-help<?= isset($draftErrors['slug']) ? ' draft-slug-error' : '' ?>" <?= isset($draftErrors['slug']) ? 'aria-invalid="true"' : '' ?>>
                             <?php if (isset($draftErrors['slug'])): ?>
                                 <div class="invalid-feedback d-block" id="draft-slug-error"><?= e((string) $draftErrors['slug']) ?></div>
                             <?php endif; ?>
-                            <div class="form-text">Use `/` for the homepage or `/about` for internal pages.</div>
+                            <div class="form-text" id="builder-page-slug-help">Use `/` for the homepage or `/about` for internal pages.</div>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">SEO title</label>
-                            <input class="form-control" type="text" name="seo_title" value="<?= e((string) $page['seo_title']) ?>">
+                            <label class="form-label" for="builder-page-seo-title">SEO title</label>
+                            <input class="form-control" id="builder-page-seo-title" type="text" name="seo_title" value="<?= e((string) $page['seo_title']) ?>">
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">SEO description</label>
-                            <textarea class="form-control" name="seo_description" rows="4"><?= e((string) $page['seo_description']) ?></textarea>
+                            <label class="form-label" for="builder-page-seo-description">SEO description</label>
+                            <textarea class="form-control" id="builder-page-seo-description" name="seo_description" rows="4"><?= e((string) $page['seo_description']) ?></textarea>
                         </div>
                         <div class="form-check">
                             <input class="form-check-input" type="checkbox" name="is_homepage" id="is_homepage" value="1" <?= (int) $page['is_homepage'] === 1 ? 'checked' : '' ?>>
@@ -438,8 +438,8 @@
                             </div>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Body</label>
-                            <textarea class="form-control" name="hero_body" rows="4"><?= e((string) $editor['hero_body']) ?></textarea>
+                            <label class="form-label" for="builder-hero-body">Hero body</label>
+                            <textarea class="form-control" id="builder-hero-body" name="hero_body" rows="4"><?= e((string) $editor['hero_body']) ?></textarea>
                         </div>
                         <div class="mb-3">
                             <label class="form-label" for="hero_image_url">Hero image URL</label>
@@ -476,12 +476,12 @@
                     <div class="card-body">
                         <h2 class="h5 mb-3">Content section</h2>
                         <div class="mb-3">
-                            <label class="form-label">Section heading</label>
-                            <input class="form-control" type="text" name="content_heading" value="<?= e((string) $editor['content_heading']) ?>">
+                            <label class="form-label" for="builder-content-heading">Section heading</label>
+                            <input class="form-control" id="builder-content-heading" type="text" name="content_heading" value="<?= e((string) $editor['content_heading']) ?>">
                         </div>
                         <div class="mb-0">
-                            <label class="form-label">Body</label>
-                            <textarea class="form-control" name="content_body" rows="7"><?= e((string) $editor['content_body']) ?></textarea>
+                            <label class="form-label" for="builder-content-body">Content body</label>
+                            <textarea class="form-control" id="builder-content-body" name="content_body" rows="7"><?= e((string) $editor['content_body']) ?></textarea>
                         </div>
                     </div>
                 </div>
@@ -490,26 +490,26 @@
                     <div class="card-body">
                         <h2 class="h5 mb-3">Features and gallery</h2>
                         <div class="mb-3">
-                            <label class="form-label">Features heading</label>
-                            <input class="form-control" type="text" name="features_heading" value="<?= e((string) $editor['features_heading']) ?>">
+                            <label class="form-label" for="builder-features-heading">Features heading</label>
+                            <input class="form-control" id="builder-features-heading" type="text" name="features_heading" value="<?= e((string) $editor['features_heading']) ?>">
                         </div>
                         <div class="mb-4">
-                            <label class="form-label">Feature items</label>
-                            <textarea class="form-control" id="features_items" name="features_items" rows="6"><?= e((string) $editor['features_items']) ?></textarea>
-                            <div class="form-text d-flex justify-content-between">
+                            <label class="form-label" for="features_items">Feature items</label>
+                            <textarea class="form-control" id="features_items" name="features_items" rows="6" aria-describedby="builder-feature-items-help"><?= e((string) $editor['features_items']) ?></textarea>
+                            <div class="form-text d-flex justify-content-between" id="builder-feature-items-help">
                                 <span>One item per line. Best between 2 and 6 items.</span>
                                 <span id="features_items_counter"></span>
                             </div>
                         </div>
                         <div class="mb-3">
-                            <label class="form-label">Gallery heading</label>
-                            <input class="form-control" type="text" name="gallery_heading" value="<?= e((string) $editor['gallery_heading']) ?>">
+                            <label class="form-label" for="builder-gallery-heading">Gallery heading</label>
+                            <input class="form-control" id="builder-gallery-heading" type="text" name="gallery_heading" value="<?= e((string) $editor['gallery_heading']) ?>">
                         </div>
                         <div class="mb-4">
-                            <label class="form-label">Gallery image URLs</label>
-                            <textarea class="form-control" id="gallery_images" name="gallery_images" rows="5"><?= e((string) $editor['gallery_images']) ?></textarea>
+                            <label class="form-label" for="gallery_images">Gallery image URLs</label>
+                            <textarea class="form-control" id="gallery_images" name="gallery_images" rows="5" aria-describedby="builder-gallery-images-help"><?= e((string) $editor['gallery_images']) ?></textarea>
                             <?php if (!isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])): ?><a class="site-link" href="/services/<?= e((string) $service['id']) ?>/media" target="_blank" rel="noopener" data-media-picker data-media-service="<?= e((string) $service['id']) ?>" data-media-input="gallery_images" data-media-multiple="true">Add from Media (new tab)</a><?php endif; ?>
-                            <div class="form-text">One image path or URL per line. Upload images in the media library, then paste the stored paths here.</div>
+                            <div class="form-text" id="builder-gallery-images-help">One image path or URL per line. Upload images in the media library, then paste the stored paths here.</div>
                         </div>
                         <div class="alert alert-light border small">
                             <div class="fw-semibold mb-2">Available uploaded assets</div>

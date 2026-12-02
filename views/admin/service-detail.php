@@ -56,8 +56,8 @@
                     <?php if (!in_array($service['status'], ['suspended', 'suspending'], true)): ?>
                         <form method="post" action="/admin/services/<?= e((string) $service['id']) ?>/suspend">
                             <?= csrf_input() ?>
-                            <label class="form-label">Suspend reason</label>
-                            <input class="form-control mb-2" type="text" name="reason" placeholder="Manual non-payment hold">
+                            <label class="form-label" for="staff-service-suspend-reason">Suspension reason</label>
+                            <input class="form-control mb-2" id="staff-service-suspend-reason" type="text" name="reason" placeholder="Manual non-payment hold">
                             <button class="btn btn-outline-danger w-100" type="submit">Queue suspension</button>
                         </form>
                     <?php else: ?>
