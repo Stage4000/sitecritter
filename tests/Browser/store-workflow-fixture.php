@@ -10,6 +10,7 @@ with_store_products_fixture(static function (callable $send, PDO $db, object $fi
     // Empty read-only dashboard dependencies; no provider or financial operation.
     $db->exec('CREATE TABLE invoices (id INTEGER PRIMARY KEY, order_id INTEGER, customer_id INTEGER);
         CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
+        CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
         CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER);
         CREATE TABLE notifications (id INTEGER PRIMARY KEY, customer_id INTEGER);
         ALTER TABLE mailboxes ADD COLUMN status TEXT');
