@@ -380,7 +380,7 @@ test('desktop keyboard journey saves once, explains validation or uncertainty, a
     assert.equal(await owner.getByText('Another sample sender').count(), 0);
     controls.customer = 2;
     assert.equal((await owner.goto(inbox + '/1')).status(), 404);
-    assert.match(await owner.locator('h1').innerText(), /We could not open these messages/);
+    assert.equal(await owner.locator('h1').innerText(), 'Messages unavailable');
     assert.equal(await owner.getByText('Sample sender').count(), 0);
     const visitor = await fixture({ method: 'GET', path: '/services/10/forms/1' });
     assert.equal(visitor.status, 302);

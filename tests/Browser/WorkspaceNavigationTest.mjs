@@ -488,7 +488,7 @@ test('explicit appearance overrides the device across the site panels and articl
         [root, '.site-backup-panel', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
         [root + '/media', '.media-workspace', 'rgb(20, 40, 50)', 'rgb(255, 255, 255)'],
         [root + '/statistics', '.stats', 'rgb(16, 28, 44)', 'rgba(0, 0, 0, 0)'],
-        ['/services/999/statistics', '#statistics-error', 'rgb(16, 28, 44)', 'rgb(245, 247, 251)'],
+        ['/services/999/statistics', '#statistics-error .card', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
         [root + '/forms', '.site-messages .site-link[aria-current]', 'rgb(33, 63, 66)', 'rgb(223, 243, 237)'],
         [root + '/articles/new', '.article-form input:not([type="hidden"])', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
     ];

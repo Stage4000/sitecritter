@@ -37,6 +37,12 @@ class View
                 'customer/service-detail' => 'Service overview',
                 'customer/media-index' => 'Media',
                 'customer/media-unavailable' => 'Media unavailable',
+                'customer/articles-unavailable' => 'Articles unavailable',
+                'customer/forum-unavailable' => 'Forum unavailable',
+                'customer/messages-unavailable' => 'Messages unavailable',
+                'customer/store-products-unavailable' => 'Products unavailable',
+                'customer/paid-access-unavailable' => 'Offer drafts unavailable',
+                'customer/statistics-error' => 'Statistics unavailable',
                 default => '',
             };
             $brand = (new PlatformSuperAdmin($this->app))->configuredDisplayName();
