@@ -18,6 +18,7 @@
         <p class="form-text" id="store-quote-reference-help">Select this reference to copy it, then use it in this website’s checkout draft search. The estimate remains private.</p>
         <p class="small mb-0" data-quote-reference-status role="status"></p>
     </div>
+    <a class="site-link mb-3" href="<?= e($quotesPath . '/' . (int) $draft['id'] . '?download=text') ?>">Download saved quote (.txt)</a>
     <div class="store-quote-preview__layout">
         <section class="store-quote-preview__panel" aria-labelledby="quote-item-heading">
             <h2 id="quote-item-heading" class="h4">Saved item</h2>
