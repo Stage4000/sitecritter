@@ -82,13 +82,23 @@
                     </details>
                 </div>
             <?php else: ?>
-            <div class="row g-2 align-items-center mb-3">
+            <div id="builder-page-filters" class="mb-3" hidden>
+            <div class="row g-2 align-items-end">
                 <div class="col-md-7">
-                    <input id="builder-page-filter" class="form-control form-control-sm" type="search" placeholder="Filter pages by title or slug">
+                    <label for="builder-page-filter" class="form-label small mb-1">Find by title or slug</label>
+                    <input id="builder-page-filter" class="form-control form-control-sm" type="search" style="min-height:44px">
                 </div>
-                <div class="col-md-5 text-md-end small text-muted" id="builder-page-filter-state">
-                    <?= e((string) count($website['pages'])) ?> pages
+                <div class="col-md-5">
+                    <label for="builder-page-quality" class="form-label small mb-1">Draft quality</label>
+                    <select id="builder-page-quality" class="form-select form-select-sm" style="min-height:44px">
+                        <option value="">All quality states</option>
+                        <option value="blocked">Blocked</option>
+                        <option value="warnings">Warnings</option>
+                        <option value="ready">Ready</option>
+                    </select>
                 </div>
+                </div>
+                <p class="small text-muted mt-2 mb-0" id="builder-page-filter-state" role="status"></p>
             </div>
             <div class="table-responsive">
                 <table class="table align-middle mb-0">
@@ -99,10 +109,11 @@
                                 $pageQuality = (array) ($page['quality_report'] ?? ['errors' => [], 'warnings' => []]);
                                 $pageErrorCount = count((array) ($pageQuality['errors'] ?? []));
                                 $pageWarningCount = count((array) ($pageQuality['warnings'] ?? []));
+                                $quality = $pageErrorCount > 0 ? 'blocked' : ($pageWarningCount > 0 ? 'warnings' : 'ready');
                             ?>
-                            <tr class="builder-page-row">
-                                <td><?= e($page['title']) ?></td>
-                                <td><code><?= e($page['slug']) ?></code></td>
+                            <tr class="builder-page-row" data-page-quality="<?= e($quality) ?>">
+                                <td data-page-title><?= e($page['title']) ?></td>
+                                <td data-page-slug><code><?= e($page['slug']) ?></code></td>
                                 <td><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
                                 <td><?= (int) $page['is_published'] === 1 ? 'Yes' : 'No' ?></td>
                                 <td>
@@ -434,15 +445,18 @@
 
     (function () {
         const input = document.getElementById('builder-page-filter');
+        const controls = document.getElementById('builder-page-filters');
+        const quality = document.getElementById('builder-page-quality');
         const state = document.getElementById('builder-page-filter-state');
         const rows = Array.from(document.querySelectorAll('.builder-page-row'));
 
-        if (!input || rows.length === 0) {
+        if (!input || !controls || !quality || !state || rows.length === 0) {
             return;
         }
 
         const update = () => {
             const term = input.value.trim().toLowerCase();
+            const selected = quality.value;
             let visible = 0;
 
             rows.forEach((row) => {
@@ -450,23 +464,24 @@
                     return;
                 }
 
-                const text = row.textContent ? row.textContent.toLowerCase() : '';
-                const matches = term === '' || text.includes(term);
-                row.classList.toggle('d-none', !matches);
+                const matchesSearch = term === '' || ['[data-page-title]', '[data-page-slug]'].some(selector =>
+                    row.querySelector(selector)?.textContent?.toLowerCase().includes(term));
+                const matches = matchesSearch && (selected === '' || row.dataset.pageQuality === selected);
+                row.hidden = !matches;
 
                 if (matches) {
                     visible++;
                 }
             });
 
-            if (state) {
-                state.textContent = term === ''
-                    ? rows.length + ' pages'
-                    : visible + ' of ' + rows.length + ' pages';
-            }
+            state.textContent = visible === 0 ? 'No pages match these filters.'
+                : visible + ' of ' + rows.length + (rows.length === 1 ? ' page' : ' pages');
         };
 
         input.addEventListener('input', update);
+        quality.addEventListener('change', update);
+        update();
+        controls.hidden = false;
     })();
 </script>
 
