@@ -85,9 +85,23 @@ foreach ($plans as $plan) {
                                 <li>Manage your main domain and HTTPS with this hosting plan</li>
                             <?php endif; ?>
                         </ul>
-                        <?php $freeWebsiteSignup = \App\Services\FreeWebsiteSignup::eligible($plan); ?>
-                        <?php if ($freeWebsiteSignup): ?><p class="small">Requires approval for your account. Contact SiteCritter support if you are not enrolled. No invoice or renewal charge.</p><?php endif; ?>
-                        <?php if (!$freeWebsiteSignup || in_array((int) $plan['id'], $free_website_approvals ?? [], true)): ?>
+                        <?php
+                        $freeWebsiteSignup = \App\Services\FreeWebsiteSignup::eligible($plan);
+                        $enrollment = $freeWebsiteSignup ? ($free_website_enrollments[(int) $plan['id']] ?? null) : null;
+                        ?>
+                        <?php if ($freeWebsiteSignup && $enrollment === null): ?>
+                            <p class="small">Requires approval for your account. Contact SiteCritter support if you are not enrolled. No invoice or renewal charge.</p>
+                        <?php elseif ($enrollment !== null && $enrollment['started']): ?>
+                            <p class="small">You’ve already started a website with this approval.</p>
+                            <?php if ($enrollment['service_id'] !== null): ?>
+                                <a class="btn btn-outline-primary w-100" href="/services/<?= (int) $enrollment['service_id'] ?>#website">Open your free website</a>
+                            <?php else: ?>
+                                <p class="small">The original website is no longer available here. Contact SiteCritter support if you need help.</p>
+                            <?php endif; ?>
+                        <?php elseif ($enrollment !== null): ?>
+                            <p class="small">You can start one free website. No invoice or renewal charge.</p>
+                        <?php endif; ?>
+                        <?php if (!$freeWebsiteSignup || ($enrollment !== null && !$enrollment['started'])): ?>
                         <form method="post" action="<?= $freeWebsiteSignup ? '/orders/free-website' : '/orders' ?>">
                             <?= csrf_input() ?>
                             <input type="hidden" name="plan_id" value="<?= e((string) $plan['id']) ?>">
