@@ -223,7 +223,7 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     assert.ok(await row.evaluate(link => link === document.activeElement), 'Returned row resumes keyboard focus');
     await owner.getByRole('link', { name: 'Newest messages', exact: true }).press('Enter');
     await owner.waitForURL(inbox);
-    await owner.getByRole('link', { name: 'Archive', exact: true }).press('Enter');
+    await owner.getByRole('link', { name: /^Archive \(\d+\)$/ }).press('Enter');
     await owner.getByRole('link', { name: /Archived sample visitor/ }).waitFor();
 
     await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, builderEnrolled: false });
@@ -261,7 +261,7 @@ test('an owner can filter saved messages with failed or unconfirmed alerts witho
         '/services/10/forms?alerts=attention', 'Message excluded by the restored filter has no row fragment');
     await page.getByRole('link', { name: 'Back to messages', exact: true }).press('Enter');
     await page.waitForURL(inbox + '?alerts=attention');
-    await page.getByRole('link', { name: 'Archive', exact: true }).press('Enter');
+    await page.getByRole('link', { name: /^Archive \(\d+\)$/ }).press('Enter');
     await page.waitForURL(inbox + '?view=archived&alerts=attention');
     await page.getByRole('link', { name: /Archived sample visitor/ }).waitFor();
     const shortcuts = page.getByRole('navigation', { name: 'Message page shortcuts', exact: true });
@@ -338,7 +338,7 @@ test('an owner can archive and restore a saved message by keyboard on a phone wi
     await checkWidth(owner);
     await owner.getByRole('link', { name: 'Back to messages', exact: true }).press('Enter');
     await owner.getByRole('heading', { name: 'No messages yet' }).waitFor();
-    await owner.getByRole('link', { name: 'Archive', exact: true }).press('Enter');
+    await owner.getByRole('link', { name: /^Archive \(\d+\)$/ }).press('Enter');
     await owner.getByRole('heading', { name: 'Archived messages' }).waitFor();
     await owner.getByRole('link', { name: /Archive sample visitor/ }).press('Enter');
     await owner.getByText('Keep this message available after triage.', { exact: true }).waitFor();
@@ -354,7 +354,7 @@ test('an owner can archive and restore a saved message by keyboard on a phone wi
     assert.equal(await backToArchive.getAttribute('href'), '/services/10/forms?view=archived');
     await backToArchive.press('Enter');
     await owner.getByRole('heading', { name: 'No archived messages' }).waitFor();
-    await owner.getByRole('link', { name: 'Inbox', exact: true }).press('Enter');
+    await owner.getByRole('link', { name: /^Inbox \(\d+\)$/ }).press('Enter');
     await owner.getByRole('link', { name: /Archive sample visitor/ }).waitFor();
     assert.deepEqual(redirects, [
         { status: 302, path: '/services/10/forms/1' },
@@ -625,7 +625,7 @@ for (const [width,javascript] of [[390,false],[1280,true]]) test('Inbox search p
     await search.fill('visitor');
     await page.getByRole('button',{name:'Search messages',exact:true}).press('Enter');
     await page.waitForURL(url=>url.searchParams.get('q')==='visitor'&&url.searchParams.get('alerts')==='attention');
-    await page.getByRole('navigation',{name:'Message folders',exact:true}).getByRole('link',{name:'Archive',exact:true}).press('Enter');
+    await page.getByRole('navigation',{name:'Message folders',exact:true}).getByRole('link',{name:/^Archive \(\d+\)$/}).press('Enter');
     await page.waitForURL(url=>url.searchParams.get('view')==='archived');
     assert.equal(await search.inputValue(),'visitor');
     await page.getByRole('link',{name:/Archived sample visitor/}).press('Enter');
@@ -642,7 +642,7 @@ for (const [width,javascript] of [[390,false],[1280,true]]) test('Inbox search p
     assert.match(await clear.getAttribute('href'),/view=archived.*alerts=attention/);
     assert.ok(!(await clear.getAttribute('href')).includes('q='));
     await clear.press('Enter');
-    await page.getByRole('navigation',{name:'Message folders',exact:true}).getByRole('link',{name:'Inbox',exact:true}).press('Enter');
+    await page.getByRole('navigation',{name:'Message folders',exact:true}).getByRole('link',{name:/^Inbox \(\d+\)$/}).press('Enter');
     await page.getByRole('link',{name:'All messages',exact:true}).press('Enter');
     await search.fill('visitor');await page.getByRole('button',{name:'Search messages',exact:true}).press('Enter');
     await page.getByRole('link',{name:'Older messages',exact:true}).press('Enter');
@@ -692,7 +692,7 @@ for(const [width,javascript] of [[390,false],[1280,true]])test('message source-p
     const search=page.getByRole('searchbox',{name:'Search sender or message',exact:true});
     await search.fill('visitor');await page.getByRole('button',{name:'Search messages',exact:true}).press('Enter');
     assert.equal(new URL(page.url()).searchParams.get('source_page'),source);
-    await page.getByRole('navigation',{name:'Message folders',exact:true}).getByRole('link',{name:'Archive',exact:true}).press('Enter');
+    await page.getByRole('navigation',{name:'Message folders',exact:true}).getByRole('link',{name:/^Archive \(\d+\)$/}).press('Enter');
     await page.getByRole('link',{name:/Archived sample visitor/}).press('Enter');
     await page.getByRole('button',{name:'Restore to inbox',exact:true}).press('Enter');
     await page.getByRole('button',{name:'Archive message',exact:true}).waitFor();

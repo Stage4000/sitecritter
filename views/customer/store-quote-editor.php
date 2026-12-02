@@ -19,6 +19,9 @@
         <?php if (($submittedQuantity ?? null) !== null): ?><p>Entered quantity <?= e($submittedQuantity) ?></p><?php endif; ?>
     <?php elseif ($source !== null): ?>
         <form class="card card-body p-4" method="post" action="<?= e($quotePath) ?>"
+              data-quote-estimate data-quote-unit-price="<?= e($source['price']) ?>"
+              data-quote-max-quantity="<?= \App\Services\StoreProducts::MAX_STOCK_QUANTITY ?>" data-quote-max-minor="<?= PHP_INT_MAX ?>"
+              data-quote-recorded-stock="<?= $source['stock_quantity'] === null ? '' : e((string) $source['stock_quantity']) ?>"
               aria-labelledby="store-quote-heading"<?= $notice !== '' && !$showQuantityError ? ' aria-describedby="store-quote-notice"' : '' ?>>
             <?= csrf_input() ?>
             <input type="hidden" name="operation_key" value="<?= e($key) ?>">
@@ -32,8 +35,12 @@
             <p class="form-text" id="store-quote-count-help"><?= $source['stock_quantity'] === null
                 ? 'Enter the estimated number of units.'
                 : 'Enter a whole number within the recorded stock of ' . e((string) $source['stock_quantity']) . ' units.' ?></p>
+            <p class="fw-semibold" data-quote-subtotal role="status" aria-atomic="true" hidden></p>
+            <p class="small">This is an item estimate. Taxes, delivery and a final checkout total are not calculated here. Saving does not reserve stock or take payment.</p>
             <p>Save a private estimate of this item’s price and quantity.</p>
             <div><button class="btn btn-primary" type="submit" style="min-height:48px">Save quote</button></div>
         </form>
     <?php endif; ?>
 </div>
+
+<?php if (!$recovery && $source !== null): ?><script src="/assets/store-quote-estimate.js?v=1" defer></script><?php endif; ?>

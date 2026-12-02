@@ -30,6 +30,7 @@ foreach($comparisonLabels as $field=>$label){if(($content[$field]??null)!==($cur
 </details>
 <?php endif; ?>
 <?php if($sourcePhotoUnavailable): ?><p class="article-notice">The photo saved with this version is no longer available. This version cannot be restored while that photo is missing. You can copy its text into your current draft instead.</p><?php endif; ?>
+<p><a class="site-link" href="<?= e($base.'/versions/'.(int)$sourceRevision.'/download') ?>">Download text from version <?= (int) $sourceRevision ?></a><br><small>This copy contains this saved version’s text. Image files, unsaved edits and live publication state are not included.</small></p>
 <article><h2><?= e((string)$content['title']) ?></h2>
 <?php if($photoPath!==''): ?><img class="article-photo" src="<?= e($photoPath) ?>" alt="<?= e((string)($content['alt_text']??'')) ?>"><?php endif; ?>
 <p><?= e((string)($content['summary']??'')) ?></p><div class="article-preview-body"><?= e((string)($content['body']??'')) ?></div>
