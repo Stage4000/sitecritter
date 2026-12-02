@@ -62,6 +62,28 @@ return [
         test_assert_true(!str_contains(json_encode($checks),'secret'));
         foreach($checks as $check){test_assert_true(str_starts_with($check['action_url'],'/services/21#'));}
     },
+    'A custom hosting website does not inherit Builder draft failure or withdrawal statuses' => static function (): void {
+        $health = new SiteHealthChecklist();
+        $service = ['id'=>23,'service_type'=>'website_hosting','status'=>'active','builder_enabled'=>1,
+            'website'=>['id'=>3,'builder_enrolled'=>0,'published_at'=>'2026-11-16 10:00:00'],
+            'backups'=>[['status'=>'failed']]];
+        foreach (['draft','failed','unpublished','published'] as $staleBuilderState) {
+            $service['website']['publish_status'] = $staleBuilderState;
+            $checks = $health->checks($service);
+            test_assert_same('Website delivery', $checks[2]['title']);
+            test_assert_same('unknown', $checks[2]['state']);
+            test_assert_same('', $checks[2]['recorded_at']);
+            test_assert_same('/services/23#website', $checks[2]['action_url']);
+            test_assert_same('Review hosting setup', $checks[2]['action_label']);
+            test_assert_true(str_contains($checks[2]['description'], 'do not need to publish in Builder'));
+            test_assert_same('failed', $checks[3]['state']);
+        }
+        $service['website']['builder_enrolled'] = 1;
+        $service['website']['publish_status'] = 'failed';
+        $checks = $health->checks($service);
+        test_assert_same('Publish state', $checks[2]['title']);
+        test_assert_same('failed', $checks[2]['state']);
+    },
     'Site health records DNS checks and withdrawal without implying verified delivery' => static function (): void {
         $policy = new SiteHealthChecklist();
         $now = new DateTimeImmutable('2026-11-16 12:00:00 UTC');

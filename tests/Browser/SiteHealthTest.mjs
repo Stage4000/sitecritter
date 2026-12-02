@@ -24,7 +24,7 @@ for (const width of [390, 1280]) {
             if (url.pathname === '/assets/sitecritter-guide-mascot.webp') {
                 return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public/assets/sitecritter-guide-mascot.webp', import.meta.url)) });
             }
-            assert.ok(['/services/10', '/services/21', '/services/22'].includes(url.pathname));
+            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23'].includes(url.pathname));
             requests++;
             const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1)], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
@@ -131,6 +131,20 @@ for (const width of [390, 1280]) {
         await page.keyboard.press('Tab');
         assert.equal(await page.getByLabel('Domain name', { exact: true }).evaluate(el => el === document.activeElement), true);
         assert.equal(requests, beforeConnect, 'Setup link only moves focus; it does not submit or dispatch a provider action');
+        await page.goto('https://health.example.test/services/23#site-health');
+        assert.equal(await panel.getByRole('heading', { name: /Review first|Publish state/ }).count(), 0);
+        const delivery = panel.locator('li').filter({ has: page.getByRole('heading', { name: /^Website delivery/ }) });
+        assert.equal(await delivery.locator('.badge').innerText(), 'Unknown');
+        assert.match(await delivery.innerText(), /managed outside Builder.*has not verified public delivery.*do not need to publish in Builder/);
+        const hostingSetup = delivery.getByRole('link', { name: 'Review hosting setup', exact: true });
+        for (let tabs = 0; tabs < 80 && !await hostingSetup.evaluate(el => el === document.activeElement); tabs++) await page.keyboard.press('Tab');
+        assert.ok(await hostingSetup.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44
+            && getComputedStyle(el).outlineStyle === 'solid'));
+        const beforeSetup = requests;
+        await Promise.all([page.waitForURL('https://health.example.test/services/23#website'), page.keyboard.press('Enter')]);
+        assert.equal(await page.locator('#website').evaluate(el => el === document.activeElement), true);
+        assert.equal(await page.getByRole('link', {name:'Open builder', exact:true}).count(), 0);
+        assert.equal(requests, beforeSetup);
         // The same saved states remain readable in dark mode, including keyboard focus.
         await page.emulateMedia({ colorScheme: 'dark' });
         await page.goto('https://health.example.test/services/10');
