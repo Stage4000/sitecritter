@@ -32,6 +32,27 @@ async function environment(t,{width=390,theme='light',javascript=true}={}) {
 }
 async function fits(page){const result=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,offenders:[...document.querySelectorAll('main *')].filter(el=>!el.children.length&&!el.closest('.table-responsive')&&el.checkVisibility()&&el.getBoundingClientRect().right>innerWidth+1).slice(0,15).map(el=>({tag:el.tagName,id:el.id,classes:el.className,width:el.clientWidth,right:el.getBoundingClientRect().right,minWidth:getComputedStyle(el).minWidth,text:el.textContent.trim().slice(0,60)}))}));assert.equal(result.fits,true,'No horizontal overflow: '+JSON.stringify(result.offenders));}
 async function follow(page,link,target){await link.press('Enter');await page.waitForURL(target);await page.waitForLoadState('networkidle');}
+test('saved DNS values and priority fit a 320px screen without changing the copyable value',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/10#dns-records');
+    const dns=page.locator('#dns-records');
+    const rows=dns.getByRole('list',{name:'Saved DNS records',exact:true}).getByRole('listitem');
+    assert.equal(await rows.count(),2);
+    assert.equal(await rows.nth(0).locator('dd code').nth(1).textContent(),'v=DKIM1;  p='+'a'.repeat(210)+'<fixture>');
+    assert.equal(await rows.nth(0).locator('fixture').count(),0);
+    assert.equal(await rows.nth(0).getByText('3600 seconds',{exact:true}).count(),1);
+    assert.equal(await rows.nth(0).getByText('Priority',{exact:true}).count(),0);
+    assert.equal(await rows.nth(1).getByText('Priority',{exact:true}).count(),1);
+    assert.equal(await rows.nth(1).locator('dd').last().textContent(),'0');
+    assert.equal(await dns.locator('form').count(),0);
+    assert.match(await dns.textContent(),/don’t confirm what is currently published/);
+    assert.equal(await rows.nth(0).evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    await fits(page);
+
+    await page.goto(origin+'/services/11#dns-records');
+    assert.equal(await dns.getByRole('list',{name:'Saved DNS records'}).getByRole('listitem').count(),2);
+    assert.equal(await dns.getByRole('link',{name:'View DNS records on the hosting service',exact:true}).getAttribute('href'),'/services/10#dns-records');
+});
 async function readable(page){
     assert.equal(await page.locator('.site-service-overview .text-danger').count(),3,'Registrar, certificate and mailbox failure messages are present');
     await page.mouse.move(0,0);

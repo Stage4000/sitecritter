@@ -237,6 +237,7 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                                     </div>
                                     <span class="<?= e(status_class($subscription['status'])) ?>"><?= e($subscription['status']) ?></span>
                                 </div>
+                                <?php require __DIR__ . '/partials/subscription-billing-rate.php'; ?>
                                 <div class="small text-muted">Current period ends <?= e((string) ($subscription['current_period_ends_at'] ?: 'not active yet')) ?></div>
                                 <div class="small text-muted">Next renewal <?= e((string) ($subscription['next_invoice_at'] ?: 'not scheduled yet')) ?></div>
                             </div>

@@ -187,3 +187,62 @@ test('owner report queue empty links preserve the selected filter by keyboard at
     await keyboard(page, page.getByRole('link', { name: 'Browse threads', exact: true }));
     await page.waitForURL(origin + root + '/threads');
 });
+
+test('reply visibility keeps the older private replies page through cancel and save without JavaScript', async t => {
+    const { page, fixture, responses } = await environment(t, 390, false);
+    const csrf = { _csrf: 'forum-browser-token' };
+    const replies = root + '/threads/1/replies';
+    assert.equal((await fixture({ method:'POST', path:root + '/categories/1/threads/new', form:{
+        ...csrf, action:'save', category_revision:'1', create_key:'a'.repeat(32),
+        title:'Reply paging', body:'Opening message'
+    } })).status, 303);
+    for (let i = 1; i <= 26; i++) {
+        assert.equal((await fixture({ method:'POST', path:replies, form:{
+            ...csrf, thread_revision:'1', category_revision:'1', create_key:i.toString(16).padStart(32, '0'),
+            body:`Private reply number ${i}.`
+        } })).status, 303);
+    }
+    await page.goto(origin + replies);
+    const older = page.getByRole('link', { name:'Older replies', exact:true });
+    assert.equal(await older.getAttribute('href'), replies + '?before=2');
+    // Native links work without JS; begin focus on the older link after the long list.
+    await older.focus();
+    await keyboard(page, older);
+    const olderUrl = origin + replies + '?before=2';
+    await page.waitForURL(olderUrl);
+    assert.equal(await page.getByText('Private reply number 1.', { exact:true }).count(), 1);
+    assert.equal(await page.getByText('Private reply number 2.', { exact:true }).count(), 0);
+    const review = page.getByRole('link', { name:'Review reply visibility', exact:true });
+    const moderation = replies + '/1/moderation';
+    const withReturn = moderation + '?reply_before=2';
+    assert.equal(await review.getAttribute('href'), withReturn);
+    await keyboard(page, review);
+    await page.waitForURL(origin + withReturn);
+    const back = page.getByRole('link', { name:'Back to private replies', exact:true });
+    const cancel = page.getByRole('link', { name:'Cancel and return to replies', exact:true });
+    assert.equal(await cancel.getAttribute('href'), replies + '?before=2');
+    await keyboard(page, cancel);
+    await page.waitForURL(olderUrl);
+    await keyboard(page, review);
+    await page.waitForURL(origin + withReturn);
+    await page.getByLabel('Decision reason', { exact:true }).fill('Reviewed the older reply');
+    await keyboard(page, page.getByRole('button', { name:'Hide reply', exact:true }));
+    await page.getByText('Hidden', { exact:true }).waitFor();
+    assert.ok(responses.some(r => r.status === 303 && r.headers.Location === withReturn));
+    assert.equal(await back.getAttribute('href'), replies + '?before=2');
+    await page.goto(origin + withReturn + '&before=2');
+    const newestDecisions = page.getByRole('link', { name:'Newest decisions', exact:true });
+    assert.equal(await newestDecisions.getAttribute('href'), withReturn);
+    await keyboard(page, newestDecisions);
+    await page.waitForURL(origin + withReturn);
+    await keyboard(page, back);
+    await page.waitForURL(olderUrl);
+    await page.getByText(/Hidden reply. The saved text/).waitFor();
+    for (const bad of ['reply_before%5B%5D=2', 'reply_before=1', 'reply_before=https%3A%2F%2Felsewhere.test']) {
+        const invalid = await page.goto(origin + moderation + '?' + bad);
+        assert.equal(invalid.status(), 200);
+        assert.equal(await back.getAttribute('href'), replies);
+    }
+    assert.equal((await fixture({ path:withReturn, customer:2 })).status, 404);
+    await fits(page);
+});

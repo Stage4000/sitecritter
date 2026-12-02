@@ -118,6 +118,8 @@ if mode=='serving-module-foreign':sys.modules['frontend_module_observation']=typ
 if mode=='serving-module-drift':bodies['frontend_module_observation.py']+=b'\nraise RuntimeError("unverified")'
 if mode=='serving-cohort-foreign':sys.modules['frontend_cohort_observation']=types.SimpleNamespace(__file__=str(root/'frontend_cohort_observation.py'))
 if mode=='serving-cohort-drift':bodies['frontend_cohort_observation.py']+=b'\nraise RuntimeError("unverified")'
+if mode=='serving-cutover-foreign':sys.modules['frontend_cutover_observation']=types.SimpleNamespace(__file__=str(root/'frontend_cutover_observation.py'))
+if mode=='serving-cutover-drift':bodies['frontend_cutover_observation.py']+=b'\nraise RuntimeError("unverified")'
 if mode=='serving-process-foreign':sys.modules['frontend_process_observation']=types.SimpleNamespace(__file__=str(root/'frontend_process_observation.py'))
 if mode=='serving-process-drift':bodies['frontend_process_observation.py']+=b'\nraise RuntimeError("unverified")'
 if mode=='serving-probe-foreign':sys.modules['apache_denied_observation']=types.SimpleNamespace(__file__=str(root/'apache_denied_observation.py'))
@@ -134,6 +136,12 @@ try:
  assert v.cohort_observation is sys.modules['frontend_cohort_observation']
  assert v.cohort_observation.listener is v.listener_observation and v.cohort_observation.admission is v.a
  assert v.cohort_observation.apache is sys.modules['apache_denied_observation']
+ assert v.cutover_observation is sys.modules['frontend_cutover_observation']
+ assert v.cutover_observation.listener is v.listener_observation and v.cutover_observation.admission is v.a
+ assert v.cutover_observation.apache is v.cohort_observation.apache
+ try:v.cutover_observation.CutoverObservation(clock=types.SimpleNamespace(sample=no_effect)).observe(None,{})
+ except v.a.Denied:pass
+ else:raise AssertionError('default legacy cutover observation available')
  assert v.process_observation is sys.modules['frontend_process_observation'] and v.process_observation.admission is v.a
  assert v.process_observation.listener is v.listener_observation and v.process_observation.images is v.module_observation
  assert v.process_observation.apache is v.cohort_observation.apache
@@ -191,7 +199,7 @@ class PinnedModules(unittest.TestCase):
         for mode in ('serving-worker', 'serving-legacy', 'serving-uid', 'serving-foreign', 'serving-drift',
                      'serving-listener-foreign', 'serving-listener-drift', 'serving-tls-foreign', 'serving-tls-drift',
                      'serving-module-foreign', 'serving-module-drift', 'serving-cohort-foreign', 'serving-cohort-drift',
-                     'serving-probe-foreign', 'serving-probe-drift', 'serving-process-foreign', 'serving-process-drift'):
+                     'serving-cutover-foreign', 'serving-cutover-drift', 'serving-probe-foreign', 'serving-probe-drift', 'serving-process-foreign', 'serving-process-drift'):
             with self.subTest(mode=mode): self.assertTrue(self.run_case(mode)['refused'])
 
     def test_isolated_main_alias_uses_the_same_control_module(self):

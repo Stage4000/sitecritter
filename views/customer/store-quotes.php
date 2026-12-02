@@ -1,19 +1,43 @@
+<?php
+$quoteSearch = $quoteSearch ?? '';
+$quoteSearchInvalid = $quoteSearchInvalid ?? false;
+$quoteListSuffix = $quoteListSuffix ?? '';
+$quoteSearchQuery = $quoteSearch === '' ? [] : ['q' => $quoteSearch];
+$newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_build_query($quoteSearchQuery, '', '&', PHP_QUERY_RFC3986));
+?>
 <div class="site-workspace store-quotes-preview" style="overflow-wrap:anywhere">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1>Checkout drafts</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <p>Private saved estimates only — not published. Opening a quote previews its recorded item, quantity and price; checkout is not enabled.</p>
     <a class="site-link mb-3" href="<?= e($productsPath) ?>">Back to products</a>
-    <?php if ($drafts === []): ?>
-        <h2 class="h4"><?= $before === null ? 'No saved quotes yet' : 'No older quotes' ?></h2>
-        <?php if ($before === null): ?><p>Open a saved product or variant to prepare a private price estimate.</p><?php endif; ?>
+    <form method="get" action="<?= e($quotesPath) ?>" class="card card-body mb-3" role="search" aria-label="Saved quotes">
+        <label class="form-label fw-semibold" for="quote-search">Find a saved quote by item name or SKU</label>
+        <input class="form-control" style="min-height:48px" type="search" id="quote-search" name="q" maxlength="80"
+            value="<?= e($quoteSearch) ?>" aria-describedby="quote-search-help"<?= $quoteSearchInvalid ? ' aria-invalid="true"' : '' ?>>
+        <p class="form-text mb-2" id="quote-search-help">Search the product or variant name and SKU recorded on the quote.</p>
+        <div class="d-flex flex-wrap align-items-center gap-3">
+            <button type="submit" class="btn btn-primary" style="min-height:44px">Search</button>
+            <?php if ($quoteSearch !== '' || $quoteSearchInvalid): ?><a class="site-link" href="<?= e($quotesPath) ?>">Clear search</a><?php endif; ?>
+        </div>
+    </form>
+    <?php if ($quoteSearchInvalid): ?>
+        <p role="alert" class="alert alert-warning">Enter a single search of 80 characters or fewer, without line breaks.</p>
+    <?php elseif ($drafts === []): ?>
+        <?php if ($quoteSearch !== ''): ?>
+            <h2 class="h4"><?= $before === null ? 'No matching quotes' : 'No older matching quotes' ?></h2>
+            <p>Try a different item name or SKU, or clear the search.</p>
+        <?php else: ?>
+            <h2 class="h4"><?= $before === null ? 'No saved quotes yet' : 'No older quotes' ?></h2>
+            <?php if ($before === null): ?><p>Open a saved product or variant to prepare a private price estimate.</p><?php endif; ?>
+        <?php endif; ?>
     <?php else: ?>
         <ul class="list-unstyled vstack gap-3">
             <?php foreach ($drafts as $item): ?>
                 <li class="card">
                     <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <div>
-                            <a class="fw-semibold d-inline-flex align-items-center" style="min-height:44px" href="<?= e($quotesPath) ?>/<?= e((string) $item['id']) ?>">Quote <?= e((string) $item['id']) ?></a>
+                            <a class="fw-semibold d-inline-flex align-items-center" style="min-height:44px" href="<?= e($quotesPath . '/' . (string) $item['id'] . $quoteListSuffix) ?>">Quote <?= e((string) $item['id']) ?></a>
                             <p class="mb-0"><?= e($item['product_name']) ?><?php if ($item['variant_name'] !== null): ?> · <?= e($item['variant_name']) ?><?php endif; ?></p>
                         </div>
                         <p class="mb-0 fw-semibold"><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($item['subtotal_minor'])) ?> <?= e($item['currency']) ?></p>
@@ -22,10 +46,10 @@
             <?php endforeach; ?>
         </ul>
     <?php endif; ?>
-    <?php if ($nextBefore !== null || $before !== null): ?>
+    <?php if (!$quoteSearchInvalid && ($nextBefore !== null || $before !== null)): ?>
         <nav aria-label="Quote pages">
-            <?php if ($before !== null): ?><a class="site-link" href="<?= e($quotesPath) ?>">Newest quotes</a><?php endif; ?>
-            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($quotesPath) ?>?before=<?= e((string) $nextBefore) ?>">Older quotes</a><?php endif; ?>
+            <?php if ($before !== null): ?><a class="site-link" href="<?= e($newestQuotesPath) ?>">Newest quotes</a><?php endif; ?>
+            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($quotesPath . '?' . http_build_query($quoteSearchQuery + ['before' => $nextBefore], '', '&', PHP_QUERY_RFC3986)) ?>">Older quotes</a><?php endif; ?>
         </nav>
     <?php endif; ?>
 </div>

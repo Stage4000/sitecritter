@@ -272,6 +272,17 @@ final class StoreProductsController
             return $this->app->render('customer/store-variant-list', $context);
         }
 
+        // List context only affects links; the route still selects the exact site, product and draft.
+        $listSuffix = '';
+        $rawListBefore = $request->input('before');
+        if ($variantId !== null && $rawListBefore !== null) {
+            try {
+                $listSuffix = '?before=' . $this->number($rawListBefore, 1);
+            } catch (DomainException) {
+                // A malformed return hint never blocks access to a valid variant.
+            }
+        }
+
         $variant = $context['variant'];
         $values = $variant ?? ['name' => '', 'sku' => '', 'stock_quantity' => 0, 'available' => 0];
         $revision = (int) ($variant['revision'] ?? 0);
@@ -289,7 +300,7 @@ final class StoreProductsController
                 $this->verifyForm($request);
                 $saved = $products->saveVariant($customerId, $serviceId, $productId, $variantId, $revision, $raw, $actorId);
                 flash('success', 'Variant draft saved.');
-                return $this->app->redirect($variantsPath . '/' . $saved);
+                return $this->app->redirect($variantsPath . '/' . $saved . $listSuffix);
             } catch (StoreWritePermissionChanged $error) {
                 return $this->permissionChanged($error);
             } catch (StoreProductConflict) {
@@ -311,6 +322,7 @@ final class StoreProductsController
 
         return $this->app->render('customer/store-variant-editor', $context + [
             'values' => $values, 'revision' => $revision, 'notice' => $notice, 'recovery' => $recovery,
+            'variantListSuffix' => $listSuffix,
         ], $status);
     }
 

@@ -295,17 +295,47 @@ class AdminController
             return $guard;
         }
 
-        $statement = $this->app->db()->query(
-            'SELECT s.*, c.name AS customer_name, p.name AS product_name, pl.name AS plan_name
-             FROM services s
-             INNER JOIN customers c ON c.id = s.customer_id
-             INNER JOIN plans pl ON pl.id = s.plan_id
-             INNER JOIN products p ON p.id = pl.product_id
-             ORDER BY s.id DESC'
-        );
+        $rawSearch = $request->input('q', '');
+        $search = is_string($rawSearch) && strlen($rawSearch) <= 480 && mb_check_encoding($rawSearch, 'UTF-8')
+            ? trim($rawSearch, " \t\r\n")
+            : '';
+        $invalidSearch = !is_string($rawSearch) || strlen($rawSearch) > 480 || !mb_check_encoding($rawSearch, 'UTF-8')
+            || mb_strlen($search, 'UTF-8') > 120 || preg_match('/[\x00-\x1F\x7F]/', $search) === 1;
+        $services = [];
+        if (!$invalidSearch) {
+            $where = '';
+            $params = [];
+            if ($search !== '') {
+                $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+                $where = "WHERE c.name LIKE :customer ESCAPE '!' OR s.name LIKE :service ESCAPE '!'";
+                $params = ['customer' => $pattern, 'service' => $pattern];
+                $numericId = preg_match('/\A[1-9][0-9]*\z/D', $search) === 1
+                    ? filter_var($search, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+                if ($numericId !== false) {
+                    $where .= ' OR s.id = :service_id';
+                    $params['service_id'] = $numericId;
+                }
+            }
+            $statement = $this->app->db()->pdo()->prepare(
+                "SELECT s.*, c.name AS customer_name, p.name AS product_name, pl.name AS plan_name
+                 FROM services s
+                 INNER JOIN customers c ON c.id = s.customer_id
+                 INNER JOIN plans pl ON pl.id = s.plan_id
+                 INNER JOIN products p ON p.id = pl.product_id
+                 $where
+                 ORDER BY s.id DESC"
+            );
+            $statement->execute($params);
+            $services = $statement->fetchAll(PDO::FETCH_ASSOC);
+        }
 
         return $this->app->render('admin/services', [
-            'services' => $statement->fetchAll(PDO::FETCH_ASSOC),
+            'services' => $services,
+            'serviceSearch' => $invalidSearch ? '' : $search,
+            'serviceSearchInvalid' => $invalidSearch,
+        ], $invalidSearch ? 422 : 200)->withHeaders([
+            'Cache-Control' => 'private, no-store',
+            'Referrer-Policy' => 'no-referrer',
         ]);
     }
 

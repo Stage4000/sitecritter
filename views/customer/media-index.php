@@ -6,6 +6,7 @@ $pageQuery = ['q' => $search];
 if ($picker) { $pageQuery['pick'] = '1'; }
 if ($nativeProduct !== null) { $pageQuery['native_product'] = $nativeProduct['id']; }
 $freshMedia = $mediaBase . ($nativeProduct !== null ? '?native_product=' . (int) $nativeProduct['id'] : ($picker ? '?pick=1' : ''));
+$newestMedia = $search === '' ? $freshMedia : $mediaBase . '?' . http_build_query($pageQuery, '', '&', PHP_QUERY_RFC3986);
 ?>
 <section class="site-workspace media-workspace" aria-labelledby="media-heading" data-media-library data-service-id="<?= e((string) $service['id']) ?>">
     <p class="text-body-secondary"><?= e((string) $website['name']) ?></p>
@@ -81,7 +82,7 @@ $freshMedia = $mediaBase . ($nativeProduct !== null ? '?native_product=' . (int)
     <?php endif; ?>
     <nav class="media-pages" aria-label="Image pages">
         <?php if ($nextBefore !== null): ?><a class="site-link" data-media-page-link href="<?= e($mediaBase . '?' . http_build_query($pageQuery + ['before' => $nextBefore], '', '&', PHP_QUERY_RFC3986)) ?>">Older images</a><?php endif; ?>
-        <a class="site-link" data-media-page-link href="<?= e($freshMedia) ?>">Newest images</a>
+        <a class="site-link" data-media-page-link href="<?= e($newestMedia) ?>">Newest images</a>
     </nav>
 </section>
 <link rel="stylesheet" href="/assets/media-library.css?v=appearance-1">

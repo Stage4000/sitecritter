@@ -17,7 +17,7 @@ final class StoreCheckoutDrafts
     }
 
     /** @return array<mixed> */
-    public function workspace(int $customerId, int $serviceId, ?int $draftId = null, ?int $before = null): array
+    public function workspace(int $customerId, int $serviceId, ?int $draftId = null, ?int $before = null, string $search = ''): array
     {
         $catalog = $this->app->storeProducts()->workspace($customerId, $serviceId);
         $scope = ['website' => (int) $catalog['website']['id'], 'customer' => $customerId, 'service' => $serviceId];
@@ -34,6 +34,12 @@ final class StoreCheckoutDrafts
                 throw new DomainException('Saved quote unavailable.');
             }
             return $catalog + ['draft' => $draft, 'previewAccent' => $this->app->storeProducts()->previewAccent($customerId, $serviceId)];
+        }
+        if ($search !== '') {
+            $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+            $sql .= " AND (q.product_name LIKE :search_product ESCAPE '!' OR q.variant_name LIKE :search_variant ESCAPE '!'
+                OR q.sku LIKE :search_sku ESCAPE '!')";
+            $scope += ['search_product' => $pattern, 'search_variant' => $pattern, 'search_sku' => $pattern];
         }
         if ($before !== null) {
             $sql .= ' AND q.id < :before';

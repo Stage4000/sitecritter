@@ -2,6 +2,15 @@ name: CI
 
 on:
   push:
+    branches-ignore: [main]
+    tags: ['**']
+  workflow_dispatch:
+
+# Only the first attempt on a feature branch or PR supersedes older work.
+# Tags, manual runs and deliberate reruns keep independent check evidence.
+concurrency:
+  group: sitecritter-ci-${{ github.run_attempt == '1' && github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -76,6 +85,7 @@ jobs:
           python3 tests/Integration/FrontendModuleObservationTest.py --require-tools
           python3 tests/Integration/FrontendImageProfileTest.py --require-tools
           python3 tests/Integration/FrontendCohortObservationTest.py
+          python3 tests/Integration/FrontendCutoverObservationTest.py
           python3 tests/Integration/FrontendProcessObservationTest.py --require-tools
 
       - name: Verify Builder redirect release and rollback on rootless Apache
@@ -168,14 +178,15 @@ jobs:
           node --test tests/Browser/PanelFieldLabelsTest.mjs
           node --test tests/Browser/BuilderQuickFactsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
-          node --test tests/Browser/SignupFunnelTest.mjs
+          node --test --test-concurrency=2 tests/Browser/SignupFunnelTest.mjs tests/Browser/FormsReceiptWorkflowTest.mjs
           node --test tests/Browser/CustomerServiceNavigationTest.mjs
+          node --test tests/Browser/BackupSummaryTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test tests/Browser/StoreMediaTest.mjs
           php tests/Browser/render-forum-fixtures.php "$FORUM_TEST_HTML_DIR"
           node --test tests/Browser/ForumCategoryTest.mjs
           node --test tests/Browser/ForumThreadTest.mjs
-          node --test tests/Browser/ForumReplyTest.mjs
+          node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs
           node --test tests/Browser/ForumModerationTest.mjs
           node --test tests/Browser/WorkspaceNavigationTest.mjs
           node --test tests/Browser/PanelSidebarTest.mjs
@@ -185,12 +196,9 @@ jobs:
           node --test tests/Browser/SiteHealthTest.mjs
           node --test tests/Browser/StatisticsTest.mjs
           node --test tests/Browser/ModuleRecoveryTest.mjs
-          node --test tests/Browser/FormsReceiptWorkflowTest.mjs
           node --test tests/Browser/ArticlePreviewTest.mjs
           node --test tests/Browser/ArticleHistoryTest.mjs
           node --test tests/Browser/ArticleTimePreviewTest.mjs
-          node --test tests/Browser/BlogReleaseReviewTest.mjs
-          node --test tests/Browser/StoreWorkflowTest.mjs
           node --test tests/Browser/BuilderPublicationTest.mjs
           node --test tests/Browser/PaidAccessOfferTest.mjs
           node --test tests/Browser/ContextGuideTest.mjs

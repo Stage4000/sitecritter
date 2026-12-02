@@ -2,6 +2,15 @@ name: PHP 8.5 and MariaDB 11.8 compatibility (not Ubuntu26 host acceptance)
 
 on:
   push:
+    branches-ignore: [main]
+    tags: ['**']
+  workflow_dispatch:
+
+# Only the first attempt on a feature branch or PR supersedes older work.
+# Tags, manual runs and deliberate reruns keep independent check evidence.
+concurrency:
+  group: sitecritter-compat-${{ github.run_attempt == '1' && github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name != 'main' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -75,6 +84,7 @@ jobs:
           python3 tests/Integration/FrontendModuleObservationTest.py --require-tools
           python3 tests/Integration/FrontendImageProfileTest.py --require-tools
           python3 tests/Integration/FrontendCohortObservationTest.py
+          python3 tests/Integration/FrontendCutoverObservationTest.py
           python3 tests/Integration/FrontendProcessObservationTest.py --require-tools
 
       - name: Verify Builder redirect release and rollback on rootless Apache

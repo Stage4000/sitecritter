@@ -7,6 +7,8 @@ $recipientInvalid = $recipientInvalid ?? false;
     <h1>Email alerts</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <p>Keep every contact message in your website inbox. You can also request an email alert at one address.</p>
+    <p>Last confirmed on this page: <strong data-confirmed-alert-preference><?= $enabled ? 'Email alerts requested' : 'Email alerts off' ?></strong>.
+        Changes below do not take effect until saved.</p>
     <p class="settings-notice" data-sending-inactive<?= $platform_enabled ? ' hidden' : '' ?>><strong>Email sending is not active on this platform.</strong> You can save your preferences now. Messages stay in your inbox; no email is sent while sending is off.</p>
     <div class="settings-notice" data-settings-feedback role="alert"<?= $notice === '' ? ' hidden' : '' ?>>
         <strong>Your edits are not confirmed saved.</strong>
@@ -38,7 +40,7 @@ $recipientInvalid = $recipientInvalid ?? false;
         <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms">Back to messages</a>
     </form>
     <script type="application/json" data-settings-snapshot><?= json_encode($settingsSnapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-    <script src="/assets/email-alert-save.js?v=1" defer></script>
+    <script src="/assets/email-alert-save.js?v=2" defer></script>
     <script src="/assets/forms-settings.js?v=inline-1" defer></script>
     <h2>How to check an alert</h2>
     <p>Open a message to see its email status. “Accepted by the mail system” does not guarantee it reached the inbox. If the outcome is unknown, check the receiving inbox before considering another email.</p>

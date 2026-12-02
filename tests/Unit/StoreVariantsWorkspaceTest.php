@@ -83,4 +83,43 @@ return [
             test_assert_throws(static fn () => $db->exec('UPDATE website_store_variants SET website_id = 21 WHERE id = 1'), PDOException::class);
         });
     },
+    'Older variant paging survives editing while malformed return hints stay in the same product' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $products = '/services/10/store/products';
+            $variants = $products . '/1/variants';
+            $edit = $variants . '/1';
+            test_assert_same(302, $send('POST', $products . '/new', store_product_draft())['status']);
+            foreach (range(1, 26) as $id) {
+                test_assert_same(302, $send('POST', $variants . '/new',
+                    store_variant_draft(['name' => 'Option ' . $id, 'sku' => 'OPTION-' . $id]))['status']);
+            }
+            $suffix = '?before=2';
+            $list = $send('GET', $variants . $suffix)['body'];
+            test_assert_true(str_contains($list, 'href="' . $edit . $suffix . '">Option 1</a>'));
+            test_assert_true(!str_contains($list, '>Option 26</a>'));
+            $draft = $send('GET', $edit . $suffix);
+            test_assert_same(200, $draft['status']);
+            test_assert_true(str_contains($draft['body'], 'href="' . $variants . $suffix . '">Back to older variants</a>'));
+            test_assert_true(str_contains($draft['body'], 'action="' . $edit . $suffix . '"'));
+            $fields = store_variant_draft(['name' => 'Option 1', 'sku' => 'OPTION-1', 'revision' => '1']);
+            $bad = $send('POST', $edit . $suffix, array_replace($fields, ['stock_quantity' => '1.1']));
+            test_assert_same(422, $bad['status']);
+            test_assert_true(str_contains($bad['body'], 'action="' . $edit . $suffix . '"'));
+            test_assert_true(str_contains($bad['body'], 'name="stock_quantity" value="1.1"'));
+            $stale = $send('POST', $edit . $suffix, array_replace($fields, ['revision' => '0']));
+            test_assert_same(409, $stale['status']);
+            test_assert_true(str_contains($stale['body'], 'href="' . $edit . $suffix . '">Open saved variant draft (new tab)'));
+            test_assert_same(1, (int) $db->query('SELECT revision FROM website_store_variants WHERE id = 1')->fetchColumn());
+            $saved = $send('POST', $edit . $suffix, array_replace($fields, ['stock_quantity' => '8']));
+            test_assert_same($edit . $suffix, $saved['headers']['Location']);
+            test_assert_same(8, (int) $db->query('SELECT stock_quantity FROM website_store_variants WHERE id = 1')->fetchColumn());
+            foreach (['before%5B%5D=2', 'before=0', 'before=9999999999999999999999999', 'before=https%3A%2F%2Fexample.invalid'] as $invalid) {
+                $ignored = $send('GET', $edit . '?' . $invalid);
+                test_assert_same(200, $ignored['status']);
+                test_assert_true(str_contains($ignored['body'], 'href="' . $variants . '">Back to variants and stock</a>'));
+                test_assert_true(str_contains($ignored['body'], 'action="' . $edit . '"'));
+            }
+            test_assert_same(404, $send('GET', $edit . $suffix, [], 2)['status']);
+        });
+    },
 ];

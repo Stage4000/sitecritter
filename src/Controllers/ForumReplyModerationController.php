@@ -32,6 +32,7 @@ final class ForumReplyModerationController
             $reply=$this->number($request->route('replyId'));
             $threadContext=$this->app->forumThreads()->workspace($customer,$service,threadId:$thread);
             $before=$request->input('before'); $before=$before===null?null:$this->number($before);
+            $replyBefore=$this->replyListCursor($request->input('reply_before'), $reply);
         } catch (DomainException) { return $this->app->render('customer/forum-unavailable',[],404); }
         catch (Throwable) { return $this->app->render('customer/forum-unavailable',[],503); }
 
@@ -52,6 +53,11 @@ final class ForumReplyModerationController
             'categoryRevision'=>$posted?$this->retained($request->bodyInput('category_revision'),10):(string)$context['category']['revision']];
         $repliesPath='/services/'.$service.'/forum/threads/'.$thread.'/replies';
         $path=$repliesPath.'/'.$reply.'/moderation';
+        $replyListPath=$repliesPath;
+        if ($replyBefore!==null) {
+            $path.='?reply_before='.$replyBefore;
+            $replyListPath.='?before='.$replyBefore;
+        }
         if ($posted && $available) {
             try {
                 $csrf=$request->bodyInput('_csrf');
@@ -74,9 +80,19 @@ final class ForumReplyModerationController
         }
         $data=array_merge($context,['workspaceSection'=>'forum','workspaceForumEditor'=>true,'reason'=>$reason,'action'=>$action,
             'values'=>$values,'posted'=>$posted,'paused'=>$paused,'available'=>$available,'notice'=>$notice,
-            'moderationPath'=>$path,'repliesPath'=>$repliesPath,'before'=>$before]);
+            'moderationPath'=>$path,'repliesPath'=>$repliesPath,'replyListPath'=>$replyListPath,'before'=>$before]);
         return new Response($this->app->view()->render('customer/forum-reply-decision',$data),$status,
             ['Content-Type'=>'text/html; charset=utf-8','Cache-Control'=>'private, no-store']);
+    }
+
+    private function replyListCursor(mixed $value, int $reply): ?int
+    {
+        // The replies list is newest-first and includes only IDs below its cursor.
+        // Optional return context must never affect moderation lookup or authorization.
+        if ($value===null) { return null; }
+        try { $cursor=$this->number($value); }
+        catch (DomainException) { return null; }
+        return $cursor>$reply?$cursor:null;
     }
 
     private function number(mixed $value,int $minimum=1): int

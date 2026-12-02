@@ -16,6 +16,9 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <p>Contact form messages are saved here even if an email alert is delayed, turned off, or not sent.</p>
     <p>Keep messages that need attention in the inbox. You can restore archived messages at any time.</p>
+    <?php if (!empty($canEdit)): ?>
+        <a class="site-link" href="<?= e('/services/' . (string)$service['id'] . '/builder') ?>">Edit website forms in Builder</a>
+    <?php endif; ?>
     <nav aria-label="Message folders">
         <a class="site-link<?= !$messageArchiveView ? ' fw-semibold' : '' ?>" href="<?= e($messageListUrl(null, $messageAttention)) ?>" <?= !$messageArchiveView ? 'aria-current="page"' : '' ?>>Inbox</a>
         <a class="site-link<?= $messageArchiveView ? ' fw-semibold' : '' ?>" href="<?= e($messageListUrl('archived', $messageAttention)) ?>" <?= $messageArchiveView ? 'aria-current="page"' : '' ?>>Archive</a>
@@ -33,16 +36,13 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
                 <p>You’ve reached the end of this folder. Go back to see its newest messages.</p>
                 <a class="site-link" href="<?= e($messageFolderStart) ?>">Newest messages</a>
             <?php elseif ($messageAttention): ?>
-                <p>Other saved messages are still available.</p>
+                <p>Show all messages to leave this filter and check what is saved in this folder.</p>
                 <a class="site-link" href="<?= e($messageListUrl($messageFolder, false)) ?>">Show all messages in this folder</a>
             <?php elseif ($messageArchiveView): ?>
                 <p>Messages moved out of the inbox will appear here. Archiving does not delete them.</p>
                 <a class="site-link" href="<?= e($messageWorkspacePath) ?>">Return to inbox</a>
             <?php else: ?>
                 <p>When someone submits a form on this website, you’ll see their message here.</p>
-                <?php if (!empty($canEdit)): ?>
-                    <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/builder">Edit website forms in Builder</a>
-                <?php endif; ?>
                 <a class="site-link" href="/services/<?= e((string)$service['id']) ?>">Website overview</a>
             <?php endif; ?>
         </section>

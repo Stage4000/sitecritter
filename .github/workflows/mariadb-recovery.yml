@@ -2,7 +2,15 @@ name: Synthetic MariaDB recovery
 
 on:
   push:
+    tags: ['**']
   pull_request:
+  workflow_dispatch:
+
+# Only the first attempt on a feature branch or PR supersedes older work.
+# Tags, manual runs and deliberate reruns keep independent check evidence.
+concurrency:
+  group: sitecritter-mariadb-recovery-${{ github.run_attempt == '1' && github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

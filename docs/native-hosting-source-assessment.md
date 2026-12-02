@@ -992,3 +992,19 @@ acceptance dependencies; internal chain APIs have no fallback. Old native
 acceptance manifests cannot authorize this changed bundle. Native defaults remain
 closed. The complete observer/profile/lease/publication/activation and authorized
 appliance recovery gates above remain open; component checks do not close them.
+
+## Legacy Apache cutover observation source
+
+The pinned serving closure now includes the
+[legacy retirement collector](native-frontend-cutover-observation.md). It captures
+live legacy process/socket identities and later requires persistent masking,
+stopped systemd state, empty/absent recursive cgroup state, old-process retirement
+and absence of captured listener/connected-TCP inodes. An inherited socket does not become
+safe merely because its original process exited. No stop/mask operation is exposed.
+
+Owned-process/socket cases and explicit unit/cgroup/race fixtures exercise this
+finite scope. They do not prove real Apache/systemd cutover. Full source inventory
+and root leases, current routing observations, complete profile/observer,
+protected publication/activation and the original appliance/recovery gates remain
+open. Native defaults are unavailable; no host state is changed. The changed
+bundle inventory requires fresh independent acceptance before installation.

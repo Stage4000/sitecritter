@@ -143,6 +143,12 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     assert.equal(await formEditor.getAttribute('href'), '/services/10/builder');
     assert.ok(await formEditor.evaluate(link => link.getBoundingClientRect().height >= 44));
     assert.match(await owner.getByText('Contact form messages are saved here', { exact: false }).innerText(), /email alert is delayed, turned off, or not sent/);
+    await owner.goto(inbox + '?alerts=attention');
+    await owner.getByRole('heading', { name: 'No failed or unconfirmed alerts in this folder' }).waitFor();
+    assert.equal(await owner.getByText('Other saved messages are still available.', { exact: true }).count(), 0);
+    await owner.getByRole('link', { name: 'Show all messages in this folder', exact: true }).press('Enter');
+    await owner.waitForURL(inbox);
+    await owner.getByRole('heading', { name: 'No messages yet' }).waitFor();
     await owner.goto(inbox + '?view=archived');
     await owner.getByRole('heading', { name: 'No archived messages' }).waitFor();
     await owner.getByRole('link', { name: 'Return to inbox', exact: true }).press('Enter');
@@ -168,6 +174,8 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     await owner.goto(overview);
     await entry.press('Enter');
     await owner.waitForURL(inbox);
+    assert.equal(await formEditor.getAttribute('href'), '/services/10/builder');
+    assert.ok(await formEditor.evaluate(link => link.getBoundingClientRect().height >= 44));
     const older = owner.getByRole('link', { name: 'Older messages', exact: true });
     const olderPath = await older.getAttribute('href');
     const pagingShortcuts = owner.getByRole('navigation', { name: 'Message page shortcuts', exact: true });
@@ -223,6 +231,7 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     await entry.press('Enter');
     await owner.waitForURL(inbox);
     assert.equal(await owner.getByRole('link', { name: 'Edit website', exact: true }).count(), 0);
+    assert.equal(await formEditor.count(), 0, 'A custom website has no Builder forms shortcut');
     controls.customer = 2;
     assert.equal((await owner.goto(inbox + '/1')).status(), 404);
     assert.equal(await owner.getByRole('link', { name: 'Back to my websites' }).getAttribute('href'), '/dashboard');

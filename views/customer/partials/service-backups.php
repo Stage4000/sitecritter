@@ -1,4 +1,15 @@
-            <?php $manualBackupPending = !empty($manual_backup_pending); ?>
+            <?php
+            $manualBackupPending = !empty($manual_backup_pending);
+            // The service query returns backup history newest first.
+            $latestBackupEntry = $service['backups'][0] ?? null;
+            $latestCompletedEntry = null;
+            foreach ($service['backups'] as $entry) {
+                if ($entry['status'] === 'completed') {
+                    $latestCompletedEntry = $entry;
+                    break;
+                }
+            }
+            ?>
             <div class="card table-card mb-4 site-backup-panel" id="backups" tabindex="-1">
                 <div class="card-body">
                     <div class="d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-2 mb-3">
@@ -9,6 +20,36 @@
                         </form>
                     </div>
                     <?php if ($manualBackupPending): ?><p id="backup-request-status" role="status">A manual backup is queued or running. No new request is needed. Refresh this page to check its status.</p><?php endif; ?>
+                    <?php if ($latestBackupEntry !== null): ?>
+                        <section class="site-backup-record rounded p-3 mb-3" aria-labelledby="backup-summary-heading">
+                            <h3 class="h6 mb-2" id="backup-summary-heading">Backup activity</h3>
+                            <dl class="row g-2 mb-0">
+                                <div class="col-12 col-sm-6">
+                                    <dt>Latest entry</dt>
+                                    <dd class="mb-0">
+                                        <span class="<?= e(status_class($latestBackupEntry['status'])) ?>"><?= e($latestBackupEntry['status']) ?></span>
+                                        <div class="small site-backup-muted text-break">Recorded <?= e((string) $latestBackupEntry['created_at']) ?></div>
+                                        <?php if ($latestBackupEntry['status'] === 'failed'): ?>
+                                            <div class="small site-backup-muted">Review the error in the history below.</div>
+                                        <?php endif; ?>
+                                    </dd>
+                                </div>
+                                <div class="col-12 col-sm-6">
+                                    <dt>Latest entry marked completed</dt>
+                                    <dd class="small site-backup-muted text-break mb-0">
+                                        <?php if ($latestCompletedEntry === null): ?>
+                                            No completed backup is recorded.
+                                        <?php elseif (!empty($latestCompletedEntry['completed_at'])): ?>
+                                            Completed <?= e((string) $latestCompletedEntry['completed_at']) ?>
+                                        <?php else: ?>
+                                            Recorded <?= e((string) $latestCompletedEntry['created_at']) ?>; completion time not recorded.
+                                        <?php endif; ?>
+                                    </dd>
+                                </div>
+                            </dl>
+                            <p class="small site-backup-muted mb-0 mt-2">A completed entry does not verify that a restore will work.</p>
+                        </section>
+                    <?php endif; ?>
                     <details class="site-backup-record rounded px-3 mb-3">
                         <summary class="fw-semibold py-2" style="min-height:44px;cursor:pointer">Help: read your backup status</summary>
                         <div class="d-flex flex-column flex-sm-row align-items-start gap-2 mt-2">

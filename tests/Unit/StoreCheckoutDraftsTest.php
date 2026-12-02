@@ -205,4 +205,69 @@ return [
             test_assert_same(200, $send('GET', $quotes . '/1')['status']);
         });
     },
+    'Saved quote search filters recorded names and SKU literally before paging without crossing websites' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {
+            $products = '/services/10/store/products';
+            $quotes = '/services/10/store/quotes';
+            $foreign = '/services/11/store/products';
+            test_assert_same(302, $send('POST', $products . '/new', store_product_draft([
+                'name' => 'Ceramic 100%_!', 'sku' => 'STONE-1',
+            ]))['status']);
+            foreach (range(1, 26) as $id) {
+                test_assert_same(302, $send('POST', $products . '/1/quote', store_quote_fields([
+                    'operation_key' => hash('sha256', 'old-quote-' . $id),
+                ]))['status']);
+            }
+            test_assert_same(302, $send('POST', $products . '/new', store_product_draft(['name' => 'Paper', 'sku' => 'PAPER']))['status']);
+            test_assert_same(302, $send('POST', $products . '/2/variants/new', store_variant_draft([
+                'name' => 'Gloss finish', 'sku' => 'GLOSS-1',
+            ]))['status']);
+            test_assert_same(302, $send('POST', $products . '/2/variants/1/quote', store_quote_fields([
+                'operation_key' => hash('sha256', 'gloss'), 'variant_revision' => '1',
+            ]))['status']);
+            test_assert_same(302, $send('POST', $foreign . '/new', store_product_draft([
+                'name' => 'Ceramic different website', 'sku' => 'OUTSIDE',
+            ]))['status']);
+            test_assert_same(302, $send('POST', $foreign . '/3/quote', store_quote_fields([
+                'operation_key' => hash('sha256', 'other-site'),
+            ]))['status']);
+            test_assert_same(302, $send('POST', $products . '/1', store_product_draft([
+                'name' => 'Changed live draft', 'sku' => 'NEW-STONE', 'revision' => '1',
+            ]))['status']);
+            $counts = static fn(): array => [
+                (int) $db->query('SELECT COUNT(*) FROM website_store_checkout_drafts')->fetchColumn(),
+                (int) $db->query('SELECT COUNT(*) FROM audit_logs')->fetchColumn(),
+                (int) $db->query('SELECT COUNT(*) FROM jobs')->fetchColumn(),
+            ];
+            $before = $counts();
+            $find = $send('GET', $quotes . '?q=ceramic');
+            test_assert_same(200, $find['status']);
+            test_assert_same(25, preg_match_all('~>Quote [0-9]+</a>~', $find['body']));
+            test_assert_true(str_contains($find['body'], '?q=ceramic&amp;before=2">Older quotes'));
+            foreach (['different website', 'Changed live draft', '>Quote 27</a>', '>Quote 1</a>'] as $notFound) {
+                test_assert_true(!str_contains($find['body'], $notFound));
+            }
+            $older = $send('GET', $quotes . '?q=ceramic&before=2');
+            test_assert_true(str_contains($older['body'], $quotes . '/1?q=ceramic&amp;before=2">Quote 1'));
+            test_assert_true(str_contains($older['body'], $quotes . '?q=ceramic">Newest quotes'));
+            $detail = $send('GET', $quotes . '/1?q=ceramic&before=2');
+            test_assert_true(str_contains($detail['body'], $quotes . '?q=ceramic&amp;before=2">Back to checkout drafts'));
+            foreach (['Gloss', 'GLOSS-1'] as $query) {
+                $variant = $send('GET', $quotes . '?q=' . $query);
+                test_assert_true(str_contains($variant['body'], '>Quote 27</a>') && !str_contains($variant['body'], '>Quote 26</a>'));
+            }
+            test_assert_true(str_contains($send('GET', $quotes . '?q=STONE-1')['body'], '>Quote 26</a>'));
+            test_assert_true(str_contains($send('GET', $quotes . '?q=%25_%21')['body'], '>Quote 26</a>'));
+            test_assert_true(str_contains($send('GET', $quotes . '?q=%25missing')['body'], 'No matching quotes'));
+            foreach (['q%5B%5D=ceramic', 'q=ceramic%0Ainvalid', 'q=%FF', 'q=' . str_repeat('a', 81)] as $invalid) {
+                $rejected = $send('GET', $quotes . '?' . $invalid);
+                test_assert_same(422, $rejected['status']);
+                test_assert_true(str_contains($rejected['body'], 'Clear search') && !str_contains($rejected['body'], '>Quote 26</a>'));
+            }
+            test_assert_true(str_contains($send('GET', $quotes . '/1?q=ceramic&before=broken')['body'], $quotes . '">Back to checkout drafts'));
+            test_assert_same(404, $send('GET', $quotes . '?q=ceramic', [], 2)['status']);
+            test_assert_same($before, $counts());
+            test_assert_same(['.', '..'], scandir($fixture->root . '/published'));
+        });
+    },
 ];
