@@ -1,11 +1,11 @@
 <?php
 $productSearch = $productSearch ?? '';
 $productAvailability = $productAvailability ?? '';
-$productListUrl = static function (?int $cursor = null, bool $keepSearch = true, bool $keepAvailability = true) use ($productsPath, $productSearch, $productAvailability): string {
+$productListUrl = static function (?int $cursor = null, bool $keepSearch = true, bool $keepAvailability = true, ?int $productId = null) use ($productsPath, $productSearch, $productAvailability): string {
     $query = !$keepSearch || $productSearch === '' ? [] : ['q' => $productSearch];
     if ($keepAvailability && $productAvailability !== '') { $query['availability'] = $productAvailability; }
     if ($cursor !== null) { $query['before'] = $cursor; }
-    return $productsPath . ($query === [] ? '' : '?' . http_build_query($query));
+    return $productsPath . ($productId === null ? '' : '/' . $productId) . ($query === [] ? '' : '?' . http_build_query($query));
 };
 ?>
 <div class="site-workspace">
@@ -63,7 +63,7 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
                 <li class="card">
                     <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <div>
-                            <a class="fw-semibold d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productsPath) ?>/<?= e((string) $draft['id']) ?>"><?= e($draft['name']) ?></a>
+                            <a class="fw-semibold d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productListUrl($before, productId: (int) $draft['id'])) ?>"><?= e($draft['name']) ?></a>
                             <div class="small text-muted">SKU <?= e($draft['sku']) ?></div>
                             <div class="small">Availability setting: <?= (int) $draft['available'] === 1 ? 'Available' : 'Unavailable' ?></div>
                         </div>

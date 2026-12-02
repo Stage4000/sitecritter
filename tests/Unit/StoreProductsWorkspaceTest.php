@@ -38,6 +38,34 @@ return [
             test_assert_same($before, $db->query('SELECT id,revision,available FROM website_store_products ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
         });
     },
+    'Editor return state accepts only bounded filters and stays on the authorized site' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $base = '/services/10/store/products';
+            test_assert_same(302, $send('POST', $base . '/new', store_product_draft())['status']);
+            $before = $db->query('SELECT id,revision FROM website_store_products')->fetchAll(PDO::FETCH_ASSOC);
+            $suffix = '?q=MUG&amp;availability=available&amp;before=2';
+            $edit = $send('GET', $base . '/1?q=MUG&availability=available&before=2&return=%2Fservices%2F11%2Fstore%2Fproducts');
+            test_assert_same(200, $edit['status']);
+            test_assert_true(str_contains($edit['body'], 'href="' . $base . $suffix . '">Back to filtered products'));
+            test_assert_true(str_contains($edit['body'], 'method="post" action="' . $base . '/1' . $suffix . '"'));
+            foreach (['', '?return=https%3A%2F%2Fexample.invalid%2F', '?q%5B%5D=MUG', '?q=' . str_repeat('a', 81),
+                '?q=%0AMUG', '?q=MUG&availability=stock', '?q=MUG&before=999999999999999999999999999999',
+                '?q=MUG&before%5B%5D=2'] as $query) {
+                $plain = $send('GET', $base . '/1' . $query);
+                test_assert_same(200, $plain['status']);
+                test_assert_true(str_contains($plain['body'], 'href="' . $base . '">Back to products'));
+            }
+            $olderOnly = $send('GET', $base . '/1?before=2');
+            test_assert_true(str_contains($olderOnly['body'], 'href="' . $base . '?before=2">Back to older products'));
+            test_assert_same(404, $send('GET', $base . '/1?q=MUG&before=2', [], 2)['status']);
+            test_assert_same(404, $send('GET', '/services/11/store/products/1?q=MUG&before=2')['status']);
+            test_assert_same($before, $db->query('SELECT id,revision FROM website_store_products')->fetchAll(PDO::FETCH_ASSOC));
+            $saved = $send('POST', $base . '/1?q=MUG&availability=available&before=2',
+                store_product_draft(['name' => 'Updated draft', 'revision' => '1']));
+            test_assert_same(302, $saved['status']);
+            test_assert_same($base . '/1?q=MUG&availability=available&before=2', $saved['headers']['Location']);
+        });
+    },
     'Product draft search preserves site scope and filters before paging' => static function (): void {
         with_store_products_fixture(static function (callable $send): void {
             $base = '/services/10/store/products';

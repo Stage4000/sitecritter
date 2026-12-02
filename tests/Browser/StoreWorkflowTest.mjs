@@ -117,6 +117,34 @@ test('availability filter combines with search and clears independently without 
     assert.equal(await page.getByRole('link', { name: 'Paper pouch', exact: true }).count(), 0);
 });
 
+test('edit and return to the same older filtered drafts without JavaScript', async t => {
+    const { page, fixture, responses } = await environment(t, 390, false);
+    for (let i = 1; i <= 26; ++i) {
+        assert.equal((await fixture({ method: 'POST', path: base + '/products/new', form: {
+            ...productFields, name: 'Mug draft ' + i, sku: 'MUG-' + i,
+        } })).status, 302);
+    }
+    const list = origin + base + '/products';
+    await page.goto(list + '?q=mug&availability=available');
+    await keyboard(page, page.getByRole('link', { name: 'Older drafts' }));
+    const older = list + '?q=mug&availability=available&before=2';
+    await page.waitForURL(older);
+    const name = page.getByRole('link', { name: 'Mug draft 1', exact: true });
+    await keyboard(page, name);
+    await page.waitForURL(origin + product + '?q=mug&availability=available&before=2');
+    await fits(page);
+    await keyboard(page, page.getByRole('link', { name: 'Back to filtered products', exact: true }));
+    await page.waitForURL(older);
+    assert.equal(await page.getByRole('link', { name: 'Mug draft 2', exact: true }).count(), 0);
+    await keyboard(page, page.getByRole('link', { name: 'Clear search', exact: true }));
+    await page.waitForURL(list + '?availability=available');
+    await keyboard(page, page.getByRole('link', { name: 'Clear availability filter', exact: true }));
+    await page.waitForURL(list);
+    await page.goto(origin + product);
+    assert.equal(await page.getByRole('link', { name: 'Back to products', exact: true }).getAttribute('href'), base + '/products');
+    assert.ok(responses.every(entry => entry.status === 200), 'Navigation does not submit or redirect');
+});
+
 async function protectedEdits(page) {
     assert.ok(await page.evaluate(() => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented; }), 'Retained edits must warn before leaving');
 }
