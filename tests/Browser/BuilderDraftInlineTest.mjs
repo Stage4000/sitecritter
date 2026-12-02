@@ -268,8 +268,15 @@ test('The wired saved preview exposes device switches and refresh without submit
     const devices = preview.getByRole('group', { name: 'Preview viewport' });
     await devices.getByRole('button', { name: 'Mobile' }).press('Enter');
     assert.equal(await devices.getByRole('button', { name: 'Mobile' }).getAttribute('aria-pressed'), 'true');
-    const refreshed = page.waitForResponse(response => response.url() === origin + path + '/preview' && response.request().method() === 'GET');
-    await page.getByRole('button', { name: 'Refresh preview' }).press('Enter');
-    assert.equal((await refreshed).status(), 200);
+    const previewFrame = preview.locator('iframe[title="Page preview"]');
+    const height = await previewFrame.evaluate(el => el.style.height);
+    const [refreshed] = await Promise.all([
+        page.waitForResponse(response => response.url() === origin + path + '/preview' && response.request().method() === 'GET'),
+        page.getByRole('button', { name: 'Refresh preview' }).press('Enter'),
+    ]);
+    assert.equal(refreshed.status(), 200);
+    assert.equal(await previewFrame.evaluate(el => el.style.height), height);
+    await devices.getByRole('button', { name: 'Desktop' }).press('Enter');
+    assert.notEqual(await previewFrame.evaluate(el => el.style.height), height);
     assert.equal(posts.length, 0);
 });

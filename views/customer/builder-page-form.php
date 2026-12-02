@@ -881,15 +881,16 @@
         }
 
         const applyPreset = (button) => {
+            const currentFrame = stage.querySelector('iframe');
             const width = Number.parseInt(button.getAttribute('data-preview-width') || '0', 10);
             const height = Number.parseInt(button.getAttribute('data-preview-height') || '0', 10);
 
-            if (!Number.isFinite(width) || width < 1 || !Number.isFinite(height) || height < 1) {
+            if (!currentFrame || !Number.isFinite(width) || width < 1 || !Number.isFinite(height) || height < 1) {
                 return;
             }
 
             stage.style.width = width + 'px';
-            frame.style.height = height + 'px';
+            currentFrame.style.height = height + 'px';
             meta.textContent = 'Viewport: ' + width + 'px x ' + height + 'px';
 
             buttons.forEach((item) => {
@@ -1022,7 +1023,13 @@
 
         if (refreshControls && refreshButton && previewFrame instanceof HTMLIFrameElement) {
             refreshButton.addEventListener('click', () => {
-                previewFrame.src = previewFrame.src;
+                const current = document.querySelector('.builder-preview-frame');
+                if (!(current instanceof HTMLIFrameElement)) return;
+                const next = current.cloneNode(false);
+                if (!(next instanceof HTMLIFrameElement)) return;
+                // A fresh eager frame requests the same saved draft even while offscreen.
+                next.loading = 'eager';
+                current.replaceWith(next);
             });
             refreshControls.hidden = false;
         }
