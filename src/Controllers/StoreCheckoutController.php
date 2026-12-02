@@ -33,14 +33,41 @@ final class StoreCheckoutController
             }
             [$customer, $service] = $operator;
             $draft = $detail ? $this->identifier($request->route('draftId')) : null;
-            $before = !$detail && $request->input('before') !== null ? $this->identifier($request->input('before')) : null;
-            $context = $this->app->storeCheckoutDrafts()->workspace($customer, $service, $draft, $before);
+            $rawSearch = $request->input('q');
+            $invalidSearch = $rawSearch !== null && (!is_string($rawSearch) || !mb_check_encoding($rawSearch, 'UTF-8')
+                || mb_strlen($rawSearch, 'UTF-8') > 80 || preg_match('/[\x00-\x1F\x7F]/', $rawSearch) === 1);
+            $search = !$invalidSearch && is_string($rawSearch) ? trim($rawSearch) : '';
+            $before = null;
+            $rawBefore = $request->input('before');
+            if (!$invalidSearch && $rawBefore !== null) {
+                try {
+                    $before = $this->identifier($rawBefore);
+                } catch (DomainException $error) {
+                    if (!$detail) {
+                        throw $error;
+                    }
+                    // An invalid list hint never blocks a valid saved quote.
+                    $search = '';
+                }
+            }
+            $context = $this->app->storeCheckoutDrafts()->workspace($customer, $service, $draft,
+                $detail ? null : $before, $detail ? '' : $search);
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
             return $this->app->render('customer/store-products-unavailable', [], 503);
         }
-        return $this->app->render('customer/' . ($detail ? 'store-quote-detail' : 'store-quotes'), $context + $this->links($service));
+        $links = $this->links($service);
+        $query = [];
+        if ($search !== '') { $query['q'] = $search; }
+        if ($before !== null) { $query['before'] = $before; }
+        $suffix = $query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+        $context['quoteListSuffix'] = $suffix;
+        $context['quotesReturnPath'] = $links['quotesPath'] . $suffix;
+        $context['quoteSearch'] = $search;
+        $context['quoteSearchInvalid'] = !$detail && $invalidSearch;
+        return $this->app->render('customer/' . ($detail ? 'store-quote-detail' : 'store-quotes'), $context + $links,
+            !$detail && $invalidSearch ? 422 : 200);
     }
 
     private function editor(Request $request, bool $hasVariant, bool $saving): Response
