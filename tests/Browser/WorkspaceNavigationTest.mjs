@@ -64,7 +64,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
             return route.fulfill({ contentType:url.pathname.endsWith('.js')?'text/javascript':'text/css',
                 body:readFileSync(new URL('../../public'+url.pathname,import.meta.url),'utf8') });
         }
-        if (/^\/assets\/builder-demos\/[a-z-]+\.webp$/.test(url.pathname)) {
+        if (url.pathname === '/assets/sitecritter-guide-mascot.webp' || /^\/assets\/builder-demos\/[a-z-]+\.webp$/.test(url.pathname)) {
             return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         }
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
@@ -471,6 +471,14 @@ test('without JavaScript the appearance control stays hidden and CSS follows the
     assert.equal(await page.getByLabel('Appearance', { exact: true }).isVisible(), false);
     assert.equal(await page.locator('html').getAttribute('data-bs-theme'), null);
     assert.equal(await page.getByRole('navigation', { name: 'Main navigation', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(17, 35, 46)');
+    const guide = page.locator('[data-contact-preview-guide]');
+    const summary = guide.locator('summary');
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    const mascot = guide.locator('img');
+    await mascot.evaluate(el => el.scrollIntoView({behavior: 'instant', block: 'center'}));
+    await page.waitForFunction(() => document.querySelector('[data-contact-preview-guide] img')?.naturalWidth === 138);
+    assert.equal(await mascot.getAttribute('alt'), '');
 });
 
 test('explicit appearance overrides the device across the site panels and article controls', { timeout: 60000 }, async t => {
