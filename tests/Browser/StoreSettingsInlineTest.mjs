@@ -91,7 +91,9 @@ for(const [width,theme] of [[360,'light'],[1440,'dark']])test(`Store settings ex
     await e.save.focus();assert.notEqual(await e.save.evaluate(el=>getComputedStyle(el).outlineStyle),'none');await readable(e.page);
     if(process.env.STORE_SETTINGS_SCREENSHOT_DIR){mkdirSync(process.env.STORE_SETTINGS_SCREENSHOT_DIR,{recursive:true});await e.page.screenshot({path:resolve(process.env.STORE_SETTINGS_SCREENSHOT_DIR,`${width}-${theme}.png`),fullPage:true});}
     await e.page.getByRole('link',{name:'Back to products',exact:true}).press('Enter');await e.page.getByRole('heading',{name:'Product drafts',exact:true}).waitFor();assert.deepEqual(e.controls.dialogs,[]);
-    await e.page.goto(origin+'/services/10/store/products/1/variants');assert.equal(await e.page.getByText('Low stock',{exact:true}).isVisible(),true);
+    await e.page.goto(origin+'/services/10/store/products/1/variants');
+    assert.equal(await e.page.getByLabel('Show variants by stock status').locator('option[value=low]').textContent(),'Low stock');
+    assert.equal(await e.page.getByRole('listitem').getByText('Low stock',{exact:true}).isVisible(),true);
 });
 test('Typing during a no-op save stays dirty and a duplicate submit is suppressed',{timeout:30000},async t=>{
     const e=await environment(t);let release;e.controls.hold=new Promise(r=>release=r);

@@ -193,7 +193,7 @@ for (const width of [390, 1440]) {
         await page.getByRole('link', { name: 'Back to products', exact: true }).press('Enter');
         await page.getByRole('link', { name: 'Studio mug', exact: true }).press('Enter');
         await page.getByRole('link', { name: 'Manage variants and stock', exact: true }).press('Enter');
-        await page.getByText('Low stock', { exact: true }).waitFor(); await fits(page);
+        await page.getByRole('listitem').getByText('Low stock', { exact: true }).waitFor(); await fits(page);
         await page.getByRole('link', { name: 'Back to product draft', exact: true }).press('Enter');
         await page.getByRole('link', { name: 'Prepare quote', exact: true }).press('Enter');
         await page.getByRole('heading', { name: 'Choose a variant for your quote' }).waitFor();
