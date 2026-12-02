@@ -236,3 +236,81 @@ test('billing cards keep each service link and payment action attached to the ma
     assert.equal(await unresolved.getByRole('button', { name: 'Pay with Stripe' }).evaluate(el => el.form.elements.invoice_id.value), '203');
     assert.equal(posts.length, 0);
 });
+
+for(const width of [390,1280])test('discarding account-name edits restores confirmed fields locally at '+width+'px',async t=>{
+    const {page,posts,documents}=await inlineProfile(t,null,{width});
+    const discard=page.getByRole('button',{name:'Discard unsaved edits',exact:true});
+    assert.equal(await discard.isDisabled(),true);
+    const original=await page.locator('[name=full_name]').inputValue();
+    await page.locator('[name=full_name]').fill('New draft');
+    await page.locator('[name=company_name]').fill('Another business');
+    await page.keyboard.press('Tab');await discard.focus();
+    assert.ok((await discard.boundingBox()).height>=44);
+    await discard.press('Enter');await waitStatus(page,'No changes were saved.');
+    assert.equal(await page.locator('[name=full_name]').inputValue(),original);
+    assert.equal(await page.locator('[name=company_name]').inputValue(),'Synthetic Business');
+    assert.equal(await discard.isDisabled(),true);
+    assert.equal(posts.length,0);assert.equal(documents(),1);
+    assert.equal(await page.locator('[name=profile_version]').inputValue(),'a'.repeat(64));
+});
+
+test('discard uses a confirmed conflict snapshot and clears validated field errors without saving',async t=>{
+    const {page,posts}=await inlineProfile(t,route=>jsonReply(route,409,{ok:false,current:receipt({full_name:'Other tab',company_name:'Saved Company'},'c'.repeat(64))}));
+    await page.locator('[name=full_name]').fill('My draft');await save(page);await waitStatus(page,'Review the saved names');
+    await page.getByRole('button',{name:'Discard unsaved edits',exact:true}).click();
+    assert.equal(await page.locator('[name=full_name]').inputValue(),'Other tab');
+    assert.equal(await page.locator('[name=company_name]').inputValue(),'Saved Company');
+    assert.equal(await page.locator('[name=profile_version]').inputValue(),'c'.repeat(64));
+    assert.equal(posts.length,1);
+});
+test('discard after a rejected validation clears its errors and retains the confirmed baseline',async t=>{
+    const {page,posts}=await inlineProfile(t,route=>jsonReply(route,422,{ok:false,errors:{full_name:'Invalid name.'}}));
+    await page.locator('[name=full_name]').fill('Rejected draft');await save(page);await waitStatus(page,'Your edits are unsaved.');
+    await page.getByRole('button',{name:'Discard unsaved edits',exact:true}).click();
+    assert.equal(await page.locator('[name=full_name]').inputValue(),'Synthetic Owner');
+    assert.equal(await page.locator('[name=full_name]').getAttribute('aria-invalid'),null);
+    assert.equal(await page.locator('#error-full_name').textContent(),'');
+    assert.equal(posts.length,1);
+});
+test('discard cannot race a pending save and later restores its confirmed receipt rather than original page data',async t=>{
+    let release;const gate=new Promise(resolve=>release=resolve);
+    const {page,posts}=await inlineProfile(t,async(route,values)=>{await gate;return jsonReply(route,200,{ok:true,profile:receipt(values)});});
+    await page.locator('[name=full_name]').fill('Sent names');await save(page);
+    const discard=page.getByRole('button',{name:'Discard unsaved edits',exact:true});
+    try {
+        await waitStatus(page,'Saving names');
+        assert.equal(await discard.isDisabled(),true);
+        await discard.evaluate(el=>el.click());
+        await page.locator('[name=full_name]').fill('Newer unsaved names');
+    } finally {release();}
+    await waitStatus(page,'Earlier names saved');
+    await discard.click();
+    assert.equal(await page.locator('[name=full_name]').inputValue(),'Sent names');
+    assert.equal(await page.locator('[name=profile_version]').inputValue(),'b'.repeat(64));
+    assert.equal(posts.length,1);
+});
+test('unconfirmed account saves keep discard fenced through validation until a confirmed snapshot returns',async t=>{
+    const {page,posts}=await inlineProfile(t,(route,values,count)=>count===1?route.abort('failed'):count===2
+        ?jsonReply(route,422,{ok:false,errors:{full_name:'Review names.'}})
+        :jsonReply(route,409,{ok:false,current:receipt({full_name:'Confirmed Owner',company_name:'Confirmed Company'},'c'.repeat(64))}));
+    await page.locator('[name=full_name]').fill('Keep uncertain draft');await save(page);await waitStatus(page,'Save unconfirmed.');
+    const discard=page.getByRole('button',{name:'Discard unsaved edits',exact:true});
+    assert.equal(await discard.isDisabled(),true);
+    assert.equal(await page.locator('#profile-discard-help').isVisible(),true);
+    await save(page);await waitStatus(page,'Your edits are unsaved.');
+    assert.equal(await discard.isDisabled(),true);
+    await save(page);await waitStatus(page,'Review the saved names');
+    await discard.click();
+    assert.equal(await page.locator('[name=full_name]').inputValue(),'Confirmed Owner');
+    assert.equal(posts.length,3);
+});
+test('native unconfirmed renders require reload and no-JavaScript keeps the existing reload link',async t=>{
+    const {page}=await inlineProfile(t,null,{mode:'profile-failed'});
+    assert.equal(await page.getByRole('button',{name:'Discard unsaved edits',exact:true}).isDisabled(),true);
+    const context=await browser.newContext({javaScriptEnabled:false});t.after(()=>context.close());
+    const native=await context.newPage();
+    await context.route('**/*',route=>route.fulfill({contentType:'text/html',body:readFileSync(resolve(process.env.BUILDER_TEST_HTML_DIR,'profile.html'),'utf8')}));
+    await native.goto('http://profile.test/account');
+    assert.equal(await native.getByRole('button',{name:'Discard unsaved edits',exact:true}).count(),0);
+    assert.equal(await native.getByRole('link',{name:'Reload saved names',exact:true}).getAttribute('href'),'/account');
+});
