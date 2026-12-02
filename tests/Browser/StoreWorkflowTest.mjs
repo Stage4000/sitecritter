@@ -760,6 +760,42 @@ for(const [width,javascript] of [[390,false],[1280,true]])test('compare a saved 
     await current.close();
 });
 
+for (const [width, javaScriptEnabled] of [[390, false], [1440, true]]) {
+    test(`saved quote print layout preserves recorded estimate terms at ${width}px, JS ${javaScriptEnabled}`, async t => {
+        const { page, fixture, responses } = await environment(t, width, javaScriptEnabled);
+        assert.equal((await fixture({method:'POST', path:base+'/products/new', form:{...productFields, name:'Long recorded '+ 'name '.repeat(25)}})).status, 302);
+        assert.equal((await fixture({method:'POST', path:product+'/quote', form:{...csrf, product_revision:'1', operation_key:'a'.repeat(64), quantity:'3'}})).status, 302);
+        const snapshot = (await fixture({method:'POST', path:product, form:{...productFields, revision:'1', name:'Changed product', price:'25.00', available:'0'}})).state;
+        await page.emulateMedia({colorScheme:'dark'});
+        await page.goto(origin + base + '/quotes/1');
+        const navigation = page.getByRole('navigation', {name:'Website navigation', exact:true});
+        assert.equal(await navigation.isVisible(), true);
+        await page.getByText('Use your browser’s Print command', {exact:false}).waitFor();
+        const freshEstimate = page.getByRole('link', {name:'Prepare another estimate with this quantity (new tab)',exact:true});
+        await freshEstimate.waitFor();
+        await page.emulateMedia({media:'print'});
+        assert.equal(await freshEstimate.isVisible(), false);
+        assert.equal(await navigation.isVisible(), false);
+        assert.equal(await page.getByRole('navigation', {name:'Main navigation', exact:true}).isVisible(), false);
+        assert.equal(await page.getByRole('link', {name:'Back to checkout drafts',exact:true}).isVisible(), false);
+        assert.equal(await page.getByRole('link', {name:'Review current product draft (new tab)',exact:true}).isVisible(), false);
+        const visible = await page.locator('.store-quote-preview').innerText();
+        for (const text of ['Checkout quote 1', '(recorded time)', 'Long recorded', 'MUG-01', 'Quantity', '59.70 USD', '19.90 USD', 'Private quote preview', 'not an order or a working checkout', 'No stock is reserved and no payment is taken.', 'Taxes, delivery and a final checkout total are not calculated here.']) assert.ok(visible.includes(text), text);
+        for (const excluded of ['Changed product', 'Use your browser', 'The decorative accent', 'Back to checkout drafts', 'Review current products', 'The original item is not available', 'Compare the current item', 'Prepare a new estimate']) assert.ok(!visible.includes(excluded), excluded);
+        assert.deepEqual(await page.locator('.store-quote-preview__panel').first().evaluate(el=>{const s=getComputedStyle(el);return {color:s.color,border:s.borderInlineStartColor,radius:s.borderRadius,layout:getComputedStyle(el.parentElement).display};}), {color:'rgb(0, 0, 0)',border:'rgb(0, 0, 0)',radius:'0px',layout:'block'});
+        const requestCount = responses.length;
+        const pdf = await page.pdf({format:'A4', printBackground:false});
+        assert.equal(pdf.subarray(0,5).toString(), '%PDF-'); assert.ok(pdf.length>5000);
+        assert.equal(responses.length, requestCount, 'Printing makes no application requests');
+        assert.deepEqual(responses.at(-1).state, snapshot);
+        await fits(page);
+        await page.emulateMedia({media:'screen'});
+        assert.equal(await navigation.isVisible(), true);
+        await page.getByRole('link', {name:'Review current product draft (new tab)',exact:true}).waitFor();
+        assert.equal(snapshot.jobs,0); assert.deepEqual(snapshot.published,['.','..']);
+    });
+}
+
 test('quote result totals stay scoped to the search across older and empty pages without JavaScript', async t => {
     const { page, fixture, responses } = await environment(t, 390, false);
     assert.equal((await fixture({method:'POST',path:base+'/products/new',form:productFields})).status,302);
