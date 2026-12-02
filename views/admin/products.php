@@ -23,7 +23,7 @@ $productTypes = [
     ],
 ];
 ?>
-<div class="container py-4">
+<div class="container py-4 site-admin">
     <div class="row g-4">
         <div class="col-lg-5">
             <div class="card table-card">
@@ -91,7 +91,7 @@ $productTypes = [
             <div class="card table-card">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Existing plans</h2>
-                    <div class="table-responsive">
+                    <div class="table-responsive" tabindex="0" role="region" aria-label="Plans table">
                         <table class="table align-middle mb-0">
                             <thead><tr><th scope="col">Product</th><th scope="col">Plan</th><th scope="col">Price and terms</th><th scope="col">Service type</th></tr></thead>
                             <tbody>

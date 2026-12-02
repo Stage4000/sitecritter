@@ -1,4 +1,4 @@
-<div class="container py-4">
+<div class="container py-4 site-admin">
     <div class="row justify-content-center">
         <section class="col-lg-7" aria-labelledby="customer-new-title">
             <div class="card table-card">

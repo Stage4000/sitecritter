@@ -6,7 +6,7 @@ $credentialRows = [
     ['pixabay_key', 'Pixabay API key', $pixabayCredential ?? null, 'Used by image search in the website Builder.'],
 ];
 ?>
-<div class="container py-4">
+<div class="container py-4 site-admin">
     <h1 class="h3 mb-2">Platform settings</h1>
     <p class="text-muted mb-4">Update the settings below, then confirm once to save. These settings apply to the whole platform.</p>
 

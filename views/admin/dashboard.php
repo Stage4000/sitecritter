@@ -1,4 +1,4 @@
-<div class="container py-4">
+<div class="container py-4 site-admin">
     <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
         <div>
             <h1 class="h3 mb-1">Admin dashboard</h1>
@@ -69,7 +69,7 @@
                     <p class="mb-0">No eligible payments were recorded for this period.</p>
                 <?php else: ?>
                     <?php $largestMonth = max(array_column($paymentHistory['rows'], 'amount_cents')); ?>
-                    <div class="table-responsive">
+                    <div class="table-responsive" tabindex="0" role="region" aria-label="Recorded Stripe payments table">
                         <table class="table table-sm align-middle mb-0">
                             <caption class="visually-hidden">Monthly recorded Stripe payments in USD</caption>
                             <thead><tr><th scope="col">Recorded month</th><th scope="col">Payments</th><th scope="col">Gross amount</th></tr></thead>
@@ -194,7 +194,7 @@
     <div class="card table-card">
         <div class="card-body">
             <h2 class="h5 mb-3">Recent jobs</h2>
-            <div class="table-responsive">
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Recent jobs table">
                 <table class="table align-middle mb-0">
                     <thead><tr><th>ID</th><th>Type</th><th>Status</th><th>Attempts</th><th>Updated</th></tr></thead>
                     <tbody>

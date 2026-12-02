@@ -122,7 +122,7 @@ test('Forced colors retain named navigation and a visible keyboard outline',asyn
     const summary=menu.locator('summary');await summary.focus();assert.notEqual(await summary.evaluate(el=>getComputedStyle(el).outlineStyle),'none');assert.equal(await summary.evaluate(el=>el.getBoundingClientRect().height>=44),true);
 });
 
-for(const view of ['home','admin/dashboard'])for(const theme of ['light','dark'])test(`${view} keeps its separate appearance in ${theme}`,async t=>{
+for(const view of ['home','admin/support-inbox'])for(const theme of ['light','dark'])test(`${view} keeps its separate appearance in ${theme}`,async t=>{
     const entry=manifest.entries.find(e=>e.view===view);assert.ok(entry);
     const page=await open(t,entry,{width:1440,theme});
     assert.equal(await page.locator('#sitecritter-app-main').count(),1);

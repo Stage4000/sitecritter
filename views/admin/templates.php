@@ -1,4 +1,4 @@
-<div class="container py-4">
+<div class="container py-4 site-admin">
     <div class="row g-4">
         <div class="col-lg-5">
             <div class="card table-card">
@@ -70,7 +70,7 @@
             <div class="card table-card">
                 <div class="card-body">
                     <h2 class="h5 mb-3">Existing templates</h2>
-                    <div class="table-responsive">
+                    <div class="table-responsive" tabindex="0" role="region" aria-label="Starter templates table">
                         <table class="table align-middle mb-0">
                             <thead><tr><th>Name</th><th>Category</th><th>Pages</th><th>Status</th><th>Preview</th></tr></thead>
                             <tbody>

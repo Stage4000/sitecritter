@@ -1,8 +1,8 @@
-<div class="container py-4">
+<div class="container py-4 site-admin">
     <div class="card table-card">
         <div class="card-body">
             <h1 class="h4 mb-3">Services</h1>
-            <div class="table-responsive">
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Services table">
                 <table class="table align-middle mb-0">
                     <thead><tr><th>ID</th><th>Customer</th><th>Service</th><th>Status</th><th>Billing</th><th>Updated</th></tr></thead>
                     <tbody>

@@ -1,8 +1,8 @@
-<div class="container py-4">
+<div class="container py-4 site-admin">
     <div class="card table-card">
         <div class="card-body">
             <h1 class="h4 mb-3">Audit log</h1>
-            <div class="table-responsive">
+            <div class="table-responsive" tabindex="0" role="region" aria-label="Audit log table">
                 <table class="table align-middle mb-0">
                     <thead><tr><th>ID</th><th>Actor</th><th>Action</th><th>Entity</th><th>Context</th><th>Created</th></tr></thead>
                     <tbody>

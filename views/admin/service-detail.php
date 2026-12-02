@@ -2,7 +2,7 @@
 <?php if (($service['status'] ?? '') === 'runtime_ready'): ?>
 <div class="alert alert-warning">Runtime ready. Public delivery is held pending frontend acceptance.</div>
 <?php endif; ?>
-<div class="container py-4">
+<div class="container py-4 site-admin">
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <p class="text-muted small mb-1"><?= e($service['customer_name']) ?></p>
@@ -80,7 +80,7 @@
                     <?php if ($service['website']): ?>
                         <p class="mb-2"><strong>Publish status:</strong> <?= e($service['website']['publish_status']) ?></p>
                         <p class="mb-3"><strong>Site path:</strong> <code><?= e($service['website']['site_path']) ?></code></p>
-                        <div class="table-responsive">
+                        <div class="table-responsive" tabindex="0" role="region" aria-label="Website pages table">
                             <table class="table align-middle mb-0">
                                 <thead><tr><th>Page</th><th>Slug</th><th>Homepage</th></tr></thead>
                                 <tbody>
@@ -134,7 +134,7 @@
             <div class="card table-card mt-4">
                 <div class="card-body">
                     <h2 class="h5 mb-3">DNS records</h2>
-                    <div class="table-responsive">
+                    <div class="table-responsive" tabindex="0" role="region" aria-label="DNS records table">
                         <table class="table align-middle mb-0">
                             <thead><tr><th>Zone</th><th>Type</th><th>Host</th><th>Value</th></tr></thead>
                             <tbody>

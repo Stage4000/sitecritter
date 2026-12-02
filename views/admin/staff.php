@@ -1,4 +1,4 @@
-<div class="container py-4">
+<div class="container py-4 site-admin">
     <div class="card table-card">
         <div class="card-body">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -11,7 +11,7 @@
             <?php elseif (!$staff): ?>
                 <p class="text-muted mb-0">No administrator accounts on this page.</p>
             <?php else: ?>
-                <div class="table-responsive">
+                <div class="table-responsive" tabindex="0" role="region" aria-label="Staff accounts table">
                     <table class="table align-middle mb-0">
                         <caption class="visually-hidden">Administrator accounts</caption>
                         <thead><tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Sign-in email</th><th scope="col">Role</th><th scope="col">Status</th></tr></thead>
