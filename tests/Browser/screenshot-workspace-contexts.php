@@ -92,7 +92,10 @@ function screenshot_workspace_context(string $view, string $route, array $base):
     }
     if(str_contains($view,'message'))$data['workspaceSection']='messages';
     if($view==='customer/message-detail')$data['message']=$message;
-    if($view==='customer/email-alert-settings'){$data['workspaceSection']='email';$data['values']=['recipient'=>'owner@example.invalid','enabled'=>false];}
+    if($view==='customer/email-alert-settings'){
+      $data['workspaceSection']='email';$data['values']=['recipient'=>'owner@example.invalid','enabled'=>false];
+      $data['settingsSnapshot']=App\Services\FormsSettingsSnapshot::forSettings(['website_id'=>20,'service_id'=>10,'customer_id'=>1]+$data,1);
+    }
     if(str_starts_with($view,'member/')){
       $data['website']='Synthetic workshop';$data['path']='/my-access/'.str_repeat('a',32);$data['admitted']=false;$data['csrf']='synthetic-screenshot-token';
       $data['page']=['title'=>'Workshop guide','website'=>'Synthetic workshop','body'=>'Synthetic private guide content.'];
