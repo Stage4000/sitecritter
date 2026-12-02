@@ -196,7 +196,7 @@ final class SiteWorkspaceController
             $submission = $detail ? $this->positiveId($request->route('submissionId')) : null;
             $messageSearch = \App\Services\FormService::messageSearch($request->input('q', ''));
             $context = $this->app->forms()->workspace((int)($user['customer_id'] ?? 0), $serviceId, $before,
-                $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '');
+                $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '', $this->sourcePage($request));
             $context['canChangeInbox'] = in_array('customer', (array)($user['roles'] ?? []), true);
         } catch (RuntimeException $error) {
             return $this->app->render('customer/messages-unavailable', [], 404);
@@ -210,8 +210,14 @@ final class SiteWorkspaceController
         $search = \App\Services\FormService::messageSearch($request->input('q', '')) ?? '';
         $query = http_build_query(['view'=>$request->input('view') === 'archived' ? 'archived' : null,
             'before'=>$this->inboxCursor($request), 'alerts'=>$request->input('alerts') === 'attention' ? 'attention' : null,
-            'q'=>$search === '' ? null : $search]);
+            'q'=>$search === '' ? null : $search, 'source_page'=>$this->sourcePage($request)]);
         return '/services/' . $service . '/forms/' . $submission . ($query !== '' ? '?' . $query : '');
+    }
+
+    private function sourcePage(Request $request): ?int
+    {
+        $source = $request->input('source_page');
+        return $source === null || $source === '' ? null : $this->positiveId($source);
     }
 
     private function inboxCursor(Request $request): ?int
