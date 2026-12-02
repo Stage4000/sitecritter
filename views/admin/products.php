@@ -72,6 +72,13 @@ $productTypes = [
                                         <input class="form-check-input" type="checkbox" name="builder_enabled" id="<?= e($prefix) ?>-builder" value="1" checked>
                                         <label class="form-check-label" for="<?= e($prefix) ?>-builder">Enable website builder</label>
                                     </div>
+                                    <?php if (!empty($canEditProducts)): ?>
+                                        <div class="form-check mb-3">
+                                            <input class="form-check-input" type="checkbox" name="free_website_signup" id="hosting-free-signup" value="1">
+                                            <label class="form-check-label" for="hosting-free-signup">Offer free websites by approval</label>
+                                            <div class="form-text">Enter $0.00. A Super Admin must approve a customer before they can start one website on this plan.</div>
+                                        </div>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                                 <button class="btn btn-primary w-100" type="submit">Create <?= e(strtolower($productType['label'])) ?> plan</button>
                             </form>

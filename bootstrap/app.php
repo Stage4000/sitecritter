@@ -48,6 +48,7 @@ $app->router()->get('/templates/{id}/preview', static fn (App\Http\Request $requ
     (new App\Controllers\TemplatePreviewController($app))->show($request));
 $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'catalog']);
 $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
+$app->router()->post('/orders/free-website', [App\Controllers\CustomerController::class, 'startFreeWebsite']);
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);
 $app->router()->get('/services/{id}', [App\Controllers\CustomerController::class, 'serviceDetail']);
 $app->router()->post('/services/{id}/enroll-builder', [App\Controllers\CustomerController::class, 'enrollBuilder']);
@@ -104,6 +105,7 @@ $app->router()->get('/admin/support', static function (App\Http\Request $request
 $app->router()->get('/admin/customers/new', [App\Controllers\AdminCustomerController::class, 'create']);
 $app->router()->post('/admin/customers', [App\Controllers\AdminCustomerController::class, 'store']);
 $app->router()->get('/admin/customers/{id}', [App\Controllers\AdminController::class, 'customerDetail']);
+$app->router()->post('/admin/customers/{id}/free-website-enrollment', [App\Controllers\AdminFreeWebsiteEnrollmentController::class, 'approve']);
 $app->router()->post('/admin/customers/{id}/preview', [App\Controllers\AdminCustomerPreviewController::class, 'start']);
 $app->router()->get('/admin/customer-preview', [App\Controllers\AdminCustomerPreviewController::class, 'show']);
 $app->router()->post('/admin/customer-preview/end', [App\Controllers\AdminCustomerPreviewController::class, 'end']);

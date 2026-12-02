@@ -109,8 +109,11 @@ class CustomerController
             return $user;
         }
 
+        $plans = $this->app->catalog()->listPlans();
+        $freePlans = array_filter($plans, [\App\Services\FreeWebsiteSignup::class, 'eligible']);
         return $this->app->render('customer/catalog', [
-            'plans' => $this->app->catalog()->listPlans(),
+            'plans' => $plans,
+            'free_website_approvals' => $freePlans === [] ? [] : (new \App\Services\FreeWebsiteSignup($this->app))->approvedPlanIds((int) $user['customer_id']),
             'email_parent_services' => $this->app->services()->listActiveHostingParentsForCustomer((int) $user['customer_id']),
             'email_website_hint' => $request->input('website'),
             'signup_plan_id' => \App\Services\CatalogService::signupPlanId($request->input('plan')),
@@ -154,6 +157,37 @@ class CustomerController
         flash('success', 'Order created. Pay the invoice below to start setting up your service.');
 
         return $this->app->redirect('/dashboard#invoice-' . $invoiceId, 303);
+    }
+
+    public function startFreeWebsite(Request $request): Response
+    {
+        $user = $this->requireCustomer();
+        if ($user instanceof Response) {
+            return $user;
+        }
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !verify_csrf($token)) {
+            return new Response('Invalid session token.', 403);
+        }
+        $actor = $this->purchaseActor($user);
+        $plan = \App\Services\CatalogService::signupPlanId($request->bodyInput('plan_id'));
+        if ($actor === null) {
+            return new Response('Customer ordering is no longer authorized.', 403);
+        }
+        if ($plan === null || (string) (int) $plan !== $plan || $request->bodyInput('parent_service_id') !== null || $request->bodyInput('inbox_quantity') !== null) {
+            return new Response('Choose an available free website plan.', 422);
+        }
+        try {
+            $service = (new \App\Services\FreeWebsiteSignup($this->app))->start((int) $user['customer_id'], (int) $plan, $actor);
+        } catch (\PDOException) {
+            flash('danger', 'Free signup could not be confirmed. Reload the catalog before retrying.');
+            return $this->app->redirect('/catalog', 303);
+        } catch (RuntimeException $error) {
+            flash('danger', $error->getMessage());
+            return $this->app->redirect('/catalog', 303);
+        }
+        flash('success', 'Your free website plan is in your workspace. No payment is due.');
+        return $this->app->redirect('/services/' . $service . '#website', 303);
     }
 
     public function startStripeCheckout(Request $request): Response
