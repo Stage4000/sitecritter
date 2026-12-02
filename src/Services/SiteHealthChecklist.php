@@ -47,7 +47,7 @@ final class SiteHealthChecklist
                 }
             }
         }
-        $checks = [$this->check('Domain and DNS', $dnsState, $dnsText, null,
+        $checks = [$this->check($now, 'Domain and DNS', $dnsState, $dnsText, null,
             $savedDomains === [] ? 'Connect a domain' : 'Review domain setup',
             $base . ($savedDomains === [] ? '#primary-domain' : '#domains'), $checked, 'Last delegation check')];
 
@@ -67,13 +67,13 @@ final class SiteHealthChecklist
             $sslState = $this->stale($issued, $now, 86400) ? 'stale' : 'unknown';
             $sslText = 'Certificate issuance is recorded. A live HTTPS connection has not been verified; simulated issuance is not live evidence.';
         }
-        $checks[] = $this->check('HTTPS', $sslState, $sslText, null, 'Review SSL details', $base . '#ssl', $issued, 'Certificate issued');
+        $checks[] = $this->check($now, 'HTTPS', $sslState, $sslText, null, 'Review SSL details', $base . '#ssl', $issued, 'Certificate issued');
 
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         // Saved content ownership does not depend on the current plan's Builder access.
         $builderOwnsWebsite = in_array($website['builder_enrolled'] ?? null, [1, '1', true], true);
         if ($website !== [] && ($service['service_type'] ?? null) === 'website_hosting' && !$builderOwnsWebsite) {
-            $checks[] = $this->check('Website delivery', 'unknown',
+            $checks[] = $this->check($now, 'Website delivery', 'unknown',
                 'This website is managed outside Builder. SiteCritter has not verified public delivery here. Review your hosting setup; you do not need to publish in Builder.',
                 null, 'Review hosting setup', $base . '#website');
         } else {
@@ -97,7 +97,7 @@ final class SiteHealthChecklist
                 $publishState = 'stale';
             }
             $publicationTimeLabel = $status === 'unpublished' ? 'Withdrawal recorded' : 'Publication recorded';
-            $checks[] = $this->check('Publish state', $publishState, $publishText, null, 'Review website details', $base . '#website', $published, $publicationTimeLabel);
+            $checks[] = $this->check($now, 'Publish state', $publishState, $publishText, null, 'Review website details', $base . '#website', $published, $publicationTimeLabel);
         }
 
         $backups = (array) ($service['backups'] ?? []);
@@ -145,7 +145,7 @@ final class SiteHealthChecklist
         }
         $coverage = $checkedRelease ? BackupRecoveryScope::CHECKED_DESCRIPTION
             : BackupRecoveryScope::DESCRIPTION . ' Coverage also excludes checked releases and their redirect rules.';
-        $checks[] = $this->check('Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, 'Review backups', $base . '#backups', $completed, 'Latest completion');
+        $checks[] = $this->check($now, 'Backup record and coverage', $backupState, $backupText . ' ' . $coverage, null, 'Review backups', $base . '#backups', $completed, 'Latest completion');
         return $checks;
     }
 
@@ -226,12 +226,27 @@ final class SiteHealthChecklist
         return $now->getTimestamp() - $date->getTimestamp() > $seconds;
     }
 
+    private function age(DateTimeImmutable $recorded, DateTimeImmutable $now): string
+    {
+        $seconds = $now->getTimestamp() - $recorded->getTimestamp();
+        if ($seconds < 60) {
+            return 'less than a minute ago';
+        }
+        [$count, $unit] = match (true) {
+            $seconds < 3600 => [intdiv($seconds, 60), 'minute'],
+            $seconds < 86400 => [intdiv($seconds, 3600), 'hour'],
+            default => [intdiv($seconds, 86400), 'day'],
+        };
+        return $count . ' ' . $unit . ($count === 1 ? '' : 's') . ' ago';
+    }
+
     /** @return array<string, string|null> */
-    private function check(string $title, string $state, string $description, ?DateTimeImmutable $verified, string $action, string $url, ?DateTimeImmutable $recorded = null, string $recordLabel = 'Record time'): array
+    private function check(DateTimeImmutable $now, string $title, string $state, string $description, ?DateTimeImmutable $verified, string $action, string $url, ?DateTimeImmutable $recorded = null, string $recordLabel = 'Record time'): array
     {
         return ['title' => $title, 'state' => $state, 'description' => $description,
             'verified_at' => $verified?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s') . ($verified ? ' UTC' : ''),
             'recorded_at' => $recorded?->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s') . ($recorded ? ' UTC' : ''),
+            'recorded_age' => $recorded !== null ? $this->age($recorded, $now) : '',
             'record_label' => $recordLabel, 'action_label' => $action, 'action_url' => $url];
     }
 }
