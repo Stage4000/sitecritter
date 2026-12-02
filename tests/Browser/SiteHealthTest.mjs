@@ -120,6 +120,17 @@ for (const width of [390, 1280]) {
         for (const href of await panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a)').evaluateAll(els => els.map(el => el.getAttribute('href')))) assert.ok(href.startsWith('/services/21#'));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         if (process.env.HEALTH_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `health-unknown-${width}.png`) });
+        const connect = panel.getByRole('link', { name: 'Connect a domain', exact: true });
+        assert.equal(await connect.getAttribute('href'), '/services/21#primary-domain');
+        for (let tabs = 0; tabs < 80 && !await connect.evaluate(el => el === document.activeElement); tabs++) await page.keyboard.press('Tab');
+        assert.ok(await connect.evaluate(el => el === document.activeElement && el.getBoundingClientRect().height >= 44
+            && getComputedStyle(el).outlineStyle === 'solid'));
+        const beforeConnect = requests;
+        await Promise.all([page.waitForURL('https://health.example.test/services/21#primary-domain'), page.keyboard.press('Enter')]);
+        assert.equal(await page.locator('#primary-domain').evaluate(el => el === document.activeElement), true);
+        await page.keyboard.press('Tab');
+        assert.equal(await page.getByLabel('Domain name', { exact: true }).evaluate(el => el === document.activeElement), true);
+        assert.equal(requests, beforeConnect, 'Setup link only moves focus; it does not submit or dispatch a provider action');
         // The same saved states remain readable in dark mode, including keyboard focus.
         await page.emulateMedia({ colorScheme: 'dark' });
         await page.goto('https://health.example.test/services/10');
