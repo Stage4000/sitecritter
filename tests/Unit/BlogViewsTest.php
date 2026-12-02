@@ -35,4 +35,16 @@ $c=blog_view_context();$c['articles']=[];$c['nextBefore']=null;$html=blog_view('
     test_assert_true(str_contains($filtered, 'id="article-draft-3" tabindex="-1"'));
     test_assert_same(1, substr_count($html, 'href="/services/10/articles/3"'));
 },
+'Article list shows saved summaries without exposing markup or unsaved body'=>static function():void{
+    $c=blog_view_context();
+    $c['articles']=[['id'=>3,'title'=>'Saved title','summary'=>'Saved <b>overview</b> & notes','category'=>'News','updated_at'=>'2026-10-31']];
+    $c['nextBefore']=null;
+    $html=blog_view('articles-index',$c);
+    test_assert_true(str_contains($html,'Saved &lt;b&gt;overview&lt;/b&gt; &amp; notes'));
+    test_assert_true(!str_contains($html,'<b>overview</b>'));
+    test_assert_true(!str_contains($html,'<img src=x onerror=alert(1)>'));
+    $c['articles'][0]['summary']='   ';
+    $blank=blog_view('articles-index',$c);
+    test_assert_true(!str_contains($blank,'overview'));
+},
 ];
