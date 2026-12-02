@@ -48,6 +48,12 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         </section>
     <?php else: ?>
         <h2 id="messages-list-heading"><?= $before !== null ? 'Older messages' : ($messageArchiveView ? 'Archived messages' : 'Newest messages') ?></h2>
+        <?php if ($before !== null || $nextBefore !== null): ?>
+            <nav aria-label="Message page shortcuts">
+                <?php if ($before !== null): ?><a class="site-link" href="<?= e($messageFolderStart) ?>">Back to newest messages</a><?php endif; ?>
+                <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, $nextBefore)) ?>">Browse older messages</a><?php endif; ?>
+            </nav>
+        <?php endif; ?>
         <ul class="list-unstyled" role="list" aria-labelledby="messages-list-heading">
         <?php foreach ($messages as $item): ?>
             <li><a class="message-card" id="website-message-<?= e((string)$item['id']) ?>" href="<?= e($messageWorkspacePath . '/' . $item['id'] . ($messageListQuery !== '' ? '?' . $messageListQuery : '')) ?>">
