@@ -1,0 +1,396 @@
+#!/usr/bin/env python3
+"""Actual files, immutable Git proof and owned fixtures; no host/service mutation."""
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.dont_write_bytecode = True
+SOURCE = Path(__file__).resolve().parents[2]
+SCRIPT = SOURCE / 'bin/dev-release-audit.py'
+SPEC = importlib.util.spec_from_file_location('dev_release_audit', SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+ART = MODULE.ARTIFACT
+SECRET = 'PRIVATE-CUSTOMER-CONTENT-MUST-NOT-BE-READ-OR-PRINTED'
+
+
+class Fixture:
+    def __init__(self, directory):
+        self.root = directory / 'host'
+        self.root.mkdir()
+        (self.root / 'releases').mkdir()
+        shared = self.root / 'shared'
+        shared.mkdir()
+        (shared / '.env').write_text(SECRET)
+        for name in ('storage', 'uploads'):
+            (shared / name).mkdir()
+            (shared / name / 'private.txt').write_text(SECRET)
+        self.repo = directory / 'source'
+        self.repo.mkdir()
+        self.git('init', '-q')
+        for name in ART.REQUIRED | {'public/assets/app.css', 'docs/required-guide.md'}:
+            path = self.repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('Reviewed source: ' + name + '\n')
+        (self.repo / '.env.example').write_text('DB_PASSWORD=\n')
+        self.git('add', '.')
+        self.git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Immutable fixture')
+        self.commit = self.git('rev-parse', 'HEAD')
+        self.archive = directory / 'release.tar.gz'
+        self.digest = ART.pack(self.repo, self.commit, self.archive)
+        self.release = self.root / 'releases/dev-fixture'
+        ART.verify(self.archive, self.commit, self.digest, str(self.release))
+        for name, target in MODULE.SHARED.items():
+            (self.release / name).symlink_to(self.root / target)
+        (self.root / 'current').symlink_to(self.release)
+        self.payload = ART.verified_payload(self.archive, self.commit, self.digest)
+        self.inventory = {p: hashlib.sha256(data).hexdigest() for p, data in self.payload.items()}
+        self.record = {
+            'environment': 'development', 'native_runtime_activated': False,
+            'commit': self.commit, 'deployment_path': str(self.release),
+            'runtime_inventory': self.inventory,
+            'runtime_inventory_sha256': hashlib.sha256(json.dumps(self.inventory, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
+            'release_artifact': {'commit': self.commit, 'sha256': self.digest, 'files': len(self.inventory)},
+        }
+        (self.release / '.release-version').write_text(self.commit + '\n')
+        self.write_record()
+        self.worker = {'pid': 1234, 'started_ticks': 5678, 'cwd': str(self.release)}
+
+    def git(self, *args):
+        return subprocess.check_output(['git', '-C', str(self.repo), '-c', 'core.hooksPath=/dev/null', *args], stderr=subprocess.PIPE, text=True).strip()
+
+    def write_record(self, provenance=True):
+        data = json.dumps(self.record).encode()
+        (self.root / 'deployment.json').write_bytes(data)
+        if provenance:
+            (self.release / '.dev-source-provenance.json').write_bytes(data)
+
+    def audit(self, **kwargs):
+        return MODULE.Audit(self.root, self.commit, self.archive, self.digest,
+                            owner_uid=os.geteuid(), worker=lambda: dict(self.worker), **kwargs).run()
+
+    def state(self):
+        result = {}
+        for parent, dirs, files in os.walk(self.root, followlinks=False):
+            for name in dirs + files:
+                path = Path(parent) / name
+                info = path.lstat()
+                value = os.readlink(path) if path.is_symlink() else path.read_bytes() if path.is_file() else None
+                result[str(path)] = (stat.S_IMODE(info.st_mode), info.st_ino, info.st_mtime_ns, info.st_ctime_ns, value)
+        return result
+
+
+class ReleaseAudit(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='sitecritter-audit-')
+        self.addCleanup(self.temp.cleanup)
+        self.fixture = Fixture(Path(self.temp.name))
+
+    def assert_finding(self, result, code):
+        self.assertNotEqual(result['status'], 'verified', result)
+        self.assertIn(code, [f['code'] for f in result['findings']], result)
+
+    def test_complete_release_proof_and_same_worker_verify_without_changing_any_state(self):
+        before = self.fixture.state()
+        result = self.fixture.audit()
+        self.assertEqual(result['status'], 'verified', result)
+        self.assertTrue(all(result['checks'].values()))
+        self.assertEqual(result['observations']['payload_files_checked'], len(self.fixture.inventory))
+        self.assertEqual(result['observations']['backend_files_checked'], len([p for p in self.fixture.payload if p.split('/')[0] in MODULE.BACKEND]))
+        self.assertEqual(self.fixture.state(), before)
+
+    def test_actual_missing_document_is_not_hidden_by_a_self_consistent_partial_inventory(self):
+        f = self.fixture
+        (f.release / 'docs/required-guide.md').unlink()
+        f.record['runtime_inventory'] = {p: h for p, h in f.inventory.items() if p != 'docs/required-guide.md'}
+        f.record['runtime_inventory_sha256'] = hashlib.sha256(json.dumps(f.record['runtime_inventory'], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        f.write_record()
+        result = f.audit()
+        self.assert_finding(result, 'record_inventory_mismatch')
+        self.assert_finding(result, 'payload_missing')
+
+    def test_actual_payload_change_is_detected_even_when_the_record_is_rehashed_to_match_it(self):
+        f = self.fixture
+        (f.release / 'public/assets/app.css').write_text('Unreviewed changed style')
+        f.record['runtime_inventory']['public/assets/app.css'] = hashlib.sha256(b'Unreviewed changed style').hexdigest()
+        f.record['runtime_inventory_sha256'] = hashlib.sha256(json.dumps(f.record['runtime_inventory'], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        f.write_record()
+        self.assert_finding(f.audit(), 'payload_mismatch')
+
+    def test_stale_artifact_identity_version_and_provenance_are_independently_detected(self):
+        f = self.fixture
+        f.record['release_artifact']['commit'] = 'a' * 40
+        f.write_record(provenance=False)
+        (f.release / '.release-version').write_text('b' * 40)
+        result = f.audit()
+        for code in ('artifact_metadata_mismatch', 'release_version_mismatch', 'provenance_binding_mismatch'):
+            self.assert_finding(result, code)
+        self.assertTrue(result['checks']['payload'], result)
+
+    def test_self_consistent_wrong_metadata_cannot_override_the_operator_commit(self):
+        f = self.fixture
+        f.record['commit'] = 'a' * 40
+        f.write_record()
+        self.assert_finding(f.audit(), 'record_commit_mismatch')
+
+    def test_wrong_path_inventory_digest_and_boolean_file_count_fail(self):
+        f = self.fixture
+        f.record.update(deployment_path='/not-the-current-release', runtime_inventory_sha256='0' * 64)
+        f.record['release_artifact']['files'] = True
+        f.write_record()
+        result = f.audit()
+        for code in ('record_path_mismatch', 'record_inventory_mismatch', 'artifact_count_mismatch'):
+            self.assert_finding(result, code)
+
+    def test_previous_worker_directory_fails_even_when_all_backend_bytes_match(self):
+        f = self.fixture
+        old = f.root / 'releases/previous'
+        shutil.copytree(f.release, old, symlinks=True)
+        f.worker['cwd'] = str(old)
+        result = f.audit()
+        self.assert_finding(result, 'worker_release_mismatch')
+        self.assertNotIn('worker_backend_mismatch', [x['code'] for x in result['findings']])
+        self.assertFalse(result['checks']['worker'])
+
+    def test_previous_worker_missing_backend_and_changed_backend_are_detected(self):
+        f = self.fixture
+        old = f.root / 'releases/previous'
+        shutil.copytree(f.release, old, symlinks=True)
+        (old / 'bin/migrate.php').unlink()
+        (old / 'src/Installer/InitialAdmin.php').write_text('Unreviewed previous backend')
+        f.worker['cwd'] = str(old)
+        result = f.audit()
+        self.assert_finding(result, 'worker_backend_unavailable')
+        self.assert_finding(result, 'worker_backend_mismatch')
+
+    def test_pid_reuse_and_worker_directory_changes_during_observation_never_verify(self):
+        f = self.fixture
+        calls = []
+        def worker():
+            calls.append(True)
+            return {**f.worker, 'started_ticks': 1 if len(calls) == 1 else 2}
+        result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(), worker=worker).run()
+        self.assert_finding(result, 'worker_changed')
+
+    def test_permissions_and_missing_worker_evidence_are_unverified_without_exception_text(self):
+        f = self.fixture
+        def unavailable():
+            raise PermissionError(SECRET)
+        result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(), worker=unavailable).run()
+        self.assertEqual(result['status'], 'unverified', result)
+        self.assertNotIn(SECRET, json.dumps(result))
+
+    def test_shared_private_contents_are_neither_opened_nor_enumerated(self):
+        f = self.fixture
+        actual_open, actual_scandir = os.open, os.scandir
+        def guarded_open(path, flags, *args, **kwargs):
+            self.assertNotEqual(str(path), '.env')
+            self.assertNotIn(str(f.root / 'shared'), str(path))
+            return actual_open(path, flags, *args, **kwargs)
+        def guarded_scandir(path):
+            if isinstance(path, int):
+                self.assertNotIn(str(f.root / 'shared'), os.readlink('/proc/self/fd/' + str(path)))
+            return actual_scandir(path)
+        with patch.object(os, 'open', side_effect=guarded_open), patch.object(os, 'scandir', side_effect=guarded_scandir):
+            result = f.audit()
+        self.assertEqual(result['status'], 'verified', result)
+        self.assertNotIn(SECRET, json.dumps(result))
+
+    def test_wrong_shared_link_is_rejected_without_reading_its_target(self):
+        f = self.fixture
+        (f.release / '.env').unlink()
+        (f.release / '.env').symlink_to(f.root / 'shared/uploads/private.txt')
+        self.assert_finding(f.audit(), 'shared_link_mismatch')
+
+    def test_expected_payload_parent_symlink_is_not_followed(self):
+        f = self.fixture
+        shutil.rmtree(f.release / 'public/assets')
+        outside = Path(self.temp.name) / 'outside'
+        outside.mkdir()
+        (outside / 'app.css').write_text(SECRET)
+        (f.release / 'public/assets').symlink_to(outside)
+        result = f.audit()
+        self.assert_finding(result, 'unexpected_payload_entry')
+        self.assert_finding(result, 'payload_missing')
+        self.assertNotIn(SECRET, json.dumps(result))
+
+    def test_unknown_entries_and_mutable_looking_copies_are_not_silently_ignored(self):
+        f = self.fixture
+        (f.release / '.env.copy').write_text(SECRET)
+        (f.release / ('private-' + SECRET)).write_text(SECRET)
+        result = f.audit()
+        self.assert_finding(result, 'unexpected_payload_entry')
+        self.assertNotIn(SECRET, json.dumps(result))
+
+    def test_writable_metadata_and_writable_payload_never_verify(self):
+        f = self.fixture
+        (f.release / 'public/assets/app.css').chmod(0o666)
+        self.assert_finding(f.audit(), 'payload_not_protected_or_stable')
+        (f.root / 'deployment.json').chmod(0o666)
+        self.assertEqual(f.audit()['status'], 'unverified')
+
+    def test_fifo_symlink_oversized_and_duplicate_metadata_are_bounded_failures(self):
+        f = self.fixture
+        target = f.root / 'deployment.json'
+        for shape in ('fifo', 'symlink', 'oversized', 'duplicates'):
+            with self.subTest(shape=shape):
+                target.unlink()
+                if shape == 'fifo':
+                    os.mkfifo(target)
+                elif shape == 'symlink':
+                    target.symlink_to(f.root / 'shared/.env')
+                elif shape == 'oversized':
+                    with target.open('wb') as stream:
+                        stream.truncate(MODULE.MAX_METADATA + 1)
+                else:
+                    target.write_text('{"environment":"development","environment":"production"}')
+                result = f.audit()
+                self.assertNotEqual(result['status'], 'verified')
+                self.assertNotIn(SECRET, json.dumps(result))
+
+    def test_production_and_native_enabled_records_are_unsupported(self):
+        f = self.fixture
+        for environment, native in (('production', False), ('development', True)):
+            f.record.update(environment=environment, native_runtime_activated=native)
+            f.write_record()
+            self.assertEqual(f.audit()['status'], 'unverified')
+
+    def test_metadata_and_earlier_payload_changes_at_the_end_are_not_accepted(self):
+        f = self.fixture
+        calls = []
+        def worker():
+            calls.append(True)
+            if len(calls) == 2:
+                (f.release / 'public/assets/app.css').write_text('Concurrent source replacement')
+            return dict(f.worker)
+        result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(), worker=worker).run()
+        self.assert_finding(result, 'observation_changed')
+        self.assertFalse(result['checks']['stable'])
+
+    def test_untrusted_archive_is_rejected_without_executing_or_exposing_it(self):
+        f = self.fixture
+        f.archive.write_text(SECRET)
+        result = f.audit()
+        self.assert_finding(result, 'artifact_rejected')
+        self.assertNotIn(SECRET, json.dumps(result))
+
+    def test_metadata_replacement_and_current_link_change_are_not_verified(self):
+        f = self.fixture
+        for change in ('metadata', 'current'):
+            with self.subTest(change=change):
+                calls = []
+                def worker():
+                    calls.append(True)
+                    if len(calls) == 2:
+                        if change == 'metadata':
+                            f.record['unrelated_update'] = True
+                            f.write_record()
+                        else:
+                            (f.root / 'current').unlink()
+                            (f.root / 'current').symlink_to(f.release)
+                    return dict(f.worker)
+                result = MODULE.Audit(f.root, f.commit, f.archive, f.digest, owner_uid=os.geteuid(), worker=worker).run()
+                self.assert_finding(result, 'observation_changed')
+
+    def test_metadata_values_and_unknown_filenames_are_not_diagnostic_text(self):
+        f = self.fixture
+        f.record.update(commit=SECRET, deployment_path=SECRET, private_note=SECRET)
+        f.write_record()
+        (f.release / '.release-version').write_text(SECRET)
+        result = f.audit()
+        self.assertEqual(result['status'], 'inconsistent', result)
+        self.assertNotIn(SECRET, json.dumps(result))
+
+    def test_shared_link_failure_remains_false_when_details_are_truncated(self):
+        f = self.fixture
+        (f.release / '.env').unlink()
+        for n in range(105):
+            (f.release / ('unknown-' + str(n))).write_text(SECRET)
+        result = f.audit()
+        self.assertEqual(len(result['findings']), 100)
+        self.assertGreater(result['finding_counts']['inconsistent'], 100)
+        self.assertFalse(result['checks']['shared_links'])
+        self.assertNotIn(SECRET, json.dumps(result))
+
+    def test_worker_probe_parses_kernel_comm_and_clears_caller_bus_configuration(self):
+        f = self.fixture
+        fields = ['S'] + ['0'] * 18 + ['777'] + ['0'] * 5
+        text = '1234 (worker ) with spaces) ' + ' '.join(fields)
+        response = subprocess.CompletedProcess([], 0, stdout=b'1234\n', stderr=b'')
+        with patch.object(subprocess, 'run', return_value=response) as run, patch.object(Path, 'read_text', return_value=text), patch.object(Path, 'resolve', return_value=f.release):
+            result = MODULE.worker_snapshot()
+        self.assertEqual(result, {'pid': 1234, 'started_ticks': 777, 'cwd': str(f.release)})
+        self.assertEqual(run.call_args.args[0], ['/usr/bin/systemctl', 'show', 'unified-hosting-worker.service', '-p', 'MainPID', '--value'])
+        self.assertEqual(run.call_args.kwargs['env'], {'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'})
+
+    def test_artifact_payload_is_not_executed_and_audit_needs_no_git_or_network(self):
+        with patch.object(subprocess, 'run', side_effect=AssertionError('Unexpected command')):
+            result = self.fixture.audit()
+        self.assertEqual(result['status'], 'verified', result)
+
+    def test_cli_invalid_arguments_are_redacted_json_with_nonzero_exit(self):
+        result = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPT), '--unknown=' + SECRET],
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(json.loads(result.stdout)['status'], 'unverified')
+        self.assertNotIn(SECRET, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, '')
+
+    def test_resolution_loops_return_redacted_results_in_all_resolution_inputs(self):
+        f = self.fixture
+        for shape in ('root', 'current', '.env', 'storage', 'public/uploads', 'worker', 'archive'):
+            with self.subTest(shape=shape):
+                loop = Path(self.temp.name) / SECRET
+                loop.symlink_to(loop)
+                restore = None
+                try:
+                    root, archive, worker = f.root, f.archive, dict(f.worker)
+                    if shape == 'root':
+                        root = loop
+                    elif shape == 'archive':
+                        archive = loop
+                    elif shape == 'worker':
+                        target = f.root / 'releases' / SECRET
+                        target.symlink_to(target)
+                        worker['cwd'] = str(target)
+                        restore = (target, None)
+                    else:
+                        target = f.root / 'current' if shape == 'current' else f.release / shape
+                        destination = os.readlink(target)
+                        target.unlink()
+                        target.symlink_to(loop)
+                        restore = (target, destination)
+                    result = MODULE.Audit(root, f.commit, archive, f.digest, owner_uid=os.geteuid(), worker=lambda: dict(worker)).run()
+                    self.assertNotEqual(result['status'], 'verified', result)
+                    self.assertNotIn(SECRET, json.dumps(result))
+                finally:
+                    if restore:
+                        restore[0].unlink()
+                        if restore[1] is not None:
+                            restore[0].symlink_to(restore[1])
+                    loop.unlink()
+
+    def test_cli_root_resolution_loop_is_json_not_a_traceback(self):
+        f = self.fixture
+        loop = Path(self.temp.name) / SECRET
+        loop.symlink_to(loop)
+        result = subprocess.run([sys.executable, '-I', '-S', '-B', str(SCRIPT), '--root', str(loop),
+                                 '--commit', f.commit, '--archive', str(f.archive), '--sha256', f.digest],
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(json.loads(result.stdout)['status'], 'unverified')
+        self.assertEqual(result.stderr, '')
+        self.assertNotIn(SECRET, result.stdout)
+
+
+if __name__ == '__main__':
+    unittest.main()

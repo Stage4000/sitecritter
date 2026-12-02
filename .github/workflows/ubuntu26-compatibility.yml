@@ -108,7 +108,9 @@ jobs:
       - name: Verify local release artifacts without installation
         env:
           RELEASE_TEST_CURRENT_SOURCE: '1'
-        run: python3 tests/Integration/ReleaseArtifactAcceptance.py
+        run: |
+          python3 tests/Integration/ReleaseArtifactAcceptance.py
+          python3 tests/Integration/DevReleaseAuditTest.py
 
       - name: Verify quickstart wizard with synthetic credentials only
         run: python3 tests/Integration/QuickstartWizardAcceptance.py

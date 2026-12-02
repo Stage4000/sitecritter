@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+"""Read-only, bounded provenance audit for the managed development release.
+
+Run this command from trusted reviewed source with an independently chosen
+commit, archive and SHA-256. It never fetches, imports payload code, reads shared
+private content, repairs files, or starts/stops services. This is not an updater
+or native-hosting acceptance tool.
+"""
+import argparse
+import datetime
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+
+SPEC = importlib.util.spec_from_file_location(
+    'sitecritter_release_artifact',
+    Path(__file__).resolve().parents[1] / 'install/ubuntu-24.04/release-artifact.py',
+)
+ARTIFACT = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(ARTIFACT)
+MAX_METADATA = 8 * 1024 * 1024
+SHARED = {'.env': 'shared/.env', 'storage': 'shared/storage', 'public/uploads': 'shared/uploads'}
+PRIVATE_METADATA = {'.release-version', '.dev-source-provenance.json'}
+BACKEND = {'src', 'bin', 'bootstrap', 'config'}
+
+
+class ObservationError(Exception):
+    """A fixed public reason, never an exception containing host data."""
+    CODES = {'unprotected_directory', 'unprotected_or_nonregular_file', 'file_limit',
+             'observation_changed', 'inventory_limit', 'invalid_arguments',
+             'unsupported_environment', 'current_not_a_symlink',
+             'release_outside_managed_layout', 'worker_unavailable',
+             'worker_changed', 'worker_outside_managed_layout'}
+
+    def __init__(self, code):
+        self.code = code if code in self.CODES else 'observation_unavailable_or_changed'
+        super().__init__(self.code)
+
+
+def signature(value):
+    return (value.st_dev, value.st_ino, value.st_mode, value.st_uid,
+            value.st_gid, value.st_size, value.st_mtime_ns, value.st_ctime_ns)
+
+
+def protected(value, owner):
+    return value.st_uid == owner and not value.st_mode & 0o022
+
+
+def json_object(data):
+    return json.loads(data, object_pairs_hook=ARTIFACT.unique_object)
+
+
+class Snapshot:
+    """Descriptor-relative, no-follow reads and a final pathname recheck."""
+    def __init__(self, directory, owner):
+        self.path, self.owner = Path(directory), owner
+        self.fd = os.open(self.path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            if not protected(os.fstat(self.fd), owner):
+                raise ObservationError('unprotected_directory')
+            self.seen = {'': signature(os.fstat(self.fd))}
+        except BaseException:
+            os.close(self.fd)
+            raise
+
+    def close(self):
+        os.close(self.fd)
+
+    def open(self, name, directory=False):
+        ARTIFACT.safe_path(name)
+        parent = os.dup(self.fd)
+        try:
+            parts = name.split('/')
+            for part in parts[:-1]:
+                child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+                os.close(parent)
+                parent = child
+                if not protected(os.fstat(parent), self.owner):
+                    raise ObservationError('unprotected_directory')
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+            if directory:
+                flags |= os.O_DIRECTORY
+            result = os.open(parts[-1], flags, dir_fd=parent)
+        finally:
+            os.close(parent)
+        return result
+
+    def read(self, name, limit):
+        fd = self.open(name)
+        try:
+            before = os.fstat(fd)
+            if not stat.S_ISREG(before.st_mode) or not protected(before, self.owner):
+                raise ObservationError('unprotected_or_nonregular_file')
+            if before.st_size > limit:
+                raise ObservationError('file_limit')
+            with os.fdopen(os.dup(fd), 'rb') as stream:
+                data = stream.read(limit + 1)
+            if len(data) > limit or signature(before) != signature(os.fstat(fd)):
+                raise ObservationError('observation_changed')
+            self.seen[name] = signature(before)
+            return data
+        finally:
+            os.close(fd)
+
+    def stable(self):
+        if signature(self.path.lstat()) != self.seen['']:
+            return False
+        for name, expected in self.seen.items():
+            if not name:
+                continue
+            fd = self.open(name, directory=stat.S_ISDIR(expected[2]))
+            try:
+                if signature(os.fstat(fd)) != expected:
+                    return False
+            finally:
+                os.close(fd)
+        return True
+
+
+def worker_snapshot():
+    """Read one fixed systemd unit and kernel identity; no command-line data."""
+    run = subprocess.run(
+        ['/usr/bin/systemctl', 'show', 'unified-hosting-worker.service', '-p', 'MainPID', '--value'],
+        cwd='/', env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'},
+        capture_output=True, timeout=5, check=True,
+    )
+    if not re.fullmatch(rb'[1-9][0-9]{0,9}\n?', run.stdout):
+        raise ObservationError('worker_unavailable')
+    pid = int(run.stdout)
+    process = Path('/proc') / str(pid)
+    def started():
+        # comm may contain spaces or parentheses; fields after it start at 3.
+        text = (process / 'stat').read_text()
+        return int(text[text.rfind(')') + 1:].split()[19])
+    before = started()
+    cwd = (process / 'cwd').resolve(strict=True)
+    if before != started():
+        raise ObservationError('worker_changed')
+    return {'pid': pid, 'started_ticks': before, 'cwd': str(cwd)}
+
+
+class Audit:
+    def __init__(self, root, commit, archive, digest, *, owner_uid=0, worker=worker_snapshot):
+        self.root, self.commit, self.archive, self.digest = Path(root), commit, archive, digest
+        self.owner, self.worker = owner_uid, worker
+        self.findings, self.counts = [], {'inconsistent': 0, 'unverified': 0}
+        self.codes = {}
+        self.expected = {}
+        self.checks = dict.fromkeys(['archive', 'metadata', 'payload', 'shared_links', 'worker', 'stable'], False)
+        self.observations = {}
+        self.started_at = None
+
+    def issue(self, kind, code, path=None):
+        self.counts[kind] += 1
+        self.codes[code] = self.codes.get(code, 0) + 1
+        if len(self.findings) < 100:
+            value = {'kind': kind, 'code': code}
+            # Unknown filesystem/metadata strings may contain customer data.
+            if path in self.expected:
+                value['path'] = path
+            self.findings.append(value)
+
+    def result(self):
+        if not all(self.checks.values()) and not sum(self.counts.values()):
+            self.issue('unverified', 'incomplete_observation')
+        state = 'inconsistent' if self.counts['inconsistent'] else 'unverified' if self.counts['unverified'] else 'verified'
+        return {'format': 1, 'status': state, 'observed_from': self.started_at,
+                'observed_through': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                'expected_commit': self.commit if isinstance(self.commit, str) and ARTIFACT.HEX40.fullmatch(self.commit) else None,
+                'checks': self.checks, 'observations': self.observations,
+                'finding_counts': self.counts, 'findings': self.findings,
+                'scope': 'development release provenance only; no service, database, native-hosting or recovery acceptance'}
+
+    def walk(self, snapshot, payload):
+        found, links, entries = set(), set(), 0
+        def visit(fd, prefix='', depth=0):
+            nonlocal entries
+            if depth > 32:
+                raise ObservationError('inventory_limit')
+            with os.scandir(fd) as names:
+                for entry in names:
+                    entries += 1
+                    if entries > ARTIFACT.MAX_FILES:
+                        raise ObservationError('inventory_limit')
+                    name = prefix + entry.name
+                    info = entry.stat(follow_symlinks=False)
+                    if name in SHARED:
+                        links.add(name)
+                        target = self.root / SHARED[name]
+                        if (not stat.S_ISLNK(info.st_mode) or
+                                (snapshot.path / name).resolve(strict=True) != target or
+                                target.resolve(strict=True) != target or
+                                (not target.is_file() if name == '.env' else not target.is_dir())):
+                            self.issue('inconsistent', 'shared_link_mismatch')
+                        continue  # Never open or enumerate mutable/private content.
+                    if name in PRIVATE_METADATA:
+                        continue  # Independently bounded and read below.
+                    if stat.S_ISDIR(info.st_mode):
+                        if not protected(info, self.owner):
+                            self.issue('inconsistent', 'unprotected_payload_directory')
+                            continue
+                        child = os.open(entry.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                        try:
+                            if signature(info) != signature(os.fstat(child)):
+                                raise ObservationError('observation_changed')
+                            snapshot.seen[name] = signature(info)
+                            visit(child, name + '/', depth + 1)
+                        finally:
+                            os.close(child)
+                    elif name in payload and stat.S_ISREG(info.st_mode):
+                        found.add(name)
+                        try:
+                            if snapshot.read(name, ARTIFACT.MAX_FILE) != payload[name]:
+                                self.issue('inconsistent', 'payload_mismatch', name)
+                        except ObservationError:
+                            self.issue('inconsistent', 'payload_not_protected_or_stable', name)
+                    else:
+                        self.issue('inconsistent', 'unexpected_payload_entry')
+        visit(snapshot.fd)
+        for name in sorted(set(payload) - found):
+            self.issue('inconsistent', 'payload_missing', name)
+        for name in set(SHARED) - links:
+            self.issue('inconsistent', 'shared_link_missing')
+        return len(found)
+
+    def run(self):
+        self.started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        snapshots = []
+        try:
+            if (not isinstance(self.commit, str) or not isinstance(self.digest, str) or
+                    not ARTIFACT.HEX40.fullmatch(self.commit) or not ARTIFACT.HEX64.fullmatch(self.digest) or
+                    not self.root.is_absolute() or self.root.resolve(strict=True) != self.root):
+                raise ObservationError('invalid_arguments')
+            host = Snapshot(self.root, self.owner)
+            snapshots.append(host)
+            record = json_object(host.read('deployment.json', MAX_METADATA))
+            if not isinstance(record, dict) or record.get('environment') != 'development' or record.get('native_runtime_activated') is not False:
+                raise ObservationError('unsupported_environment')
+            link_info = signature((self.root / 'current').lstat())
+            if not stat.S_ISLNK(link_info[2]):
+                raise ObservationError('current_not_a_symlink')
+            link = os.readlink(self.root / 'current')
+            release = (self.root / 'current').resolve(strict=True)
+            if release.parent != self.root / 'releases' or release.resolve(strict=True) != release:
+                raise ObservationError('release_outside_managed_layout')
+            # Verify the real parent/leaf without following an intervening link.
+            fd = host.open('releases/' + release.name, directory=True)
+            os.close(fd)
+            current = Snapshot(release, self.owner)
+            snapshots.append(current)
+            self.observations['deployed_commit'] = record.get('commit') if isinstance(record.get('commit'), str) and ARTIFACT.HEX40.fullmatch(record['commit']) else None
+            self.observations['release'] = str(release)
+            metadata_before = sum(self.counts.values())
+            if record.get('commit') != self.commit:
+                self.issue('inconsistent', 'record_commit_mismatch')
+            if record.get('deployment_path') != str(release):
+                self.issue('inconsistent', 'record_path_mismatch')
+            try:
+                self.expected = ARTIFACT.verified_payload(self.archive, self.commit, self.digest)
+                self.checks['archive'] = True
+            except (OSError, ValueError, TypeError, KeyError, UnicodeError, EOFError, RuntimeError, ARTIFACT.zlib.error, ARTIFACT.tarfile.TarError):
+                self.issue('inconsistent', 'artifact_rejected')
+            artifact = record.get('release_artifact')
+            if not isinstance(artifact, dict) or artifact.get('commit') != self.commit or artifact.get('sha256') != self.digest:
+                self.issue('inconsistent', 'artifact_metadata_mismatch')
+            if self.checks['archive']:
+                hashes = {name: hashlib.sha256(data).hexdigest() for name, data in self.expected.items()}
+                inventory_digest = hashlib.sha256(json.dumps(hashes, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+                if not isinstance(artifact, dict) or type(artifact.get('files')) is not int or artifact['files'] != len(hashes):
+                    self.issue('inconsistent', 'artifact_count_mismatch')
+                if record.get('runtime_inventory') != hashes or record.get('runtime_inventory_sha256') != inventory_digest:
+                    self.issue('inconsistent', 'record_inventory_mismatch')
+            if current.read('.release-version', 128).strip() != self.commit.encode():
+                self.issue('inconsistent', 'release_version_mismatch')
+            provenance = json_object(current.read('.dev-source-provenance.json', MAX_METADATA))
+            keys = ('commit', 'deployment_path', 'environment', 'native_runtime_activated', 'release_artifact', 'runtime_inventory', 'runtime_inventory_sha256')
+            if not isinstance(provenance, dict) or any(provenance.get(k) != record.get(k) for k in keys):
+                self.issue('inconsistent', 'provenance_binding_mismatch')
+            self.checks['metadata'] = sum(self.counts.values()) == metadata_before
+            before_worker = None
+            try:
+                before_worker = self.worker()
+                if (not isinstance(before_worker, dict) or set(before_worker) != {'pid', 'started_ticks', 'cwd'} or
+                        type(before_worker['pid']) is not int or before_worker['pid'] < 2 or
+                        type(before_worker['started_ticks']) is not int or before_worker['started_ticks'] < 0 or
+                        not isinstance(before_worker['cwd'], str) or not Path(before_worker['cwd']).is_absolute()):
+                    raise ObservationError('worker_unavailable')
+                cwd = Path(before_worker['cwd'])
+                if cwd.parent != self.root / 'releases' or cwd.resolve(strict=True) != cwd:
+                    raise ObservationError('worker_outside_managed_layout')
+                if cwd != release:
+                    self.issue('inconsistent', 'worker_release_mismatch')
+                worker = Snapshot(cwd, self.owner)
+                snapshots.append(worker)
+                before_backend = sum(self.counts.values())
+                checked = 0
+                if self.checks['archive']:
+                    for name, data in self.expected.items():
+                        if name.split('/')[0] not in BACKEND:
+                            continue
+                        checked += 1
+                        try:
+                            if worker.read(name, ARTIFACT.MAX_FILE) != data:
+                                self.issue('inconsistent', 'worker_backend_mismatch', name)
+                        except (OSError, ObservationError):
+                            self.issue('inconsistent', 'worker_backend_unavailable', name)
+                self.observations.update(worker_pid=before_worker['pid'], worker_release=str(cwd), backend_files_checked=checked)
+                self.checks['worker'] = self.checks['archive'] and cwd == release and sum(self.counts.values()) == before_backend
+            except (OSError, ValueError, TypeError, KeyError, RuntimeError, ObservationError, subprocess.SubprocessError):
+                self.issue('unverified', 'worker_unavailable')
+            if self.checks['archive']:
+                before_payload = sum(self.counts.values())
+                self.observations['payload_files_checked'] = self.walk(current, self.expected)
+                self.checks['payload'] = sum(self.counts.values()) == before_payload
+                self.checks['shared_links'] = not any(code.startswith('shared_link_') for code in self.codes)
+            if before_worker is not None:
+                try:
+                    if self.worker() != before_worker:
+                        raise ObservationError('worker_changed')
+                except (OSError, ValueError, TypeError, KeyError, RuntimeError, ObservationError, subprocess.SubprocessError):
+                    self.issue('unverified', 'worker_changed')
+                    self.checks['worker'] = False
+            if (signature((self.root / 'current').lstat()) != link_info or os.readlink(self.root / 'current') != link or
+                    (self.root / 'current').resolve(strict=True) != release or not all(s.stable() for s in snapshots)):
+                raise ObservationError('observation_changed')
+            self.checks['stable'] = True
+        except ObservationError as error:
+            self.issue('unverified', error.code)
+        except (OSError, ValueError, TypeError, KeyError, UnicodeError, RuntimeError):
+            self.issue('unverified', 'observation_unavailable_or_changed')
+        finally:
+            for snapshot in reversed(snapshots):
+                snapshot.close()
+        return self.result()
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        print('{"status":"unverified","findings":[{"code":"invalid_arguments"}]}')
+        self.exit(2)
+
+
+def main():
+    parser = Parser(description=__doc__)
+    parser.add_argument('--root', default='/opt/unified-hosting-platform')
+    parser.add_argument('--commit', required=True)
+    parser.add_argument('--archive', required=True)
+    parser.add_argument('--sha256', required=True)
+    args = parser.parse_args()
+    result = Audit(args.root, args.commit, args.archive, args.sha256).run()
+    print(json.dumps(result, sort_keys=True))
+    return {'verified': 0, 'inconsistent': 1, 'unverified': 2}[result['status']]
+
+
+if __name__ == '__main__':
+    sys.exit(main())
