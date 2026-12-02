@@ -262,12 +262,14 @@ test('customer dashboard searches saved names and domains and can clear the sear
     await input.press('Enter');
     await page.waitForURL(url=>url.searchParams.get('service_search')==='<not a service>');
     assert.equal(await page.getByText('0 matching services',{exact:true}).count(),1);
-    const [cleared] = await Promise.all([
-        page.waitForResponse(response=>response.url()===origin+'/dashboard' && response.request().isNavigationRequest()),
-        page.waitForURL(origin+'/dashboard#services',{waitUntil:'commit'}),
-        search.getByRole('link',{name:'Clear search'}).press('Enter'),
+    const clear=search.getByRole('link',{name:'Clear search'});
+    assert.equal(await clear.getAttribute('href'),'/dashboard#services');
+    await clear.focus();
+    assert.equal(await clear.evaluate(link=>link===document.activeElement),true);
+    await Promise.all([
+        page.waitForURL(url=>url.origin===origin && url.pathname==='/dashboard' && url.search==='' && url.hash==='#services',{waitUntil:'commit'}),
+        page.keyboard.press('Enter'),
     ]);
-    assert.equal(cleared.status(),200);
     await input.waitFor();
     assert.equal(await input.inputValue(),'');
     assert.equal(await page.getByRole('article',{name:'First email service'}).count(),1);
