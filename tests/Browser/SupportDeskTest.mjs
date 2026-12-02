@@ -185,6 +185,7 @@ for (const width of [390, 1280]) {
     test(`support visitor/agent keyboard workflow, privacy and revocation at ${width}px`, { timeout: 60000 }, async t => {
         const { visitor, agent, origin, fixture } = await environment(t, width);
         await create(visitor); await open(agent, origin);
+        await visitor.locator('#visitor-ticket-state').filter({hasText:'Last recorded ticket status: Open.'}).waitFor();
         assert.deepEqual(await agent.getByLabel('Support workspace', { exact: true }).locator('option').allTextContents(), ['Choose a support workspace', 'Synthetic client']);
         assert.deepEqual(await agent.getByLabel('Assigned agent', { exact: true }).locator('option').allTextContents(), ['Unassigned', 'Synthetic agent']);
         await agent.getByLabel('Reply', { exact: true }).fill('Human reply');
@@ -196,13 +197,19 @@ for (const width of [390, 1280]) {
         await agent.getByText('INTERNAL SYNTHETIC NOTE', { exact: true }).waitFor();
         await visitor.reload(); await visitor.getByText('Support: Human reply', { exact: true }).waitFor();
         assert.doesNotMatch(await visitor.locator('body').innerText(), /INTERNAL SYNTHETIC NOTE/);
+        await agent.getByLabel('Status', { exact: true }).selectOption('pending');
+        await agent.getByRole('button', { name: 'Update ticket' }).click();
+        await visitor.locator('#visitor-ticket-state').filter({hasText:'Last recorded ticket status: Pending.'}).waitFor();
         await agent.getByLabel('Assigned agent', { exact: true }).selectOption('1');
         await agent.getByLabel('Status', { exact: true }).selectOption('resolved');
         await agent.getByRole('button', { name: 'Update ticket' }).click();
         await agent.getByRole('button', { name: /Synthetic browser ticket · resolved/ }).waitFor();
+        await visitor.locator('#visitor-ticket-state').filter({hasText:'Last recorded ticket status: Resolved.'}).waitFor();
+        assert.match(await visitor.locator('#visitor-ticket-state').innerText(),/A saved message reopens this ticket/);
         await visitor.getByLabel('Message', { exact: true }).fill('Please reopen');
         await visitor.getByRole('button', { name: 'Send message' }).click();
         await agent.getByRole('button', { name: /Synthetic browser ticket · open/ }).waitFor();
+        await visitor.locator('#visitor-ticket-state').filter({hasText:'Last recorded ticket status: Open.'}).waitFor();
         assert.equal(await agent.locator('main').count(), 1);
         for (const page of [visitor, agent]) assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         for (const page of [visitor, agent]) {

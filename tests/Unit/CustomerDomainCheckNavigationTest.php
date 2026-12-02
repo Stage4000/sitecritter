@@ -11,6 +11,64 @@ use App\Services\DomainService;
 use App\Services\ServiceQueryService;
 
 return [
+    'connected domain search filters only owned domain cards and preserves full service context' => static function (): void {
+        $app = new class extends Application {
+            public array $viewData = [];
+            public function __construct() { parent::__construct([]); }
+            public function auth(): AuthService
+            {
+                return new class extends AuthService {
+                    public function __construct() {}
+                    public function user(): ?array { return ['id' => 7, 'customer_id' => 3, 'roles' => ['customer']]; }
+                    public function refreshUser(): ?array { return $this->user(); }
+                    public function hasRole(string $role): bool { return $role === 'customer'; }
+                };
+            }
+            public function services(): ServiceQueryService
+            {
+                return new class extends ServiceQueryService {
+                    public function __construct() {}
+                    public function forCustomer(int $customerId, int $serviceId): ?array
+                    {
+                        test_assert_same(3, $customerId);
+                        return $serviceId === 10 ? ['id' => 10, 'service_type' => 'website_hosting',
+                            'domains' => [
+                                ['id' => 21, 'domain_name' => 'first.example.invalid'],
+                                ['id' => 22, 'domain_name' => 'second.example.invalid'],
+                            ], 'certificates' => [['id' => 31, 'domain_id' => 21]]]
+                            : ['id' => 11, 'service_type' => 'email_service', 'domains' => []];
+                    }
+                };
+            }
+            public function backups(): \App\Services\BackupService
+            {
+                return new class extends \App\Services\BackupService {
+                    public function __construct() {}
+                    public function hasPendingManualBackup(int $serviceId, bool $lock = false): bool { return false; }
+                };
+            }
+            public function render(string $template, array $data = [], int $status = 200): Response
+            {
+                $this->viewData = $data;
+                return new Response('', $status);
+            }
+        };
+        $controller = new CustomerController($app);
+        $open = static fn (int $id, mixed $search) => $controller->serviceDetail(new Request('GET', '/services/' . $id,
+            ['domain_search' => $search], [], '', [], [], ['id' => (string) $id]));
+        $open(10, 'SECOND');
+        test_assert_same('SECOND', $app->viewData['domainSearch']);
+        test_assert_same([22], array_column($app->viewData['connectedDomains'], 'id'));
+        test_assert_same([21, 22], array_column($app->viewData['service']['domains'], 'id'));
+        test_assert_same(31, $app->viewData['service']['certificates'][0]['id']);
+        $open(10, 'absent');
+        test_assert_same([], $app->viewData['connectedDomains']);
+        $open(10, ['invalid']);
+        test_assert_same('', $app->viewData['domainSearch']);
+        test_assert_same([21, 22], array_column($app->viewData['connectedDomains'], 'id'));
+        $open(11, 'first');
+        test_assert_same('', $app->viewData['domainSearch']);
+    },
     'DNS check returns to its verified domain without relaxing owned-site or session checks' => static function (): void {
         $app = new class extends Application {
             public string $destination = '';
