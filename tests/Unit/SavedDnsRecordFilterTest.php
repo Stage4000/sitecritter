@@ -27,4 +27,16 @@ return [
         }
         test_assert_same([],SavedDnsRecordFilter::apply([],'MX')['records']);
     },
+    'Saved DNS host search combines literally with type and cannot search record values' => static function (): void {
+        $records = [
+            ['type'=>'TXT','host'=>'selector._domainkey','value'=>'v=DKIM1'],
+            ['type'=>'TXT','host'=>'@','value'=>'selector._domainkey'],
+            ['type'=>'MX','host'=>'selector._domainkey','value'=>'mail.example.test'],
+        ];
+        test_assert_same([$records[0]],SavedDnsRecordFilter::apply($records,'TXT','SELECTOR')['records']);
+        test_assert_same([] ,SavedDnsRecordFilter::apply($records,'TXT','*')['records']);
+        test_assert_same($records,SavedDnsRecordFilter::apply($records,null,[])['records']);
+        test_assert_true(SavedDnsRecordFilter::apply($records,null,[])['notice'] !== '');
+        test_assert_same($records,SavedDnsRecordFilter::apply($records,null,str_repeat('a',121))['records']);
+    },
 ];

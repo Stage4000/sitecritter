@@ -6,9 +6,9 @@ namespace App\Services;
 final class SavedDnsRecordFilter
 {
     /** @param array<mixed> $records
-     * @return array{records:array<mixed>,types:list<string>,type:string,notice:string}
+     * @return array{records:array<mixed>,types:list<string>,type:string,host:string,notice:string}
      */
-    public static function apply(array $records, mixed $input): array
+    public static function apply(array $records, mixed $input, mixed $hostInput = null): array
     {
         $types = [];
         foreach ($records as $record) {
@@ -17,13 +17,22 @@ final class SavedDnsRecordFilter
         }
         $types = array_keys($types);
         sort($types, SORT_STRING);
-        $type = is_string($input) && strlen($input) <= 16 ? strtoupper(trim($input)) : '';
-        $invalid = ($input !== null && !is_string($input)) || (is_string($input) && strlen($input) > 16)
-            || ($type !== '' && !in_array($type, $types, true));
+        $invalid = $input !== null && (!is_string($input) || strlen($input) > 16);
+        $type = !$invalid && is_string($input) ? strtoupper(trim($input)) : '';
+        $invalid = $invalid || ($type !== '' && !in_array($type, $types, true));
         if ($invalid) { $type = ''; }
         $shown = $type === '' ? $records : array_values(array_filter($records, static fn (mixed $record): bool =>
             is_array($record) && is_string($record['type'] ?? null) && strtoupper($record['type']) === $type));
-        return ['records'=>$shown, 'types'=>$types, 'type'=>$type,
-            'notice'=>$invalid ? 'Choose a type from this website’s saved records. Showing all saved records.' : ''];
+        $hostInvalid = ($hostInput !== null && !is_string($hostInput)) || (is_string($hostInput) && strlen($hostInput) > 120);
+        $host = $hostInvalid ? '' : trim((string) ($hostInput ?? ''));
+        if ($host !== '') {
+            $shown = array_values(array_filter($shown, static fn (mixed $record): bool =>
+                is_array($record) && is_string($record['host'] ?? null) && stripos($record['host'], $host) !== false));
+        }
+        $notices = [];
+        if ($invalid) { $notices[] = 'Choose a type from this website\'s saved records. Showing all saved records.'; }
+        if ($hostInvalid) { $notices[] = 'Enter a host search up to 120 characters. Showing all saved hosts.'; }
+        return ['records'=>$shown, 'types'=>$types, 'type'=>$type, 'host'=>$host,
+            'notice'=>implode(' ', $notices)];
     }
 }
