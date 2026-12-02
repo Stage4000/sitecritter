@@ -34,7 +34,7 @@ $productTypes = [
                         <?php $prefix = 'product-' . $type; ?>
                         <details class="border rounded p-3 mb-3"<?= $type === 'website_hosting' ? ' open' : '' ?>>
                             <summary class="fw-semibold"><?= e($productType['label']) ?></summary>
-                            <form class="mt-3" method="post" action="/admin/products" aria-label="Create <?= e($productType['label']) ?> plan">
+                            <form class="mt-3 product-plan-create" method="post" action="/admin/products" aria-label="Create <?= e($productType['label']) ?> plan">
                                 <?= csrf_input() ?>
                                 <input type="hidden" name="service_type" value="<?= e($type) ?>">
                                 <p id="<?= e($prefix) ?>-price-help" class="small"><?= e($productType['description']) ?></p>
