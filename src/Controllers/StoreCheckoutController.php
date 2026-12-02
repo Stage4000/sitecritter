@@ -43,9 +43,23 @@ final class StoreCheckoutController
                 try { $related = $this->identifier($request->input('related')); }
                 catch (DomainException $error) { if (!$detail) { throw $error; } }
             }
+            $rawFrom = $request->input('saved_from');
+            $rawThrough = $request->input('saved_through');
+            $from = null;
+            $through = null;
+            $invalidDates = false;
+            try {
+                $from = $this->savedDate($rawFrom);
+                $through = $this->savedDate($rawThrough);
+                if ($from !== null && $through !== null && $from > $through) { throw new DomainException('Invalid saved dates.'); }
+            } catch (DomainException) {
+                $invalidDates = true;
+                $from = null;
+                $through = null;
+            }
             $before = null;
             $rawBefore = $request->input('before');
-            if (!$invalidSearch && $rawBefore !== null) {
+            if (!$invalidSearch && !$invalidDates && $rawBefore !== null) {
                 try {
                     $before = $this->identifier($rawBefore);
                 } catch (DomainException $error) {
@@ -57,7 +71,7 @@ final class StoreCheckoutController
                 }
             }
             $context = $this->app->storeCheckoutDrafts()->workspace($customer, $service, $draft,
-                $detail ? null : $before, $detail ? '' : $search, relatedDraftId: $detail ? null : $related);
+                $detail ? null : $before, $detail ? '' : $search, relatedDraftId: $detail ? null : $related, fromDate: $detail ? null : $from, throughDate: $detail ? null : $through);
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
@@ -67,6 +81,8 @@ final class StoreCheckoutController
         $query = [];
         if ($search !== '') { $query['q'] = $search; }
         if ($related !== null) { $query['related'] = $related; }
+        if ($from !== null) { $query['saved_from'] = $from; }
+        if ($through !== null) { $query['saved_through'] = $through; }
         if ($before !== null) { $query['before'] = $before; }
         $suffix = $query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
         $context['quoteListSuffix'] = $suffix;
@@ -74,8 +90,11 @@ final class StoreCheckoutController
         $context['quoteSearch'] = $search;
         $context['quoteRelatedId'] = $related;
         $context['quoteSearchInvalid'] = !$detail && $invalidSearch;
+        $context['quoteDatesInvalid'] = !$detail && $invalidDates;
+        $context['quoteFromDate'] = $invalidDates ? (is_string($rawFrom) && strlen($rawFrom) <= 10 ? $rawFrom : '') : ($from ?? '');
+        $context['quoteThroughDate'] = $invalidDates ? (is_string($rawThrough) && strlen($rawThrough) <= 10 ? $rawThrough : '') : ($through ?? '');
         return $this->app->render('customer/' . ($detail ? 'store-quote-detail' : 'store-quotes'), $context + $links,
-            !$detail && $invalidSearch ? 422 : 200);
+            !$detail && ($invalidSearch || $invalidDates) ? 422 : 200);
     }
 
     private function editor(Request $request, bool $hasVariant, bool $saving): Response
@@ -222,6 +241,17 @@ final class StoreCheckoutController
             return $this->app->render('customer/store-products-unavailable', [], 404);
         }
         return [$this->identifier($user['customer_id'] ?? null), $this->identifier($request->route('id')), $this->identifier($user['id'] ?? null)];
+    }
+
+    private function savedDate(mixed $input): ?string
+    {
+        if ($input === null || $input === '') { return null; }
+        if (!is_string($input) || preg_match('/\A[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}\z/D', $input) !== 1) {
+            throw new DomainException('Invalid saved date.');
+        }
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $input, new \DateTimeZone('UTC'));
+        if ($date === false || $date->format('Y-m-d') !== $input) { throw new DomainException('Invalid saved date.'); }
+        return $input;
     }
 
     private function identifier(mixed $value): int
