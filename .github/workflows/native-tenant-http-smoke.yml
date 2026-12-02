@@ -1,0 +1,54 @@
+name: Native tenant HTTP component smoke
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-tenant-http-smoke.yml'
+      - 'tests/Integration/NativeTenantHttpSmoke.sh'
+      - 'src/Hosting/ApacheSiteConfig.php'
+      - 'src/Hosting/PhpFpmPoolConfig.php'
+      - 'src/Hosting/RuntimeTarget.php'
+
+permissions:
+  contents: read
+
+jobs:
+  loopback-native-components:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Prepare disposable Noble component image
+        run: |
+          set -euo pipefail
+          context="$(mktemp -d)"
+          trap 'rm -rf -- "$context"' EXIT
+          cat > "$context/Dockerfile" <<'DOCKER'
+          FROM docker.io/library/ubuntu:24.04
+          RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d \
+              && chmod 0755 /usr/sbin/policy-rc.d \
+              && apt-get update \
+              && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+                  apache2 curl iproute2 mariadb-server php8.3-cli php8.3-fpm php8.3-mysql \
+              && useradd --system --user-group --no-create-home --shell /usr/sbin/nologin scsite_1 \
+              && rm -rf /var/lib/apt/lists/*
+          DOCKER
+          docker build --quiet --tag sitecritter-native-http-fixture "$context"
+      - name: Exercise generated tenant config without external networking
+        run: |
+          set -euo pipefail
+          container="$(docker create --network none --read-only --security-opt no-new-privileges \
+            --pids-limit 128 --memory 1536m \
+            --mount "type=bind,source=$PWD,target=/source,readonly" \
+            --tmpfs /tmp:rw,nosuid,nodev,size=768m --tmpfs /run:rw,nosuid,nodev,size=32m \
+            sitecritter-native-http-fixture /bin/bash /source/tests/Integration/NativeTenantHttpSmoke.sh)"
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$container")" = none
+          test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$container")" = 0
+          docker start --attach "$container"
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$container")" = 0
