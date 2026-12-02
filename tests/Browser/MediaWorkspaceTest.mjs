@@ -465,7 +465,7 @@ test('unavailable authentication storage still returns a safe usable 503 page', 
     assert.equal((await page.goto(origin + '/services/10/media')).status(), 503);
     await page.getByRole('heading', {name: 'Media unavailable', exact: true}).waitFor();
     assert.equal(await page.getByRole('main').count(), 1);
-    assert.ok((await page.getByRole('link', {name: 'Return to your dashboard'}).boundingBox()).height >= 44);
+    assert.ok((await page.getByRole('link', {name: 'Back to my websites', exact: true}).boundingBox()).height >= 44);
     await fits(page);
 });
 
