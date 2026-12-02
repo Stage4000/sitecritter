@@ -45,7 +45,7 @@ for (const width of [390, 1280]) {
         assert.equal(await page.getByLabel('Article title', { exact: true }).inputValue(), 'Unsaved original editor');
         const [version] = await Promise.all([older.waitForEvent('popup'), older.getByRole('link', { name: 'Review version 1 (new tab)', exact: true }).press('Enter')]);
         await version.getByRole('heading', { name: 'Review saved version 1', exact: true }).waitFor();
-        assert.equal(await version.getByText('Body 1', { exact: true }).count(), 1);
+        assert.equal(await version.getByRole('article').getByText('Body 1', { exact: true }).isVisible(), true);
         assert.ok(await version.getByText('Opening this page does not change your current draft.', { exact: false }).isVisible());
         const [latest] = await Promise.all([older.waitForEvent('popup'), older.getByRole('link', { name: 'Open newest saved versions (new tab)' }).press('Enter')]);
         await latest.waitForURL(origin + '/services/10/articles/1?versions=latest#article-saved-versions');

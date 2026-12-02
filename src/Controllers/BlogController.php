@@ -6,6 +6,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Services\BlogCheckedPublication;
 use App\Services\BlogConflict;
+use App\Services\BlogService;
 use App\Services\BlogLayoutConflict;
 use App\Services\BlogLayoutSnapshot;
 final class BlogController
@@ -288,10 +289,13 @@ final class BlogController
             $service=$this->number($r->route('id'),1);$customer=(int)($user['customer_id']??0);
             $id=in_array($mode,['edit','save','preview'],true)?$this->number($r->route('articleId'),1):null;
             $before=$mode==='list'&&$r->input('before')!==null?$this->number($r->input('before'),1):null;
+            $titleSearch = $mode === 'list' ? BlogService::titleSearch($r->input('q', '')) : '';
+            $titleSearchInvalid = $titleSearch === null;
+            $titleSearch = $titleSearch ?? '';
             $topic = $mode === 'list' ? $this->requestedTopic($r) : null;
             $topic = $topic === '' ? null : $topic;
             $context = $this->app->blog()->workspace($customer, $service, $id, $before,
-                includeLayout: $mode === 'preview', topic: $topic, includeTopics: $mode === 'list');
+                includeLayout: $mode === 'preview', topic: $topic, includeTopics: $mode === 'list', titleSearch: $titleSearch);
             $context['versionHistoryOpen'] = $mode === 'edit' && $r->input('versions') === 'latest';
             if ($mode === 'edit' && $id !== null && $r->input('versions_before') !== null) {
                 $context = array_replace($context, $this->app->blog()->savedVersions($customer, $service, $id,
@@ -303,7 +307,7 @@ final class BlogController
             $context['articleListReturnPath'] = $this->articleListReturnPath($r, $service, $id);
             $context['releaseReviewAvailable'] = (new BlogCheckedPublication($this->app))->available($customer, $service);
         }
-        $values=(array)($context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice='';$status=200;$unsaved=false;$recoveryRequired=false;
+        $values=(array)($context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice=$titleSearchInvalid?'Use up to 80 characters on one line to search saved article titles. Showing drafts without a title search.':'';$status=$titleSearchInvalid?422:200;$unsaved=false;$recoveryRequired=false;
         if(in_array($mode,['save','save-new'],true)){
             $raw=$r->only(['title','slug','summary','body','seo_title','seo_description','author_name','category','asset_id','alt_text']);
             $values=array_map(static fn(mixed $v):string=>is_string($v)?$v:'',$raw);$unsaved=true;
@@ -332,7 +336,7 @@ final class BlogController
                 $recoveryRequired=true;
             }
         }
-        $context=array_merge($context,['values'=>$values,'revision'=>$revision,'notice'=>$notice,'unsaved'=>$unsaved,'recoveryRequired'=>$recoveryRequired,'workspaceSection'=>'articles','workspaceArticleIndex'=>$mode==='list','message'=>null,'before'=>$before,'topic'=>$topic,
+        $context=array_merge($context,['values'=>$values,'revision'=>$revision,'notice'=>$notice,'unsaved'=>$unsaved,'recoveryRequired'=>$recoveryRequired,'workspaceSection'=>'articles','workspaceArticleIndex'=>$mode==='list','message'=>null,'before'=>$before,'topic'=>$topic,'titleSearch'=>$titleSearch,
             'draftIdentity'=>(int)$user['id'].':'.$customer.':'.$service.':'.(int)$context['website']['id'].':'.($id??0)]);
         return $this->app->render('customer/'.($mode==='list'?'articles-index':($mode==='preview'?'article-preview':'article-editor')),$context,$status);
     }
@@ -406,6 +410,9 @@ final class BlogController
                 }
                 $query['topic'] = $topic;
             }
+            $titleSearch = BlogService::titleSearch($request->input('q', ''));
+            if ($titleSearch === null) { return $path; }
+            if ($titleSearch !== '') { $query['q'] = $titleSearch; }
             $before = $request->input('before');
             if ($before !== null) {
                 $query['before'] = $this->number($before, 1);

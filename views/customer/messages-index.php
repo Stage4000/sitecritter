@@ -3,13 +3,14 @@ $messageWorkspacePath = '/services/' . (string)$service['id'] . '/forms';
 $messageArchiveView = !empty($archiveView);
 $messageAttention = !empty($alertAttention);
 $messageSearch = $messageSearch ?? '';
+$messageSourcePage = $messageSourcePage ?? null;
 $messageFolder = $messageArchiveView ? 'archived' : null;
-$messageListUrl = static function (?string $folder, bool $attention, ?int $cursor = null, bool $clearSearch = false) use ($messageWorkspacePath, $messageSearch): string {
-    $query = http_build_query(['view'=>$folder, 'before'=>$cursor, 'alerts'=>$attention ? 'attention' : null, 'q'=>$clearSearch || $messageSearch === '' ? null : $messageSearch]);
+$messageListUrl = static function (?string $folder, bool $attention, ?int $cursor = null, bool $clearSearch = false, bool $clearPage = false) use ($messageWorkspacePath, $messageSearch, $messageSourcePage): string {
+    $query = http_build_query(['view'=>$folder, 'before'=>$cursor, 'alerts'=>$attention ? 'attention' : null, 'q'=>$clearSearch || $messageSearch === '' ? null : $messageSearch, 'source_page'=>$clearPage ? null : $messageSourcePage]);
     return $messageWorkspacePath . ($query !== '' ? '?' . $query : '');
 };
 $messageFolderStart = $messageListUrl($messageFolder, $messageAttention);
-$messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before, 'alerts'=>$messageAttention ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch]);
+$messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before, 'alerts'=>$messageAttention ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch, 'source_page'=>$messageSourcePage]);
 ?>
 <div class="site-workspace site-messages">
     <p><?= e($website['name']) ?></p>
@@ -30,9 +31,14 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
     </nav>
     <?php if ($messageAttention): ?><p>Shows saved messages whose alert failed before sending or whose sending outcome is unknown. This filter does not send or retry anything.</p><?php endif; ?>
     <?php if (!empty($messageNotice)): ?><p class="alert alert-warning" role="alert"><?= e($messageNotice) ?></p><?php endif; ?>
+    <?php if ($messageSourcePage !== null): ?>
+        <p>Only messages recorded from the selected website page are shown.</p>
+        <a class="site-link" href="<?= e($messageListUrl($messageFolder, $messageAttention, null, false, true)) ?>">Show messages from all pages</a>
+    <?php endif; ?>
     <form method="get" action="<?= e($messageWorkspacePath) ?>" class="mb-3" aria-label="Search website messages">
         <?php if ($messageArchiveView): ?><input type="hidden" name="view" value="archived"><?php endif; ?>
         <?php if ($messageAttention): ?><input type="hidden" name="alerts" value="attention"><?php endif; ?>
+        <?php if ($messageSourcePage !== null): ?><input type="hidden" name="source_page" value="<?= (int) $messageSourcePage ?>"><?php endif; ?>
         <label for="message-search">Search sender or message</label>
         <p class="small mb-1" id="message-search-help">Search names, email addresses and message text in this folder.</p>
         <input class="form-control mb-2" id="message-search" type="search" name="q" maxlength="120" value="<?= e($messageSearch) ?>" aria-describedby="message-search-help">
@@ -42,9 +48,9 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
     <p>Times are shown as recorded. This screen does not show a timezone.</p>
     <?php if ($messages === []): ?>
         <section class="border rounded p-3 mb-3" aria-labelledby="messages-empty-heading">
-            <h2 id="messages-empty-heading"><?= $messageSearch !== '' ? 'No matching messages' : ($messageAttention ? ($before !== null ? 'No older matching messages' : 'No failed or unconfirmed alerts in this folder') : ($before !== null ? 'No older messages' : ($messageArchiveView ? 'No archived messages' : 'No messages yet'))) ?></h2>
-            <?php if ($messageSearch !== ''): ?>
-                <p>Try a shorter search or clear it to see messages in this folder.</p>
+            <h2 id="messages-empty-heading"><?= ($messageSearch !== '' || $messageSourcePage !== null) ? 'No matching messages' : ($messageAttention ? ($before !== null ? 'No older matching messages' : 'No failed or unconfirmed alerts in this folder') : ($before !== null ? 'No older messages' : ($messageArchiveView ? 'No archived messages' : 'No messages yet'))) ?></h2>
+            <?php if ($messageSearch !== '' || $messageSourcePage !== null): ?>
+                <p>Try a shorter search or clear a filter to see messages in this folder.</p>
             <?php elseif ($before !== null): ?>
                 <p>You’ve reached the end of this folder. Go back to see its newest messages.</p>
                 <a class="site-link" href="<?= e($messageFolderStart) ?>">Newest messages</a>
