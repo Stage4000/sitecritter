@@ -1,5 +1,6 @@
 <?php
 $variantPath = $variantsPath . '/' . ($variant['id'] ?? 'new');
+$variantListSuffix = $variantListSuffix ?? '';
 ?>
 <div class="site-workspace" data-store-draft data-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>" data-save-paused="<?= $recovery ? 'true' : 'false' ?>">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
