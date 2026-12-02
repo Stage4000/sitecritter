@@ -12,6 +12,7 @@ return [
     'support_builder_enabled' => env('SUPPORT_BUILDER_WIDGETS_ENABLED', '0') === '1',
     'support_public_origin' => env('SUPPORT_PUBLIC_ORIGIN', ''),
     'billing' => [
+        'initial_invoice_waivers_enabled' => env('BILLING_INITIAL_INVOICE_WAIVERS_ENABLED', '0') === '1',
         'invoice_due_days' => (int) env('BILLING_INVOICE_DUE_DAYS', '1'),
         'suspension_grace_days' => (int) env('BILLING_SUSPENSION_GRACE_DAYS', '7'),
     ],

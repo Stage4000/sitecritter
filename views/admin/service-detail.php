@@ -19,6 +19,26 @@
         <div class="col-md-3"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Customer</div><div class="h4 mt-2 mb-0"><?= e($service['customer_name']) ?></div></div></div></div>
     </div>
 
+    <?php if (!empty($initialWaiverInvoice)): ?>
+        <section class="card table-card mb-4" aria-labelledby="initial-waiver-title">
+            <div class="card-body">
+                <h2 class="h5" id="initial-waiver-title">Waive initial invoice</h2>
+                <p>Invoice #<?= (int) $initialWaiverInvoice['id'] ?>: <?= format_money($initialWaiverInvoice['total_amount']) ?>. This queues service setup without collecting payment. Future renewals are not waived.</p>
+                <form method="post" action="/admin/services/<?= (int) $service['id'] ?>/waive-initial-invoice">
+                    <?= csrf_input() ?>
+                    <input type="hidden" name="invoice_id" value="<?= (int) $initialWaiverInvoice['id'] ?>">
+                    <label class="form-label" for="initial-waiver-reason">Reason for the waiver</label>
+                    <input class="form-control mb-3" id="initial-waiver-reason" name="reason" maxlength="280" required>
+                    <label class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" name="confirm_waiver" value="1" required>
+                        <span class="form-check-label">I understand no payment will be collected for this invoice.</span>
+                    </label>
+                    <button class="btn btn-outline-danger" type="submit">Waive this invoice</button>
+                </form>
+            </div>
+        </section>
+    <?php endif; ?>
+
     <div class="card table-card mb-4">
         <div class="card-body">
             <div class="row g-4 align-items-end">
