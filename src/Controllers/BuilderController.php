@@ -110,13 +110,20 @@ class BuilderController
         }
 
         $templatePageId = (int) $request->input('template_page_id', 0);
+        $copyPageId = $request->input('copy_page_id');
 
         try {
-            $context = $this->app->builder()->createPageDraftForCustomerService(
-                (int) $user['customer_id'],
-                (int) $request->route('id'),
-                $templatePageId > 0 ? $templatePageId : null
-            );
+            if (is_string($copyPageId) && preg_match('/\A[1-9][0-9]{0,18}\z/D', $copyPageId) === 1 && $templatePageId === 0) {
+                $context = $this->app->builder()->copyPageDraftForCustomerService(
+                    (int) $user['customer_id'], (int) $request->route('id'), (int) $copyPageId
+                );
+            } else {
+                $context = $this->app->builder()->createPageDraftForCustomerService(
+                    (int) $user['customer_id'],
+                    (int) $request->route('id'),
+                    $templatePageId > 0 ? $templatePageId : null
+                );
+            }
         } catch (RuntimeException $exception) {
             flash('danger', $exception->getMessage());
 

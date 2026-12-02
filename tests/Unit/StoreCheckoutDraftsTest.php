@@ -13,6 +13,69 @@ function store_quote_fields(array $overrides = []): array
 }
 
 return [
+    'Owners can explicitly prepare a fresh current-price estimate from recorded quantity without changing the original' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $product = '/services/10/store/products/1'; $quote = '/services/10/store/quotes/1';
+            test_assert_same(302, $send('POST', '/services/10/store/products/new', store_product_draft())['status']);
+            test_assert_same(302, $send('POST', $product . '/quote', store_quote_fields())['status']);
+            test_assert_same(302, $send('POST', $product, store_product_draft(['revision' => '1', 'price' => '25']))['status']);
+            $state = static fn(): array => [$db->query('SELECT * FROM website_store_checkout_drafts')->fetchAll(),
+                $db->query('SELECT * FROM audit_logs')->fetchAll(), $db->query('SELECT * FROM jobs')->fetchAll()];
+            $before = $state();
+            test_assert_true(str_contains($send('GET', $quote)['body'], 'href="' . $product . '/quote?quantity=3">Prepare another estimate with this quantity'));
+            $editor = $send('GET', $product . '/quote?quantity=0003');
+            test_assert_same(200, $editor['status']);
+            test_assert_true(str_contains($editor['body'], 'name="quantity" value="3"') && str_contains($editor['body'], '25.00 USD per unit'));
+            test_assert_true(str_contains($editor['body'], 'Quantity was prefilled') && str_contains($editor['body'], 'original saved quote has not changed'));
+            test_assert_same(1, preg_match('/name="operation_key" value="([a-f0-9]{64})"/', $editor['body'], $key));
+            test_assert_true($key[1] !== str_repeat('a', 64));
+            foreach (['0', '-1', '1.5', '2147483648', '99999999999', '%3Cscript%3E', '1%0A', 'bad'] as $invalid) {
+                $normal = $send('GET', $product . '/quote?quantity=' . $invalid);
+                test_assert_same(200, $normal['status']);
+                test_assert_true(str_contains($normal['body'], 'name="quantity" value="1"') && !str_contains($normal['body'], 'Quantity was prefilled'));
+            }
+            test_assert_true(str_contains($send('GET', $product . '/quote?quantity[]=3')['body'], 'name="quantity" value="1"'));
+            test_assert_same(404, $send('GET', $product . '/quote?quantity=3', [], 2)['status']);
+            test_assert_same(404, $send('GET', $product . '/quote?quantity=3', [], 1, ['support'])['status']);
+            test_assert_same($before, $state());
+            test_assert_same(302, $send('POST', $product . '/quote', store_quote_fields(['operation_key' => $key[1], 'product_revision' => '2']))['status']);
+            test_assert_same(5970, (int) $db->query('SELECT subtotal_minor FROM website_store_checkout_drafts WHERE id=1')->fetchColumn());
+            test_assert_same(7500, (int) $db->query('SELECT subtotal_minor FROM website_store_checkout_drafts WHERE id=2')->fetchColumn());
+            test_assert_same(302, $send('POST', $product, store_product_draft(['revision' => '2', 'available' => '0']))['status']);
+            test_assert_same(422, $send('GET', $product . '/quote?quantity=3')['status']);
+        });
+    },
+    'Suggested quantities survive newly required variant choice pages without silently replacing a removed option' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $product='/services/10/store/products/1';
+            test_assert_same(302, $send('POST', '/services/10/store/products/new', store_product_draft())['status']);
+            test_assert_same(302, $send('POST', $product . '/quote', store_quote_fields())['status']);
+            foreach(range(1,26) as $id) {
+                test_assert_same(302, $send('POST', $product . '/variants/new', store_variant_draft(['name'=>'Option '.$id,'sku'=>'OPT-'.$id]))['status']);
+            }
+            $picker=$send('GET',$product.'/quote?quantity=3');
+            test_assert_true(str_contains($picker['body'], '/variants/26/quote?quantity=3'));
+            test_assert_true(str_contains($picker['body'], '/quote?quantity=3&amp;before=2'));
+            $older=$send('GET',$product.'/quote?quantity=3&before=2');
+            test_assert_true(str_contains($older['body'], '/variants/1/quote?choices_before=2&amp;quantity=3'));
+            $editor=$send('GET',$product.'/variants/1/quote?choices_before=2&quantity=3');
+            test_assert_true(str_contains($editor['body'],'name="quantity" value="3"'));
+            test_assert_true(str_contains($editor['body'],'/quote?before=2&amp;quantity=3">Back to these variant choices'));
+            test_assert_same(302,$send('POST',$product.'/variants/1/quote',store_quote_fields(['variant_revision'=>'1','operation_key'=>str_repeat('b',64)]))['status']);
+            test_assert_true(str_contains($send('GET','/services/10/store/quotes/2')['body'],'/variants/1/quote?quantity=3">Prepare another estimate'));
+            test_assert_same(302,$send('POST',$product.'/variants/1',store_variant_draft(['revision'=>'1','stock_quantity'=>'2']))['status']);
+            $limited=$send('GET',$product.'/variants/1/quote?quantity=3');
+            test_assert_same(200,$limited['status']);
+            test_assert_true(str_contains($limited['body'],'name="quantity" value="3"') && str_contains($limited['body'],'recorded stock of 2 units'));
+            test_assert_same(422,$send('POST',$product.'/variants/1/quote',store_quote_fields(['variant_revision'=>'2','operation_key'=>str_repeat('c',64)]))['status']);
+            test_assert_same(2,(int)$db->query('SELECT COUNT(*) FROM website_store_checkout_drafts')->fetchColumn());
+            $db->exec('DELETE FROM website_store_variants WHERE id=1');
+            test_assert_true(!str_contains($send('GET','/services/10/store/quotes/2')['body'],'Prepare another estimate'));
+            $db->exec('DELETE FROM website_store_products WHERE id=1');
+            test_assert_true(!str_contains($send('GET','/services/10/store/quotes/1')['body'],'Prepare another estimate'));
+        });
+    },
+
     'Owners create and reopen an exact immutable checkout estimate from an eligible draft' => static function (): void {
         with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {
             $products = '/services/10/store/products';
@@ -25,6 +88,10 @@ return [
             $form = $send('GET', $formPath);
             test_assert_same(200, $form['status']);
             test_assert_true(str_contains($form['body'], '19.90 USD per unit'));
+            test_assert_true(str_contains($form['body'], 'data-quote-unit-price="19.90"'));
+            test_assert_true(str_contains($form['body'], 'data-quote-max-quantity="'.\App\Services\StoreProducts::MAX_STOCK_QUANTITY.'"'));
+            test_assert_true(str_contains($form['body'], 'data-quote-max-minor="'.PHP_INT_MAX.'"'));
+
             test_assert_same(1, preg_match('/name="operation_key" value="([a-f0-9]{64})"/', $form['body'], $key));
             $fields = store_quote_fields(['operation_key' => $key[1], 'quantity' => '0003']);
             $saved = $send('POST', $formPath, $fields);

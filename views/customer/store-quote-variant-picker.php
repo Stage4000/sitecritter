@@ -1,8 +1,9 @@
 <?php
 $choiceSearch = $choiceSearch ?? '';
 $choiceSearchInvalid = $choiceSearchInvalid ?? false;
-$choiceSearchQuery = $choiceSearch === '' ? [] : ['q'=>$choiceSearch];
-$choiceFormQuery = array_filter(['choices_before'=>$before, 'choices_q'=>$choiceSearch === '' ? null : $choiceSearch], static fn ($value): bool => $value !== null);
+$quotePrefillQuery = isset($quotePrefillQuantity) ? ['quantity' => $quotePrefillQuantity] : [];
+$choiceSearchQuery = ($choiceSearch === '' ? [] : ['q'=>$choiceSearch]) + $quotePrefillQuery;
+$choiceFormQuery = array_filter(['choices_before'=>$before, 'choices_q'=>$choiceSearch === '' ? null : $choiceSearch], static fn ($value): bool => $value !== null) + $quotePrefillQuery;
 $choiceQuery = $choiceFormQuery === [] ? '' : '?' . http_build_query($choiceFormQuery, '', '&', PHP_QUERY_RFC3986);
 $newestChoices = $productPath . '/quote' . ($choiceSearchQuery === [] ? '' : '?' . http_build_query($choiceSearchQuery, '', '&', PHP_QUERY_RFC3986));
 ?>
@@ -17,11 +18,12 @@ $newestChoices = $productPath . '/quote' . ($choiceSearchQuery === [] ? '' : '?'
     <h2 class="h4 mb-1"><?= e($product['name']) ?></h2>
     <p class="text-muted"><?= e($product['price_usd']) ?> USD per unit</p>
     <form method="get" action="<?= e($productPath . '/quote') ?>" class="card card-body mb-3" role="search" aria-label="Find quote variants">
+        <?php if (isset($quotePrefillQuantity)): ?><input type="hidden" name="quantity" value="<?= e($quotePrefillQuantity) ?>"><?php endif; ?>
         <label class="form-label" for="quote-choice-search">Find an available variant by name or SKU</label>
         <input class="form-control mb-2" style="min-height:44px" type="search" id="quote-choice-search" name="q" maxlength="80" value="<?= e($choiceSearch) ?>"<?= $choiceSearchInvalid ? ' aria-invalid="true"' : '' ?>>
         <p class="small">Search saved variants marked available with positive recorded stock. Searching does not reserve stock.</p>
         <div class="d-flex flex-wrap gap-2"><button class="btn btn-outline-primary" type="submit" style="min-height:44px">Search choices</button>
-            <?php if ($choiceSearch !== '' || $choiceSearchInvalid): ?><a class="site-link" href="<?= e($productPath . '/quote') ?>">Clear choice search</a><?php endif; ?>
+            <?php if ($choiceSearch !== '' || $choiceSearchInvalid): ?><a class="site-link" href="<?= e($productPath . '/quote' . ($quotePrefillQuery === [] ? '' : '?' . http_build_query($quotePrefillQuery, '', '&', PHP_QUERY_RFC3986))) ?>">Clear choice search</a><?php endif; ?>
         </div>
     </form>
     <?php if ($choiceSearchInvalid): ?><p class="alert alert-warning" role="alert">Enter a single variant name or SKU of 80 characters or fewer, without line breaks.</p><?php endif; ?>
