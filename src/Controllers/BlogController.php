@@ -275,6 +275,10 @@ final class BlogController
     }
     private function handle(Request $r,string $mode):Response
     {
+        $accept=$r->header('Accept');
+        if ($mode==='save' && is_string($accept) && str_contains(strtolower($accept),'application/json')) {
+            return $this->saveInlineDraft($r);
+        }
         try{
             $user=$this->app->auth()->refreshUser();if(!$user){return $this->app->redirect('/login');}
             if(in_array('admin',(array)($user['roles']??[]),true)){return $this->app->redirect('/admin');}
@@ -322,8 +326,59 @@ final class BlogController
                 $recoveryRequired=true;
             }
         }
-        $context=array_merge($context,['values'=>$values,'revision'=>$revision,'notice'=>$notice,'unsaved'=>$unsaved,'recoveryRequired'=>$recoveryRequired,'workspaceSection'=>'articles','workspaceArticleIndex'=>$mode==='list','message'=>null,'before'=>$before,'topic'=>$topic]);
+        $context=array_merge($context,['values'=>$values,'revision'=>$revision,'notice'=>$notice,'unsaved'=>$unsaved,'recoveryRequired'=>$recoveryRequired,'workspaceSection'=>'articles','workspaceArticleIndex'=>$mode==='list','message'=>null,'before'=>$before,'topic'=>$topic,
+            'draftIdentity'=>(int)$user['id'].':'.$customer.':'.$service.':'.(int)$context['website']['id'].':'.($id??0)]);
         return $this->app->render('customer/'.($mode==='list'?'articles-index':($mode==='preview'?'article-preview':'article-editor')),$context,$status);
+    }
+
+    private function saveInlineDraft(Request $request): Response
+    {
+        $nonce=$request->bodyInput('draft_request_id');
+        $nonce=is_string($nonce) && preg_match('/^[a-f0-9]{32}$/D',$nonce) ? $nonce : '';
+        $reply=static fn(array $body,int $status=200):Response=>new Response(
+            json_encode($body+['request_id'=>$nonce],JSON_THROW_ON_ERROR),$status,
+            ['Content-Type'=>'application/json; charset=utf-8','Cache-Control'=>'private, no-store','Vary'=>'Accept']);
+        try {
+            $user=$this->app->auth()->refreshUser();
+            if (!$user) return $reply(['ok'=>false,'message'=>'Sign in before saving this article.'],401);
+            $roles=(array)($user['roles']??[]);
+            if (!in_array('customer',$roles,true) || in_array('admin',$roles,true)) {
+                return $reply(['ok'=>false,'message'=>'Use this website’s customer account.'],403);
+            }
+            $actor=$this->number($user['id']??null,1);$customer=$this->number($user['customer_id']??null,1);
+            $service=$this->number($request->route('id'),1);$article=$this->number($request->route('articleId'),1);
+            $context=$this->app->blog()->workspace($customer,$service,$article);
+            $website=(int)$context['website']['id'];$identity=$actor.':'.$customer.':'.$service.':'.$website.':'.$article;
+            if ($request->bodyInput('draft_identity')!==$identity) return $reply(['ok'=>false,'message'=>'This form belongs to a different account or website. Open a fresh saved copy.'],403);
+        } catch (\DomainException) {
+            return $reply(['ok'=>false,'message'=>'This article is unavailable. Keep your edits and reopen the website.'],404);
+        } catch (\Throwable) {
+            return $reply(['ok'=>false,'message'=>'The saved article could not be opened. Keep your edits and compare a fresh copy.'],503);
+        }
+        $csrf=$request->bodyInput('_csrf');
+        if (!is_string($csrf) || !verify_csrf($csrf)) return $reply(['ok'=>false,'message'=>'Your session needs refreshing. Keep your edits and compare a fresh copy.'],419);
+        $version=$request->bodyInput('revision');
+        if ($nonce==='' || !is_string($version) || !preg_match('/^[1-9][0-9]*$/D',$version)) return $reply(['ok'=>false,'message'=>'The draft version could not be verified. Open a fresh saved copy.'],409);
+        try {
+            $expected=$this->number($version,1);
+            $raw=[];
+            foreach (['title','slug','summary','body','seo_title','seo_description','author_name','category','asset_id','alt_text'] as $field) $raw[$field]=$request->bodyInput($field)??'';
+            $authorize=function()use($actor,$customer):void {
+                $fresh=$this->app->auth()->refreshUser();$roles=(array)($fresh['roles']??[]);
+                if ((int)($fresh['id']??0)!==$actor || (int)($fresh['customer_id']??0)!==$customer
+                    || !in_array('customer',$roles,true) || in_array('admin',$roles,true)) throw new \DomainException('Article access changed.');
+            };
+            $receipt=$this->app->blog()->saveDraftWithReceipt($customer,$service,$article,$raw,$expected,$actor,$website,$authorize);
+            return $reply(['ok'=>true,'identity'=>$identity,'receipt'=>$receipt]);
+        } catch (BlogConflict) {
+            return $reply(['ok'=>false,'message'=>'This article changed in another save. Compare a fresh saved copy before saving again.'],409);
+        } catch (\App\Services\BlogDraftValidation $error) {
+            return $reply(['ok'=>false,'errors'=>['draft'=>$error->getMessage()]],422);
+        } catch (\DomainException) {
+            return $reply(['ok'=>false,'message'=>'This draft could not be verified. Keep your edits and compare a fresh copy.'],403);
+        } catch (\Throwable) {
+            return $reply(['ok'=>false,'message'=>'Saving could not be confirmed. Keep your edits and compare a fresh saved copy.'],503);
+        }
     }
 
     private function requestedTopic(Request $request): ?string

@@ -17,7 +17,7 @@ for (const cache of [true, false]) {
     test(`restored article edits retain leave protection (history cache ${cache})`, { timeout: 20000 }, async t => {
         const server = createServer((req, res) => {
             if (req.url === '/assets/media-picker.js') { res.setHeader('Content-Type','text/javascript'); return res.end(readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')); }
-            if (req.url === '/assets/article-draft.js') { res.setHeader('Content-Type', 'text/javascript'); return res.end(script); }
+            if (new URL(req.url,'http://127.0.0.1').pathname === '/assets/article-draft.js') { res.setHeader('Content-Type', 'text/javascript'); return res.end(script); }
             if (req.method === 'POST') { req.resume(); res.writeHead(303, { Location: '/saved' }); return res.end(); }
             res.setHeader('Content-Type', 'text/html');
             res.end(req.url === '/services/10/articles/1' ? html : '<h1>Synthetic saved response</h1>');

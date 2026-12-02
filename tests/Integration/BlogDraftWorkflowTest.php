@@ -246,6 +246,19 @@ try {
     echo "[PASS] MariaDB Blog selection and rollback bind immutable articles without changing Builder or jobs\n";
     $passed++;
 
+    $draftPlans=$pdo->query('SELECT * FROM website_blog_publication_plans ORDER BY article_id')->fetchAll();
+    $receipt=$checkedApp->blog()->saveDraftWithReceipt(1,10,$article,['title'=>' Canonical receipt ','body'=>' Trimmed private draft '],2,1,20);
+    test_assert_same('3',$receipt['revision']);test_assert_same('2',$receipt['previous_revision']);
+    test_assert_same('Canonical receipt',$receipt['values']['title']);test_assert_same('canonical-receipt',$receipt['values']['slug']);
+    test_assert_same('Trimmed private draft',$receipt['values']['body']);test_assert_same('',$receipt['values']['asset_id']);
+    test_assert_same($current,$checkedBlog->selectedDelivery(1,10));
+    test_assert_same($draftPlans,$pdo->query('SELECT * FROM website_blog_publication_plans ORDER BY article_id')->fetchAll());
+    $second->blog()->saveDraft(1,10,$article,['title'=>'Peer after receipt'],3,1);
+    test_assert_same('3',$receipt['revision']);test_assert_same('Canonical receipt',$receipt['values']['title']);
+    test_assert_throws(fn()=>$checkedApp->blog()->saveDraftWithReceipt(1,10,$article,['title'=>'Stale receipt'],3,1,20),App\Services\BlogConflict::class);
+    test_assert_same(4,$checkedApp->blog()->workspace(1,10,$article)['article']['revision']);
+    echo "[PASS] MariaDB committed draft receipt stays canonical after a peer write without changing selected delivery or plans\n";$passed++;
+
     $pdo->exec('DELETE FROM websites WHERE id=20');
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_articles')->fetchColumn());
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM website_article_revisions')->fetchColumn());
