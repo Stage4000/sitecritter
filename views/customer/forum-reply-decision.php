@@ -1,10 +1,14 @@
+<?php
+$replyListPath ??= $repliesPath;
+$decisionCursorSeparator = str_contains($moderationPath, '?') ? '&' : '?';
+?>
 <div class="site-workspace forum-workspace" data-forum-decision data-unsaved="<?= $posted?'true':'false' ?>" data-paused="<?= $paused?'true':'false' ?>">
     <p><?= e($website['name']) ?></p>
     <h1>Review reply visibility</h1>
     <p class="h4"><?= e($thread['title']) ?></p>
     <?php require __DIR__.'/partials/site-navigation.php'; ?>
     <p>Owner-only review. This changes the private reply list, not public access or report decisions.</p>
-    <a class="site-link" href="<?= e($repliesPath) ?>">Back to private replies</a>
+    <a class="site-link" href="<?= e($replyListPath) ?>">Back to private replies</a>
     <?php if(!$available): ?><a class="site-link" href="<?= e('/services/'.(int)$service['id'].'/forum/threads/'.(int)$thread['id']) ?>">Back to saved thread</a><?php endif; ?>
     <?php if($notice!==''): ?><div class="alert alert-warning my-4" role="alert">
         <p><?= e($notice) ?></p><a class="site-link" href="<?= e($moderationPath) ?>" target="_blank" rel="noopener">Open a fresh copy in a new tab</a>
@@ -28,7 +32,7 @@
             <label for="forum-decision-reason" class="form-label">Decision reason</label>
             <textarea id="forum-decision-reason" class="form-control" name="reason" rows="4" required maxlength="500" aria-describedby="forum-decision-status"><?= e($reason) ?></textarea>
             <?php if(!$paused): ?><button class="btn btn-primary" style="min-height:44px" type="submit"><?= $action==='restore'?'Restore reply':'Hide reply' ?></button><?php endif; ?>
-            <a class="site-link" href="<?= e($repliesPath) ?>">Cancel and return to replies</a>
+            <a class="site-link" href="<?= e($replyListPath) ?>">Cancel and return to replies</a>
             <p id="forum-decision-status" role="status"><?= $posted?'Your decision is not confirmed saved. Keep this page open while you review it.':'Review the saved reply and explain your decision before confirming.' ?></p>
         </form>
     <?php endif; ?>
@@ -44,7 +48,7 @@
         </ol>
         <?php if($before!==null||$nextBefore!==null): ?><nav aria-label="Decision pages">
             <?php if($before!==null): ?><a class="site-link" href="<?= e($moderationPath) ?>">Newest decisions</a><?php endif; ?>
-            <?php if($nextBefore!==null): ?><a class="site-link" href="<?= e($moderationPath.'?before='.(int)$nextBefore) ?>">Older decisions</a><?php endif; ?>
+            <?php if($nextBefore!==null): ?><a class="site-link" href="<?= e($moderationPath.$decisionCursorSeparator.'before='.(int)$nextBefore) ?>">Older decisions</a><?php endif; ?>
         </nav><?php endif; ?>
     <?php endif; ?>
     <script src="/assets/forum-reply.js" defer></script>
