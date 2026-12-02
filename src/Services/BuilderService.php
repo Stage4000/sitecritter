@@ -280,8 +280,9 @@ class BuilderService
 
     /**
      * @param array<mixed> $input
+     * @return array{service_id:string,page_id:string,previous_revision:string,revision:string,metadata:array{title:string,slug:string,seo_title:string,seo_description:string}}
      */
-    public function saveDraft(int $customerId, int $serviceId, int $pageId, array $input, ?int $actorUserId): void
+    public function saveDraft(int $customerId, int $serviceId, int $pageId, array $input, ?int $actorUserId): array
     {
         $context = $this->websiteForCustomerService($customerId, $serviceId);
         $websiteId = (int) $context['website']['id'];
@@ -309,7 +310,7 @@ class BuilderService
             ];
         }
         $schema = $this->submittedDraftSchema($input, $context['website'], is_array($currentSchema) ? $currentSchema : []);
-        BuilderDraftTransaction::run($pdo, function () use ($pdo, $page, $input, $actorUserId, $customerId, $websiteId, $serviceId, $pageId, $schema, $title, $slug): void {
+        return BuilderDraftTransaction::run($pdo, function () use ($pdo, $page, $input, $actorUserId, $customerId, $websiteId, $serviceId, $pageId, $schema, $title, $slug): array {
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
             $startingPolicy = BuilderPageAccess::policy(json_decode((string) $page['current_content_json'], true));
             $verifyAccessActor = static function () use ($pdo, $actorUserId, $customerId, $lock): void {
@@ -326,7 +327,7 @@ class BuilderService
             $this->lockBuilderPages($websiteId, $customerId, $serviceId, $lock, $pageId);
             $current = $this->fetchPage($websiteId, $pageId);
             if ($current === null || (isset($input['access_revision']) && (string) $input['access_revision'] !== (string) ($current['current_revision_id'] ?? 0))) {
-                throw new BuilderPageValidationException(['access_visibility' => 'This draft changed. Open the saved page in a new tab and compare your changes.']);
+                throw new BuilderPageValidationException(['access_visibility' => 'This draft changed. Open the saved page in a new tab and compare your changes.'], true);
             }
             $this->assertDraftAddressAvailable($pdo, $websiteId, $slug, $lock, $pageId);
             $prior = BuilderPageAccess::policy(json_decode((string) $current['current_content_json'], true));
@@ -359,6 +360,9 @@ class BuilderService
             }
 
             $revisionId = $this->insertRevision($pageId, $revisionNumber, $schema);
+            $metadata = ['title' => $title, 'slug' => $slug,
+                'seo_title' => trim((string) ($input['seo_title'] ?? $title)) ?: $title,
+                'seo_description' => trim((string) ($input['seo_description'] ?? ''))];
 
             $updatePage = $pdo->prepare(
                 'UPDATE website_pages
@@ -372,10 +376,10 @@ class BuilderService
                  WHERE id = :id'
             );
             $updatePage->execute([
-                'title' => $title,
-                'slug' => $slug,
-                'seo_title' => trim((string) ($input['seo_title'] ?? $title)) ?: $title,
-                'seo_description' => trim((string) ($input['seo_description'] ?? '')) ?: null,
+                'title' => $metadata['title'],
+                'slug' => $metadata['slug'],
+                'seo_title' => $metadata['seo_title'],
+                'seo_description' => $metadata['seo_description'] !== '' ? $metadata['seo_description'] : null,
                 'is_homepage' => $isHomepage,
                 'current_revision_id' => $revisionId,
                 'id' => $pageId,
@@ -395,7 +399,11 @@ class BuilderService
                 'service_id' => $serviceId,
                 'revision_id' => $revisionId,
             ]);
-
+            // Capture this write while its page lock is held. Never acknowledge
+            // a revision fetched after commit, which may belong to another save.
+            return ['service_id' => (string) $serviceId, 'page_id' => (string) $pageId,
+                'previous_revision' => (string) ($current['current_revision_id'] ?? 0),
+                'revision' => (string) $revisionId, 'metadata' => $metadata];
         });
     }
 

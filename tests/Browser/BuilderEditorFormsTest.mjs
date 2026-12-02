@@ -38,7 +38,7 @@ async function editor(t, mode = 'edit', { pending = false, fixture = mode, block
         const request = route.request();
         const url = new URL(request.url());
         // These cases retain coverage of native submission when enhancement is unavailable.
-        if (url.pathname === '/assets/settings-save.js') return route.abort();
+        if (['/assets/settings-save.js', '/assets/builder-draft-save.js'].includes(url.pathname)) return route.abort();
         if (url.origin !== 'http://editor.test') {
             external.push(url.href);
             return route.abort();

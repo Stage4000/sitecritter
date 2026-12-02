@@ -35,7 +35,10 @@ if (($argv[1] ?? '') === '--draft-race-worker') {
         if ($action === 'create') {
             $app->builder()->createPage(1, 10, $input, null);
         } else {
-            $app->builder()->saveDraft(1, 10, (int) $page, $input, null);
+            $receipt = $app->builder()->saveDraft(1, 10, (int) $page, $input, null);
+            test_assert_same('10', $receipt['service_id']); test_assert_same($page, $receipt['page_id']);
+            test_assert_same($version, $receipt['previous_revision']);
+            test_assert_true(preg_match('/\A[1-9][0-9]{0,18}\z/D', $receipt['revision']) === 1 && $receipt['revision'] !== $version);
         }
         echo "saved\n";
     } catch (BuilderPageValidationException $error) {
@@ -175,6 +178,13 @@ try {
 
     $page = $app->builder()->createPage(1, 10, ['title' => 'Original draft', 'slug' => '/original'], null);
     $version = (string) $pdo->query('SELECT current_revision_id FROM website_pages WHERE id = ' . $page)->fetchColumn();
+    $draftReceipt = $app->builder()->saveDraft(1, 10, $page, ['title' => 'Committed draft', 'slug' => '/original', 'access_revision' => $version], null);
+    test_assert_same(['service_id' => '10', 'page_id' => (string) $page, 'previous_revision' => $version,
+        'revision' => (string) $pdo->query('SELECT current_revision_id FROM website_pages WHERE id = ' . $page)->fetchColumn(),
+        'metadata' => ['title' => 'Committed draft', 'slug' => '/original', 'seo_title' => 'Committed draft', 'seo_description' => '']], $draftReceipt);
+    test_assert_same(false, $pdo->inTransaction());
+    $version = $draftReceipt['revision'];
+    echo "[PASS] MariaDB draft receipt identifies the committed write and its prior revision\n"; $passed++;
     $draftWrites = static function () use ($pdo): array {
         return [(int) $pdo->query('SELECT COUNT(*) FROM website_page_revisions')->fetchColumn(),
             (int) $pdo->query('SELECT COUNT(*) FROM service_events')->fetchColumn(),
