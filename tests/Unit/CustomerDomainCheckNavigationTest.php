@@ -180,6 +180,12 @@ return [
             test_assert_same(21, $app->viewData['domain_check_feedback']['domain_id']);
             test_assert_same('danger', $app->viewData['domain_check_feedback']['type']);
             test_assert_same([[10, 22, 7]], $app->queued);
+            $app->ownedSite['dns_records'] = [['type'=>'TXT','value'=>'unchanged'],['type'=>'MX','value'=>'mail.example.test']];
+            $controller->serviceDetail(new Request('GET','/services/10',['dns_type'=>'TXT'],[],'',[],[],['id'=>'10']));
+            test_assert_same('TXT', $app->viewData['dnsRecordFilter']['type']);
+            test_assert_same([['type'=>'TXT','value'=>'unchanged']], $app->viewData['dnsRecordFilter']['records']);
+            test_assert_same([[10, 22, 7]], $app->queued);
+
         } finally {
             $_SESSION = $session;
         }

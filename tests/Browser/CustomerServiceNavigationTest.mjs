@@ -71,7 +71,8 @@ test('saved DNS values and priority fit a 320px screen without changing the copy
     assert.equal(await rows.nth(0).getByText('Priority',{exact:true}).count(),0);
     assert.equal(await rows.nth(1).getByText('Priority',{exact:true}).count(),1);
     assert.equal(await rows.nth(1).locator('dd').last().textContent(),'0');
-    assert.equal(await dns.locator('form').count(),0);
+    assert.equal(await dns.locator('form[method="get"]').count(),1);
+    assert.equal(await dns.locator('form[method="post"]').count(),0);
     assert.match(await dns.textContent(),/don’t confirm what is currently published/);
     assert.equal(await rows.nth(0).evaluate(el=>el.scrollWidth<=el.clientWidth),true);
     await fits(page);
@@ -338,5 +339,37 @@ test('linked email and recorded active certificates do not imply live HTTPS',asy
     assert.match(await ssl.innerText(),/A certificate is listed as active/);
     assert.match(await ssl.innerText(),/This record does not verify live HTTPS/);
     assert.doesNotMatch(await ssl.innerHTML(),/Synthetic renewal worker diagnostic/);
+    await fits(page);
+});
+
+for(const [width,theme,javascript] of [[390,'dark',false],[1280,'light',true]])test('saved DNS type filter keeps values and service context at '+width+'px',async t=>{
+    const {page}=await environment(t,{width,theme,javascript});
+    await page.goto(origin+'/services/10#dns-records');
+    const dns=page.locator('#dns-records');
+    const type=dns.getByLabel('DNS record type',{exact:true});
+    assert.deepEqual(await type.locator('option').allTextContents(),['All saved types','MX','TXT']);
+    await type.selectOption('TXT');
+    const apply=dns.getByRole('button',{name:'Filter records',exact:true});
+    await page.keyboard.press('Tab');await apply.focus();
+    assert.equal(await apply.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
+    assert.ok((await apply.boundingBox()).height>=44);
+    await apply.press('Enter');
+    await page.waitForURL(origin+'/services/10?dns_type=TXT#dns-records');
+    assert.equal(await type.inputValue(),'TXT');
+    const rows=dns.getByRole('list',{name:'Saved DNS records'}).getByRole('listitem');
+    assert.equal(await rows.count(),1);
+    assert.equal(await rows.locator('dd code').nth(1).textContent(),'v=DKIM1;  p='+'a'.repeat(210)+'<fixture>');
+    await dns.getByText('Showing 1 of 2 saved records.',{exact:true}).waitFor();
+    await fits(page);
+    await dns.getByRole('link',{name:'Show all saved records',exact:true}).press('Enter');
+    await page.waitForURL(origin+'/services/10#dns-records');
+    assert.equal(await rows.count(),2);
+    await page.goto(origin+'/services/11?dns_type=MX#dns-records');
+    assert.equal(await rows.count(),1);
+    assert.equal(await rows.locator('dd').last().textContent(),'0');
+    assert.match(await dns.getByRole('form',{name:'Filter saved DNS records'}).getAttribute('action'),/^\/services\/11#dns-records$/);
+    await page.goto(origin+'/services/10?dns_type[]=MX#dns-records');
+    await dns.getByRole('alert').filter({hasText:'Showing all saved records'}).waitFor();
+    assert.equal(await rows.count(),2);
     await fits(page);
 });

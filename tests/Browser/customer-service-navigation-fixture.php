@@ -96,6 +96,7 @@ while (($line = fgets(STDIN)) !== false) {
             $connectedDomains = array_values(array_filter($connectedDomains, static fn (array $domain): bool =>
                 stripos((string) $domain['domain_name'], $domainSearch) !== false));
         }
+        $data['dnsRecordFilter'] = App\Services\SavedDnsRecordFilter::apply($service['dns_records'], $query['dns_type'] ?? null);
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'domainSearch' => $domainSearch, 'connectedDomains' => $connectedDomains,
             'onboarding' => (new App\Services\OnboardingService())->serviceChecklist($service)]);

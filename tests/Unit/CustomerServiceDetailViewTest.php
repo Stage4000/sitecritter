@@ -97,7 +97,7 @@ return [
     },
     'saved DNS records preserve values, show explicit metadata and do not invent priority' => static function (): void {
         $parentId = 0;
-        $service = ['dns_records' => [
+        $service = ['id'=>10, 'dns_records' => [
             ['zone_name' => 'example.invalid', 'type' => 'TXT', 'host' => '_fixture',
                 'value' => '<script>value  here</script>', 'ttl' => 300, 'priority' => null],
             ['zone_name' => 'example.invalid', 'type' => 'MX', 'host' => '@',
@@ -112,6 +112,7 @@ return [
         test_assert_true(str_contains($output, '300 seconds'));
         test_assert_same(1, substr_count($output, '<dt>Priority</dt>'));
         test_assert_true(str_contains($output, '<dd class="mb-0">0</dd>'));
-        test_assert_true(!str_contains($output, '<form'));
+        test_assert_same(1, substr_count($output, '<form method="get"'));
+        test_assert_true(!str_contains($output, 'method="post"'));
     },
 ];
