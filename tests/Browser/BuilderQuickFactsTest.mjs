@@ -6,7 +6,7 @@ import {test} from 'node:test';
 const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const php = [
     'require "tests/bootstrap.php";',
-    '$mode="create"; $selectedTemplatePageId=0; $orderedTypes=[]; $editor=[]; $website=[]; $service=["id"=>10];',
+    '$mode="create"; $selectedTemplatePageId=0; $orderedTypes=[]; $editor=[]; $website=["assets"=>[["public_path"=>"/uploads/fixture-first.png","original_name"=>"Fixture first"],["public_path"=>"/uploads/fixture-second.png","original_name"=>"Fixture second"]]]; $service=["id"=>10];',
     'echo \'<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><form id="builder-editor-form" action="/services/10/builder/pages" onsubmit="this.dataset.submitAttempted=1;return false;">\';',
     'require "views/customer/partials/block-studio.php"; echo "<button type=submit>Save draft</button></form>";',
 ].join(' ');
@@ -149,6 +149,40 @@ for (const width of [390, 1280]) {
             assert.equal(await page.locator('[data-card-focus]').nth(1).evaluate(el=>el===document.activeElement),true);
             assert.equal(await outline.getByRole('button',{name:/^2\. Gallery/}).count(),1);
             assert.equal(await page.locator('#builder-editor-form').getAttribute('data-submit-attempted'),null);
+            const gallery=page.locator('.studio-card').nth(1);
+            await gallery.locator('summary').filter({hasText:'Add images or edit their URLs'}).press('Enter');
+            const media=gallery.getByLabel('Choose from your media library');
+            const draftForm=page.locator('#builder-editor-form');
+            await draftForm.evaluate(form => {
+                form.dataset.galleryChanges = '0';
+                form.addEventListener('builder:block-change', () => { form.dataset.galleryChanges = String(Number(form.dataset.galleryChanges) + 1); });
+            });
+            // Use the ordinary dropdown, then remove with the keyboard and select the same photo again.
+            await media.selectOption({label:'Fixture first'});
+            assert.equal(await media.inputValue(),'');
+            assert.deepEqual((await payload())[1].items,['/uploads/fixture-first.png']);
+            assert.equal(await draftForm.getAttribute('data-gallery-changes'),'1');
+            await media.selectOption({label:'Fixture first'});
+            assert.deepEqual((await payload())[1].items,['/uploads/fixture-first.png']);
+            assert.equal(await draftForm.getAttribute('data-gallery-changes'),'1');
+            assert.match(await page.locator('[data-stack-status]').innerText(),/already in the gallery/);
+            await gallery.getByRole('button',{name:'Remove image 1',exact:true}).press('Enter');
+            assert.equal(await gallery.locator('summary').filter({hasText:'Add images or edit their URLs'}).evaluate(el=>el===document.activeElement),true);
+            await media.selectOption({label:'Fixture first'});
+            assert.deepEqual((await payload())[1].items,['/uploads/fixture-first.png']);
+            await media.selectOption({label:'Fixture second'});
+            assert.deepEqual((await payload())[1].items,['/uploads/fixture-first.png','/uploads/fixture-second.png']);
+            const urls=gallery.getByLabel('Image URLs, one per line (up to 12)',{exact:true});
+            const full=Array.from({length:12},(_,index)=>'/uploads/full-'+index+'.png');
+            await urls.fill(full.join('\n'));
+            const atCapacityChanges=await draftForm.getAttribute('data-gallery-changes');
+            await media.selectOption({label:'Fixture second'});
+            assert.equal(await media.inputValue(),'');
+            assert.match(await page.locator('[data-stack-status]').innerText(),/up to 12 images/);
+            assert.deepEqual((await payload())[1].items,full);
+            assert.equal(await draftForm.getAttribute('data-gallery-changes'),atCapacityChanges);
+            assert.equal(await draftForm.getAttribute('data-submit-attempted'),null);
+            await urls.fill('');
             const beforeMore=await payload();
             for (const [title, expected] of [
                 ['Project showcase', {type:'gallery',heading:'',items:[],style:{tone:'light',spacing:'roomy',layout:'split'}}],
