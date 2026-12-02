@@ -1,5 +1,7 @@
 <?php
-$healthChecks = (new \App\Services\SiteHealthChecklist())->checks($service);
+$healthPolicy = new \App\Services\SiteHealthChecklist();
+$healthChecks = $healthPolicy->checks($service);
+$savedPublicAddress = $healthPolicy->savedPublicAddress($service);
 $healthSetup = $onboarding['steps'][0] ?? null;
 $reviewFirst = null;
 $reviewPriority = ['failed' => 4, 'withdrawn' => 3, 'stale' => 2, 'pending' => 1];
@@ -38,6 +40,11 @@ foreach ($healthChecks as $check) {
                 <li class="mb-2">
                     Open your public website address in a private browser window. Make sure the address is the one you expect
                     and starts with <strong>https://</strong>. If the browser shows a security warning, stop and don’t continue.
+                    <?php if ($savedPublicAddress !== null): ?>
+                        <p class="mb-0 mt-2">Saved address: <code><?= e($savedPublicAddress) ?></code>. Copy it into a private window, or
+                            <a class="health-manual-next" href="<?= e($savedPublicAddress) ?>" target="_blank" rel="noopener noreferrer">open in a new tab</a>.
+                            SiteCritter has not tested this address.</p>
+                    <?php endif; ?>
                     <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#domains">Find this site’s domain</a>
                     <a class="health-manual-next" href="/services/<?= (int) $service['id'] ?>#ssl">Review this site’s HTTPS details</a>
                 </li>

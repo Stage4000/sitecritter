@@ -146,6 +146,36 @@ return [
         test_assert_same('failed',$policy->checks($service,$now)[1]['state']);
         $service['certificates']=[$service['certificates'][0]];test_assert_same('unknown',$policy->checks($service,$now)[1]['state']);
     },
+    'launch guide offers only a saved primary HTTPS address and works without Builder' => static function (): void {
+        $service = ['id'=>10, 'service_type'=>'website_hosting','status'=>'active','website'=>['publish_status'=>'draft'],
+            'domains'=>[['id'=>2,'is_primary'=>1,'domain_name'=>'website.example.invalid','status'=>'ssl_active']],
+            'certificates'=>[['domain_id'=>7,'status'=>'active','issued_at'=>'2026-11-16 10:00:00','expires_at'=>'2099-12-31 11:00:00'],
+                ['domain_id'=>2,'status'=>'active','issued_at'=>'2026-11-16 10:00:00','expires_at'=>'2099-12-31 11:00:00']]];
+        $now=new DateTimeImmutable('2026-11-16 12:00:00 UTC');
+        $policy=new SiteHealthChecklist();
+        test_assert_same('https://website.example.invalid/',$policy->savedPublicAddress($service,$now));
+        foreach (['https://website.example.invalid/','website.example.invalid:443','website.example.invalid/other','website@example.invalid','website.example.invalid..'] as $host) {
+            $altered=$service; $altered['domains'][0]['domain_name']=$host;
+            test_assert_same(null,$policy->savedPublicAddress($altered,$now));
+        }
+        $altered=$service; $altered['domains'][]=$altered['domains'][0];
+        test_assert_same(null,$policy->savedPublicAddress($altered,$now));
+        $altered=$service; $altered['domains'][0]['delegation_error']='pending review';
+        test_assert_same(null,$policy->savedPublicAddress($altered,$now));
+        $altered=$service; $altered['status']='runtime_ready';
+        test_assert_same(null,$policy->savedPublicAddress($altered,$now));
+        $altered=$service; $altered['certificates'][1]['expires_at']='2026-11-16 11:00:00';
+        test_assert_same(null,$policy->savedPublicAddress($altered,$now));
+        $altered=$service; unset($altered['certificates'][1]);
+        test_assert_same(null,$policy->savedPublicAddress($altered,$now));
+        $altered=$service; $altered['builder_enabled']=true; $altered['website']['builder_enrolled']=1;
+        test_assert_same(null,$policy->savedPublicAddress($altered,$now));
+        $altered['website']['publish_status']='published';
+        test_assert_same('https://website.example.invalid/',$policy->savedPublicAddress($altered,$now));
+        ob_start(); require dirname(__DIR__,2).'/views/customer/partials/site-health.php'; $html=(string)ob_get_clean();
+        test_assert_true(str_contains($html,'href="https://website.example.invalid/" target="_blank" rel="noopener noreferrer"'));
+        test_assert_true(str_contains($html,'SiteCritter has not tested this address.'));
+    },
     'Site health is UTC deterministic escapes content and provides only same-site read links' => static function (): void {
         $old=date_default_timezone_get();date_default_timezone_set('America/Los_Angeles');
         try {
