@@ -212,9 +212,11 @@ test('Builder late failure keeps edits and permits comparison in a separate fres
     assert.equal(posts.length, 2); assert.equal(await version(page).inputValue(), old); assert.equal(await title(page).inputValue(), 'Keep unconfirmed typing');
 });
 for (const control of ['signed-out', 'admin', 'other-customer', 'plan-revoked', 'scope-moved']) test(`Builder stops after ${control} without losing local typing`, async t => {
-    let editorPage, rejectedRevision;
+    let editorPage, recordRejection;
+    const deliveredRejection = new Promise(resolve => recordRejection = resolve);
     const { page, fixture, posts, responses } = await environment(t, { intercept: async (route, result) => {
-        rejectedRevision = String(result.state.page.current_revision_id);
+        assert.equal(route.request().url(), origin + path);
+        assert.equal(route.request().method(), 'POST');
         if (control === 'other-customer') {
             // The lazy preview may finish while the save response is still in flight.
             // Force that ordering using the actual fixture's harmless preview GET.
@@ -223,19 +225,21 @@ for (const control of ['signed-out', 'admin', 'other-customer', 'plan-revoked', 
             assert.equal(responses.find(response => response.browserUrl === probeUrl)?.status, 302,
                 'The background preview redirects independently of the rejected save');
         }
-        return deliver(route, result);
+        await deliver(route, result);
+        recordRejection(result);
     } });
     editorPage = page;
+    await page.waitForFunction(() => document.querySelector('#builder-editor-form').dataset.inlineActive === 'true');
     const old = await version(page).inputValue();
     await fixture({ control }); await title(page).fill('Retained after access change');
     const [rejected] = await Promise.all([
-        page.waitForResponse(response => response.url() === origin + path && response.request().method() === 'POST'),
+        deliveredRejection,
         save(page),
+        waitPaused(page),
     ]);
-    await waitPaused(page);
-    assert.ok([401, 403, 404].includes(rejected.status()), 'The exact inline save POST must be denied');
-    assert.equal((await rejected.json()).ok, false);
-    assert.equal(rejectedRevision, old);
+    assert.ok([401, 403, 404].includes(rejected.status), 'The exact inline save POST must be denied');
+    assert.equal(JSON.parse(rejected.body).ok, false);
+    assert.equal(String(rejected.state.page.current_revision_id), old);
     assert.equal(await version(page).inputValue(), old);
     assert.equal(await title(page).inputValue(), 'Retained after access change'); assert.equal(posts.length, 1);
 });
