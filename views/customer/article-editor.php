@@ -52,7 +52,18 @@ $savedTopic = $article['content']['category'] ?? '';
 <?php if(!$recoveryRequired||$articleId!==null): ?>
 <a class="site-link" target="_blank" rel="noopener" href="<?= e($base) ?>">Article list (new tab)</a>
 <?php endif; ?>
-<?php if(($revisions??[])!==[]): ?><details><summary>Saved versions</summary><p>The 50 most recent versions are shown. Open a version to review it before restoring. Times use server time.</p><ul><?php foreach($revisions as $saved): ?><li><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/versions/'.(int)$saved['revision']) ?>">Review version <?= e((string)$saved['revision']) ?> (new tab)</a> · <?= e((string)$saved['created_at']) ?></li><?php endforeach; ?></ul></details><?php endif; ?>
+<?php if ($articleId !== null && (($revisions ?? []) !== [] || ($versionsBefore ?? null) !== null)): ?>
+<details id="article-saved-versions"<?= (($versionsBefore ?? null) !== null || !empty($versionHistoryOpen)) ? ' open' : '' ?>>
+<summary>Saved versions</summary>
+<p>Up to 50 saved versions are shown per page. Open a version to review it before restoring. Times use server time. History links open in a new tab so your article edits stay here.</p>
+<?php if (($revisions ?? []) === []): ?><p>No saved versions before version <?= (int) $versionsBefore ?>.</p><?php endif; ?>
+<ul><?php foreach ($revisions as $saved): ?><li><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/versions/'.(int)$saved['revision']) ?>">Review version <?= e((string)$saved['revision']) ?> (new tab)</a> · <?= e((string)$saved['created_at']) ?></li><?php endforeach; ?></ul>
+<nav class="article-actions" aria-label="Saved version pages">
+<?php if (($versionsBefore ?? null) !== null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'?versions=latest#article-saved-versions') ?>">Open newest saved versions (new tab)</a><?php endif; ?>
+<?php if (($nextVersionBefore ?? null) !== null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'?versions_before='.(int)$nextVersionBefore.'#article-saved-versions') ?>">Open older saved versions (new tab)</a><?php endif; ?>
+</nav>
+</details>
+<?php endif; ?>
 </div><script src="/assets/article-draft.js?v=article-inline-1" defer></script>
 
 <script src="/assets/media-picker.js" defer></script>
