@@ -211,6 +211,9 @@ class MariaDbRecoveryTest(unittest.TestCase):
                 process.terminate()
                 process.wait(timeout=5)
 
+    def expected_http_denial(self, host, path):
+        return 404, b""
+
     def test_dump_import_native_php_routes_assets_and_sql_boundaries(self):
         before = self.http_observe(self.source, self.source_user, self.source_db)
         result = self.restore()
@@ -220,7 +223,7 @@ class MariaDbRecoveryTest(unittest.TestCase):
         self.assertEqual("Synthetic 雪", json.loads(after["recovery-a.test", "/catalog"][1])[0]["title"])
         for (host, path), (status, body) in after.items():
             if host != "recovery-a.test" or path in ["/database.sql", "/manifest.json", "/missing"]:
-                self.assertEqual((404, b""), (status, body))
+                self.assertEqual(self.expected_http_denial(host, path), (status, body))
         with self.assertRaises(RuntimeError):
             sql(self.target_user, "SELECT * FROM `" + self.source_db + "`.products", self.target_db)
         with self.assertRaises(RuntimeError):

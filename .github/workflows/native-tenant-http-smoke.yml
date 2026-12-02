@@ -7,6 +7,13 @@ on:
     paths:
       - '.github/workflows/native-tenant-http-smoke.yml'
       - 'tests/Integration/NativeTenantHttpSmoke.sh'
+      - 'tests/Integration/NativeMariaDbRecovery.sh'
+      - 'tests/Integration/NativeMariaDbRecoveryTest.py'
+      - 'tests/Integration/MariaDbRecoveryTest.py'
+      - 'tests/Support/synthetic_mariadb_recovery.py'
+      - 'tests/Support/synthetic_recovery.py'
+      - 'tests/Support/SyntheticRecoveryPdo.php'
+      - 'tests/Fixtures/RecoverySite/**'
       - 'src/Hosting/ApacheSiteConfig.php'
       - 'src/Hosting/PhpFpmPoolConfig.php'
       - 'src/Hosting/RuntimeTarget.php'
@@ -34,8 +41,9 @@ jobs:
               && chmod 0755 /usr/sbin/policy-rc.d \
               && apt-get update \
               && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-                  apache2 curl iproute2 mariadb-server php8.3-cli php8.3-fpm php8.3-mysql \
+                  apache2 curl iproute2 mariadb-server python3 php8.3-cli php8.3-fpm php8.3-mysql \
               && useradd --system --user-group --no-create-home --shell /usr/sbin/nologin scsite_1 \
+              && useradd --system --user-group --no-create-home --shell /usr/sbin/nologin scsite_2 \
               && rm -rf /var/lib/apt/lists/*
           DOCKER
           docker build --quiet --tag sitecritter-native-http-fixture "$context"
@@ -47,6 +55,19 @@ jobs:
             --mount "type=bind,source=$PWD,target=/source,readonly" \
             --tmpfs /tmp:rw,nosuid,nodev,size=768m --tmpfs /run:rw,nosuid,nodev,size=32m \
             sitecritter-native-http-fixture /bin/bash /source/tests/Integration/NativeTenantHttpSmoke.sh)"
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$container")" = none
+          test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$container")" = 0
+          docker start --attach "$container"
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$container")" = 0
+      - name: Rehearse MariaDB recovery through generated Apache and FPM
+        run: |
+          set -euo pipefail
+          container="$(docker create --network none --read-only --security-opt no-new-privileges \
+            --pids-limit 128 --memory 1536m \
+            --mount "type=bind,source=$PWD,target=/source,readonly" \
+            --tmpfs /tmp:rw,nosuid,nodev,size=768m --tmpfs /run:rw,nosuid,nodev,size=32m \
+            sitecritter-native-http-fixture /bin/bash /source/tests/Integration/NativeMariaDbRecovery.sh)"
           trap 'docker rm -f "$container" >/dev/null' EXIT
           test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$container")" = none
           test "$(docker inspect --format '{{len .HostConfig.PortBindings}}' "$container")" = 0
