@@ -30,7 +30,11 @@
         <fieldset><legend>Pages to leave out of the next release</legend><p>Editor drafts are retained. A removed address needs a redirect to a remaining public page if old links should continue working.</p>
         <?php foreach ($website['pages'] as $page): ?><label class="d-block"><input type="checkbox" name="omitted[]" value="<?= e((string) $page['id']) ?>" <?= in_array((int) $page['id'], $omitted, true) ? 'checked' : '' ?>> Leave out <?= e($page['title']) ?> (<?= e($page['slug']) ?>)</label><?php endforeach; ?></fieldset>
         <button class="btn btn-primary" type="submit" name="action" value="save">Save redirect draft</button>
-        <button class="btn btn-outline-secondary" type="submit" name="action" value="revert">Restore selected redirect draft</button>
+        <?php if (($redirect_state['selected_release_id'] ?? null) !== null && ($selected_error ?? null) === null): ?>
+            <button class="btn btn-outline-secondary" type="submit" name="action" value="revert">Restore selected redirect draft</button>
+        <?php else: ?>
+            <p class="text-muted small mb-0">There is no verified selected release to restore from. Your saved redirect draft is still editable.</p>
+        <?php endif; ?>
     </form>
     <section aria-labelledby="saved-link-checks"><h2 id="saved-link-checks" tabindex="-1">Saved link checks</h2><p>Only saved, selected public Builder pages are checked. External websites are not fetched.</p>
         <?php if (isset($report) && ($report['complete'] ?? false) !== true): ?>
