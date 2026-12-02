@@ -42,4 +42,28 @@ return [
         test_assert_true(str_contains($onlyArchived, 'This category is archived.'));
         test_assert_true(!str_contains($onlyArchived, '/threads/new'));
     },
+    'invalid forum searches omit thread listings, pagination and empty-state prompts' => static function (): void {
+        $service = ['id' => 23, 'service_type' => 'website_hosting'];
+        $website = ['name' => 'Synthetic website'];
+        $canEdit = true;
+        $workspaceSection = 'forum';
+        $category = null;
+        $threads = [];
+        $before = null;
+        $nextBefore = 51;
+        $threadSearchInvalid = true;
+        ob_start();
+        try {
+            require dirname(__DIR__, 2) . '/views/customer/forum-threads.php';
+            $html = (string) ob_get_contents();
+        } finally {
+            ob_end_clean();
+        }
+        test_assert_true(str_contains($html, 'aria-invalid="true" aria-describedby="forum-search-error"'));
+        test_assert_true(str_contains($html, 'id="forum-search-error" role="alert"'));
+        test_assert_true(str_contains($html, 'href="/services/23/forum/threads">Clear search'));
+        test_assert_true(!str_contains($html, 'No threads yet'));
+        test_assert_true(!str_contains($html, 'No matching threads'));
+        test_assert_true(!str_contains($html, 'Older threads'));
+    },
 ];

@@ -38,7 +38,9 @@ $activeCategoryId = $category === null ? null : (int) $category['id'];
                 <a class="site-link" href="<?= e($threadUrl($activeCategoryId, '')) ?>">Clear search</a>
             <?php endif; ?>
         </div>
-        <?php if ($threadSearchInvalid): ?><p class="mb-0 mt-2" id="forum-search-error">Enter a title search of 120 characters or fewer.</p><?php endif; ?>
+        <?php if ($threadSearchInvalid): ?>
+            <p class="mb-0 mt-2" id="forum-search-error" role="alert">That search could not be run. Enter up to 120 characters or clear the search to see all threads in this view.</p>
+        <?php endif; ?>
     </form>
 
     <?php if (!empty($threadCategoryLinks)): ?>
@@ -55,7 +57,7 @@ $activeCategoryId = $category === null ? null : (int) $category['id'];
         </details>
     <?php endif; ?>
 
-    <?php if ($threads === []): ?>
+    <?php if (!$threadSearchInvalid && $threads === []): ?>
         <section class="card card-body bg-body-tertiary" aria-labelledby="forum-thread-empty">
             <h2 class="h5" id="forum-thread-empty"><?= $threadSearch !== '' ? ($before === null ? 'No matching threads' : 'No older matches') : ($before === null ? 'No threads yet' : 'No older threads') ?></h2>
             <?php if ($threadSearch !== ''): ?>
@@ -73,11 +75,11 @@ $activeCategoryId = $category === null ? null : (int) $category['id'];
                     <p>Open Categories to find an active category or add one before starting a discussion.</p>
                 <?php endif; ?>
                 <a class="site-link align-self-start" href="<?= e($forumPath) ?>">Manage categories</a>
-            <?php elseif ($before === null && !$category['archived']): ?>
+            <?php elseif ($before === null && $category !== null && !$category['archived']): ?>
                 <p class="mb-0">Start a thread to add the first private discussion to this category.</p>
             <?php endif; ?>
         </section>
-    <?php else: ?>
+    <?php elseif (!$threadSearchInvalid): ?>
         <ul class="forum-threads">
             <?php $threadRenderer = new \App\Services\ForumThreadRenderer(); ?>
             <?php foreach ($threads as $entry): ?>
@@ -86,7 +88,7 @@ $activeCategoryId = $category === null ? null : (int) $category['id'];
         </ul>
     <?php endif; ?>
 
-    <?php if ($before !== null || $nextBefore !== null): ?>
+    <?php if (!$threadSearchInvalid && ($before !== null || $nextBefore !== null)): ?>
         <nav aria-label="Thread pages">
             <?php if ($before !== null): ?><a class="site-link" href="<?= e($threadUrl($activeCategoryId, $threadSearch)) ?>">Newest threads</a><?php endif; ?>
             <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($threadUrl($activeCategoryId, $threadSearch, (int) $nextBefore)) ?>">Older threads</a><?php endif; ?>
