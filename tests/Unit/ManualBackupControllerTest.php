@@ -34,7 +34,7 @@ return [
     },
     'Backup status help keeps request controls, progress and scope visible when closed' => static function (): void {
         $service = ['id' => 10, 'backups' => [[
-            'status' => 'completed', 'backup_type' => 'manual', 'storage_path' => 'fixture/site.backup',
+            'id' => 42, 'status' => 'completed', 'backup_type' => 'manual', 'storage_path' => '/private/fixture/site.backup',
             'created_at' => '2026-12-02 00:00:00', 'size_bytes' => 123, 'last_error' => null,
         ]]];
         $manual_backup_pending = true;
@@ -51,8 +51,9 @@ return [
         test_assert_true(str_contains($before, 'action="/services/10/backups"'));
         test_assert_true(str_contains($before, 'id="backup-request-status"'));
         test_assert_true(str_contains($after, \App\Services\BackupRecoveryScope::DESCRIPTION));
-        test_assert_true(str_contains($after, 'fixture/site.backup'));
-        test_assert_true(str_contains($guide, 'not a download link'));
+        test_assert_true(str_contains($after, 'Backup reference #42'));
+        test_assert_true(!str_contains($html, '/private/fixture/site.backup'));
+        test_assert_true(str_contains($guide, 'contact support with the backup reference'));
         test_assert_true(str_contains($guide, 'This page does not perform restores.'));
         test_assert_true(str_contains($guide, 'src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy"'));
         test_assert_true(!str_contains($guide, '<form') && !str_contains($guide, 'href='));
@@ -68,7 +69,12 @@ return [
         foreach(['failed','completed'] as $status){$row['status']=$status;$html=$render([$row]);test_assert_true(!str_contains($html,'disabled aria-describedby'));}
         $row['status']='running';$row['backup_type']='daily';test_assert_true(!str_contains($render([$row]),'disabled aria-describedby'));
         test_assert_true(str_contains($render([]),'No backups yet.'));
-        $row['last_error']='<script>bad</script>';test_assert_true(!str_contains($render([$row]),'<script>'));
+        $row['last_error']='SQL error at /var/private/backup.sql <script>bad</script>';
+        $row['storage_path']='/var/private/backup.sql';$row['id']=42;
+        $html=$render([$row]);
+        test_assert_true(str_contains($html,'Backup reference #42'));
+        test_assert_true(str_contains($html,'This backup failed. Contact support with its backup reference.'));
+        test_assert_true(!str_contains($html,'/var/private/') && !str_contains($html,'SQL error') && !str_contains($html,'<script>'));
     },
     'backup activity distinguishes a newer failure from the latest recorded completion' => static function (): void {
         $row = ['backup_type' => 'manual', 'storage_path' => null, 'size_bytes' => null, 'last_error' => null];
@@ -86,7 +92,7 @@ return [
         };
         $html = $render([$failure, $completion]);
         test_assert_true(str_contains($html, 'Recorded &lt;today&gt;'));
-        test_assert_true(str_contains($html, 'Review the error in the history below.'));
+        test_assert_true(str_contains($html, 'Use the backup reference below when asking for help.'));
         test_assert_true(str_contains($html, 'Completed 2026-12-01 05:16:00'));
         test_assert_true(str_contains($html, 'A completed entry does not verify that a restore will work.'));
         test_assert_true(!str_contains($html, 'No completed backup is recorded.'));

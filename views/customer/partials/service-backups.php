@@ -30,7 +30,7 @@
                                         <span class="<?= e(status_class($latestBackupEntry['status'])) ?>"><?= e($latestBackupEntry['status']) ?></span>
                                         <div class="small site-backup-muted text-break">Recorded <?= e((string) $latestBackupEntry['created_at']) ?></div>
                                         <?php if ($latestBackupEntry['status'] === 'failed'): ?>
-                                            <div class="small site-backup-muted">Review the error in the history below.</div>
+                                            <div class="small site-backup-muted">Use the backup reference below when asking for help.</div>
                                         <?php endif; ?>
                                     </dd>
                                 </div>
@@ -56,8 +56,9 @@
                             <img class="flex-shrink-0" src="/assets/sitecritter-guide-mascot.webp" width="48" height="48" alt="" loading="lazy" decoding="async">
                             <ol class="small mb-3 ps-3">
                                 <li>After requesting a backup, check this page again. Queued or running means the backup is not finished yet.</li>
-                                <li>Find the entry marked <strong>completed</strong>. Its storage path is a record, not a download link.</li>
+                                <li>Find the entry marked <strong>completed</strong>. Keep its backup reference if you need help recovering content.</li>
                                 <li>A completed backup does not restore your site or verify that a restore will work. This page does not perform restores.</li>
+                                <li>If a backup fails or you need a restore, contact support with the backup reference. Do not send passwords or private files.</li>
                             </ol>
                         </div>
                     </details>
@@ -72,17 +73,17 @@
                                     <div>
                                         <div class="fw-semibold"><?= e($backup['backup_type']) ?> backup</div>
                                         <div class="small site-backup-muted"><?= e((string) $backup['created_at']) ?></div>
+                                        <?php if (isset($backup['id']) && filter_var($backup['id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false): ?>
+                                            <div class="small site-backup-muted">Backup reference #<?= e((string) $backup['id']) ?></div>
+                                        <?php endif; ?>
                                     </div>
                                     <span class="<?= e(status_class($backup['status'])) ?>"><?= e($backup['status']) ?></span>
                                 </div>
-                                <?php if ($backup['storage_path']): ?>
-                                    <div class="small site-backup-muted">Stored at <code class="site-backup-path text-break"><?= e($backup['storage_path']) ?></code></div>
-                                <?php endif; ?>
                                 <?php if ($backup['size_bytes']): ?>
                                     <div class="small site-backup-muted">Size <?= e((string) $backup['size_bytes']) ?> bytes</div>
                                 <?php endif; ?>
                                 <?php if ($backup['last_error']): ?>
-                                    <div class="small site-backup-error text-break"><?= e($backup['last_error']) ?></div>
+                                    <div class="small site-backup-error">This backup failed. Contact support with its backup reference.</div>
                                 <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
@@ -102,8 +103,7 @@
     border-color: var(--backup-edge);
 }
 .site-backup-panel .site-backup-record { background: var(--backup-record); border: 1px solid var(--backup-edge); }
-.site-backup-panel .site-backup-muted,
-.site-backup-panel .site-backup-path { color: var(--backup-muted); }
+.site-backup-panel .site-backup-muted { color: var(--backup-muted); }
 .site-backup-panel .site-backup-error { color: var(--backup-error); }
 @media (prefers-color-scheme: dark) {
 :root:not([data-bs-theme]) .site-backup-panel.card{
