@@ -1,6 +1,9 @@
 <?php
 $articlesPath = '/services/' . (int) $service['id'] . '/articles';
 $topic = $topic ?? null;
+$previewQuery = '?' . http_build_query(array_filter([
+    'from_drafts' => '1', 'topic' => $topic, 'before' => $before,
+], static fn ($value): bool => $value !== null), '', '&', PHP_QUERY_RFC3986);
 $filteredPath = $topic === null ? $articlesPath : $articlesPath . '?topic=' . rawurlencode($topic);
 ?>
 <div class="site-workspace">
@@ -42,13 +45,13 @@ $filteredPath = $topic === null ? $articlesPath : $articlesPath . '?topic=' . ra
                 $draftTitle = (string) $item['title'];
             ?>
             <article class="message-card">
-                <h3 class="h5 text-break"><?= e($draftTitle) ?></h3>
+                <h3 class="h5 text-break" id="article-draft-<?= (int) $item['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem"><?= e($draftTitle) ?></h3>
                 <span>Draft · Not published</span>
                 <span>Saved <?= e((string) $item['updated_at']) ?> (server time)</span>
                 <div class="d-flex flex-wrap gap-2 mt-2">
                     <a class="site-link" href="<?= e($draftPath) ?>"
                         aria-label="Edit draft: <?= e($draftTitle) ?>">Edit draft</a>
-                    <a class="site-link" href="<?= e($draftPath . '/preview') ?>"
+                    <a class="site-link" href="<?= e($draftPath . '/preview' . $previewQuery) ?>"
                         aria-label="Preview saved draft: <?= e($draftTitle) ?>">Preview saved draft</a>
                 </div>
                 <?php if ($topic === null && $savedTopic !== ''): ?>

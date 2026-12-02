@@ -26,8 +26,13 @@ $c=blog_view_context();$c['selectedAsset']=['public_path'=>'//attacker.test/phot
 $c=blog_view_context();$c['articles']=[];$c['nextBefore']=null;$html=blog_view('articles-index',$c);test_assert_true(str_contains($html,'Your first article starts here')&&str_contains($html,'Publishing is not available in this version.'));$c['articles']=[['id'=>3,'title'=>'<script>bad</script>','updated_at'=>'2026-10-31']];$c['nextBefore']=3;$html=blog_view('articles-index',$c);test_assert_true(!str_contains($html,'<script>')&&str_contains($html,'/articles?before=3'));
     test_assert_true(str_contains($html,'href="/services/10/articles/3"')
         && str_contains($html,'aria-label="Edit draft: &lt;script&gt;bad&lt;/script&gt;">Edit draft</a>'));
-    test_assert_true(str_contains($html,'href="/services/10/articles/3/preview"')
+    test_assert_true(str_contains($html,'href="/services/10/articles/3/preview?from_drafts=1"')
         && str_contains($html,'aria-label="Preview saved draft: &lt;script&gt;bad&lt;/script&gt;">Preview saved draft</a>'));
+    $c['topic'] = 'Tips & Tools';
+    $c['before'] = 10;
+    $filtered = blog_view('articles-index', $c);
+    test_assert_true(str_contains($filtered, 'href="/services/10/articles/3/preview?from_drafts=1&amp;topic=Tips%20%26%20Tools&amp;before=10"'));
+    test_assert_true(str_contains($filtered, 'id="article-draft-3" tabindex="-1"'));
     test_assert_same(1, substr_count($html, 'href="/services/10/articles/3"'));
 },
 ];
