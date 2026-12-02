@@ -166,6 +166,38 @@ test('A delayed validation result does not mark a newer address invalid',async t
     await e.save.click();await e.saved();
 });
 
+
+test('Discarding alert edits restores only the last confirmed settings and does not submit',async t=>{
+    const e=await environment(t,{width:390});
+    const checkbox=e.page.getByRole('checkbox',{name:'Request email alerts for new messages'});
+    const discard=e.page.getByRole('button',{name:'Discard unsaved edits',exact:true});
+    assert.equal(await discard.count(),0);
+    await e.recipient.fill('confirmed@example.invalid');await checkbox.check();
+    assert.equal(await discard.isVisible(),true);
+    let release;e.controls.hold=new Promise(resolve=>release=resolve);
+    try {
+        await e.save.click();await waitPosts(e.controls,1);
+        assert.equal(await discard.count(),0,'Discarding is unavailable while saving');
+    } finally { release();e.controls.hold=null; }
+    await e.saved();
+    await e.recipient.fill('unsaved@example.invalid');await checkbox.uncheck();
+    const width=await discard.evaluate(el=>el.getBoundingClientRect().height);
+    assert.ok(width>=44);
+    await discard.press('Enter');
+    await e.saved('Unsaved edits discarded. Your saved settings did not change.');
+    assert.equal(await e.recipient.inputValue(),'confirmed@example.invalid');
+    assert.equal(await checkbox.isChecked(),true);
+    assert.equal(await e.recipient.evaluate(el=>document.activeElement===el),true);
+    assert.equal(await discard.count(),0);
+    assert.equal(e.controls.posts.length,1);
+    assert.equal(e.controls.posts[0].state.jobs,0);
+
+    e.controls.mode='lost';await e.recipient.fill('unconfirmed@example.invalid');await e.save.click();
+    await paused(e.page);
+    assert.equal(await discard.count(),0,'Keep recovery available rather than resetting an uncertain save');
+    assert.equal(await e.recipient.inputValue(),'unconfirmed@example.invalid');
+});
+
 test('Only confirmed saves update the displayed alert preference while sending is off',async t=>{
     const e=await environment(t,{width:390});
     const preference=e.page.locator('[data-confirmed-alert-preference]');

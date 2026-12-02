@@ -36,11 +36,12 @@ $recipientInvalid = $recipientInvalid ?? false;
         <label class="email-checkbox" for="alert-enabled"><input id="alert-enabled" type="checkbox" aria-describedby="forms-settings-status" name="enabled" value="1" <?= $values['enabled'] ? 'checked' : '' ?>> Request email alerts for new messages</label>
         <p>Changing these settings stops alerts that have not started sending. An alert already being sent cannot be recalled. Saved contact messages are never removed.</p>
         <button type="submit"<?= $savePaused ? ' disabled' : '' ?>>Save email settings</button>
+        <button type="button" class="email-settings-discard" data-discard-alert-edits hidden>Discard unsaved edits</button>
         <p id="forms-settings-status" role="status" aria-live="polite"><?= $unsaved ? 'Your changes are not confirmed saved. Keep this page open while you review them.' : 'Choose Save email settings to keep changes.' ?></p>
         <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms">Back to messages</a>
     </form>
     <script type="application/json" data-settings-snapshot><?= json_encode($settingsSnapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-    <script src="/assets/email-alert-save.js?v=2" defer></script>
+    <script src="/assets/email-alert-save.js?v=3" defer></script>
     <script src="/assets/forms-settings.js?v=inline-1" defer></script>
     <h2>How to check an alert</h2>
     <p>Open a message to see its email status. “Accepted by the mail system” does not guarantee it reached the inbox. If the outcome is unknown, check the receiving inbox before considering another email.</p>
@@ -56,6 +57,7 @@ $recipientInvalid = $recipientInvalid ?? false;
 .site-alert-settings { overflow-wrap: anywhere; }
 .site-alert-settings .email-settings-form input[type=email] { color: var(--dash-ink); background: var(--dash-surface); border-color: var(--dash-muted); }
 .site-alert-settings .email-settings-form button { color: var(--dash-on-action); background: var(--dash-action); border-color: var(--dash-action); }
+.site-alert-settings .email-settings-form .email-settings-discard { color: var(--dash-ink); background: var(--dash-surface); border-color: var(--dash-muted); }
 .site-alert-settings .settings-notice { color: var(--dash-ink); background: var(--dash-next); border-color: var(--dash-action); }
 .site-alert-settings .settings-notice a { color: inherit; }
 .site-alert-settings :is(a, button, input):focus-visible { outline: 3px solid var(--dash-action); outline-offset: 4px; }
