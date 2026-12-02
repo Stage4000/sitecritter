@@ -12,7 +12,7 @@ $fromLegacyFields = [
         'layout'=>$editor['form_layout'] ?? 'split', 'collect_phone'=>($editor['form_phone'] ?? '') !== 'hidden'],
 ];
 $hasStack = is_array($block_stack ?? null);
-$startBlank = $mode === 'create' && !$selectedTemplatePageId && empty($draft_unsaved);
+$startBlank = $mode === 'create' && !$selectedTemplatePageId && !isset($copied_page_title) && empty($draft_unsaved);
 $displayStack = $hasStack ? array_values($block_stack) : ($startBlank ? [] : array_map(
     static fn (string $type): array => $fromLegacyFields[$type], $orderedTypes
 ));
