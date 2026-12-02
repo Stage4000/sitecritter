@@ -132,7 +132,7 @@ test('Article byte limits reject oversized Unicode text while retaining it for c
     await body.fill('Corrected short body');await save(page);await waitIdle(page);assert.equal(posts.length,2);assert.equal(await form(page).getAttribute('data-unsaved'),'false');
 });
 test('Article expired CSRF keeps entries and pauses the old tab',async t=>{
-    const {page,responses,posts}=await environment(t);await page.locator('[name=_csrf]').evaluate(el=>el.value='expired');
+    const {page,responses,posts}=await environment(t);await form(page).locator('[name=_csrf]').evaluate(el=>el.value='expired');
     await title(page).fill('Retained expired-session article');await save(page);await waitPaused(page);
     assert.equal(responses.at(-1).status,419);assert.equal(await version(page).inputValue(),'1');assert.equal(posts.length,1);
 });
