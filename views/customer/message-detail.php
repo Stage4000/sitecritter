@@ -1,14 +1,15 @@
 <?php
 $messageWorkspacePath = '/services/' . (string)$service['id'] . '/forms';
+$messageSearch = $messageSearch ?? '';
 $messageIsArchived = !empty($message['inbox_archived_at']);
 $messageArchiveView = !empty($archiveView);
 $messageEmailState = (string)($message['email_state'] ?? 'not_recorded');
 $emailAlertFailedBeforeSending = $messageEmailState === 'failed_preflight';
 $messageListQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$before,
-    'alerts'=>!empty($alertAttention) ? 'attention' : null]);
+    'alerts'=>!empty($alertAttention) ? 'attention' : null, 'q'=>$messageSearch === '' ? null : $messageSearch]);
 $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
 // Do not target the row when a move or alert-state change excluded it from these results.
-$messageMatchesList = $messageIsArchived === $messageArchiveView
+$messageMatchesList = $messageSearch === '' && $messageIsArchived === $messageArchiveView
     && (empty($alertAttention) || in_array($message['email_state'] ?? '', ['failed_preflight', 'unknown'], true))
     && ($before === null || (int)$message['id'] < $before);
 $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message['id'] : '';
@@ -23,6 +24,7 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
         <h2 id="submitted-website-message">Message</h2>
         <div class="message-body"><?= e($message['submitted_message']) ?></div>
     </section>
+    <?php if (!empty($messageNotice)): ?><p class="alert alert-warning" role="alert"><?= e($messageNotice) ?></p><?php endif; ?>
     <p>Times are shown as recorded. This screen does not show a timezone.</p>
     <?php if (!empty($message['page_removed'])): ?><p>The original page has been removed or replaced. This message is still available.</p><?php endif; ?>
     <dl>

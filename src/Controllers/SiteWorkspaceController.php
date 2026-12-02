@@ -194,19 +194,23 @@ final class SiteWorkspaceController
             $serviceId = $this->positiveId($request->route('id'));
             $before = $this->inboxCursor($request);
             $submission = $detail ? $this->positiveId($request->route('submissionId')) : null;
+            $messageSearch = \App\Services\FormService::messageSearch($request->input('q', ''));
             $context = $this->app->forms()->workspace((int)($user['customer_id'] ?? 0), $serviceId, $before,
-                $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention');
+                $submission, $request->input('view') === 'archived', $request->input('alerts') === 'attention', $messageSearch ?? '');
             $context['canChangeInbox'] = in_array('customer', (array)($user['roles'] ?? []), true);
         } catch (RuntimeException $error) {
             return $this->app->render('customer/messages-unavailable', [], 404);
         }
-        return $this->app->render($detail ? 'customer/message-detail' : 'customer/messages-index', $context);
+        $context['messageNotice'] = $messageSearch === null ? 'Use up to 120 characters to search sender names, email addresses or message text. Showing this folder without a search.' : '';
+        return $this->app->render($detail ? 'customer/message-detail' : 'customer/messages-index', $context, $messageSearch === null ? 422 : 200);
     }
 
     private function messagePath(Request $request, int $service, int $submission): string
     {
+        $search = \App\Services\FormService::messageSearch($request->input('q', '')) ?? '';
         $query = http_build_query(['view'=>$request->input('view') === 'archived' ? 'archived' : null,
-            'before'=>$this->inboxCursor($request), 'alerts'=>$request->input('alerts') === 'attention' ? 'attention' : null]);
+            'before'=>$this->inboxCursor($request), 'alerts'=>$request->input('alerts') === 'attention' ? 'attention' : null,
+            'q'=>$search === '' ? null : $search]);
         return '/services/' . $service . '/forms/' . $submission . ($query !== '' ? '?' . $query : '');
     }
 

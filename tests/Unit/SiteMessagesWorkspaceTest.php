@@ -199,4 +199,52 @@ return [
             }
         }
     },
+    'Message search matches literal sender email and body without widening private projections' => static function (): void {
+        [$fixture,$app,$pdo]=site_messages_fixture();
+        try {
+            $pdo->exec("UPDATE website_form_submissions SET submitted_name='Rare sender' WHERE id=57;
+                UPDATE website_form_submissions SET submitted_email='unique@example.test' WHERE id=56;
+                UPDATE website_form_submissions SET submitted_message='A 100%_! request' WHERE id=55;");
+            foreach (['Rare sender'=>57,'unique@example.test'=>56,'100%_!'=>55] as $search=>$id) {
+                $context=$app->forms()->workspace(1,10,null,null,false,false,$search);
+                test_assert_same([$id],array_map('intval',array_column($context['messages'],'id')));
+                test_assert_true(!array_key_exists('submitted_email',$context['messages'][0]));
+                test_assert_true(!array_key_exists('submitted_message',$context['messages'][0]));
+            }
+            test_assert_same([], $app->forms()->workspace(1,10,null,null,false,false,"' OR 1=1 --")['messages']);
+            test_assert_throws(fn()=>$app->forms()->workspace(2,10,null,null,false,false,'Rare sender'),RuntimeException::class);
+            $pdo->exec('UPDATE services SET customer_id=2 WHERE id=10');
+            test_assert_throws(fn()=>$app->forms()->workspace(1,10,null,null,false,false,'Rare sender'),RuntimeException::class);
+        } finally {$fixture->cleanup();}
+    },
+    'Message search intersects archive alert filters and cursors before limiting rows' => static function (): void {
+        [$fixture,$app,$pdo]=site_messages_fixture();
+        try {
+            $pdo->exec("UPDATE website_form_submissions SET inbox_archived_at=NOW() WHERE id=57;
+                INSERT INTO form_delivery_intents (submission_id,website_id,service_id,customer_id,recipient,config_revision,state,created_at,updated_at)
+                VALUES (56,20,10,1,'fixture@example.test',1,'unknown',NOW(),NOW()),
+                       (57,20,10,1,'fixture@example.test',1,'failed_preflight',NOW(),NOW());");
+            $forms=$app->forms();
+            $context=$forms->workspace(1,10,null,null,false,false,'Visitor');
+            test_assert_same(range(56,32),array_map('intval',array_column($context['messages'],'id')));
+            test_assert_same(32,$context['nextBefore']);
+            test_assert_same(range(31,7),array_map('intval',array_column($forms->workspace(1,10,32,null,false,false,'Visitor')['messages'],'id')));
+            test_assert_same([56],array_map('intval',array_column($forms->workspace(1,10,null,null,false,true,'Visitor')['messages'],'id')));
+            test_assert_same([57],array_map('intval',array_column($forms->workspace(1,10,null,null,true,true,'Visitor')['messages'],'id')));
+            $context=$forms->workspace(1,10,null,57,true,true,'Visitor');
+            extract($context, EXTR_SKIP);
+            ob_start();require dirname(__DIR__,2).'/views/customer/message-detail.php';$html=(string)ob_get_clean();
+            test_assert_true(str_contains($html,'view=archived&amp;alerts=attention&amp;q=Visitor'));
+            test_assert_true(!str_contains($html,'#website-message-57'));
+        } finally {$fixture->cleanup();}
+    },
+    'Message search rejects malformed input and preserves zero and Unicode terms' => static function (): void {
+        foreach ([[],null,123,"bad\ntext","\xff",str_repeat('é',121)] as $input) {
+            test_assert_same(null, \App\Services\FormService::messageSearch($input));
+        }
+        test_assert_same('0', \App\Services\FormService::messageSearch('0'));
+        test_assert_same(str_repeat('é',120), \App\Services\FormService::messageSearch(str_repeat('é',120)));
+        test_assert_same('sender', \App\Services\FormService::messageSearch(' sender '));
+        test_assert_same('', \App\Services\FormService::messageSearch('  '));
+    },
 ];
