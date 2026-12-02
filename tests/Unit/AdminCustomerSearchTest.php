@@ -19,7 +19,7 @@ function admin_customer_search_fixture(): array
     $app = new class($identity) extends Application {
         public function __construct(private readonly AuthService $identity)
         {
-            parent::__construct(['db' => ['dsn' => 'sqlite::memory:', 'user' => ', 'pass' => ', 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]]]);
+            parent::__construct(['db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '', 'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]]]);
         }
         public function auth(): AuthService { return $this->identity; }
         public function render(string $template, array $data = [], int $status = 200): Response
@@ -52,7 +52,7 @@ function admin_customer_search_fixture(): array
 /** @param array<mixed> $query */
 function admin_customer_search_request(Application $app, array $query = []): Response
 {
-    return $app->resolve(AdminController::class)->customers(new Request('GET', '/admin/customers', $query, [], ', []));
+    return $app->resolve(AdminController::class)->customers(new Request('GET', '/admin/customers', $query, [], '', []));
 }
 
 function admin_customer_search_result(Response $response, string $property): mixed
@@ -122,7 +122,7 @@ return [
             $identity->actor = $actor;
             $response = admin_customer_search_request($app, ['q' => 'finance_alpha@']);
             test_assert_same($destination, admin_customer_search_result($response, 'headers')['Location']);
-            test_assert_same(', admin_customer_search_result($response, 'body'));
+            test_assert_same('', admin_customer_search_result($response, 'body'));
         }
     },
 ];
