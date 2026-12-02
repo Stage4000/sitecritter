@@ -708,8 +708,8 @@ body:has(> #sitecritter-app-main > .site-auth) {
     text-underline-offset: .2em;
 }
 
-/* Customer dashboard and catalog: keep the palette local to these routes. */
-body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
+/* Customer workspace palette: private dashboard, plans and service details. */
+body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-service-overview)) {
     --dash-canvas: #eef4f8;
     --dash-surface: #fff;
     --dash-ink: #172c3a;
@@ -718,6 +718,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
     --dash-action: #086760;
     --dash-action-hover: #064e49;
     --dash-on-action: #fff;
+    --dash-danger: #b42338;
     --dash-next: #dff3ed;
     --dash-scroll-thumb: #6a8291;
     color-scheme: light;
@@ -725,7 +726,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
 }
 
 @media (prefers-color-scheme: dark) {
-    :root:not([data-bs-theme]) body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
+    :root:not([data-bs-theme]) body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-service-overview)) {
         --dash-canvas: #11232e;
         --dash-surface: #192f3a;
         --dash-ink: #f0f7fb;
@@ -734,6 +735,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
         --dash-action: #8ce5d3;
         --dash-action-hover: #b0f1e3;
         --dash-on-action: #102d2b;
+        --dash-danger: #ffadb6;
         --dash-next: #213f42;
         --dash-scroll-thumb: #8ca8b8;
         color-scheme: dark;
@@ -741,7 +743,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
 }
 
 
-    :root[data-bs-theme="dark"] body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
+    :root[data-bs-theme="dark"] body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-service-overview)) {
         --dash-canvas: #11232e;
         --dash-surface: #192f3a;
         --dash-ink: #f0f7fb;
@@ -750,13 +752,14 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
         --dash-action: #8ce5d3;
         --dash-action-hover: #b0f1e3;
         --dash-on-action: #102d2b;
+        --dash-danger: #ffadb6;
         --dash-next: #213f42;
         --dash-scroll-thumb: #8ca8b8;
         color-scheme: dark;
     }
 
 
-:is(.site-dashboard, .site-catalog) {
+:is(.site-dashboard, .site-catalog, .site-service-overview) {
     --bs-border-color: var(--dash-edge);
     --bs-secondary-color: var(--dash-muted);
     color: var(--dash-ink);
@@ -785,14 +788,14 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
     letter-spacing: .035em;
 }
 
-:is(.site-dashboard, .site-catalog) .card,
+:is(.site-dashboard, .site-catalog, .site-service-overview) .card,
 .site-dashboard-record {
     color: var(--dash-ink);
     background: var(--dash-surface);
     border: 1px solid var(--dash-edge);
 }
 
-:is(.site-dashboard, .site-catalog) .card {
+:is(.site-dashboard, .site-catalog, .site-service-overview) .card {
     border-radius: 1rem;
 }
 
@@ -800,42 +803,47 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
     background: var(--dash-next);
 }
 
-:is(.site-dashboard, .site-catalog) a:not(.btn) {
+:is(.site-dashboard, .site-catalog, .site-service-overview) a:not(.btn) {
     color: var(--dash-action);
     text-underline-offset: .2em;
 }
 
-:is(.site-dashboard, .site-catalog) .btn {
+:is(.site-dashboard, .site-catalog, .site-service-overview) .alert a:not(.btn) {
+    color: inherit;
+}
+
+:is(.site-dashboard, .site-catalog, .site-service-overview) .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-block-size: 44px;
 }
 
-:is(.site-dashboard, .site-catalog) .btn-primary {
+:is(.site-dashboard, .site-catalog, .site-service-overview) .btn-primary {
     color: var(--dash-on-action);
     background: var(--dash-action);
     border-color: var(--dash-action);
 }
 
-:is(.site-dashboard, .site-catalog) .btn-primary:hover {
+:is(.site-dashboard, .site-catalog, .site-service-overview) .btn-primary:hover {
     color: var(--dash-on-action);
     background: var(--dash-action-hover);
     border-color: var(--dash-action-hover);
 }
 
-:is(.site-dashboard, .site-catalog) .btn-outline-primary {
-    color: var(--dash-action);
-    border-color: var(--dash-action);
-}
-
-:is(.site-dashboard, .site-catalog) .btn-outline-primary:hover {
-    color: var(--dash-on-action);
-    background: var(--dash-action);
+:is(.site-dashboard, .site-catalog, .site-service-overview) .btn-outline-primary {
+    --bs-btn-color: var(--dash-action);
+    --bs-btn-border-color: var(--dash-action);
+    --bs-btn-hover-color: var(--dash-on-action);
+    --bs-btn-hover-bg: var(--dash-action);
+    --bs-btn-hover-border-color: var(--dash-action);
+    --bs-btn-active-color: var(--dash-on-action);
+    --bs-btn-active-bg: var(--dash-action);
+    --bs-btn-active-border-color: var(--dash-action);
 }
 
 :is(.site-dashboard, .site-catalog) :is(a, button, select, .site-dashboard-services):focus-visible {
-    outline: 3px solid var(--dash-action);
+    outline: 3px solid var(--dash-action, #126a5e);
     outline-offset: 3px;
 }
 
@@ -884,7 +892,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
     border-color: var(--dash-action);
 }
 
-.site-catalog .form-select {
+:is(.site-catalog, .site-service-overview) .form-select {
     min-block-size: 44px;
     border-color: var(--dash-muted);
     color: var(--dash-ink);
@@ -896,13 +904,13 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
 }
 
 @media (prefers-color-scheme: dark) {
-    :root:not([data-bs-theme]) .site-catalog .form-select {
+    :root:not([data-bs-theme]) :is(.site-catalog, .site-service-overview) .form-select {
         --bs-form-select-bg-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23bdd0dc' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3E%3C/svg%3E");
     }
 }
 
 
-    :root[data-bs-theme="dark"] .site-catalog .form-select {
+    :root[data-bs-theme="dark"] :is(.site-catalog, .site-service-overview) .form-select {
         --bs-form-select-bg-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23bdd0dc' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3E%3C/svg%3E");
     }
 
@@ -914,6 +922,102 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog)) {
 .site-catalog [id^="plan-"]:target .card {
     outline: 2px solid var(--dash-action);
     outline-offset: 2px;
+}
+
+.site-service-overview {
+    overflow-wrap: anywhere;
+}
+
+.site-service-overview :is(.bg-white, .bg-body) {
+    color: var(--dash-ink) !important;
+    background-color: var(--dash-surface) !important;
+}
+
+.site-service-overview .text-body {
+    color: var(--dash-ink) !important;
+}
+
+.site-service-overview :is(.form-control, .form-select) {
+    color: var(--dash-ink);
+    background-color: var(--dash-surface);
+    border-color: var(--dash-muted);
+}
+
+.site-service-overview .table {
+    --bs-table-color: var(--dash-ink);
+    --bs-table-bg: var(--dash-surface);
+    --bs-table-border-color: var(--dash-edge);
+}
+
+.site-service-overview code { color: var(--dash-action); }
+.site-service-overview .text-danger { color: var(--dash-danger) !important; }
+.site-service-overview .btn-outline-secondary {
+    --bs-btn-color: var(--dash-muted);
+    --bs-btn-border-color: var(--dash-muted);
+    --bs-btn-hover-color: var(--dash-on-action);
+    --bs-btn-hover-bg: var(--dash-action);
+    --bs-btn-hover-border-color: var(--dash-action);
+    --bs-btn-active-color: var(--dash-on-action);
+    --bs-btn-active-bg: var(--dash-action);
+    --bs-btn-active-border-color: var(--dash-action);
+}
+.site-service-overview .progress-bar {
+    color: var(--dash-on-action);
+    background-color: var(--dash-action);
+}
+
+.site-service-overview .row > *,
+.site-service-overview .d-flex > * {
+    min-width: 0;
+}
+
+.site-service-overview :is(.status-pill, .badge) {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.site-service-overview :is(button[type="submit"], .form-control, .form-select) {
+    min-height: 44px;
+}
+
+.site-service-overview :is(a, button, input, select, textarea, summary):focus-visible {
+    outline: 3px solid var(--dash-action, #126a5e);
+    outline-offset: 3px;
+}
+
+.site-mailbox-tools,
+.site-service-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 1rem;
+}
+
+.site-mailbox-tools > *,
+.site-service-fields > * {
+    min-width: 0;
+    width: 100%;
+}
+
+.site-mailbox .form-check {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    min-height: 44px;
+    padding-left: 0;
+}
+
+.site-mailbox .form-check-input {
+    float: none;
+    flex-shrink: 0;
+    margin: 0;
+}
+
+.site-mailbox .form-check-label {
+    display: block;
+    min-width: 0;
+    min-height: 44px;
+    padding-block: .375rem;
 }
 
 .site-customer-nav .nav-link {
