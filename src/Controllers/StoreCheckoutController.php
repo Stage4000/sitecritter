@@ -110,6 +110,16 @@ final class StoreCheckoutController
         $key = '';
         $expectedProduct = null;
         $expectedVariant = null;
+        $prefillQuantity = null;
+        if (!$saving && $request->input('quantity') !== null) {
+            try {
+                $quantity = (string) $checkout->quantity($request->input('quantity'));
+                $prefillQuantity = $quantity;
+                $variantPickerPath .= (str_contains($variantPickerPath, '?') ? '&' : '?') . 'quantity=' . $quantity;
+            } catch (StoreQuoteQuantityValidation) {
+                // Optional navigation hints cannot override the editor's safe default.
+            }
+        }
         if ($saving) {
             $input = $request->input('quantity');
             $quantity = is_string($input) && strlen($input) <= 10 ? $input : '';
@@ -149,7 +159,7 @@ final class StoreCheckoutController
             'variantRevision' => $expectedVariant, 'quotePath' => $quotePath,
             'sourcePath' => $sourcePath, 'variantPickerPath' => $variantPickerPath,
             'fromOlderChoices' => $choicesBefore !== false,
-            'hasSelectedVariant' => $hasVariant, 'recovery' => $recovery, 'notice' => $notice,
+            'prefilledQuantity' => $prefillQuantity !== null, 'hasSelectedVariant' => $hasVariant, 'recovery' => $recovery, 'notice' => $notice,
         ];
         // A conflict or uncertain write is recoverable without reading changing source data again.
         if (!$recovery) {
@@ -163,6 +173,7 @@ final class StoreCheckoutController
                     if ($choiceSearchInvalid) { $choices = array_replace($choices, ['variants'=>[], 'nextBefore'=>null]); }
                     return $this->app->render('customer/store-quote-variant-picker', $choices + $links + [
                         'productPath' => $productPath, 'variantPickerPath' => $form['variantPickerPath'],
+                        'quotePrefillQuantity' => $prefillQuantity,
                         'choiceSearch'=>$choiceSearch, 'choiceSearchInvalid'=>$choiceSearchInvalid,
                     ], $choiceSearchInvalid ? 422 : 200);
                 }
