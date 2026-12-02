@@ -16,7 +16,7 @@ function editor() {
         dispatchEvent(event) { events.push(event); inputListeners[event.type]?.(event); },
     };
     const announcement = { textContent: '' };
-    const saveStatus = { textContent: 'All changes saved' };
+    const saveStatus = { textContent: 'All changes saved', dataset: { savingLabel: 'Saving draft…' } };
     const windowListeners = {};
     const formListeners = {};
     const form = { querySelectorAll: () => [], addEventListener: (name, handler) => { formListeners[name] = handler; } };
@@ -125,7 +125,7 @@ test('reorder activates leave protection and submitting the draft clears it', ()
     assert.equal(changed.prevented, true);
     assert.equal(changed.returnValue, '');
     formListeners.submit();
-    assert.equal(saveStatus.textContent, 'Saving...');
+    assert.equal(saveStatus.textContent, 'Saving draft…');
     const submitting = event();
     windowListeners.beforeunload(submitting);
     assert.equal(submitting.prevented, false);

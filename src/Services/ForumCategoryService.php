@@ -68,7 +68,8 @@ final class ForumCategoryService
         ];
     }
 
-    public function save(int $customerId, int $serviceId, int $actorId, ?int $categoryId, ?int $revision, mixed $name, mixed $description): void
+    /** @return array{id:int,revision:int,name:string,description:string} */
+    public function save(int $customerId, int $serviceId, int $actorId, ?int $categoryId, ?int $revision, mixed $name, mixed $description): array
     {
         $name = ForumWorkspaceRules::text($name, 80, 'Enter a category name of 1 to 80 characters.');
         $description = ForumWorkspaceRules::text($description, 400, 'Use up to 400 characters for the description.', true, false);
@@ -81,10 +82,10 @@ final class ForumCategoryService
         ];
 
         try {
-            ForumWriteAuthority::run($this->app->db()->pdo(), $customerId, $actorId, function () use ($categoryId, $revision, $params): void {
+            return ForumWriteAuthority::run($this->app->db()->pdo(), $customerId, $actorId, function () use ($categoryId, $revision, $params, $name, $description): array {
                 if ($categoryId !== null) {
                     $this->update('name = :name, name_key = :name_key, description = :description', $categoryId, $revision, $params);
-                    return;
+                    return ['id' => $categoryId, 'revision' => (int) $revision + 1, 'name' => $name, 'description' => $description];
                 }
 
                 $changed = $this->query(
@@ -95,6 +96,7 @@ final class ForumCategoryService
                 if ($changed !== 1) {
                     throw new DomainException('Forum unavailable.');
                 }
+                return ['id' => (int) $this->app->db()->pdo()->lastInsertId(), 'revision' => 1, 'name' => $name, 'description' => $description];
             });
         } catch (PDOException $error) {
             $driverCode = (int) ($error->errorInfo[1] ?? 0);

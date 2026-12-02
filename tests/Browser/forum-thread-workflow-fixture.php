@@ -19,8 +19,10 @@ while (($line = fgets(STDIN)) !== false) {
     if (($input['failDecision'] ?? null) === false) { $pdo->exec('DROP TRIGGER IF EXISTS reject_decision'); }
     if (($input['failReply'] ?? false) === true) { $pdo->exec("CREATE TRIGGER IF NOT EXISTS reject_reply BEFORE INSERT ON forum_thread_replies BEGIN SELECT RAISE(ABORT,'fixture storage failure'); END"); }
     if (($input['failReply'] ?? null) === false) { $pdo->exec('DROP TRIGGER IF EXISTS reject_reply'); }
-    $auth->identity['customer_id'] = $input['customer'] ?? 1;
-    $auth->identity['roles'] = $input['roles'] ?? ['customer'];
+    if (($input['failCategory'] ?? false) === true) { $pdo->exec("CREATE TRIGGER IF NOT EXISTS reject_category BEFORE UPDATE ON forum_categories BEGIN SELECT RAISE(ABORT,'fixture category failure'); END"); }
+    if (($input['failCategory'] ?? null) === false) { $pdo->exec('DROP TRIGGER IF EXISTS reject_category'); }
+    $auth->identity = ($input['signedOut'] ?? false) ? null : ['id' => $input['user'] ?? 1,
+        'customer_id' => $input['customer'] ?? 1, 'roles' => $input['roles'] ?? ['customer'], 'name' => 'Fixture owner'];
     if (array_key_exists('theme', $input)) {
         $pdo->prepare('UPDATE websites SET theme_json=:theme WHERE service_id=:service')->execute([
             'theme' => $input['theme'], 'service' => ($input['themeService'] ?? 10) === 11 ? 11 : 10]);
@@ -29,7 +31,7 @@ while (($line = fgets(STDIN)) !== false) {
     if (($input['actor'] ?? '') === 'restore') { $pdo->exec('INSERT OR IGNORE INTO user_roles VALUES (1,1)'); }
     $url = parse_url($input['path']);
     parse_str($url['query'] ?? '', $query);
-    [$status, $headers, $body] = $send($input['method'] ?? 'GET', $url['path'], $input['form'] ?? [], $query);
+    [$status, $headers, $body] = $send($input['method'] ?? 'GET', $url['path'], $input['form'] ?? [], $query, $input['headers'] ?? []);
     echo json_encode(['status' => $status, 'headers' => $headers, 'body' => $body,
         'reports' => $pdo->query('SELECT * FROM forum_thread_reports ORDER BY id')->fetchAll(PDO::FETCH_ASSOC),
         'reportDecisions' => $pdo->query('SELECT * FROM forum_report_decisions ORDER BY report_id,revision')->fetchAll(PDO::FETCH_ASSOC),

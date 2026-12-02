@@ -130,6 +130,7 @@ jobs:
           WORKSPACE_APPEARANCE_HTML_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
           WORKSPACE_APPEARANCE_REPORT: ${{ runner.temp }}/workspace-appearance-report.json
           WORKSPACE_APPEARANCE_SCREENSHOTS: ${{ runner.temp }}/workspace-appearance-renders
+          FORUM_CATEGORY_SCREENSHOT_DIR: ${{ runner.temp }}/forum-category-renders
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           mkdir -p "$WORKSPACE_APPEARANCE_HTML_DIR"
@@ -140,6 +141,7 @@ jobs:
           node --test tests/Browser/EmailAlertSettingsInlineTest.mjs
           node --test tests/Browser/BlogLayoutInlineTest.mjs
           node --test tests/Browser/StoreSettingsInlineTest.mjs
+          node --test tests/Browser/ForumCategoryInlineTest.mjs
           node --test tests/Browser/WorkspaceAppearanceTest.mjs
           node --test tests/Browser/BuilderQuickFactsTest.mjs
           node --test tests/Browser/StatisticsTest.mjs
@@ -161,6 +163,7 @@ jobs:
           path: |
             ${{ runner.temp }}/workspace-appearance-report.json
             ${{ runner.temp }}/workspace-appearance-renders
+            ${{ runner.temp }}/forum-category-renders
           if-no-files-found: warn
           retention-days: 14
 
@@ -253,13 +256,15 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/BuilderSettingsTransactionTest.php
 
-      - name: Run atomic MariaDB Store settings regressions
+      - name: Run atomic MariaDB Store settings and Forum category regressions
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
-        run: php tests/Integration/StoreSettingsTransactionTest.php
+        run: |
+          php tests/Integration/StoreSettingsTransactionTest.php
+          php tests/Integration/ForumCategoryTransactionTest.php
 
       - name: Run checked Builder release recovery on MariaDB
         env:
