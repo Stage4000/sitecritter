@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 const code = readFileSync(new URL('../../public/assets/store-draft.js', import.meta.url), 'utf8');
-function fixture(unsaved = false, paused = false) {
+function fixture(unsaved = false, paused = false, inline = false) {
     const handlers = {}, events = {}, status = { textContent: '' };
     const field = { tagName: 'INPUT', value: 'Saved', defaultValue: 'Saved' };
     const root = { dataset: { unsaved: String(unsaved), savePaused: String(paused) },
+        querySelector: () => inline ? { dataset: { inlineActive: 'true' } } : null,
         querySelectorAll: () => [field], addEventListener: (name, fn) => { handlers[name] = fn; } };
     vm.runInNewContext(code, { document: { querySelector: () => root, getElementById: () => status },
         window: { addEventListener: (name, fn) => { events[name] = fn; } } });
@@ -34,4 +35,10 @@ test('history-restored fields regain protection after the prior submit', () => {
 test('other Store and website pages receive no leave guard', () => {
     vm.runInNewContext(code, { document: { querySelector: () => null },
         window: { addEventListener() { throw Error('Unexpected guard'); } } });
+});
+test('the native Store guard yields only to an initialized inline settings form', () => {
+    const f = fixture(true, false, true);
+    assert.deepEqual(f.handlers, {});
+    assert.deepEqual(f.events, {});
+    assert.equal(f.status.textContent, '');
 });
