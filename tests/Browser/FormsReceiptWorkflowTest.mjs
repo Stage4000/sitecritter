@@ -166,8 +166,6 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     await fixture({ method: 'GET', path: '/services/10/forms', customer: 1, seedInbox: true });
     await owner.reload();
     await owner.getByRole('link', { name: /Sample visitor 27/ }).waitFor();
-    assert.equal(await formEditor.getAttribute('href'), '/services/10/builder');
-    assert.ok(await formEditor.evaluate(link => link.getBoundingClientRect().height >= 44));
     assert.equal(await owner.getByText('Archived sample visitor', { exact: true }).count(), 0);
     assert.equal(await owner.getByText('sample-visitor@example.test', { exact: true }).count(), 0);
     await owner.goto(overview + '/builder');
@@ -176,6 +174,8 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     await owner.goto(overview);
     await entry.press('Enter');
     await owner.waitForURL(inbox);
+    assert.equal(await formEditor.getAttribute('href'), '/services/10/builder');
+    assert.ok(await formEditor.evaluate(link => link.getBoundingClientRect().height >= 44));
     const older = owner.getByRole('link', { name: 'Older messages', exact: true });
     const olderPath = await older.getAttribute('href');
     const pagingShortcuts = owner.getByRole('navigation', { name: 'Message page shortcuts', exact: true });
