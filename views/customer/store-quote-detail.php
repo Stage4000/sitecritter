@@ -5,6 +5,8 @@
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <a class="site-link mb-3" href="<?= e($quotesReturnPath ?? $quotesPath) ?>">Back to checkout drafts</a>
     <p><strong>Private quote preview — not published.</strong></p>
+    <p>Saved <?= e($draft['created_at']) ?> (recorded time)</p>
+    <p class="store-quote-preview__screen-only">Use your browser’s Print command to print this saved estimate or save it as a PDF.</p>
     <p>This is a saved item estimate, not an order or a working checkout. No stock is reserved and no payment is taken.</p>
     <div class="store-quote-preview__layout">
         <section class="store-quote-preview__panel" aria-labelledby="quote-item-heading">
@@ -27,7 +29,7 @@
             <p class="mb-0">This preview shows one saved quote. It does not combine items into a shopper cart.</p>
         </section>
     </div>
-    <p class="mt-3">The decorative accent uses this website's current saved design. The estimate keeps its original saved amounts.</p>
+    <p class="mt-3 store-quote-preview__screen-only">The decorative accent uses this website's current saved design. The estimate keeps its original saved amounts.</p>
     <a class="site-link" href="<?= e($productsPath) ?>">Review current products</a>
 </div>
 <style>
@@ -38,4 +40,22 @@
 .store-quote-preview__panel dd { margin:0 0 12px; }
 .store-quote-preview__subtotal { font-size:1.5rem; font-weight:700; }
 @media(min-width:48rem) { .store-quote-preview__layout { grid-template-columns:minmax(0,2fr) minmax(0,1fr); } }
+@media print {
+    /* Scoped to this saved estimate; the browser's own Print command also works without JavaScript. */
+    body:has(.store-quote-preview) { background:#fff !important; color:#000 !important; }
+    body:has(.store-quote-preview) .site-panel-shell { display:block; }
+    body:has(.store-quote-preview) .site-sidebar,
+    body:has(.store-quote-preview) .site-skip-link,
+    body:has(.store-quote-preview) #sitecritter-app-main > .container,
+    .store-quote-preview nav,
+    .store-quote-preview > a,
+    .store-quote-preview__screen-only { display:none !important; }
+    body:has(.store-quote-preview) #sitecritter-app-main { padding:0 !important; margin:0; min-width:0; }
+    .store-quote-preview { max-width:none; padding:0; font-size:11pt; line-height:1.45; }
+    .store-quote-preview, .store-quote-preview * { color:#000 !important; background:transparent !important; box-shadow:none !important; text-shadow:none !important; }
+    .store-quote-preview__layout { display:block; }
+    .store-quote-preview .store-quote-preview__panel { padding:12pt; margin:12pt 0; border:1px solid #000; border-radius:0; break-inside:avoid; }
+    .store-quote-preview h1, .store-quote-preview h2, .store-quote-preview h3, .store-quote-preview dt { break-after:avoid; }
+    .store-quote-preview dd, .store-quote-preview p { orphans:3; widows:3; }
+}
 </style>
