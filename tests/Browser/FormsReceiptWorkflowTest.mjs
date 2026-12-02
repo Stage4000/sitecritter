@@ -170,8 +170,23 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     await owner.waitForURL(inbox);
     const older = owner.getByRole('link', { name: 'Older messages', exact: true });
     const olderPath = await older.getAttribute('href');
-    await older.press('Enter');
+    const pagingShortcuts = owner.getByRole('navigation', { name: 'Message page shortcuts', exact: true });
+    const browseOlder = pagingShortcuts.getByRole('link', { name: 'Browse older messages', exact: true });
+    assert.equal(await browseOlder.getAttribute('href'), olderPath, 'Both controls use the same cursor');
+    for (let index = 0; index < 25 && !(await browseOlder.evaluate(link => link === document.activeElement)); index++) {
+        await owner.keyboard.press('Tab');
+    }
+    assert.ok(await browseOlder.evaluate(link => {
+        const rect = link.getBoundingClientRect();
+        const firstRow = document.querySelector('.message-card');
+        return link === document.activeElement && rect.top >= 0 && rect.top < innerHeight && rect.height >= 44
+            && getComputedStyle(link).outlineStyle === 'solid'
+            && firstRow && Boolean(link.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }), 'Older messages shortcut has visible keyboard focus before the first message card');
+    await owner.keyboard.press('Enter');
     await owner.waitForURL(platformOrigin + olderPath);
+    assert.equal(await pagingShortcuts.getByRole('link', { name: 'Back to newest messages', exact: true }).getAttribute('href'),
+        '/services/10/forms');
     const messages = owner.getByRole('list', { name: 'Older messages', exact: true });
     assert.ok(await messages.getByRole('listitem').count() > 0);
     const row = messages.getByRole('link', { name: /Sample visitor 1\b.*Read message/s });
@@ -240,6 +255,14 @@ test('an owner can filter saved messages with failed or unconfirmed alerts witho
     await page.getByRole('link', { name: 'Archive', exact: true }).press('Enter');
     await page.waitForURL(inbox + '?view=archived&alerts=attention');
     await page.getByRole('link', { name: /Archived sample visitor/ }).waitFor();
+    const shortcuts = page.getByRole('navigation', { name: 'Message page shortcuts', exact: true });
+    assert.equal(await shortcuts.count(), 0, 'A single page has no paging controls');
+    await page.goto(inbox + '?view=archived&before=29&alerts=attention');
+    await page.getByRole('link', { name: /Archived sample visitor/ }).waitFor();
+    const newest = shortcuts.getByRole('link', { name: 'Back to newest messages', exact: true });
+    assert.equal(await newest.getAttribute('href'), '/services/10/forms?view=archived&alerts=attention');
+    await newest.press('Enter');
+    await page.waitForURL(inbox + '?view=archived&alerts=attention');
     await page.getByRole('link', { name: 'All messages', exact: true }).press('Enter');
     await page.waitForURL(inbox + '?view=archived');
     assert.deepEqual(unexpected, []);
