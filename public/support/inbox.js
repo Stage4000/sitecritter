@@ -76,7 +76,7 @@ async function openTicket(id){
  if(Number(id)===conversation){try{await loadHistory()}catch(error){state(error.message,true)};return}
  if(!canLeave())return;
  $('ticket-reference').textContent='';$('ticket-reference').hidden=true;
- conversation=Number(id);cursor=0;version=0;ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;rendered.clear();$('messages').replaceChildren();$('internal').checked=false;epoch++;
+ conversation=Number(id);cursor=0;version=0;ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;rendered.clear();$('messages').replaceChildren();$('internal').checked=false;updateReplyMode();epoch++;
  try{await loadHistory()}catch(e){state(e.message,true)}; // No implicit read acknowledgement until content is actually shown.
 }
 async function loadHistory(){
@@ -112,11 +112,18 @@ $('workspace-form').onsubmit=async e=>{
  if(!canLeave()){$('workspace').value=workspace?String(workspace):'';return}
  clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;inboxBefore=0;nextInboxBefore=0;inboxStatus='';$('ticket-filter-status').value='';$('inbox-empty').hidden=true;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
- $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('internal').checked=false;$('subject').textContent='Select a ticket';$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
+ $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('internal').checked=false;updateReplyMode();$('subject').textContent='Select a ticket';$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
  workspace=Number($('workspace').value);if(!Number.isSafeInteger(workspace)||workspace<1)return;
  history.replaceState(null,'','?workspace='+workspace);
  await poll();timer=setInterval(poll,5000);
 };
+function updateReplyMode(){
+ $('reply-mode-hint').textContent=$('internal').checked
+  ?"Only agents in this workspace can read this internal note. Send saves the note without replying to the visitor."
+  :'Send saves a reply visible to the visitor in this conversation.';
+}
+$('internal').onchange=updateReplyMode;
+updateReplyMode();
 $('reply').onsubmit=async e=>{
  e.preventDefault();if(!conversation)return;
  // Keep operation identity across an ambiguous send. New input requires explicit retry/cancel.
@@ -128,7 +135,7 @@ $('reply').onsubmit=async e=>{
  const button=e.submitter;button.disabled=true;
  try{
   await api(draft.internal?'note':'send',{conversation:draft.conversation,body:draft.body,client_id:pending.client_id});
-  pending=null;if($('body').value===draft.body)$('body').value='';await poll();
+  pending=null;if($('body').value===draft.body&&$('internal').checked===draft.internal)$('body').value='';await poll();
  }catch(error){if(!retrying&&[400,422].includes(error.status))pending=null;state(error.message+' Your text is kept; Retry uses the same message ID.',true)}
  finally{button.disabled=false}
 };
@@ -163,7 +170,7 @@ function deviceControls(result){
 function clearPrivate(heading){
  epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;activeUser=0;inboxBefore=0;nextInboxBefore=0;inboxStatus='';$('ticket-filter-status').value='';$('inbox-empty').hidden=true;
  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
- $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('subject').textContent=heading;$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
+ $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('subject').textContent=heading;$('internal').checked=false;updateReplyMode();$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
  $('workspace').replaceChildren(option('','Choose a support workspace'));$('assigned').replaceChildren(option('','Unassigned'));
  clearDeviceView();$('remember').disabled=true;$('manage-devices').disabled=true;$('support-signin').hidden=false;
 }
