@@ -254,8 +254,13 @@ final class StoreProductsController
             $variantId = in_array($action, ['edit', 'update'], true) ? $this->number($request->route('variantId'), 1) : null;
             $before = $action === 'list' && $request->input('before') !== null
                 ? $this->number($request->input('before'), 1) : null;
+            $rawStock = $request->input('stock');
+            $invalidStock = $action === 'list' && $rawStock !== null && !in_array($rawStock, ['', 'out', 'low', 'unavailable'], true);
+            $stockFilter = $action === 'list' && !$invalidStock && is_string($rawStock) ? $rawStock : '';
             $products = $this->app->storeProducts();
-            $context = $products->variantWorkspace($customerId, $serviceId, $productId, $variantId, $before, $action === 'list');
+            $context = $products->variantWorkspace($customerId, $serviceId, $productId, $variantId, $before, $action === 'list', false, $stockFilter);
+            $context['stockFilter'] = $stockFilter;
+            $context['stockFilterInvalid'] = $invalidStock;
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
@@ -269,7 +274,7 @@ final class StoreProductsController
         $context['workspaceSection'] = 'products';
         $context['storeSettingsPath'] = '/services/' . $serviceId . '/store/settings';
         if ($action === 'list') {
-            return $this->app->render('customer/store-variant-list', $context);
+            return $this->app->render('customer/store-variant-list', $context, $invalidStock ? 422 : 200);
         }
 
         // List context only affects links; the route still selects the exact site, product and draft.
@@ -281,6 +286,11 @@ final class StoreProductsController
             } catch (DomainException) {
                 // A malformed return hint never blocks access to a valid variant.
             }
+        }
+
+        $rawReturnStock = $request->input('stock');
+        if (is_string($rawReturnStock) && in_array($rawReturnStock, ['out', 'low', 'unavailable'], true)) {
+            $listSuffix .= ($listSuffix === '' ? '?' : '&') . 'stock=' . $rawReturnStock;
         }
 
         $variant = $context['variant'];

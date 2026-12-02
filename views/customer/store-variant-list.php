@@ -1,4 +1,12 @@
-<?php $variantListSuffix = $before === null ? '' : '?before=' . (string) $before; ?>
+<?php
+$stockFilter = $stockFilter ?? '';
+$stockFilterInvalid = $stockFilterInvalid ?? false;
+$variantListUrl = static function (?int $cursor = null, ?int $variantId = null) use ($variantsPath, $stockFilter): string {
+    $query = $stockFilter === '' ? [] : ['stock' => $stockFilter];
+    if ($cursor !== null) { $query['before'] = $cursor; }
+    return $variantsPath . ($variantId === null ? '' : '/' . $variantId) . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
+};
+?>
 <div class="site-workspace">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1>Variants and stock</h1>
@@ -15,11 +23,27 @@
         <a class="btn btn-primary text-decoration-none d-inline-flex align-items-center" style="min-height:44px" href="<?= e($variantsPath) ?>/new">Add variant</a>
     </div>
 
+    <form method="get" action="<?= e($variantsPath) ?>" class="mb-4" aria-label="Filter variant stock">
+        <label class="form-label fw-semibold" for="variant-stock-filter">Show variants by stock status</label>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <select id="variant-stock-filter" name="stock" class="form-select w-auto" style="min-height:44px">
+                <option value="">All variants</option>
+                <option value="out"<?= $stockFilter === 'out' ? ' selected' : '' ?>>Out of stock</option>
+                <option value="low"<?= $stockFilter === 'low' ? ' selected' : '' ?>>Low stock</option>
+                <option value="unavailable"<?= $stockFilter === 'unavailable' ? ' selected' : '' ?>>Unavailable</option>
+            </select>
+            <button class="btn btn-outline-primary" type="submit" style="min-height:44px">Filter</button>
+            <?php if ($stockFilter !== '' || $stockFilterInvalid): ?><a class="site-link" href="<?= e($variantsPath) ?>">Clear filter</a><?php endif; ?>
+        </div>
+        <p class="small text-muted mt-2 mb-0">Low stock means available variants with 1 through <?= (int) $lowStockThreshold ?> units (none when the threshold is zero); out of stock means zero units. These are saved draft settings, not checkout readiness.</p>
+        <?php if ($stockFilterInvalid): ?><p role="alert">Choose All variants, Out of stock, Low stock or Unavailable.</p><?php endif; ?>
+    </form>
+
     <?php if ($variants === []): ?>
         <div class="card">
             <div class="card-body p-4">
-                <h3 class="h5"><?= $before === null ? 'No variants yet' : 'No older variants' ?></h3>
-                <?php if ($before === null): ?><p class="mb-0">Add an option such as a color or size, then enter its own SKU and stock quantity.</p><?php endif; ?>
+                <h3 class="h5"><?= $stockFilter !== '' ? ($before === null ? 'No matching variants' : 'No older matching variants') : ($before === null ? 'No variants yet' : 'No older variants') ?></h3>
+                <?php if ($stockFilter !== ''): ?><p class="mb-0">Try another stock status or clear the filter.</p><?php elseif ($before === null): ?><p class="mb-0">Add an option such as a color or size, then enter its own SKU and stock quantity.</p><?php endif; ?>
             </div>
         </div>
     <?php else: ?>
@@ -38,7 +62,7 @@
                 <li class="card">
                     <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
                         <div>
-                            <a class="fw-semibold d-inline-flex align-items-center" style="min-height:44px" href="<?= e($variantsPath . '/' . (string) $draft['id'] . $variantListSuffix) ?>"><?= e($draft['name']) ?></a>
+                            <a class="fw-semibold d-inline-flex align-items-center" style="min-height:44px" href="<?= e($variantListUrl($before, (int) $draft['id'])) ?>"><?= e($draft['name']) ?></a>
                             <div class="small text-muted">SKU <?= e($draft['sku']) ?></div>
                         </div>
                         <div>
@@ -52,8 +76,8 @@
     <?php endif; ?>
     <?php if ($nextBefore !== null || $before !== null): ?>
         <nav aria-label="Variant pages">
-            <?php if ($before !== null): ?><a class="site-link" href="<?= e($variantsPath) ?>">Newest variants</a><?php endif; ?>
-            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($variantsPath) ?>?before=<?= e((string) $nextBefore) ?>">Older variants</a><?php endif; ?>
+            <?php if ($before !== null): ?><a class="site-link" href="<?= e($variantListUrl()) ?>">Newest variants</a><?php endif; ?>
+            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($variantListUrl((int) $nextBefore)) ?>">Older variants</a><?php endif; ?>
         </nav>
     <?php endif; ?>
 </div>
