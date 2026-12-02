@@ -102,7 +102,7 @@ try{
     test_assert_same($acceptedBefore,$pdo->query('SELECT accepted_terms FROM signup_trial_enrollments WHERE customer_id=1')->fetchColumn());
     test_assert_same(303,$cancel($cancelBody)[0]);test_assert_same($canceled,$counts());
     test_assert_same(null,$app->billing()->convertExpiredSignupTrial(1));test_assert_same($canceled,$counts());
-    $canceledPage=$dispatch();test_assert_true(str_contains($canceledPage[1],'Automatic paid conversion is stopped.'));
+    $canceledPage=$dispatch();test_assert_true(str_contains($canceledPage[1],'No invoice will be created from this trial.'));
     test_assert_true(!str_contains($canceledPage[1],'name="cancel_trial"'));
     if(is_string($htmlDir)&&$htmlDir!==''){file_put_contents($htmlDir.'/canceled.html',$canceledPage[1]);}
     test_assert_same(303,$dispatch('POST',$body)[0]);test_assert_same($canceled,$counts());

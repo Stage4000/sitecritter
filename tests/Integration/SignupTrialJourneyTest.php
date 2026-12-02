@@ -81,7 +81,7 @@ try {
     $cancel=['_csrf'=>'journey-csrf','trial_identity'=>'2:1','terms_sha256'=>$firstHash,'cancel_trial'=>'1'];
     test_assert_same(303,$request('/trials/1/cancel','POST',$cancel)[0]);
     test_assert_same(303,$request('/trials/1/cancel','POST',$cancel)[0]);
-    test_assert_true(str_contains($request('/trials/1')[1],'Automatic paid conversion is stopped.'));
+    test_assert_true(str_contains($request('/trials/1')[1],'No invoice will be created from this trial.'));
     test_assert_same(null,$app->billing()->convertExpiredSignupTrial(1));
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM invoices WHERE customer_id=1')->fetchColumn());
     test_assert_same($firstRecord['accepted_terms'],$pdo->query('SELECT accepted_terms FROM signup_trial_enrollments WHERE customer_id=1')->fetchColumn());

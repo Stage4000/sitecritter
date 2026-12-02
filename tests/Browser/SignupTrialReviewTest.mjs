@@ -37,8 +37,8 @@ for (const [width, javaScriptEnabled] of [[320,false],[1280,true]]) {
         assert.equal(await form.evaluate(f=>f.checkValidity()),false);
         await form.getByRole('button',{name:'Accept terms and request trial'}).click();
         assert.equal(posts,0);
-        assert.match(await form.innerText(),/14-day trial and automatic paid billing at \$12\.70 USD per month/);
-        assert.match(await page.locator('main').innerText(), /unpaid invoice.*not be charged automatically/);
+        assert.match(await form.innerText(),/14-day trial and the automatic unpaid invoice at \$12\.70 USD per month/);
+        assert.match(await page.locator('main').innerText(), /unpaid invoice[\s\S]*not be charged automatically[\s\S]*paid service period starts only after/);
         await consent.check();assert.equal(await form.evaluate(f=>f.checkValidity()),true);
         await form.getByRole('button',{name:'Accept terms and request trial'}).click();
         await posted;assert.equal(posts,1);
@@ -58,8 +58,8 @@ for (const [width, javaScriptEnabled] of [[320,false],[1280,true]]) {
         assert.equal(posts,2);
         await page.goto('https://trial.example.test/trials/1?canceled');
         assert.equal(await page.locator('form[action="/trials/1/cancel"]').count(),0);
-        assert.match(await page.getByRole('status').innerText(),/Automatic paid conversion is stopped/);
-        assert.match(await page.locator('main').innerText(),/Original trial end \/ scheduled paid start/);
+        assert.match(await page.getByRole('status').innerText(),/No invoice will be created from this trial/);
+        assert.match(await page.locator('main').innerText(),/Original trial end/);
         assert.equal(await page.locator('time[datetime$="Z"]').count(),3);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
     });
