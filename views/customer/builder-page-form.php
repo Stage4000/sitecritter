@@ -168,7 +168,9 @@
         <div class="card table-card mb-4 builder-action-bar">
             <div class="card-body py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div class="d-flex align-items-center gap-2 small">
-                    <span class="badge <?= !empty($draft_unsaved) ? 'text-bg-warning' : 'text-bg-secondary' ?>" id="builder-save-status"><?= !empty($draft_unsaved) ? 'Unsaved changes' : 'All changes saved' ?></span>
+                    <span class="badge <?= !empty($draft_unsaved) ? 'text-bg-warning' : 'text-bg-secondary' ?>"
+                          id="builder-save-status" role="status" aria-atomic="true"
+                          data-saving-label="<?= $mode === 'create' ? 'Creating page…' : 'Saving draft…' ?>"><?= !empty($draft_unsaved) ? 'Unsaved changes' : ($mode === 'create' ? 'Page not created yet' : 'All changes saved') ?></span>
                     <span class="text-muted">Tip: Press Ctrl/Cmd+S to save quickly.</span>
                 </div>
                 <div class="d-flex align-items-center gap-2">
@@ -898,12 +900,8 @@
 
             if (state === 'saving') {
                 saveStatus.className = 'badge text-bg-info';
-                saveStatus.textContent = 'Saving...';
-                return;
+                saveStatus.textContent = saveStatus.dataset.savingLabel;
             }
-
-            saveStatus.className = 'badge text-bg-secondary';
-            saveStatus.textContent = 'All changes saved';
         };
 
         const markDirty = () => {

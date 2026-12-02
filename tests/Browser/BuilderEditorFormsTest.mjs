@@ -71,6 +71,36 @@ async function editor(t, mode = 'edit', { pending = false, fixture = mode, block
     return { page, requests, external, path, release };
 }
 
+for (const mode of ['create', 'edit']) {
+    test('the save status announces real ' + mode + ' states at phone width', async t => {
+        const {page, requests} = await editor(t, mode);
+        await page.setViewportSize({width:390,height:844});
+        const status = page.getByRole('status').and(page.locator('#builder-save-status'));
+        assert.equal(await status.getAttribute('aria-atomic'), 'true');
+        assert.equal(await status.textContent(), mode === 'create' ? 'Page not created yet' : 'All changes saved');
+        const title = page.locator('#builder-editor-form [name="title"]');
+        await title.press('End');
+        await title.press('A');
+        assert.equal(await status.textContent(), 'Unsaved changes');
+        assert.equal(requests.filter(request => request.method === 'POST').length, 0);
+        await page.locator('#builder-editor-form [name="slug"]').fill('/synthetic-status');
+        await page.locator('#builder-editor-form').evaluate(form => form.addEventListener('submit', () => {
+            const status = document.querySelector('#builder-save-status');
+            const save = document.querySelector('#builder-save-button');
+            console.log('save-status-fixture:' + JSON.stringify([status.textContent, status.getAttribute('role'), save.disabled]));
+        }, {once:true}));
+        const [snapshot] = await Promise.all([
+            page.waitForEvent('console', message => message.text().startsWith('save-status-fixture:')),
+            page.waitForResponse(response => response.request().method() === 'POST'),
+            page.locator('#builder-save-button').press('Enter'),
+        ]);
+        assert.deepEqual(JSON.parse(snapshot.text().slice('save-status-fixture:'.length)),
+            [mode === 'create' ? 'Creating page…' : 'Saving draft…', 'status', true]);
+        await page.getByText('Saved synthetic draft', {exact:true}).waitFor();
+        assert.equal(requests.filter(request => request.method === 'POST').length, 1);
+    });
+}
+
 test('Builder page search combines title or slug with saved draft-quality filters', async t => {
     const {page, requests} = await editor(t, 'edit', {fixture:'builder-page-filters'});
     await page.setViewportSize({width:390,height:844});
@@ -188,9 +218,9 @@ for (const mode of ['edit','create']) {
         const initial = JSON.parse(await studio.locator('[name="block_stack_json"]').inputValue());
         await studio.getByRole('button',{name:'Add block',exact:true}).click();
         await studio.locator('[data-palette-search]').fill('gallery');
-        assert.equal(await page.locator('#builder-save-status').textContent(),'All changes saved');
+        assert.equal(await page.locator('#builder-save-status').textContent(),mode === 'create' ? 'Page not created yet' : 'All changes saved');
         await studio.locator('[data-palette-search]').fill('');
-        assert.equal(await page.locator('#builder-save-status').textContent(),'All changes saved');
+        assert.equal(await page.locator('#builder-save-status').textContent(),mode === 'create' ? 'Page not created yet' : 'All changes saved');
         await studio.getByRole('button', {name: /^Text section /}).click();
         const card = studio.locator('[data-stack-list] > :last-child');
         await card.getByLabel('Heading',{exact:true}).fill('Synthetic added block');
@@ -323,7 +353,7 @@ for (const mode of ['edit', 'create']) {
         test(mode + ': search by ' + activation + ' sends only query/template and stays out of dirty tracking', async t => {
             const { page, requests, path } = await editor(t, mode);
             await page.locator('#pixabay_q').fill('synthetic trees');
-            assert.equal(await page.locator('#builder-save-status').textContent(), 'All changes saved');
+            assert.equal(await page.locator('#builder-save-status').textContent(), mode === 'create' ? 'Page not created yet' : 'All changes saved');
             const navigation = page.waitForURL(url => url.searchParams.get('pixabay_q') === 'synthetic trees');
             if (activation === 'Enter') await page.locator('#pixabay_q').press('Enter');
             else await page.getByRole('button', { name: 'Search', exact: true }).click();
