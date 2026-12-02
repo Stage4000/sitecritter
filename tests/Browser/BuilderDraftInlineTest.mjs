@@ -247,3 +247,29 @@ for (const options of [{ javascript: false }, { fetch: false }, { asset: false }
     await page.locator('#builder-editor-form[data-unsaved="false"] [name="title"][value="Native saved draft"]').waitFor();
     assert.equal(posts.length, 1); assert.ok(documents() >= 2); assert.equal(responses.find(r => r.status === 302)?.headers.Location, path);
 });
+
+test('Saved draft preview remains reachable by keyboard without JavaScript and does not offer dead device controls', async t => {
+    const { page, posts } = await environment(t, { javascript: false });
+    const preview = page.getByRole('region', { name: 'Responsive preview', exact: true });
+    assert.equal(await preview.getByRole('group', { name: 'Preview viewport' }).isVisible(), false);
+    assert.equal(await page.getByRole('button', { name: 'Refresh preview' }).isVisible(), false);
+    assert.equal(await preview.getByText('Switch device sizes', { exact: false }).isVisible(), false);
+    assert.equal(await preview.locator('iframe[title="Page preview"]').count(), 1);
+    const link = preview.getByRole('link', { name: 'Open saved draft preview (new tab)', exact: true });
+    assert.equal(await link.getAttribute('href'), path + '/preview');
+    await link.focus();
+    const [popup] = await Promise.all([page.waitForEvent('popup'), page.keyboard.press('Enter')]);
+    await popup.waitForURL(origin + path + '/preview');
+    assert.equal(posts.length, 0);
+});
+test('The wired saved preview exposes device switches and refresh without submitting the editor form', async t => {
+    const { page, posts } = await environment(t);
+    const preview = page.getByRole('region', { name: 'Responsive preview', exact: true });
+    const devices = preview.getByRole('group', { name: 'Preview viewport' });
+    await devices.getByRole('button', { name: 'Mobile' }).press('Enter');
+    assert.equal(await devices.getByRole('button', { name: 'Mobile' }).getAttribute('aria-pressed'), 'true');
+    const refreshed = page.waitForResponse(response => response.url() === origin + path + '/preview' && response.request().method() === 'GET');
+    await page.getByRole('button', { name: 'Refresh preview' }).press('Enter');
+    assert.equal((await refreshed).status(), 200);
+    assert.equal(posts.length, 0);
+});
