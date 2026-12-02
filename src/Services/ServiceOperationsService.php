@@ -237,7 +237,12 @@ class ServiceOperationsService
                 }
                 $this->app->serviceLifecycle()->markReactivating($serviceId);
             }
-            $jobId = $this->app->queue()->dispatch('service.' . $operation, ['service_id' => $serviceId, 'reason' => $reason, 'expected_customer_id' => (int) $service['customer_id']], $actorUserId);
+            $payload = ['service_id' => $serviceId, 'reason' => $reason, 'expected_customer_id' => (int) $service['customer_id']];
+            if ($operation === 'reactivate') {
+                // Preserve the hold until success; authorize only this locked reason.
+                $payload['release_suspension_reason_sha256'] = hash('sha256', (string) ($locked['suspension_reason'] ?? ''));
+            }
+            $jobId = $this->app->queue()->dispatch('service.' . $operation, $payload, $actorUserId);
             return $jobId;
         });
     }

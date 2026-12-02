@@ -536,6 +536,21 @@ It fences latest lifecycle job/attempt and customer binding, accepts health refr
 for the completed current activation only, and permits suspension despite unpaid
 billing or tenant resource drift. It creates no connection or credentials.
 
+Explicit custom-site reactivation jobs carry a server-generated
+`release_suspension_reason_sha256` from the service row held by the queue or
+renewal settlement transaction. A running reactivation in `reactivating` or
+`failed` state can start/refresh only while that exact reason still matches.
+Malformed/missing bindings cannot release a nonempty reason; changing or clearing
+the reason invalidates a bound running intent. The application rechecks the
+binding before/after effects and under the final service publication lock, so a
+newer hold cannot be erased by a delayed result. Suspension does not depend on
+this release binding. Completed health refresh and public admission still require
+a cleared reason, paid/current billing and all independent ownership, parent-hold,
+domain and latest-job/attempt fences. No hold is cleared merely by queuing work.
+Legacy jobs without a release binding retain their existing empty-reason behavior.
+These source changes require a fresh independently accepted native bundle before
+installation; they do not activate the default-unavailable native backend.
+
 Controlled tests exercise actual owned SQLite journals, locks, atomic files,
 process crashes and the actual admission reader, with fake commands, process
 observations and ping sockets. The PDO reader runs against disposable MariaDB CI.

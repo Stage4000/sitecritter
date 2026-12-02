@@ -36,16 +36,17 @@ class BillingRenewalApplication extends Application
     public FakeAuditService $auditLog;
     public BillingRenewalNotifications $messages;
 
-    public function __construct(bool $includeUnenrolled = false, string $url = 'https://fixture.invalid')
+    public function __construct(bool $includeUnenrolled = false, string $url = 'https://fixture.invalid', ?\App\Hosting\HostingRuntimeAdapter $runtime = null, string $sitesRoot = '')
     {
         parent::__construct([
             'url' => $url,
+            'paths' => ['sites' => $sitesRoot],
             'db' => ['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '', 'options' => [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             ]],
             'stripe' => ['webhook_secret' => 'whsec_renewal_fixture'],
-        ]);
+        ], $runtime);
         $this->query = new FakeServiceQueryService();
         $this->lifecycle = new FakeServiceLifecycleService();
         $this->jobs = new FakeQueue();

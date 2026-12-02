@@ -50,6 +50,71 @@ try {
     }
     $pdo->exec("INSERT INTO job_attempts(id,job_id,attempt_number,status,payload_json,started_at) VALUES(21,10,2,'failed','{}',NOW())");
     test_assert_throws(static fn()=>$current(10,20,'start'),Throwable::class);$pdo->exec('DELETE FROM job_attempts WHERE id=21');
+    // An explicit reactivation keeps the prior reason until backend success.
+    // Bind only that intended release, never a hold changed after queuing.
+    $reason='Synthetic existing suspension';
+    $release=['service_id'=>1,'expected_customer_id'=>1,'release_suspension_reason_sha256'=>hash('sha256',$reason)];
+    $setPayload=static function(array $value) use($pdo): void {
+        $json=json_encode($value,JSON_THROW_ON_ERROR);
+        foreach (['jobs'=>10,'job_attempts'=>20] as $table=>$id) {
+            $q=$pdo->prepare("UPDATE $table SET payload_json=:payload WHERE id=$id");$q->execute(['payload'=>$json]);
+        }
+    };
+    $setPayload($release);
+    $q=$pdo->prepare("UPDATE services SET status='reactivating',suspension_reason=:reason WHERE id=1");$q->execute(['reason'=>$reason]);
+    $pdo->exec("UPDATE jobs SET type='service.reactivate' WHERE id=10");
+    $reactivating=array_replace($expected,['type'=>'service.reactivate']);
+    test_assert_same($reactivating,$current(10,20,'start'));test_assert_same($reactivating,$current(10,20,'refresh'));
+    test_assert_same($reason,$pdo->query('SELECT suspension_reason FROM services WHERE id=1')->fetchColumn());
+    $pdo->exec("UPDATE services SET status='failed' WHERE id=1");test_assert_same($reactivating,$current(10,20,'start'));
+    $pdo->exec("UPDATE services SET status='reactivating' WHERE id=1");
+    foreach ([null,1,[],strtoupper(hash('sha256',$reason)),'short',str_repeat('0',64)] as $bad) {
+        $setPayload(array_replace($release,['release_suspension_reason_sha256'=>$bad]));
+        test_assert_throws(static fn()=>$current(10,20,'start'),Throwable::class);
+    }
+    $setPayload(['service_id'=>1,'expected_customer_id'=>1]);test_assert_throws(static fn()=>$current(10,20,'start'),Throwable::class);
+    $setPayload($release);
+    foreach (['Synthetic newer hold','',null] as $changed) {
+        $q->execute(['reason'=>$changed]);test_assert_throws(static fn()=>$current(10,20,'start'),Throwable::class);
+        test_assert_throws(static fn()=>$current(10,20,'refresh'),Throwable::class);
+    }
+    $q->execute(['reason'=>$reason]);
+    foreach (['queued','provisioning','suspended','active'] as $status) {
+        $s=$pdo->prepare('UPDATE services SET status=:status WHERE id=1');$s->execute(['status'=>$status]);
+        test_assert_throws(static fn()=>$current(10,20,'start'),Throwable::class);
+    }
+    $pdo->exec("UPDATE services SET status='reactivating' WHERE id=1; UPDATE jobs SET type='service.provision' WHERE id=10");
+    test_assert_throws(static fn()=>$current(10,20,'start'),Throwable::class);
+    $pdo->exec("UPDATE jobs SET type='service.reactivate' WHERE id=10");
+    foreach (['services'=>['customer_id'=>2,'billing_status'=>'overdue','parent_hold_service_id'=>2],
+        'customers'=>['status'=>'suspended'],'domains'=>['status'=>'pending_dns','customer_id'=>2],
+        'jobs'=>['reserved_by'=>'other'],'job_attempts'=>['worker_name'=>'other','payload_json'=>'{}']] as $table=>$fields) {
+        $id=$table==='jobs'?10:($table==='job_attempts'?20:1);
+        foreach ($fields as $field=>$value) {
+            $old=$pdo->query("SELECT $field FROM $table WHERE id=$id")->fetchColumn();
+            $s=$pdo->prepare("UPDATE $table SET $field=:value WHERE id=$id");$s->execute(['value'=>$value]);
+            test_assert_throws(static fn()=>$current(10,20,'start'),Throwable::class);
+            $s->execute(['value'=>$old]);test_assert_same($reactivating,$current(10,20,'start'));
+        }
+    }
+    $pdo->exec("INSERT INTO jobs(id,type,status,payload_json,available_at,created_at,updated_at) VALUES(11,'service.suspend','queued','{\"service_id\":1}',NOW(),NOW(),NOW())");
+    test_assert_throws(static fn()=>$current(10,20,'start'),Throwable::class);$pdo->exec('DELETE FROM jobs WHERE id=11');
+    $pdo->exec("INSERT INTO job_attempts(id,job_id,attempt_number,status,payload_json,started_at) VALUES(21,10,2,'failed','{}',NOW())");
+    test_assert_throws(static fn()=>$current(10,20,'start'),Throwable::class);$pdo->exec('DELETE FROM job_attempts WHERE id=21');
+    $pdo->exec("UPDATE services SET status='active' WHERE id=1; UPDATE jobs SET status='completed',reserved_by=NULL WHERE id=10; UPDATE job_attempts SET status='completed' WHERE id=20");
+    test_assert_throws(static fn()=>$current(10,20,'refresh'),Throwable::class);
+    $pdo->exec("UPDATE services SET suspension_reason=NULL WHERE id=1");
+    test_assert_same(array_replace($reactivating,['status'=>'completed']),$current(10,20,'refresh'));
+    $pdo->exec("UPDATE services SET status='reactivating' WHERE id=1; UPDATE jobs SET status='running',reserved_by='synthetic-worker' WHERE id=10; UPDATE job_attempts SET status='running' WHERE id=20");
+    test_assert_throws(static fn()=>$current(10,20,'start'),Throwable::class);
+    $setPayload(['service_id'=>1,'expected_customer_id'=>1]);test_assert_same($reactivating,$current(10,20,'start'));
+    $setPayload(array_replace($release,['release_suspension_reason_sha256'=>hash('sha256','')]));test_assert_same($reactivating,$current(10,20,'start'));
+    $setPayload(array_replace($release,['release_suspension_reason_sha256'=>[]]));
+    $pdo->exec("UPDATE services SET status='suspending',suspension_reason='manual' WHERE id=1; UPDATE jobs SET type='service.suspend' WHERE id=10");
+    test_assert_same('service.suspend',$current(10,20,'stop')['type']);
+    $setPayload(['service_id'=>1,'expected_customer_id'=>1]);
+    $pdo->exec("UPDATE services SET suspension_reason=NULL WHERE id=1; UPDATE jobs SET type='service.provision' WHERE id=10");
+    echo "[PASS] Bound reactivation releases only the unchanged intended reason; every independent authority fence remains required\n";
     $pdo->exec("UPDATE services SET status='active' WHERE id=1; UPDATE jobs SET status='completed',reserved_by=NULL WHERE id=10; UPDATE job_attempts SET status='completed' WHERE id=20");
     $completed=array_replace($expected,['status'=>'completed']);test_assert_same($completed,$current(10,20,'refresh'));
     test_assert_throws(static fn()=>$current(10,20,'start'),Throwable::class);test_assert_throws(static fn()=>$current(10,20,'stop'),Throwable::class);
