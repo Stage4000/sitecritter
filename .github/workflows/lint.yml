@@ -49,11 +49,11 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        lane: [Core, Browser A, Browser B]
+        lane: [Core, Database, Browser A, Browser B, Browser C]
 
     services:
       mariadb:
-        image: ${{ matrix.lane == 'Core' && 'mariadb:11.4' || '' }}
+        image: ${{ matrix.lane == 'Database' && 'mariadb:11.4' || '' }}
         env:
           MARIADB_ROOT_PASSWORD: migration-fixture-only
         ports:
@@ -138,7 +138,7 @@ jobs:
         run: python3 tests/Integration/BlogCheckedPublicationAcceptance.py
 
       - name: Run primary MariaDB preparation authority regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -151,7 +151,7 @@ jobs:
           php tests/Integration/ConditionalAdmissionTest.php
 
       - name: Run unprivileged installer component acceptance
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -214,7 +214,6 @@ jobs:
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           node --test tests/Browser/BuilderEditorFormsTest.mjs
           node --test tests/Browser/BuilderSettingsInlineTest.mjs
-          node --test --test-concurrency=2 tests/Browser/BuilderDraftInlineTest.mjs tests/Browser/ArticleDraftInlineTest.mjs
           node --test tests/Browser/BlogLayoutInlineTest.mjs
           node --test tests/Browser/StoreSettingsInlineTest.mjs
           node --test tests/Browser/ForumCategoryInlineTest.mjs
@@ -223,7 +222,6 @@ jobs:
           node --test tests/Browser/PanelFieldLabelsTest.mjs
           node --test tests/Browser/BuilderQuickFactsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
-          node --test --test-concurrency=2 tests/Browser/SignupFunnelTest.mjs tests/Browser/FormsReceiptWorkflowTest.mjs
           node --test tests/Browser/CustomerServiceNavigationTest.mjs
           node --test tests/Browser/BackupSummaryTest.mjs
           node --test tests/Browser/StatisticsTest.mjs
@@ -253,13 +251,10 @@ jobs:
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           php tests/Browser/render-forum-fixtures.php "$FORUM_TEST_HTML_DIR"
-          node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/EmailAlertSettingsInlineTest.mjs
-          node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test tests/Browser/StoreMediaTest.mjs
           node --test tests/Browser/ForumCategoryTest.mjs
           node --test tests/Browser/ForumThreadTest.mjs
-          node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs
           node --test tests/Browser/ForumModerationTest.mjs
           node --test tests/Browser/WorkspaceNavigationTest.mjs
           node --test tests/Browser/PanelSidebarTest.mjs
@@ -267,6 +262,30 @@ jobs:
           node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
           node --test tests/Browser/SiteHealthTest.mjs
+
+      - name: Run browser suites in shard C
+        if: matrix.lane == 'Browser C'
+        env:
+          BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
+          FORUM_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-forum-fixtures
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          WORKSPACE_APPEARANCE_HTML_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
+          STAFF_APPEARANCE_HTML_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
+          PANEL_FIELD_LABELS_HTML_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
+          PANEL_FIELD_LABELS_REPORT: ${{ runner.temp }}/panel-field-labels-report.json
+          STAFF_APPEARANCE_REPORT: ${{ runner.temp }}/staff-appearance-report.json
+          WORKSPACE_APPEARANCE_REPORT: ${{ runner.temp }}/workspace-appearance-report.json
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: |
+          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
+          php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
+          php tests/Browser/render-forum-fixtures.php "$FORUM_TEST_HTML_DIR"
+          node --test --test-concurrency=2 tests/Browser/BuilderDraftInlineTest.mjs tests/Browser/ArticleDraftInlineTest.mjs
+          node --test --test-concurrency=2 tests/Browser/SignupFunnelTest.mjs tests/Browser/FormsReceiptWorkflowTest.mjs
+          node --test tests/Browser/StoreProductInlineTest.mjs
+          node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs
 
       - name: Retain synthetic panel field label evidence
         if: always() && matrix.lane == 'Browser A'
@@ -299,7 +318,7 @@ jobs:
           retention-days: 14
 
       - name: Verify shared Media with native MariaDB and two HTTP workers
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           SITECRITTER_MEDIA_MYSQL: '1'
           MIGRATION_TEST_ALLOW_CREATE: '1'
@@ -315,7 +334,7 @@ jobs:
           node --test tests/Browser/StoreMediaTest.mjs
 
       - name: Run real MariaDB migration CLI regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -327,7 +346,7 @@ jobs:
           php tests/Integration/CatalogProductEditTest.php
 
       - name: Run concurrent MariaDB lifecycle publication regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -336,7 +355,7 @@ jobs:
         run: php tests/Integration/LifecycleConcurrencyTest.php
 
       - name: Run disposable MariaDB frontend activation contention regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -348,7 +367,7 @@ jobs:
           php tests/Integration/RegistrarOperationConcurrencyTest.php
 
       - name: Run durable MariaDB Builder restore admission regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -357,7 +376,7 @@ jobs:
         run: php tests/Integration/RestoreExecutionClaimsTest.php
 
       - name: Run interrupted lifecycle job recovery regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -376,7 +395,7 @@ jobs:
         run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
 
       - name: Run atomic MariaDB builder settings regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -385,7 +404,7 @@ jobs:
         run: php tests/Integration/BuilderSettingsTransactionTest.php
 
       - name: Run atomic MariaDB Store settings and Forum category regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -396,7 +415,7 @@ jobs:
           php tests/Integration/ForumCategoryTransactionTest.php
 
       - name: Run atomic contact receipt transaction regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -405,7 +424,7 @@ jobs:
         run: php tests/Integration/FormSubmissionTransactionTest.php
 
       - name: Run website email alert outbox regressions with fake transport
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -416,7 +435,7 @@ jobs:
           php tests/Integration/NotificationDeliveryWorkflowTest.php
 
       - name: Run support persistence, concurrent writers and revocation regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -427,7 +446,7 @@ jobs:
           php tests/Integration/SupportBuilderWidgetTest.php
 
       - name: Run MariaDB article draft and rollback regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -436,7 +455,7 @@ jobs:
         run: php tests/Integration/BlogDraftWorkflowTest.php
 
       - name: Run atomic manual backup request and contention regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -445,7 +464,7 @@ jobs:
         run: php tests/Integration/ManualBackupRequestWorkflowTest.php
 
       - name: Run checked Builder release recovery on MariaDB
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           SITECRITTER_CHECKED_RELEASE_TEST_ALLOW_CREATE: '1'
           SITECRITTER_CHECKED_RELEASE_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -454,7 +473,7 @@ jobs:
         run: php tests/Integration/CheckedBuilderReleaseWorkflowTest.php
 
       - name: Run paid invoice settlement and contention regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -465,7 +484,7 @@ jobs:
           php tests/Integration/InitialInvoiceWaiverTest.php
 
       - name: Run account privacy and real authentication regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -474,7 +493,7 @@ jobs:
         run: php tests/Integration/AuthPrivacyTest.php
 
       - name: Run exact catalog admin purchase and renewal regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -484,7 +503,7 @@ jobs:
           php tests/Integration/CatalogPriceTest.php
           php tests/Integration/FreeWebsiteSignupTest.php
       - name: Verify owned catalog edit transactions and storage faults
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -495,7 +514,7 @@ jobs:
           php tests/Integration/CatalogProductEditTest.php
 
       - name: Run customer profile authorization and atomic save regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -504,7 +523,7 @@ jobs:
         run: php tests/Integration/CustomerProfileTest.php
 
       - name: Run read-only native PHP pool configuration regressions
-        if: matrix.lane == 'Core'
+        if: matrix.lane == 'Database'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
