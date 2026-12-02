@@ -26,6 +26,12 @@ $website = ['id' => 10, 'customer_id' => 1, 'product_name' => 'Website Hosting',
     'mail_settings' => ['hostname' => 'mail.example.invalid', 'imap_port' => 993, 'pop_port' => 995, 'smtp_port' => 465, 'security' => 'SSL/TLS'],
     'domains' => [$domain], 'dashboard_domains' => [$domain['domain_name']]];
 foreach (['backups', 'backup_restores', 'events', 'dns_records', 'certificates', 'child_services', 'mailboxes', 'mail_forwarders', 'dns_nameservers', 'provisioning_steps'] as $key) { $website[$key] = []; }
+$website['dns_records'] = [
+    ['zone_name' => 'first.example.invalid', 'type' => 'TXT', 'host' => 'selector._domainkey',
+        'value' => 'v=DKIM1;  p=' . str_repeat('a', 210) . '<fixture>', 'ttl' => 3600, 'priority' => null],
+    ['zone_name' => 'first.example.invalid', 'type' => 'MX', 'host' => '@', 'value' => 'mail.example.invalid',
+        'ttl' => 600, 'priority' => 0],
+];
 $website['certificates'] = [['id' => 41, 'domain_id' => 21, 'common_name' => 'first.example.invalid',
     'status' => 'failed', 'provider' => 'synthetic', 'issued_at' => null, 'expires_at' => null,
     'last_error' => 'Synthetic certificate provider failure']];
