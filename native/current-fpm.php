@@ -57,8 +57,17 @@ final class CurrentFpmAuthority
         if ($operation==='stop') {
             if ($row['type']!=='service.suspend'||!in_array($row['service_status'],['suspending','suspended','failed'],true)) { throw new RuntimeException('fpm_authority_refused'); }
         } else {
+            $reasonAllowed=in_array($row['suspension_reason'],[null,''],true);
+            if ($row['type']==='service.reactivate' && $row['job_status']==='running' && array_key_exists('release_suspension_reason_sha256',$payload)) {
+                // A running reactivation may release only the exact reason bound
+                // by the server under its service lock. Completion must clear it.
+                $release=$payload['release_suspension_reason_sha256'];
+                $reasonAllowed=is_string($release) && preg_match('/\A[a-f0-9]{64}\z/D',$release)===1
+                    && in_array($row['service_status'],['reactivating','failed'],true)
+                    && hash_equals($release,hash('sha256',(string)$row['suspension_reason']));
+            }
             if (!in_array($row['type'],['service.provision','service.reactivate'],true)||$row['customer_status']!=='active'
-                ||!in_array($row['billing_status'],['paid','current'],true)||$row['parent_hold_service_id']!==null||!in_array($row['suspension_reason'],[null,''],true)
+                ||!in_array($row['billing_status'],['paid','current'],true)||$row['parent_hold_service_id']!==null||!$reasonAllowed
                 ||!in_array($row['service_status'],$row['job_status']==='completed'?($row['type']==='service.provision'?['active','runtime_ready']:['active']):['queued','provisioning','reactivating','failed'],true)) { throw new RuntimeException('fpm_authority_refused'); }
             foreach ($rows as $domain) {
                 $name=$domain['domain_name'];

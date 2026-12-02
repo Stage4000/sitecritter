@@ -116,6 +116,13 @@ class HostingRuntimeService
             throw new HostingIntentChanged('Hosting runtime claimed attempt service binding is mismatched.');
         }
         LifecycleJobBinding::assertMatches(['payload' => $payload], $service);
+        if ($operation === 'reactivate' && array_key_exists('release_suspension_reason_sha256', $payload)) {
+            $release = $payload['release_suspension_reason_sha256'];
+            if (!is_string($release) || preg_match('/\A[a-f0-9]{64}\z/D', $release) !== 1
+                || !hash_equals($release, hash('sha256', (string) ($service['suspension_reason'] ?? '')))) {
+                throw new HostingIntentChanged('Hosting reactivation was superseded by a changed suspension binding.');
+            }
+        }
     }
 
     /** Re-read intent after external effects, before publishing their result.
@@ -123,7 +130,8 @@ class HostingRuntimeService
      */
     public function assertStillCurrent(array $original, string $operation, ?int $jobId, bool $currentRead = false, bool $recordSuperseded = true, ?ClaimedJobAttempt $attempt = null): void
     {
-        $query = $this->app->db()->pdo()->prepare('SELECT id, customer_id, status, service_type FROM services WHERE id = :id'
+        $query = $this->app->db()->pdo()->prepare('SELECT id, customer_id, status, service_type'
+            . ($operation === 'reactivate' ? ', suspension_reason' : '') . ' FROM services WHERE id = :id'
             . ($currentRead && $this->app->db()->pdo()->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : ''));
         $query->execute(['id' => (int) $original['id']]);
         $current = $query->fetch(\PDO::FETCH_ASSOC);

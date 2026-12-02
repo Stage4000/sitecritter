@@ -679,7 +679,8 @@ class BillingService
                     $shouldReactivate = $this->settleRenewalPayment($pdo, $serviceId, $invoiceId, (int) $invoice['customer_id']);
 
                     if ($shouldReactivate) {
-                        $this->queuePaidReactivation($serviceId, (int) $invoice['customer_id'], $invoiceId, $actorUserId);
+                        $this->queuePaidReactivation($serviceId, (int) $invoice['customer_id'], $invoiceId, $actorUserId,
+                            hash('sha256', (string) ($service['suspension_reason'] ?? '')));
                     }
                 }
             }
@@ -751,12 +752,13 @@ class BillingService
     }
 
     /** SQL-only handoff inside the owned settlement transaction, with the service locked. */
-    private function queuePaidReactivation(int $serviceId, int $customerId, int $invoiceId, ?int $actorUserId): void
+    private function queuePaidReactivation(int $serviceId, int $customerId, int $invoiceId, ?int $actorUserId, string $releaseReasonSha256): void
     {
         $service = $this->app->services()->forAdmin($serviceId);
         if (!$service || (int) $service['customer_id'] !== $customerId) {
             throw new RuntimeException('Invoice service ownership does not match.');
         }
+        $payload = ['service_id' => $serviceId, 'expected_customer_id' => $customerId, 'paid_invoice_id' => $invoiceId];
         if ($service['service_type'] === 'website_hosting' && !BuilderEnrollmentPolicy::allows($service)) {
             try {
                 // Capability/target validation only. Never reconcile a host in a payment transaction.
@@ -768,13 +770,11 @@ class BillingService
                 ]);
                 return;
             }
+            // Supplied by the settlement's locked service row, not a later query.
+            $payload['release_suspension_reason_sha256'] = $releaseReasonSha256;
         }
         $this->app->serviceLifecycle()->markReactivating($serviceId);
-        $this->app->queue()->dispatch('service.reactivate', [
-            'service_id' => $serviceId,
-            'expected_customer_id' => $customerId,
-            'paid_invoice_id' => $invoiceId,
-        ], $actorUserId);
+        $this->app->queue()->dispatch('service.reactivate', $payload, $actorUserId);
     }
 
     private function activateSubscription(PDO $pdo, int $serviceId, int $invoiceId): void
