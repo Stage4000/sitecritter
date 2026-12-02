@@ -1,6 +1,8 @@
 <?php
 $messageWorkspacePath = '/services/' . (string)$service['id'] . '/forms';
 $messageIsArchived = !empty($message['inbox_archived_at']);
+$messageReplyAddress = (string)($message['submitted_email'] ?? '');
+$messageCanReplyByEmail = filter_var($messageReplyAddress, FILTER_VALIDATE_EMAIL) !== false;
 $messageArchiveView = !empty($archiveView);
 $messageEmailState = (string)($message['email_state'] ?? 'not_recorded');
 $emailAlertFailedBeforeSending = $messageEmailState === 'failed_preflight';
@@ -31,7 +33,11 @@ $messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message
         <dt>Email address</dt><dd><?= e($message['submitted_email']) ?></dd>
         <dt>Phone number</dt><dd><?= e((string)($message['submitted_phone'] ?: 'Not provided')) ?></dd>
     </dl>
-    <p>To reply, copy the email address into your usual email app. Replying to the visitor is separate from an email alert.</p>
+    <?php if ($messageCanReplyByEmail): ?>
+        <p><a class="site-link" href="<?= e('mailto:' . rawurlencode($messageReplyAddress)) ?>">Reply by email</a> in your usual email app. This does not send an email automatically and is separate from a form alert.</p>
+    <?php else: ?>
+        <p>To reply, copy a valid email address into your usual email app. Replying to the visitor is separate from a form alert.</p>
+    <?php endif; ?>
     <?php if ($canChangeInbox ?? false): ?>
     <form method="post" action="<?= e($messageWorkspacePath . '/' . $message['id'] . '/inbox-status' . $messageListSuffix) ?>">
         <?= csrf_input() ?>

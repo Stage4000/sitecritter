@@ -54,7 +54,19 @@ return [
         $html=form_delivery_view('message-detail', ['website'=>['name'=>'Fixture'],'service'=>['id'=>10],'canEdit'=>false,'message'=>$message,'before'=>null,'delivery_settings'=>['revision'=>2]]);
         test_assert_true(str_contains($html,'Automatic retry is off to avoid duplicates.') && !str_contains($html,'/retry-email'));
         test_assert_true(str_contains($html,'&lt;script&gt;payload&lt;/script&gt;') && !str_contains($html,'<script>payload'));
-        test_assert_true(str_contains($html,'To reply, copy the email address') && !str_contains($html,'mailto:'));
+        test_assert_true(str_contains($html,'Reply by email') && str_contains($html,'href="mailto:visitor%40example.test"'));
+        test_assert_true(str_contains($html,'This does not send an email automatically') && !str_contains($html,'?subject='));
+    },
+    'Reply link is absent for legacy invalid addresses and never injects mail headers' => static function (): void {
+        $base=['id'=>3,'submitted_name'=>'Synthetic','created_at'=>'2026-10-31','page_title'=>'Contact',
+            'submitted_phone'=>null,'submitted_message'=>'Fixture','email_state'=>'disabled','email_can_retry'=>false];
+        $context=['website'=>['name'=>'Fixture'],'service'=>['id'=>10],'canEdit'=>false,
+            'before'=>null,'delivery_settings'=>['revision'=>2]];
+        $invalid=form_delivery_view('message-detail', $context+['message'=>$base+['submitted_email'=>'bad@example.test?bcc=other@example.test']]);
+        test_assert_true(!str_contains($invalid,'mailto:') && str_contains($invalid,'copy a valid email address'));
+        $valid=form_delivery_view('message-detail', $context+['message'=>$base+['submitted_email'=>'person+tag@example.test']]);
+        test_assert_true(str_contains($valid,'href="mailto:person%2Btag%40example.test"'));
+        test_assert_true(!str_contains($valid,'?bcc=') && !str_contains($valid,'?subject='));
     },
     'A failed alert does not blame settings and links only for the existing customer role' => static function (): void {
         $message=['id'=>3,'submitted_name'=>'Synthetic','created_at'=>'2026-10-31','page_title'=>'Contact',
