@@ -1,0 +1,27 @@
+<?php
+declare(strict_types=1);
+if (PHP_SAPI !== 'cli') { exit(1); }
+require dirname(__DIR__) . '/bootstrap.php';
+
+$scenario = $argv[1] ?? '';
+if (!in_array($scenario, ['failure', 'pending'], true)) { exit(1); }
+
+$_SESSION = ['_csrf_token' => 'synthetic-backup-summary'];
+$base = ['backup_type' => 'manual', 'storage_path' => null, 'size_bytes' => null, 'last_error' => null];
+$older = ['status' => 'completed', 'created_at' => '2026-12-01 05:00:00',
+    'completed_at' => '2026-12-01 05:16:00', 'storage_path' => 'fixture/site.backup'] + $base;
+$failed = ['status' => 'failed', 'created_at' => '2026-12-02 05:00:00', 'last_error' => 'Synthetic backup failure'] + $base;
+$queued = ['status' => 'queued', 'created_at' => '2026-12-02 05:00:00'] + $base;
+$manual_backup_pending = $scenario === 'pending';
+$service = ['id' => 10, 'backups' => $manual_backup_pending ? [$queued] : [$failed, $older]];
+?>
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backup summary fixture</title>
+<link rel="stylesheet" href="/test-bootstrap.css">
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body><main class="container py-3">
+<?php require dirname(__DIR__, 2) . '/views/customer/partials/service-backups.php'; ?>
+</main></body></html>

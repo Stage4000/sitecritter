@@ -192,6 +192,7 @@ jobs:
           node --test tests/Browser/CustomerProfileTest.mjs
           node --test --test-concurrency=2 tests/Browser/SignupFunnelTest.mjs tests/Browser/FormsReceiptWorkflowTest.mjs
           node --test tests/Browser/CustomerServiceNavigationTest.mjs
+          node --test tests/Browser/BackupSummaryTest.mjs
           mkdir -p "$MEDIA_SCREENSHOT_DIR"
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test tests/Browser/StoreMediaTest.mjs
