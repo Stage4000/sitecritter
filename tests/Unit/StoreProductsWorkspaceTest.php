@@ -5,6 +5,39 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/Support/StoreProductsFixture.php';
 
 return [
+    'Variant stock triage filters before pagination and stays on the owned product' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db): void {
+            $products = '/services/10/store/products';
+            test_assert_same(302, $send('POST', $products . '/new', store_product_draft())['status']);
+            $variants = $products . '/1/variants';
+            for ($i = 1; $i <= 27; $i++) {
+                $stock = $i === 1 ? '0' : ($i === 2 ? '3' : '8');
+                test_assert_same(302, $send('POST', $variants . '/new', store_variant_draft([
+                    'name' => 'Option ' . $i, 'sku' => 'OPTION-' . $i, 'stock_quantity' => $stock, 'available' => '1',
+                ]))['status']);
+            }
+            test_assert_same(302, $send('POST', $variants . '/new', store_variant_draft([
+                'name' => 'Disabled option', 'sku' => 'DISABLED', 'stock_quantity' => '0', 'available' => '0',
+            ]))['status']);
+            $db->exec('INSERT INTO website_store_settings (website_id, revision, low_stock_threshold, updated_at) VALUES (20,1,5,CURRENT_TIMESTAMP)');
+            $before = $db->query('SELECT id,stock_quantity,available FROM website_store_variants ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+            $out = $send('GET', $variants . '?stock=out');
+            test_assert_same(200, $out['status']);
+            test_assert_true(str_contains($out['body'], 'Option 1') && !str_contains($out['body'], 'Disabled option'), 'stock assertion 1');
+            test_assert_true(str_contains($out['body'], $variants . '/1?stock=out'), 'stock assertion 2');
+            $low = $send('GET', $variants . '?stock=low');
+            test_assert_true(str_contains($low['body'], 'Option 2') && !str_contains($low['body'], 'Option 1'), 'stock assertion 3');
+            $disabled = $send('GET', $variants . '?stock=unavailable');
+            test_assert_true(str_contains($disabled['body'], 'Disabled option') && !str_contains($disabled['body'], 'Option 1'), 'stock assertion 4');
+            $edit = $send('GET', $variants . '/2?stock=low');
+            test_assert_true(str_contains($edit['body'], 'href="' . $variants . '?stock=low"'));
+            $all = $send('GET', $variants);
+            test_assert_true(str_contains($all['body'], 'before=4'), 'Filtered list should retain the latest-page cursor.');
+            test_assert_same(422, $send('GET', $variants . '?stock%5B%5D=low')['status']);
+            test_assert_same(404, $send('GET', $variants . '?stock=out', [], 2)['status']);
+            test_assert_same($before, $db->query('SELECT id,stock_quantity,available FROM website_store_variants ORDER BY id')->fetchAll(PDO::FETCH_ASSOC));
+        });
+    },
     'Product draft availability filters before paging, with search, and never changes saved state' => static function (): void {
         with_store_products_fixture(static function (callable $send, PDO $db): void {
             $base = '/services/10/store/products';
