@@ -163,3 +163,30 @@ for (const theme of ['light', 'dark']) for (const reduced of ['no-preference', '
     assert.equal(focus.color, hover.color);
     assert.equal(focus.background, hover.background);
 });
+
+for (const [from, to] of [['dark', 'light'], ['light', 'dark']]) {
+    test(`Products create buttons keep readable contrast during ${from} to ${to} theme changes`, {timeout:30000}, async t => {
+        const page = await open(t, entries.find(e => e.view === 'admin/products'), {width:360, theme:from});
+        const labels = ['Create business email plan', 'Create domain service plan'];
+        for (const label of labels) {
+            const button = page.locator('button[type=submit]').filter({hasText:label});
+            await button.evaluate(async (el, from) => {
+                document.documentElement.dataset.bsTheme = from;
+                el.closest('details').open = true;
+                getComputedStyle(el).backgroundColor;
+                await Promise.all(el.getAnimations().map(animation => animation.finished));
+                await new Promise(requestAnimationFrame);
+                await new Promise(requestAnimationFrame);
+            }, from);
+            await button.scrollIntoViewIfNeeded();
+            assert.equal(await button.isVisible(), true);
+            await button.evaluate((el, to) => {
+                document.documentElement.dataset.bsTheme = to;
+                getComputedStyle(el).backgroundColor;
+                for (const animation of el.getAnimations()) { animation.pause(); animation.currentTime = 75; }
+            }, to);
+            assert.deepEqual((await audit(page, to)).filter(issue => issue.includes(label)), []);
+            assert.equal(await button.evaluate(el => getComputedStyle(el).transitionProperty), 'box-shadow');
+        }
+    });
+}
