@@ -513,6 +513,7 @@
                         <?php if ($parentId > 0): ?>
                             <p><a href="/services/<?= $parentId ?>#business-email">View linked email on the hosting site</a></p>
                         <?php endif; ?>
+                        <?php require __DIR__ . '/partials/mailbox-directory.php'; ?>
                         <?php if (!$emailActive): ?>
                             <p class="text-muted mb-3">This email service must be active before you can create mailboxes. <a href="#email-setup">Review setup and billing steps</a>.</p>
                         <?php elseif (count($service['mailboxes']) >= (int) $service['email_accounts']): ?>
@@ -576,7 +577,7 @@
                                 <section class="site-mailbox border rounded p-3 bg-white" aria-labelledby="mailbox-address-<?= (int) $mailbox['id'] ?>">
                                     <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
                                         <div>
-                                            <h3 class="h6 mb-1" id="mailbox-address-<?= (int) $mailbox['id'] ?>"><?= e($mailbox['email_address']) ?></h3>
+                                            <h3 class="h6 mb-1 text-break" tabindex="-1" style="scroll-margin-top:1rem" id="mailbox-address-<?= (int) $mailbox['id'] ?>"><?= e($mailbox['email_address']) ?></h3>
                                             <div class="small text-muted"><?= e((string) ($mailbox['display_name'] ?: 'No display name')) ?></div>
                                         </div>
                                         <span class="<?= e(status_class($mailbox['status'])) ?>"><?= e($mailbox['status']) ?></span>
