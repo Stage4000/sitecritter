@@ -50,7 +50,7 @@ $messageListQuery = http_build_query(['view'=>$messageFolder, 'before'=>$before,
         <h2 id="messages-list-heading"><?= $before !== null ? 'Older messages' : ($messageArchiveView ? 'Archived messages' : 'Newest messages') ?></h2>
         <ul class="list-unstyled" role="list" aria-labelledby="messages-list-heading">
         <?php foreach ($messages as $item): ?>
-            <li><a class="message-card" href="<?= e($messageWorkspacePath . '/' . $item['id'] . ($messageListQuery !== '' ? '?' . $messageListQuery : '')) ?>">
+            <li><a class="message-card" id="website-message-<?= e((string)$item['id']) ?>" href="<?= e($messageWorkspacePath . '/' . $item['id'] . ($messageListQuery !== '' ? '?' . $messageListQuery : '')) ?>">
                 <strong><?= e($item['submitted_name']) ?></strong>
                 <span><?= e($item['created_at']) ?> · <?= e($item['page_title']) ?></span>
                 <?php if (!empty($item['message_preview'])): ?>

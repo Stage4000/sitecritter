@@ -5,12 +5,17 @@ $messageArchiveView = !empty($archiveView);
 $messageListQuery = http_build_query(['view'=>$messageArchiveView ? 'archived' : null, 'before'=>$before,
     'alerts'=>!empty($alertAttention) ? 'attention' : null]);
 $messageListSuffix = $messageListQuery !== '' ? '?' . $messageListQuery : '';
+// Do not target the row when a move or alert-state change excluded it from these results.
+$messageMatchesList = $messageIsArchived === $messageArchiveView
+    && (empty($alertAttention) || in_array($message['email_state'] ?? '', ['failed_preflight', 'unknown'], true))
+    && ($before === null || (int)$message['id'] < $before);
+$messageReturnAnchor = $messageMatchesList ? '#website-message-' . (int)$message['id'] : '';
 ?>
 <div class="site-workspace site-messages">
     <p><?= e($website['name']) ?></p>
     <h1>Message from <?= e($message['submitted_name']) ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
-    <a class="site-link" href="<?= e($messageWorkspacePath . $messageListSuffix) ?>"><?= $messageArchiveView ? 'Back to archive' : 'Back to messages' ?></a>
+    <a class="site-link" href="<?= e($messageWorkspacePath . $messageListSuffix . $messageReturnAnchor) ?>"><?= $messageArchiveView ? 'Back to archive' : 'Back to messages' ?></a>
     <p><?= $messageIsArchived ? 'This message is saved in your archive.' : 'This message is saved in your inbox.' ?></p>
     <section class="mb-3" aria-labelledby="submitted-website-message">
         <h2 id="submitted-website-message">Message</h2>
