@@ -1,3 +1,4 @@
+<?php $showQuantityError = !empty($quantityInvalid) && !$recovery && $source !== null; ?>
 <div class="site-workspace" data-workspace-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1 id="store-quote-heading">Prepare checkout quote</h1>
@@ -9,7 +10,7 @@
         <?php endif; ?>
         <a class="site-link" href="<?= e($quotesPath) ?>">Checkout drafts</a>
     </div>
-    <?php if ($notice !== ''): ?><p class="alert alert-warning" role="alert" id="store-quote-notice"><?= e($notice) ?></p><?php endif; ?>
+    <?php if ($notice !== '' && !$showQuantityError): ?><p class="alert alert-warning" role="alert" id="store-quote-notice"><?= e($notice) ?></p><?php endif; ?>
     <?php if ($source !== null): ?>
         <h2 class="h4"><?= e($source['product_name']) ?><?php if ($source['variant_name'] !== null): ?> · <?= e($source['variant_name']) ?><?php endif; ?></h2>
         <p><?= e($source['price']) ?> USD per unit · SKU <?= e($source['sku']) ?></p>
@@ -18,13 +19,16 @@
         <?php if (($submittedQuantity ?? null) !== null): ?><p>Entered quantity <?= e($submittedQuantity) ?></p><?php endif; ?>
     <?php elseif ($source !== null): ?>
         <form class="card card-body p-4" method="post" action="<?= e($quotePath) ?>"
-              aria-labelledby="store-quote-heading"<?= $notice !== '' ? ' aria-describedby="store-quote-notice"' : '' ?>>
+              aria-labelledby="store-quote-heading"<?= $notice !== '' && !$showQuantityError ? ' aria-describedby="store-quote-notice"' : '' ?>>
             <?= csrf_input() ?>
             <input type="hidden" name="operation_key" value="<?= e($key) ?>">
             <input type="hidden" name="product_revision" value="<?= e((string) $productRevision) ?>">
             <?php if ($variantRevision !== null): ?><input type="hidden" name="variant_revision" value="<?= e((string) $variantRevision) ?>"><?php endif; ?>
             <label class="form-label fw-semibold" for="store-quote-quantity">Quantity</label>
-            <input class="form-control" style="min-height:48px;max-width:18rem" id="store-quote-quantity" name="quantity" value="<?= e($quantity) ?>" inputmode="numeric" maxlength="10" aria-describedby="store-quote-count-help" required>
+            <input class="form-control<?= $showQuantityError ? ' is-invalid' : '' ?>" style="min-height:48px;max-width:18rem"
+                id="store-quote-quantity" name="quantity" value="<?= e($quantity) ?>" inputmode="numeric" maxlength="10"
+                aria-describedby="store-quote-count-help<?= $showQuantityError ? ' store-quote-quantity-error' : '' ?>"<?= $showQuantityError ? ' aria-invalid="true"' : '' ?> required>
+            <?php if ($showQuantityError): ?><p class="invalid-feedback d-block" role="alert" id="store-quote-quantity-error"><?= e($notice) ?></p><?php endif; ?>
             <p class="form-text" id="store-quote-count-help"><?= $source['stock_quantity'] === null
                 ? 'Enter the estimated number of units.'
                 : 'Enter a whole number within the recorded stock of ' . e((string) $source['stock_quantity']) . ' units.' ?></p>

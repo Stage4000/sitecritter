@@ -68,9 +68,14 @@ return [
             test_assert_true(str_contains($send('GET', $variant)['body'], 'href="' . $variant . '/quote">Prepare quote'));
             $inputs = store_quote_fields(['variant_revision' => '1', 'quantity' => '2']);
             foreach (['0', '3', '-1', '1.5', '1e2'] as $value) {
-                test_assert_same(422, $send('POST', $variant . '/quote', ['quantity' => $value] + $inputs)['status']);
+                $invalid = $send('POST', $variant . '/quote', ['quantity' => $value] + $inputs);
+                test_assert_same(422, $invalid['status']);
+                test_assert_true(str_contains($invalid['body'], 'aria-describedby="store-quote-count-help store-quote-quantity-error" aria-invalid="true"'));
+                test_assert_true(str_contains($invalid['body'], 'id="store-quote-quantity-error"'));
             }
-            test_assert_same(422, $send('POST', $variant . '/quote', ['_csrf' => 'bad'] + $inputs)['status']);
+            $csrfFailure = $send('POST', $variant . '/quote', ['_csrf' => 'bad'] + $inputs);
+            test_assert_same(422, $csrfFailure['status']);
+            test_assert_true(str_contains($csrfFailure['body'], 'id="store-quote-notice"') && !str_contains($csrfFailure['body'], 'aria-invalid="true"'));
             test_assert_same(302, $send('POST', $variant . '/quote', $inputs)['status']);
             test_assert_same(2, (int) $db->query('SELECT stock_quantity FROM website_store_variants WHERE id = 1')->fetchColumn());
             test_assert_same(3980, (int) $db->query('SELECT subtotal_minor FROM website_store_checkout_drafts WHERE id = 1')->fetchColumn());
