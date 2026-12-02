@@ -20,7 +20,8 @@ $server = new PDO($dsn, (string) getenv('MIGRATION_TEST_USER'), (string) getenv(
 $database = 'sitecritter_free_website_fixture_' . bin2hex(random_bytes(8));
 $server->exec('CREATE DATABASE `'.$database.'`');
 try {
-    $app = new Application(['url'=>'https://fixture.invalid','db'=>['dsn'=>$dsn.';dbname='.$database,
+    $app = new Application(['url'=>'https://fixture.invalid','name'=>'SiteCritter Fixture',
+        'paths'=>['views'=>dirname(__DIR__, 2).'/views'],'db'=>['dsn'=>$dsn.';dbname='.$database,
         'user'=>(string) getenv('MIGRATION_TEST_USER'), 'pass'=>(string) getenv('MIGRATION_TEST_PASSWORD'),
         'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]],
         'notifications'=>['email_transport'=>'log']]);
@@ -58,6 +59,12 @@ try {
     $app->catalog()->createProductWithPlan($positive,1);
     $paid=(int) $pdo->query('SELECT MAX(id) FROM plans')->fetchColumn();
 
+    $app->router()->get('/catalog',[CustomerController::class,'catalog']);
+    $catalog = static function () use ($app): string {
+        $response=$app->router()->dispatch(new Request('GET','/catalog',[],[],'',['REMOTE_ADDR'=>'192.0.2.70']),$app);
+        test_assert_same(200,(new ReflectionProperty(Response::class,'status'))->getValue($response));
+        return (string)(new ReflectionProperty(Response::class,'body'))->getValue($response);
+    };
     $app->router()->post('/orders/free-website',[CustomerController::class,'startFreeWebsite']);
     $dispatch = static function (int $plan, string $token='free-fixture') use ($app): array {
         $r=$app->router()->dispatch(new Request('POST','/orders/free-website',[],['plan_id'=>(string)$plan,'_csrf'=>$token],'',['REMOTE_ADDR'=>'192.0.2.70']),$app);
@@ -86,6 +93,10 @@ try {
     test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM services')->fetchColumn());
 
     $role(2);
+    $grant = new FreeWebsiteSignup($app);
+    test_assert_same([$free=>['started'=>false,'service_id'=>null]],$grant->enrollmentStates(1));
+    test_assert_same([],$grant->enrollmentStates(2));
+    test_assert_true(str_contains($catalog(),'action="/orders/free-website"'));
     $r=$dispatch($free);
     test_assert_same(303,$r[0]);
     test_assert_true(preg_match('/^\/services\/[1-9][0-9]*#website$/D',$r[1]['Location'])===1);
@@ -97,8 +108,11 @@ try {
         test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM '.$table)->fetchColumn());
     }
     $prior = $pdo->query('SELECT * FROM services WHERE customer_id=1 AND plan_id='.$free)->fetch(PDO::FETCH_ASSOC);
-    $grant = new FreeWebsiteSignup($app);
+    test_assert_same([$free=>['started'=>true,'service_id'=>(int)$prior['id']]],$grant->enrollmentStates(1));
     test_assert_true($grant->grantedTo($prior));
+    $consumedCatalog = $catalog();
+    test_assert_true(str_contains($consumedCatalog,'href="/services/'.(int)$prior['id'].'#website"'));
+    test_assert_true(!str_contains($consumedCatalog,'action="/orders/free-website"'));
     test_assert_same(false, $grant->grantedTo(array_replace($prior, ['customer_id'=>2])));
     test_assert_same(false, $grant->grantedTo(array_replace($prior, ['plan_id'=>$legacy])));
     $pdo->exec("UPDATE service_events SET event_type='other' WHERE service_id=".(int)$prior['id']);
@@ -137,7 +151,15 @@ try {
     $other=$dispatch($free);
     test_assert_true($other[1]['Location']!==$r[1]['Location'] && str_starts_with($other[1]['Location'],'/services/'));
     $pdo->exec('UPDATE free_website_enrollments SET service_id=NULL WHERE customer_id=2 AND plan_id='.$free);
+    test_assert_same([$free=>['started'=>true,'service_id'=>null]],$grant->enrollmentStates(2));
+    $pdo->exec('UPDATE free_website_enrollments SET service_id=NULL WHERE customer_id=1 AND plan_id='.$free);
+    $pdo->exec('UPDATE free_website_enrollments SET service_id='.(int)$prior['id'].' WHERE customer_id=2 AND plan_id='.$free);
+    test_assert_same([$free=>['started'=>true,'service_id'=>null]],$grant->enrollmentStates(2));
     test_assert_same('/catalog',$dispatch($free)[1]['Location']);
+    $mismatched = $catalog();
+    test_assert_true(str_contains($mismatched,'original website is no longer available'));
+    test_assert_true(!str_contains($mismatched,'href="/services/'.(int)$prior['id'].'#website"'));
+    test_assert_true(!str_contains($mismatched,'action="/orders/free-website"'));
     $pdo->exec('UPDATE plans SET is_active=0 WHERE id='.$free);
     test_assert_same('/catalog',$dispatch($free)[1]['Location']);
     test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM jobs')->fetchColumn());

@@ -44,13 +44,23 @@ final class FreeWebsiteSignup
         return is_array($terms) && self::eligible($terms);
     }
 
-    /** @return list<int> */
-    public function approvedPlanIds(int $customerId): array
+    /** @return array<int, array{started: bool, service_id: ?int}> */
+    public function enrollmentStates(int $customerId): array
     {
-        $query = $this->app->db()->pdo()->prepare('SELECT plan_id FROM free_website_enrollments
-            WHERE customer_id = ? AND (consumed_at IS NULL OR service_id IS NOT NULL)');
+        $query = $this->app->db()->pdo()->prepare("SELECT g.plan_id, g.consumed_at, g.service_id AS recorded_service_id, s.id AS owned_service_id
+            FROM free_website_enrollments g
+            LEFT JOIN services s ON s.id = g.service_id AND s.customer_id = g.customer_id
+                AND s.plan_id = g.plan_id AND s.service_type = 'website_hosting' AND s.billing_status = 'not_required'
+                AND EXISTS (SELECT 1 FROM service_events e WHERE e.service_id = s.id AND e.event_type = 'free_website_granted')
+            WHERE g.customer_id = ?");
         $query->execute([$customerId]);
-        return array_values(array_map('intval', $query->fetchAll(PDO::FETCH_COLUMN)));
+        $states = [];
+        foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $started = $row['consumed_at'] !== null || $row['recorded_service_id'] !== null;
+            $states[(int) $row['plan_id']] = ['started' => $started,
+                'service_id' => $row['consumed_at'] !== null && $row['owned_service_id'] !== null ? (int) $row['owned_service_id'] : null];
+        }
+        return $states;
     }
 
     public function approve(int $customerId, int $planId, int $actorUserId): bool
