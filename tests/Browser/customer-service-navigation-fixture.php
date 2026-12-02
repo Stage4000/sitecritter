@@ -61,6 +61,15 @@ while (($line = fgets(STDIN)) !== false) {
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
         'invoices' => [], 'subscriptions' => [], 'notifications' => []];
     if ($path === '/dashboard') {
+        if (($query['invoice_fixture'] ?? null) === '1') {
+            $invoice = ['order_type' => 'renewal', 'due_at' => '2026-12-10', 'total_amount' => 19.00, 'paid_at' => null];
+            $data['invoices'] = [
+                ['id' => 41, 'status' => 'unpaid'] + $invoice,
+                ['id' => 42, 'status' => 'overdue'] + $invoice,
+                ['id' => 43, 'status' => 'paid', 'paid_at' => '2026-12-01'] + $invoice,
+                ['id' => 44, 'status' => 'waived'] + $invoice,
+            ];
+        }
         $data['serviceSearch'] = App\Services\DashboardServiceSearch::query($query['service_search'] ?? null);
         $content = $app->view()->renderStandalone('customer/dashboard', $data);
     } else {
@@ -90,7 +99,15 @@ while (($line = fgets(STDIN)) !== false) {
         if ($path === '/services/10') {
             $data['domain_check_feedback'] = ['domain_id' => 21, 'type' => 'success', 'message' => 'DNS check queued. The last recorded result stays visible until the new check finishes.'];
         }
+        $domainSearch = $service['service_type'] === 'website_hosting' ? App\Services\DashboardServiceSearch::query($query['domain_search'] ?? null) : '';
+        $connectedDomains = $service['domains'];
+        if ($domainSearch !== '') {
+            $connectedDomains = array_values(array_filter($connectedDomains, static fn (array $domain): bool =>
+                stripos((string) $domain['domain_name'], $domainSearch) !== false));
+        }
+        $data['dnsRecordFilter'] = App\Services\SavedDnsRecordFilter::apply($service['dns_records'], $query['dns_type'] ?? null);
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
+            'domainSearch' => $domainSearch, 'connectedDomains' => $connectedDomains,
             'onboarding' => (new App\Services\OnboardingService())->serviceChecklist($service)]);
     }
     $html = $app->view()->renderStandalone('layouts/app', $data + ['content' => $content, 'platformDisplayName' => 'SiteCritter']);

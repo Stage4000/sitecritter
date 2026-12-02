@@ -63,8 +63,11 @@ test('return from a saved preview to the original filtered older draft and focus
     });
     const list = origin + '/services/10/articles?topic=Tips%20%26%20Tools';
     await page.goto(list);
+    assert.equal(await page.getByText('Quick & useful <draft> overview', { exact: true }).count(), 0);
     await page.getByRole('link', { name: 'Older articles' }).press('Enter');
     await page.waitForURL(list + '&before=3');
+    assert.equal(await page.getByText('Quick & useful <draft> overview', { exact: true }).count(), 1);
+    assert.equal(await page.locator('article.message-card draft').count(), 0);
     const preview = page.getByRole('link', { name: 'Preview saved draft: Tip 2' });
     await preview.press('Enter');
     await page.getByRole('heading', { name: 'Preview saved draft' }).waitFor();
@@ -85,4 +88,41 @@ test('return from a saved preview to the original filtered older draft and focus
         assert.equal(response.status(), 200);
         assert.equal(await page.getByRole('link', { name: 'Back to saved drafts' }).getAttribute('href'), '/services/10/articles');
     }
+});
+
+for(const width of [390,1280])test('choose an exact saved topic from outside the current filtered page at '+width+'px',{timeout:25000},async t=>{
+    const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false});
+    t.after(()=>context.close());const page=await context.newPage();const origin='https://topic-catalog.example.test';
+    const served=fileURLToPath(new URL('./article-list-return-fixture.php',import.meta.url));
+    let posts=0;
+    await context.route('**/*',async route=>{
+        const req=route.request(),url=new URL(req.url());assert.equal(url.origin,origin);
+        if(req.method()!=='GET')posts++;
+        assert.equal(req.method(),'GET','Choosing a topic must not write a draft or publish.');
+        const rendered=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',[served,url.pathname+url.search],{encoding:'utf8'}));
+        await route.fulfill({status:rendered.status,contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'</style></head><body>'+rendered.html+'</body></html>'});
+    });
+    await page.goto(origin+'/services/10/articles?topic=Tips%20%26%20Tools&before=3');
+    assert.equal(await page.getByRole('heading',{name:'Another topic',exact:true}).count(),0);
+    const topics=page.getByLabel('Saved topic',{exact:true});
+    assert.deepEqual(await topics.locator('option').allTextContents(),['All topics','News','Tips & Tools']);
+    assert.equal(await topics.inputValue(),'Tips & Tools');
+    await topics.selectOption('News');
+    const apply=page.getByRole('button',{name:'Show saved topic',exact:true});
+    await page.keyboard.press('Tab');await apply.focus();
+    assert.ok((await apply.boundingBox()).height>=44);
+    await apply.press('Enter');await page.waitForURL(url=>url.searchParams.get('topic')==='News'&&!url.searchParams.has('before'));
+    await page.getByRole('heading',{name:'Another topic',exact:true}).waitFor();
+    assert.equal(await page.getByRole('heading',{name:'Tip 2',exact:true}).count(),0);
+    assert.equal(await page.getByRole('textbox',{name:'Topic',exact:true}).inputValue(),'News');
+    await page.getByRole('textbox',{name:'Topic',exact:true}).fill('A manual topic not in the catalog');
+    await page.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter');
+    await page.getByRole('heading',{name:'No saved drafts use A manual topic not in the catalog',exact:true}).waitFor();
+    assert.deepEqual(await topics.locator('option').allTextContents(),['All topics','News','Tips & Tools']);
+    await topics.selectOption('');
+    await apply.press('Enter');await page.waitForURL(url=>url.searchParams.get('topic')==='');
+    await page.getByRole('heading',{name:'Saved drafts',exact:true}).waitFor();
+    assert.equal(posts,0);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.match(await page.locator('body').innerText(),/private drafts.*Publishing is not available/s);
+    assert.equal((await page.goto(origin+'/services/11/articles')).status(),404);
 });
