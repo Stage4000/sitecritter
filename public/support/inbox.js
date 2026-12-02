@@ -37,6 +37,7 @@ async function loadInbox(){
  activeUser=Number(result.user_id);
  choices('workspace',result.workspaces,'Choose a support workspace',changedUser);if(changedUser)$('workspace').value=String(workspace);
  choices('assigned',result.agents,'Unassigned',changedUser);
+ selfAssignmentControl();
  deviceControls(result);
  nextInboxBefore=result.tickets.length===100?Math.min(...result.tickets.map(ticket=>Number(ticket.id))):0;
  $('older-tickets').disabled=!nextInboxBefore;$('newest-tickets').disabled=!inboxBefore;
@@ -73,7 +74,7 @@ async function openTicket(id){
  if(pending){state('Resolve the uncertain reply before switching tickets, or reload to abandon it.',true);return}
  if(Number(id)===conversation){try{await loadHistory()}catch(error){state(error.message,true)};return}
  if(!canLeave())return;
- conversation=Number(id);cursor=0;version=0;ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;rendered.clear();$('messages').replaceChildren();$('internal').checked=false;epoch++;
+ conversation=Number(id);cursor=0;version=0;$('assign-self').disabled=true;ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;rendered.clear();$('messages').replaceChildren();$('internal').checked=false;epoch++;
  try{await loadHistory()}catch(e){state(e.message,true)}; // No implicit read acknowledgement until content is actually shown.
 }
 async function loadHistory(){
@@ -83,6 +84,7 @@ async function loadHistory(){
  $('subject').textContent=result.ticket.subject;version=Number(result.ticket.version);
  if(!ticketDirty&&document.activeElement!==$('ticket-status'))$('ticket-status').value=result.ticket.status;
  if(!ticketDirty&&document.activeElement!==$('assigned'))$('assigned').value=result.ticket.assigned_user_id||'';
+ selfAssignmentControl();
  for(const message of result.messages){
   if(rendered.has(String(message.id)))continue;rendered.add(String(message.id));
   const row=node('article','','message'+(message.visibility==='internal'?' internal':''));
@@ -105,7 +107,7 @@ $('newest-tickets').onclick=()=>ticketPage(0);
 $('workspace-form').onsubmit=async e=>{
  e.preventDefault();
  if(!canLeave()){$('workspace').value=workspace?String(workspace):'';return}
- clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;inboxBefore=0;nextInboxBefore=0;
+ clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;inboxBefore=0;nextInboxBefore=0;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('internal').checked=false;$('subject').textContent='Select a ticket';
  workspace=Number($('workspace').value);if(!Number.isSafeInteger(workspace)||workspace<1)return;
@@ -136,6 +138,17 @@ $('ticket-form').onsubmit=async e=>{
   await loadHistory();
  }
 };
+function selfAssignmentControl(){
+ $('assign-self').disabled=!conversation||version<1||![...$('assigned').options].some(row=>row.value===String(activeUser));
+}
+$('assign-self').onclick=()=>{
+ const assigned=$('assigned');
+ if(!conversation||version<1||![...assigned.options].some(row=>row.value===String(activeUser)))return;
+ if(pending){state('Resolve the uncertain reply before changing assignment.',true);return}
+ if(assigned.value===String(activeUser)){assigned.focus();state('You are already selected in this form. No assignment choice changed.');return}
+ assigned.value=String(activeUser);assigned.dispatchEvent(new Event('change',{bubbles:true}));assigned.focus();
+ state('Your assignment choice is not saved. Choose Update ticket to save it.');
+};
 for(const id of ['ticket-status','assigned'])$(id).onchange=()=>{if(!ticketDirty)editVersion=version;ticketDirty=true;$('refresh-ticket').hidden=false};
 $('refresh-ticket').onclick=async()=>{
  ticketDirty=false;ticketConflict=false;editVersion=0;
@@ -156,7 +169,7 @@ function deviceControls(result){
  $('support-signin').hidden=result.persistent===false;
 }
 function clearPrivate(heading){
- epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;activeUser=0;inboxBefore=0;nextInboxBefore=0;
+ epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;activeUser=0;inboxBefore=0;nextInboxBefore=0;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();$('body').value='';$('subject').textContent=heading;
  $('workspace').replaceChildren(option('','Choose a support workspace'));$('assigned').replaceChildren(option('','Unassigned'));
