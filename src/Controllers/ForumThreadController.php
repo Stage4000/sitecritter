@@ -62,16 +62,22 @@ final class ForumThreadController
                 default => null,
             };
             $threadId = in_array($screen, ['edit', 'move'], true) ? $this->id($request->route('threadId')) : null;
+            $rawSearch = $screen === 'list' ? $request->input('q') : null;
+            $search = is_string($rawSearch) && strlen($rawSearch) <= 480 && mb_check_encoding($rawSearch, 'UTF-8') ? trim($rawSearch) : '';
+            $searchInvalid = $rawSearch !== null && (!is_string($rawSearch) || strlen($rawSearch) > 480
+                || !mb_check_encoding($rawSearch, 'UTF-8') || mb_strlen($search, 'UTF-8') > 120);
+            if ($searchInvalid) { $search = ''; }
             $threads = $this->app->forumThreads();
             $context = $threads->workspace($customerId, $serviceId, $categoryId, $threadId,
-                $screen === 'list' ? $this->optionalId($request->input('before')) : null);
+                $screen === 'list' && !$searchInvalid ? $this->optionalId($request->input('before')) : null, $search);
             $context += ['workspaceSection' => 'forum', 'workspaceForumEditor' => true];
 
             if ($screen === 'list') {
                 $directory = $this->app->forumCategories()->workspace($customerId, $serviceId);
                 $context['threadCategoryLinks'] = $directory['categories'];
                 $context['threadCategoryLinksMore'] = $directory['nextBefore'] !== null;
-                return $this->app->render('customer/forum-threads', $context);
+                return $this->app->render('customer/forum-threads', $context + ['threadSearch' => $search, 'threadSearchInvalid' => $searchInvalid],
+                    $searchInvalid ? 422 : 200);
             }
             if ($screen === 'move') {
                 $context['destinations'] = $this->app->forumCategories()->workspace(
