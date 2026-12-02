@@ -176,8 +176,12 @@ def run():
         fixture("image")
         assert get("/blog/first-article/")[2] == article[2] and get(path)[2] == image[2]
         old_layout = review(second)
+        layout_page = fixture("route", path="/services/10/builder/blog-layout")
+        assert layout_page["status"] == 200
+        layout_form = {name: re.search(r'name="' + name + r'" value="([^"<>]*)"', layout_page["body"])[1]
+                       for name in ("_csrf", "layout_identity", "revision")}
         saved = fixture("route", path="/services/10/builder/blog-layout", method="POST",
-                        form={"_csrf": "synthetic-blog-release-review", "layout": "feature", "revision": "0"})
+                        form={**layout_form, "layout": "feature"})
         assert saved["status"] == 303
         reject(old_layout[0], approval(old_layout[1]))
         assert get("/blog/")[2] == index[2] and get("/blog/first-article/")[2] == article[2]
