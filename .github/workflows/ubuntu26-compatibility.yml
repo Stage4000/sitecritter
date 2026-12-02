@@ -59,7 +59,7 @@ jobs:
         ports:
           - 3307:3306
         options: >-
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-cmd="healthcheck.sh --connect"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
@@ -78,6 +78,32 @@ jobs:
           php-version: '8.5'
           extensions: pdo_mysql, pdo_sqlite
           tools: phpstan:2.1.51
+
+      - name: Verify authenticated MariaDB fixture readiness
+        if: matrix.lane == 'Database'
+        env:
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+        run: |
+          for attempt in $(seq 1 10); do
+            if timeout 5s php -r '
+              try {
+                  $pdo = new PDO(getenv("MIGRATION_TEST_DSN"), getenv("MIGRATION_TEST_USER"),
+                      getenv("MIGRATION_TEST_PASSWORD"), [PDO::ATTR_TIMEOUT => 2]);
+                  $support = $pdo->query("SELECT SUPPORT FROM information_schema.ENGINES WHERE ENGINE = " . $pdo->quote("InnoDB"))->fetchColumn();
+                  exit(in_array($support, ["YES", "DEFAULT", "ENABLED"], true) ? 0 : 1);
+              } catch (Throwable) {
+                  exit(1);
+              }
+            '; then
+              echo "CI fixture is accepting authenticated TCP connections with InnoDB."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::CI fixture never became ready with authenticated TCP and InnoDB."
+          exit 1
 
       - name: Run repository lint checks
         if: matrix.lane == 'Core'

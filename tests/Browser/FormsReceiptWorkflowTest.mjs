@@ -662,8 +662,13 @@ for (const [width,javascript] of [[390,false],[1280,true]]) test('Inbox search p
     await search.fill('0');await page.getByRole('button',{name:'Search messages',exact:true}).press('Enter');
     await page.locator('.message-card').first().press('Enter');
     await page.getByRole('button',{name:'Archive message',exact:true}).press('Enter');
+    // The old detail URL already has q=0. Wait for the archive redirect to
+    // land before changing the synthetic customer or starting another GET.
+    await page.getByRole('button',{name:'Restore to inbox',exact:true}).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('q'),'0');
     controls.customer=2;
-    assert.equal((await page.goto(inbox+'?q=visitor')).status(),404);
+    const foreignInbox=await page.goto(inbox+'?q=visitor');
+    assert.ok(foreignInbox,'The cross-customer inbox GET returned a response');
+    assert.equal(foreignInbox.status(),404);
     assert.deepEqual(unexpected,[]);
 });
