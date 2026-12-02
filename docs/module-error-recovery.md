@@ -14,6 +14,9 @@ an error screen does not claim a write failed or succeeded. Exception text and
 request-provided labels are not displayed. Source-owned module labels and useful
 document titles remain available without JavaScript or illustrations.
 
+Media retains its standalone, database-independent fallback when the normal
+authenticated shell cannot render, with the same dashboard action label.
+
 The PHP regressions check actual application rendering for all three statuses,
 conflicting legacy flags, redaction, omitted Forum flags and routed Store
 authorization/database failures. Native Chromium checks all seven panels in
