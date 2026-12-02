@@ -519,3 +519,94 @@ test('private library and previews reauthorize after logout and restored history
     await page.getByRole('heading', {name: /Sign in/i}).waitFor();
     assert.equal(await page.getByRole('heading', {name: 'Private media before logout.png', exact: true}).count(), 0);
 });
+
+test('Media copies only the chosen displayed address by keyboard and waits for clipboard acknowledgement', {timeout:30000}, async t => {
+    const {page,context,control,origin}=await environment(t);
+    await control({op:'seed',service:10,name:'Chosen.png'});
+    await control({op:'seed',service:10,name:'Other.png'});
+    const before=await control({op:'state'});
+    await context.addInitScript(() => {
+        window.copyCalls=[];
+        Object.defineProperty(navigator,'clipboard',{value:{writeText: value => {
+            window.copyCalls.push(value);
+            return new Promise(resolve=>window.finishCopy=resolve);
+        }}});
+    });
+    let posts=0;page.on('request',r=>{if(r.method()==='POST')posts++;});
+    await page.setViewportSize({width:390,height:950});
+    await page.goto(origin+'/services/10/media');
+    const card=page.locator('.media-card').filter({has:page.getByRole('heading',{name:'Chosen.png',exact:true})});
+    await card.getByText('Image address',{exact:true}).click();
+    const copy=card.getByRole('button',{name:/^Copy image address/});
+    const input=card.getByRole('textbox',{name:'Image address for Chosen.png',exact:true});
+    const value=await input.inputValue();
+    assert.equal(await page.evaluate(()=>window.copyCalls.length),0);
+    await page.keyboard.press('Tab');await copy.focus();
+    assert.equal(await copy.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
+    assert.ok((await copy.boundingBox()).height>=44);
+    await copy.press('Enter');
+    await card.getByRole('status').filter({hasText:'Copying image address...'}).waitFor();
+    assert.equal(await copy.isDisabled(),true);
+    await copy.evaluate(el=>el.click());
+    assert.deepEqual(await page.evaluate(()=>window.copyCalls),[value]);
+    assert.equal(await card.getByRole('status').innerText(),'Copying image address...');
+    await page.evaluate(()=>window.finishCopy());
+    await card.getByRole('status').filter({hasText:'Image address copied. Your drafts have not changed.'}).waitFor();
+    assert.equal(await copy.isEnabled(),true);
+    assert.deepEqual(await page.locator('.media-card').filter({has:page.getByRole('heading',{name:'Other.png',exact:true})}).locator('[data-media-copy-status]').allTextContents(),['']);
+    assert.equal(posts,0);assert.deepEqual(await control({op:'state'}),before);await fits(page);
+});
+
+test('Media selects the exact address for manual copying after clipboard denial and allows retry', {timeout:30000}, async t => {
+    const {page,context,control,origin}=await environment(t);
+    await control({op:'seed',service:10,name:'Retry.png'});
+    await context.addInitScript(() => {
+        window.copyAllowed=false;
+        Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{
+            if(!window.copyAllowed)throw new DOMException('Denied','NotAllowedError');
+            window.copiedAddress=value;
+        }}});
+    });
+    await page.emulateMedia({colorScheme:'dark'});
+    await page.goto(origin+'/services/10/media');
+    await page.getByText('Image address',{exact:true}).click();
+    const copy=page.getByRole('button',{name:/^Copy image address/});
+    const input=page.getByRole('textbox',{name:'Image address for Retry.png',exact:true});
+    await copy.click();
+    await page.locator('[data-media-copy-status]').filter({hasText:'Could not copy automatically.'}).waitFor();
+    assert.deepEqual(await input.evaluate(el=>({focused:el===document.activeElement,start:el.selectionStart,end:el.selectionEnd,length:el.value.length})),
+        {focused:true,start:0,end:(await input.inputValue()).length,length:(await input.inputValue()).length});
+    assert.equal(await copy.isEnabled(),true);
+    await page.evaluate(()=>window.copyAllowed=true);
+    await copy.click();
+    await page.locator('[data-media-copy-status]').filter({hasText:'Image address copied.'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.copiedAddress),await input.inputValue());
+    await page.evaluate(()=>navigator.clipboard.writeText=()=>new Promise((resolve,reject)=>window.rejectCopy=reject));
+    await copy.click();
+    await page.locator('[data-media-copy-status]').filter({hasText:'Copying image address...'}).waitFor();
+    await page.getByText('Add an image',{exact:true}).click();
+    const description=page.getByLabel('Image description (optional)',{exact:true});
+    await description.fill('Keep my newer upload description');
+    await page.evaluate(()=>window.rejectCopy(new DOMException('Denied','NotAllowedError')));
+    await page.locator('[data-media-copy-status]').filter({hasText:'Select the address above'}).waitFor();
+    assert.equal(await description.evaluate(el=>el===document.activeElement),true);
+    assert.equal(await description.inputValue(),'Keep my newer upload description');
+
+    await fits(page);
+});
+
+for(const javascript of [false,true])test('Media keeps manual image addresses with '+(javascript?'no clipboard API':'JavaScript disabled'),{timeout:30000},async t=>{
+    const {page,context,control,origin}=await environment(t,{javaScriptEnabled:javascript});
+    await control({op:'seed',service:10,name:'Manual.png'});
+    if(javascript)await context.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}));
+    const before=await control({op:'state'});
+    await page.goto(origin+'/services/10/media');
+    await page.getByText('Image address',{exact:true}).click();
+    assert.equal(await page.getByRole('button',{name:/^Copy image address/}).count(),0);
+    const input=page.getByRole('textbox',{name:'Image address for Manual.png',exact:true});
+    await input.focus();await input.press('Control+A');
+    assert.equal(await input.getAttribute('readonly'),'');
+    assert.equal(await input.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),await input.inputValue());
+    assert.ok((await input.inputValue()).startsWith('/uploads/service-10/'));
+    assert.deepEqual(await control({op:'state'}),before);
+});

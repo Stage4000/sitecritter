@@ -43,6 +43,7 @@ $filteredPath = $topic === null ? $articlesPath : $articlesPath . '?topic=' . ra
                 $savedTopic = $item['category'] ?? '';
                 $draftPath = $articlesPath . '/' . (int) $item['id'];
                 $draftTitle = (string) $item['title'];
+                $savedSummary = trim((string) ($item['summary'] ?? ''));
             ?>
             <article class="message-card">
                 <h3 class="h5 text-break" id="article-draft-<?= (int) $item['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem"><?= e($draftTitle) ?></h3>
@@ -58,6 +59,9 @@ $filteredPath = $topic === null ? $articlesPath : $articlesPath . '?topic=' . ra
                         <p class="small mb-1">A saved time plan alone does not confirm scheduling or publication.</p>
                         <a class="site-link" href="<?= e($articlesPath . '/time-preview?article=' . (int)$item['id']) ?>" aria-label="Review saved time plan: <?= e($draftTitle) ?>">Review saved time plan</a>
                     </section>
+                <?php endif; ?>
+                <?php if ($savedSummary !== ''): ?>
+                    <p class="mt-2 mb-1 text-break"><?= e($savedSummary) ?></p>
                 <?php endif; ?>
                 <div class="d-flex flex-wrap gap-2 mt-2">
                     <a class="site-link" href="<?= e($draftPath) ?>"
