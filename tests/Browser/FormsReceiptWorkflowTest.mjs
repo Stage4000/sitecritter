@@ -195,7 +195,8 @@ test('an owner finds the inbox from Overview and keeps the older page after read
     assert.ok(await back.evaluate(link => link === document.activeElement && link.getBoundingClientRect().height >= 44
         && getComputedStyle(link).outlineStyle === 'solid'));
     await owner.keyboard.press('Enter');
-    await owner.waitForURL(platformOrigin + olderPath);
+    await owner.waitForURL(platformOrigin + olderPath + '#website-message-1');
+    assert.ok(await row.evaluate(link => link === document.activeElement), 'Returned row resumes keyboard focus');
     await owner.getByRole('link', { name: 'Newest messages', exact: true }).press('Enter');
     await owner.waitForURL(inbox);
     await owner.getByRole('link', { name: 'Archive', exact: true }).press('Enter');
@@ -222,8 +223,19 @@ test('an owner can filter saved messages with failed or unconfirmed alerts witho
     await page.getByRole('link', { name: /Sample visitor 27/ }).press('Enter');
     await page.waitForURL(inbox + '/27?alerts=attention');
     await page.getByRole('link', { name: 'Back to messages', exact: true }).press('Enter');
-    await page.waitForURL(inbox + '?alerts=attention');
+    await page.waitForURL(inbox + '?alerts=attention#website-message-27');
+    const returnedCard = page.getByRole('link', { name: /Sample visitor 27/ });
+    assert.ok(await returnedCard.evaluate(link => {
+        const rect = link.getBoundingClientRect();
+        return link === document.activeElement && rect.top >= 0 && rect.top < innerHeight
+            && getComputedStyle(link).outlineStyle === 'solid';
+    }), 'Matching message has visible keyboard focus on a phone without JavaScript');
     assert.equal(await page.getByText('Sample visitor 26', { exact: true }).count(), 0);
+    assert.equal((await page.goto(inbox + '/26?alerts=attention')).status(), 200);
+    assert.equal(await page.getByRole('link', { name: 'Back to messages', exact: true }).getAttribute('href'),
+        '/services/10/forms?alerts=attention', 'Message excluded by the restored filter has no row fragment');
+    await page.getByRole('link', { name: 'Back to messages', exact: true }).press('Enter');
+    await page.waitForURL(inbox + '?alerts=attention');
     await page.getByRole('link', { name: 'Archive', exact: true }).press('Enter');
     await page.waitForURL(inbox + '?view=archived&alerts=attention');
     await page.getByRole('link', { name: /Archived sample visitor/ }).waitFor();
@@ -245,6 +257,8 @@ test('an owner can archive and restore a saved message by keyboard on a phone wi
     assert.equal(expired.location, new URL(messageUrl).pathname);
     await owner.getByRole('button', { name: 'Archive message', exact: true }).press('Enter');
     await owner.getByText('This message is saved in your archive.', { exact: true }).waitFor();
+    assert.equal(await owner.getByRole('link', { name: 'Back to messages', exact: true }).getAttribute('href'),
+        '/services/10/forms', 'A message moved out of this folder has no row fragment');
     await checkWidth(owner);
     await owner.getByRole('link', { name: 'Back to messages', exact: true }).press('Enter');
     await owner.getByRole('heading', { name: 'No messages yet' }).waitFor();
@@ -260,7 +274,9 @@ test('an owner can archive and restore a saved message by keyboard on a phone wi
     assert.equal(denied.status, 404);
     await owner.getByRole('button', { name: 'Restore to inbox', exact: true }).press('Enter');
     await owner.getByText('This message is saved in your inbox.', { exact: true }).waitFor();
-    await owner.getByRole('link', { name: 'Back to archive', exact: true }).press('Enter');
+    const backToArchive = owner.getByRole('link', { name: 'Back to archive', exact: true });
+    assert.equal(await backToArchive.getAttribute('href'), '/services/10/forms?view=archived');
+    await backToArchive.press('Enter');
     await owner.getByRole('heading', { name: 'No archived messages' }).waitFor();
     await owner.getByRole('link', { name: 'Inbox', exact: true }).press('Enter');
     await owner.getByRole('link', { name: /Archive sample visitor/ }).waitFor();
@@ -316,7 +332,7 @@ test('desktop keyboard journey saves once, explains validation or uncertainty, a
     assert.equal(await owner.locator('.message-body b').count(), 0);
     assert.match(await owner.locator('main').innerText(), /Email notifications were off/);
     await owner.getByRole('link', { name: 'Back to messages', exact: true }).press('Enter');
-    await owner.waitForURL(inbox);
+    await owner.waitForURL(inbox + '#website-message-1');
     assert.equal(await owner.getByText('Another sample sender').count(), 0);
     controls.customer = 2;
     assert.equal((await owner.goto(inbox + '/1')).status(), 404);
