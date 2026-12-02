@@ -86,6 +86,7 @@ test('variant name or SKU search keeps filtered context on a narrow no-JS screen
     await page.goto(origin + variants);
     await page.getByRole('searchbox', {name:'Find a variant by name or SKU'}).fill('mug-blue');
     await keyboard(page, page.getByRole('button', {name:'Filter', exact:true}));
+    await page.waitForURL(url => url.pathname === variants && url.searchParams.get('q') === 'mug-blue', { waitUntil: 'commit' });
     await page.getByRole('link', {name:'Blue glaze', exact:true}).waitFor();
     assert.equal(await page.getByRole('link', {name:'Red clay', exact:true}).count(), 0);
     assert.equal(new URL(page.url()).searchParams.get('q'), 'mug-blue');
@@ -424,7 +425,7 @@ for (const [width,javascript] of [[390,false],[1280,true]]) test('find saved quo
     const search = page.getByRole('searchbox', {name:'Find a saved quote by item name or SKU', exact:true});
     await search.fill('ceramic-01');
     await keyboard(page, page.getByRole('button', {name:'Search', exact:true}));
-    await page.waitForURL(origin + quotes + '?q=ceramic-01');
+    await page.waitForURL(url => url.pathname === quotes && url.searchParams.get('q') === 'ceramic-01' && !url.searchParams.get('saved_from') && !url.searchParams.get('saved_through'));
     const first = page.getByRole('link', {name:'Quote 1', exact:true});
     await first.waitFor();
     assert.equal(new URL(page.url()).searchParams.get('q'), 'ceramic-01');
@@ -440,17 +441,17 @@ for (const [width,javascript] of [[390,false],[1280,true]]) test('find saved quo
     assert.equal(await page.locator('dt').filter({hasText:/^SKU$/}).locator('xpath=following-sibling::dd[1]').innerText(),'CERAMIC-01');
     assert.equal(await page.locator('dt').filter({hasText:/^Quantity$/}).locator('xpath=following-sibling::dd[1]').innerText(),'2');
     await keyboard(page, page.getByRole('link', {name:'Back to checkout drafts', exact:true}));
-    await page.waitForURL(origin + quotes + '?q=ceramic-01');
+    await page.waitForURL(url => url.pathname === quotes && url.searchParams.get('q') === 'ceramic-01' && !url.searchParams.get('saved_from') && !url.searchParams.get('saved_through'));
     assert.equal(await search.inputValue(), 'ceramic-01');
     await search.fill('#2');
     await keyboard(page,page.getByRole('button',{name:'Search',exact:true}));
-    await page.waitForURL(origin + quotes + '?q=%232');
+    await page.waitForURL(url => url.pathname === quotes && url.searchParams.get('q') === '#2' && !url.searchParams.get('saved_from') && !url.searchParams.get('saved_through'));
     await page.getByRole('link',{name:'Quote 2',exact:true}).waitFor();
     assert.equal(await page.getByRole('link',{name:'Quote 1',exact:true}).count(),0);
     await keyboard(page,page.getByRole('link',{name:'Quote 2',exact:true}));
     await page.getByRole('heading',{name:'Checkout quote 2',exact:true}).waitFor();
     await keyboard(page,page.getByRole('link',{name:'Back to checkout drafts',exact:true}));
-    await page.waitForURL(origin + quotes + '?q=%232');
+    await page.waitForURL(url => url.pathname === quotes && url.searchParams.get('q') === '#2' && !url.searchParams.get('saved_from') && !url.searchParams.get('saved_through'));
     assert.equal(new URL(page.url()).searchParams.get('q'),'#2');
     assert.equal(await search.inputValue(),'#2');
     await keyboard(page, page.getByRole('link', {name:'Clear search', exact:true}));
@@ -759,6 +760,76 @@ for(const [width,javascript] of [[390,false],[1280,true]])test('compare a saved 
     await current.close();
 });
 
+for (const [width, javaScriptEnabled] of [[390, false], [1440, true]]) {
+    test(`saved quote print layout preserves recorded estimate terms at ${width}px, JS ${javaScriptEnabled}`, async t => {
+        const { page, fixture, responses } = await environment(t, width, javaScriptEnabled);
+        assert.equal((await fixture({method:'POST', path:base+'/products/new', form:{...productFields, name:'Long recorded '+ 'name '.repeat(25)}})).status, 302);
+        assert.equal((await fixture({method:'POST', path:product+'/quote', form:{...csrf, product_revision:'1', operation_key:'a'.repeat(64), quantity:'3'}})).status, 302);
+        const snapshot = (await fixture({method:'POST', path:product, form:{...productFields, revision:'1', name:'Changed product', price:'25.00', available:'0'}})).state;
+        await page.emulateMedia({colorScheme:'dark'});
+        await page.goto(origin + base + '/quotes/1');
+        const navigation = page.getByRole('navigation', {name:'Website navigation', exact:true});
+        assert.equal(await navigation.isVisible(), true);
+        await page.getByText('Use your browser’s Print command', {exact:false}).waitFor();
+        const freshEstimate = page.getByRole('link', {name:'Prepare another estimate with this quantity (new tab)',exact:true});
+        await freshEstimate.waitFor();
+        await page.emulateMedia({media:'print'});
+        assert.equal(await freshEstimate.isVisible(), false);
+        assert.equal(await navigation.isVisible(), false);
+        assert.equal(await page.getByRole('navigation', {name:'Main navigation', exact:true}).isVisible(), false);
+        assert.equal(await page.getByRole('link', {name:'Back to checkout drafts',exact:true}).isVisible(), false);
+        assert.equal(await page.getByRole('link', {name:'Review current product draft (new tab)',exact:true}).isVisible(), false);
+        const visible = await page.locator('.store-quote-preview').innerText();
+        for (const text of ['Checkout quote 1', '(recorded time)', 'Long recorded', 'MUG-01', 'Quantity', '59.70 USD', '19.90 USD', 'Private quote preview', 'not an order or a working checkout', 'No stock is reserved and no payment is taken.', 'Taxes, delivery and a final checkout total are not calculated here.']) assert.ok(visible.includes(text), text);
+        for (const excluded of ['Changed product', 'Use your browser', 'The decorative accent', 'Back to checkout drafts', 'Review current products', 'The original item is not available', 'Compare the current item', 'Prepare a new estimate']) assert.ok(!visible.includes(excluded), excluded);
+        assert.deepEqual(await page.locator('.store-quote-preview__panel').first().evaluate(el=>{const s=getComputedStyle(el);return {color:s.color,border:s.borderInlineStartColor,radius:s.borderRadius,layout:getComputedStyle(el.parentElement).display};}), {color:'rgb(0, 0, 0)',border:'rgb(0, 0, 0)',radius:'0px',layout:'block'});
+        const requestCount = responses.length;
+        const pdf = await page.pdf({format:'A4', printBackground:false});
+        assert.equal(pdf.subarray(0,5).toString(), '%PDF-'); assert.ok(pdf.length>5000);
+        assert.equal(responses.length, requestCount, 'Printing makes no application requests');
+        assert.deepEqual(responses.at(-1).state, snapshot);
+        await fits(page);
+        await page.emulateMedia({media:'screen'});
+        assert.equal(await navigation.isVisible(), true);
+        await page.getByRole('link', {name:'Review current product draft (new tab)',exact:true}).waitFor();
+        assert.equal(snapshot.jobs,0); assert.deepEqual(snapshot.published,['.','..']);
+    });
+}
+
+test('quote result totals stay scoped to the search across older and empty pages without JavaScript', async t => {
+    const { page, fixture, responses } = await environment(t, 390, false);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:productFields})).status,302);
+    for(let i=0;i<26;i++) assert.equal((await fixture({method:'POST',path:product+'/quote',form:{...csrf,product_revision:'1',quantity:'1',operation_key:i.toString(16).padStart(64,'0')}})).status,302);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:{...productFields,name:'Canvas bag',sku:'BAG-01'}})).status,302);
+    assert.equal((await fixture({method:'POST',path:base+'/products/2/quote',form:{...csrf,product_revision:'1',quantity:'1',operation_key:'b'.repeat(64)}})).status,302);
+    const foreign='/services/11/store/products';
+    assert.equal((await fixture({method:'POST',path:foreign+'/new',form:{...productFields,name:'Outside mug'}})).status,302);
+    const before=(await fixture({method:'POST',path:foreign+'/3/quote',form:{...csrf,product_revision:'1',quantity:'1',operation_key:'c'.repeat(64)}})).state;
+    await page.goto(origin+base+'/quotes');
+    await page.getByText('27 saved quotes',{exact:true}).waitFor();
+    const search=page.getByRole('searchbox',{name:'Find a saved quote by item name or SKU'});
+    await search.fill('MUG-01');
+    await keyboard(page,page.getByRole('button',{name:'Search',exact:true}));
+    await page.getByText('26 matching saved quotes',{exact:true}).waitFor();
+    assert.match(await page.locator('[data-quote-result-summary]').innerText(), /25 on this page/);
+    // Older navigation remains at the end of the 25 visible quote cards.
+    const older=page.getByRole('link',{name:'Older quotes',exact:true});await older.focus();await older.press('Enter');
+    await page.waitForURL(url=>url.searchParams.get('before')==='2');
+    assert.match(await page.locator('[data-quote-result-summary]').innerText(),/26 matching saved quotes[\s\S]*1 on this page/);
+    await page.goto(origin+base+'/quotes?q=MUG-01&before=1');
+    assert.match(await page.locator('[data-quote-result-summary]').innerText(),/26 matching saved quotes[\s\S]*0 on this page/);
+    await page.getByRole('heading',{name:'No older matching quotes',exact:true}).waitFor();
+    await keyboard(page,page.getByRole('link',{name:'Newest quotes',exact:true}));
+    await page.waitForURL(url=>url.searchParams.get('q')==='MUG-01'&&!url.searchParams.has('before'));
+    assert.match(await page.locator('[data-quote-result-summary]').innerText(),/25 on this page/);
+    await page.goto(origin+base+'/quotes?q=BAG-01');
+    await page.getByText('1 matching saved quote',{exact:true}).waitFor();
+    await page.goto(origin+base+'/quotes?q=missing');
+    await page.getByText('0 matching saved quotes',{exact:true}).waitFor();
+    await fits(page);assert.deepEqual(responses.at(-1).state,before);
+    assert.equal(before.jobs,0);assert.deepEqual(before.published,['.','..']);
+});
+
 for(const [width,javaScriptEnabled] of [[390,false],[1440,true]]) test(`prepare a fresh estimate from saved quantity at ${width}px, JS ${javaScriptEnabled}`,async t=>{
     const {page,context,fixture,responses}=await environment(t,width,javaScriptEnabled);
     assert.equal((await fixture({method:'POST',path:base+'/products/new',form:productFields})).status,302);
@@ -892,4 +963,47 @@ for(const javascript of [false,true])test('quote reference remains manually copy
     assert.equal(await input.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),'#1');
     assert.equal(await input.getAttribute('readonly'),'');
     assert.deepEqual(responses.at(-1).state,before);await fits(page);
+});
+
+for(const [width,javascript] of [[390,false],[1440,true]])test(`saved date filters preserve search, paging and recovery at ${width}px, JS ${javascript}`,async t=>{
+    const {page,fixture,responses}=await environment(t,width,javascript);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:productFields})).status,302);
+    for(let i=1;i<=26;i++)assert.equal((await fixture({method:'POST',path:product+'/quote',form:{...csrf,product_revision:'1',quantity:'1',operation_key:i.toString(16).padStart(64,'0')}})).status,302);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:{...productFields,name:'Other item',sku:'OTHER'}})).status,302);
+    const before=(await fixture({method:'POST',path:base+'/products/2/quote',form:{...csrf,product_revision:'1',quantity:'1',operation_key:'b'.repeat(64)}})).state;
+    const days=before.website_store_checkout_drafts.map(row=>row.created_at.slice(0,10)).sort();
+    const day=days[0],lastDay=days.at(-1);
+    await page.goto(origin+base+'/quotes?q=MUG-01');
+    const from=page.getByLabel('Saved from',{exact:true});const through=page.getByLabel('Saved through',{exact:true});
+    const search=page.getByRole('searchbox',{name:'Find a saved quote by item name or SKU'});
+    const submit=()=>keyboard(page,page.getByRole('button',{name:'Search',exact:true}));
+    const activate=async name=>{const link=page.getByRole('link',{name,exact:true});await link.focus();await keyboard(page,link);};
+    await from.fill(day);await through.fill(lastDay);await submit();
+    await page.waitForURL(url=>url.searchParams.get('saved_from')===day&&url.searchParams.get('saved_through')===lastDay);
+    await page.getByText('26 matching saved quotes',{exact:true}).waitFor();
+    await activate('Older quotes');await page.waitForURL(url=>url.searchParams.get('before')==='2'&&url.searchParams.get('saved_through')===lastDay);
+    assert.deepEqual(await page.getByRole('link',{name:/^Quote [0-9]+$/}).allTextContents(),['Quote 1']);
+    await activate('Quote 1');await page.getByRole('heading',{name:'Checkout quote 1',exact:true}).waitFor();
+    const back=new URL(await page.getByRole('link',{name:'Back to checkout drafts',exact:true}).getAttribute('href'),origin);
+    assert.equal(back.searchParams.get('saved_from'),day);assert.equal(back.searchParams.get('saved_through'),lastDay);assert.equal(back.searchParams.get('before'),'2');
+    await activate('Back to checkout drafts');await page.waitForURL(url=>url.pathname===base+'/quotes'&&url.searchParams.get('before')==='2');
+    await activate('Clear search');await page.waitForURL(url=>!url.searchParams.has('q')&&url.searchParams.get('saved_from')===day);
+    await page.getByText('27 matching saved quotes',{exact:true}).waitFor();
+    assert.equal(await from.inputValue(),day);assert.equal(await through.inputValue(),lastDay);
+    await search.fill('MUG-01');await submit();await page.waitForURL(url=>url.searchParams.get('q')==='MUG-01');
+    await activate('Clear saved dates');await page.waitForURL(origin+base+'/quotes?q=MUG-01');
+    assert.equal(await from.inputValue(),'');assert.equal(await through.inputValue(),'');
+    await from.fill('9999-12-31');await through.fill('9999-12-31');await submit();
+    await page.getByRole('heading',{name:'No matching quotes',exact:true}).waitFor();
+    await page.getByText('0 matching saved quotes',{exact:true}).waitFor();
+    await from.fill('2027-01-02');await through.fill('2027-01-01');await submit();
+    await page.getByRole('alert').filter({hasText:'Enter valid saved dates'}).waitFor();
+    assert.equal(responses.at(-1).status,422);
+    assert.equal(await from.inputValue(),'2027-01-02');assert.equal(await through.inputValue(),'2027-01-01');
+    assert.equal(await from.getAttribute('aria-invalid'),'true');assert.equal(await through.getAttribute('aria-invalid'),'true');
+    assert.equal(await page.locator('[data-quote-result-summary]').count(),0);
+    await activate('Clear saved dates');await page.waitForURL(origin+base+'/quotes?q=MUG-01');
+    await page.getByText('26 matching saved quotes',{exact:true}).waitFor();
+    await fits(page);assert.deepEqual(responses.at(-1).state,before);
+    assert.equal(before.jobs,0);assert.deepEqual(before.published,['.','..']);
 });

@@ -52,15 +52,15 @@ final class BlogService
             }
             $articles[] = $articleSummary;
         }
-        $article=null;$revisions=[];$selected=null;$assets=$this->assets((int)$site['id'],$serviceId);
+        $article=null;$history=['revisions'=>[],'nextVersionBefore'=>null,'versionsBefore'=>null];$selected=null;$assets=$this->assets((int)$site['id'],$serviceId);
         if($articleId!==null){
             $row=$this->rows('SELECT a.id,a.revision,r.content_json FROM website_articles a INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision WHERE a.website_id=:website AND a.id=:article',['website'=>(int)$site['id'],'article'=>$articleId])[0]??null;
             if(!$row){throw new DomainException('Article unavailable.');}
             $content=$this->decode((string)$row['content_json']);$article=['id'=>$articleId,'revision'=>(int)$row['revision'],'content'=>$content];
-            $revisions=$this->rows('SELECT revision,created_at FROM website_article_revisions WHERE article_id=:id ORDER BY revision DESC LIMIT 50',['id'=>$articleId]);
+            $history=$this->revisionPage((int)$site['id'], $articleId, null);
             foreach($assets as $asset){if($asset['id']===$content['asset_id']){$selected=['public_path'=>$asset['public_path'],'alt_text'=>$content['alt_text']];}}
         }
-        $workspace = ['service'=>['id'=>$serviceId,'name'=>$site['service_name']],'website'=>['id'=>(int)$site['id'],'name'=>$site['name'],'theme_json'=>$site['theme_json']], 'canEdit'=>true,'articles'=>$articles,'article'=>$article,'assets'=>array_map(static fn(array $a):array=>['id'=>$a['id'],'original_name'=>$a['original_name']],$assets),'revisions'=>$revisions,'nextBefore'=>$more?(int)$articles[count($articles)-1]['id']:null,'selectedAsset'=>$selected];
+        $workspace = ['service'=>['id'=>$serviceId,'name'=>$site['service_name']],'website'=>['id'=>(int)$site['id'],'name'=>$site['name'],'theme_json'=>$site['theme_json']], 'canEdit'=>true,'articles'=>$articles,'article'=>$article,'assets'=>array_map(static fn(array $a):array=>['id'=>$a['id'],'original_name'=>$a['original_name']],$assets),'revisions'=>$history['revisions'],'nextVersionBefore'=>$history['nextVersionBefore'],'versionsBefore'=>null,'nextBefore'=>$more?(int)$articles[count($articles)-1]['id']:null,'selectedAsset'=>$selected];
         if ($includeTopics) {
             $categoryJson = "JSON_EXTRACT(r.content_json, '$.category')";
             $mysql = $this->app->db()->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
@@ -175,6 +175,31 @@ final class BlogService
             }
             $write((int) $saved['revision'], $previous);
         }, withPlan: true);
+    }
+
+    /** @param array<mixed> $articleIds Values are validated before constructing the bounded query.
+     * @return array<int,array{articleRevision:int,currentRevision:int,localTime:string,timezone:string,utc:string,cancelled:bool}>
+     */
+    public function publicationPlansForDrafts(int $customer, int $service, array $articleIds): array
+    {
+        if (count($articleIds) > 25) { throw new DomainException('Too many article drafts.'); }
+        foreach ($articleIds as $id) { if (!is_int($id) || $id < 1) { throw new DomainException('Invalid article draft.'); } }
+        $site = (int)$this->owned($customer, $service)['id'];
+        if ($articleIds === []) { return []; }
+        $parameters = ['site'=>$site];$placeholders = [];
+        foreach (array_values(array_unique($articleIds)) as $key=>$id) {
+            $name = 'article' . $key;$placeholders[] = ':' . $name;$parameters[$name] = $id;
+        }
+        $rows = $this->rows('SELECT a.id,a.revision AS current_revision,p.article_revision,p.local_time,p.timezone,p.planned_at_utc,p.cancelled
+            FROM website_blog_publication_plans p INNER JOIN website_articles a ON a.id=p.article_id
+            WHERE a.website_id=:site AND a.id IN (' . implode(',', $placeholders) . ') ORDER BY a.id', $parameters);
+        $plans = [];
+        foreach ($rows as $row) {
+            $plans[(int)$row['id']] = ['articleRevision'=>(int)$row['article_revision'], 'currentRevision'=>(int)$row['current_revision'],
+                'localTime'=>(string)$row['local_time'], 'timezone'=>(string)$row['timezone'],
+                'utc'=>str_replace(' ', 'T', (string)$row['planned_at_utc']) . 'Z', 'cancelled'=>(bool)$row['cancelled']];
+        }
+        return $plans;
     }
 
     /**
@@ -338,6 +363,34 @@ final class BlogService
                 'revision'=>(string)$revision,'values'=>$values];
         });
     }
+    /** @return array{revisions:list<array<mixed>>,nextVersionBefore:?int,versionsBefore:?int} */
+    public function savedVersions(int $customer, int $service, int $article, ?int $before = null): array
+    {
+        $site = $this->owned($customer, $service);
+        if ($article < 1 || ($before !== null && $before < 1)) throw new DomainException('Invalid saved version page.');
+        $owned = $this->rows('SELECT id FROM website_articles WHERE website_id=:site AND id=:article',
+            ['site'=>(int)$site['id'], 'article'=>$article]);
+        if ($owned === []) throw new DomainException('Article unavailable.');
+        return $this->revisionPage((int)$site['id'], $article, $before);
+    }
+
+    /** Only called after the current website and article have been authorized.
+     * @return array{revisions:list<array<mixed>>,nextVersionBefore:?int,versionsBefore:?int}
+     */
+    private function revisionPage(int $website, int $article, ?int $before): array
+    {
+        $where = $before === null ? '' : ' AND r.revision<:before';
+        $parameters = ['article'=>$article, 'website'=>$website];
+        if ($before !== null) $parameters['before'] = $before;
+        $rows = $this->rows('SELECT r.revision,r.created_at FROM website_article_revisions r
+            INNER JOIN website_articles a ON a.id=r.article_id
+            WHERE a.website_id=:website AND a.id=:article' . $where . ' ORDER BY r.revision DESC LIMIT 51', $parameters);
+        $more = count($rows) > 50;
+        $rows = array_slice($rows, 0, 50);
+        return ['revisions'=>$rows, 'nextVersionBefore'=>$more ? (int)$rows[count($rows)-1]['revision'] : null,
+            'versionsBefore'=>$before];
+    }
+
     /** @return array<mixed> */
     private function owned(int $customer,int $service,bool $lock=false):array
     {

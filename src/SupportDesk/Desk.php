@@ -256,18 +256,27 @@ final class Desk
     }
 
     /** @return list<array<mixed>> */
-    public function inbox(int $workspace, Actor $actor, int $before = PHP_INT_MAX, string $status = ''): array
+    public function inbox(int $workspace, Actor $actor, int $before = PHP_INT_MAX, string $status = '', string $search = ''): array
     {
         if ($actor->kind !== 'agent') { throw new SupportError('Agent required.',403); }
         $this->member($workspace,$actor->userId);
         if (!in_array($status, ['', 'open', 'pending', 'resolved'], true)) { throw new SupportError('Choose a valid ticket status.'); }
+        $search = trim($search);
+        $parameters = [$actor->userId,$workspace,$before];
+        if ($status !== '') { $parameters[]=$status; }
+        $subjectFilter = '';
+        if ($search !== '') {
+            $search = $this->text($search,160,'search text');
+            // Treat SQL wildcard/escape characters as literal subject text.
+            $parameters[] = '%'.str_replace(['!','%','_'],['!!','!%','!_'],$search).'%';
+            $subjectFilter = " AND LOWER(c.subject) LIKE LOWER(?) ESCAPE '!'";
+        }
         $s = $this->db->prepare('SELECT c.id,c.site_id,c.subject,c.status,c.assigned_user_id,c.version,c.updated_at,
             (SELECT COUNT(*) FROM support_messages m WHERE m.conversation_id=c.id
              AND m.workspace_id=c.workspace_id AND m.author_kind=\'visitor\'
              AND m.id>COALESCE((SELECT r.message_id FROM support_reads r
               WHERE r.workspace_id=c.workspace_id AND r.conversation_id=c.id AND r.user_id=?),0)) AS unread
-            FROM support_conversations c WHERE c.workspace_id=? AND c.id<?' . ($status !== '' ? ' AND c.status=?' : '') . ' ORDER BY c.id DESC LIMIT 100');
-        $parameters=[$actor->userId,$workspace,$before];if ($status !== '') { $parameters[]=$status; }
+            FROM support_conversations c WHERE c.workspace_id=? AND c.id<?' . ($status !== '' ? ' AND c.status=?' : '') . $subjectFilter . ' ORDER BY c.id DESC LIMIT 100');
         $s->execute($parameters); return array_values($s->fetchAll(PDO::FETCH_ASSOC));
     }
 

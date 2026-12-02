@@ -17,7 +17,7 @@ final class StoreCheckoutDrafts
     }
 
     /** @return array<mixed> */
-    public function workspace(int $customerId, int $serviceId, ?int $draftId = null, ?int $before = null, string $search = ''): array
+    public function workspace(int $customerId, int $serviceId, ?int $draftId = null, ?int $before = null, string $search = '', ?string $fromDate = null, ?string $throughDate = null): array
     {
         $catalog = $this->app->storeProducts()->workspace($customerId, $serviceId);
         $scope = ['website' => (int) $catalog['website']['id'], 'customer' => $customerId, 'service' => $serviceId];
@@ -58,6 +58,17 @@ final class StoreCheckoutDrafts
             $sql .= ')';
             $scope += ['search_product' => $pattern, 'search_variant' => $pattern, 'search_sku' => $pattern];
         }
+        if ($fromDate !== null) {
+            $sql .= ' AND q.created_at >= :saved_from';
+            $scope['saved_from'] = $fromDate . ' 00:00:00';
+        }
+        if ($throughDate !== null) {
+            // Saved timestamps use the schema's whole-second DATETIME precision.
+            $sql .= ' AND q.created_at <= :saved_through';
+            $scope['saved_through'] = $throughDate . ' 23:59:59';
+        }
+        // Reuse the exact ownership and literal-search predicate, before applying the page cursor.
+        $resultTotal = (int) ($this->rows('SELECT COUNT(*) AS total FROM (' . $sql . ') quote_results', $scope)[0]['total'] ?? 0);
         if ($before !== null) {
             $sql .= ' AND q.id < :before';
             $scope['before'] = $before;
@@ -68,7 +79,7 @@ final class StoreCheckoutDrafts
             array_pop($drafts);
             $next = (int) $drafts[self::PAGE_SIZE - 1]['id'];
         }
-        return array_replace($catalog, ['drafts' => $drafts, 'before' => $before, 'nextBefore' => $next]);
+        return array_replace($catalog, ['drafts' => $drafts, 'before' => $before, 'nextBefore' => $next, 'quoteResultTotal' => $resultTotal]);
     }
 
     /** @return array<mixed> */

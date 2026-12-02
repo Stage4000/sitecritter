@@ -40,9 +40,10 @@ $savedTopic = $article['content']['category'] ?? '';
 <div class="alert site-notice" data-article-feedback tabindex="-1" hidden><p data-article-message></p><a class="site-link" data-article-recovery href="<?= e($base.'/'.$articleId) ?>" target="_blank" rel="noopener noreferrer" hidden>Open latest saved draft (new tab) to compare</a></div>
 <p data-article-loaded-guidance hidden>Preview opens saved content; save newer edits first. The version list below was loaded when this editor opened. <a href="<?= e($base.'/'.$articleId) ?>" target="_blank" rel="noopener noreferrer">Open a fresh saved draft (new tab)</a> to refresh it.</p>
 <?php endif; ?>
-<div class="article-actions"><button type="submit">Save draft</button><?php if($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/preview') ?>">Preview saved draft (new tab)</a><?php endif; ?>
+<div class="article-actions"><button type="submit">Save draft</button><?php if ($articleId!==null): ?><button type="button" data-article-discard aria-describedby="article-discard-help" hidden>Discard unsaved edits</button><?php endif; ?><?php if($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/preview') ?>">Preview saved draft (new tab)</a><?php endif; ?>
 <?php if ($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/download') ?>" aria-describedby="article-text-copy-help">Download latest saved text</a><?php endif; ?>
 <?php if ($articleId!==null): ?><a class="site-link" data-article-topic-preview target="_blank" rel="noopener" href="<?= e('/services/' . (int) $service['id'] . '/builder/blog-layout/preview?topic=' . rawurlencode($savedTopic)) ?>"<?= $savedTopic===''?' hidden':'' ?>>Preview saved topic archive (new tab)</a><?php endif; ?></div>
+<?php if ($articleId!==null): ?><p id="article-discard-help" data-article-discard-help hidden>Discard restores the last saved values confirmed in this tab. It does not save or check changes made elsewhere. You will be asked to confirm.</p><?php endif; ?>
 <p>Save first to include your latest changes in the preview. Unsaved changes stay only on this page.</p></form>
 <?php if ($articleId!==null): ?><p id="article-text-copy-help">Text downloads contain saved text only. Save first to include newer edits. Image files and live publication state are not included. Opens in a new tab so your edits stay here.</p><?php endif; ?>
 <?php endif; ?>
@@ -54,7 +55,18 @@ $savedTopic = $article['content']['category'] ?? '';
 <?php if(!$recoveryRequired||$articleId!==null): ?>
 <a class="site-link" target="_blank" rel="noopener" href="<?= e($base) ?>">Article list (new tab)</a>
 <?php endif; ?>
-<?php if(($revisions??[])!==[]): ?><details><summary>Saved versions</summary><p>The 50 most recent versions are shown. Open a version to review it before restoring. Times use server time.</p><ul><?php foreach($revisions as $saved): ?><li><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/versions/'.(int)$saved['revision']) ?>">Review version <?= e((string)$saved['revision']) ?> (new tab)</a> · <?= e((string)$saved['created_at']) ?></li><?php endforeach; ?></ul></details><?php endif; ?>
-</div><script src="/assets/article-draft.js?v=article-inline-1" defer></script>
+<?php if ($articleId !== null && (($revisions ?? []) !== [] || ($versionsBefore ?? null) !== null)): ?>
+<details id="article-saved-versions"<?= (($versionsBefore ?? null) !== null || !empty($versionHistoryOpen)) ? ' open' : '' ?>>
+<summary>Saved versions</summary>
+<p>Up to 50 saved versions are shown per page. Open a version to review it before restoring. Times use server time. History links open in a new tab so your article edits stay here.</p>
+<?php if (($revisions ?? []) === []): ?><p>No saved versions before version <?= (int) $versionsBefore ?>.</p><?php endif; ?>
+<ul><?php foreach ($revisions as $saved): ?><li><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/versions/'.(int)$saved['revision']) ?>">Review version <?= e((string)$saved['revision']) ?> (new tab)</a> · <?= e((string)$saved['created_at']) ?></li><?php endforeach; ?></ul>
+<nav class="article-actions" aria-label="Saved version pages">
+<?php if (($versionsBefore ?? null) !== null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'?versions=latest#article-saved-versions') ?>">Open newest saved versions (new tab)</a><?php endif; ?>
+<?php if (($nextVersionBefore ?? null) !== null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'?versions_before='.(int)$nextVersionBefore.'#article-saved-versions') ?>">Open older saved versions (new tab)</a><?php endif; ?>
+</nav>
+</details>
+<?php endif; ?>
+</div><script src="/assets/article-draft.js?v=article-discard-1" defer></script>
 
 <script src="/assets/media-picker.js" defer></script>

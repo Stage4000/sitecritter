@@ -322,6 +322,12 @@ final class BlogController
             $topic = $topic === '' ? null : $topic;
             $context = $this->app->blog()->workspace($customer, $service, $id, $before,
                 includeLayout: $mode === 'preview', topic: $topic, includeTopics: $mode === 'list', titleSearch: $titleSearch);
+            $context['versionHistoryOpen'] = $mode === 'edit' && $r->input('versions') === 'latest';
+            if ($mode === 'edit' && $id !== null && $r->input('versions_before') !== null) {
+                $context = array_replace($context, $this->app->blog()->savedVersions($customer, $service, $id,
+                    $this->number($r->input('versions_before'), 1)));
+            }
+            if ($mode === 'list') { $context['articlePlans'] = $this->app->blog()->publicationPlansForDrafts($customer, $service, array_column($context['articles'], 'id')); }
         }catch(\DomainException){return $this->app->render('customer/articles-unavailable',[],404);}
         catch(\Throwable){return $this->app->render('customer/articles-unavailable',[],503);}
         if ($mode === 'preview' && $id !== null) {
