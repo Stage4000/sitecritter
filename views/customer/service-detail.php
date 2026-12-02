@@ -373,24 +373,7 @@
                         <p class="small text-muted">These DNS records come from the linked hosting service. Open it to review the domain’s DNS and setup options.</p>
                         <a class="btn btn-outline-secondary d-inline-flex align-items-center mb-3" style="min-height:44px" href="/services/<?= $parentId ?>#dns-records">View DNS records on the hosting service</a>
                     <?php endif; ?>
-                    <div class="table-responsive">
-                        <table class="table align-middle mb-0">
-                            <thead><tr><th>Zone</th><th>Type</th><th>Host</th><th>Value</th></tr></thead>
-                            <tbody>
-                                <?php if (!$service['dns_records']): ?>
-                                    <tr><td colspan="4" class="text-muted"><?= $parentId > 0 ? 'No DNS records are listed for the linked website yet.' : 'No DNS records generated yet.' ?></td></tr>
-                                <?php endif; ?>
-                                <?php foreach ($service['dns_records'] as $record): ?>
-                                    <tr>
-                                        <td><?= e($record['zone_name']) ?></td>
-                                        <td><?= e($record['type']) ?></td>
-                                        <td><code><?= e($record['host']) ?></code></td>
-                                        <td><code><?= e($record['value']) ?></code></td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
+                    <?php require __DIR__ . '/partials/saved-dns-records.php'; ?>
                 </div>
             </div>
 
