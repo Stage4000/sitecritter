@@ -472,3 +472,41 @@ test('exhausted draft pages return to newest drafts without changing data', { ti
     assert.equal(await page.getByRole('link', { name: 'Add product', exact: true }).count(), 1);
     await fits(page);
 });
+
+test('a quote opened from older options returns to those choices after a native validation error', {timeout:30000}, async t => {
+    const {page, fixture, responses} = await environment(t, 390, false);
+    assert.equal((await fixture({method:'POST', path:base + '/products/new', form:productFields})).status, 302);
+    for (let n = 1; n <= 26; n++) {
+        assert.equal((await fixture({method:'POST', path:product + '/variants/new', form:{
+            ...variantFields, name:'Quote option ' + n, sku:'QUOTE-' + n,
+        }})).status, 302);
+    }
+    const initial = await fixture({path:product + '/quote'});
+    await page.goto(origin + product + '/quote');
+    await keyboard(page, page.getByRole('link', {name:'Older choices', exact:true}));
+    await page.waitForURL(url => url.pathname === product + '/quote' && url.searchParams.has('before'));
+    const choices = page.url();
+    const picked = page.getByRole('link', {name:'Quote option 1', exact:true});
+    await keyboard(page, picked);
+    await page.waitForURL(url => url.pathname === variant + '/quote');
+    assert.equal(new URL(page.url()).searchParams.get('choices_before'), new URL(choices).searchParams.get('before'));
+    const back = page.getByRole('link', {name:'Back to these variant choices', exact:true});
+    assert.equal(new URL(await back.getAttribute('href'), origin).href, choices);
+    const quantity = page.getByRole('textbox', {name:'Quantity', exact:true});
+    await quantity.fill('20'); // beyond the fixture's recorded 7 units
+    await keyboard(page, page.getByRole('button', {name:'Save quote', exact:true}));
+    await page.getByRole('alert').filter({hasText:'recorded stock'}).waitFor();
+    assert.equal(await quantity.inputValue(), '20');
+    assert.equal(responses.at(-1).status, 422);
+    assert.deepEqual(responses.at(-1).state, initial.state);
+    await keyboard(page, back);
+    await page.waitForURL(choices);
+    assert.equal(await picked.count(), 1);
+    assert.equal(await page.getByRole('link', {name:'Quote option 26', exact:true}).count(), 0);
+    assert.deepEqual(responses.at(-1).state, initial.state);
+    await fits(page);
+
+    await page.goto(origin + variant + '/quote?choices_before=https%3A%2F%2Fexample.invalid');
+    assert.equal(await page.getByRole('link', {name:'Choose variant', exact:true}).getAttribute('href'), product + '/quote');
+    assert.equal(await page.getByRole('form', {name:'Prepare checkout quote'}).getAttribute('action'), variant + '/quote');
+});

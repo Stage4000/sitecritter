@@ -17,12 +17,13 @@
             <?php endif; ?>
         </div>
     <?php else: ?>
+        <?php $choiceQuery = $before === null ? '' : '?choices_before=' . (int) $before; ?>
         <ul class="list-unstyled vstack gap-3">
             <?php foreach ($variants as $variant): ?>
                 <li class="card">
                     <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <div>
-                            <a class="fw-semibold d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productPath) ?>/variants/<?= e((string) $variant['id']) ?>/quote"><?= e($variant['name']) ?></a>
+                            <a class="fw-semibold d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productPath) ?>/variants/<?= e((string) $variant['id']) ?>/quote<?= e($choiceQuery) ?>"><?= e($variant['name']) ?></a>
                             <div class="small text-muted">SKU <?= e($variant['sku']) ?></div>
                         </div>
                         <span>Stock on hand <?= e((string) $variant['stock_quantity']) ?></span>
