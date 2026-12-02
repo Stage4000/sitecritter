@@ -361,6 +361,15 @@ quick_main "$@"
         with self.assertRaises(ValueError):
             ARTIFACT.verify(archive, commit, digest, check_installer_scripts=True, check_quickstart=True, check_quickstart26=True)
 
+    def test_verified_payload_reader_returns_proven_bytes_without_extraction(self):
+        before = sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob('*'))
+        files = ARTIFACT.verified_payload(self.archive, self.commit, self.digest)
+        self.assertEqual(files['src/Example.php'], b'<?php\r\n// Exact original bytes\r\n')
+        self.assertNotIn('.env', files)
+        self.assertEqual(sorted(p.relative_to(self.root).as_posix() for p in self.root.rglob('*')), before)
+        with self.assertRaises(ValueError):
+            ARTIFACT.verified_payload(self.archive, self.commit, '0' * 64)
+
     @unittest.skipUnless(os.environ.get('RELEASE_TEST_CURRENT_SOURCE') == '1', 'CI additionally requires an artifact of the exact tracked repository commit')
     def test_exact_current_repository_commit_packages_and_verifies(self):
         commit = subprocess.check_output(['git', '-C', str(SOURCE), 'rev-parse', 'HEAD']).strip().decode()

@@ -251,7 +251,8 @@ def verified_files(stream, commit):
     return files
 
 
-def verify(archive, commit, digest, destination=None, check_installer_scripts=False, check_quickstart=False, check_quickstart26=False):
+def verified_payload(archive, commit, digest):
+    """Return proven source bytes without installing or executing the payload."""
     require(HEX40.fullmatch(commit) and HEX64.fullmatch(digest), 'Expected immutable commit and SHA-256 are required')
     # Take one bounded private snapshot: hash and inspect/extract the same bytes,
     # even if the operator's original file is concurrently changed or replaced.
@@ -267,7 +268,11 @@ def verify(archive, commit, digest, destination=None, check_installer_scripts=Fa
             snapshot.write(chunk)
         require(sha.hexdigest() == digest, 'Archive SHA-256 mismatch')
         snapshot.seek(0)
-        files = verified_files(snapshot, commit)
+        return verified_files(snapshot, commit)
+
+
+def verify(archive, commit, digest, destination=None, check_installer_scripts=False, check_quickstart=False, check_quickstart26=False):
+    files = verified_payload(archive, commit, digest)
     if check_installer_scripts:
         directory = Path(__file__).absolute().parent
         for name in ['bootstrap.sh', 'release-artifact.py']:
