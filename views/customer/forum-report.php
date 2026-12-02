@@ -4,6 +4,15 @@ $threadPath = $forumPath . '/threads/' . (int) ($newReport ? $thread['id'] : $re
 $queuePath = $forumPath . '/reports';
 $reportPath = $newReport ? $threadPath . '/report' : $queuePath . '/' . (int) $report['id'];
 $resolved = !$newReport && (bool) $report['is_resolved'];
+$queueQuery = $queueQuery ?? [];
+$originState = $queueQuery['queue_state'] ?? ($resolved ? 'resolved' : 'open');
+$queueQueryString = $queueQuery === [] ? '' : '?' . http_build_query($queueQuery);
+$reportPagePath = $reportPath . $queueQueryString;
+$backQuery = $originState === 'resolved' || isset($queueQuery['queue_before']) ? ['state' => $originState] : [];
+if (isset($queueQuery['queue_before'])) {
+    $backQuery['before'] = $queueQuery['queue_before'];
+}
+$queueReturnPath = $queuePath . ($backQuery === [] ? '' : '?' . http_build_query($backQuery));
 $submittedDecision = match ($submittedAction) {
     'resolve' => 'Resolve report',
     'reopen' => 'Reopen report',
@@ -18,7 +27,7 @@ $submittedDecision = match ($submittedAction) {
     <?php if ($notice !== ''): ?>
         <div class="alert alert-warning" role="alert">
             <p class="mb-0"><?= e($notice) ?></p>
-            <?php if ($reloadRequired): ?><a class="site-link mt-2" href="<?= e($reportPath) ?>" target="_blank" rel="noopener">Open a fresh copy in a new tab</a><?php endif; ?>
+            <?php if ($reloadRequired): ?><a class="site-link mt-2" href="<?= e($reportPagePath) ?>" target="_blank" rel="noopener">Open a fresh copy in a new tab</a><?php endif; ?>
         </div>
     <?php endif; ?>
 
@@ -44,7 +53,7 @@ $submittedDecision = match ($submittedAction) {
             </div>
         </section>
     <?php else: ?>
-        <form method="post" action="<?= e($reportPath) ?>" class="card card-body d-grid gap-3 mb-4" data-forum-editor-fields>
+        <form method="post" action="<?= e($reportPagePath) ?>" class="card card-body d-grid gap-3 mb-4" data-forum-editor-fields>
             <?= csrf_input() ?>
             <input type="hidden" name="thread_revision" value="<?= e($values['threadRevision']) ?>">
             <input type="hidden" name="category_revision" value="<?= e($values['categoryRevision']) ?>">
@@ -84,15 +93,15 @@ $submittedDecision = match ($submittedAction) {
             <?php endif; ?>
             <?php if ($before !== null || $nextBefore !== null): ?>
                 <nav aria-label="Decision pages">
-                    <?php if ($before !== null): ?><a class="site-link" href="<?= e($reportPath) ?>">Newest decisions</a><?php endif; ?>
-                    <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($reportPath) ?>?before=<?= (int) $nextBefore ?>">Older decisions</a><?php endif; ?>
+                    <?php if ($before !== null): ?><a class="site-link" href="<?= e($reportPagePath) ?>">Newest decisions</a><?php endif; ?>
+                    <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($reportPagePath . ($queueQueryString === '' ? '?' : '&') . 'before=' . (int) $nextBefore) ?>">Older decisions</a><?php endif; ?>
                 </nav>
             <?php endif; ?>
         </section>
     <?php endif; ?>
     <nav aria-label="Report navigation">
         <a class="site-link" href="<?= e($threadPath) ?>">Back to thread</a>
-        <a class="site-link" href="<?= e($queuePath . ($resolved ? '?state=resolved' : '')) ?>">Back to owner reports</a>
+        <a class="site-link" href="<?= e($queueReturnPath) ?>">Back to owner reports</a>
     </nav>
     <script src="/assets/forum-editor.js" defer></script>
 </div>

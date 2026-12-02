@@ -67,7 +67,8 @@ final class ForumReportController
             $context = $new
                 ? $this->app->forumThreads()->workspace($customerId, $serviceId, null, $id)
                 : $reports->report($customerId, $serviceId, $id, $before);
-            return $this->form($request, $customerId, $serviceId, $operator, $id, $new, $context + $navigation);
+            return $this->form($request, $customerId, $serviceId, $operator, $id, $new,
+                $context + $navigation + ['queueQuery' => $new ? [] : $this->queueQuery($request)]);
         } catch (DomainException) {
             return $this->unavailable(404);
         } catch (Throwable) {
@@ -103,7 +104,9 @@ final class ForumReportController
             } else {
                 try {
                     $reportId = $this->change($request, $customerId, $serviceId, $operator, $id, $new, $context);
-                    return $this->app->redirect('/services/' . $serviceId . '/forum/reports/' . $reportId, 303);
+                    $queueQuery = $context['queueQuery'];
+                    $suffix = $queueQuery === [] ? '' : '?' . http_build_query($queueQuery);
+                    return $this->app->redirect('/services/' . $serviceId . '/forum/reports/' . $reportId . $suffix, 303);
                 } catch (ForumReportConflict $error) {
                     $status = 409;
                     $notice = $error->getMessage();
@@ -165,6 +168,21 @@ final class ForumReportController
         flash('success', $resolved ? 'Report resolved.' : 'Report reopened.');
 
         return $id;
+    }
+
+    /** @return array<string, int|string> */
+    private function queueQuery(Request $request): array
+    {
+        $state = $request->input('queue_state');
+        if (!in_array($state, ['open', 'resolved'], true)) {
+            return [];
+        }
+
+        $cursor = $request->input('queue_before');
+        $before = (is_string($cursor) || is_int($cursor))
+            ? filter_var($cursor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+
+        return $before === false ? ['queue_state' => $state] : ['queue_state' => $state, 'queue_before' => $before];
     }
 
     private function id(mixed $value, int $minimum = 1): int
