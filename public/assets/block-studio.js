@@ -120,7 +120,7 @@
             control.append(option);
         });
         control.value = options.some(([key]) => key === value) ? value : options[0][0];
-        control.addEventListener('change', () => { change(control.value); sync(); });
+        control.addEventListener('change', () => { if (change(control.value, control) !== false) sync(); });
         label.append(control);
         return label;
     }
@@ -205,11 +205,21 @@
         };
         controls.append(inputLabel);
         if (assets.length) {
-            controls.append(select('Choose from your media library', '', [['', 'Choose an uploaded image'], ...assets.map(asset => [asset.path, asset.label])], path => {
-                if (!path) return;
-                if (multi && lineList(input.value).length >= 12) { setStatus('A gallery can hold up to 12 images.'); return; }
-                input.value = multi && input.value.trim() ? input.value.trim() + '\n' + path : path;
+            controls.append(select('Choose from your media library', '', [['', 'Choose an uploaded image'], ...assets.map(asset => [asset.path, asset.label])], (path, picker) => {
+                if (!path) return false;
+                if (!multi) {
+                    input.value = path;
+                    setImages(path);
+                    return;
+                }
+                // In a gallery this picker adds a photo; it does not represent a saved selection.
+                picker.value = '';
+                const paths = lineList(input.value);
+                if (paths.includes(path)) { setStatus('This image is already in the gallery.'); return false; }
+                if (paths.length >= 12) { setStatus('A gallery can hold up to 12 images.'); return false; }
+                input.value = [...paths, path].join('\n');
                 setImages(input.value);
+                setStatus('Image added to the gallery.');
             }));
         }
         const service = Number(studio.dataset.mediaService || 0);
