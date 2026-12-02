@@ -16,6 +16,7 @@ import frontend_listener_observation as listener_observation
 import frontend_tls_observation as tls_observation
 import frontend_module_observation as module_observation
 import frontend_cohort_observation as cohort_observation
+import frontend_cutover_observation as cutover_observation
 import frontend_process_observation as process_observation
 
 ROOT = '/var/lib/sitecritter/frontend-serving-v2'

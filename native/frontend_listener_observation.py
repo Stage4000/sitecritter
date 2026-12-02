@@ -56,7 +56,7 @@ class Listener:
     uid: int
 
 
-def tcp_table(raw, family):
+def tcp_table(raw, family, *, include_connected=False):
     """Linux native-endian address words; unrelated connection rows are ignored."""
     if type(raw) is not bytes or len(raw) > MAX_TABLE or family not in (socket.AF_INET, socket.AF_INET6):
         refuse('table_limit')
@@ -71,8 +71,10 @@ def tcp_table(raw, family):
             fields = line.split()
             if len(fields) < 4 or re.fullmatch('[0-9A-F]{2}', fields[3]) is None:
                 refuse('table_row')
-            if fields[3] != '0A':
+            if fields[3] != '0A' and not include_connected:
                 continue
+            if include_connected and fields[3] not in {f'{state:02X}' for state in range(1, 13)}:
+                refuse('table_state')
             address, port = fields[1].split(':')
             width = 8 if family == socket.AF_INET else 32
             if (len(fields) < 10 or re.fullmatch('[0-9A-F]{' + str(width) + '}', address) is None
@@ -81,6 +83,8 @@ def tcp_table(raw, family):
                 refuse('table_row')
             packed = b''.join(struct.pack('=I', int(address[index:index + 8], 16)) for index in range(0, width, 8))
             listener = Listener(socket.inet_ntop(family, packed), int(port, 16), int(fields[9]), int(fields[7]))
+            if include_connected and listener.inode == 0 and fields[3] != '0A':
+                continue  # TIME_WAIT and other closed records cannot retain a serving FD.
             if not 0 < listener.port < 65536 or not positive(listener.inode) or not 0 <= listener.uid <= admission.MAX_ID:
                 refuse('table_row')
             result.append(listener)
@@ -172,15 +176,21 @@ class Entry:
             os.close(directory)
 
     def listeners(self):
+        return self._tcp(False)
+
+    def tcp_inodes(self):
+        return frozenset(row.inode for row in self._tcp(True))
+
+    def _tcp(self, connected):
         directory = os.open('net', os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=self.directory)
         try:
-            rows = tcp_table(read_fd(directory, 'tcp', MAX_TABLE), socket.AF_INET)
+            rows = tcp_table(read_fd(directory, 'tcp', MAX_TABLE), socket.AF_INET, include_connected=connected)
             try:
                 tcp6 = read_fd(directory, 'tcp6', MAX_TABLE)
             except FileNotFoundError:
                 tcp6 = None  # The kernel may not have IPv6 enabled.
             if tcp6 is not None:
-                rows += tcp_table(tcp6, socket.AF_INET6)
+                rows += tcp_table(tcp6, socket.AF_INET6, include_connected=connected)
             if len({row.inode for row in rows}) != len(rows):
                 refuse('duplicate_inode')
             return rows

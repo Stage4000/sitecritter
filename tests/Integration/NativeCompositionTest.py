@@ -71,6 +71,16 @@ class PolicyTest(unittest.TestCase):
                 io.data[c.BUNDLE + '/frontend_process_observation.py'] = b'changed'
             with self.subTest(change=change), role('root', io), self.assertRaises(c.Unavailable): c.Policy('root', io)
 
+    def test_legacy_cutover_collector_is_required_in_the_serving_closure(self):
+        self.assertIn('frontend_cutover_observation', c._SERVING_MODULES)
+        for change in ('missing', 'drift'):
+            io = IO()
+            if change == 'missing':
+                del io.accepted['files']['frontend_cutover_observation.py']; io.seal()
+            else:
+                io.data[c.BUNDLE + '/frontend_cutover_observation.py'] = b'changed'
+            with self.subTest(change=change), role('root', io), self.assertRaises(c.Unavailable): c.Policy('root', io)
+
     def test_cohort_source_and_private_probe_are_required_in_serving_closure(self):
         self.assertIn('frontend_cohort_observation', c._SERVING_MODULES)
         self.assertIn('apache_denied_observation', c._SERVING_MODULES)

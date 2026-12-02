@@ -105,9 +105,9 @@ def probe(host, protocol, handler, *, sid=0, cid=0, sni=None, authorizer='$gener
 
 
 @functools.lru_cache(maxsize=2)
-def fixture(second_held=False):
+def fixture(second_held=False, cutover_raw=None):
     inventory = [dict(domain_name=HOST, service_id=1, customer_id=2, status='dns_ready', is_primary=1)]
-    cutover = dict(legacy_processes=[], remaining_processes=[], legacy_listeners=[], remaining_listeners=[])
+    cutover = v.decode(cutover_raw) if cutover_raw is not None else dict(legacy_processes=[], remaining_processes=[], legacy_listeners=[], remaining_listeners=[])
     routing = {}
     for protocol in ('http', 'https'):
         routing['default:' + protocol] = probe('unknown.example.invalid', protocol, 'denied')
@@ -295,6 +295,34 @@ class ServingTests(unittest.TestCase):
         self.assertTrue(self.gate())
         self.assertEqual(1, len(self.queries)); self.assertNotIn('frontend_generation', self.queries[0])
         self.assertEqual(9, manifest['generation']); self.assertEqual(5, contexts[1]['fpm_binding']['generation'])
+
+    def test_cutover_measurement_enters_complete_proof_and_matches_independent_manifest_hash(self):
+        # Unit, cgroup and kernel capabilities are explicit fakes here. The
+        # separate cutover suite exercises real child/socket retirement.
+        import FrontendCutoverObservationTest as fixture_cutover
+        captured = fixture_cutover.Fixture()
+        baseline = captured.capture(); captured.retired()
+        facts = captured.observe(baseline)['facts']
+        self.data = fixture(cutover_raw=v.canonical(facts))
+        self.io = MemoryIO(bootstrap(self.data)); self.store = s.PublicationStore(self.io)
+        self.source = Source(self.data)
+        def collected(rows):
+            expected = rows['process']['facts']
+            captured.proc.current.value = v.listener_observation.Process(
+                expected['pid'], expected['started_ticks'], expected['uid'], 42,
+                expected['executable_sha256'], expected['argv_sha256'])
+            captured.observer.clock = self.clock
+            measured = captured.observe(baseline, expected)
+            self.assertEqual(facts, measured['facts'])
+            rows['cutover'] = measured
+            return rows
+        self.observer.transform = collected
+        snapshot = self.publish()
+        v.validate(snapshot, self.clock)
+        self.assertTrue(self.gate())
+        self.assertEqual(v.digest(v.canonical(facts)), v.decode(snapshot.manifest)['legacy_cutover_sha256'])
+        altered = self.rewrite(snapshot, 'proof', lambda proof: proof['observations']['cutover']['facts'].update(legacy_listeners=[]))
+        with self.assertRaises(v.a.Denied): v.validate(altered, self.clock)
 
     def test_cohort_component_output_enters_complete_proof_without_adapting_its_facts(self):
         # Explicit kernel/probe fakes here; actual reload/drain is exercised by
