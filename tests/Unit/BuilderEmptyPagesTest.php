@@ -35,6 +35,6 @@ return [
         test_assert_true(str_contains($populated, 'id="builder-page-filter"'));
         test_assert_true(!str_contains($populated, 'Help: plan your homepage'));
         test_assert_true(str_contains($populated, 'About &lt;Us&gt;'));
-        test_assert_true(str_contains($populated, 'href="/services/317/builder/pages/11">Edit</a>'));
+        test_assert_true(str_contains($populated, 'href="/services/317/builder/pages/11" aria-label="Edit page About &lt;Us&gt;">Edit</a>'));
     },
 ];
