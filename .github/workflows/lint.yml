@@ -180,15 +180,14 @@ jobs:
           node --test tests/Browser/PanelFieldLabelsTest.mjs
           node --test tests/Browser/BuilderQuickFactsTest.mjs
           node --test tests/Browser/CustomerProfileTest.mjs
-          node --test tests/Browser/SignupFunnelTest.mjs
-          node --test tests/Browser/CustomerServiceNavigationTest.mjs
+          node --test --test-concurrency=2 tests/Browser/SignupFunnelTest.mjs tests/Browser/CustomerServiceNavigationTest.mjs tests/Browser/FormsReceiptWorkflowTest.mjs
           mkdir -p "$MEDIA_SCREENSHOT_DIR"
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test tests/Browser/StoreMediaTest.mjs
           php tests/Browser/render-forum-fixtures.php "$FORUM_TEST_HTML_DIR"
           node --test tests/Browser/ForumCategoryTest.mjs
           node --test tests/Browser/ForumThreadTest.mjs
-          node --test tests/Browser/ForumReplyTest.mjs
+          node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs
           node --test tests/Browser/ForumModerationTest.mjs
           node --test tests/Browser/WorkspaceNavigationTest.mjs
           node --test tests/Browser/PanelSidebarTest.mjs
@@ -199,12 +198,9 @@ jobs:
           mkdir -p "$STATISTICS_SCREENSHOT_DIR"
           node --test tests/Browser/StatisticsTest.mjs
           node --test tests/Browser/ModuleRecoveryTest.mjs
-          node --test tests/Browser/FormsReceiptWorkflowTest.mjs
           node --test tests/Browser/ArticlePreviewTest.mjs
           node --test tests/Browser/ArticleHistoryTest.mjs
           node --test tests/Browser/ArticleTimePreviewTest.mjs
-          node --test tests/Browser/BlogReleaseReviewTest.mjs
-          node --test tests/Browser/StoreWorkflowTest.mjs
           node --test tests/Browser/BuilderPublicationTest.mjs
           node --test tests/Browser/PaidAccessOfferTest.mjs
           node --test tests/Browser/ContextGuideTest.mjs
