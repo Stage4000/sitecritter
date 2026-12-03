@@ -12,8 +12,7 @@ with_store_products_fixture(static function (callable $send, PDO $db, object $fi
         CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER, order_type TEXT);
         CREATE TABLE order_items (order_id INTEGER, service_id INTEGER);
         CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, service_id INTEGER, customer_id INTEGER);
-        CREATE TABLE notifications (id INTEGER PRIMARY KEY, customer_id INTEGER);
-        ALTER TABLE mailboxes ADD COLUMN status TEXT');
+        CREATE TABLE notifications (id INTEGER PRIMARY KEY, customer_id INTEGER);');
     $state = static function () use ($db, $fixture): array {
         $result = [];
         foreach (['website_store_products', 'website_store_variants', 'website_store_settings', 'website_store_checkout_drafts'] as $table) {

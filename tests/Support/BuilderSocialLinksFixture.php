@@ -55,7 +55,7 @@ final class BuilderSocialLinksFixture
                 CREATE TABLE backups (id INTEGER PRIMARY KEY, service_id INTEGER);
                 CREATE TABLE backup_restores (id INTEGER PRIMARY KEY, service_id INTEGER, requested_by_user_id INTEGER);
                 CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT);
-                CREATE TABLE mailboxes (id INTEGER PRIMARY KEY, service_id INTEGER, domain_id INTEGER);
+                CREATE TABLE mailboxes (id INTEGER PRIMARY KEY, service_id INTEGER, domain_id INTEGER, status TEXT);
                 CREATE TABLE mail_forwarders (id INTEGER PRIMARY KEY, service_id INTEGER, domain_id INTEGER);
                 CREATE TABLE provisioning_steps (id INTEGER PRIMARY KEY, service_id INTEGER, job_id INTEGER, step_key TEXT, status TEXT, message TEXT, context_json TEXT, started_at TEXT, completed_at TEXT, created_at TEXT);
                 INSERT INTO customers VALUES (1, 'Synthetic Customer'), (2, 'Other Synthetic Customer');

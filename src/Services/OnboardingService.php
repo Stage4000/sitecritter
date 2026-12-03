@@ -157,17 +157,56 @@ class OnboardingService
             $steps[] = $this->step('Build and publish your website', 'action', $description, 'Open builder', '/services/' . $serviceId . '/builder');
         }
 
-        if (empty($childServices)) {
-            $steps[] = $this->step('Set up business email', 'action', 'Order the business email add-on when you are ready to create mailboxes.', 'Add business email', '/catalog?website=' . $serviceId);
-        } else {
-            $emailService = $childServices[0];
-            $mailboxes = (int) ($emailService['mailbox_count'] ?? 0);
-            $steps[] = $mailboxes > 0
-                ? $this->step('Set up business email', 'complete', 'Business email is configured for this site.')
-                : $this->step('Set up business email', 'action', 'Finish mailbox setup on the linked email service.', 'Open email setup', '/services/' . $emailService['id'] . '#business-email');
-        }
+        $steps[] = $this->linkedBusinessEmailStep($serviceId, (int) ($service['customer_id'] ?? 0), $childServices);
 
         return $steps;
+    }
+
+    /**
+     * @param array<mixed> $childServices
+     * @return array<string, mixed>
+     */
+    private function linkedBusinessEmailStep(int $serviceId, int $customerId, array $childServices): array
+    {
+        $title = 'Set up business email';
+        $withSavedMailboxes = null;
+        $readyForSetup = null;
+        $unavailable = null;
+
+        foreach ($childServices as $child) {
+            if (!is_array($child) || ($child['service_type'] ?? null) !== 'email_service'
+                || $customerId < 1 || (int) ($child['customer_id'] ?? 0) !== $customerId
+                || $serviceId < 1 || (int) ($child['parent_service_id'] ?? 0) !== $serviceId
+                || (int) ($child['id'] ?? 0) < 1) {
+                continue;
+            }
+
+            $url = '/services/' . (int) $child['id'] . '#business-email';
+            if (($child['status'] ?? null) !== 'active' || !empty($child['parent_hold_service_id'])) {
+                $unavailable ??= $url;
+            } elseif ((int) ($child['active_mailbox_count'] ?? 0) > 0) {
+                return $this->step($title, 'complete',
+                    'At least one mailbox is marked active on a linked email service. This does not verify sign-in or mail delivery.');
+            } elseif ((int) ($child['mailbox_count'] ?? 0) > 0) {
+                $withSavedMailboxes ??= $url;
+            } else {
+                $readyForSetup ??= $url;
+            }
+        }
+
+        return match (true) {
+            $withSavedMailboxes !== null => $this->step($title, 'action',
+                'No mailbox is marked active. Review the saved mailbox status before creating another.',
+                'Review mailboxes', $withSavedMailboxes),
+            $readyForSetup !== null => $this->step($title, 'action',
+                'Finish mailbox setup on the linked email service.', 'Open email setup', $readyForSetup),
+            $unavailable !== null => $this->step($title, 'blocked',
+                'Business email is linked, but the email service is not available for mailbox setup yet.',
+                'Review email service', $unavailable),
+            default => $this->step($title, 'action',
+                'Order the business email add-on when you are ready to create mailboxes.',
+                'Add business email', '/catalog?website=' . $serviceId),
+        };
     }
 
     /**
