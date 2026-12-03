@@ -62,6 +62,19 @@ class HostingRuntimeService
         return $target;
     }
 
+    /** Authorize the actual worker before either preparation path can mutate state.
+     * @param array<mixed> $service
+     */
+    public function assertCurrentProvisioningPreparation(array $service, RuntimeTarget $target, ?int $jobId, ?ClaimedJobAttempt $attempt): void
+    {
+        $this->assertCurrentIntent($service, 'provision', $jobId, false, $attempt);
+        if ($this->app->config('billing.signup_trials_enabled', false) === true || ($service['billing_status'] ?? null) === 'trialing') {
+            $this->assertTrialPolicyForEffect($target, 'provision');
+            // Policy verification may race a cancellation. Recheck before any preparation.
+            $this->assertStillCurrent($service, 'provision', $jobId, false, false, $attempt);
+        }
+    }
+
     /** Reject delayed jobs before lifecycle writes. This is not a concurrent lock.
      * @param array<mixed> $service
      */

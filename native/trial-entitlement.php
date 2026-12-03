@@ -34,7 +34,7 @@ final class TrialEntitlement
             'next_invoice_at',CAST(sub.next_invoice_at AS CHAR),'database_now',CAST(UTC_TIMESTAMP() AS CHAR),
             'service_billing_status',s.billing_status,'customer_status',c.status,
             'parent_hold_service_id',s.parent_hold_service_id,'suspension_reason',s.suspension_reason,
-            'accepted_event',EXISTS(SELECT 1 FROM service_events se WHERE se.service_id=s.id AND se.event_type='signup_trial_accepted'))
+            'accepted_event',CAST(EXISTS(SELECT 1 FROM service_events se WHERE se.service_id=s.id AND se.event_type='signup_trial_accepted') AS UNSIGNED))
             FROM signup_trial_enrollments e JOIN subscriptions sub ON sub.service_id=e.service_id AND sub.customer_id=e.customer_id
             JOIN jobs trial_intent ON trial_intent.id=e.provisioning_job_id AND trial_intent.type='service.provision'
             WHERE e.customer_id=s.customer_id AND e.service_id=s.id AND e.plan_id=s.plan_id

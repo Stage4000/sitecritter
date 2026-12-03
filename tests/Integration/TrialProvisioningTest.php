@@ -176,6 +176,31 @@ try{
     $runtime->accepted=true;$runtime->duringEffect=null;
     $workerJob=$queue(3);$workerClaim=$app->queue()->claimNext('trial-worker-fixture');
     test_assert_true(is_array($workerClaim));test_assert_same($workerJob,(int)$workerClaim['id']);
+    $legacyRuntime=new class implements \App\Hosting\HostingRuntimeAdapter {
+        public int $effects=0;
+        public function capabilities():RuntimeCapabilities{return new RuntimeCapabilities(true,true,true,false);}
+        public function reconcile(RuntimeTarget $target,string $state,string $operationId,?ClaimedJobAttempt $attempt=null):RuntimeReceipt{
+            $this->effects++;
+            throw new LogicException('Legacy worker must not receive trial effects.');
+        }
+    };
+    $legacyWorker=new Application($configuration($database,$sites),$legacyRuntime);
+    $legacyWorker->db()->pdo()->exec("SET timestamp=UNIX_TIMESTAMP('2026-12-01 12:00:00')");
+    $beforePreparation=$snapshot();
+    $assertUnchangedPreparation=static function()use($snapshot,$beforePreparation,$pdo,$sites,$legacyRuntime,$runtime):void{
+        test_assert_same([],array_values(array_diff(scandir($sites),['.','..'])),'Rejected worker must not create tenant directories.');
+        test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM websites')->fetchColumn());
+        test_assert_same($beforePreparation,$snapshot());
+        test_assert_same(0,$legacyRuntime->effects);
+        test_assert_same(2,count($runtime->effects));
+    };
+    test_assert_throws(static fn()=>$legacyWorker->provisioning()->handle($workerClaim),RuntimeException::class,'Trial-aware runtime policy is unavailable');
+    $assertUnchangedPreparation();
+    $runtime->accepted=false;
+    test_assert_throws(static fn()=>$app->provisioning()->handle($workerClaim),RuntimeException::class,'not accepted');
+    $assertUnchangedPreparation();
+    $runtime->accepted=true;
+    echo "Worker rejects a legacy adapter or revoked trial runtime policy before filesystem or lifecycle preparation.\n";
     $app->provisioning()->handle($workerClaim);
     test_assert_true($app->queue()->complete($workerJob,(int)$workerClaim['attempt_id']));
     test_assert_same('runtime_ready',$pdo->query('SELECT status FROM services WHERE customer_id=3')->fetchColumn());

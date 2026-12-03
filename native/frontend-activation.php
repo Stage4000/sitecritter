@@ -346,7 +346,7 @@ final class FrontendActivation
             public function __construct(private readonly FrontendActivationObserver $observer) {}
             public function refresh(int $jobId,int $attemptId): array { return $this->observer->refresh($jobId,$attemptId); }
         };
-        $binding=(new ConditionalAdmissionAcceptance($pdo,$readiness,true))->publish((int)$context['runtime_job_id'],(int)$context['runtime_attempt_id']);
+        $binding=(new ConditionalAdmissionAcceptance($pdo,$readiness,true,trialEntitlements:$this->trialEntitlements))->publish((int)$context['runtime_job_id'],(int)$context['runtime_attempt_id']);
         $context=ServiceLifecycleTransaction::run($pdo,(int)$context['service_id'],function(array $service) use($context,$binding,$id,$pdo): array {
             if ($this->ledger->current($id,true)!==$context) { throw new RuntimeException('activation_changed'); }
             $next=$context;$next['fpm_binding']=$binding;$this->ledger->acceptance($next,true);

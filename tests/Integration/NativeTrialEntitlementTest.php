@@ -9,6 +9,8 @@ require dirname(__DIR__,2).'/native/conditional-acceptance.php';
 require dirname(__DIR__,2).'/native/sql-bridge.php';
 require dirname(__DIR__,2).'/native/current-frontend-inventory.php';
 
+require dirname(__DIR__).'/Support/FrontendActivationFixture.php';
+
 use App\Application;
 use App\Services\SignupTrialEnrollment;
 use App\Services\SignupTrialTerms;
@@ -191,6 +193,28 @@ try{
     test_assert_throws(static fn()=>$inventory->read($job,(int)$claimed['attempt_id'],'refresh'),RuntimeException::class);
     $pdo->exec("SET timestamp=UNIX_TIMESTAMP('2026-10-25 01:30:00')");
     echo "Trusted trial SQL composition carries the same grant through inventory and conditional handoff; forged protocol fields, legacy composition, cancellation and expiry cannot reuse it.\n";
+
+    // This source-only activation has no deployed queue factory. Seed its
+    // documented claim in disposable SQL and keep all root observations fake.
+    $pdo->exec((string)file_get_contents(dirname(__DIR__,2).'/native/frontend-activation-schema.sql'));
+    $pdo->prepare("UPDATE services SET status='runtime_ready' WHERE id=?")->execute([$service]);
+    $pdo->prepare('UPDATE hosting_admission_fences SET intent_epoch=intent_epoch+1 WHERE service_id=?')->execute([$service]);
+    $epoch=(int)$pdo->query('SELECT intent_epoch FROM hosting_admission_fences WHERE service_id='.$service)->fetchColumn();
+    $activationJob=$app->queue()->dispatch('service.frontend_publish',['service_id'=>$service,'expected_customer_id'=>1,
+        'origin_job_id'=>$job,'origin_attempt_id'=>(int)$claimed['attempt_id'],'intent_epoch'=>$epoch]);
+    $activationClaim=$app->queue()->claimNext('synthetic-trial-activation');test_assert_true(is_array($activationClaim));
+    test_assert_same($activationJob,(int)$activationClaim['id']);
+    $observer=new ActivationFixtureObserver($pdo,true);
+    $legacyActivation=new \SiteCritter\Native\FrontendActivation($app,$observer);
+    test_assert_throws(static fn()=>$legacyActivation->run($activationClaim),RuntimeException::class);
+    test_assert_same(['available'],$observer->events);
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM hosting_frontend_activations')->fetchColumn());
+    $activation=new \SiteCritter\Native\FrontendActivation($app,$observer,true);
+    test_assert_same('accepted',$activation->run($activationClaim)['public_delivery']);
+    test_assert_same('accepted',$pdo->query('SELECT phase FROM hosting_frontend_activations')->fetchColumn());
+    test_assert_true(in_array('refresh',$observer->events,true));
+    test_assert_same($epoch+1,$admission->current($admit)['intent_epoch']);
+    echo "Trusted trial frontend activation reaches conditional admission and accepted phase; default paid-only activation refuses it before hold, refresh or publication.\n";
 
     $queued=$pdo->query('SELECT provisioning_queued_at FROM signup_trial_enrollments WHERE customer_id=1')->fetchColumn();
     $pdo->prepare('DELETE FROM jobs WHERE id=?')->execute([$job]);
