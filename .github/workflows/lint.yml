@@ -53,6 +53,8 @@ jobs:
         include:
           - profile: standard
             lane: Browser Support
+          - profile: standard
+            lane: Browser Appearance
     uses: ./.github/workflows/ci-run-lane.yml
     with:
       profile: ${{ matrix.profile }}
