@@ -28,7 +28,6 @@ function workspace_navigation_schema(PDO $pdo, object $fixture): void
         ALTER TABLE domains ADD COLUMN customer_id INTEGER;
         ALTER TABLE domains ADD COLUMN is_primary INTEGER DEFAULT 0;
         ALTER TABLE domains ADD COLUMN status TEXT;
-        ALTER TABLE mailboxes ADD COLUMN status TEXT;
         CREATE TABLE invoices (id INTEGER PRIMARY KEY,order_id INTEGER,customer_id INTEGER);
         CREATE TABLE orders (id INTEGER PRIMARY KEY,order_type TEXT);
         CREATE TABLE subscriptions (id INTEGER PRIMARY KEY,service_id INTEGER,customer_id INTEGER);
