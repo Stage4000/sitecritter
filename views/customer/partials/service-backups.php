@@ -105,7 +105,7 @@
                                     $coverageLabel = match ($scope) {
                                         \App\Services\BackupRecoveryScope::BUILDER_METADATA => \App\Services\BackupRecoveryScope::DESCRIPTION,
                                         \App\Services\CheckedBuilderReleaseBackup::SCOPE => \App\Services\BackupRecoveryScope::CHECKED_DESCRIPTION,
-                                        default => 'Coverage for this older backup is not recorded. Ask support before relying on it for recovery.',
+                                        default => 'Coverage for this backup is not recorded. Ask support before relying on it for recovery.',
                                     };
                                     ?>
                                     <div class="small site-backup-muted">Recorded coverage: <?= e($coverageLabel) ?></div>
@@ -117,7 +117,12 @@
                                             <?php foreach ($restoresByBackup[$reference] as $restore): ?>
                                                 <?php $restoreReference = $backupReference($restore['id'] ?? null); ?>
                                                 <li>
-                                                    <?= e((string) ($restore['status'] ?? 'unknown')) ?>
+                                                    <?php $restoreStatus = (string) ($restore['status'] ?? ''); ?>
+                                                    <?= e(match ($restoreStatus) {
+                                                        'queued' => 'Queued', 'running' => 'Running',
+                                                        'completed' => 'Completed', 'failed' => 'Failed',
+                                                        default => 'Status unavailable',
+                                                    }) ?>
                                                     <?php if ($restoreReference !== false): ?>(request #<?= $restoreReference ?>)<?php endif; ?>
                                                     <?php if (!empty($restore['completed_at'])): ?>, recorded <?= e((string) $restore['completed_at']) ?><?php elseif (!empty($restore['created_at'])): ?>, requested <?= e((string) $restore['created_at']) ?><?php endif; ?>.
                                                     <?php if (($restore['status'] ?? '') === 'failed'): ?>Contact support with the request reference.<?php endif; ?>
