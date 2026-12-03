@@ -100,6 +100,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/builder/blog-layout/preview', 'customer/blog-index-preview', 'customer'],
         ['/services/{id}/articles', 'customer/articles-index', 'customer'],
         ['/services/{id}/articles/time-preview', 'customer/article-time-preview', 'customer'],
+        ['/services/{id}/articles/topics', 'customer/article-topics', 'customer'],
         ['/services/{id}/articles/new', 'customer/article-editor', 'customer'],
         ['/services/{id}/articles/{articleId}/versions/{version}', 'customer/article-version', 'customer'],
         ['/services/{id}/articles/{articleId}/preview', 'customer/article-preview', 'customer'],
@@ -147,6 +148,21 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ];
     foreach ($routes as $i => [$route, $view, $role]) {
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($view === 'customer/article-topics') {
+            // Render saved draft/topic context only; never dispatch review or confirmation.
+            $data = array_replace($data, [
+                'query' => App\Services\BlogTopicQuery::fromInput([]),
+                'notice' => '', 'review' => null, 'selection' => [], 'topicAction' => 'assign',
+                'destination' => '', 'actionsAllowed' => false, 'articleCount' => 1, 'topicCount' => 1,
+                'unclassifiedCount' => 0, 'topics' => [['label' => 'Synthetic topic', 'count' => 1]],
+                'nextTopicAfter' => null, 'matchingCount' => 1, 'nextBefore' => null,
+                'articles' => [[
+                    'id' => 1, 'title' => 'Synthetic draft', 'topic' => 'Synthetic topic', 'revision' => 1,
+                    'summary' => '', 'activePlan' => false, 'stalePlan' => false, 'pendingApproval' => false,
+                    'selectable' => true,
+                ]],
+            ]);
+        }
         if ($view === 'admin/trial-offers') {
             $data['offers'] = [[
                 'id' => 1, 'product_name' => 'Synthetic website hosting', 'name' => 'Monthly fixture plan',
