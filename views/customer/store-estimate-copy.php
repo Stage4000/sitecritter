@@ -1,0 +1,12 @@
+<?php $estimateHeading = 'Fixed estimate copy ' . $savedEstimate['id']; $estimateCopyView = true; require __DIR__ . '/partials/store-estimate-start.php'; ?>
+    <nav aria-label="Saved estimate actions"><a class="site-link" href="<?= e($estimatePath) ?>">Back to working estimate</a><a class="site-link" href="<?= e($estimatesPath) ?>">All multi-item estimates</a><a class="site-link" href="<?= e($estimatePath . '/copies/' . (int) $savedEstimate['id'] . '/reuse') ?>">Use this copy for a new estimate</a></nav>
+    <h2 class="h4"><?= e($savedEstimate['title']) ?></h2>
+    <p>Fixed copy from working version <?= e((string) $savedEstimate['draft_revision']) ?>. Saved <?= e($savedEstimate['created_at']) ?> (recorded time).</p>
+    <p>This copy keeps the recorded item terms below. Later working-estimate edits, current prices and stock do not change it.</p>
+    <?php if ($savedEstimate['notes'] !== ''): ?><section class="mb-3" aria-label="Saved private notes"><h3 class="h5">Private notes</h3><p class="estimate-notes"><?= e($savedEstimate['notes']) ?></p></section><?php endif; ?>
+    <ol class="list-unstyled estimate-list"><?php foreach ($lines as $line): ?><li class="card card-body estimate-line">
+        <h3 class="h5"><?= e($line['product_name']) ?><?= $line['variant_name'] === null ? '' : ' · ' . e($line['variant_name']) ?></h3>
+        <dl><dt>Recorded SKU</dt><dd><?= e($line['sku']) ?></dd><dt>Quantity</dt><dd><?= e((string) $line['quantity']) ?></dd><dt>Saved unit price</dt><dd><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($line['unit_price_minor'])) ?> USD</dd><dt>Saved line subtotal</dt><dd><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($line['subtotal_minor'])) ?> USD</dd></dl>
+    </li><?php endforeach; ?></ol>
+    <section class="estimate-total" aria-label="Saved item total"><h2 class="h4">Fixed item total</h2><p class="h3"><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($totalMinor)) ?> USD</p><p class="mb-0">Tax, delivery and a final checkout total are not included. This is not an order or a payment receipt.</p></section>
+</div>
