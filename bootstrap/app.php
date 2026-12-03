@@ -143,6 +143,9 @@ $app->router()->post('/admin/platform-settings/super-admins', [App\Controllers\P
 $app->router()->get('/admin/audit', [App\Controllers\AdminController::class, 'audit']);
 
 
+$app->router()->get('/services/{id}/articles/topics', [App\Controllers\BlogTopicsController::class, 'index']);
+$app->router()->post('/services/{id}/articles/topics/review', [App\Controllers\BlogTopicsController::class, 'review']);
+$app->router()->post('/services/{id}/articles/topics/confirm', [App\Controllers\BlogTopicsController::class, 'confirm']);
 $app->router()->get('/services/{id}/articles', [App\Controllers\BlogController::class, 'index']);
 $app->router()->get('/services/{id}/articles/time-preview', [App\Controllers\BlogController::class, 'timePreview']);
 $app->router()->get('/services/{id}/articles/new', [App\Controllers\BlogController::class, 'create']);

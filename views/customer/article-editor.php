@@ -26,6 +26,7 @@ $savedTopic = $article['content']['category'] ?? '';
 <small>Choose from this website’s Media library while your article edits stay here. Save this draft after choosing an image. Without JavaScript, save your draft before opening Media, then reopen the draft to choose a newly uploaded image.</small>
 <?php foreach(['alt_text'=>['Describe the photo for someone who cannot see it',255],'author_name'=>['Author name (optional)',120],'category'=>['Topic (optional)',80]] as $field=>$info): ?><label for="article-<?= e($field) ?>"><?= e($info[0]) ?></label><input id="article-<?= e($field) ?>" name="<?= e($field) ?>" maxlength="<?= e((string)$info[1]) ?>" value="<?= e((string)($values[$field]??'')) ?>"<?= $field === 'category' ? ' aria-describedby="article-topic-help"' : '' ?>><?php endforeach; ?>
 <small id="article-topic-help">Use the same spelling and capitalization to group drafts in a topic archive.</small>
+<?php if ($articleId!==null): ?><a class="site-link" href="<?= e('/services/' . (int)$service['id'] . '/articles/topics') ?>" target="_blank" rel="noopener">Organize saved topics (new tab)</a><?php endif; ?>
 </details>
 <details><summary id="article-web-address">Web address and search appearance</summary>
 <label for="article-slug">Article web address</label><input id="article-slug" name="slug" maxlength="150" value="<?= e((string)($values['slug']??'')) ?>" aria-describedby="slug-help"><small id="slug-help">Use lowercase words separated by dashes, such as garden-care. Leave blank to use your title. This does not publish the article.</small>
