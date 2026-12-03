@@ -1,0 +1,131 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Application;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\BlogReleaseMedia;
+use App\Services\StoreCatalogPublicationService;
+use App\Services\StoreCatalogQuery;
+use App\Services\StoreCatalogRenderer;
+use App\Services\StoreCatalogUrls;
+use DomainException;
+use InvalidArgumentException;
+use Throwable;
+
+/** Anonymous delivery of the approved catalog and pinned photos; no app layout or private catalog read. */
+final class PublicStoreCatalogController
+{
+    private const HEADERS = [
+        'Cache-Control' => 'no-store, max-age=0',
+        'Referrer-Policy' => 'no-referrer',
+        'X-Content-Type-Options' => 'nosniff',
+        'Content-Security-Policy' => "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    ];
+
+    public function __construct(private readonly Application $app) {}
+
+    public function index(Request $request): Response { return $this->document($request, 'index'); }
+    public function product(Request $request): Response { return $this->document($request, 'product'); }
+
+    public function media(Request $request): Response
+    {
+        if (!$this->readMethod($request)) { return $this->methodUnavailable(); }
+        $key = $this->key($request);
+        if ($key === null) { return $this->unavailable($request, 404); }
+        try { $photo = StoreCatalogUrls::mediaParts($request->route('mediaFilename')); }
+        catch (InvalidArgumentException) { return $this->unavailable($request, 404); }
+        $sha = $photo['sha256'];
+        $extension = $photo['extension'];
+        try {
+            $media = (new StoreCatalogPublicationService($this->app))->publicMedia($key, $sha, $extension);
+            if ($media === null) { return $this->unavailable($request, 404); }
+            $mime = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'gif' => 'image/gif', 'webp' => 'image/webp'][$extension];
+            if ($media['mime'] !== $mime
+                || !hash_equals($sha, hash('sha256', $media['bytes'])) || !BlogReleaseMedia::validImage($media['bytes'], $extension)) {
+                return $this->unavailable($request, 404);
+            }
+            return $this->response($request, $media['bytes'], 200, ['Content-Type' => $mime,
+                'Content-Disposition' => 'inline; filename="product-photo.' . $extension . '"']);
+        } catch (DomainException | InvalidArgumentException) {
+            return $this->unavailable($request, 404);
+        } catch (Throwable) {
+            return $this->unavailable($request, 503);
+        }
+    }
+
+    private function document(Request $request, string $kind): Response
+    {
+        if (!$this->readMethod($request)) { return $this->methodUnavailable(); }
+        $key = $this->key($request);
+        if ($key === null) { return $this->unavailable($request, 404); }
+        $id = null;
+        if ($kind === 'product') {
+            $raw = $request->route('productId');
+            if (!is_string($raw) || preg_match('/\A[1-9][0-9]*\z/D', $raw) !== 1
+                || ($id = filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])) === false) {
+                return $this->unavailable($request, 404);
+            }
+        }
+        try {
+            $query = StoreCatalogQuery::normalize($request->input('q'), $request->input('page'));
+        } catch (InvalidArgumentException) { return $this->unavailable($request, 422, $key); }
+        try {
+            $catalog = (new StoreCatalogPublicationService($this->app))->publicCatalog($key);
+            if ($catalog === null) { return $this->unavailable($request, 404); }
+            if ($id !== null && !in_array($id, array_column($catalog['snapshot']['products'], 'id'), true)) {
+                return $this->unavailable($request, 404);
+            }
+            $link = static function (string $page, ?int $product = null, array $input = []) use ($key): string {
+                $path = StoreCatalogUrls::path($key, $page, $product);
+                $normalized = StoreCatalogQuery::normalize($input['q'] ?? null, $input['page'] ?? null);
+                $parameters = ($normalized['q'] === '' ? [] : ['q' => $normalized['q']])
+                    + ($normalized['page'] === 1 ? [] : ['page' => $normalized['page']]);
+                return $path . ($parameters === [] ? '' : '?' . http_build_query($parameters, '', '&', PHP_QUERY_RFC3986));
+            };
+            $photoLink = static fn (array $photo): string => StoreCatalogUrls::mediaPath($key, $photo['sha256'], $photo['extension']);
+            $html = (new StoreCatalogRenderer())->render($catalog['snapshot'], $link, $photoLink, $kind, $id, $query);
+            return $this->response($request, $html, 200);
+        } catch (DomainException | InvalidArgumentException) {
+            return $this->unavailable($request, 404);
+        } catch (Throwable) {
+            return $this->unavailable($request, 503);
+        }
+    }
+
+    private function key(Request $request): ?string
+    {
+        $key = $request->route('publicationKey');
+        return is_string($key) && preg_match('/\A[a-f0-9]{32}\z/D', $key) === 1 ? $key : null;
+    }
+
+    private function readMethod(Request $request): bool { return in_array($request->method(), ['GET', 'HEAD'], true); }
+
+    private function methodUnavailable(): Response
+    {
+        return new Response('', 405, self::HEADERS + ['Allow' => 'GET, HEAD', 'Content-Length' => '0']);
+    }
+
+    /** @param array<string,string> $headers */
+    private function response(Request $request, string $body, int $status, array $headers = []): Response
+    {
+        return new Response($request->method() === 'HEAD' ? '' : $body, $status,
+            self::HEADERS + $headers + ['Content-Type' => 'text/html; charset=utf-8', 'Content-Length' => (string) strlen($body)]);
+    }
+
+    private function unavailable(Request $request, int $status, ?string $key = null): Response
+    {
+        $title = match ($status) { 422 => 'Check the catalog search', 503 => 'Catalog temporarily unavailable', default => 'Catalog unavailable' };
+        $copy = match ($status) { 422 => 'Search product names with up to 120 characters and choose a valid page.',
+            503 => 'Please try opening this page again later.', default => 'This catalog, product or photo is not available.' };
+        $back = $status === 422 && $key !== null ? '<p><a href="' . StoreCatalogUrls::path($key) . '">Open catalog</a></p>' : '';
+        $html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            . '<title>' . $title . '</title><style>body{margin:0;background:#f6f8fa;color:#172c3a;font:1.05rem/1.65 system-ui,sans-serif}'
+            . 'main{max-width:42rem;padding:3rem 1.4rem;margin:auto}h1{font-size:1.6rem}a{color:#005f64;display:inline-flex;align-items:center;min-height:44px}'
+            . 'a:focus-visible{outline:3px solid #005f64;outline-offset:4px}</style></head><body><main><h1>' . $title . '</h1><p>' . $copy . '</p>' . $back . '</main></body></html>';
+        return $this->response($request, $html, $status);
+    }
+}

@@ -2,10 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { routeInventory } from './screenshot-inventory.mjs';
-test('Actual registry includes bodyless private downloads and public Forum HEAD routes', () => {
+test('Actual registry includes bodyless private downloads, approved catalog photos and public reading HEAD routes', () => {
  const routes = routeInventory(readFileSync(new URL('../../bootstrap/app.php', import.meta.url),'utf8'));
- assert.equal(routes.filter(r=>r.method==='HEAD').length,6);
- for(const route of ['/community/{publicationKey}', '/community/{publicationKey}/categories/{categoryId}', '/community/{publicationKey}/threads/{threadId}']) {
+ assert.equal(routes.filter(r=>r.method==='HEAD').length,10);
+ for(const route of ['/community/{publicationKey}', '/community/{publicationKey}/categories/{categoryId}', '/community/{publicationKey}/threads/{threadId}',
+  '/store/{publicationKey}', '/store/{publicationKey}/products/{productId}', '/store/{publicationKey}/media/{mediaFilename}',
+  '/services/{id}/store/publication/preview/media/{mediaFilename}']) {
   assert.ok(routes.some(r=>r.method==='HEAD' && r.route===route));
   assert.ok(routes.some(r=>r.method==='GET' && r.route===route));
  }
@@ -13,6 +15,15 @@ test('Actual registry includes bodyless private downloads and public Forum HEAD 
  assert.ok(routes.some(r=>r.route==='/services/{id}/paid-access/private-pages'));
  assert.ok(routes.some(r=>r.route==='/services/{id}/store/quotes'));
  assert.ok(routes.filter(r=>r.method==='GET').length>21);
+});
+test('Catalog image exclusions require the exact GET and HEAD image handlers', () => {
+ const route='/store/{publicationKey}/media/{mediaFilename}';
+ for(const method of ['get','HEAD']) {
+  const start=method==='HEAD'?"add('HEAD',":"get(";
+  const declaration="$app->router()->"+start+"'"+route+"', [App\\Controllers\\PublicStoreCatalogController::class, 'media']);";
+  assert.equal(routeInventory(declaration).length,1);
+  assert.throws(()=>routeInventory(declaration.replace("'media'","'index'")),/Image route handler changed/);
+ }
 });
 test('explicit HEAD routes are parsed without swallowing GET requirements',()=>{
  assert.deepEqual(routeInventory(`$app->router()->get('/x',$h); $app->router()->add('HEAD','/x',$h);`),[{method:'GET',route:'/x'},{method:'HEAD',route:'/x'}]);

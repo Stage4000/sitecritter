@@ -229,7 +229,7 @@ jobs:
           SCREENSHOT_FIXTURE_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
           SCREENSHOT_SOURCE_REVISION: ${{ github.sha }}
         run: |
-          node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs tests/Browser/ScreenshotHeadRoutesTest.mjs
+          node --test tests/Browser/ScreenshotInventoryTest.mjs tests/Browser/ScreenshotCoverageCheckTest.mjs tests/Browser/ScreenshotHeadRoutesTest.mjs tests/Browser/ScreenshotFixtureImagesTest.mjs
           mkdir "$SCREENSHOT_FIXTURE_DIR"
           php tests/Browser/render-screenshot-fixtures.php "$SCREENSHOT_FIXTURE_DIR"
           node tests/Browser/ScreenshotCoverageCheck.mjs
@@ -329,6 +329,7 @@ jobs:
           node --test tests/Browser/ForumModerationTest.mjs
           node --test tests/Browser/ForumPublicationTest.mjs
           node --test tests/Browser/OperatorAlertTriageTest.mjs
+          node --test tests/Browser/StoreCatalogPublicationTest.mjs
           node --test tests/Browser/WorkspaceNavigationTest.mjs
           node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
@@ -469,6 +470,7 @@ jobs:
           SUPPORT_BROWSER_SHARD=1 node --test tests/Browser/SupportDeskTest.mjs
           node --test tests/Browser/ForumPublicationTest.mjs
           node --test tests/Browser/OperatorAlertTriageTest.mjs
+          node --test tests/Browser/StoreCatalogPublicationTest.mjs
 
       - name: Run browser suites in shard C
         if: inputs.profile == 'compatibility' && (inputs.lane == 'Browser C')
@@ -680,6 +682,7 @@ jobs:
           php tests/Integration/ForumCategoryTransactionTest.php
           php tests/Integration/ForumPublicationTransactionTest.php
           php tests/Integration/OperatorAlertQueueTransactionTest.php
+          php tests/Integration/StoreCatalogPublicationTransactionTest.php
 
       - name: Run atomic contact receipt transaction regressions
         if: inputs.profile == 'standard' && (inputs.lane == 'Backend')

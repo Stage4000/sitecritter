@@ -199,6 +199,17 @@ $app->router()->post('/services/{id}/forum/threads/{threadId}/report', [App\Cont
 $app->router()->get('/services/{id}/forum/reports/{reportId}', [App\Controllers\ForumReportController::class, 'report']);
 $app->router()->post('/services/{id}/forum/reports/{reportId}', [App\Controllers\ForumReportController::class, 'report']);
 $app->router()->get('/services/{id}/store/products', [App\Controllers\StoreProductsController::class, 'index']);
+$app->router()->get('/services/{id}/store/publication', [App\Controllers\StoreCatalogPublicationController::class, 'workspace']);
+$app->router()->post('/services/{id}/store/publication', [App\Controllers\StoreCatalogPublicationController::class, 'workspace']);
+$app->router()->get('/services/{id}/store/publication/preview', [App\Controllers\StoreCatalogPublicationController::class, 'preview']);
+$app->router()->get('/services/{id}/store/publication/preview/media/{mediaFilename}', [App\Controllers\StoreCatalogPublicationController::class, 'previewMedia']);
+$app->router()->add('HEAD', '/services/{id}/store/publication/preview/media/{mediaFilename}', [App\Controllers\StoreCatalogPublicationController::class, 'previewMedia']);
+$app->router()->get('/store/{publicationKey}', [App\Controllers\PublicStoreCatalogController::class, 'index']);
+$app->router()->get('/store/{publicationKey}/products/{productId}', [App\Controllers\PublicStoreCatalogController::class, 'product']);
+$app->router()->get('/store/{publicationKey}/media/{mediaFilename}', [App\Controllers\PublicStoreCatalogController::class, 'media']);
+$app->router()->add('HEAD', '/store/{publicationKey}', [App\Controllers\PublicStoreCatalogController::class, 'index']);
+$app->router()->add('HEAD', '/store/{publicationKey}/products/{productId}', [App\Controllers\PublicStoreCatalogController::class, 'product']);
+$app->router()->add('HEAD', '/store/{publicationKey}/media/{mediaFilename}', [App\Controllers\PublicStoreCatalogController::class, 'media']);
 $app->router()->get('/services/{id}/store/products/new', [App\Controllers\StoreProductsController::class, 'create']);
 $app->router()->post('/services/{id}/store/products/new', [App\Controllers\StoreProductsController::class, 'store']);
 $app->router()->get('/services/{id}/store/products/{productId}/preview', [App\Controllers\StoreProductsController::class, 'preview']);

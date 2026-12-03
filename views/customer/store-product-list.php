@@ -17,7 +17,10 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
     $storeNavProductsUrl = $productListUrl($before);
     require __DIR__ . '/partials/store-workspace.php';
     ?>
-    <h2 class="h4 mb-3">Product drafts</h2>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+        <h2 class="h4 mb-0">Product drafts</h2>
+        <a class="btn btn-outline-secondary" href="/services/<?= (int) $service['id'] ?>/store/publication">Public catalog</a>
+    </div>
     <form action="<?= e($productsPath) ?>" method="get" role="search" aria-label="Search product drafts" class="site-filter-toolbar mb-4">
         <div class="site-filter-field">
             <label for="product-draft-search" class="form-label fw-semibold">Find a product draft by name or SKU</label>

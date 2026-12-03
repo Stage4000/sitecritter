@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sourceInventory, validateCoverage, sha256 } from './screenshot-inventory.mjs';
+import { loadFixtureImages } from './screenshot-fixture-images.mjs';
 
 // Deliberately runs without a browser, socket, network, CSS download or login.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -16,6 +17,8 @@ assert.ok(!existsSync(reportPath), 'Never overwrite a previous inventory report'
 try {
     const inventory = sourceInventory(root);
     const manifest = JSON.parse(readFileSync(resolve(fixtureDir, 'manifest.json'), 'utf8'));
+    loadFixtureImages(manifest, fixtureDir);
+    report.image_assets = manifest.image_assets ?? [];
     report.exclusions = validateCoverage(inventory, manifest);
     for (const entry of manifest.entries) {
         const html = readFileSync(resolve(fixtureDir, entry.file));
@@ -25,7 +28,7 @@ try {
     report.templates = manifest.templates;report.screens = manifest.entries;
     report.expected_capture_count = manifest.entries.length * 2;
     report.source_inputs = ['bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php',
-        'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', ...[...inventory.views, ...(inventory.partials || [])].map(v => `views/${v}.php`)]
+        'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', 'tests/Browser/screenshot-store-catalog-contexts.php', 'tests/Browser/screenshot-fixture-images.mjs', ...[...inventory.views, ...(inventory.partials || [])].map(v => `views/${v}.php`)]
         .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
 } catch (error) { report.errors.push(error.message); }
 finally { writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' }); }
