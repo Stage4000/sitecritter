@@ -50,6 +50,7 @@ $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'cat
 $app->router()->get('/trials/{id}', [App\Controllers\SignupTrialController::class, 'show']);
 $app->router()->post('/trials/{id}', [App\Controllers\SignupTrialController::class, 'accept']);
 $app->router()->post('/trials/{id}/cancel', [App\Controllers\SignupTrialController::class, 'cancel']);
+$app->router()->post('/trials/{id}/setup', [App\Controllers\SignupTrialController::class, 'provision']);
 $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
 $app->router()->post('/orders/free-website', [App\Controllers\CustomerController::class, 'startFreeWebsite']);
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);

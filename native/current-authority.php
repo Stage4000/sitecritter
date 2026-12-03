@@ -9,7 +9,8 @@ use RuntimeException;
 /** Standalone PDO reader. Never loads the application, its .env or autoloader. */
 final class CurrentPreparationAuthority
 {
-    public function __construct(private readonly PDO $pdo) {}
+    /** Trial policy opt-in is trusted composition, never a request field. */
+    public function __construct(private readonly PDO $pdo, private readonly bool $trialEntitlements = false) {}
 
     private function id(mixed $value): int
     {
@@ -40,7 +41,8 @@ final class CurrentPreparationAuthority
         $query = $this->pdo->prepare("SELECT j.id AS job_id,j.type,j.status AS job_status,j.payload_json,j.attempts,j.reserved_by,
             a.id AS attempt_id,a.status AS attempt_status,a.attempt_number,a.worker_name,a.payload_json AS attempt_payload,
             s.id AS service_id,s.customer_id,s.service_type,s.status AS service_status,s.billing_status,s.parent_hold_service_id,s.suspension_reason,
-            c.status AS customer_status,w.site_path AS website_path
+            c.status AS customer_status,w.site_path AS website_path".
+            ($this->trialEntitlements ? TrialEntitlement::projectionSql() : '')."
             FROM jobs j INNER JOIN job_attempts a ON a.job_id=j.id
             INNER JOIN services s ON CAST(JSON_UNQUOTE(JSON_EXTRACT(j.payload_json,'$.service_id')) AS UNSIGNED)=s.id
             INNER JOIN customers c ON c.id=s.customer_id LEFT JOIN websites w ON w.service_id=s.id
@@ -53,6 +55,10 @@ final class CurrentPreparationAuthority
         if (count($rows) !== 1) { throw new RuntimeException('authority_refused'); }
         $row = $rows[0];
         $payload = json_decode((string) $row['payload_json'], true, 16, JSON_THROW_ON_ERROR);
+        $billingAllowed = in_array($row['billing_status'], ['paid','current'], true)
+            || ($this->trialEntitlements && $row['billing_status']==='trialing' && is_array($payload)
+                && TrialEntitlement::allows($row['trial_entitlement_json'] ?? null,$this->id($row['service_id']),
+                    $this->id($row['customer_id']),$jobId,$payload['trial_terms_sha256'] ?? null));
         if (!is_array($payload) || !array_key_exists('expected_customer_id', $payload)
             || $row['payload_json'] !== json_encode($payload, JSON_THROW_ON_ERROR)
             || $this->id($payload['expected_customer_id']) !== $this->id($row['customer_id'])
@@ -62,7 +68,7 @@ final class CurrentPreparationAuthority
             || $row['attempt_payload'] !== $row['payload_json'] || !is_string($row['reserved_by']) || $row['reserved_by'] === ''
             || $row['worker_name'] !== $row['reserved_by'] || $row['service_type'] !== 'website_hosting'
             || !in_array($row['service_status'], ['queued','provisioning','failed'], true)
-            || !in_array($row['billing_status'], ['paid','current'], true) || $row['parent_hold_service_id'] !== null
+            || !$billingAllowed || $row['parent_hold_service_id'] !== null
             || ($row['suspension_reason'] !== null && $row['suspension_reason'] !== '')
             || $row['customer_status'] !== 'active' || ($row['website_path'] !== null && !is_string($row['website_path']))) {
             throw new RuntimeException('authority_refused');
