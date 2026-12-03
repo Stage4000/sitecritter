@@ -40,6 +40,7 @@
             <p class="mb-0">This preview shows one saved quote. It does not combine items into a shopper cart.</p>
         </section>
     </div>
+    <a class="site-link mt-3" href="<?= e($quotesPath . '?related=' . (int) $draft['id']) ?>">Saved estimates for this recorded item</a>
     <p class="mt-3 store-quote-preview__screen-only">The decorative accent uses this website's current saved design. The estimate keeps its original saved amounts.</p>
     <?php if ((int) ($draft['current_product_id'] ?? 0) > 0): ?>
         <?php

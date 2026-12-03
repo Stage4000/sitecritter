@@ -78,6 +78,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $routes = [
         ['/', 'home', 'public'], ['/login', 'auth/login', 'public'], ['/register', 'auth/register', 'public'],
         ['/dashboard', 'customer/dashboard', 'customer'], ['/account', 'customer/profile', 'customer'], ['/catalog', 'customer/catalog', 'customer'],
+        ['/trials/{id}', 'customer/signup-trial', 'customer'],
         ['/support/services/{id}', 'support/service', 'customer'],
         ['/support/services/{id}/pages/{pageId}', 'support/draft', 'customer'],
         ['/templates/{id}/preview', 'builder-preview', 'customer'],
@@ -98,6 +99,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/builder/blog-layout', 'customer/blog-layout', 'customer'],
         ['/services/{id}/builder/blog-layout/preview', 'customer/blog-index-preview', 'customer'],
         ['/services/{id}/articles', 'customer/articles-index', 'customer'],
+        ['/services/{id}/articles/planner', 'customer/article-planner', 'customer'],
         ['/services/{id}/articles/time-preview', 'customer/article-time-preview', 'customer'],
         ['/services/{id}/articles/new', 'customer/article-editor', 'customer'],
         ['/services/{id}/articles/{articleId}/versions/{version}', 'customer/article-version', 'customer'],
@@ -209,6 +211,21 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         }
         if ($view === 'admin/customer-new') {
             $data = array_merge($data, ['name' => '', 'billingEmail' => '', 'errors' => [], 'customerFormNonce' => 'synthetic-form-marker']);
+        }
+        if ($view === 'customer/signup-trial') {
+            // Display synthetic terms only; neither trial action is dispatched.
+            $data = array_merge($data, ['planId'=>1, 'identity'=>'synthetic-review-only', 'terms'=>[
+                'product_name'=>'Synthetic Website Hosting', 'plan_name'=>'Synthetic Trial',
+                'trial_days'=>14, 'paid_amount'=>'12.00', 'terms_sha256'=>str_repeat('a', 64),
+            ]]);
+        }
+        if ($view === 'customer/article-planner') {
+            // Render the real customer view without dispatching either planner POST.
+            $data = array_merge($data, [
+                'query' => App\Services\BlogPlannerQuery::fromInput(['month'=>'2030-04', 'timezone'=>'UTC'], new DateTimeImmutable('2030-04-05T00:00:00Z')),
+                'notice'=>'', 'review'=>null, 'plans'=>[], 'total'=>0, 'drafts'=>[], 'nextAfter'=>null,
+                'nextDraftBefore'=>null, 'plannerActionsAllowed'=>true, 'shiftDays'=>'7', 'workspaceSection'=>'articles',
+            ]);
         }
         if ($view === 'customer/dashboard') {
             $data['subscriptions'] = [[
