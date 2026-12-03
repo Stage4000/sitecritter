@@ -605,6 +605,42 @@ test('saved visitor recovery rotates both keys after expiry and encrypted interr
     if(process.env.SUPPORT_SCREENSHOT_DIR)await visitor.screenshot({path:resolve(process.env.SUPPORT_SCREENSHOT_DIR,'support-recovered-visitor-390.png'),fullPage:true});
 });
 
+test('recovering a conversation preserves a draft typed while the response is pending', {timeout:60000},async t=>{
+    const {context,visitor,agent,origin,fixture}=await environment(t,390);fixture('enable-recovery');await visitor.reload();
+    await visitor.getByText('Save or use a recovery code',{exact:true}).click();
+    await visitor.getByRole('button',{name:'Prepare a recovery code before the first message',exact:true}).click();
+    const oldKit=JSON.parse(await visitor.getByLabel('Private recovery code',{exact:true}).inputValue());
+    await visitor.getByRole('button',{name:'I saved the recovery code',exact:true}).click();
+    await create(visitor);await open(agent,origin);
+    fixture('expire-visitors');await visitor.reload();
+    let entered;const pendingResponse=new Promise(resolve=>{entered=resolve});
+    let release;const released=new Promise(resolve=>{release=resolve});
+    let recoverRequests=0;
+    await context.route('**/support-api.php',async route=>{
+        if(route.request().method()==='POST'&&route.request().postDataJSON().action==='recover'){
+            recoverRequests++;
+            const response=await route.fetch();
+            entered();await released;await route.fulfill({response});return;
+        }
+        await route.continue();
+    });
+    await visitor.getByText('Save or use a recovery code',{exact:true}).click();
+    await visitor.getByLabel('Your saved recovery code',{exact:true}).fill(JSON.stringify(oldKit));
+    await visitor.getByRole('button',{name:'Recover this conversation',exact:true}).click();
+    await pendingResponse;
+    const draft='Typed while recovery was waiting, not sent';
+    await visitor.getByLabel('Message',{exact:true}).fill(draft);
+    release();
+    await visitor.locator('#status').filter({hasText:'Conversation recovered.'}).waitFor();
+    await visitor.getByRole('heading',{name:'Topic: Synthetic browser ticket',exact:true}).waitFor();
+    assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),draft);
+    assert.equal(recoverRequests,1);
+    assert.equal(await visitor.getByText('You: '+draft,{exact:true}).count(),0);
+    visitor.once('dialog',dialog=>dialog.accept());
+    await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
+    assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'');
+});
+
 test('uncertain configuration creation resumes the same password-confirmed operation after reload without storing inputs', {timeout:60000},async t=>{
     const {context,agent,origin,fixture}=await environment(t,1280);
     await agent.goto(origin+'/support/settings/');
@@ -1211,3 +1247,87 @@ for(const oldOutcome of ['saved','failed','forbidden']){
   }finally{releaseOld();releaseNew();await context.unrouteAll({behavior:'wait'})}
  });
 }
+
+
+for(const oldKind of ['start','reply','failure']){
+ test('replaced visitor conversation owns its send despite late '+oldKind+' response',{timeout:45000},async t=>{
+  const {context,visitor,fixture}=await environment(t,390);
+  if(oldKind==='reply')await create(visitor);
+  await visitor.evaluate(()=>{
+   window.visitorSendsSettled=[];
+   const original=window.fetch.bind(window);
+   window.fetch=async(...args)=>{
+    const response=await original(...args);let input=null;
+    try{input=JSON.parse(args[1]?.body||'null')}catch{}
+    if(['start','visitor-send'].includes(input?.action)){
+     const json=response.json.bind(response);
+     response.json=async()=>{
+      try{return await json()}finally{setTimeout(()=>window.visitorSendsSettled.push(input.client_id),0)}
+     };
+    }return response;
+   };
+  });
+  let releaseOld,releaseNew,startedOld,startedNew;
+  const oldGate=new Promise(resolve=>{releaseOld=resolve}),newGate=new Promise(resolve=>{releaseNew=resolve});
+  const oldStarted=new Promise(resolve=>{startedOld=resolve}),newStarted=new Promise(resolve=>{startedNew=resolve}),sends=[];
+  await context.route('**/support-api.php',async route=>{
+   const input=route.request().postDataJSON();
+   if(!['start','visitor-send'].includes(input?.action))return route.continue();
+   sends.push(input);const index=sends.length,response=await route.fetch();
+   if(index===1){startedOld();await oldGate;if(oldKind==='failure')return route.fulfill({status:503,json:{error:'Old visitor acknowledgement unavailable'}})}
+   else if(index===2){startedNew();await newGate}
+   return route.fulfill({response});
+  });
+  try{
+   if(oldKind!=='reply')await visitor.getByLabel('Topic',{exact:true}).fill('Original conversation topic');
+   await visitor.getByLabel('Message',{exact:true}).fill('Same text in separate threads');
+   await visitor.getByRole('button',{name:'Send message',exact:true}).click();await oldStarted;
+   visitor.once('dialog',dialog=>dialog.accept());
+   await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
+   assert.equal(await visitor.getByRole('button',{name:'Send message',exact:true}).isDisabled(),false,'A replacement conversation must release the old send control.');
+   await visitor.getByLabel('Topic',{exact:true}).fill('Replacement conversation topic');
+   await visitor.getByLabel('Message',{exact:true}).fill('Same text in separate threads');
+   await visitor.getByRole('button',{name:'Send message',exact:true}).click();await newStarted;
+   const before=await visitor.evaluate(()=>JSON.parse(localStorage.getItem('sc-support:browser-site-000001')));
+   assert.equal(before.creationId,sends[1].client_id);assert.equal(before.conversation,undefined);
+   releaseOld();
+   await visitor.waitForFunction(id=>window.visitorSendsSettled.includes(id),sends[0].client_id);
+   const after=await visitor.evaluate(()=>JSON.parse(localStorage.getItem('sc-support:browser-site-000001')));
+   assert.equal(after.creationId,before.creationId);assert.equal(after.capability,before.capability);
+   assert.equal(after.conversation,undefined,'An old start acknowledgement must not bind its ticket to the new browser capability.');
+   assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'Same text in separate threads');
+   assert.equal(await visitor.getByRole('button',{name:'Send message',exact:true}).isDisabled(),true,'An old callback must not release the new in-flight send.');
+   assert.doesNotMatch(await visitor.locator('#status').innerText(),/Old visitor acknowledgement unavailable/);
+   releaseNew();
+   await visitor.getByText('You: Same text in separate threads',{exact:true}).waitFor();
+   await visitor.waitForFunction(()=>!document.querySelector('#message-form button').disabled);
+   assert.equal(await visitor.locator('#conversation-topic').innerText(),'Topic: Replacement conversation topic');
+   assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'');
+   const current=await visitor.evaluate(()=>JSON.parse(localStorage.getItem('sc-support:browser-site-000001')));
+   assert.equal(current.creationId,sends[1].client_id);assert.notEqual(sends[0].client_id,sends[1].client_id);
+   assert.equal(JSON.parse(fixture('counts')).messages,oldKind==='reply'?3:2);
+   assert.equal(sends.length,2,'Only the two explicit held sends are submitted.');
+  }finally{releaseOld();releaseNew();await context.unrouteAll({behavior:'wait'})}
+ });
+}
+
+test('visitor conversation replacement cancels safely and clears confirmed drafts',{timeout:30000},async t=>{
+ const {visitor,fixture}=await environment(t,390);await create(visitor);
+ await visitor.getByLabel('Message',{exact:true}).fill('A draft for the current conversation');
+ const topic=await visitor.getByLabel('Topic',{exact:true}).inputValue();
+ const access=await visitor.evaluate(()=>localStorage.getItem('sc-support:browser-site-000001'));
+ let prompt='';
+ visitor.once('dialog',dialog=>{prompt=dialog.message();return dialog.dismiss()});
+ await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
+ assert.match(prompt,/drafts will be cleared/);
+ assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'A draft for the current conversation');
+ assert.equal(await visitor.getByLabel('Topic',{exact:true}).inputValue(),topic);
+ assert.equal(await visitor.evaluate(()=>localStorage.getItem('sc-support:browser-site-000001')),access);
+ visitor.once('dialog',dialog=>dialog.accept());
+ await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
+ assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'');
+ assert.equal(await visitor.getByLabel('Topic',{exact:true}).inputValue(),'');
+ assert.equal(await visitor.evaluate(()=>localStorage.getItem('sc-support:browser-site-000001')),null);
+ assert.equal(await visitor.locator('#conversation-topic').isVisible(),false);
+ assert.equal(JSON.parse(fixture('counts')).messages,1);
+});
