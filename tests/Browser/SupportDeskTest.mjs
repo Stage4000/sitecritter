@@ -1,4 +1,4 @@
-import { test, before, after } from 'node:test';
+import { test as nodeTest, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -15,6 +15,11 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const php = process.env.PHP_BINARY || 'php';
 let browser;
+// Keep direct debugging/name filters serial. CI opts into bounded concurrency;
+// each case has a fresh browser context, temp directory, and loopback server.
+const parallel = process.env.SUPPORT_BROWSER_PARALLEL === '1' && !process.env.SUPPORT_SCREENSHOT_DIR;
+const cases = [];
+const test = parallel ? (...args) => { cases.push(args); } : nodeTest;
 before(async () => {
     // The certificate belongs only to an isolated loopback HTTPS fixture.
     // No CA/trust store is changed and no public TLS acceptance is claimed.
@@ -1392,3 +1397,10 @@ test('visitor conversation replacement cancels safely and clears confirmed draft
  assert.equal(await visitor.locator('#conversation-topic').isVisible(),false);
  assert.equal(JSON.parse(fixture('counts')).messages,1);
 });
+
+if (parallel) {
+    nodeTest('isolated SupportDesk cases', { concurrency: 3 }, async t => {
+        assert.ok(cases.length > 0, 'No SupportDesk cases were registered');
+        await Promise.all(cases.map(args => t.test(...args)));
+    });
+}

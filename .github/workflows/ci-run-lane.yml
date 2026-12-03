@@ -34,22 +34,22 @@ jobs:
 
     steps:
       - name: Reject a profile or lane that would not run tests
-        if: (inputs.profile != 'standard' && inputs.profile != 'compatibility') || !contains(fromJSON('["Backend","Browser A","Browser B","Browser C","Browser Support","Browser Appearance"]'), inputs.lane) || ((inputs.lane == 'Browser Support' || inputs.lane == 'Browser Appearance') && inputs.profile != 'standard')
+        if: (inputs.profile != 'standard' && inputs.profile != 'compatibility') || !contains(fromJSON('["Backend","Backend Core","Browser A","Browser B","Browser C","Browser Support","Browser Appearance"]'), inputs.lane) || ((inputs.lane == 'Browser Support' || inputs.lane == 'Browser Appearance') && inputs.profile != 'standard') || (inputs.lane == 'Backend Core' && inputs.profile != 'compatibility')
         run: exit 1
 
       - name: Check out repository
         uses: actions/checkout@v4
 
       - name: Verify CI documentation scope
-        if: inputs.lane == 'Backend'
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: python3 tests/Integration/CiDocumentationScopeTest.py
 
       - name: Run ShellCheck
-        if: inputs.lane == 'Backend'
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: shellcheck install/ubuntu-24.04/bootstrap.sh
 
       - name: Run actionlint
-        if: inputs.lane == 'Backend'
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: |
           mkdir -p "$HOME/.local/bin"
           GOBIN="$HOME/.local/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
@@ -101,15 +101,15 @@ jobs:
           exit 1
 
       - name: Run repository lint checks
-        if: inputs.lane == 'Backend'
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: php bin/lint.php
 
       - name: Run unit tests
-        if: inputs.lane == 'Backend'
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: php bin/test.php
 
       - name: Run PHPStan level 7
-        if: inputs.lane == 'Backend'
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
 
       - name: Run unprivileged native preparation broker acceptance
@@ -137,7 +137,7 @@ jobs:
           python3 tests/Integration/NativeCompositionTest.py
 
       - name: Run unprivileged native preparation broker acceptance
-        if: inputs.profile == 'compatibility' && (inputs.lane == 'Backend')
+        if: inputs.profile == 'compatibility' && (inputs.lane == 'Backend Core')
         run: |
           php -l native/current-authority.php
           python3 tests/Integration/NativePreparationBrokerTest.py
@@ -160,7 +160,7 @@ jobs:
           python3 tests/Integration/NativeCompositionTest.py
 
       - name: Parse and probe complete denied Apache frontend candidates
-        if: inputs.lane == 'Backend'
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: |
           python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
           python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools
@@ -176,13 +176,13 @@ jobs:
           python3 tests/Integration/FrontendProcessObservationTest.py --require-tools
 
       - name: Verify Builder redirect release and rollback on rootless Apache
-        if: inputs.lane == 'Backend'
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: |
           python3 tests/Integration/ApacheBuilderRedirectAcceptance.py --require-tools
           python3 tests/Integration/BuilderOwnerPublishAcceptance.py --require-tools
 
       - name: Verify checked Blog releases over disposable HTTP
-        if: inputs.lane == 'Backend'
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: python3 tests/Integration/BlogCheckedPublicationAcceptance.py
 
       - name: Run primary MariaDB preparation authority regressions
@@ -198,36 +198,6 @@ jobs:
           php tests/Integration/FpmAuthorityTest.php
           php tests/Integration/ConditionalAdmissionTest.php
 
-      - name: Run trial consent queue effect and native grant regressions
-        if: inputs.lane == 'Database'
-        env:
-          MIGRATION_TEST_ALLOW_CREATE: '1'
-          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
-          MIGRATION_TEST_USER: root
-          MIGRATION_TEST_PASSWORD: migration-fixture-only
-          SIGNUP_TRIAL_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-consent
-          TRIAL_SETUP_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-setup
-        run: |
-          mkdir -p "$SIGNUP_TRIAL_HTML_DIR" "$TRIAL_SETUP_HTML_DIR"
-          php tests/Integration/SignupTrialEnrollmentTest.php
-          php tests/Integration/SignupTrialReviewTest.php
-          php tests/Integration/SignupTrialConversionTest.php
-          php tests/Integration/TrialSetupReviewTest.php
-          php tests/Integration/TrialProvisioningTest.php
-          php tests/Integration/NativeTrialEntitlementTest.php
-
-      - name: Run native trial consent and setup browser journeys
-        if: inputs.profile == 'standard' && inputs.lane == 'Database'
-        env:
-          SIGNUP_TRIAL_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-consent
-          TRIAL_SETUP_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-setup
-          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-trial-browser/node_modules/playwright-core/index.mjs
-          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-trial-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
-          CHROMIUM_BIN: /usr/bin/google-chrome
-        run: |
-          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-trial-browser" playwright-core@1.57.0 bootstrap@5.3.3
-          node --test tests/Browser/SignupTrialReviewTest.mjs tests/Browser/TrialSetupReviewTest.mjs
-
       - name: Run unprivileged installer component acceptance
         if: inputs.lane == 'Backend'
         env:
@@ -238,7 +208,7 @@ jobs:
         run: python3 tests/Integration/InstallerComponentAcceptance.py --require-ubuntu --require-systemd-host --require-mariadb
 
       - name: Verify local release artifacts without installation
-        if: inputs.lane == 'Backend'
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         env:
           RELEASE_TEST_CURRENT_SOURCE: '1'
         run: |
@@ -246,7 +216,7 @@ jobs:
           python3 tests/Integration/DevReleaseAuditTest.py
 
       - name: Verify quickstart wizard with synthetic credentials only
-        if: inputs.lane == 'Backend'
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: python3 tests/Integration/QuickstartWizardAcceptance.py
 
       - name: Run builder editor interaction regressions
@@ -368,7 +338,7 @@ jobs:
           CHROMIUM_BIN: /usr/bin/google-chrome
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
-          node --test tests/Browser/SupportDeskTest.mjs
+          SUPPORT_BROWSER_PARALLEL=1 node --test tests/Browser/SupportDeskTest.mjs
 
       - name: Run browser suites in shard C
         if: inputs.profile == 'standard' && (inputs.lane == 'Browser C')
@@ -426,13 +396,13 @@ jobs:
           retention-days: 14
 
       - name: Verify Ubuntu26 package selection with mocked launchers
-        if: inputs.profile == 'compatibility' && (inputs.lane == 'Backend')
+        if: inputs.profile == 'compatibility' && (inputs.lane == 'Backend Core')
         run: |
           python3 tests/Integration/Ubuntu26PackageAcceptance.py
           QUICKSTART_TEST_ENTRY=ubuntu-26.04 python3 tests/Integration/QuickstartWizardAcceptance.py
 
       - name: Run builder editor interaction regressions
-        if: inputs.profile == 'compatibility' && (inputs.lane == 'Backend')
+        if: inputs.profile == 'compatibility' && (inputs.lane == 'Backend Core')
         run: node --test tests/Browser/BuilderSectionOrderTest.mjs
 
       - name: Run browser suites in shard A
@@ -483,14 +453,14 @@ jobs:
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
-          # These browser files use isolated fixtures; keep the Support servers serial.
-          node --test --test-concurrency=2 \
+          # Start Support first and let one other isolated browser file run alongside it.
+          SUPPORT_BROWSER_PARALLEL=1 node --test --test-concurrency=2 \
+            tests/Browser/SupportDeskTest.mjs \
             tests/Browser/EmailAlertSettingsInlineTest.mjs \
             tests/Browser/StoreMediaTest.mjs \
-            tests/Browser/PanelSidebarTest.mjs
-          node --test tests/Browser/SupportDeskTest.mjs
-          node --test tests/Browser/SupportSetupScopeTest.mjs
-          node --test tests/Browser/SupportBuilderTest.mjs
+            tests/Browser/PanelSidebarTest.mjs \
+            tests/Browser/SupportSetupScopeTest.mjs \
+            tests/Browser/SupportBuilderTest.mjs
 
       - name: Run browser suites in shard C
         if: inputs.profile == 'compatibility' && (inputs.lane == 'Browser C')
@@ -546,6 +516,7 @@ jobs:
       - name: Verify shared Media with native MariaDB and two HTTP workers
         if: inputs.lane == 'Backend'
         env:
+          CI_PHP_PROFILE: ${{ inputs.profile }}
           SITECRITTER_MEDIA_MYSQL: '1'
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -556,10 +527,14 @@ jobs:
           CHROMIUM_BIN: /usr/bin/google-chrome
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
-          node --test tests/Browser/MediaWorkspaceTest.mjs
-          node --test tests/Browser/StoreMediaTest.mjs
+          if [[ "$CI_PHP_PROFILE" == compatibility ]]; then
+            node --test --test-concurrency=2 tests/Browser/MediaWorkspaceTest.mjs tests/Browser/StoreMediaTest.mjs
+          else
+            node --test tests/Browser/MediaWorkspaceTest.mjs
+            node --test tests/Browser/StoreMediaTest.mjs
+          fi
 
-      - name: Verify signup trial consent, cancellation, invoicing and renewal
+      - name: Verify signup trial consent, invoicing, setup and native admission
         if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
@@ -569,19 +544,27 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
           CHROMIUM_BIN: /usr/bin/google-chrome
+          CI_PHP_PROFILE: ${{ inputs.profile }}
         run: |
           SIGNUP_TRIAL_HTML_DIR="$(mktemp -d)"
-          export SIGNUP_TRIAL_HTML_DIR
-          trap 'rm -rf -- "$SIGNUP_TRIAL_HTML_DIR"' EXIT
+          TRIAL_SETUP_HTML_DIR="$(mktemp -d)"
+          export SIGNUP_TRIAL_HTML_DIR TRIAL_SETUP_HTML_DIR
+          trap 'rm -rf -- "$SIGNUP_TRIAL_HTML_DIR" "$TRIAL_SETUP_HTML_DIR"' EXIT
           php tests/Integration/SignupTrialOffersTest.php
           php tests/Integration/SignupTrialEnrollmentTest.php
           php tests/Integration/SignupTrialConversionTest.php
           php tests/Integration/SignupTrialJourneyTest.php
           php tests/Integration/SignupTrialReviewTest.php
+          php tests/Integration/TrialSetupReviewTest.php
+          php tests/Integration/TrialProvisioningTest.php
+          php tests/Integration/NativeTrialEntitlementTest.php
           test -s "$SIGNUP_TRIAL_HTML_DIR/review.html"
           test -s "$SIGNUP_TRIAL_HTML_DIR/confirmed.html"
           test -s "$SIGNUP_TRIAL_HTML_DIR/canceled.html"
           node --test tests/Browser/SignupTrialReviewTest.mjs
+          if [[ "$CI_PHP_PROFILE" == standard ]]; then
+            node --test tests/Browser/TrialSetupReviewTest.mjs
+          fi
 
       - name: Run real MariaDB migration CLI regressions
         if: inputs.lane == 'Backend'
