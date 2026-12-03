@@ -321,7 +321,7 @@ final class BlogController
             $topic = $mode === 'list' ? $this->requestedTopic($r) : null;
             $topic = $topic === '' ? null : $topic;
             $context = $this->app->blog()->workspace($customer, $service, $id, $before,
-                includeLayout: $mode === 'preview', topic: $topic, includeTopics: $mode === 'list', titleSearch: $titleSearch);
+                includeLayout: $mode === 'preview', topic: $topic, includeTopics: in_array($mode, ['list','new','edit','save','save-new'], true), titleSearch: $titleSearch);
             $context['versionHistoryOpen'] = $mode === 'edit' && $r->input('versions') === 'latest';
             if ($mode === 'edit' && $id !== null && $r->input('versions_before') !== null) {
                 $context = array_replace($context, $this->app->blog()->savedVersions($customer, $service, $id,

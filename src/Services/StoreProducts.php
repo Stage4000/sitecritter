@@ -411,6 +411,17 @@ final class StoreProducts
     }
 
     /** @template T
+     * @param callable(PDO,int):T $save
+     * @return T
+     */
+    public function writeEstimateWorkspace(int $customerId, int $serviceId, int $actorId, callable $save): mixed
+    {
+        return $this->writeForOwnedSite($customerId, $serviceId, $actorId,
+            [...self::CATALOG_TABLES, 'customers', 'website_store_estimates', 'website_store_estimate_lines',
+                'website_store_estimate_copies', 'website_store_estimate_copy_lines', 'website_store_estimate_operations'], $save);
+    }
+
+    /** @template T
      * @param list<string> $tables
      * @param callable(PDO,int):T $save
      * @return T

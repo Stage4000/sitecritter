@@ -118,5 +118,24 @@ function screenshot_workspace_context(string $view, string $route, array $base):
     if($view==='customer/statistics-error')$data['status']=503;
     if($view==='customer/media-index'){$data['workspaceSection']='media';$data['search']='';$data['description']='';$data['picker']=false;$data['assets']=[];}
     if($view==='customer/media-unavailable')$data['temporarilyUnavailable']=true;
+    if(str_starts_with($view,'customer/store-estimate-')){
+      $line=['id'=>1,'estimate_id'=>1,'product_id'=>1,'product_revision'=>1,'variant_id'=>1,'variant_revision'=>1,
+        'product_name'=>$product['name'],'variant_name'=>$variant['name'],'sku'=>$variant['sku'],'quantity'=>2,
+        'unit_price_minor'=>1250,'subtotal_minor'=>2500,'source_status'=>'current'];
+      $estimate=['id'=>1,'revision'=>2,'title'=>'Workshop supplies','notes'=>'Synthetic private planning note.',
+        'created_at'=>'2026-11-14 12:00:00','updated_at'=>'2026-11-14 12:30:00'];
+      $copy=['id'=>1,'draft_revision'=>2,'title'=>$estimate['title'],'notes'=>$estimate['notes'],'currency'=>'USD',
+        'total_minor'=>2500,'created_at'=>'2026-11-14 12:30:00'];
+      $data=array_replace($data,['workspaceSection'=>'products','estimatesPath'=>$prefix.'/store/estimates',
+        'estimatePath'=>$prefix.'/store/estimates/1','estimate'=>$estimate,'estimates'=>[$estimate],
+        'line'=>$line,'lines'=>[$line],'totalMinor'=>2500,'copies'=>[$copy],'savedEstimate'=>$copy,
+        'copyBefore'=>null,'nextCopyBefore'=>null,'currentCopyId'=>1,'entry'=>[],'paused'=>false,
+        'pickerMode'=>'products','pickerSearch'=>'','selectedProduct'=>null,'selectedVariant'=>null,'pickerBefore'=>null,
+        'current'=>['eligibility'=>'','source'=>['product_name'=>$product['name'],'variant_name'=>$variant['name'],
+          'sku'=>$variant['sku'],'price'=>'12.50','product_revision'=>1,'variant_revision'=>1,'stock_quantity'=>8]]]);
+      if(in_array($view,['customer/store-estimate-index','customer/store-estimate-new','customer/store-estimate-reuse'],true))unset($data['estimate']);
+      if($view==='customer/store-estimate-recovery'){$data['status']=503;$data['notice']='We could not confirm the save. Check the saved estimate before retrying.';$data['entry']=['title'=>'Retained working name','quantities'=>[1=>'3']];}
+      if($view==='customer/store-estimate-unavailable')$data['status']=503;
+    }
     return $data;
 }
