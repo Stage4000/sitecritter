@@ -1,3 +1,62 @@
+<?php if (!empty($approvalInboxMode)): ?>
+<?php
+$articleBase = '/services/' . (int)$service['id'] . '/articles';
+$inboxBase = $articleBase . '?view=approvals';
+$approvalLabels = ['all'=>'All records','pending'=>'Pending records','needs_review'=>'Needs review',
+    'cancelled'=>'Cancelled or unavailable plan','selected'=>'Selection recorded'];
+?>
+<div class="site-workspace">
+<p><?= e($website['name']) ?></p><h1>Recorded release approvals</h1>
+<?php require __DIR__ . '/partials/site-navigation.php'; require __DIR__ . '/partials/article-style.php'; ?>
+<p class="article-notice"><strong>These are saved approval records, not proof of live publication.</strong>
+A pending record still needs the existing publication checks and processing. A recorded selection can be replaced by a later release.
+Opening this page does not publish, create an approval, or run a job.</p>
+<p><a class="site-link" href="<?= e($articleBase) ?>">Back to saved drafts</a></p>
+<?php if ($notice !== ''): ?><p class="article-notice" role="alert"><?= e($notice) ?></p><?php endif; ?>
+<form class="article-form my-4" method="get" action="<?= e($articleBase) ?>" aria-label="Filter recorded approvals">
+<input type="hidden" name="view" value="approvals">
+<label for="approval-state">Recorded state</label><select id="approval-state" name="state">
+<?php foreach ($approvalLabels as $state=>$label): ?><option value="<?= e($state) ?>"<?= $query->state===$state ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select>
+<label for="approval-title">Saved title contains</label><input id="approval-title" name="q" type="search" maxlength="80" value="<?= e($query->title) ?>">
+<label for="approval-topic">Exact saved topic (optional)</label><input id="approval-topic" name="topic" maxlength="80" value="<?= e($query->topic ?? '') ?>" aria-describedby="approval-topic-help">
+<small id="approval-topic-help">Use the spelling, accents and capitalization in the current saved draft.</small>
+<div class="article-actions"><button type="submit">Show approval records</button><a class="site-link" href="<?= e($inboxBase) ?>">Clear filters</a></div>
+</form>
+<nav class="article-actions" aria-label="Recorded approval states">
+<?php foreach ($counts as $state=>$count): ?><a class="site-link" href="<?= e($query->url((int)$service['id'],['state'=>$state,'after'=>null])) ?>"><?= e($approvalLabels[$state]) ?> (<?= (int)$count ?>)</a><?php endforeach; ?>
+</nav>
+<p><?= (int)$total ?> matching records. Showing <?= count($entries) ?>, up to 50 per page, ordered by recorded UTC time and article.
+Counts use your title and topic filters before paging. Labels and topics come from current saved drafts.</p>
+<?php if ($entries === []): ?>
+<div class="article-notice"><p>No matching approval records are on this page. Choose another state, clear filters or return to the first page.</p>
+<p>A private time plan alone does not create a release approval. Open a saved draft preview to find the release review when it is available for this website.</p>
+<a class="site-link" href="<?= e($query->url((int)$service['id'],['after'=>null])) ?>">First approval page</a></div>
+<?php endif; ?>
+<div class="d-grid gap-3">
+<?php foreach ($entries as $entry): ?>
+<article class="message-card" style="overflow-wrap:anywhere" aria-labelledby="approval-title-<?= (int)$entry['id'] ?>">
+<h2 class="h4" id="approval-title-<?= (int)$entry['id'] ?>"><?= e($entry['title']) ?></h2>
+<p><strong><?= e($approvalLabels[$entry['state']]) ?></strong></p>
+<p>Approved saved version <?= (int)$entry['articleRevision'] ?> · Current saved version <?= (int)$entry['currentRevision'] ?> · Recorded plan version <?= (int)$entry['planVersion'] ?></p>
+<p>Recorded time: <time datetime="<?= e($entry['utc']) ?>"><?= e($entry['utc']) ?></time></p>
+<?php if ($entry['localTime'] !== null): ?><p>Matching saved plan: <?= e(str_replace('T',' ',$entry['localTime'])) ?> in <?= e($entry['timezone']) ?>.</p><?php endif; ?>
+<?php if ($entry['topic'] !== ''): ?><p>Current topic: <?= e($entry['topic']) ?></p><?php endif; ?>
+<?php if ($entry['due']): ?><p class="article-notice">The recorded time has been reached. Processing and live publication are not confirmed by this record.</p><?php endif; ?>
+<?php if ($entry['reasons'] !== []): ?><ul><?php foreach ($entry['reasons'] as $reason): ?><li><?= e($reason) ?></li><?php endforeach; ?></ul><?php endif; ?>
+<?php if ($entry['resolved'] !== null): ?><p>Record updated: <time datetime="<?= e($entry['resolved']) ?>"><?= e($entry['resolved']) ?></time></p><?php endif; ?>
+<?php if ($entry['state'] === 'selected'): ?><p>A selection was recorded. This does not verify the current selected release or the live website.</p><?php endif; ?>
+<div class="article-actions"><a class="site-link" href="<?= e($articleBase . '/' . (int)$entry['id'] . '/preview') ?>" aria-label="Review saved draft: <?= e($entry['title']) ?>">Review saved draft</a>
+<a class="site-link" href="<?= e($articleBase . '/time-preview?article=' . (int)$entry['id']) ?>" aria-label="Check time plan: <?= e($entry['title']) ?>">Check time plan</a></div>
+</article>
+<?php endforeach; ?>
+</div>
+<nav class="article-actions" aria-label="Recorded approval pages">
+<?php if ($nextAfter !== null): ?><a class="site-link" href="<?= e($query->url((int)$service['id'],['after'=>$nextAfter])) ?>">More approval records</a><?php endif; ?>
+<?php if ($query->after !== null): ?><a class="site-link" href="<?= e($query->url((int)$service['id'],['after'=>null])) ?>">First approval page</a><?php endif; ?>
+</nav>
+</div>
+
+<?php else: ?>
 <?php
 $content = (array) ($article['content'] ?? []);
 $photo = $selectedAsset ?? null;
@@ -15,6 +74,7 @@ $servicePath = '/services/' . (int) $service['id'];
     <?php require __DIR__ . '/partials/site-navigation.php'; require __DIR__ . '/partials/article-style.php'; ?>
     <p class="article-notice"><strong>Private preview.</strong> This shows your saved draft and Blog layout. Save your changes before refreshing the preview.</p>
     <div class="article-actions">
+        <a class="site-link" href="<?= e($servicePath . '/articles?view=approvals') ?>">Recorded release approvals</a>
         <a class="site-link" href="<?= e($servicePath . '/articles/planner') ?>">Open editorial planner</a>
         <a class="site-link" href="<?= e($articleListReturnPath ?? $servicePath . '/articles') ?>">Back to saved drafts</a>
         <a class="site-link" href="<?= e($servicePath . '/articles/' . (int) $article['id']) ?>">Back to draft</a>
@@ -90,3 +150,5 @@ $servicePath = '/services/' . (int) $service['id'];
         <p><?= e((string) (($content['seo_description'] ?? '') ?: ($content['summary'] ?? ''))) ?></p>
     </details>
 </div>
+
+<?php endif; ?>
