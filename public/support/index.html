@@ -84,6 +84,8 @@
                 <h2 id="subject">Select a ticket</h2>
                 <p id="ticket-reference" class="meta" hidden></p>
                 <div id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+                <p id="history-page-hint" class="support-hint" hidden>History is loaded in order. Load more to check the rest of this thread.</p>
+                <button id="more-messages" type="button" aria-controls="messages" hidden>Load more messages</button>
                 <form id="reply">
                     <label for="body">Reply</label>
                     <textarea id="body" maxlength="12000" required aria-describedby="reply-mode-hint"></textarea>
@@ -135,6 +137,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=ticket-links-selection-epoch-2"></script>
+    <script type="module" src="inbox.js?v=ticket-links-history-pages-epoch-1"></script>
 </body>
 </html>

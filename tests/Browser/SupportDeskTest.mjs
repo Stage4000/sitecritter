@@ -948,6 +948,60 @@ for(const width of [390,1280])test('choosing yourself stages assignment until ex
     assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
+for(const width of [390,1280]){
+ test('explicit support message history pages retain drafts and privacy at '+width+'px',{timeout:30000},async t=>{
+  const {visitor,agent,origin,fixture}=await environment(t,width);
+  // Hold the background interval so each explicit cursor boundary is observable.
+  await agent.addInitScript(()=>{const interval=window.setInterval.bind(window);window.setInterval=(callback,delay,...args)=>delay===5000?0:interval(callback,delay,...args)});
+  await create(visitor);fixture('long-history');await open(agent,origin);
+  const messages=agent.locator('#messages article'),more=agent.getByRole('button',{name:'Load more messages',exact:true});
+  assert.equal(await messages.count(),100);await more.waitFor();
+  await agent.getByLabel('Reply',{exact:true}).fill('Keep this long-thread reply draft');
+  await agent.getByLabel('Status',{exact:true}).selectOption('pending');
+  await more.click();await agent.locator('#status').filter({hasText:'Loaded 100 more saved messages.'}).waitFor();
+  assert.equal(await messages.count(),200);assert.equal(await more.isVisible(),true);
+  await more.click();await agent.locator('#status').filter({hasText:'Loaded 41 more saved messages.'}).waitFor();
+  assert.equal(await messages.count(),241);assert.equal(await more.isVisible(),false);
+  assert.equal(await agent.getByText('PRIVATE PAGED NOTE 240',{exact:true}).count(),1);
+  assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep this long-thread reply draft');
+  assert.equal(await agent.getByLabel('Status',{exact:true}).inputValue(),'pending');
+  assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await visitor.reload();await visitor.getByText('You: Paged public message 1',{exact:true}).waitFor();
+  assert.doesNotMatch(await visitor.locator('body').innerText(),/PRIVATE PAGED NOTE/);
+  assert.equal(JSON.parse(fixture('counts')).messages,241,'History controls must not send additional messages.');
+  await agent.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
+  assert.equal(await more.isVisible(),false);assert.equal(await messages.count(),0);
+ });
+}
+
+
+test('overlapping history responses cannot restore completed paging controls',{timeout:30000},async t=>{
+ const {context,visitor,agent,origin,fixture}=await environment(t,390);
+ await agent.addInitScript(()=>{const interval=window.setInterval.bind(window);window.setInterval=(callback,delay,...args)=>delay===5000?0:interval(callback,delay,...args)});
+ await create(visitor);fixture('long-history');await open(agent,origin);
+ let first=true,release,started;const gate=new Promise(r=>{release=r}),pending=new Promise(r=>{started=r});
+ await context.route('**/support-api.php?**',async route=>{
+  const url=new URL(route.request().url());
+  if(first&&url.searchParams.get('action')==='history'&&url.searchParams.get('after')==='100'){
+   first=false;const response=await route.fetch();started();await gate;return route.fulfill({response});
+  }return route.continue();
+ });
+ try{
+  await agent.getByRole('button',{name:'Load more messages',exact:true}).click();await pending;
+  await agent.getByRole('button',{name:/Synthetic browser ticket ·/}).click();
+  await agent.getByText('Paged public message 199',{exact:true}).waitFor();
+  await agent.getByRole('button',{name:/Synthetic browser ticket ·/}).click();
+  await agent.getByText('PRIVATE PAGED NOTE 240',{exact:true}).waitFor();
+  assert.equal(await agent.locator('#messages article').count(),241);
+  assert.equal(await agent.locator('#more-messages').isVisible(),false);
+  release();await agent.waitForFunction(()=>!document.querySelector('#more-messages').disabled);
+  assert.equal(await agent.locator('#more-messages').isVisible(),false);
+  assert.equal(await agent.locator('#history-page-hint').isVisible(),false);
+  assert.equal(await agent.locator('#messages article').count(),241);
+  assert.equal(JSON.parse(fixture('counts')).messages,241);
+ }finally{release();await context.unrouteAll({behavior:'wait'})}
+});
+
 for(const width of [320,1280]){
  test('saved visitor conversation topic stays plain text and clears with its thread at '+width+'px',{timeout:30000},async t=>{
   const {visitor,fixture}=await environment(t,width);

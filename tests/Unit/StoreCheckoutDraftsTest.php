@@ -13,6 +13,54 @@ function store_quote_fields(array $overrides = []): array
 }
 
 return [
+    'Related quote history follows the owned recorded product and exact option across renames and deleted sources' => static function (): void {
+        with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {
+            $quotes='/services/10/store/quotes';
+            test_assert_same(302,$send('POST','/services/10/store/products/new',store_product_draft())['status']);
+            $seed=$db->prepare('INSERT INTO website_store_checkout_drafts
+                (id,website_id,customer_id,operation_key_hash,request_hash,product_id,product_revision,variant_id,variant_revision,product_name,variant_name,sku,quantity,currency,unit_price_minor,subtotal_minor,created_at)
+                VALUES (:id,:website,1,:key,:request,:product,1,:variant,:variant_revision,:name,:variant_name,:sku,1,\'USD\',1990,1990,NOW())');
+            $add=static function(int $id,int $product,?int $variant,string $name,string $sku,int $website=20) use($seed):void {
+                $seed->execute(['id'=>$id,'website'=>$website,'key'=>hash('sha256','related-'.$id),'request'=>hash('sha256','request-'.$id),
+                    'product'=>$product,'variant'=>$variant,'variant_revision'=>$variant===null?null:1,'name'=>$name,'variant_name'=>$variant===null?null:'Option '.$variant,'sku'=>$sku]);
+            };
+            foreach(range(1,27) as $id) { $add($id,1,null,$id===1?'Original <b>mug</b>':'Renamed recorded mug',$id===1?'OLD-SKU':'NEW-SKU'); }
+            $add(28,1,6,'Original option product','BLUE-OLD');$add(29,1,6,'Renamed option product','BLUE-NEW');
+            $add(30,1,7,'Renamed recorded mug','NEW-SKU');$add(31,2,null,'Renamed recorded mug','NEW-SKU');
+            $add(100,1,null,'Foreign website','NEW-SKU',21);
+            $snapshot=static fn():array=>[$db->query('SELECT * FROM website_store_checkout_drafts ORDER BY id')->fetchAll(),
+                $db->query('SELECT * FROM audit_logs')->fetchAll(),$db->query('SELECT * FROM jobs')->fetchAll()];
+            $before=$snapshot();
+            $ids=static function(array $result):array {test_assert_same(200,$result['status']);preg_match_all('~>Quote ([0-9]+)</a>~',$result['body'],$match);return array_map('intval',$match[1]);};
+            $related=$send('GET',$quotes.'?related=1');test_assert_same(range(27,3),$ids($related));
+            test_assert_true(str_contains($related['body'],'Same recorded item as Quote 1') && str_contains($related['body'],'Original &lt;b&gt;mug&lt;/b&gt;'));
+            test_assert_true(str_contains($related['body'],'related=1&amp;before=3">Older quotes'));
+            test_assert_same([2,1],$ids($send('GET',$quotes.'?related=1&before=3')));
+            test_assert_same([1],$ids($send('GET',$quotes.'?related=1&q=OLD-SKU')));
+            test_assert_same([],$ids($send('GET',$quotes.'?related=1&q=BLUE')));
+            test_assert_same([29,28],$ids($send('GET',$quotes.'?related=28')));
+            test_assert_same([30],$ids($send('GET',$quotes.'?related=30')));
+            test_assert_same([31],$ids($send('GET',$quotes.'?related=31')));
+            $search=$send('GET',$quotes.'?related=1&q=NEW-SKU&before=3');
+            test_assert_true(str_contains($search['body'],'name="related" value="1"'));
+            test_assert_true(str_contains($search['body'],'href="'.$quotes.'?related=1">Clear search'));
+            test_assert_true(str_contains($search['body'],'href="'.$quotes.'?q=NEW-SKU">Clear recorded item filter'));
+            $detail=$send('GET',$quotes.'/2?related=1&q=NEW-SKU&before=3');
+            test_assert_true(str_contains($detail['body'],$quotes.'?q=NEW-SKU&amp;related=1&amp;before=3">Back to checkout drafts'));
+            test_assert_true(str_contains($detail['body'],$quotes.'?related=2">Saved estimates for this recorded item'));
+            foreach(['related=100','related=999','related[]=1','related=0','related=-1','related=1e2','related=9223372036854775808'] as $bad) {
+                test_assert_same(404,$send('GET',$quotes.'?'.$bad)['status']);
+            }
+            test_assert_same(404,$send('GET',$quotes.'?related=1',[],2)['status']);
+            test_assert_same(404,$send('GET',$quotes.'?related=1',[],1,['support'])['status']);
+            test_assert_same(404,$send('GET','/services/11/store/quotes?related=1')['status']);
+            test_assert_same(200,$send('GET',$quotes.'/1?related[]=1')['status']);
+            test_assert_same($before,$snapshot());test_assert_same(['.','..'],scandir($fixture->root.'/published'));
+            $db->exec('DELETE FROM website_store_products WHERE id=1');
+            test_assert_same(range(27,3),$ids($send('GET',$quotes.'?related=1')));
+        });
+    },
+
     'Saved quote text downloads retain ownership and recorded values without writes' => static function (): void {
         with_store_products_fixture(static function (callable $send, PDO $db, object $fixture): void {
             $product = '/services/10/store/products/1';

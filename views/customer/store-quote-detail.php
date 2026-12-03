@@ -8,6 +8,16 @@
     <p>Saved <?= e($draft['created_at']) ?> (recorded time)</p>
     <p class="store-quote-preview__screen-only">Use your browser’s Print command to print this saved estimate or save it as a PDF.</p>
     <p>This is a saved item estimate, not an order or a working checkout. No stock is reserved and no payment is taken.</p>
+    <div class="store-quote-preview__screen-only mb-3" data-quote-reference>
+        <label class="form-label fw-semibold" for="store-quote-reference">Quote reference</label>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <input class="form-control" style="min-height:48px;max-width:12rem" id="store-quote-reference" type="text" readonly
+                value="#<?= e((string) (int) $draft['id']) ?>" aria-describedby="store-quote-reference-help">
+            <button class="btn btn-outline-secondary" style="min-height:48px" type="button" data-quote-reference-copy hidden>Copy quote reference</button>
+        </div>
+        <p class="form-text" id="store-quote-reference-help">Select this reference to copy it, then use it in this website’s checkout draft search. The estimate remains private.</p>
+        <p class="small mb-0" data-quote-reference-status role="status"></p>
+    </div>
     <a class="site-link mb-3" href="<?= e($quotesPath . '/' . (int) $draft['id'] . '?download=text') ?>">Download saved quote (.txt)</a>
     <div class="store-quote-preview__layout">
         <section class="store-quote-preview__panel" aria-labelledby="quote-item-heading">
@@ -30,6 +40,7 @@
             <p class="mb-0">This preview shows one saved quote. It does not combine items into a shopper cart.</p>
         </section>
     </div>
+    <a class="site-link mt-3" href="<?= e($quotesPath . '?related=' . (int) $draft['id']) ?>">Saved estimates for this recorded item</a>
     <p class="mt-3 store-quote-preview__screen-only">The decorative accent uses this website's current saved design. The estimate keeps its original saved amounts.</p>
     <?php if ((int) ($draft['current_product_id'] ?? 0) > 0): ?>
         <?php
@@ -78,3 +89,5 @@
     .store-quote-preview dd, .store-quote-preview p { orphans:3; widows:3; }
 }
 </style>
+
+<script src="/assets/store-quote-reference.js?v=1" defer></script>
