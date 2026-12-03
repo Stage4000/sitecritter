@@ -501,6 +501,30 @@ jobs:
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test tests/Browser/StoreMediaTest.mjs
 
+      - name: Verify signup trial consent, cancellation, invoicing and renewal
+        if: inputs.lane == 'Backend'
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: |
+          SIGNUP_TRIAL_HTML_DIR="$(mktemp -d)"
+          export SIGNUP_TRIAL_HTML_DIR
+          trap 'rm -rf -- "$SIGNUP_TRIAL_HTML_DIR"' EXIT
+          php tests/Integration/SignupTrialOffersTest.php
+          php tests/Integration/SignupTrialEnrollmentTest.php
+          php tests/Integration/SignupTrialConversionTest.php
+          php tests/Integration/SignupTrialJourneyTest.php
+          php tests/Integration/SignupTrialReviewTest.php
+          test -s "$SIGNUP_TRIAL_HTML_DIR/review.html"
+          test -s "$SIGNUP_TRIAL_HTML_DIR/confirmed.html"
+          test -s "$SIGNUP_TRIAL_HTML_DIR/canceled.html"
+          node --test tests/Browser/SignupTrialReviewTest.mjs
+
       - name: Run real MariaDB migration CLI regressions
         if: inputs.lane == 'Backend'
         env:
