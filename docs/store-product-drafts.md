@@ -105,3 +105,30 @@ product/cart layouts, public commerce, orders/providers and human novice/AT/devi
 cross-browser/host acceptance remain unfinished. No production migration or
 publication is introduced; migration043 pause,044/045 source-only and032/042
 backup/recovery/release prerequisites remain unchanged.
+
+
+## Stock count worksheet
+
+From **Variants and stock**, download the stock count worksheet (CSV) for the
+current product. The file includes every saved option matching the applied
+name/SKU and stock-status filters, across older pages. It records the download's
+UTC time, website and product, variant IDs and revisions, saved quantities and
+statuses, and the low-stock threshold used for the report. An unavailable
+product is labelled separately from each option's saved status.
+
+Fill in the blank **Counted units** and **Count notes** columns in a spreadsheet
+or on paper. Downloading or editing this file does not update SiteCritter. Review
+any differences in the existing variant editor before making a stock change.
+The worksheet does not reserve stock or report live checkout availability.
+
+The download includes up to 5,000 matching variants. Larger results return a
+plain-language recovery page and require narrower filters; a partial CSV is
+never returned. Empty results contain column headings only. The UTF-8 CSV uses
+standard quoting and neutralizes text that spreadsheet software could treat as
+a formula. Keep downloaded files private; they contain saved website inventory.
+
+Source/local checks cover all-page filtering, export limits, tenant and current
+actor restrictions, bounded counts, malformed input and read-only recovery.
+Browser checks exercise a real download and keyboard navigation on a narrow
+screen without JavaScript and on a desktop with JavaScript. Human stock-count,
+screen-reader and physical-device acceptance remain open.

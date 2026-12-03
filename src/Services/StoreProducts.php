@@ -191,27 +191,8 @@ final class StoreProducts
                     throw new DomainException('Product variant unavailable.');
                 }
             } else {
-                if ($search !== '') {
-                    $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
-                    $sql .= " AND (v.name LIKE :search_name ESCAPE '!' OR v.sku LIKE :search_sku ESCAPE '!')";
-                    $parameters['search_name'] = $pattern;
-                    $parameters['search_sku'] = $pattern;
-                }
-                if (!$forQuote && $stockFilter !== '') {
-                    $threshold = $this->stockSettings($customerId, $serviceId, (int) $context['website']['id'])['low_stock_threshold'];
-                    $sql .= match ($stockFilter) {
-                        'out' => ' AND v.available = 1 AND v.stock_quantity = 0',
-                        'low' => ' AND v.available = 1 AND v.stock_quantity > 0 AND v.stock_quantity <= :threshold',
-                        'unavailable' => ' AND v.available = 0',
-                        default => throw new DomainException('Unknown stock filter.'),
-                    };
-                    if ($stockFilter === 'low') { $parameters['threshold'] = $threshold; }
-                }
-                if ($forQuote) {
-                    $sql .= ' AND v.available = 1 AND v.stock_quantity > 0
-                        AND EXISTS (SELECT 1 FROM website_store_products d
-                            WHERE d.id = v.product_id AND d.website_id = v.website_id AND d.available = 1)';
-                }
+                [$sql, $parameters] = $this->variantFilters($sql, $parameters, $stockFilter, $search, $forQuote,
+                    $customerId, $serviceId, (int) $context['website']['id']);
                 if ($before !== null) {
                     $sql .= ' AND v.id < :before';
                     $parameters['before'] = $before;
@@ -226,6 +207,70 @@ final class StoreProducts
         $threshold = $list && !$forQuote ? $this->stockSettings($customerId, $serviceId, (int) $context['website']['id'])['low_stock_threshold'] : 0;
         return array_replace($context, ['variant' => $variant, 'variants' => $variants, 'before' => $before, 'nextBefore' => $nextBefore,
             'lowStockThreshold' => $threshold]);
+    }
+
+    /** Shared predicates keep worksheets and the native option list in agreement.
+     * @param array<string,mixed> $parameters
+     * @return array{string,array<string,mixed>}
+     */
+    private function variantFilters(string $sql, array $parameters, string $stockFilter, string $search, bool $forQuote,
+        int $customerId, int $serviceId, int $websiteId, ?int $savedThreshold = null): array
+    {
+        if ($search !== '') {
+            $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+            $sql .= " AND (v.name LIKE :search_name ESCAPE '!' OR v.sku LIKE :search_sku ESCAPE '!')";
+            $parameters['search_name'] = $pattern;
+            $parameters['search_sku'] = $pattern;
+        }
+        if (!$forQuote && $stockFilter !== '') {
+            $threshold = $savedThreshold ?? $this->stockSettings($customerId, $serviceId, $websiteId)['low_stock_threshold'];
+            $sql .= match ($stockFilter) {
+                'out' => ' AND v.available = 1 AND v.stock_quantity = 0',
+                'low' => ' AND v.available = 1 AND v.stock_quantity > 0 AND v.stock_quantity <= :threshold',
+                'unavailable' => ' AND v.available = 0',
+                default => throw new DomainException('Unknown stock filter.'),
+            };
+            if ($stockFilter === 'low') { $parameters['threshold'] = $threshold; }
+        }
+        if ($forQuote) {
+            $sql .= ' AND v.available = 1 AND v.stock_quantity > 0
+                AND EXISTS (SELECT 1 FROM website_store_products d
+                    WHERE d.id = v.product_id AND d.website_id = v.website_id AND d.available = 1)';
+        }
+        return [$sql, $parameters];
+    }
+
+    /** A bounded, read-only worksheet includes every matching option, independent of list pagination.
+     * @return array<mixed>
+     */
+    public function stockCountWorksheet(int $customerId, int $serviceId, int $productId, int $actorId, string $stockFilter = '', string $search = ''): array
+    {
+        if (!in_array($stockFilter, ['', 'out', 'low', 'unavailable'], true)
+            || !mb_check_encoding($search, 'UTF-8') || mb_strlen($search, 'UTF-8') > 80
+            || preg_match('/[\x00-\x1F\x7F]/', $search) === 1) {
+            throw new StoreProductValidation('Choose a stock status and a single search of 80 characters or fewer, without line breaks.');
+        }
+        $this->requireCurrentActor($actorId, $customerId, false);
+        $context = $this->workspace($customerId, $serviceId, $productId);
+        $websiteId = (int) $context['website']['id'];
+        $sql = 'SELECT v.id, v.revision, v.name, v.sku, v.stock_quantity, v.available
+            FROM website_store_variants v
+            INNER JOIN websites w ON w.id = v.website_id
+            INNER JOIN services s ON s.id = w.service_id
+            INNER JOIN plans p ON p.id = s.plan_id
+            WHERE v.website_id = :website AND v.product_id = :product AND s.customer_id = :customer AND s.id = :service
+                AND s.service_type = \'website_hosting\' AND p.builder_enabled = 1 AND w.builder_enrolled = 1';
+        $threshold = $this->stockSettings($customerId, $serviceId, $websiteId)['low_stock_threshold'];
+        [$sql, $parameters] = $this->variantFilters($sql,
+            ['website'=>$websiteId, 'product'=>$productId, 'customer'=>$customerId, 'service'=>$serviceId],
+            $stockFilter, trim($search), false, $customerId, $serviceId, $websiteId, $threshold);
+        $variants = $this->rows($sql . ' ORDER BY v.id DESC LIMIT ' . (StoreStockWorksheet::MAX_ROWS + 1), $parameters);
+        if (count($variants) > StoreStockWorksheet::MAX_ROWS) {
+            throw new StoreProductValidation('This worksheet has more than 5,000 matching variants. Narrow the name, SKU or stock filter and download again. No partial worksheet was downloaded.');
+        }
+        return $context + ['variants'=>$variants,
+            'lowStockThreshold'=>$threshold,
+            'recordedAt'=>gmdate('Y-m-d H:i:s') . ' UTC'];
     }
 
     /** @param array<mixed> $input */
