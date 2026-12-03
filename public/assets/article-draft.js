@@ -45,6 +45,7 @@
         const message = feedback?.querySelector('[data-article-message]'), recovery = feedback?.querySelector('[data-article-recovery]');
         const buttons = [...form.querySelectorAll('button[type=submit]')];
         const discard = form.querySelector('[data-article-discard]'), discardHelp = form.querySelector('[data-article-discard-help]');
+        const copyLink = form.querySelector('[data-article-copy-link]');
         const validRevision = value => typeof value === 'string' && /^[1-9][0-9]{0,18}$/.test(value);
         if (!/^[1-9][0-9]{0,18}$/.test(service) || !/^[1-9][0-9]{0,18}$/.test(article) || form.getAttribute('action') !== path
             || !revision || !validRevision(revision.value) || !identity || !/^[1-9][0-9]*(?::[1-9][0-9]*){4}$/.test(identity.value)
@@ -121,6 +122,7 @@
                     && receipt.previous_revision === operation.revision && validRevision(receipt.revision) && BigInt(receipt.revision) === BigInt(operation.revision) + 1n && validValues(receipt.values)) {
                     for (const field of fields) if (controls[field].value === operation.values[field]) controls[field].value = receipt.values[field];
                     saved = receipt.values; savedTrusted = true; retained = false; revision.value = receipt.revision; acknowledged = true;
+                    if (copyLink) copyLink.href = '/services/' + service + '/articles/new' + '?from_article=' + article + '&from_version=' + receipt.revision;
                     const topic = form.querySelector('[data-article-topic-preview]');
                     if (topic) { topic.hidden = !saved.category; topic.href = '/services/' + service + '/builder/blog-layout/preview?topic=' + encodeURIComponent(saved.category); }
                     notice(dirty() ? 'The submitted draft was saved. Your newer edits are still unsaved.' : 'Draft saved. Preview the saved draft in a new tab. Your public site and publication plans have not changed.','success');

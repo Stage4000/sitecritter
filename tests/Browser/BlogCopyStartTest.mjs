@@ -119,3 +119,26 @@ test('missing source photos are disclosed and the copied form remains editable w
     assert.deepEqual(state(),before);assert.equal(posts.length,0);
 });
 
+
+test('copy link follows an acknowledged save but excludes newer unsaved typing',async t=>{
+    const {page,posts,state}=await environment(t,{javascript:true});
+    await page.goto(origin+editorPath);
+    const link=page.locator('[data-article-copy-link]');
+    assert.equal(await link.getAttribute('href'),'/services/10/articles/new?from_article=1&from_version=2');
+    const body=page.getByLabel('Your article',{exact:true});
+    await body.fill('Confirmed newest saved body');
+    await page.getByRole('button',{name:'Save draft',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('form[data-article-draft]').getAttribute('aria-busy')==='false'
+        && document.querySelector('[name=revision]').value==='3');
+    assert.equal(await link.getAttribute('href'),'/services/10/articles/new?from_article=1&from_version=3');
+    assert.equal(posts.length,1);
+    await body.fill('Later unsaved typing must stay here');
+    assert.equal(await link.getAttribute('href'),'/services/10/articles/new?from_article=1&from_version=3');
+    const popup=page.waitForEvent('popup');
+    await link.click();
+    const copy=await popup;await copy.waitForLoadState();
+    assert.equal(await copy.getByLabel('Your article',{exact:true}).inputValue(),'Confirmed newest saved body');
+    assert.equal(await body.inputValue(),'Later unsaved typing must stay here');
+    assert.equal(posts.length,1);
+    assert.equal(state().articles.length,1);
+});
