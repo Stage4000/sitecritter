@@ -25,7 +25,7 @@ final readonly class BlogTopicQuery
     {
         $topic = $input['topic'] ?? null;
         if ($topic === '') $topic = null;
-        if ($topic !== null) $topic = self::label($topic);
+        if ($topic !== null) $topic = self::savedLabel($topic);
         $unclassified = $input['unclassified'] ?? null;
         if (!in_array($unclassified, [null, '0', '1'], true)) {
             throw new DomainException('Choose whether to show drafts without a topic.');
@@ -51,6 +51,18 @@ final readonly class BlogTopicQuery
         if (!is_string($value) || $value === '' || $value !== trim($value) || strlen($value) > 80
             || preg_match('//u', $value) !== 1 || preg_match('/[\x00-\x1F\x7F]/', $value)) {
             throw new DomainException('Enter an exact topic of up to 80 bytes, without surrounding spaces or line breaks.');
+        }
+        return $value;
+    }
+
+    /** Existing BlogService drafts permit internal tab and newline bytes. Read-only
+     * navigation must accept those saved labels, while new assignments remain strict.
+     */
+    public static function savedLabel(mixed $value): string
+    {
+        if (!is_string($value) || $value === '' || $value !== trim($value) || strlen($value) > 80
+            || preg_match('//u', $value) !== 1 || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value)) {
+            throw new DomainException('Reopen the first topic page.');
         }
         return $value;
     }
@@ -98,7 +110,7 @@ final readonly class BlogTopicQuery
         }
         $label = hex2bin($cursor);
         if ($label === false) throw new DomainException('Reopen the first topic page.');
-        try { self::label($label); }
+        try { self::savedLabel($label); }
         catch (DomainException) { throw new DomainException('Reopen the first topic page.'); }
         return $label;
     }

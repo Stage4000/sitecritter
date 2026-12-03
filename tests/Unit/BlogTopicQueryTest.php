@@ -25,6 +25,19 @@ return [
             test_assert_throws(fn()=>BlogTopicQuery::label($bad), DomainException::class);
         }
     },
+    'saved legacy topics remain navigable without permitting new control-byte labels' => static function (): void {
+        foreach (["Garden\tTips", "Garden\nTips", "Garden\rTips"] as $saved) {
+            test_assert_same($saved, BlogTopicQuery::fromInput(['topic'=>$saved])->topic);
+            $cursor = strtoupper(bin2hex($saved));
+            test_assert_same($saved, BlogTopicQuery::decodeTopicCursor($cursor));
+            test_assert_same($cursor, BlogTopicQuery::fromInput(['topic_after'=>$cursor])->topicAfter);
+            test_assert_throws(fn()=>BlogTopicQuery::destination('assign',$saved), DomainException::class);
+        }
+        foreach (["\tGarden", "Garden\n", "Bad\x00Topic", "Bad\x0BTopic", str_repeat('A',81), "\xff"] as $bad) {
+            test_assert_throws(fn()=>BlogTopicQuery::fromInput(['topic'=>$bad]), DomainException::class);
+            test_assert_throws(fn()=>BlogTopicQuery::decodeTopicCursor(strtoupper(bin2hex($bad))), DomainException::class);
+        }
+    },
     'removing a topic is explicit and refuses conflicting new text' => static function (): void {
         test_assert_same('', BlogTopicQuery::destination('clear', ''));
         test_assert_same('', BlogTopicQuery::destination('clear', null));
@@ -46,7 +59,7 @@ return [
             test_assert_same($label, BlogTopicQuery::decodeTopicCursor($cursor));
             test_assert_same($cursor, BlogTopicQuery::fromInput(['topic_after'=>$cursor])->topicAfter);
         }
-        foreach (['', 'a1', 'A', 'GG', 'FF', '20', '0A', str_repeat('41',81), ['41'], 41] as $bad) {
+        foreach (['', 'a1', 'A', 'GG', 'FF', '20', '09', '0A', str_repeat('41',81), ['41'], 41] as $bad) {
             test_assert_throws(fn()=>BlogTopicQuery::decodeTopicCursor($bad), DomainException::class);
         }
     },

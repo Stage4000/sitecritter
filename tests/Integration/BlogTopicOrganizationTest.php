@@ -162,6 +162,24 @@ try{
     test_assert_true(str_contains((new ReflectionProperty(App\Http\Response::class,'body'))->getValue($response),'Race first'));
     test_assert_same('Unchanged synthetic public bytes',file_get_contents($fixtureRoot.'/site/public-marker.txt'));
     echo "[PASS] MariaDB native exact-topic query/projection and HTTP render remain scoped read-only with public bytes intact\n";
+    $legacyTopic="Garden\tTips";
+    $legacy=$blog->saveDraft(1,10,null,['title'=>'Legacy tab topic','body'=>'Private saved legacy topic','category'=>$legacyTopic],0,1);
+    $readBefore=$state();
+    $legacyPage=$directory->overview(1,10,BlogTopicQuery::fromInput([]));
+    $entry=array_values(array_filter($legacyPage['topics'],static fn(array $row):bool=>$row['label']===$legacyTopic));
+    test_assert_same(1,count($entry));
+    test_assert_same(strtoupper(bin2hex($legacyTopic)),$entry[0]['cursor']);
+    $filtered=$directory->overview(1,10,BlogTopicQuery::fromInput(['topic'=>$legacyTopic]));
+    test_assert_same([$legacy],array_column($filtered['articles'],'id'));
+    $next=$directory->overview(1,10,BlogTopicQuery::fromInput(['topic_after'=>$entry[0]['cursor']]));
+    test_assert_true(is_array($next['topics']));
+    $legacyResponse=$app->router()->dispatch(new App\Http\Request('GET','/services/10/articles/topics',[],[],'',[]),$app);
+    test_assert_same(200,(new ReflectionProperty(App\Http\Response::class,'status'))->getValue($legacyResponse));
+    test_assert_true(str_contains((new ReflectionProperty(App\Http\Response::class,'body'))->getValue($legacyResponse),'Legacy tab topic'));
+    test_assert_same($readBefore,$state());
+    test_assert_throws(fn()=>BlogTopicQuery::destination('assign',$legacyTopic),DomainException::class);
+    echo "[PASS] Previously valid tabbed topic renders, filters and pages while new assignments remain strict\n";
+
 }finally{
     foreach($children as[$process,$pipes]){if(is_resource($process))proc_terminate($process);foreach($pipes as$pipe)if(is_resource($pipe))fclose($pipe);}
     $_SESSION=$prior;$server->exec('DROP DATABASE IF EXISTS `'.$database.'`');
