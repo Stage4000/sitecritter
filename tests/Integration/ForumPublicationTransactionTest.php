@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Services\ForumPublicationConflict;
 use Tests\Support\ForumPublicationFixture;
-use Tests\Support\ForumPublicationPdo;
+use Tests\Support\ForumPublicationMariaDbPdo;
 
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/ForumPublicationFixture.php';
@@ -19,7 +19,7 @@ $server=new PDO($dsn,$user,$password,$options);$database='sitecritter_forum_publ
 $server->exec('CREATE DATABASE `'.$database.'`');$passed=0;
 $pass=static function(string $label) use (&$passed):void {++$passed;echo '[PASS] MariaDB '.$label."\n";};
 try {
-    $pdo=new ForumPublicationPdo($dsn.';dbname='.$database,$user,$password,$options);
+    $pdo=new ForumPublicationMariaDbPdo($dsn.';dbname='.$database,$user,$password,$options);
     foreach (glob(dirname(__DIR__,2).'/migrations/*.sql') ?: [] as $migration) {
         $sql=file_get_contents($migration);test_assert_true(is_string($sql));$pdo->exec($sql);
     }

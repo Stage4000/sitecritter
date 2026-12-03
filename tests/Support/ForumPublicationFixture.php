@@ -13,14 +13,8 @@ use App\Services\ForumPublicationService;
 use PDO;
 use RuntimeException;
 
-/** A real SQL connection with explicit transaction-outcome fault injection. */
-if (class_exists(\Pdo\Sqlite::class)) {
-    class_alias(\Pdo\Sqlite::class, __NAMESPACE__ . '\\ForumPublicationPdoBase');
-} else {
-    class_alias(PDO::class, __NAMESPACE__ . '\\ForumPublicationPdoBase');
-}
-
-final class ForumPublicationPdo extends ForumPublicationPdoBase
+/** Shared transaction fault hooks for SQLite and MariaDB publication tests. */
+trait ForumPublicationCommitFault
 {
     public ?string $commitFault = null;
     public int $commits = 0;
@@ -35,6 +29,24 @@ final class ForumPublicationPdo extends ForumPublicationPdoBase
         if ($fault === 'after') { throw new RuntimeException('Synthetic unconfirmed commit outcome.'); }
         return $result;
     }
+}
+
+if (class_exists(\Pdo\Sqlite::class)) {
+    final class ForumPublicationPdo extends \Pdo\Sqlite
+    {
+        use ForumPublicationCommitFault;
+    }
+} else {
+    final class ForumPublicationPdo extends PDO
+    {
+        use ForumPublicationCommitFault;
+    }
+}
+
+/** MariaDB tests need the commit hooks, not SQLite driver methods. */
+final class ForumPublicationMariaDbPdo extends PDO
+{
+    use ForumPublicationCommitFault;
 }
 
 /** Actual Application/services/controllers; only identity SQL is adapted for SQLite. */
