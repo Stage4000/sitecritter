@@ -6,9 +6,10 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\PlatformSuperAdmin;
-use App\Services\SignupTrialConversionTerms;
 use App\Services\SignupTrialEnrollment;
 use App\Services\SignupTrialTerms;
+use App\Services\TrialProgress;
+use App\Services\TrialProvisioning;
 use PDO;
 use RuntimeException;
 
@@ -19,8 +20,9 @@ final class SignupTrialController
     public function show(Request $request): Response { return $this->handle($request, false)->withHeaders($this->headers()); }
     public function accept(Request $request): Response { return $this->handle($request, true)->withHeaders($this->headers()); }
     public function cancel(Request $request): Response { return $this->handle($request, true, true)->withHeaders($this->headers()); }
+    public function provision(Request $request): Response { return $this->handle($request, true, false, true)->withHeaders($this->headers()); }
 
-    private function handle(Request $request, bool $saving, bool $canceling = false): Response
+    private function handle(Request $request, bool $saving, bool $canceling = false, bool $provisioning = false): Response
     {
         if ($this->app->config('billing.signup_trials_enabled', false) !== true) { return new Response('Not found.',404); }
         if (!PlatformSuperAdmin::isDirectSession() || $this->app->auth()->inCustomerSupport()) {
@@ -45,7 +47,10 @@ final class SignupTrialController
                 if (!is_string($token) || !verify_csrf($token)) { return $this->reviewAgain('Your session token is invalid. Open the trial terms again.',$planId,403); }
                 if ($request->bodyInput('trial_identity') !== $identity) { return $this->reviewAgain('This trial form belongs to a different account. Open a new review.',$planId,403); }
                 try {
-                    if ($canceling) {
+                    if ($provisioning) {
+                        if ($request->bodyInput('request_setup') !== '1') { throw new RuntimeException('Confirm website setup explicitly.'); }
+                        (new TrialProvisioning($this->app))->queue($customer,$planId,$actor,$request->bodyInput('terms_sha256'));
+                    } elseif ($canceling) {
                         (new SignupTrialEnrollment($this->app))->cancel($customer,$planId,$actor,
                             $request->bodyInput('cancel_trial'),$request->bodyInput('terms_sha256'));
                     } else { (new SignupTrialEnrollment($this->app))->start($customer,$planId,$actor,
@@ -55,18 +60,15 @@ final class SignupTrialController
                 } catch (\PDOException) {
                     return $this->reviewAgain('The trial change could not be verified. Check its recorded state before retrying.',$planId,503);
                 } catch (RuntimeException) {
+                    if ($provisioning) { return $this->reviewAgain('Website setup could not be confirmed. Reload the recorded setup status before trying again. The accepted trial dates still apply.',$planId,409); }
                     if ($canceling) { return $this->reviewAgain('Cancellation was not recorded. Review the current trial status and any invoice before trying again.',$planId,409); }
                     return $this->reviewAgain('Trial terms or eligibility changed, or acceptance is incomplete. Review the current terms and explicitly accept them again.',$planId,409);
                 }
             }
-            $query=$pdo->prepare('SELECT e.*, s.id AS owned_service_id FROM signup_trial_enrollments e
-                LEFT JOIN services s ON s.id=e.service_id AND s.customer_id=e.customer_id AND s.plan_id=e.plan_id
-                    AND s.service_type=\'website_hosting\' WHERE e.customer_id=?');
-            $query->execute([$customer]);$record=$query->fetch(PDO::FETCH_ASSOC);
-            if (is_array($record)) {
-                if ((int)$record['plan_id'] !== $planId) { return new Response('A signup trial is already recorded for this account. Open your original trial or dashboard.',409); }
-                $accepted=SignupTrialConversionTerms::accepted($record);
-                return $this->app->render('customer/signup-trial',['accepted'=>$accepted,'record'=>$record,'identity'=>$identity,'planId'=>$planId]);
+            try { $view=(new TrialProgress($this->app))->read($customer,$planId,$actor,$request->input('before_event')); }
+            catch (RuntimeException) { return $this->reviewAgain('Trial status or history changed. Open the original recorded trial and review its current status.',$planId,409); }
+            if ($view !== null) {
+                return $this->app->render('customer/signup-trial',$view+['identity'=>$identity,'planId'=>$planId]);
             }
             $existing=$pdo->prepare('SELECT id FROM services WHERE customer_id=? LIMIT 1');$existing->execute([$customer]);
             if ($existing->fetchColumn() !== false) { return new Response('Signup trials are available before your first service. View your dashboard for existing services.',409); }

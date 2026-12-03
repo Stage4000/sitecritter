@@ -17,6 +17,28 @@
         <?php else: ?>
             <p role="status">Your trial is active. If it is still active when it ends, an unpaid invoice will be created automatically. The paid service period starts only after payment. You will not be charged automatically.</p>
         <?php endif; ?>
+        <?php if (isset($progress)): ?>
+            <section aria-labelledby="trial-setup-heading" class="border rounded p-3 my-4">
+                <h2 id="trial-setup-heading" class="h4"><?= e($progress['label']) ?></h2>
+                <p><?= e($progress['detail']) ?></p>
+                <?php if ($progress['queued_at'] !== null): ?>
+                    <p>Requested <time datetime="<?= e(str_replace(' ','T',$progress['queued_at']).'Z') ?>"><?= e($progress['queued_at']) ?> UTC</time>.</p>
+                <?php endif; ?>
+                <?php if ($progress['can_request_setup']): ?>
+                    <form method="post" action="/trials/<?= e((string)$planId) ?>/setup">
+                        <?= csrf_input() ?>
+                        <input type="hidden" name="trial_identity" value="<?= e($identity) ?>">
+                        <input type="hidden" name="terms_sha256" value="<?= e($accepted['terms_sha256']) ?>">
+                        <div class="form-check my-3">
+                            <input class="form-check-input" type="checkbox" id="request-trial-setup" name="request_setup" value="1" required>
+                            <label class="form-check-label" for="request-trial-setup">Start website setup under my recorded trial terms and dates.</label>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Request website setup</button>
+                    </form>
+                <?php endif; ?>
+                <a href="/trials/<?= e((string)$planId) ?>" class="btn btn-outline-secondary mt-3">Refresh recorded status</a>
+            </section>
+        <?php endif; ?>
         <?php if (in_array($record['status'],['pending','active'],true)): ?>
             <form method="post" action="/trials/<?= e((string)$planId) ?>/cancel" class="mt-4">
                 <?= csrf_input() ?>
@@ -29,6 +51,20 @@
                 </div>
                 <button type="submit" class="btn btn-outline-danger">Cancel trial and paid conversion</button>
             </form>
+        <?php endif; ?>
+        <?php if (isset($history) && $history['events'] !== []): ?>
+            <section aria-labelledby="trial-history-heading" class="my-4">
+                <h2 id="trial-history-heading" class="h4">Recorded trial activity</h2>
+                <ol class="ps-4">
+                    <?php foreach ($history['events'] as $event): ?>
+                        <li class="mb-2"><?= e($event['label']) ?> · <time datetime="<?= e(str_replace(' ','T',$event['at']).'Z') ?>"><?= e($event['at']) ?> UTC</time></li>
+                    <?php endforeach; ?>
+                </ol>
+                <?php if ($history['next'] !== null): ?>
+                    <a href="/trials/<?= e((string)$planId) ?>?before_event=<?= e((string)$history['next']) ?>">Earlier recorded activity</a>
+                <?php endif; ?>
+                <p class="small text-muted">Activity describes recorded changes. Use the current setup status above for what to do next.</p>
+            </section>
         <?php endif; ?>
     <?php else: ?>
         <h1>Review your trial terms</h1>

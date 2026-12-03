@@ -2,6 +2,11 @@
 $articleId = isset($article['id']) ? (int) $article['id'] : null;
 $base = '/services/' . (int) $service['id'] . '/articles/time-preview';
 $cancel = $base . ($articleId === null ? '' : '?article=' . $articleId);
+$plannerHandoff = $plannerHandoff ?? [];
+if ($plannerHandoff !== []) $cancel .= ($articleId === null ? '?' : '&') . http_build_query($plannerHandoff, '', '&', PHP_QUERY_RFC3986);
+$plannerHidden = static function(array $values): void {
+    foreach ($values as $name=>$value) echo '<input type="hidden" name="' . e($name) . '" value="' . e((string)$value) . '">';
+};
 $plan = $publicationPlan ?? null;
 $planVersion = $plan['version'] ?? 0;
 $revision = $article['revision'] ?? null;
@@ -18,6 +23,7 @@ $planPath = '/services/' . (int) $service['id'] . '/articles/' . $articleId . '/
 <p><a class="site-link" href="<?= e('/services/' . (int) $service['id'] . '/articles/' . $articleId . '/preview') ?>">Review saved article version <?= (int) $revision ?></a></p>
 <?php endif; ?>
 <p>If you came from the editor, your unsaved text stays in that tab.</p>
+<?php if (($plannerReturnPath ?? null) !== null): ?><p><a class="site-link" href="<?= e($plannerReturnPath) ?>">Back to editorial planner</a></p><?php endif; ?>
 <?php if ($notice !== ''): ?><div class="article-notice" role="alert"><?= e($notice) ?><?php if ($localTime !== ''): ?><p>Entered date and time: <?= e($localTime) ?></p><?php endif; ?></div><?php endif; ?>
 <?php if ($plan !== null): ?>
 <section class="article-notice" aria-labelledby="publication-plan-heading">
@@ -33,7 +39,7 @@ $planPath = '/services/' . (int) $service['id'] . '/articles/' . $articleId . '/
 <?php endif; ?>
 <?php if ($planActionsAllowed ?? false): ?>
 <form class="article-form" method="post" action="<?= e($planPath) ?>">
-<input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+<input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><?php $plannerHidden($plannerHandoff); ?>
 <input type="hidden" name="action" value="cancel">
 <input type="hidden" name="plan_version" value="<?= (int) $planVersion ?>">
 <div class="article-actions"><button type="submit">Cancel saved plan</button></div>
@@ -62,7 +68,7 @@ $planPath = '/services/' . (int) $service['id'] . '/articles/' . $articleId . '/
 </section>
 <?php if ($revision !== null && ($planActionsAllowed ?? false) && $timeResult['status'] === 'unique' && $timeResult['relativeToNow'] === 'future'): ?>
 <form class="article-form" method="post" action="<?= e($planPath) ?>">
-<input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
+<input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>"><?php $plannerHidden($plannerHandoff); ?>
 <input type="hidden" name="action" value="save">
 <input type="hidden" name="article_revision" value="<?= (int) $revision ?>">
 <input type="hidden" name="plan_version" value="<?= (int) $planVersion ?>">
@@ -75,7 +81,7 @@ $planPath = '/services/' . (int) $service['id'] . '/articles/' . $articleId . '/
 <?php endif; ?>
 <form class="article-form" method="get" action="<?= e($base) ?>">
 <?php if ($articleId !== null): ?><input type="hidden" name="article" value="<?= $articleId ?>"><?php endif; ?>
-<input type="hidden" name="check" value="1">
+<input type="hidden" name="check" value="1"><?php $plannerHidden($plannerHandoff); ?>
 <label for="publication-local-time">Date and local time</label>
 <input type="datetime-local" id="publication-local-time" name="local_time" required value="<?= e($localTime) ?>" aria-describedby="publication-time-help">
 <small id="publication-time-help">Enter the time as shown on a clock in the timezone you choose below.</small>

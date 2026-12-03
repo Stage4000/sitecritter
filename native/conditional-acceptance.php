@@ -21,7 +21,7 @@ final class ConditionalAdmissionAcceptance
      * Production SQL bridge always uses the fixed native default.
      */
     public function __construct(private readonly PDO $pdo,private readonly RootReadiness $root,private readonly bool $enabled=false,
-        private readonly string $sitesRoot='/var/lib/sitecritter/tenants') {}
+        private readonly string $sitesRoot='/var/lib/sitecritter/tenants',private readonly bool $trialEntitlements=false) {}
 
     private function rollbackActive(): void
     {
@@ -34,9 +34,10 @@ final class ConditionalAdmissionAcceptance
     {
         if (preg_match('~\A/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\z~D',$this->sitesRoot)!==1) { throw new RuntimeException('acceptance_unavailable'); }
         if (!$this->enabled||$this->pdo->inTransaction()||$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)!=='mysql') { throw new RuntimeException('acceptance_unavailable'); }
-        $engines=$this->pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('services','customers','domains','websites','jobs','job_attempts','hosting_admission_fences','hosting_admission_acceptance') AND ENGINE='InnoDB'");
-        if (!$engines||(int)$engines->fetchColumn()!==8) { throw new RuntimeException('acceptance_requires_innodb'); }
-        $authority=new CurrentFpmAuthority($this->pdo);
+        $trialTables=$this->trialEntitlements?",'signup_trial_enrollments','subscriptions','service_events'":'';
+        $engines=$this->pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('services','customers','domains','websites','jobs','job_attempts','hosting_admission_fences','hosting_admission_acceptance'".$trialTables.") AND ENGINE='InnoDB'");
+        if (!$engines||(int)$engines->fetchColumn()!==($this->trialEntitlements?11:8)) { throw new RuntimeException('acceptance_requires_innodb'); }
+        $authority=new CurrentFpmAuthority($this->pdo,$this->trialEntitlements);
         $before=$authority->current($jobId,$attemptId,'refresh');
         if ($before['status']!=='completed'||$before['website_path']!==$this->sitesRoot.'/service-'.$before['service_id'].'/public') { throw new RuntimeException('acceptance_refused'); }
         // Root work is outside the transaction. Failure/uncertain commit does not

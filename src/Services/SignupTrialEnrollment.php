@@ -184,21 +184,8 @@ final class SignupTrialEnrollment
 
     private function lockActor(PDO $pdo, int $customerId, int $actorUserId): void
     {
-        $customer = $pdo->prepare("SELECT id FROM customers WHERE id = ? AND status = 'active' FOR UPDATE");
-        $customer->execute([$customerId]);
-        $user = $pdo->prepare('SELECT customer_id, is_active FROM users WHERE id = ? FOR UPDATE');
-        $user->execute([$actorUserId]);
-        $actor = $user->fetch(PDO::FETCH_ASSOC);
-        // Lock membership, not just a session-cached role list or a support identity.
-        $roles = $pdo->prepare('SELECT r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id
-            WHERE ur.user_id = ? FOR UPDATE');
-        $roles->execute([$actorUserId]);
-        $names = $roles->fetchAll(PDO::FETCH_COLUMN);
-        if ($customer->fetchColumn() === false || !is_array($actor) || (int) $actor['customer_id'] !== $customerId
-            || !in_array($actor['is_active'], [1, '1'], true)
-            || !in_array('customer', $names, true) || in_array('admin', $names, true)) {
-            throw new RuntimeException('An active direct customer account is required for trial enrollment.');
-        }
+        if ($pdo !== $this->app->db()->pdo()) { throw new RuntimeException('Trial authority database changed.'); }
+        TrialCustomerActor::require($this->app,$customerId,$actorUserId,true);
     }
 
     private function requireStorage(PDO $pdo): void

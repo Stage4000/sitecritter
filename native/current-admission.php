@@ -7,7 +7,8 @@ use RuntimeException;
 /** Read-only fresh primary authority. No application bootstrap or credentials. */
 final class CurrentAdmissionAuthority
 {
-    public function __construct(private readonly PDO $pdo, private readonly string $controlPlaneHost) {}
+    /** Trial policy is trusted opt-in; no request key can change it. */
+    public function __construct(private readonly PDO $pdo, private readonly string $controlPlaneHost, private readonly bool $trialEntitlements = false) {}
 
     private function id(mixed $value): int
     {
@@ -55,7 +56,8 @@ final class CurrentAdmissionAuthority
         $q=$this->pdo->prepare("SELECT h.*".$activationFields.",s.status AS service_status,s.billing_status,s.service_type,s.customer_id AS actual_customer,
             s.parent_hold_service_id,s.suspension_reason,c.status AS customer_status,w.site_path,
             j.type,j.status AS job_status,j.payload_json,j.attempts,a.attempt_number,a.status AS attempt_status,a.payload_json AS attempt_payload,
-            d.domain_name,d.service_id AS domain_service,d.customer_id AS domain_customer,d.status AS domain_status,d.is_primary
+            d.domain_name,d.service_id AS domain_service,d.customer_id AS domain_customer,d.status AS domain_status,d.is_primary".
+            ($this->trialEntitlements ? TrialEntitlement::projectionSql(true) : '')."
             FROM hosting_admission_acceptance h JOIN hosting_admission_fences f ON f.service_id=h.service_id AND f.intent_epoch=h.intent_epoch AND f.generation_floor=h.generation JOIN services s ON s.id=h.service_id JOIN customers c ON c.id=s.customer_id
             JOIN websites w ON w.service_id=s.id JOIN jobs j ON j.id=h.job_id JOIN job_attempts a ON a.id=h.attempt_id AND a.job_id=j.id
             ".$activationJoins." CROSS JOIN domains d
@@ -68,10 +70,14 @@ final class CurrentAdmissionAuthority
         $q->execute(['service'=>$service,'customer'=>$customer]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
         if ($rows===[] || count($rows)>10000) { throw new RuntimeException('admission_denied'); } $row=$rows[0];
         $payload=json_decode((string)$row['payload_json'],true,16,JSON_THROW_ON_ERROR);
+        $billingAllowed=in_array($row['billing_status'],['paid','current'],true)
+            ||($this->trialEntitlements&&$row['billing_status']==='trialing'&&is_array($payload)
+                &&TrialEntitlement::allows($row['trial_entitlement_json']??null,$service,$customer,
+                    $this->id($row['job_id']),$payload['trial_terms_sha256']??null));
         if (!is_array($payload) || $row['payload_json']!==json_encode($payload,JSON_THROW_ON_ERROR)
             || $this->id($payload['service_id']??null)!==$service || $this->id($payload['expected_customer_id']??null)!==$customer
             || $this->id($row['actual_customer'])!==$customer || $row['service_status']!=='active' || $row['customer_status']!=='active'
-            || $row['service_type']!=='website_hosting' || !in_array($row['billing_status'],['paid','current'],true)
+            || $row['service_type']!=='website_hosting' || !$billingAllowed
             || $row['parent_hold_service_id']!==null || !in_array($row['suspension_reason'],[null,''],true)
             || !in_array($row['type'],['service.provision','service.reactivate'],true) || $row['job_status']!=='completed' || $row['attempt_status']!=='completed'
             || $this->id($row['attempts'])!==$this->id($row['attempt_number']) || $row['attempt_payload']!==$row['payload_json']
