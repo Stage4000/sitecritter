@@ -11,6 +11,7 @@ const entries=manifest.entries.filter(e=>e.role==='customer'&&/<(?:div|section|m
 assert.ok(entries.length>=48,'Retain coverage of every existing workspace fixture.');
 const css=readFileSync(new URL('../../public/assets/app.css',import.meta.url));
 const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
+const productCss=readFileSync(new URL('../../public/assets/panel-product.css',import.meta.url));
 const reports=[];let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>{
@@ -27,6 +28,7 @@ async function open(t,entry,{width,theme,javascript=true,textScale=1,forcedColor
         if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
         assert.equal(url.origin,'https://appearance.example.test','No live or external module requests');
         if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:Buffer.concat([css,Buffer.from('\nhtml{font-size:'+textScale*100+'%;}')])});
+        if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
         // Serve the real scoped estimate layout, including recovery link targets.
         if(url.pathname==='/assets/store-estimates.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-estimates.css',import.meta.url))});
         if(url.pathname==='/'+entry.file)return route.fulfill({contentType:'text/html',body:html});
@@ -52,7 +54,7 @@ async function audit(page,theme,{forcedColors=false}={}){
         const visible=el=>{const r=el.getBoundingClientRect(),c=getComputedStyle(el);return r.width>0&&r.height>0&&c.visibility!=='hidden'&&c.display!=='none';};
         const name=el=>el.tagName.toLowerCase()+(el.id?'#'+el.id:'')+' '+(el.textContent||el.getAttribute('aria-label')||'').trim().replace(/\s+/g,' ').slice(0,65);
         const same=(a,b)=>a.slice(0,3).join(',')===b.join(',');
-        const canvas=theme==='dark'?[17,35,46]:[238,244,248],ink=theme==='dark'?[240,247,251]:[23,44,58],surface=theme==='dark'?[25,47,58]:[255,255,255],action=theme==='dark'?[140,229,211]:[8,103,96];
+        const canvas=theme==='dark'?[17,35,46]:[246,248,250],ink=theme==='dark'?[240,247,251]:[23,44,58],surface=theme==='dark'?[25,47,58]:[255,255,255],action=theme==='dark'?[140,229,211]:[8,103,96];
         if(!forcedColors){
             if(!same(bg(document.body),canvas))issues.push('Canvas differs from Dashboard palette: '+bg(document.body));
             if(!same(rgb(getComputedStyle(root).color),ink))issues.push('Workspace text differs from Dashboard palette');

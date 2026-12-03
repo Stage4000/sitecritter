@@ -43,6 +43,7 @@ async function environment(t, width, javaScriptEnabled = true) {
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
         assert.equal(url.origin, origin, 'No external requests');
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
+        if (url.pathname === '/assets/panel-product.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url))});
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
         // This suite keeps exercising the native Store form fallback.
         if (url.pathname === '/assets/store-settings-save.js') return route.abort();

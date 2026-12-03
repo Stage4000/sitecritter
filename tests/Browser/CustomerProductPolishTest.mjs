@@ -1,0 +1,187 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+assert.ok(process.env.FORMS_BOOTSTRAP_CSS, 'Provide the local Bootstrap stylesheet.');
+const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
+const origin = 'https://product-polish.example.test';
+const reports = [];
+let browser;
+before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
+after(async () => {
+    await browser?.close();
+    if (process.env.PRODUCT_POLISH_REPORT) writeFileSync(resolve(process.env.PRODUCT_POLISH_REPORT), JSON.stringify({
+        scope: 'Synthetic production views, real panel assets and native browser navigation; no provider or human acceptance', reports,
+    }, null, 2) + '\n');
+});
+
+async function environment(t, { width, theme = 'light', javascript = true, empty = false, mode = 'customer' }) {
+    const fixtureFile = empty ? 'panel-sidebar-fixture.php' : 'customer-service-navigation-fixture.php';
+    const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./' + fixtureFile, import.meta.url))]);
+    const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
+    let stderr = '', pending = Promise.resolve();
+    child.stderr.on('data', data => { stderr += data; });
+    const completed = once(child, 'exit');
+    const fixture = path => {
+        const next = pending.then(async () => {
+            child.stdin.write(JSON.stringify({ path, ...(empty ? { surface: 'dashboard', mode } : {}) }) + '\n');
+            const line = await lines.next();
+            assert.equal(line.done, false, stderr);
+            return JSON.parse(line.value).html;
+        });
+        pending = next.catch(() => {});
+        return next;
+    };
+    const context = await browser.newContext({ viewport: { width, height: 1000 }, colorScheme: theme, javaScriptEnabled: javascript });
+    if (javascript) await context.addInitScript(value => localStorage.setItem('sitecritter:appearance', value), theme);
+    const requests = [], errors = [];
+    t.after(async () => {
+        await context.close();
+        await pending;
+        child.stdin.end();
+        assert.equal((await completed)[0], 0, stderr);
+        assert.equal(stderr, '');
+        assert.deepEqual(errors, []);
+        assert.ok(requests.every(request => request.method === 'GET'), 'Exploring the panel must not submit any service/provider action.');
+    });
+    await context.route('**/*', async route => {
+        const request = route.request(), url = new URL(request.url());
+        requests.push({ method: request.method(), path: url.pathname });
+        if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
+            return route.fulfill({ contentType: 'text/css', body: bootstrap });
+        }
+        assert.equal(url.origin, origin);
+        if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
+        if (url.pathname.startsWith('/assets/')) return route.fulfill({
+            body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)),
+            contentType: url.pathname.endsWith('.js') ? 'text/javascript' : url.pathname.endsWith('.css') ? 'text/css' : 'image/webp',
+        });
+        return route.fulfill({ contentType: 'text/html', body: await fixture(url.pathname + url.search) });
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    page.on('pageerror', error => errors.push(error.message));
+    return { page, requests };
+}
+
+async function fit(page) {
+    const value = await page.evaluate(() => ({ width: innerWidth, pageWidth: document.documentElement.scrollWidth }));
+    assert.ok(value.pageWidth <= value.width, 'No page-level horizontal overflow: ' + JSON.stringify(value));
+}
+async function capture(page, name, width, theme) {
+    const geometry = await page.evaluate(() => ({
+        pageHeight: document.documentElement.scrollHeight,
+        headings: [...document.querySelectorAll('main h1, main h2')].filter(element => element.checkVisibility()).map(element => ({
+            text: element.textContent.trim(), top: Math.round(element.getBoundingClientRect().top + scrollY),
+        })),
+        cards: [...document.querySelectorAll('main .card')].filter(element => element.checkVisibility()).map(element => ({
+            title: element.querySelector('h2,h3,h4')?.textContent.trim(), width: Math.round(element.getBoundingClientRect().width),
+        })),
+    }));
+    reports.push({ name, width, theme, ...geometry });
+    if (process.env.PRODUCT_POLISH_SCREENSHOTS) {
+        mkdirSync(process.env.PRODUCT_POLISH_SCREENSHOTS, { recursive: true });
+        await page.screenshot({ path: resolve(process.env.PRODUCT_POLISH_SCREENSHOTS, `${name}-${width}-${theme}.png`), fullPage: true });
+    }
+}
+
+for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
+    test(`dashboard brings services into view and exposes owned website tools by keyboard at ${width}px ${theme}`, async t => {
+        const { page } = await environment(t, { width, theme });
+        await page.goto(origin + '/dashboard?invoice_fixture=1');
+        const menu = page.locator('[data-panel-menu]');
+        if (width < 1024) {
+            assert.equal(await menu.evaluate(element => element.open), false, 'Mobile Menu starts collapsed.');
+            assert.ok((await page.locator('.site-sidebar').boundingBox()).height <= 100, 'Closed navigation stays compact.');
+            assert.equal(await page.getByRole('button', { name: 'Sign out', exact: true }).isVisible(), false);
+            await menu.locator('summary').press('Enter');
+            assert.equal(await page.getByRole('button', { name: 'Sign out', exact: true }).isVisible(), true);
+            await menu.locator('summary').press('Escape');
+            assert.equal(await menu.evaluate(element => element.open), false);
+        }
+        const services = await page.getByRole('heading', { name: 'Your services', exact: true }).boundingBox();
+        assert.ok(services.y < 950, 'Service work appears in the first screen instead of below repeated summary cards.');
+        await fit(page);
+        await capture(page, 'dashboard-populated', width, theme);
+        const website = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'First website', exact: true }) });
+        const tools = website.locator('details').filter({ has: page.locator('summary').filter({ hasText: /^Website tools$/ }) });
+        assert.equal(await tools.evaluate(element => element.open), false);
+        await tools.locator('summary').press('Enter');
+        const setup = tools.getByRole('link', { name: 'Website setup', exact: true });
+        assert.equal(await setup.getAttribute('href'), '/services/10#website');
+        await setup.press('Enter');
+        await page.waitForURL(origin + '/services/10#website');
+        assert.equal(await page.locator('#website').isVisible(), true);
+        const navigation = page.getByRole('navigation', { name: 'Website navigation', exact: true });
+        assert.equal(await navigation.getByRole('link', { name: 'Edit website', exact: true }).count(), 0, 'Custom hosting never requires Builder.');
+        assert.equal(await page.getByText('Foreign mail', { exact: true }).count(), 0);
+        assert.equal(await page.getByText('Other website mail', { exact: true }).count(), 0);
+    });
+
+    test(`service guidance preserves typed domain edits and direct task access at ${width}px ${theme}`, async t => {
+        const { page } = await environment(t, { width, theme });
+        await page.goto(origin + '/services/10');
+        assert.equal(await page.getByRole('navigation', { name: 'Service sections', exact: true }).count(), 0, 'Website navigation is not duplicated.');
+        const guidance = page.locator('.site-service-guidance').first();
+        assert.equal(await guidance.evaluate(element => element.open), false);
+        const tasks = await page.locator('.site-service-tasks > .card').evaluateAll(elements => elements.map(element => element.id).filter(Boolean));
+        assert.deepEqual(tasks.slice(0, 3), ['website', 'primary-domain', 'domains'], 'Website and domain tasks appear before secondary operations.');
+        const registration = page.locator('.site-service-registration');
+        assert.equal(await registration.evaluate(element => element.open), false, 'Registering a new domain is a deliberate alternative.');
+        assert.equal(await page.getByLabel('Domain name', { exact: true }).isVisible(), true);
+        assert.equal(await page.getByLabel('Domain to register', { exact: true }).isVisible(), false);
+        await fit(page);
+        await capture(page, 'custom-website', width, theme);
+        if (width >= 1280) {
+            const nav = await page.getByRole('navigation', { name: 'Website navigation', exact: true }).boundingBox();
+            const body = await page.locator('#website').boundingBox();
+            assert.ok(body.x > nav.x + nav.width, 'Desktop tasks sit beside the inner site rail.');
+            assert.ok(body.width >= 380, 'The content column retains usable room beside both navigation rails.');
+        }
+        const domain = page.getByLabel('Domain name', { exact: true });
+        await domain.fill('unsaved-example.invalid');
+        await guidance.locator(':scope > summary').press('Enter');
+        assert.equal(await domain.inputValue(), 'unsaved-example.invalid');
+        await guidance.locator(':scope > summary').press('Enter');
+        await page.goto(origin + '/services/10#site-health');
+        assert.equal(await page.locator('#site-health').isVisible(), true);
+        assert.equal(await guidance.evaluate(element => element.open), true, 'Direct hashes reveal their guidance.');
+        assert.equal(await domain.inputValue(), 'unsaved-example.invalid', 'Following same-page guidance keeps the typed domain draft.');
+        await page.goto(origin + '/services/11#business-email');
+        assert.equal(await page.getByRole('navigation', { name: 'Service sections', exact: true }).count(), 1);
+        const password = page.getByLabel('New password', { exact: true }).first();
+        assert.equal(await password.getAttribute('aria-describedby'), 'mailbox-address-31');
+        assert.equal(await password.evaluate(element => element.form.querySelector('[name=_csrf]').value), 'synthetic-navigation-token');
+        await fit(page);
+    });
+
+    test(`empty dashboard gives a usable first step at ${width}px ${theme}`, async t => {
+        const { page } = await environment(t, { width, theme, empty: true });
+        await page.goto(origin + '/dashboard');
+        assert.equal(await page.getByRole('heading', { level: 1, name: 'Dashboard', exact: true }).count(), 1);
+        const start = page.locator('.site-dashboard-focus').getByRole('link');
+        assert.equal(await start.getAttribute('href'), '/catalog');
+        assert.ok((await start.boundingBox()).y < 1000, 'The first action is reachable in the first mobile screen.');
+        assert.equal(await page.getByRole('navigation', { name: 'Main navigation', exact: true }).getByRole('link', { name: 'Customers', exact: true }).count(), 0);
+        await fit(page);
+        await capture(page, 'dashboard-empty', width, theme);
+    });
+}
+
+for (const width of [390, 1440]) test(`native links reveal setup and secondary tasks with JavaScript unavailable at ${width}px`, async t => {
+    const { page } = await environment(t, { width, javascript: false });
+    for (const [path, target] of [['/services/10', 'site-health'], ['/services/10', 'site-health-check-0'], ['/services/11', 'email-setup'],
+        ['/services/10', 'dns-records'], ['/services/10', 'ssl'], ['/services/10', 'register-domain-name']]) {
+        await page.goto(origin + path + '#' + target);
+        assert.equal(await page.locator('#' + target).isVisible(), true);
+        assert.equal(await page.locator('#' + target).evaluate(element => element.closest('details').open), true);
+        await fit(page);
+    }
+});

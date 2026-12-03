@@ -21,7 +21,13 @@ $siteNavigationItems = [
     'products' => ['/store/products', 'Products', true, empty($workspaceProductsIndex)],
     'paid-access' => ['/paid-access', 'Paid access', true, empty($workspaceOfferIndex)],
 ];
-$siteNavigationLinks = '';
+$siteNavigationGroups = [
+    'overview' => ['label' => 'Overview', 'sections' => ['overview', 'health', 'statistics']],
+    'content' => ['label' => 'Website content', 'sections' => ['messages', 'articles', 'forum', 'products', 'paid-access']],
+    'hosting' => ['label' => 'Hosting', 'sections' => ['connect-domain', 'domains', 'dns-records', 'ssl', 'backups', 'business-email']],
+    'design' => ['label' => 'Design and settings', 'sections' => ['builder', 'media', 'redirects', 'email']],
+];
+$siteNavigationGroupLinks = [];
 $siteNavigationCurrent = '';
 foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $descendant]) {
     if ($section === 'media' && isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])) { continue; }
@@ -45,7 +51,23 @@ foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $
         $siteNavigationCurrent = $label;
         $current = $descendant ? ' aria-current="location"' : ' aria-current="page"';
     }
-    $siteNavigationLinks .= '<a class="site-link" href="' . e($siteNavigationBase . $path) . '"' . $current . '>' . e($label) . '</a>' . PHP_EOL;
+    foreach ($siteNavigationGroups as $groupKey => $group) {
+        if (in_array($section, $group['sections'], true)) {
+            $siteNavigationGroupLinks[$groupKey][$section] = '<a class="site-link" href="' . e($siteNavigationBase . $path) . '"' . $current . '>' . e($label) . '</a>' . PHP_EOL;
+            break;
+        }
+    }
+}
+$siteNavigationLinks = '';
+foreach ($siteNavigationGroups as $groupKey => $group) {
+    if (empty($siteNavigationGroupLinks[$groupKey])) { continue; }
+    $links = '';
+    foreach ($group['sections'] as $section) {
+        $links .= $siteNavigationGroupLinks[$groupKey][$section] ?? '';
+    }
+    $siteNavigationLinks .= '<div class="site-navigation-group" data-site-navigation-group="' . e($groupKey) . '" role="group" aria-label="' . e($group['label']) . '">'
+        . '<span class="site-navigation-group-title" aria-hidden="true">' . e($group['label']) . '</span>'
+        . '<div class="site-navigation-group-links">' . $links . '</div></div>' . PHP_EOL;
 }
 ?>
 <style>
@@ -59,25 +81,33 @@ foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $
 .site-workspace { max-width: 960px; margin: 0 auto; padding: 24px 16px; color: var(--bs-body-color, #182230); font-size: 1.125rem; line-height: 1.6; overflow-wrap: anywhere; }
 .site-workspace a:not(.btn) { color: var(--site-link-ink, #124a83); text-decoration: underline; }
 .site-workspace a:focus-visible { outline: 3px solid var(--site-link-ink, #124a83); outline-offset: 3px; }
-.site-navigation, .site-workspace nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 24px; }
-.site-navigation-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.site-navigation { display: block; min-width: 0; margin: 16px 0 24px; }
+.site-navigation .site-navigation-links { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+.site-navigation .site-navigation-group { min-width: 0; }
+.site-navigation .site-navigation-group-title { display: block; margin: 0 12px 6px; color: var(--dash-muted, #63758a); font-size: .75rem; font-weight: 700; line-height: 1.4; letter-spacing: .065em; text-transform: uppercase; }
+.site-navigation .site-navigation-group-links { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .site-navigation-compact { display: none; }
-.site-navigation .site-link, .site-workspace .site-link { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--dash-muted, #63758a); border-radius: 6px; }
-.site-navigation .site-link { color: var(--site-link-ink, #124a83); background: var(--site-link-paper, #fff); text-decoration: none; }
-.site-navigation .site-link:hover { text-decoration: underline; }
+.site-workspace .site-link { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--dash-muted, #63758a); border-radius: 6px; }
+.site-navigation .site-link { display: flex; align-items: center; min-height: 44px; padding: 8px 12px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--site-link-ink, #124a83); font-size: 1rem; font-weight: 500; line-height: 1.4; text-decoration: none; overflow-wrap: anywhere; }
+.site-navigation .site-link:hover { background: var(--dash-subtle, #f3f5f7); text-decoration: underline; }
 .site-navigation .site-link:focus-visible { outline: 3px solid var(--site-link-ink, #124a83); outline-offset: 3px; }
 .site-workspace .site-link[aria-current] { background: var(--site-link-current, #eaf3fc); border-color: var(--site-link-ink, #124a83); font-weight: 650; }
+.site-navigation .site-link[aria-current] { background: var(--site-link-current, #eaf3fc); border-color: transparent; font-weight: 700; }
 @media (max-width: 767.98px) {
-    .site-navigation-wide { display: none; }
+    .site-navigation .site-navigation-wide { display: none; }
     .site-navigation-compact { display: block; width: 100%; min-width: 0; }
-    .site-navigation-compact summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; list-style: none; min-height: 44px; padding: 8px 14px; border: 1px solid var(--dash-muted, #63758a); border-radius: 6px; background: var(--site-link-paper, #fff); color: var(--site-link-ink, #124a83); cursor: pointer; }
+    .site-navigation-compact summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; list-style: none; min-height: 48px; padding: 10px 14px; border: 1px solid var(--dash-muted, #63758a); border-radius: 10px; background: var(--site-link-paper, #fff); color: var(--site-link-ink, #124a83); cursor: pointer; }
     .site-navigation-compact summary::-webkit-details-marker { display: none; }
     .site-navigation-compact summary:focus-visible { outline: 3px solid var(--site-link-ink, #124a83); outline-offset: 3px; }
     .site-navigation-current { display: inline-flex; align-items: center; column-gap: 12px; }
     .site-navigation-current::after { content: ''; display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
     .site-navigation-compact[open] .site-navigation-current::after { transform: rotate(225deg); }
-    .site-navigation-compact .site-navigation-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 8px; }
+    .site-navigation-compact .site-navigation-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 8px; padding: 16px 0 8px; }
+    .site-navigation-compact .site-navigation-group-title { margin-inline: 12px; }
     .site-navigation-compact .site-link { overflow-wrap: anywhere; }
+}
+@media (max-width: 359.98px) {
+    .site-navigation-compact .site-navigation-links { grid-template-columns: minmax(0, 1fr); }
 }
 .site-workspace .message-card { display: block; padding: 16px; margin: 12px 0; border: 1px solid var(--dash-muted, #63758a); border-radius: 1rem; color: var(--dash-ink, #182230); background: var(--dash-surface, #fff); overflow-wrap: anywhere; }
 .site-workspace .message-card span { display: block; color: var(--bs-secondary-color, #344054); }

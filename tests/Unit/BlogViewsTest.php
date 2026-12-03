@@ -45,6 +45,12 @@ $c=blog_view_context();$c['articles']=[];$c['nextBefore']=null;$html=blog_view('
     test_assert_true(!str_contains($html,'<img src=x onerror=alert(1)>'));
     $c['articles'][0]['summary']='   ';
     $blank=blog_view('articles-index',$c);
-    test_assert_true(!str_contains($blank,'overview'));
+    $dom = new DOMDocument();
+    @$dom->loadHTML('<?xml encoding="UTF-8">' . $blank);
+    $xpath = new DOMXPath($dom);
+    $blankArticle = $xpath->query('//article[.//*[@id="article-draft-3"]]')->item(0);
+    test_assert_true($blankArticle instanceof DOMElement);
+    test_assert_true(str_contains($blankArticle->textContent, 'Saved title'));
+    test_assert_true(!str_contains($blankArticle->textContent, 'overview'), 'A blank saved summary must not retain the preceding summary text.');
 },
 ];

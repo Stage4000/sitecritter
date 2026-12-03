@@ -57,11 +57,12 @@
     <title><?= e(!empty($staffSupportInbox) ? 'Support inbox | ' . ($platformDisplayName ?? $app->config('name')) : ($documentTitle ?? $app->config('name'))) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="/assets/app.css?v=staff-appearance-1" rel="stylesheet">
+    <link href="/assets/panel-product.css?v=product-polish-1" rel="stylesheet">
     <?php if (!empty($staffSupportInbox)): ?>
         <link href="/support/inbox.css?v=scrollbars-1" rel="stylesheet">
     <?php endif; ?>
 </head>
-<body<?= !empty($staffSupportInbox) ? ' class="support-inbox-page"' : '' ?>>
+<body class="<?= $authUser ? 'site-product-panel' : 'site-public-panel' ?><?= !empty($staffSupportInbox) ? ' support-inbox-page' : '' ?>">
     <a class="site-skip-link" href="#sitecritter-app-main">Skip to main content</a>
     <?php
     $panelSignedIn = (bool) $authUser;
@@ -71,6 +72,22 @@
         $matches = $panelNavigationPath === $href
             || ($href !== '/admin' && str_starts_with($href, '/admin/') && str_starts_with($panelNavigationPath, $href . '/'));
         return $matches ? ' aria-current="page"' : '';
+    };
+    ?>
+    <?php
+    $panelIcon = static function (string $name): string {
+        $paths = [
+            'overview'=>'M3 3h5v5H3zM12 3h5v5h-5zM3 12h5v5H3zM12 12h5v5h-5z',
+            'websites'=>'M3 4h14v12H3zM3 8h14M6 6h.01M8 6h.01',
+            'domains'=>'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM3 10h14M10 3c4 4 4 10 0 14-4-4-4-10 0-14Z',
+            'email'=>'M3 5h14v10H3zM3 5l7 6 7-6',
+            'people'=>'M12 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM3 17v-2a5 5 0 0 1 10 0v2M14 4a3 3 0 0 1 0 6M17 17v-2a5 5 0 0 0-2-4',
+            'catalog'=>'m3 6 7-3 7 3v9l-7 3-7-3ZM3 6l7 3 7-3M10 9v9',
+            'settings'=>'M4 5h12M4 10h12M4 15h12M7 3v4M13 8v4M8 13v4',
+            'activity'=>'M2 10h4l2-6 4 12 2-6h4',
+            'records'=>'M5 2h8l3 3v13H5zM13 2v4h3M8 10h5M8 14h5',
+        ];
+        return '<svg class="site-nav-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true" focusable="false"><path d="' . e($paths[$name] ?? $paths['overview']) . '" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     };
     ?>
     <?php if ($panelSignedIn): ?><div class="site-panel-shell"><?php endif; ?>
@@ -91,44 +108,45 @@
                     <div class="site-sidebar-links">
                 <ul class="navbar-nav me-auto mb-2 mb-lg-0">
                     <?php if ($supportLayout): ?>
-                        <li class="nav-item"><a class="nav-link" href="/dashboard"<?= $panelNavCurrent('/dashboard') ?>>Customer dashboard</a></li>
+                        <li class="nav-item"><a class="nav-link" href="/dashboard"<?= $panelNavCurrent('/dashboard') ?>><?= $panelIcon('overview') ?>Customer dashboard</a></li>
                     <?php elseif ($authUser): ?>
                         <?php $fullAdminPanel = \App\Services\AdminSupportPolicy::fullPanel($app, $authUser); ?>
                         <?php if ($fullAdminPanel || in_array('admin', $authUser['roles'], true)): ?>
+                            <li class="site-nav-heading" role="presentation">Customer operations</li>
                             <?php if ($fullAdminPanel): ?>
-                                <li class="nav-item"><a class="nav-link" href="/admin"<?= $panelNavCurrent('/admin') ?>>Admin</a></li>
+                                <li class="nav-item"><a class="nav-link" href="/admin"<?= $panelNavCurrent('/admin') ?>><?= $panelIcon('overview') ?>Admin</a></li>
                             <?php endif; ?>
-                            <li class="nav-item"><a class="nav-link" href="/admin/customers"<?= $panelNavCurrent('/admin/customers') ?>>Customers</a></li>
-                            <li class="nav-item"><a class="nav-link" href="/admin/services"<?= $panelNavCurrent('/admin/services') ?>>Services</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/admin/customers"<?= $panelNavCurrent('/admin/customers') ?>><?= $panelIcon('people') ?>Customers</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/admin/services"<?= $panelNavCurrent('/admin/services') ?>><?= $panelIcon('websites') ?>Services</a></li>
                             <?php if (\App\Services\PlatformSuperAdmin::isDirectSession()): ?>
-                                <li class="nav-item"><a class="nav-link" href="/admin/support"<?= !empty($staffSupportInbox) ? ' aria-current="page"' : '' ?>>Support inbox</a></li>
+                                <li class="nav-item"><a class="nav-link" href="/admin/support"<?= !empty($staffSupportInbox) ? ' aria-current="page"' : '' ?>><?= $panelIcon('email') ?>Support inbox</a></li>
                             <?php endif; ?>
                             <?php if ($fullAdminPanel): ?>
-                                <li class="nav-item"><a class="nav-link" href="/admin/products"<?= $panelNavCurrent('/admin/products') ?>>Products</a></li>
-                                <li class="nav-item"><a class="nav-link" href="/admin/templates"<?= $panelNavCurrent('/admin/templates') ?>>Templates</a></li>
-                                <li class="nav-item"><a class="nav-link" href="/admin/staff"<?= $panelNavCurrent('/admin/staff') ?>>Staff</a></li>
-                                <li class="nav-item"><a class="nav-link" href="/admin/jobs"<?= $panelNavCurrent('/admin/jobs') ?>>Jobs</a></li>
-                                <li class="nav-item"><a class="nav-link" href="/admin/audit"<?= $panelNavCurrent('/admin/audit') ?>>Audit</a></li>
-                                <li class="nav-item"><a class="nav-link" href="/admin/platform-settings"<?= $panelNavCurrent('/admin/platform-settings') ?>>Platform settings</a></li>
+                                <li class="site-nav-heading" role="presentation">Catalog</li>
+                                <li class="nav-item"><a class="nav-link" href="/admin/products"<?= $panelNavCurrent('/admin/products') ?>><?= $panelIcon('catalog') ?>Products</a></li>
+                                <li class="nav-item"><a class="nav-link" href="/admin/templates"<?= $panelNavCurrent('/admin/templates') ?>><?= $panelIcon('websites') ?>Templates</a></li>
+                                <li class="site-nav-heading" role="presentation">Administration</li>
+                                <li class="nav-item"><a class="nav-link" href="/admin/staff"<?= $panelNavCurrent('/admin/staff') ?>><?= $panelIcon('people') ?>Staff</a></li>
+                                <li class="nav-item"><a class="nav-link" href="/admin/jobs"<?= $panelNavCurrent('/admin/jobs') ?>><?= $panelIcon('activity') ?>Jobs</a></li>
+                                <li class="nav-item"><a class="nav-link" href="/admin/audit"<?= $panelNavCurrent('/admin/audit') ?>><?= $panelIcon('records') ?>Audit</a></li>
+                                <li class="nav-item"><a class="nav-link" href="/admin/platform-settings"<?= $panelNavCurrent('/admin/platform-settings') ?>><?= $panelIcon('settings') ?>Platform settings</a></li>
                             <?php endif; ?>
                         <?php else: ?>
                             <?php $customerManagementNav = true; ?>
-                            <li class="nav-item"><a class="nav-link" href="/dashboard"<?= $panelNavCurrent('/dashboard') ?>>Dashboard</a></li>
-                            <li class="nav-item"><a class="nav-link" href="/catalog"<?= $panelNavCurrent('/catalog') ?>>Plans</a></li>
-                            <li class="nav-item"><a class="nav-link" href="/account"<?= $panelNavCurrent('/account') ?>>Account</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/dashboard"<?= $panelNavCurrent('/dashboard') ?>><?= $panelIcon('overview') ?>Dashboard</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/catalog"<?= $panelNavCurrent('/catalog') ?>><?= $panelIcon('catalog') ?>Plans</a></li>
+                            <li class="nav-item"><a class="nav-link" href="/account"<?= $panelNavCurrent('/account') ?>><?= $panelIcon('people') ?>Account</a></li>
                         <?php endif; ?>
                     <?php endif; ?>
                 </ul>
                 <?php if (!empty($customerManagementNav)): ?>
                     <nav class="site-header site-customer-nav" aria-label="Customer management">
                         <p class="site-sidebar-label">Manage services</p>
-                        <a class="nav-link" href="/dashboard#websites">Websites</a>
-                        <a class="nav-link" href="/dashboard#domains">Domains</a>
-                        <a class="nav-link" href="/dashboard#email">Email</a>
+                        <a class="nav-link" href="/dashboard#websites"><?= $panelIcon('websites') ?>Websites</a>
+                        <a class="nav-link" href="/dashboard#domains"><?= $panelIcon('domains') ?>Domains</a>
+                        <a class="nav-link" href="/dashboard#email"><?= $panelIcon('email') ?>Email</a>
                     </nav>
                 <?php endif; ?>
-                    </div>
-                </details>
             <?php endif; ?>
                 <div class="d-flex align-items-center site-header-actions">
                     <div class="site-appearance" data-site-appearance-control hidden>
@@ -157,10 +175,24 @@
                         <a class="btn btn-primary btn-sm" href="/register<?= e($entryQuery) ?>">Create account</a>
                     <?php endif; ?>
                 </div>
+            <?php if ($panelSignedIn): ?>
+                    </div>
+                </details>
+            <?php endif; ?>
         </div>
     </nav>
 
     <main class="py-4" id="sitecritter-app-main" tabindex="-1">
+        <?php if ($panelSignedIn): ?>
+            <div class="site-product-bar">
+                <nav aria-label="Breadcrumbs">
+                    <a href="<?= $supportLayout || !in_array('admin', (array) ($authUser['roles'] ?? []), true) ? '/dashboard' : '/admin' ?>"><?= $supportLayout ? 'Customer workspace' : (in_array('admin', (array) ($authUser['roles'] ?? []), true) ? 'Administration' : 'My workspace') ?></a>
+                    <span aria-hidden="true">/</span>
+                    <span><?= e(trim(explode('|', (string) ($documentTitle ?? 'Overview'))[0])) ?></span>
+                </nav>
+                <span class="site-product-bar-caption"><?= $supportLayout ? 'Customer support session' : 'SiteCritter' ?></span>
+            </div>
+        <?php endif; ?>
         <div class="container">
             <?php foreach ($flashes as $flash): ?>
                 <?php

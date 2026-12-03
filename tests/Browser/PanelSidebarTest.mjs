@@ -8,6 +8,7 @@ import {pathToFileURL, fileURLToPath} from 'node:url';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 assert.ok(process.env.FORMS_BOOTSTRAP_CSS);
 const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
+const productCss=readFileSync(new URL('../../public/assets/panel-product.css',import.meta.url));
 const css=readFileSync(new URL('../../public/assets/app.css',import.meta.url));
 const origin='https://sidebar.example.test';
 let browser;
@@ -25,6 +26,7 @@ async function environment(t,{mode='customer',width=390,javascript=true,path='/d
         if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
         assert.equal(url.origin,origin,'No external traffic');
         if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:css});
+        if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
         if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
         assert.equal(route.request().method(),'GET','No form submissions');
         assert.equal(url.pathname,path);
@@ -49,6 +51,16 @@ const links={
     support:['/dashboard'],
 };
 async function widthCheck(page){assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'No horizontal overflow');}
+async function openPanelMenu(menu){
+    if(!await menu.evaluate(el=>el.open))await menu.locator('summary').press('Enter');
+    assert.equal(await menu.evaluate(el=>el.open),true,'Open the native Menu before using its controls');
+}
+async function chooseAppearance(page,menu,theme){
+    const wasOpen=await menu.evaluate(el=>el.open);
+    await openPanelMenu(menu);
+    await page.getByLabel('Appearance',{exact:true}).selectOption(theme);
+    if(!wasOpen)await menu.locator('summary').press('Enter');
+}
 
 for(const mode of Object.keys(links))for(const width of [390,1440]){
     test(`${mode} keeps its permitted navigation and session action at ${width}px`,async t=>{
@@ -57,12 +69,14 @@ for(const mode of Object.keys(links))for(const width of [390,1440]){
         assert.equal(await menu.evaluate(el=>el.open),desktop);
         const summary=menu.locator('summary');
         assert.equal(await summary.isVisible(),!desktop);
-        assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),true);
+        assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),desktop);
         if(!desktop){
             assert.equal(await menu.locator('.navbar-nav a').first().isVisible(),false);
+            assert.equal(await page.getByRole('button',{name:mode==='support'?'End support session':'Sign out',exact:true}).isVisible(),false,'Session controls stay inside the closed mobile Menu');
             await summary.focus();assert.equal(await summary.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
             await summary.press('Enter');assert.equal(await menu.evaluate(el=>el.open),true);
         }
+        assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),true);
         assert.deepEqual(await menu.locator('.navbar-nav a').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('href'))),links[mode]);
         assert.equal(await menu.locator('nav[aria-label="Customer management"]').count(),['customer','preview'].includes(mode)?1:0);
         assert.ok((await menu.locator('.navbar-nav a').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().height))).every(n=>n>=44));
@@ -77,7 +91,13 @@ for(const mode of Object.keys(links))for(const width of [390,1440]){
         }else{
             await menu.locator('.navbar-nav a').first().focus();await page.keyboard.press('Escape');
             assert.equal(await menu.evaluate(el=>el.open),false);assert.equal(await summary.evaluate(el=>el===document.activeElement),true);
-            await page.keyboard.press('Tab');assert.equal(await page.getByLabel('Appearance',{exact:true}).evaluate(el=>el===document.activeElement),true);
+            await page.keyboard.press('Tab');
+            assert.equal(await menu.evaluate(el=>el.contains(document.activeElement)),false,'Closed Menu controls are removed from the tab order');
+            assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),false);
+            await summary.focus();await openPanelMenu(menu);
+            const appearance=page.getByLabel('Appearance',{exact:true});
+            for(let i=0;i<30&&!await appearance.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
+            assert.equal(await appearance.evaluate(el=>el===document.activeElement),true,'Appearance remains keyboard reachable inside the reopened Menu');
         }
         await widthCheck(page);
         if(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.PANEL_SIDEBAR_SCREENSHOT_DIR,`${mode}-${width}.png`)});
@@ -118,8 +138,9 @@ test('responsive disclosure opens on desktop and returns keyboard focus on phone
 
 for(const width of [390,1440])for(const mode of ['owner','support']){
     test(`${mode} wraps large text and preserves system colors at ${width}px`,async t=>{
-        const {page,navigation}=await environment(t,{mode,width,name:'Long synthetic account '.repeat(6),brand:'A long synthetic platform name'});
+        const {page,navigation,menu}=await environment(t,{mode,width,name:'Long synthetic account '.repeat(6),brand:'A long synthetic platform name'});
         await page.locator('html').evaluate(el=>el.style.fontSize='200%');await page.emulateMedia({forcedColors:'active'});
+        await openPanelMenu(menu);
         const action=page.getByRole('button',{name:mode==='support'?'End support session':'Sign out',exact:true});
         await navigation.locator('.site-brand').focus();
         for(let i=0;i<20&&!await action.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
@@ -143,18 +164,21 @@ for(const [mode,path,label]of [['owner','/admin/products/42','Products'],['staff
 
 for(const surface of ['dashboard','catalog'])for(const width of [390,1440])for(const theme of ['light','dark'])for(const javascript of [true,false]){
     test(`${surface} palette and focus survive the sidebar at ${width}px in ${theme} with JavaScript ${javascript}`,async t=>{
-        const {page}=await environment(t,{surface,width,javascript,path:surface==='dashboard'?'/dashboard':'/catalog',colorScheme:javascript?(theme==='dark'?'light':'dark'):theme});
-        if(javascript)await page.getByLabel('Appearance',{exact:true}).selectOption(theme);
+        const {page,menu}=await environment(t,{surface,width,javascript,path:surface==='dashboard'?'/dashboard':'/catalog',colorScheme:javascript?(theme==='dark'?'light':'dark'):theme});
+        if(javascript)await chooseAppearance(page,menu,theme);
         const palette=await page.locator('body').evaluate(el=>{
             const css=getComputedStyle(el);
             return {background:css.backgroundColor,scheme:css.colorScheme,variables:['canvas','surface','ink','muted','edge','action','action-hover','on-action','next','scroll-thumb'].map(name=>css.getPropertyValue('--dash-'+name).trim())};
         });
         assert.ok(palette.variables.every(Boolean),'Every customer palette token remains defined in the real shell');
         const dark=theme==='dark';
-        assert.equal(palette.background,dark?'rgb(17, 35, 46)':'rgb(238, 244, 248)');assert.equal(palette.scheme,theme);
+        assert.equal(palette.background,dark?'rgb(17, 35, 46)':'rgb(246, 248, 250)');assert.equal(palette.scheme,theme);
         const card=await page.getByRole('main').locator('.card:not(.site-dashboard-next)').first().evaluate(el=>({background:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderTopColor}));
-        assert.deepEqual(card,{background:dark?'rgb(25, 47, 58)':'rgb(255, 255, 255)',border:dark?'rgb(77, 103, 118)':'rgb(201, 215, 223)'});
-        if(surface==='dashboard')assert.equal(await page.locator('.site-dashboard-next').evaluate(el=>getComputedStyle(el).backgroundColor),dark?'rgb(33, 63, 66)':'rgb(223, 243, 237)');
+        assert.deepEqual(card,{background:dark?'rgb(25, 47, 58)':'rgb(255, 255, 255)',border:dark?'rgb(77, 103, 118)':'rgb(220, 227, 233)'});
+        if(surface==='dashboard'){
+            const focus=await page.locator('.site-dashboard-focus').evaluate(el=>({background:getComputedStyle(el).backgroundColor,accent:getComputedStyle(el).borderLeftColor}));
+            assert.deepEqual(focus,{background:dark?'rgb(25, 47, 58)':'rgb(255, 255, 255)',accent:dark?'rgb(140, 229, 211)':'rgb(8, 103, 96)'});
+        }
         const accent=dark?'rgb(140, 229, 211)':'rgb(8, 103, 96)';
         await page.waitForFunction(color=>getComputedStyle(document.querySelector('main .btn-primary')).backgroundColor===color,accent);
         const action=page.getByRole('main').locator('.btn-primary').first();await action.focus();

@@ -1,0 +1,156 @@
+/* Product presentation for the private panel. Published customer sites stay independent. */
+.site-product-panel {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.55;
+}
+:root[data-bs-theme="light"] body.site-product-panel:not(.support-inbox-page):has(#sitecritter-app-main) {
+    --dash-canvas: #f6f8fa;
+    --dash-edge: #dce3e9;
+    --dash-subtle: #eef2f5;
+    --dash-next: #eaf5f1;
+    background: var(--dash-canvas);
+}
+@media (prefers-color-scheme: light) {
+    :root:not([data-bs-theme]) body.site-product-panel:not(.support-inbox-page):has(#sitecritter-app-main) {
+        --dash-canvas: #f6f8fa;
+        --dash-edge: #dce3e9;
+        --dash-subtle: #eef2f5;
+        --dash-next: #eaf5f1;
+        background: var(--dash-canvas);
+    }
+}
+.site-product-panel .site-panel-shell { grid-template-columns: 14.5rem minmax(0, 1fr); }
+.site-product-panel .site-sidebar { padding-block: 1.35rem; }
+.site-product-panel .site-sidebar > .container { padding-inline: 1.15rem; }
+.site-product-panel .site-brand { font-size: 1.22rem; margin-bottom: 1.25rem; }
+.site-product-panel .site-brand-mark { border-radius: .7rem; }
+.site-product-panel .site-sidebar .nav-link { font-size: .9rem; font-weight: 550; padding: .65rem .8rem; border-radius: .5rem; }
+.site-nav-icon { width: 1.05rem; height: 1.05rem; flex: none; margin-right: .7rem; opacity: .85; }
+.site-product-panel .site-sidebar .nav-link[aria-current] { font-weight: 700; }
+.site-nav-heading { margin: 1.1rem 0 .3rem; padding-inline: .8rem; color: var(--site-nav-muted); font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.site-product-panel .site-sidebar-label { font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; }
+.site-product-panel .site-header-actions { font-size: .85rem; gap: .75rem; }
+.site-product-panel .site-account-name { font-weight: 650; }
+.site-product-panel .site-panel-shell > main { padding-block: 0 3rem !important; }
+.site-product-bar { min-height: 4.25rem; padding: 1rem 2.25rem; border-bottom: 1px solid var(--dash-edge, #dbe4ef); display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.75rem; }
+.site-product-bar nav { display: flex; align-items: center; gap: .75rem; min-width: 0; font-size: .83rem; color: var(--dash-muted, #40596b); }
+.site-product-bar a { color: inherit; text-decoration: none; flex-shrink: 0; }
+.site-product-bar a { display: inline-flex; align-items: center; min-height: 44px; }
+.site-product-bar a:hover { text-decoration: underline; }
+.site-product-bar nav > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site-product-bar-caption { font-size: .75rem; color: var(--dash-muted, #40596b); flex-shrink: 0; }
+.site-product-panel #sitecritter-app-main > :is(.container, .site-workspace, .site-admin) { width: calc(100% - 4.5rem); max-width: 1280px; padding-inline: 0; margin-inline: auto; }
+.site-product-panel #sitecritter-app-main > .container:empty { display: none; }
+.site-product-panel #sitecritter-app-main > :is(.site-workspace, .site-admin) { font-size: 1rem; line-height: 1.6; }
+.site-product-panel :is(.site-dashboard, .site-service-overview, .site-workspace, .site-admin) h1 { font-size: clamp(1.65rem, 3vw, 2.25rem); font-weight: 720; letter-spacing: -.04em; line-height: 1.2; }
+.site-product-panel :is(.site-dashboard, .site-service-overview, .site-workspace, .site-admin) h2 { letter-spacing: -.02em; }
+.site-product-panel :is(.site-dashboard, .site-service-overview, .site-workspace, .site-admin) .card { border-radius: .85rem; box-shadow: 0 2px 3px rgb(20 40 50 / .025); }
+.site-product-panel :is(.site-dashboard, .site-service-overview, .site-workspace, .site-admin) .card-body { padding: 1.4rem; }
+.site-product-panel :is(.site-dashboard, .site-service-overview, .site-workspace, .site-admin) .btn { border-radius: .5rem; font-size: .875rem; font-weight: 650; padding: .6rem .95rem; min-height: 44px; min-width: 0; max-width: 100%; display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .5rem; white-space: normal; overflow-wrap: anywhere; }
+.site-product-panel .status-pill { padding: .3rem .65rem; font-size: .73rem; font-weight: 650; }
+.site-product-panel .status-pill:is(.status-runtime_ready, .status-pending_dns, .status-awaiting_payment, .status-overdue) { color: var(--dash-warning-ink); background: var(--dash-warning-paper); }
+.site-product-panel .status-pill:is(.status-queued, .status-provisioning) { color: var(--dash-info-ink); background: var(--dash-info-paper); }
+.site-page-header, .site-service-header { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-bottom: 1.5rem; }
+.site-dashboard-intro h1 { margin: .2rem 0 .5rem; }
+.site-dashboard-intro .site-dashboard-kicker, .site-dashboard-kicker { font-size: .72rem; font-weight: 700; letter-spacing: .075em; text-transform: uppercase; margin-bottom: .25rem; color: var(--dash-action); }
+.site-dashboard-tabs { display: flex; flex-wrap: wrap; gap: .25rem 1.6rem; border-bottom: 1px solid var(--dash-edge); margin-bottom: 1.5rem; }
+.site-dashboard-tabs a { padding: .6rem 0; min-height: 44px; font-size: .85rem; text-decoration: none; color: var(--dash-muted) !important; border-bottom: 2px solid transparent; }
+.site-dashboard-tabs a:hover, .site-dashboard-tabs a:focus-visible { border-bottom-color: var(--dash-action); color: var(--dash-action) !important; }
+.site-dashboard-snapshot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 1.5rem; padding: 1.25rem 1.5rem; border: 1px solid var(--dash-edge); border-radius: .85rem; background: var(--dash-surface); }
+.site-dashboard-snapshot > div + div { padding-left: 1.5rem; border-left: 1px solid var(--dash-edge); }
+.site-dashboard-snapshot dt { font-size: .8rem; font-weight: 500; color: var(--dash-muted); }
+.site-dashboard-snapshot dt a { color: inherit !important; text-decoration: none; }
+.site-dashboard-snapshot dt a:hover { text-decoration: underline; }
+.site-dashboard-snapshot dd { margin: .35rem 0 0; font-size: 1.65rem; font-weight: 700; line-height: 1.25; letter-spacing: -.035em; }
+.site-dashboard-snapshot dd span { display: block; font-size: .75rem; font-weight: 400; color: var(--dash-muted); margin-top: .35rem; letter-spacing: 0; }
+.site-dashboard-focus { display: flex; align-items: center; gap: 1.25rem; padding: 1.4rem 1.5rem; border: 1px solid var(--dash-edge); border-left: 3px solid var(--dash-action); background: var(--dash-surface); border-radius: .85rem; margin-bottom: 1.75rem; }
+.site-dashboard-focus-mark { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: .75rem; background: var(--dash-next); color: var(--dash-action); font-size: 1.4rem; flex: none; }
+.site-dashboard-focus h2 { font-size: 1.13rem; margin: .25rem 0 .4rem; font-weight: 700; }
+.site-dashboard-focus p:last-child { margin: 0; font-size: .85rem; color: var(--dash-muted); }
+.site-dashboard-focus > .btn { margin-left: auto; flex-shrink: 0; }
+.site-section-count { font-size: .75rem; color: var(--dash-muted); }
+.site-product-panel .site-dashboard-service { background: var(--dash-surface); padding: 1.25rem; border-radius: .65rem; }
+.site-dashboard-service h4 { font-size: 1.05rem; font-weight: 700; }
+.site-dashboard-service-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.site-product-panel .site-dashboard-more summary { display: inline-flex; gap: .5rem; align-items: center; border: 0; padding: .5rem 0; font-size: .82rem; font-weight: 650; }
+.site-dashboard-more summary::after { content: '+'; }
+.site-dashboard-more[open] summary::after { content: '−'; }
+.site-product-panel .site-dashboard-links a { border: 0; padding: .4rem .6rem; font-size: .82rem; background: var(--dash-subtle); text-decoration: none; }
+.site-dashboard-service-next { border-top: 1px solid var(--dash-edge); padding-top: .85rem; }
+.site-dashboard-billing .site-dashboard-record { font-size: .83rem; }
+.site-dashboard-account-records > summary { cursor: pointer; min-height: 44px; padding: .6rem 0; color: var(--dash-muted); font-size: .85rem; }
+.site-dashboard-is-new .site-dashboard-group { margin-top: 1rem; }
+@media (min-width: 48rem) {
+    .site-dashboard-is-new .site-dashboard-services-card > .card-body { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 1.5rem; }
+    .site-dashboard-is-new .site-dashboard-service-head { grid-column: 1 / -1; }
+}
+.site-dashboard-group + .site-dashboard-group { margin-top: 1.75rem; }
+.site-dashboard-group > h3 { color: var(--dash-muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .035em; }
+.site-product-panel .site-navigation-wide { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
+.site-product-panel .site-navigation { border-block: 1px solid var(--dash-edge); padding-block: .85rem; }
+.site-service-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 1rem 0; margin-bottom: 1.5rem; border-block: 1px solid var(--dash-edge); gap: 1rem; }
+.site-service-summary dt { margin: 0; font-size: .75rem; font-weight: 500; color: var(--dash-muted); }
+.site-service-summary dd { margin: .3rem 0 0; font-size: .95rem; font-weight: 650; }
+.site-service-next { padding: 1rem 1.25rem; border-radius: .75rem; border: 1px solid var(--dash-edge); background: var(--dash-next); margin-block: 1.25rem; }
+.site-service-guidance { border: 1px solid var(--dash-edge); border-radius: .75rem; background: var(--dash-surface); padding: 0 1.25rem; margin-bottom: 1.5rem; }
+.site-service-guidance > summary { cursor: pointer; padding-block: 1rem; min-height: 44px; font-weight: 650; }
+.site-service-guidance > :is(.card, .site-health) { border: 0; box-shadow: none; padding-inline: 0; }
+.site-service-tasks { display: grid; gap: 1.25rem; }
+.site-service-tasks > :is(.card, details) { margin: 0 !important; min-width: 0; }
+.site-service-tasks > details > summary { padding: 1.15rem 1.4rem; cursor: pointer; min-height: 44px; font-weight: 650; }
+.site-service-tasks > details > .card-body { padding-top: 0; }
+.site-service-advanced > summary { cursor: pointer; min-height: 44px; padding-block: .6rem; }
+.site-admin-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+.site-admin-metrics > a { text-decoration: none; align-items: stretch; }
+.site-admin-metrics .display-6 { font-size: 1.85rem; margin-top: .35rem; }
+.site-admin-secondary-metrics { margin-bottom: 1.5rem; }
+.site-admin-secondary-metrics dl { margin: 0; }
+.site-admin-secondary-metrics dl > div { display: flex; justify-content: space-between; gap: 1rem; padding-block: .5rem; border-bottom: 1px solid var(--dash-edge); }
+.site-admin-secondary-metrics dt { color: var(--dash-muted); font-size: .85rem; font-weight: 400; }
+.site-admin-secondary-metrics dd { margin: 0; font-size: .9rem; font-weight: 700; }
+.site-admin-attention { display: grid; gap: 1.25rem; margin-bottom: 1.5rem; }
+.site-admin-automation { border-top: 1px solid var(--dash-edge); padding-top: 1.25rem; }
+.site-admin-automation > summary { cursor: pointer; min-height: 44px; font-weight: 650; margin-bottom: 1rem; }
+@media (min-width: 64rem) {
+    .site-product-panel .site-sidebar-menu[open] { display: flex; flex-direction: column; }
+    .site-product-panel .site-sidebar-links { display: flex; flex-direction: column; flex: 1; }
+    .site-product-panel .site-sidebar .site-header-actions { margin-top: auto; padding-top: 1rem; }
+}
+@media (min-width: 80rem) {
+    .site-product-panel #sitecritter-app-main > :is(.site-workspace, .site-service-overview):has(> .site-navigation) { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); column-gap: 2rem; }
+    .site-product-panel #sitecritter-app-main > :is(.site-workspace, .site-service-overview):has(> .site-navigation) > * { grid-column: 2; min-width: 0; }
+    .site-product-panel #sitecritter-app-main > :is(.site-workspace, .site-service-overview) > .site-navigation { grid-column: 1; grid-row: 1 / span 100; align-self: start; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; border: 0; padding: 0 .5rem 0 0; margin-top: 0; }
+    .site-product-panel .site-navigation-wide { display: flex; flex-direction: column; gap: 1.15rem; }
+}
+@media (max-width: 63.999rem) {
+    .site-nav-heading { flex-basis: 100%; }
+    .site-product-panel .site-sidebar { padding-block: .65rem; }
+    .site-product-panel .site-brand { margin-bottom: 0; }
+    .site-product-panel .site-sidebar-menu > summary { inset-block-start: 0; }
+    .site-product-panel .site-sidebar .site-header-actions { margin-top: 1rem; }
+    .site-product-bar { min-height: 3.25rem; padding: .75rem 1.25rem; margin-bottom: 1rem; }
+    .site-product-panel #sitecritter-app-main > :is(.container, .site-workspace, .site-admin) { width: calc(100% - 2.5rem); }
+}
+@media (max-width: 767.98px) {
+    .site-product-panel .site-navigation-wide { display: none; }
+    .site-product-panel .site-navigation { padding-block: 0; border: 0; }
+    .site-product-bar-caption { display: none; }
+    .site-page-header, .site-service-header { align-items: flex-start; gap: .75rem; }
+    .site-page-header > .btn { flex-shrink: 0; }
+    .site-dashboard-tabs { gap: .25rem 1.1rem; }
+    .site-dashboard-snapshot { padding: 1rem; gap: .65rem; }
+    .site-dashboard-snapshot > div + div { padding-left: .65rem; }
+    .site-dashboard-snapshot dt { font-size: .72rem; }
+    .site-dashboard-snapshot dd { font-size: 1.4rem; }
+    .site-dashboard-snapshot dd span { display: none; }
+    .site-dashboard-focus { padding: 1.1rem; flex-wrap: wrap; gap: .75rem; }
+    .site-dashboard-focus-mark { display: none; }
+    .site-dashboard-focus > .btn { margin-left: 0; }
+    .site-product-panel :is(.site-dashboard, .site-service-overview, .site-workspace, .site-admin) .card-body { padding: 1.1rem; }
+    .site-admin-metrics, .site-service-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+    .site-product-panel .site-admin-metrics .card-body { padding: 1rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .site-product-panel :is(.btn, .nav-link) { transition: box-shadow .15s; }
+}

@@ -32,6 +32,16 @@ async function environment(t,{width=390,theme='light',javascript=true}={}) {
 }
 async function fits(page){const result=await page.evaluate(()=>({fits:document.documentElement.scrollWidth<=innerWidth,offenders:[...document.querySelectorAll('main *')].filter(el=>!el.children.length&&!el.closest('.table-responsive')&&el.checkVisibility()&&el.getBoundingClientRect().right>innerWidth+1).slice(0,15).map(el=>({tag:el.tagName,id:el.id,classes:el.className,width:el.clientWidth,right:el.getBoundingClientRect().right,minWidth:getComputedStyle(el).minWidth,text:el.textContent.trim().slice(0,60)}))}));assert.equal(result.fits,true,'No horizontal overflow: '+JSON.stringify(result.offenders));}
 async function follow(page,link,target){await link.press('Enter');await page.waitForURL(target);await page.waitForLoadState('networkidle');}
+async function openServiceTools(article){
+    const summary=article.locator('summary').filter({hasText:/^(Website|Email) tools$/});
+    assert.equal(await summary.count(),1,'The service exposes its named native tools disclosure');
+    if(!await summary.locator('..').evaluate(el=>el.open))await summary.press('Enter');
+}
+async function openPanelMenu(page){
+    const menu=page.locator('[data-panel-menu]');
+    if(await menu.count()&&!await menu.evaluate(el=>el.open))await menu.locator('summary').press('Enter');
+}
+
 for(const [width,theme,javascript] of [[390,'dark',false],[1440,'light',true]])test(`connected-domain search keeps all setup context at ${width}px`,async t=>{
     const {page}=await environment(t,{width,theme,javascript});
     await page.goto(origin+'/services/17#domains');
@@ -127,19 +137,25 @@ async function readable(page){
 }
 for(const width of [390,1440])for(const theme of ['light','dark'])test(`website/domain/email keyboard navigation and mailbox identity at ${width}px ${theme}`,async t=>{
     const {page,context}=await environment(t,{width,theme});await page.goto(origin+'/dashboard');
-    assert.equal(await page.getByRole('main').count(),1);assert.equal(await page.getByLabel('Appearance',{exact:true}).inputValue(),theme);await fits(page);
+    assert.equal(await page.getByRole('main').count(),1);await openPanelMenu(page);assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),true);assert.equal(await page.getByLabel('Appearance',{exact:true}).inputValue(),theme);await fits(page);
     const website=page.getByRole('article').filter({has:page.getByRole('heading',{name:'First website',exact:true})});
+    await openServiceTools(website);
     await follow(page,website.getByRole('link',{name:'Website setup',exact:true}),origin+'/services/10#website');
     await page.getByText('Your website is not public yet',{exact:true}).waitFor();
     assert.equal(await page.getByRole('link',{name:'Open builder',exact:true}).count(),0,'Custom hosting does not require builder enrollment');
-    await follow(page,page.getByRole('navigation',{name:'Service sections'}).getByRole('link',{name:'Connect a domain',exact:true}),origin+'/services/10#primary-domain');
+    const websiteMenu=page.getByRole('navigation',{name:'Website navigation',exact:true});
+    const compactMenu=websiteMenu.locator('.site-navigation-compact');
+    if(await compactMenu.isVisible()&&!await compactMenu.evaluate(el=>el.open))await compactMenu.locator('summary').press('Enter');
+    await follow(page,websiteMenu.getByRole('link',{name:'Connect domain',exact:true}).filter({visible:true}),origin+'/services/10#primary-domain');
     assert.equal(new URL(page.url()).hash,'#primary-domain');
     assert.equal(await page.locator('#primary-domain').evaluate(el=>el===document.activeElement),true);
     const domain=page.getByLabel('Domain name',{exact:true});await domain.focus();await domain.fill('draft.example.invalid');
     assert.equal(await domain.evaluate(el=>el.form.action),origin+'/services/10/domains');
     await follow(page,page.getByRole('link',{name:'Back to websites',exact:true}),origin+'/dashboard#websites');
     const email=page.getByRole('article').filter({has:page.getByRole('heading',{name:'First email service',exact:true})});
+    await openServiceTools(email);
     await follow(page,email.getByRole('link',{name:'Manage mailboxes',exact:true}),origin+'/services/11#business-email');
+    await page.locator('summary').filter({hasText:/^Review email setup/}).press('Enter');
     const progress=page.getByRole('progressbar',{name:'Launch checklist',exact:true});assert.equal(await progress.count(),1);
     for(const [id,address,access] of [[31,'info@first.example.invalid','Suspend'],[32,'billing@first.example.invalid','Reactivate']]) {
         const mailbox=page.getByRole('region',{name:address,exact:true});assert.equal(await mailbox.count(),1);
