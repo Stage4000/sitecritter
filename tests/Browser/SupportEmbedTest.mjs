@@ -229,3 +229,75 @@ test('an unavailable widget keeps host content usable and offers an explicit ret
  await page.getByRole('button',{name:'Close support',exact:true}).click();assert.equal(await page.getByRole('heading',{name:'Client 1 public content'}).isVisible(),true);
  assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);
 });
+
+async function markedLink(page,{name='Page support link',site='embed-site-000001',href,marked=true,target='_blank'}){
+ await page.evaluate(({name,site,href,marked,target})=>{
+  const anchor=document.createElement('a');anchor.id='host-link-'+name.replace(/\W/g,'-');
+  anchor.href=href;anchor.target=target;anchor.rel='noopener noreferrer';
+  if(marked)anchor.dataset.sitecritterSupport=site;
+  const text=document.createElement('span');text.textContent=name;anchor.append(text);
+  document.querySelector('main').append(anchor);
+ },{name,site,href,marked,target});
+ return page.getByRole('link',{name,exact:true});
+}
+for(const width of [390,1280])test('marked page links reuse the lazy dialog and return focus to their opener at '+width,{timeout:45000},async t=>{
+ const e=await environment(t,width,width===390?'dark':'light'),{page}=await e.client();
+ const launcher=page.getByRole('button',{name:'Contact support',exact:true});await launcher.waitFor();
+ await page.evaluate(()=>{window.supportCloseEvents=0;document.querySelector('dialog').addEventListener('close',()=>window.supportCloseEvents++)});
+ const first=await markedLink(page,{name:'Footer support',href:e.support+'/support-widget.php?site=embed-site-000001'});
+ assert.equal(e.traffic.filter(x=>x.path==='/support-widget.php').length,0);
+ if(width===390)await first.locator('span').click();else{await first.focus();await page.keyboard.press('Enter')}
+ assert.equal(await page.locator('dialog').evaluate(node=>node.open),true,'An explicit matching page link opens the installed dialog.');
+ const frame=page.frameLocator('dialog iframe');await frame.getByLabel('Topic',{exact:true}).waitFor();
+ await page.waitForFunction(()=>document.querySelector('.sitecritter-support-status').textContent==='');
+ await frame.getByLabel('Message',{exact:true}).fill('Keep the draft across page launchers');
+ assert.equal(await launcher.getAttribute('aria-expanded'),'true');
+ await page.locator('dialog').getByRole('button',{name:'Close support',exact:true}).click();
+ await page.waitForFunction(()=>!document.querySelector('dialog').open&&window.supportCloseEvents===1);
+ assert.equal(await first.evaluate(node=>node===document.activeElement),true);
+ const second=await markedLink(page,{name:'Help section support',href:e.support+'/support-widget.php?site=embed-site-000001'});
+ await second.click();await frame.getByLabel('Message',{exact:true}).waitFor();
+ assert.equal(await frame.getByLabel('Message',{exact:true}).inputValue(),'Keep the draft across page launchers');
+ assert.equal(e.traffic.filter(x=>x.path==='/support-widget.php').length,1,'Additional explicit page links reuse the same iframe.');
+ await second.evaluate(node=>node.remove());
+ await frame.getByRole('button',{name:'Close support',exact:true}).click();
+ await page.waitForFunction(()=>!document.querySelector('dialog').open&&window.supportCloseEvents===2);
+ assert.equal(await launcher.evaluate(node=>node===document.activeElement),true,'A removed opener falls back to the generated launcher.');
+ const hidden=await markedLink(page,{name:'Hidden opener support',href:e.support+'/support-widget.php?site=embed-site-000001'});
+ await hidden.click();await frame.getByLabel('Message',{exact:true}).waitFor();
+ await hidden.evaluate(node=>{node.style.visibility='hidden'});
+ await frame.getByRole('button',{name:'Close support',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('dialog').open&&window.supportCloseEvents===3);
+ assert.equal(await launcher.evaluate(node=>node===document.activeElement),true,'A hidden nonfocusable opener also falls back to the launcher.');
+
+ assert.equal(await page.getByRole('heading',{name:'Client 1 public content',exact:true}).isVisible(),true);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);
+});
+
+for(const variant of ['modified','unmarked','foreign','named-target'])test('page support link keeps ordinary navigation for '+variant,{timeout:30000},async t=>{
+ const e=await environment(t),{page}=await e.client();
+ await page.getByRole('button',{name:'Contact support',exact:true}).waitFor();
+ const site=variant==='foreign'?'embed-site-000002':'embed-site-000001';
+ const link=await markedLink(page,{name:'Ordinary support navigation',site,href:e.support+'/support-widget.php?site='+site,
+  marked:variant!=='unmarked',target:variant==='named-target'?'support-help-window':'_blank'});
+ const popup=variant==='modified'?page.context().waitForEvent('page'):page.waitForEvent('popup');await link.click(variant==='modified'?{modifiers:['Control']}:{});
+ const external=await popup;await external.getByLabel('Topic',{exact:true}).waitFor();
+ assert.equal(new URL(external.url()).searchParams.get('site'),site);
+ assert.equal(await page.locator('dialog').evaluate(node=>node.open),false);
+ assert.equal(await page.locator('dialog iframe').getAttribute('src'),null,'Ordinary navigation does not load the embedded frame.');
+ await external.close();assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);
+});
+
+test('page support link respects host cancellation and unavailable enhancement fallback',{timeout:30000},async t=>{
+ const e=await environment(t),{page}=await e.client();await page.getByRole('button',{name:'Contact support',exact:true}).waitFor();
+ const link=await markedLink(page,{name:'Host-controlled support',href:e.support+'/support-widget.php?site=embed-site-000001'});
+ await link.evaluate(node=>node.addEventListener('click',event=>event.preventDefault()));
+ await link.click();assert.equal(await page.locator('dialog').evaluate(node=>node.open),false);
+ assert.equal(e.traffic.filter(x=>x.path==='/support-widget.php').length,0);
+ const blocked=await e.client(0,'/style-blocked');
+ const fallback=await markedLink(blocked.page,{name:'Unenhanced support',href:e.support+'/support-widget.php?site=embed-site-000001'});
+ const popup=blocked.page.waitForEvent('popup');await fallback.click();const external=await popup;
+ await external.getByLabel('Topic',{exact:true}).waitFor();await external.close();
+ assert.equal(await blocked.page.locator('dialog').count(),0);assert.equal(await blocked.page.locator('iframe').count(),0);
+ assert.deepEqual(JSON.parse(e.fixture('counts')).conversations,[]);
+});
