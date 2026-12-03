@@ -785,6 +785,44 @@ for(const [width,javascript] of [[390,false],[1280,true]])test('compare a saved 
     await current.close();
 });
 
+test('related estimate history survives item renames and preserves native filter and detail context without JavaScript',async t=>{
+    const {page,fixture,responses}=await environment(t,390,false);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:productFields})).status,302);
+    assert.equal((await fixture({method:'POST',path:product+'/quote',form:{...csrf,product_revision:'1',quantity:'1',operation_key:'a'.repeat(64)}})).status,302);
+    assert.equal((await fixture({method:'POST',path:product,form:{...productFields,revision:'1',name:'Renamed mug',sku:'NEW-MUG'}})).status,302);
+    for(let i=2;i<=27;i++) assert.equal((await fixture({method:'POST',path:product+'/quote',form:{...csrf,product_revision:'2',quantity:'1',operation_key:i.toString(16).padStart(64,'0')}})).status,302);
+    assert.equal((await fixture({method:'POST',path:product+'/variants/new',form:variantFields})).status,302);
+    assert.equal((await fixture({method:'POST',path:variant+'/quote',form:{...csrf,product_revision:'2',variant_revision:'1',quantity:'1',operation_key:'b'.repeat(64)}})).status,302);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:{...productFields,name:'Renamed mug',sku:'OTHER'}})).status,302);
+    const before=(await fixture({method:'POST',path:base+'/products/2/quote',form:{...csrf,product_revision:'1',quantity:'1',operation_key:'c'.repeat(64)}})).state;
+    const activate=async name=>{const link=page.getByRole('link',{name,exact:true});await link.focus();await keyboard(page,link);};
+    await page.goto(origin+base+'/quotes/1');
+    await activate('Saved estimates for this recorded item');
+    await page.waitForURL(url=>url.pathname===base+'/quotes'&&url.searchParams.get('related')==='1');
+    await page.getByRole('heading',{name:'Same recorded item as Quote 1',exact:true}).waitFor();
+    await page.getByRole('region',{name:'Recorded item history',exact:true}).getByText('Studio mug',{exact:false}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Quote 28',exact:true}).count(),0);
+    assert.equal(await page.getByRole('link',{name:'Quote 29',exact:true}).count(),0);
+    await activate('Older quotes');await page.waitForURL(url=>url.searchParams.get('before')==='3'&&url.searchParams.get('related')==='1');
+    assert.deepEqual(await page.getByRole('link',{name:/^Quote [0-9]+$/}).allTextContents(),['Quote 2','Quote 1']);
+    await activate('Quote 2');await page.getByRole('heading',{name:'Checkout quote 2',exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Back to checkout drafts',exact:true}).getAttribute('href'),base+'/quotes?related=1&before=3');
+    await activate('Back to checkout drafts');await page.waitForURL(url=>url.pathname===base+'/quotes'&&url.searchParams.get('before')==='3');
+    const search=page.getByRole('searchbox',{name:'Find a saved quote by item name or SKU'});
+    await search.fill('MUG-01');await keyboard(page,page.getByRole('button',{name:'Search',exact:true}));
+    await page.waitForURL(url=>url.searchParams.get('related')==='1'&&url.searchParams.get('q')==='MUG-01');
+    assert.deepEqual(await page.getByRole('link',{name:/^Quote [0-9]+$/}).allTextContents(),['Quote 1']);
+    await activate('Clear search');await page.waitForURL(origin+base+'/quotes?related=1');
+    await search.fill('Renamed');await keyboard(page,page.getByRole('button',{name:'Search',exact:true}));
+    await page.waitForURL(url=>url.searchParams.get('related')==='1'&&url.searchParams.get('q')==='Renamed');
+    await activate('Clear recorded item filter');await page.waitForURL(origin+base+'/quotes?q=Renamed');
+    await page.getByRole('link',{name:'Quote 29',exact:true}).waitFor();
+    await page.getByRole('link',{name:'Quote 28',exact:true}).waitFor();
+    assert.equal(await page.getByRole('region',{name:'Recorded item history',exact:true}).count(),0);
+    assert.deepEqual(responses.at(-1).state,before);await fits(page);
+    assert.equal(before.jobs,0);assert.deepEqual(before.published,['.','..']);
+});
+
 for (const [width, javaScriptEnabled] of [[390, false], [1440, true]]) {
     test(`saved quote print layout preserves recorded estimate terms at ${width}px, JS ${javaScriptEnabled}`, async t => {
         const { page, fixture, responses } = await environment(t, width, javaScriptEnabled);
