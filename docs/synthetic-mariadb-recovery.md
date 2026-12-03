@@ -6,7 +6,7 @@ without adding a production restore entry point.
 
 ## Boundaries and reproduction
 
-The dedicated `mariadb-recovery.yml` workflow provisions an ephemeral MariaDB
+The combined `mariadb-recovery.yml` workflow provisions an ephemeral MariaDB
 11.4 service at 127.0.0.1:3307, PHP 8.2 with PDO MySQL, and native MariaDB clients.
 It requires an explicit `RECOVERY_TEST_ALLOW_CREATE=1` plus the exact loopback
 fixture DSN. Credentials are supplied only for that disposable test server.
