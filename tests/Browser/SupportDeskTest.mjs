@@ -1137,3 +1137,65 @@ for(const oldOutcome of ['saved','failed','forbidden']){
   }finally{releaseOld();releaseNew();await context.unrouteAll({behavior:'wait'})}
  });
 }
+
+for(const width of [390,1280])test('per-agent reading queues page before limits while retaining the open reply at '+width+'px',{timeout:45000},async t=>{
+ const {agent,origin,fixture,context}=await environment(t,width);fixture('reading-tickets');
+ await agent.goto(origin+'/support/?workspace=1');await agent.getByRole('button',{name:/Reading ticket 482 ·/}).waitFor();
+ const reading=agent.getByLabel('Ticket reading state',{exact:true}),status=agent.getByLabel('Ticket status',{exact:true}),assignment=agent.getByLabel('Ticket assignment',{exact:true});
+ await reading.selectOption('unread');await status.selectOption('pending');await assignment.selectOption('mine');
+ await keyboard(agent,agent.getByRole('button',{name:'Filter tickets',exact:true}));
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===100&&[...document.querySelectorAll('#inbox button')].every(b=>b.textContent.includes(' · pending · 1 unread')));
+ const acknowledged=agent.waitForResponse(r=>r.request().method()==='POST'&&r.request().postDataJSON()?.action==='read');
+ await agent.getByRole('button',{name:/Reading ticket 482 ·/}).click();await acknowledged;
+ await agent.getByRole('heading',{name:'Reading ticket 482',exact:true}).waitFor();
+ await agent.getByLabel('Reply',{exact:true}).fill('Keep the reply while reading queues change');
+ await agent.getByRole('button',{name:'Filter tickets',exact:true}).click();
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===100&&![...document.querySelectorAll('#inbox button')].some(b=>b.textContent.includes('Reading ticket 482 ·')));
+ await agent.getByRole('button',{name:'Older tickets',exact:true}).click();
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===20);
+ assert.equal(await reading.inputValue(),'unread');assert.equal(await status.inputValue(),'pending');assert.equal(await assignment.inputValue(),'mine');
+ assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep the reply while reading queues change');
+ assert.equal(await agent.getByRole('heading',{name:'Reading ticket 482',exact:true}).count(),1);
+ assert.equal(await agent.getByRole('button',{name:'Older tickets',exact:true}).isDisabled(),true);
+ await reading.selectOption('read');await agent.getByRole('button',{name:'Filter tickets',exact:true}).click();
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===100&&[...document.querySelectorAll('#inbox button')].every(b=>b.textContent.includes(' · 0 unread')));
+ assert.equal(await agent.getByRole('button',{name:'Newest tickets',exact:true}).isDisabled(),true);
+ assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep the reply while reading queues change');
+ const normal=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&reading=unread&status=pending&assignment=mine&search=Reading');
+ const forged=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&reading=unread&status=pending&assignment=mine&search=Reading&user_id=4');
+ const rows=(await normal.json()).tickets;assert.equal(rows.length,100);assert.ok(rows.every(row=>Number(row.unread)>0&&Number(row.assigned_user_id)===1));
+ assert.deepEqual((await forged.json()).tickets.map(row=>row.id),rows.map(row=>row.id),'Reading cursors cannot be chosen with a forged user parameter.');
+ for(const query of ['reading=unknown','reading[]=unread'])assert.equal((await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&'+query)).status(),400);
+ assert.equal((await context.request.get(origin+'/support-api.php?action=inbox&workspace=2&reading=unread')).status(),403);
+ await agent.getByLabel('Search ticket subjects',{exact:true}).fill('Reading ticket 482');
+ await agent.getByRole('button',{name:'Search',exact:true}).click();
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===1);
+ assert.match(await agent.locator('#inbox').innerText(),/Reading ticket 482 · pending · 0 unread/);
+ assert.equal(await reading.inputValue(),'read');
+ assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.equal(JSON.parse(fixture('counts')).messages,483,'Filtering does not send any message.');
+});
+
+test('reading queue failure restores the applied state and access loss clears private controls',{timeout:30000},async t=>{
+ const {agent,origin,fixture,context}=await environment(t,390);fixture('reading-tickets');
+ await agent.goto(origin+'/support/?workspace=1');await agent.getByRole('button',{name:/Reading ticket 482 ·/}).waitFor();
+ const reading=agent.getByLabel('Ticket reading state',{exact:true});
+ await reading.selectOption('unread');await agent.getByRole('button',{name:'Filter tickets',exact:true}).click();
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===100&&[...document.querySelectorAll('#inbox button')].every(b=>b.textContent.includes(' · 1 unread')));
+ const ids=await agent.locator('#inbox button').evaluateAll(rows=>rows.map(row=>row.dataset.ticketId));
+ await context.route('**/support-api.php?**',route=>{
+  const url=new URL(route.request().url());
+  if(url.searchParams.get('action')==='inbox'&&url.searchParams.get('reading')==='read')return route.fulfill({status:503,json:{error:'Synthetic reading queue unavailable'}});
+  return route.continue();
+ });
+ await reading.selectOption('read');await agent.getByRole('button',{name:'Filter tickets',exact:true}).click();
+ await agent.locator('#status').filter({hasText:'Synthetic reading queue unavailable'}).waitFor();
+ assert.equal(await reading.inputValue(),'unread');
+ assert.deepEqual(await agent.locator('#inbox button').evaluateAll(rows=>rows.map(row=>row.dataset.ticketId)),ids);
+ await context.unrouteAll({behavior:'wait'});fixture('revoke');
+ await reading.selectOption('read');await agent.getByRole('button',{name:'Filter tickets',exact:true}).click();
+ await agent.locator('#status').filter({hasText:'Support access'}).waitFor();
+ assert.equal(await reading.inputValue(),'');assert.equal(await agent.locator('#inbox button').count(),0);
+ assert.equal(await agent.getByLabel('Ticket status',{exact:true}).inputValue(),'');
+ assert.equal(await agent.getByLabel('Ticket assignment',{exact:true}).inputValue(),'');
+});

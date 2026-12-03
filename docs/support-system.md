@@ -422,3 +422,26 @@ assignments even when a workspace URL is supplied. They check both the rendered
 entry flow and the direct API boundary. The authentication adapter is a fixture;
 these checks do not establish real platform login, supported-device acceptance,
 automatic provisioning or production rollout readiness.
+
+## Agent reading queues
+
+The ticket filter can show all reading states, unread for the current agent, or
+read for the current agent. Reading state counts only saved visitor messages
+beyond that agent's existing monotonic read cursor. Agent replies and private
+notes do not create visitor unread activity; another agent's acknowledgement does
+not mark a ticket read for you.
+
+Reading state combines with ticket status, assignment and literal subject search
+before the 100-ticket page limit. Older/Newest navigation retains all applied
+filters; applying a new filter returns to the newest matching page. Filtering
+does not acknowledge a message or send a reply. Opening visible history retains
+the existing explicit read acknowledgement behavior, so a ticket can leave the
+unread list on a later refresh while its selected history and unsent reply stay
+open. An empty unread queue does not mean an uncertain send was confirmed.
+
+The API accepts only an empty, unread or read reading filter. The authenticated
+actor supplies the read cursor owner; query parameters cannot select another
+reader. Existing live membership, tenant and in-house checks still authorize the
+request independently. Transient failures restore the applied filter and leave
+the displayed page intact. Access loss, account changes and private page resets
+clear the reading control with the rest of the inbox.

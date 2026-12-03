@@ -117,6 +117,18 @@ PHP;
     for($i=0;$i<363;$i++){
         $s->execute([str_repeat('a',64),time()+86400,'assignment-fixture-'.sprintf('%04d',$i),'Assignment ticket '.$i,$i%2?'pending':'open',$i%3===0?1:($i%3===1?null:4),time(),time()]);
     }
+} elseif ($command === 'reading-tickets') {
+    $db->beginTransaction();
+    $db->exec("INSERT INTO support_members VALUES(1,4,'agent',1)");
+    $ticket=$db->prepare("INSERT INTO support_conversations(workspace_id,site_id,requester_hash,requester_expires,creation_key,subject,status,assigned_user_id,created_at,updated_at) VALUES(1,1,?,?,?,?,?,?,?,?)");
+    $message=$db->prepare("INSERT INTO support_messages(workspace_id,conversation_id,author_kind,author_id,client_id,visibility,body,created_at) VALUES(1,?,'visitor',0,?,'public',?,?)");
+    $read=$db->prepare("INSERT INTO support_reads(workspace_id,conversation_id,user_id,message_id) VALUES(1,?,?,?)");
+    for($i=0;$i<483;$i++){
+        $ticket->execute([str_repeat('a',64),time()+86400,'reading-fixture-'.sprintf('%04d',$i),'Reading ticket '.$i,$i%2?'open':'pending',$i%2?null:1,time(),time()]);
+        $id=(int)$db->lastInsertId();$message->execute([$id,'reading-message-'.sprintf('%04d',$i),'Reading message '.$i,time()]);$mid=(int)$db->lastInsertId();
+        $read->execute([$id,$i%4===2?4:1,$mid]);
+    }
+    $db->commit();
 } elseif ($command === 'page-reply') {
     $db->exec("INSERT INTO support_messages(workspace_id,conversation_id,author_kind,author_id,client_id,visibility,body,created_at) VALUES(1,1,'visitor',0,'pagination-message-002','public','New message on the older page',2)");
 } elseif ($command === 'counts') {
