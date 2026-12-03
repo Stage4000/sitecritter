@@ -11,6 +11,14 @@ $serviceGroups = $canNavigate ? [
     ['other-services', 'Other services', $otherServices, ''],
 ] : [['service-overviews', 'Service overviews', $services, 'No services yet.']];
 $serviceSearch = $inCustomerSupport ? '' : ($serviceSearch ?? '');
+$invoiceFilter = \App\Services\DashboardInvoiceFilter::apply(
+    $invoices,
+    $invoiceFilterInput ?? null,
+    $inCustomerSupport ? null : ($invoiceSearchInput ?? null)
+);
+$invoiceParams = array_filter(['invoice_status' => $invoiceFilter['type'], 'invoice_search' => $invoiceFilter['search']],
+    static fn (string $value): bool => $value !== '');
+$clearServiceUrl = '/dashboard' . ($invoiceParams === [] ? '' : '?' . http_build_query($invoiceParams, '', '&', PHP_QUERY_RFC3986)) . '#services';
 $searchMatches = static fn (array $service): bool => \App\Services\DashboardServiceSearch::matches($service, $serviceSearch);
 $visibleWebsites = $serviceSearch === '' ? $websiteServices : array_filter($websiteServices, $searchMatches);
 $matchedServiceCount = $serviceSearch === '' ? count($services) : count(array_filter($services, $searchMatches));
@@ -109,11 +117,14 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                     </div>
                     <?php if (!$inCustomerSupport && $services): ?>
                         <form method="get" action="/dashboard#services" role="search" aria-label="Find a service" class="mb-3">
+                            <?php foreach ($invoiceParams as $name => $value): ?>
+                                <input type="hidden" name="<?= e($name) ?>" value="<?= e($value) ?>">
+                            <?php endforeach; ?>
                             <label class="form-label" for="dashboard-service-search">Find by service name or connected domain</label>
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <input type="search" id="dashboard-service-search" name="service_search" class="form-control w-auto mw-100" maxlength="120" value="<?= e($serviceSearch) ?>">
                                 <button class="btn btn-outline-primary" type="submit">Search</button>
-                                <?php if ($serviceSearch !== ''): ?><a href="/dashboard#services">Clear search</a><?php endif; ?>
+                                <?php if ($serviceSearch !== ''): ?><a href="<?= e($clearServiceUrl) ?>">Clear search</a><?php endif; ?>
                             </div>
                         </form>
                         <?php if ($serviceSearch !== ''): ?>
@@ -269,29 +280,35 @@ $settingUpWebsiteCount = count(array_filter($websiteServices, static fn (array $
                     <?php endif; ?>
                     <h2 class="h5 mb-3" id="invoices" tabindex="-1">Invoices</h2>
                     <?php
-                    $invoiceFilter = \App\Services\DashboardInvoiceFilter::apply($invoices, $invoiceFilterInput ?? null);
                     $invoiceGroups = ['payment' => [], 'history' => []];
                     foreach ($invoiceFilter['rows'] as $invoice) {
                         $group = in_array($invoice['status'], ['unpaid', 'overdue'], true) ? 'payment' : 'history';
                         $invoiceGroups[$group][] = $invoice;
                     }
                     ?>
-                    <?php if ($invoices !== [] || $invoiceFilter['type'] !== '' || $invoiceFilter['notice'] !== ''): ?>
+                    <?php if ($invoices !== [] || $invoiceParams !== [] || $invoiceFilter['notice'] !== ''): ?>
                         <form method="get" action="/dashboard#invoices" class="mb-3" aria-label="Filter invoices">
                             <?php if (($serviceSearch ?? '') !== ''): ?><input type="hidden" name="service_search" value="<?= e($serviceSearch) ?>"><?php endif; ?>
+                            <?php if (!$inCustomerSupport): ?>
+                                <label class="form-label" for="invoice-search">Find by invoice number or billed service</label>
+                                <input type="search" class="form-control mb-2" id="invoice-search" name="invoice_search" maxlength="120"
+                                       value="<?= e($invoiceFilter['search']) ?>" placeholder="For example, #123 or Website hosting">
+                            <?php endif; ?>
                             <label class="form-label" for="invoice-status">Invoice status</label>
                             <div class="d-flex flex-wrap gap-2 align-items-center">
                                 <select class="form-select w-auto" id="invoice-status" name="invoice_status">
                                     <?php foreach (\App\Services\DashboardInvoiceFilter::OPTIONS as $value=>$label): ?><option value="<?= e($value) ?>"<?= $invoiceFilter['type'] === $value ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?>
                                 </select>
                                 <button class="btn btn-outline-secondary" type="submit">Filter invoices</button>
-                                <?php if ($invoiceFilter['type'] !== ''): ?><a href="<?= e('/dashboard' . (($serviceSearch ?? '') !== '' ? '?service_search=' . rawurlencode($serviceSearch) : '') . '#invoices') ?>">Show all invoices</a><?php endif; ?>
+                                <?php if ($invoiceParams !== []): ?><a href="<?= e('/dashboard' . (($serviceSearch ?? '') !== '' ? '?service_search=' . rawurlencode($serviceSearch) : '') . '#invoices') ?>">Show all invoices</a><?php endif; ?>
                             </div>
                         </form>
                     <?php endif; ?>
                     <?php if ($invoiceFilter['notice'] !== ''): ?><p class="alert alert-warning" role="alert"><?= e($invoiceFilter['notice']) ?></p><?php endif; ?>
+                    <?php if ($invoiceParams !== [] && $invoices !== []): ?>
+                        <p class="small text-muted" role="status">Showing <?= count($invoiceFilter['rows']) ?> of <?= count($invoices) ?> saved invoices.</p>
+                    <?php endif; ?>
                     <?php if (!$invoiceFilter['rows']): ?>
-
                         <p class="text-muted mb-0"><?= $invoices === [] ? 'No invoices yet.' : 'No invoices match this filter.' ?></p>
                     <?php else: ?>
                     <?php if (!$inCustomerSupport): ?>
