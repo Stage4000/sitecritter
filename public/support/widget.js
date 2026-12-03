@@ -10,7 +10,8 @@ if(embedded){
   embedVisible=d.open;if(embedVisible)refresh();
  });
 }
-const say=(s,error=false)=>{$('status').textContent=s;$('status').dataset.error=String(error)};
+let noticeRevision=0,historyNotice=null;
+const say=(s,error=false)=>{noticeRevision++;historyNotice=null;$('status').textContent=s;$('status').dataset.error=String(error)};
 const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join(''),secret=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
 const bytes=s=>{if(typeof s!=='string'||s.length%2||!s.match(/^[a-f0-9]+$/))throw Error('Recovery retry data is unavailable.');return Uint8Array.from(s.match(/../g),n=>parseInt(n,16))};
 const sha=async s=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))));
@@ -25,7 +26,14 @@ async function api(action,extra={}){
   body:JSON.stringify({action,site,capability:saved?.capability||'',workspace:saved?.workspace||0,conversation:saved?.conversation||0,...extra})});
  const value=await r.json();if(!r.ok){const e=Error(value.error||'Support unavailable');e.status=r.status;throw e}return value;
 }
-function clearTicketState(){$('visitor-ticket-state').textContent='';$('visitor-ticket-state').hidden=true}
+function clearConversationContext(){
+ $('visitor-ticket-state').textContent='';$('visitor-ticket-state').hidden=true;
+ $('conversation-topic').textContent='';$('conversation-topic').hidden=true;
+}
+function showConversationTopic(value){
+ const target=$('conversation-topic'),text=typeof value==='string'&&value.trim()?'Topic: '+value:'';
+ if(target.textContent!==text)target.textContent=text;target.hidden=!text;
+}
 function showTicketState(value){
  const labels={
   open:'Last recorded ticket status: Open. Your conversation is saved here.',
@@ -36,13 +44,22 @@ function showTicketState(value){
  const target=$('visitor-ticket-state');if(target.textContent!==text)target.textContent=text;target.hidden=false;
 }
 async function refresh(){
- if(!saved?.conversation||busy||!embedVisible)return;busy=true;const g=generation;
+ if(!saved?.conversation||busy||!embedVisible)return;busy=true;const g=generation,revision=noticeRevision;
  try{
   const h=await api('visitor-history',{after:cursor});if(g!==generation)return;
+  showConversationTopic(h.ticket?.subject);
   showTicketState(h.ticket?.status);
   for(const m of h.messages){if(rendered.has(String(m.id)))continue;rendered.add(String(m.id));const p=document.createElement('p');p.className='message';p.textContent=(m.author_kind==='agent'?'Support: ':'You: ')+m.body;$('messages').append(p)}
   cursor=Math.max(cursor,Number(h.cursor));
- }catch(e){say(e.message,true)}finally{busy=false}
+  const notice=historyNotice;historyNotice=null;
+  if(notice?.generation===g&&$('status').textContent===notice.text&&$('status').dataset.error==='true'){
+   say(pending?'Connected. Your last message still awaits confirmation. Use Send message with the original text to retry. Polling does not send messages.':'Connected. Your saved conversation is available.',pending!==null);
+  }
+ }catch(e){
+  if(g===generation&&noticeRevision===revision&&($('status').dataset.error!=='true'||historyNotice?.generation===g)){
+   say(e.message,true);historyNotice={text:e.message,generation:g};
+  }
+ }finally{busy=false}
 }
 $('message-form').onsubmit=async e=>{
  e.preventDefault();const body=$('body').value,subject=$('subject').value,draft={body,subject};
@@ -101,18 +118,18 @@ if($('recover-form')){
    if(Number(ack.access_expires)*1000<=Date.now()){
     showKit(replacement,true,true);say('Recovery confirmed. Save the replacement recovery code, then use it to renew browser access.');return;
    }
-   generation++;saved={capability:keys.capability,creationId:old.creation_id,conversation:Number(ack.conversation_id),workspace:Number(ack.workspace_id),expires:Number(ack.access_expires)*1000,recoveryHash:await sha(keys.proof)};persist();cursor=0;rendered.clear();$('messages').replaceChildren();clearTicketState();$('subject-label').hidden=true;$('subject').required=false;
+   generation++;saved={capability:keys.capability,creationId:old.creation_id,conversation:Number(ack.conversation_id),workspace:Number(ack.workspace_id),expires:Number(ack.access_expires)*1000,recoveryHash:await sha(keys.proof)};persist();cursor=0;rendered.clear();$('messages').replaceChildren();clearConversationContext();$('subject-label').hidden=true;$('subject').required=false;
    showKit(replacement,true,true);say('Conversation recovered. Save the replacement recovery code; the previous code is now replaced.');await refresh();
   }catch(error){say(error.message+' Recovery was not confirmed. Keep your original code and encrypted retry; re-enter the same code to retry. A prepared replacement becomes valid only if recovery was saved.',true)}finally{e.submitter.disabled=false}
  };
 }
 $('new').onclick=()=>{
  if(!confirm('Start a different conversation? This browser will stop retaining access to this one. Keep any saved recovery code separately.'))return;
- clearTicketState(); generation++;saved=null;pending=null;cursor=0;rendered.clear();try{localStorage.removeItem(storageKey)}catch{}
+ clearConversationContext(); generation++;saved=null;pending=null;cursor=0;rendered.clear();try{localStorage.removeItem(storageKey)}catch{}
  hideKit();if($('old-kit'))$('old-kit').value='';$('messages').replaceChildren();$('subject-label').hidden=false;$('subject').required=true;say('Ready for a new conversation.');
 };
 if(saved?.conversation){$('subject-label').hidden=true;$('subject').required=false;refresh()}
-window.addEventListener('pagehide',()=>{clearTicketState();hideKit();if($('old-kit'))$('old-kit').value='';$('body').value='';$('messages').replaceChildren()});
+window.addEventListener('pagehide',()=>{clearConversationContext();hideKit();if($('old-kit'))$('old-kit').value='';$('body').value='';$('messages').replaceChildren()});
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 setInterval(refresh,5000);
 notifyParent('sitecritter-support-ready');

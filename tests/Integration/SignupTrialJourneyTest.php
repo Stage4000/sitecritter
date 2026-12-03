@@ -1,0 +1,156 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/bootstrap.php';
+
+use App\Application;
+use App\Controllers\AdminSignupTrialOffersController;
+use App\Controllers\CustomerController;
+use App\Controllers\SignupTrialController;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\BillingService;
+use App\Services\SignupTrialTerms;
+use App\Services\StripeService;
+
+$dsn=getenv('MIGRATION_TEST_DSN');
+if(getenv('MIGRATION_TEST_ALLOW_CREATE')!=='1'||!is_string($dsn)||$dsn===''||preg_match('/(?:^|;)dbname\s*=/i',$dsn)){
+    fwrite(STDERR,"Explicit disposable MariaDB configuration is required.\n");exit(1);
+}
+$server=new PDO($dsn,(string)getenv('MIGRATION_TEST_USER'),(string)getenv('MIGRATION_TEST_PASSWORD'),[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+$database='sitecritter_trial_journey_'.bin2hex(random_bytes(8));
+$server->exec('CREATE DATABASE `'.$database.'`');
+try {
+    $configuration=['name'=>'Journey fixture','url'=>'https://fixture.invalid','paths'=>['views'=>dirname(__DIR__,2).'/views'],
+        'billing'=>['signup_trials_enabled'=>true],'notifications'=>['email_transport'=>'log'],
+        'db'=>['dsn'=>$dsn.';dbname='.$database,'user'=>(string)getenv('MIGRATION_TEST_USER'),
+            'pass'=>(string)getenv('MIGRATION_TEST_PASSWORD'),'options'=>[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]]];
+    $app=new Application($configuration);$pdo=$app->db()->pdo();
+    foreach(glob(dirname(__DIR__,2).'/migrations/*.sql')?:[] as $migration){$sql=file_get_contents($migration);test_assert_true(is_string($sql));$pdo->exec($sql);}
+    $pdo->exec("INSERT INTO roles(id,name) VALUES(1,'admin'),(2,'customer');
+        INSERT INTO customers(id,name,billing_email,created_at,updated_at) VALUES
+            (1,'First','first@example.invalid',NOW(),NOW()),(2,'Second','second@example.invalid',NOW(),NOW()),(3,'Third','third@example.invalid',NOW(),NOW());
+        INSERT INTO users(id,customer_id,name,email,password_hash,created_at,updated_at) VALUES
+            (1,NULL,'Owner','owner@example.invalid','fixture',NOW(),NOW()),(2,1,'First','first@example.invalid','fixture',NOW(),NOW()),
+            (3,2,'Second','second@example.invalid','fixture',NOW(),NOW()),(4,3,'Third','third@example.invalid','fixture',NOW(),NOW());
+        INSERT INTO user_roles VALUES(1,1,NOW()),(2,2,NOW()),(3,2,NOW()),(4,2,NOW());
+        UPDATE platform_owner SET user_id=1,bound_at=NOW() WHERE singleton=1;
+        INSERT INTO products(id,name,service_type,created_at,updated_at) VALUES(1,'Journey website','website_hosting',NOW(),NOW());
+        INSERT INTO plans(id,product_id,name,price_monthly,created_at,updated_at) VALUES(1,1,'Journey plan',12.70,NOW(),NOW())");
+    $app->router()->get('/admin/trial-offers',[AdminSignupTrialOffersController::class,'index']);
+    $app->router()->post('/admin/trial-offers/{id}',[AdminSignupTrialOffersController::class,'save']);
+    $app->router()->get('/catalog',[CustomerController::class,'catalog']);
+    $app->router()->get('/trials/{id}',[SignupTrialController::class,'show']);
+    $app->router()->post('/trials/{id}',[SignupTrialController::class,'accept']);
+    $app->router()->post('/trials/{id}/cancel',[SignupTrialController::class,'cancel']);
+    $as=static function(int $id)use($app):void{$app->auth()->logout();$_SESSION=['auth_user_id'=>$id,'_csrf_token'=>'journey-csrf'];};
+    $request=static function(string $path,string $method='GET',array $body=[])use($app):array{
+        $response=$app->router()->dispatch(new Request($method,$path,[],$body,'',[]),$app);
+        return [(new ReflectionProperty(Response::class,'status'))->getValue($response),
+            (new ReflectionProperty(Response::class,'body'))->getValue($response)];
+    };
+    $fingerprint=static function(string $html):string{
+        test_assert_true(preg_match('/name="terms_sha256" value="([a-f0-9]{64})"/',$html,$matches)===1);
+        return $matches[1];
+    };
+    $confirmation=static fn(string $identity,string $hash):array=>['_csrf'=>'journey-csrf','trial_identity'=>$identity,
+        'terms_sha256'=>$hash,'accept_paid_conversion'=>'1'];
+
+    $as(2);test_assert_same(403,$request('/admin/trial-offers')[0]);
+    test_assert_same(404,$request('/trials/1')[0]);
+    $as(1);test_assert_same(200,$request('/admin/trial-offers')[0]);
+    test_assert_same(303,$request('/admin/trial-offers/1','POST',['_csrf'=>'journey-csrf','revision'=>'0','trial_days'=>'14','enabled'=>'1'])[0]);
+    test_assert_same('1',(string)$pdo->query('SELECT revision FROM signup_trial_offers WHERE plan_id=1')->fetchColumn());
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM services')->fetchColumn());
+    $as(2);test_assert_true(str_contains($request('/catalog')[1],'Review trial terms'));
+    $review=$request('/trials/1');test_assert_same(200,$review[0]);$firstHash=$fingerprint($review[1]);
+    test_assert_true(str_contains($review[1],'14-day trial'));test_assert_true(str_contains($review[1],'$12.70 USD per month'));
+    $first=$confirmation('2:1',$firstHash);test_assert_same(303,$request('/trials/1','POST',$first)[0]);
+    $firstRecord=$pdo->query('SELECT * FROM signup_trial_enrollments WHERE customer_id=1')->fetch();
+    test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM services WHERE customer_id=1')->fetchColumn());
+    test_assert_same(303,$request('/trials/1','POST',$first)[0]);
+    test_assert_same($firstRecord,$pdo->query('SELECT * FROM signup_trial_enrollments WHERE customer_id=1')->fetch());
+    echo "Owner configuration flows into private customer review and one explicit, repeatable enrollment.\n";
+
+    $as(4);$stale=$confirmation('4:3',$fingerprint($request('/trials/1')[1]));
+    $as(1);$pdo->exec('UPDATE plans SET price_monthly=25.50 WHERE id=1');
+    test_assert_same(303,$request('/admin/trial-offers/1','POST',['_csrf'=>'journey-csrf','revision'=>'1','trial_days'=>'7','enabled'=>'1'])[0]);
+    $as(4);test_assert_same(409,$request('/trials/1','POST',$stale)[0]);
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM signup_trial_enrollments WHERE customer_id=3')->fetchColumn());
+    $as(2);$original=$request('/trials/1');test_assert_true(str_contains($original[1],'$12.70 USD per month'));
+    test_assert_same($firstRecord,$pdo->query('SELECT * FROM signup_trial_enrollments WHERE customer_id=1')->fetch());
+    $cancel=['_csrf'=>'journey-csrf','trial_identity'=>'2:1','terms_sha256'=>$firstHash,'cancel_trial'=>'1'];
+    test_assert_same(303,$request('/trials/1/cancel','POST',$cancel)[0]);
+    test_assert_same(303,$request('/trials/1/cancel','POST',$cancel)[0]);
+    test_assert_true(str_contains($request('/trials/1')[1],'No invoice will be created from this trial.'));
+    test_assert_same(null,$app->billing()->convertExpiredSignupTrial(1));
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM invoices WHERE customer_id=1')->fetchColumn());
+    test_assert_same($firstRecord['accepted_terms'],$pdo->query('SELECT accepted_terms FROM signup_trial_enrollments WHERE customer_id=1')->fetchColumn());
+    echo "Offer edits invalidate stale consent while preserving an existing contract and allowing cancellation without billing.\n";
+
+    $as(3);$secondReview=$request('/trials/1');$secondHash=$fingerprint($secondReview[1]);
+    test_assert_true(str_contains($secondReview[1],'7-day trial'));test_assert_true(str_contains($secondReview[1],'$25.50 USD per month'));
+    $second=$confirmation('3:2',$secondHash);test_assert_same(303,$request('/trials/1','POST',$second)[0]);
+    $secondRecord=$pdo->query('SELECT * FROM signup_trial_enrollments WHERE customer_id=2')->fetch();
+    $as(1);test_assert_same(303,$request('/admin/trial-offers/1','POST',['_csrf'=>'journey-csrf','revision'=>'2','trial_days'=>'7'])[0]);
+    test_assert_same(0,(int)$pdo->query('SELECT enabled FROM signup_trial_offers WHERE plan_id=1')->fetchColumn());
+    $pdo->exec('UPDATE plans SET price_monthly=99.99 WHERE id=1');
+    $as(3);test_assert_true(str_contains($request('/trials/1')[1],'$25.50 USD per month'));
+    $as(4);test_assert_same(409,$request('/trials/1','POST',$stale)[0]);
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM signup_trial_enrollments WHERE customer_id=3')->fetchColumn());
+
+    // Stand in for successful hosting admission only. No runtime or native acceptance is exercised here.
+    $ends=(new DateTimeImmutable('now',new DateTimeZone('UTC')))->modify('-1 second');
+    $starts=$ends->modify('-7 days');
+    $terms=SignupTrialTerms::fromPlan(['id'=>1,'name'=>'Journey plan','product_name'=>'Journey website','price_monthly'=>'25.50',
+        'currency'=>'USD','service_type'=>'website_hosting','plan_active'=>1,'product_active'=>1],7,2);
+    $accepted=$terms->accept(2,3,'1',$secondHash,$starts);
+    $pdo->prepare("UPDATE signup_trial_enrollments SET status='active',accepted_at=?,trial_starts_at=?,trial_ends_at=?,accepted_terms=? WHERE customer_id=2")
+        ->execute([$accepted['accepted_at'],$accepted['trial_starts_at'],$accepted['trial_ends_at'],json_encode($accepted,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)]);
+    $pdo->prepare("UPDATE subscriptions SET current_period_starts_at=?,current_period_ends_at=?,next_invoice_at=? WHERE customer_id=2")
+        ->execute([$accepted['trial_starts_at'],$accepted['trial_ends_at'],$accepted['trial_ends_at']]);
+    $pdo->exec("UPDATE services SET status='active' WHERE customer_id=2");
+    $app->billing()->handleRenewalSweep([]);$app->billing()->handleRenewalSweep([]);
+    test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM invoices WHERE customer_id=2')->fetchColumn());
+    $invoice=$pdo->query('SELECT * FROM invoices WHERE customer_id=2')->fetch();
+    test_assert_same('25.50',$invoice['total_amount']);test_assert_same('unpaid',$invoice['status']);
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
+    test_assert_same(0,(int)$pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
+    echo "Retired offers cannot alter accepted pricing; admitted expired trial converts once through the recurring invoice flow.\n";
+
+    $providerCalls=0;
+    $stripe=new StripeService('','whsec_journey_fixture',static function()use(&$providerCalls):array{$providerCalls++;throw new LogicException('Provider HTTP is prohibited.');});
+    $billing=new BillingService($app,$stripe);
+    $deliver=static function(int $amount=2550)use($billing,$invoice):void{
+        $payload=json_encode(['type'=>'checkout.session.completed','data'=>['object'=>['id'=>'cs_journey_fixture_'.$invoice['id'],
+            'object'=>'checkout.session','mode'=>'payment','status'=>'complete','payment_status'=>'paid','amount_total'=>$amount,'currency'=>'usd',
+            'client_reference_id'=>(string)$invoice['id'],'metadata'=>['invoice_id'=>(string)$invoice['id'],'customer_id'=>'2']]]],JSON_THROW_ON_ERROR);
+        $time=time();$billing->handleStripeWebhook($payload,'t='.$time.',v1='.hash_hmac('sha256',$time.'.'.$payload,'whsec_journey_fixture'));
+    };
+    test_assert_throws(static fn()=>$deliver(1270),RuntimeException::class,'does not match');
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
+    $deliver();$paid=$pdo->query('SELECT * FROM subscriptions WHERE customer_id=2')->fetch();
+    test_assert_same('active',$paid['status']);test_assert_same('25.50',$paid['current_amount']);
+    test_assert_true(is_string($paid['activated_at']));test_assert_same('current',$pdo->query('SELECT billing_status FROM services WHERE customer_id=2')->fetchColumn());
+    $deliver();test_assert_same($paid,$pdo->query('SELECT * FROM subscriptions WHERE customer_id=2')->fetch());
+    test_assert_same(1,(int)$pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
+    $as(3);$lateCancel=['_csrf'=>'journey-csrf','trial_identity'=>'3:2','terms_sha256'=>$secondHash,'cancel_trial'=>'1'];
+    test_assert_same(409,$request('/trials/1/cancel','POST',$lateCancel)[0]);
+    test_assert_same('paid',$pdo->query('SELECT status FROM invoices WHERE id='.(int)$invoice['id'])->fetchColumn());
+    echo "Signed exact-price settlement starts one paid period; repeated delivery and late cancellation cannot alter the paid invoice.\n";
+
+    $pdo->exec('UPDATE subscriptions SET next_invoice_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 SECOND) WHERE customer_id=2');
+    $app->billing()->handleRenewalSweep([]);$app->billing()->handleRenewalSweep([]);
+    test_assert_same(2,(int)$pdo->query('SELECT COUNT(*) FROM invoices WHERE customer_id=2')->fetchColumn());
+    $next=$pdo->query('SELECT * FROM invoices WHERE customer_id=2 ORDER BY id DESC LIMIT 1')->fetch();
+    test_assert_same('25.50',$next['total_amount']);test_assert_same('unpaid',$next['status']);
+    test_assert_same(0,(int)$pdo->query('SELECT COUNT(*) FROM invoices WHERE customer_id<>2')->fetchColumn());
+    test_assert_same(0,$providerCalls);
+    test_assert_same('canceled',$pdo->query('SELECT status FROM signup_trial_enrollments WHERE customer_id=1')->fetchColumn());
+    $disabled=new SignupTrialController(new Application(['billing'=>['signup_trials_enabled'=>false]]));
+    $disabledResponse=$disabled->show(new Request('GET','/trials/1',[],[],'',[]));
+    test_assert_same(404,(new ReflectionProperty(Response::class,'status'))->getValue($disabledResponse));
+    echo "Subsequent renewal keeps the accepted price, canceled/unaccepted accounts remain unbilled, provider HTTP stays unused and public enablement stays off.\n";
+} finally {
+    if(isset($pdo)&&$pdo->inTransaction()){$pdo->rollBack();}
+    $server->exec('DROP DATABASE `'.$database.'`');
+}

@@ -17,7 +17,7 @@ final class StoreCheckoutDrafts
     }
 
     /** @return array<mixed> */
-    public function workspace(int $customerId, int $serviceId, ?int $draftId = null, ?int $before = null, string $search = ''): array
+    public function workspace(int $customerId, int $serviceId, ?int $draftId = null, ?int $before = null, string $search = '', ?int $after = null, ?int $relatedDraftId = null, ?string $fromDate = null, ?string $throughDate = null): array
     {
         $catalog = $this->app->storeProducts()->workspace($customerId, $serviceId);
         $scope = ['website' => (int) $catalog['website']['id'], 'customer' => $customerId, 'service' => $serviceId];
@@ -31,7 +31,7 @@ final class StoreCheckoutDrafts
                 WHERE current_variant.id=q.variant_id AND current_variant.product_id=q.product_id
                     AND current_variant.website_id=q.website_id)
                 THEN q.variant_id ELSE NULL END AS current_variant_id';
-        $sql = 'SELECT q.id, q.product_name, q.variant_name, q.sku, q.quantity, q.currency, q.unit_price_minor, q.subtotal_minor, q.created_at' . $currentTargets . '
+        $sql = 'SELECT q.id, q.product_id, q.variant_id, q.product_name, q.variant_name, q.sku, q.quantity, q.currency, q.unit_price_minor, q.subtotal_minor, q.created_at' . $currentTargets . '
             FROM website_store_checkout_drafts q
             INNER JOIN websites w ON w.id = q.website_id
             INNER JOIN services s ON s.id = w.service_id AND s.customer_id = q.customer_id
@@ -44,6 +44,19 @@ final class StoreCheckoutDrafts
                 throw new DomainException('Saved quote unavailable.');
             }
             return $catalog + ['draft' => $draft, 'previewAccent' => $this->app->storeProducts()->previewAccent($customerId, $serviceId)];
+        }
+        $relatedQuote = null;
+        if ($relatedDraftId !== null) {
+            $relatedQuote = $this->rows($sql . ' AND q.id = :related_draft', $scope + ['related_draft' => $relatedDraftId])[0] ?? null;
+            if ($relatedQuote === null) { throw new DomainException('Saved quote unavailable.'); }
+            $sql .= ' AND q.product_id = :related_product';
+            $scope['related_product'] = (int) $relatedQuote['product_id'];
+            if ($relatedQuote['variant_id'] === null) {
+                $sql .= ' AND q.variant_id IS NULL';
+            } else {
+                $sql .= ' AND q.variant_id = :related_variant';
+                $scope['related_variant'] = (int) $relatedQuote['variant_id'];
+            }
         }
         if ($search !== '') {
             $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
@@ -58,19 +71,55 @@ final class StoreCheckoutDrafts
             $sql .= ')';
             $scope += ['search_product' => $pattern, 'search_variant' => $pattern, 'search_sku' => $pattern];
         }
+        if ($fromDate !== null) {
+            $sql .= ' AND q.created_at >= :saved_from';
+            $scope['saved_from'] = $fromDate . ' 00:00:00';
+        }
+        if ($throughDate !== null) {
+            // Saved timestamps use the schema's whole-second DATETIME precision.
+            $sql .= ' AND q.created_at <= :saved_through';
+            $scope['saved_through'] = $throughDate . ' 23:59:59';
+        }
+        if ($before !== null && $after !== null) {
+            throw new DomainException('Choose one quote page direction.');
+        }
+        $filteredSql = $sql;
+        $filteredScope = $scope;
         // Reuse the exact ownership and literal-search predicate, before applying the page cursor.
         $resultTotal = (int) ($this->rows('SELECT COUNT(*) AS total FROM (' . $sql . ') quote_results', $scope)[0]['total'] ?? 0);
         if ($before !== null) {
             $sql .= ' AND q.id < :before';
             $scope['before'] = $before;
+        } elseif ($after !== null) {
+            $sql .= ' AND q.id > :after';
+            $scope['after'] = $after;
         }
-        $drafts = $this->rows($sql . ' ORDER BY q.id DESC LIMIT ' . (self::PAGE_SIZE + 1), $scope);
+        $ascending = $after !== null;
+        $drafts = $this->rows($sql . ' ORDER BY q.id ' . ($ascending ? 'ASC' : 'DESC') . ' LIMIT ' . (self::PAGE_SIZE + 1), $scope);
+        $hasMore = count($drafts) > self::PAGE_SIZE;
+        if ($hasMore) { array_pop($drafts); }
+        if ($ascending) { $drafts = array_reverse($drafts); }
         $next = null;
-        if (count($drafts) > self::PAGE_SIZE) {
-            array_pop($drafts);
-            $next = (int) $drafts[self::PAGE_SIZE - 1]['id'];
+        $newer = null;
+        if ($drafts !== []) {
+            $newestId = (int) $drafts[0]['id'];
+            $oldestId = (int) $drafts[count($drafts) - 1]['id'];
+            if ($ascending) {
+                $newer = $hasMore ? $newestId : null;
+            } else {
+                $next = $hasMore ? $oldestId : null;
+            }
+            if ($before !== null || $after !== null) {
+                // Confirm the opposite page in the same scope, including arbitrary or stale cursor hints.
+                $opposite = $this->rows($filteredSql . ' AND q.id ' . ($ascending ? '<' : '>') . ' :opposite LIMIT 1',
+                    $filteredScope + ['opposite' => $ascending ? $oldestId : $newestId]);
+                if ($opposite !== []) {
+                    if ($ascending) { $next = $oldestId; } else { $newer = $newestId; }
+                }
+            }
         }
-        return array_replace($catalog, ['drafts' => $drafts, 'before' => $before, 'nextBefore' => $next, 'quoteResultTotal' => $resultTotal]);
+        return array_replace($catalog, ['drafts' => $drafts, 'before' => $before, 'after' => $after,
+            'nextBefore' => $next, 'nextAfter' => $newer, 'relatedQuote' => $relatedQuote, 'quoteResultTotal' => $resultTotal]);
     }
 
     /** @return array<mixed> */

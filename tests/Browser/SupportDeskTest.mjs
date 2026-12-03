@@ -31,7 +31,7 @@ async function freePort() {
     const server = net.createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening');
     const port = server.address().port; await new Promise(resolve => server.close(resolve)); return port;
 }
-async function environment(t, width, remember=false, legacySetup=true, firstBackendPort=null) {
+async function environment(t, width, remember=false, legacySetup=true, firstBackendPort=null, timezoneId=undefined) {
     const directory = mkdtempSync(join(tmpdir(), 'sc-support-browser-'));
     writeFileSync(join(directory, '.support-browser-fixture'), 'synthetic\n');
     mkdirSync(join(directory, 'bootstrap')); mkdirSync(join(directory, 'public'));
@@ -59,7 +59,7 @@ async function environment(t, width, remember=false, legacySetup=true, firstBack
         return { process: child, exit: once(child, 'exit') };
     };
     let running = startBackend();
-    const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce', ...(timezoneId?{timezoneId}:{}) });
     t.after(async () => {
         await context.close(); running.process.kill(); await running.exit;
         proxy.closeAllConnections(); await new Promise(resolve => proxy.close(resolve));
@@ -580,6 +580,7 @@ test('saved visitor recovery rotates both keys after expiry and encrypted interr
     await visitor.getByLabel('Your saved recovery code',{exact:true}).fill(JSON.stringify(oldKit));
     await visitor.getByRole('button',{name:'Recover this conversation',exact:true}).click();
     await visitor.locator('#status').filter({hasText:'Conversation recovered.'}).waitFor();
+    await visitor.getByRole('heading',{name:'Topic: Synthetic browser ticket',exact:true}).waitFor();
     await visitor.getByText('You: Hello <script>window.__supportXss=1</script>',{exact:true}).waitFor();
     assert.equal(attempts.length,2);assert.equal(attempts[0],attempts[1]);assert.equal(JSON.parse(fixture('setup-counts')).recovery_operations,1);
     assert.equal(JSON.parse(await visitor.getByLabel('Private recovery code',{exact:true}).inputValue()).proof,nextKit.proof);
@@ -666,6 +667,41 @@ for(const ambiguous of [false,true]){
  });
 }
 
+
+for(const timezoneId of ['America/New_York','Europe/Berlin']){
+ test('agent message saved times preserve UTC instants in '+timezoneId,{timeout:30000},async t=>{
+  const {context,visitor,agent,origin}=await environment(t,390,false,true,null,timezoneId);
+  await create(visitor);await open(agent,origin);
+  await agent.getByLabel('Reply',{exact:true}).fill('Public timestamp reply');
+  await agent.getByRole('button',{name:'Send',exact:true}).click();await agent.getByText('Public timestamp reply',{exact:true}).waitFor();
+  await agent.getByLabel('Internal note (agents only)').check();
+  await agent.getByLabel('Reply',{exact:true}).fill('Private timestamp note');
+  await agent.getByRole('button',{name:'Send',exact:true}).click();await agent.getByText('Private timestamp note',{exact:true}).waitFor();
+  const stamps=[1730611800,1730615400,'<script>invalid timestamp</script>'];
+  await context.route('**/support-api.php?**',async route=>{
+   if(new URL(route.request().url()).searchParams.get('action')!=='history')return route.continue();
+   const response=await route.fetch(),value=await response.json();
+   value.messages.forEach((message,index)=>{message.created_at=stamps[index]});
+   await route.fulfill({response,json:value});
+  });
+  await open(agent,origin);
+  const rows=agent.locator('#messages article');await rows.nth(2).waitFor();
+  assert.equal(await rows.count(),3);assert.equal(await agent.locator('#messages time').count(),2);
+  for(let index=0;index<2;index++){
+   const expected=new Date(stamps[index]*1000).toISOString(),time=rows.nth(index).locator('time');
+   assert.equal(await time.getAttribute('datetime'),expected);
+   assert.equal(await time.getAttribute('title'),'Saved '+expected);
+   const label=await agent.evaluate(seconds=>'Saved '+new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(new Date(seconds*1000)),stamps[index]);
+   assert.equal(await time.innerText(),label);
+  }
+  const labels=await agent.locator('#messages time').allTextContents();assert.notEqual(labels[0],labels[1],'The repeated clock hour must remain distinguishable by timezone.');
+  assert.equal(await agent.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone),timezoneId);
+  assert.match(await rows.nth(2).innerText(),/Internal note/);
+  assert.doesNotMatch(await agent.locator('#messages').innerText(),/Invalid Date|invalid timestamp/);
+  await visitor.reload();await visitor.getByText('Support: Public timestamp reply',{exact:true}).waitFor();
+  assert.doesNotMatch(await visitor.locator('body').innerText(),/Private timestamp note/);
+ });
+}
 
 test('subject search reaches older matching tickets and keeps the open reply draft',{timeout:45000},async t=>{
  const {agent,origin,fixture,context}=await environment(t,390);fixture('search-tickets');
@@ -811,6 +847,239 @@ for(const width of [390,1280])test('stable ticket references distinguish duplica
     assert.equal(await agent.locator('#inbox button').count(),0);
 });
 
+for(const width of [390,1280])test('choosing yourself stages assignment until explicit save without clearing reply text at '+width+'px',{timeout:45000},async t=>{
+    const {visitor,agent,context,origin,fixture}=await environment(t,width);await create(visitor);await open(agent,origin);
+    const choose=agent.getByRole('button',{name:'Choose me',exact:true});
+    const input=agent.getByLabel('Reply',{exact:true}),assigned=agent.getByLabel('Assigned agent',{exact:true});
+    await input.fill('Keep assignment reply draft');
+    let updates=0;agent.on('request',request=>{
+        if(request.method()==='POST'&&new URL(request.url()).pathname==='/support-api.php'&&request.postDataJSON()?.action==='update')updates++;
+    });
+    await keyboard(agent,choose);
+    assert.equal(await assigned.inputValue(),'1');
+    assert.equal(updates,0);
+    const before=await context.request.get(origin+'/support-api.php?action=history&workspace=1&conversation=1&after=0');
+    assert.equal((await before.json()).ticket.assigned_user_id,null);
+    await agent.locator('#status').filter({hasText:'Your assignment choice is not saved.'}).waitFor();
+    assert.equal(await input.inputValue(),'Keep assignment reply draft');
+    const saved=agent.waitForResponse(response=>response.request().method()==='POST'&&response.request().postDataJSON()?.action==='update');
+    await agent.getByRole('button',{name:'Update ticket',exact:true}).click();await saved;
+    const after=await context.request.get(origin+'/support-api.php?action=history&workspace=1&conversation=1&after=0');
+    assert.equal(Number((await after.json()).ticket.assigned_user_id),1);
+    assert.equal(updates,1);
+    assert.equal(await input.inputValue(),'Keep assignment reply draft');
+    fixture('revoke');
+    await agent.locator('#status').filter({hasText:'Support access denied.'}).waitFor();
+    assert.equal(await choose.isDisabled(),true);
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+test('my assignment queue pages combine with status and subject search while retaining the open draft',{timeout:30000},async t=>{
+ const {agent,origin,fixture,context}=await environment(t,390);fixture('assignment-tickets');
+ await agent.addInitScript(()=>{const interval=window.setInterval.bind(window);window.setInterval=(callback,delay,...args)=>delay===5000?0:interval(callback,delay,...args)});
+ await agent.goto(origin+'/support/?workspace=1');
+ await agent.getByRole('button',{name:/Assignment ticket 362 ·/}).click();
+ await agent.getByRole('heading',{name:'Assignment ticket 362',exact:true}).waitFor();
+ await agent.getByLabel('Reply',{exact:true}).fill('Keep this queue navigation draft');
+ const assignment=agent.getByLabel('Ticket assignment',{exact:true}),apply=agent.getByRole('button',{name:'Filter tickets',exact:true});
+ await assignment.selectOption('mine');await apply.click();
+ await agent.waitForFunction(()=>{const rows=[...document.querySelectorAll('#inbox button')];return rows.length===100&&rows.every(row=>Number(row.dataset.ticketId)%3===1)});
+ await agent.getByRole('button',{name:/Assignment ticket 360 ·/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),100);
+ await agent.getByRole('button',{name:'Older tickets',exact:true}).click();
+ await agent.getByRole('button',{name:/Assignment ticket 0 ·/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),21);
+ assert.equal(await agent.getByRole('heading',{name:'Assignment ticket 362',exact:true}).count(),1);
+ assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep this queue navigation draft');
+ await agent.getByLabel('Ticket status',{exact:true}).selectOption('open');await apply.click();
+ await agent.getByRole('button',{name:/Assignment ticket 360 · open/}).waitFor();
+ assert.equal(await agent.locator('#inbox button').count(),61);assert.equal(await agent.getByRole('button',{name:'Newest tickets',exact:true}).isDisabled(),true);
+ assert.ok((await agent.locator('#inbox button').allTextContents()).every(text=>text.includes(' · open · ')));
+ await agent.getByLabel('Search ticket subjects',{exact:true}).fill('ticket 0');
+ await agent.getByRole('button',{name:'Search',exact:true}).click();
+ await agent.locator('#ticket-search-summary').filter({hasText:'Subject contains: ticket 0.'}).waitFor();
+ await agent.getByRole('button',{name:/Assignment ticket 0 · open/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),1);
+ await agent.getByRole('button',{name:'Clear search',exact:true}).click();
+ await agent.getByRole('button',{name:/Assignment ticket 360 · open/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),61);
+ assert.equal(await assignment.inputValue(),'mine');
+ assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep this queue navigation draft');
+ assert.equal((await context.request.get(origin+'/support-api.php?action=inbox&workspace=2&assignment=mine')).status(),403);
+ assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+test('unassigned queue pages restore their filter on transient failure and clear it on revoked access',{timeout:30000},async t=>{
+ const {agent,origin,fixture,context}=await environment(t,1280);fixture('assignment-tickets');
+ await agent.goto(origin+'/support/?workspace=1');await agent.getByRole('button',{name:/Assignment ticket 362 ·/}).waitFor();
+ const assignment=agent.getByLabel('Ticket assignment',{exact:true}),apply=agent.getByRole('button',{name:'Filter tickets',exact:true});
+ await assignment.selectOption('unassigned');await apply.click();
+ await agent.waitForFunction(()=>{const rows=[...document.querySelectorAll('#inbox button')];return rows.length===100&&rows.every(row=>Number(row.dataset.ticketId)%3===2)});
+ await agent.getByRole('button',{name:/Assignment ticket 361 ·/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),100);
+ await agent.getByRole('button',{name:'Older tickets',exact:true}).click();
+ await agent.getByRole('button',{name:/Assignment ticket 1 ·/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),21);
+ await context.route('**/support-api.php?**',async route=>{
+  const url=new URL(route.request().url());
+  if(url.searchParams.get('action')==='inbox'&&url.searchParams.get('assignment')==='mine')return route.fulfill({status:503,json:{error:'Synthetic assignment filter unavailable'}});
+  return route.continue();
+ });
+ await assignment.selectOption('mine');await apply.click();
+ await agent.locator('#status').filter({hasText:'Synthetic assignment filter unavailable'}).waitFor();
+ assert.equal(await assignment.inputValue(),'unassigned');assert.equal(await agent.locator('#inbox button').count(),21);
+ await context.unrouteAll({behavior:'wait'});fixture('revoke');
+ await assignment.selectOption('mine');await apply.click();
+ await agent.locator('#status').filter({hasText:'Support access'}).waitFor();
+ assert.equal(await assignment.inputValue(),'');assert.equal(await agent.getByLabel('Ticket status',{exact:true}).inputValue(),'');
+ assert.equal(await agent.locator('#inbox button').count(),0);
+});
+
+for(const width of [390,1280]){
+ test('explicit support message history pages retain drafts and privacy at '+width+'px',{timeout:30000},async t=>{
+  const {visitor,agent,origin,fixture}=await environment(t,width);
+  // Hold the background interval so each explicit cursor boundary is observable.
+  await agent.addInitScript(()=>{const interval=window.setInterval.bind(window);window.setInterval=(callback,delay,...args)=>delay===5000?0:interval(callback,delay,...args)});
+  await create(visitor);fixture('long-history');await open(agent,origin);
+  const messages=agent.locator('#messages article'),more=agent.getByRole('button',{name:'Load more messages',exact:true});
+  assert.equal(await messages.count(),100);await more.waitFor();
+  await agent.getByLabel('Reply',{exact:true}).fill('Keep this long-thread reply draft');
+  await agent.getByLabel('Status',{exact:true}).selectOption('pending');
+  await more.click();await agent.locator('#status').filter({hasText:'Loaded 100 more saved messages.'}).waitFor();
+  assert.equal(await messages.count(),200);assert.equal(await more.isVisible(),true);
+  await more.click();await agent.locator('#status').filter({hasText:'Loaded 41 more saved messages.'}).waitFor();
+  assert.equal(await messages.count(),241);assert.equal(await more.isVisible(),false);
+  assert.equal(await agent.getByText('PRIVATE PAGED NOTE 240',{exact:true}).count(),1);
+  assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep this long-thread reply draft');
+  assert.equal(await agent.getByLabel('Status',{exact:true}).inputValue(),'pending');
+  assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await visitor.reload();await visitor.getByText('You: Paged public message 1',{exact:true}).waitFor();
+  assert.doesNotMatch(await visitor.locator('body').innerText(),/PRIVATE PAGED NOTE/);
+  assert.equal(JSON.parse(fixture('counts')).messages,241,'History controls must not send additional messages.');
+  await agent.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
+  assert.equal(await more.isVisible(),false);assert.equal(await messages.count(),0);
+ });
+}
+
+
+test('overlapping history responses cannot restore completed paging controls',{timeout:30000},async t=>{
+ const {context,visitor,agent,origin,fixture}=await environment(t,390);
+ await agent.addInitScript(()=>{const interval=window.setInterval.bind(window);window.setInterval=(callback,delay,...args)=>delay===5000?0:interval(callback,delay,...args)});
+ await create(visitor);fixture('long-history');await open(agent,origin);
+ let first=true,release,started;const gate=new Promise(r=>{release=r}),pending=new Promise(r=>{started=r});
+ await context.route('**/support-api.php?**',async route=>{
+  const url=new URL(route.request().url());
+  if(first&&url.searchParams.get('action')==='history'&&url.searchParams.get('after')==='100'){
+   first=false;const response=await route.fetch();started();await gate;return route.fulfill({response});
+  }return route.continue();
+ });
+ try{
+  await agent.getByRole('button',{name:'Load more messages',exact:true}).click();await pending;
+  await agent.getByRole('button',{name:/Synthetic browser ticket ·/}).click();
+  await agent.getByText('Paged public message 199',{exact:true}).waitFor();
+  await agent.getByRole('button',{name:/Synthetic browser ticket ·/}).click();
+  await agent.getByText('PRIVATE PAGED NOTE 240',{exact:true}).waitFor();
+  assert.equal(await agent.locator('#messages article').count(),241);
+  assert.equal(await agent.locator('#more-messages').isVisible(),false);
+  release();await agent.waitForFunction(()=>!document.querySelector('#more-messages').disabled);
+  assert.equal(await agent.locator('#more-messages').isVisible(),false);
+  assert.equal(await agent.locator('#history-page-hint').isVisible(),false);
+  assert.equal(await agent.locator('#messages article').count(),241);
+  assert.equal(JSON.parse(fixture('counts')).messages,241);
+ }finally{release();await context.unrouteAll({behavior:'wait'})}
+});
+
+for(const mode of ['polling','validation','recovery','pending']){
+ test('visitor history reconnect clears only polling notices: '+mode,{timeout:30000},async t=>{
+  const {context,visitor,fixture}=await environment(t,390);
+  if(mode==='recovery'){fixture('enable-recovery');await visitor.reload()}
+  await create(visitor);
+  const sends=[];let lose=true;
+  if(mode==='pending'){
+   await context.route('**/support-api.php',async route=>{
+    const input=route.request().postDataJSON();
+    if(input?.action==='visitor-send'){
+     sends.push(input.client_id);const response=await route.fetch();
+     if(lose){lose=false;return route.abort('failed')}
+     return route.fulfill({response});
+    }return route.continue();
+   });
+   await visitor.getByLabel('Message',{exact:true}).fill('Keep this uncertain visitor message');
+   await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+   await visitor.locator('#status').filter({hasText:'Retry keeps its original ID.'}).waitFor();
+  }else await visitor.getByLabel('Message',{exact:true}).fill('Keep this offline message draft');
+  if(mode!=='pending'){await context.setOffline(true);await visitor.locator('#status').filter({hasText:'You are offline.'}).waitFor();}
+  let protectedNotice=mode==='pending'?await visitor.locator('#status').innerText():'';
+  if(mode==='validation'){
+   await visitor.getByLabel('Message',{exact:true}).fill('   ');
+   await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+   await visitor.locator('#status').filter({hasText:'Enter a message of at most'}).waitFor();
+   protectedNotice=await visitor.locator('#status').innerText();
+  }
+  if(mode==='recovery'){
+   await visitor.getByLabel('Message',{exact:true}).fill('');
+   await visitor.getByText('Save or use a recovery code',{exact:true}).click();
+   await visitor.getByLabel('Your saved recovery code',{exact:true}).fill('invalid recovery JSON');
+   await visitor.getByRole('button',{name:'Recover this conversation',exact:true}).click();
+   await visitor.locator('#status').filter({hasText:'Recovery was not confirmed.'}).waitFor();
+   protectedNotice=await visitor.locator('#status').innerText();
+  }
+  let failHistory=mode!=='polling';
+  if(failHistory){
+   let failures=0;
+   await context.route('**/support-api.php',async route=>{
+    if(failHistory&&route.request().postDataJSON()?.action==='visitor-history'){
+     failures++;return route.fulfill({status:503,json:{error:'Synthetic repeated history failure'}});
+    }
+    return route.fallback();
+   });
+   // Allow two background failures to finish before recording the reconnect message.
+   const failed=()=>visitor.waitForResponse(r=>r.status()===503&&r.request().postDataJSON()?.action==='visitor-history');
+   const first=failed();await context.setOffline(false);await first;await failed();
+   assert.equal(failures,2);
+  }
+  fixture('page-reply');const before=JSON.parse(fixture('counts')).messages;
+  failHistory=false;await context.setOffline(false);
+  await visitor.getByText('You: New message on the older page',{exact:true}).waitFor();
+  if(mode==='polling'){
+   await visitor.locator('#status').filter({hasText:'Connected. Your saved conversation is available.'}).waitFor({timeout:2000});
+   assert.equal(await visitor.locator('#status').getAttribute('data-error'),'false');
+   assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'Keep this offline message draft');
+  }else if(mode==='pending'){
+   assert.equal(await visitor.locator('#status').innerText(),protectedNotice);
+   assert.equal(sends.length,1);assert.equal(JSON.parse(fixture('counts')).messages,before);
+   assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'Keep this uncertain visitor message');
+   await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+   await visitor.locator('#status').filter({hasText:'Message saved.'}).waitFor();
+   assert.equal(sends.length,2);assert.equal(sends[0],sends[1]);
+  }else assert.equal(await visitor.locator('#status').innerText(),protectedNotice);
+  assert.equal(JSON.parse(fixture('counts')).messages,before,'History reconnection must not resend messages.');
+ });
+}
+
+for(const width of [320,1280]){
+ test('saved visitor conversation topic stays plain text and clears with its thread at '+width+'px',{timeout:30000},async t=>{
+  const {visitor,fixture}=await environment(t,width);
+  const topic='Topic <img src=x onerror="window.__supportTopicXss=1"> '+'x'.repeat(90);
+  assert.ok(new TextEncoder().encode(topic).length<=160);
+  await visitor.getByLabel('Topic',{exact:true}).fill(topic);
+  await visitor.getByLabel('Message',{exact:true}).fill('A saved topic context message');
+  await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+  const heading=visitor.getByRole('heading',{name:'Topic: '+topic,exact:true});await heading.waitFor();
+  assert.equal(await visitor.getByLabel('Topic',{exact:true}).isVisible(),false);
+  assert.equal(await visitor.locator('#conversation-topic img').count(),0);
+  assert.equal(await visitor.evaluate(()=>window.__supportTopicXss),undefined);
+  assert.equal(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await visitor.reload();await heading.waitFor();
+  assert.equal(JSON.parse(fixture('counts')).messages,1);
+  visitor.once('dialog',dialog=>dialog.accept());
+  await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
+  assert.equal(await visitor.locator('#conversation-topic').isVisible(),false);
+  assert.equal(await visitor.locator('#conversation-topic').innerText(),'');
+  await visitor.getByLabel('Topic',{exact:true}).fill('A different saved topic');
+  await visitor.getByLabel('Message',{exact:true}).fill('A different thread message');
+  await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+  await visitor.getByRole('heading',{name:'Topic: A different saved topic',exact:true}).waitFor();
+  assert.equal(await heading.count(),0);
+  await visitor.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
+  assert.equal(await visitor.locator('#conversation-topic').isVisible(),false);
+  assert.equal(await visitor.locator('#conversation-topic').innerText(),'');
+ });
+}
 
 for(const oldOutcome of ['saved','failed','forbidden']){
  test('late reply '+oldOutcome+' cannot change a new account send in a shared workspace',{timeout:45000},async t=>{

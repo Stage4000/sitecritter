@@ -100,10 +100,23 @@ PHP;
     for($i=0;$i<241;$i++){$s->execute([str_repeat('a',64),time()+86400,'status-fixture-'.sprintf('%04d',$i),'Status ticket '.$i,$i%2===0?'pending':'open',time(),time()]);}
 } elseif ($command === 'duplicate-subjects') {
     $db->exec("UPDATE support_conversations SET subject='Shared support question' WHERE id IN (100,101)");
+} elseif ($command === 'long-history') {
+    $s=$db->prepare("INSERT INTO support_messages(workspace_id,conversation_id,author_kind,author_id,client_id,visibility,body,created_at) VALUES(1,1,?,?,?,?,?,?)");
+    for($i=1;$i<=240;$i++){
+        $internal=$i%3===0;
+        $s->execute([$internal?'agent':'visitor',$internal?1:0,'history-fixture-'.sprintf('%04d',$i),$internal?'internal':'public',($internal?'PRIVATE PAGED NOTE ':'Paged public message ').$i,time()]);
+    }
+    $db->exec('UPDATE support_conversations SET version=version+240 WHERE id=1');
 } elseif ($command === 'search-tickets') {
     $s=$db->prepare("INSERT INTO support_conversations(workspace_id,site_id,requester_hash,requester_expires,creation_key,subject,created_at,updated_at) VALUES(1,1,?,?,?,?,?,?)");
     for($i=0;$i<241;$i++){$s->execute([str_repeat('a',64),time()+86400,'search-fixture-'.sprintf('%04d',$i),($i%2?'Other':'Findable').' ticket '.$i,time(),time()]);}
     $s->execute([str_repeat('a',64),time()+86400,'search-literal-0001','Invoice 100% _done!',time(),time()]);
+} elseif ($command === 'assignment-tickets') {
+    $db->exec("INSERT INTO support_members VALUES(1,4,'agent',1)");
+    $s=$db->prepare("INSERT INTO support_conversations(workspace_id,site_id,requester_hash,requester_expires,creation_key,subject,status,assigned_user_id,created_at,updated_at) VALUES(1,1,?,?,?,?,?,?,?,?)");
+    for($i=0;$i<363;$i++){
+        $s->execute([str_repeat('a',64),time()+86400,'assignment-fixture-'.sprintf('%04d',$i),'Assignment ticket '.$i,$i%2?'pending':'open',$i%3===0?1:($i%3===1?null:4),time(),time()]);
+    }
 } elseif ($command === 'page-reply') {
     $db->exec("INSERT INTO support_messages(workspace_id,conversation_id,author_kind,author_id,client_id,visibility,body,created_at) VALUES(1,1,'visitor',0,'pagination-message-002','public','New message on the older page',2)");
 } elseif ($command === 'counts') {

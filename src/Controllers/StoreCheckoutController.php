@@ -38,37 +38,79 @@ final class StoreCheckoutController
             $invalidSearch = $rawSearch !== null && (!is_string($rawSearch) || !mb_check_encoding($rawSearch, 'UTF-8')
                 || mb_strlen($rawSearch, 'UTF-8') > 80 || preg_match('/[\x00-\x1F\x7F]/', $rawSearch) === 1);
             $search = !$invalidSearch && is_string($rawSearch) ? trim($rawSearch) : '';
+            $related = null;
+            if ($request->input('related') !== null) {
+                try { $related = $this->identifier($request->input('related')); }
+                catch (DomainException $error) { if (!$detail) { throw $error; } }
+            }
+            $rawFrom = $request->input('saved_from');
+            $rawThrough = $request->input('saved_through');
+            $from = null;
+            $through = null;
+            $invalidDates = false;
+            try {
+                $from = $this->savedDate($rawFrom);
+                $through = $this->savedDate($rawThrough);
+                if ($from !== null && $through !== null && $from > $through) { throw new DomainException('Invalid saved dates.'); }
+            } catch (DomainException) {
+                $invalidDates = true;
+                $from = null;
+                $through = null;
+            }
             $before = null;
+            $after = null;
             $rawBefore = $request->input('before');
-            if (!$invalidSearch && $rawBefore !== null) {
+            $rawAfter = $request->input('after');
+            if (!$invalidSearch && !$invalidDates && ($rawBefore !== null || $rawAfter !== null)) {
                 try {
-                    $before = $this->identifier($rawBefore);
-                } catch (DomainException $error) {
-                    if (!$detail) {
-                        throw $error;
+                    if ($rawBefore !== null && $rawAfter !== null) {
+                        throw new DomainException('Choose one quote page direction.');
                     }
+                    $before = $rawBefore === null ? null : $this->identifier($rawBefore);
+                    $after = $rawAfter === null ? null : $this->identifier($rawAfter);
+                } catch (DomainException $error) {
+                    if (!$detail) { throw $error; }
                     // An invalid list hint never blocks a valid saved quote.
                     $search = '';
+                    $before = null;
+                    $after = null;
                 }
             }
             $context = $this->app->storeCheckoutDrafts()->workspace($customer, $service, $draft,
-                $detail ? null : $before, $detail ? '' : $search);
+                $detail ? null : $before, $detail ? '' : $search, after: $detail ? null : $after, relatedDraftId: $detail ? null : $related, fromDate: $detail ? null : $from, throughDate: $detail ? null : $through);
         } catch (DomainException) {
             return $this->app->render('customer/store-products-unavailable', [], 404);
         } catch (Throwable) {
             return $this->app->render('customer/store-products-unavailable', [], 503);
         }
+        if ($detail && $request->input('download') === 'text') {
+            return new Response(\App\Services\StoreQuoteText::render($context['draft']), 200, [
+                'Content-Type' => 'text/plain; charset=utf-8',
+                'Content-Disposition' => 'attachment; filename="sitecritter-quote-' . (int) $context['draft']['id'] . '.txt"',
+                'Cache-Control' => 'private, no-store, max-age=0',
+                'X-Content-Type-Options' => 'nosniff',
+                'Referrer-Policy' => 'no-referrer',
+            ]);
+        }
         $links = $this->links($service);
         $query = [];
         if ($search !== '') { $query['q'] = $search; }
+        if ($related !== null) { $query['related'] = $related; }
+        if ($from !== null) { $query['saved_from'] = $from; }
+        if ($through !== null) { $query['saved_through'] = $through; }
         if ($before !== null) { $query['before'] = $before; }
+        if ($after !== null) { $query['after'] = $after; }
         $suffix = $query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
         $context['quoteListSuffix'] = $suffix;
         $context['quotesReturnPath'] = $links['quotesPath'] . $suffix;
         $context['quoteSearch'] = $search;
+        $context['quoteRelatedId'] = $related;
         $context['quoteSearchInvalid'] = !$detail && $invalidSearch;
+        $context['quoteDatesInvalid'] = !$detail && $invalidDates;
+        $context['quoteFromDate'] = $invalidDates ? (is_string($rawFrom) && strlen($rawFrom) <= 10 ? $rawFrom : '') : ($from ?? '');
+        $context['quoteThroughDate'] = $invalidDates ? (is_string($rawThrough) && strlen($rawThrough) <= 10 ? $rawThrough : '') : ($through ?? '');
         return $this->app->render('customer/' . ($detail ? 'store-quote-detail' : 'store-quotes'), $context + $links,
-            !$detail && $invalidSearch ? 422 : 200);
+            !$detail && ($invalidSearch || $invalidDates) ? 422 : 200);
     }
 
     private function editor(Request $request, bool $hasVariant, bool $saving): Response
@@ -215,6 +257,17 @@ final class StoreCheckoutController
             return $this->app->render('customer/store-products-unavailable', [], 404);
         }
         return [$this->identifier($user['customer_id'] ?? null), $this->identifier($request->route('id')), $this->identifier($user['id'] ?? null)];
+    }
+
+    private function savedDate(mixed $input): ?string
+    {
+        if ($input === null || $input === '') { return null; }
+        if (!is_string($input) || preg_match('/\A[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}\z/D', $input) !== 1) {
+            throw new DomainException('Invalid saved date.');
+        }
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $input, new \DateTimeZone('UTC'));
+        if ($date === false || $date->format('Y-m-d') !== $input) { throw new DomainException('Invalid saved date.'); }
+        return $input;
     }
 
     private function identifier(mixed $value): int

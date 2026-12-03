@@ -290,8 +290,11 @@ test('customer dashboard searches saved names and domains and can clear the sear
     await input.press('Enter');
     await page.waitForURL(url=>url.searchParams.get('service_search')==='<not a service>');
     assert.equal(await page.getByText('0 matching services',{exact:true}).count(),1);
+    // Native navigation can commit before Chromium focuses the services fragment.
+    await page.waitForFunction(()=>document.activeElement?.id==='services');
     const clear=search.getByRole('link',{name:'Clear search'});
     assert.equal(await clear.getAttribute('href'),'/dashboard#services');
+    await page.waitForFunction(()=>document.activeElement?.id==='services');
     await clear.focus();
     assert.equal(await clear.evaluate(link=>link===document.activeElement),true);
     await Promise.all([
@@ -395,8 +398,17 @@ test('saved DNS host search combines with type and keeps raw record values priva
     await dns.getByRole('button',{name:'Filter records'}).press('Enter');
     await page.waitForURL(origin+'/services/10?dns_type=TXT&dns_host=not-there#dns-records');
     assert.match(await dns.getByRole('status').textContent(),/No saved DNS records match/);
-    await dns.getByRole('link',{name:'Show all saved records'}).press('Enter');
-    await page.waitForURL(origin+'/services/10#dns-records');
+    // Native fragment focus can settle after the filtered document first becomes observable.
+    await page.waitForFunction(()=>document.activeElement?.id==='dns-records');
+    const clear=dns.getByRole('link',{name:'Show all saved records'});
+    assert.equal(await clear.getAttribute('href'),'/services/10#dns-records');
+    await clear.focus();
+    assert.equal(await clear.evaluate(link=>link===document.activeElement),true);
+    await Promise.all([
+        page.waitForURL(origin+'/services/10#dns-records',{waitUntil:'commit'}),
+        page.keyboard.press('Enter'),
+    ]);
+    await dns.getByRole('list',{name:'Saved DNS records'}).waitFor();
     assert.equal(await dns.getByRole('list',{name:'Saved DNS records'}).getByRole('listitem').count(),2);
     await fits(page);
 });

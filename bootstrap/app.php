@@ -47,6 +47,9 @@ $app->router()->post('/support/services/{id}/pages/{pageId}', [App\Controllers\C
 $app->router()->get('/templates/{id}/preview', static fn (App\Http\Request $request, App\Application $app) =>
     (new App\Controllers\TemplatePreviewController($app))->show($request));
 $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'catalog']);
+$app->router()->get('/trials/{id}', [App\Controllers\SignupTrialController::class, 'show']);
+$app->router()->post('/trials/{id}', [App\Controllers\SignupTrialController::class, 'accept']);
+$app->router()->post('/trials/{id}/cancel', [App\Controllers\SignupTrialController::class, 'cancel']);
 $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
 $app->router()->post('/orders/free-website', [App\Controllers\CustomerController::class, 'startFreeWebsite']);
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);
@@ -112,6 +115,8 @@ $app->router()->post('/admin/customer-preview/end', [App\Controllers\AdminCustom
 $app->router()->post('/admin/customers/{id}/switch', [App\Controllers\CustomerSupportController::class, 'switchAdmin']);
 $app->router()->post('/admin/customer-support/end', [App\Controllers\CustomerSupportController::class, 'end']);
 $app->router()->get('/admin/products', [App\Controllers\AdminController::class, 'products']);
+$app->router()->get('/admin/trial-offers', [App\Controllers\AdminSignupTrialOffersController::class, 'index']);
+$app->router()->post('/admin/trial-offers/{id}', [App\Controllers\AdminSignupTrialOffersController::class, 'save']);
 $app->router()->post('/admin/products', [App\Controllers\AdminController::class, 'storeProduct']);
 $app->router()->post('/admin/products/{id}/edit', [App\Controllers\AdminController::class, 'updateProduct']);
 $app->router()->post('/admin/products/{id}/remove-from-sale', [App\Controllers\AdminController::class, 'removeProductFromSale']);
