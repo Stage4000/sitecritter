@@ -13,8 +13,9 @@ $filteredPath = $articlesPath . ($filterQuery !== '' ? '?' . $filterQuery : '');
     <h1>Articles</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <p>Write and save articles here without changing your website’s design.</p>
-    <p>Articles in this workspace are private drafts. Publishing is not available in this version.</p>
+    <p>Saving here keeps a private draft. Publishing and automatic scheduling require a separate checked release review.</p>
     <a class="site-link" href="<?= e($articlesPath . '/new') ?>">Write an article</a>
+    <a class="site-link" href="<?= e($articlesPath . '/planner') ?>">Open editorial planner</a>
 
     <?php if (!empty($notice)): ?><p class="article-notice" role="alert"><?= e($notice) ?></p><?php endif; ?>
     <form class="my-4" method="get" action="<?= e($articlesPath) ?>" role="search" aria-label="Search article draft titles">
