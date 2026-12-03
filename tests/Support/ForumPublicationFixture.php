@@ -14,7 +14,13 @@ use PDO;
 use RuntimeException;
 
 /** A real SQL connection with explicit transaction-outcome fault injection. */
-final class ForumPublicationPdo extends PDO
+if (class_exists(\Pdo\Sqlite::class)) {
+    class_alias(\Pdo\Sqlite::class, __NAMESPACE__ . '\\ForumPublicationPdoBase');
+} else {
+    class_alias(PDO::class, __NAMESPACE__ . '\\ForumPublicationPdoBase');
+}
+
+final class ForumPublicationPdo extends ForumPublicationPdoBase
 {
     public ?string $commitFault = null;
     public int $commits = 0;
@@ -54,7 +60,12 @@ final class ForumPublicationFixture
         ]);
         if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
             $this->pdo->exec('PRAGMA foreign_keys=ON');
-            $this->pdo->sqliteCreateFunction('NOW', static fn (): string => '2026-12-03 20:00:00');
+            $now = static fn (): string => '2026-12-03 20:00:00';
+            if ($this->pdo instanceof \Pdo\Sqlite) {
+                $this->pdo->createFunction('NOW', $now);
+            } else {
+                $this->pdo->sqliteCreateFunction('NOW', $now);
+            }
         }
         $this->app = new class($this) extends Application {
             private readonly Database $fixtureDatabase;
