@@ -26,10 +26,13 @@ async function api(action,extra={}){
   body:JSON.stringify({action,site,capability:saved?.capability||'',workspace:saved?.workspace||0,conversation:saved?.conversation||0,...extra})});
  const value=await r.json();if(!r.ok){const e=Error(value.error||'Support unavailable');e.status=r.status;throw e}return value;
 }
-function clearConversationContext(){
- $('subject').value='';$('body').value='';$('message-form').querySelector('button').disabled=false;
+function clearConversationIndicators(){
  $('visitor-ticket-state').textContent='';$('visitor-ticket-state').hidden=true;
  $('conversation-topic').textContent='';$('conversation-topic').hidden=true;
+}
+function clearConversationContext(){
+ $('subject').value='';$('body').value='';$('message-form').querySelector('button').disabled=false;
+ clearConversationIndicators();
 }
 function showConversationTopic(value){
  const target=$('conversation-topic'),text=typeof value==='string'&&value.trim()?'Topic: '+value:'';
@@ -126,7 +129,7 @@ if($('recover-form')){
    if(Number(ack.access_expires)*1000<=Date.now()){
     showKit(replacement,true,true);say('Recovery confirmed. Save the replacement recovery code, then use it to renew browser access.');return;
    }
-   generation++;saved={capability:keys.capability,creationId:old.creation_id,conversation:Number(ack.conversation_id),workspace:Number(ack.workspace_id),expires:Number(ack.access_expires)*1000,recoveryHash:await sha(keys.proof)};persist();cursor=0;rendered.clear();$('messages').replaceChildren();clearConversationContext();$('subject-label').hidden=true;$('subject').required=false;
+   generation++;saved={capability:keys.capability,creationId:old.creation_id,conversation:Number(ack.conversation_id),workspace:Number(ack.workspace_id),expires:Number(ack.access_expires)*1000,recoveryHash:await sha(keys.proof)};persist();cursor=0;rendered.clear();$('messages').replaceChildren();$('subject').value='';clearConversationIndicators();$('subject-label').hidden=true;$('subject').required=false;
    showKit(replacement,true,true);say('Conversation recovered. Save the replacement recovery code; the previous code is now replaced.');await refresh();
   }catch(error){say(error.message+' Recovery was not confirmed. Keep your original code and encrypted retry; re-enter the same code to retry. A prepared replacement becomes valid only if recovery was saved.',true)}finally{e.submitter.disabled=false}
  };

@@ -593,6 +593,42 @@ test('saved visitor recovery rotates both keys after expiry and encrypted interr
     if(process.env.SUPPORT_SCREENSHOT_DIR)await visitor.screenshot({path:resolve(process.env.SUPPORT_SCREENSHOT_DIR,'support-recovered-visitor-390.png'),fullPage:true});
 });
 
+test('recovering a conversation preserves a draft typed while the response is pending', {timeout:60000},async t=>{
+    const {context,visitor,agent,origin,fixture}=await environment(t,390);fixture('enable-recovery');await visitor.reload();
+    await visitor.getByText('Save or use a recovery code',{exact:true}).click();
+    await visitor.getByRole('button',{name:'Prepare a recovery code before the first message',exact:true}).click();
+    const oldKit=JSON.parse(await visitor.getByLabel('Private recovery code',{exact:true}).inputValue());
+    await visitor.getByRole('button',{name:'I saved the recovery code',exact:true}).click();
+    await create(visitor);await open(agent,origin);
+    fixture('expire-visitors');await visitor.reload();
+    let entered;const pendingResponse=new Promise(resolve=>{entered=resolve});
+    let release;const released=new Promise(resolve=>{release=resolve});
+    let recoverRequests=0;
+    await context.route('**/support-api.php',async route=>{
+        if(route.request().method()==='POST'&&route.request().postDataJSON().action==='recover'){
+            recoverRequests++;
+            const response=await route.fetch();
+            entered();await released;await route.fulfill({response});return;
+        }
+        await route.continue();
+    });
+    await visitor.getByText('Save or use a recovery code',{exact:true}).click();
+    await visitor.getByLabel('Your saved recovery code',{exact:true}).fill(JSON.stringify(oldKit));
+    await visitor.getByRole('button',{name:'Recover this conversation',exact:true}).click();
+    await pendingResponse;
+    const draft='Typed while recovery was waiting, not sent';
+    await visitor.getByLabel('Message',{exact:true}).fill(draft);
+    release();
+    await visitor.locator('#status').filter({hasText:'Conversation recovered.'}).waitFor();
+    await visitor.getByRole('heading',{name:'Topic: Synthetic browser ticket',exact:true}).waitFor();
+    assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),draft);
+    assert.equal(recoverRequests,1);
+    assert.equal(await visitor.getByText('You: '+draft,{exact:true}).count(),0);
+    visitor.once('dialog',dialog=>dialog.accept());
+    await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
+    assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'');
+});
+
 test('uncertain configuration creation resumes the same password-confirmed operation after reload without storing inputs', {timeout:60000},async t=>{
     const {context,agent,origin,fixture}=await environment(t,1280);
     await agent.goto(origin+'/support/settings/');
