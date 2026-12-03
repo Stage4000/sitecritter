@@ -27,6 +27,7 @@ async function api(action,extra={}){
  const value=await r.json();if(!r.ok){const e=Error(value.error||'Support unavailable');e.status=r.status;throw e}return value;
 }
 function clearConversationContext(){
+ $('subject').value='';$('body').value='';$('message-form').querySelector('button').disabled=false;
  $('visitor-ticket-state').textContent='';$('visitor-ticket-state').hidden=true;
  $('conversation-topic').textContent='';$('conversation-topic').hidden=true;
 }
@@ -67,14 +68,21 @@ $('message-form').onsubmit=async e=>{
  if(!saved?.conversation&&(!subject.trim()||new TextEncoder().encode(subject.trim()).length>160)){say('Enter a subject of at most 160 UTF-8 bytes.',true);return}
  if(pending&&JSON.stringify(pending.draft)!==JSON.stringify(draft)){say('Retry the unchanged message before composing another.',true);return}
  const retrying=pending!==null;
- ensureSaved();pending??={draft,id:saved.conversation?crypto.randomUUID():saved.creationId};e.submitter.disabled=true;
+ ensureSaved();pending??={draft,id:saved.conversation?crypto.randomUUID():saved.creationId};
+ const operation=pending,access=saved,sendGeneration=generation,button=e.submitter;
+ const owns=()=>pending===operation&&saved===access&&generation===sendGeneration;
+ button.disabled=true;
  try{
-  if(!saved.conversation){
-   const c=await api('start',{subject,body,client_id:pending.id,recovery_hash:saved.recoveryHash||''});
-   saved.conversation=Number(c.id);saved.workspace=Number(c.workspace_id);saved.expires=Number(c.access_expires)*1000;persist();$('subject-label').hidden=true;$('subject').required=false;
-  }else await api('visitor-send',{body,client_id:pending.id});
+  if(!access.conversation){
+   const c=await api('start',{subject,body,client_id:operation.id,recovery_hash:access.recoveryHash||''});
+   if(!owns())return;
+   access.conversation=Number(c.id);access.workspace=Number(c.workspace_id);access.expires=Number(c.access_expires)*1000;persist();$('subject-label').hidden=true;$('subject').required=false;
+  }else await api('visitor-send',{body,client_id:operation.id});
+  if(!owns())return;
   pending=null;if($('body').value===body)$('body').value='';say(storage?'Message saved. You can return using this browser.':'Message saved. Browser storage is unavailable; keep this page open to retain access.');await refresh();
- }catch(error){if(!retrying&&[400,422].includes(error.status))pending=null;say(error.message+' Your message remains here. Retry keeps its original ID.',true)}finally{e.submitter.disabled=false}
+ }catch(error){if(!owns())return;if(!retrying&&[400,422].includes(error.status))pending=null;say(error.message+' Your message remains here. Retry keeps its original ID.',true)}finally{
+  if(generation===sendGeneration&&saved===access&&(pending===operation||pending===null))button.disabled=false;
+ }
 };
 function hideKit(){kit=null;kitConfirmed=false;kitReplacement=false;if($('kit-panel')){$('kit-panel').hidden=true;$('recovery-kit').value=''}}
 function showKit(value,confirmed,replacement){kit=value;kitConfirmed=confirmed;kitReplacement=replacement;$('kit-panel').hidden=false;$('recovery-kit').value=JSON.stringify(value);$('saved-kit').disabled=replacement&&!confirmed;$('recovery-details').open=true;}
@@ -124,7 +132,8 @@ if($('recover-form')){
  };
 }
 $('new').onclick=()=>{
- if(!confirm('Start a different conversation? This browser will stop retaining access to this one. Keep any saved recovery code separately.'))return;
+ const warning=pending?' A message awaiting confirmation may already be saved. Starting again abandons its retry.':'';
+ if(!confirm('Start a different conversation? Your topic and message drafts will be cleared. This browser will stop retaining access to this one. Keep any saved recovery code separately.'+warning))return;
  clearConversationContext(); generation++;saved=null;pending=null;cursor=0;rendered.clear();try{localStorage.removeItem(storageKey)}catch{}
  hideKit();if($('old-kit'))$('old-kit').value='';$('messages').replaceChildren();$('subject-label').hidden=false;$('subject').required=true;say('Ready for a new conversation.');
 };
