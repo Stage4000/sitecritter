@@ -101,7 +101,10 @@ $app->router()->post('/admin/domains/registrar-sync/run', [App\Controllers\Admin
 $app->router()->post('/admin/ssl/renewals/run', [App\Controllers\AdminController::class, 'runSslRenewalSweep']);
 $app->router()->post('/admin/dns/reconcile/run', [App\Controllers\AdminController::class, 'runDnsReconciliationSweep']);
 $app->router()->post('/admin/mail/reconcile/run', [App\Controllers\AdminController::class, 'runMailboxReconciliationSweep']);
-$app->router()->post('/admin/alerts/{id}/acknowledge', [App\Controllers\AdminController::class, 'acknowledgeAlert']);
+$app->router()->get('/admin/alerts', [App\Controllers\AdminOperatorAlertsController::class, 'index']);
+$app->router()->get('/admin/alerts/{id}', [App\Controllers\AdminOperatorAlertsController::class, 'show']);
+$app->router()->post('/admin/alerts/{id}/triage', [App\Controllers\AdminOperatorAlertsController::class, 'update']);
+$app->router()->post('/admin/alerts/{id}/acknowledge', [App\Controllers\AdminOperatorAlertsController::class, 'legacyAcknowledge']);
 $app->router()->get('/admin/customers', [App\Controllers\AdminController::class, 'customers']);
 $app->router()->get('/admin/support', static function (App\Http\Request $request, App\Application $app): App\Http\Response {
     return (new App\Controllers\AdminSupportInboxController($app))->index();

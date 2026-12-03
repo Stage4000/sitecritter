@@ -28,6 +28,7 @@ async function open(t, entry, width = 390) {
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: css });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url))});
         if (url.pathname === '/assets/forum-publication.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/forum-publication.css', import.meta.url))});
+        if (url.pathname === '/assets/operator-alerts.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/operator-alerts.css', import.meta.url))});
         return route.abort();
     });
     const page = await context.newPage(); await page.goto('https://labels.example.test/' + entry.file);
