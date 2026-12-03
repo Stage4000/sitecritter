@@ -469,6 +469,7 @@ class Application
             BuilderController::class => new BuilderController($this),
             \App\Controllers\BuilderPublicationController::class => new \App\Controllers\BuilderPublicationController($this),
             \App\Controllers\BlogReleaseController::class => new \App\Controllers\BlogReleaseController($this),
+            \App\Controllers\BlogTopicsController::class => new \App\Controllers\BlogTopicsController($this),
             \App\Controllers\BlogController::class => new \App\Controllers\BlogController($this),
             \App\Controllers\BlogPlannerController::class => new \App\Controllers\BlogPlannerController($this),
             \App\Controllers\ForumController::class => new \App\Controllers\ForumController($this),

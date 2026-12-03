@@ -12,7 +12,11 @@ use App\Services\BlogLayoutSnapshot;
 final class BlogController
 {
     public function __construct(private readonly Application $app, private readonly ?\DateTimeImmutable $timePreviewClock = null) {}
-    public function index(Request $r):Response{return $this->handle($r,'list');}
+    public function index(Request $r):Response
+    {
+        if ($r->input('view') === 'approvals') return (new BlogApprovalsController($this->app, $this->timePreviewClock))->index($r);
+        return $this->handle($r,'list');
+    }
     public function create(Request $r):Response{return $this->handle($r,'new');}
     public function edit(Request $r):Response{return $this->handle($r,'edit');}
     public function saveNew(Request $r):Response{return $this->handle($r,'save-new');}

@@ -2,8 +2,12 @@
 $forumPath = '/services/' . (int) $service['id'] . '/forum';
 $threadSearch ??= '';
 $threadSearchInvalid ??= false;
-$threadUrl = static function (?int $categoryId, string $search, ?int $cursor = null) use ($forumPath): string {
-    $query = array_filter(['category' => $categoryId, 'q' => $search, 'before' => $cursor],
+$threadLockFilter ??= '';
+$threadLockFilterInvalid ??= false;
+$threadFilterInvalid = $threadSearchInvalid || $threadLockFilterInvalid;
+$hasThreadFilters = $threadSearch !== '' || $threadLockFilter !== '';
+$threadUrl = static function (?int $categoryId, string $search, ?int $cursor = null, ?string $lock = null) use ($forumPath, $threadLockFilter): string {
+    $query = array_filter(['category' => $categoryId, 'q' => $search, 'before' => $cursor, 'lock'=>$lock ?? $threadLockFilter],
         static fn (mixed $value): bool => $value !== null && $value !== '');
     return $forumPath . '/threads' . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
 };
@@ -29,6 +33,12 @@ $activeCategoryId = $category === null ? null : (int) $category['id'];
         <?php if ($activeCategoryId !== null): ?>
             <input type="hidden" name="category" value="<?= $activeCategoryId ?>">
         <?php endif; ?>
+        <label class="form-label fw-semibold" for="forum-thread-lock">Thread lock status</label>
+        <select class="form-select w-auto mb-3" id="forum-thread-lock" name="lock" style="min-height:44px"<?= $threadLockFilterInvalid ? ' aria-invalid="true" aria-describedby="forum-lock-error"' : '' ?>>
+            <option value="">All lock states</option>
+            <option value="unlocked"<?= $threadLockFilter === 'unlocked' ? ' selected' : '' ?>>Unlocked threads</option>
+            <option value="locked"<?= $threadLockFilter === 'locked' ? ' selected' : '' ?>>Locked threads</option>
+        </select>
         <label class="form-label fw-semibold" for="forum-thread-search">Search thread titles</label>
         <div class="d-flex flex-wrap gap-2 align-items-center">
             <input class="form-control w-auto mw-100" type="search" id="forum-thread-search" name="q"
@@ -38,6 +48,10 @@ $activeCategoryId = $category === null ? null : (int) $category['id'];
                 <a class="site-link" href="<?= e($threadUrl($activeCategoryId, '')) ?>">Clear search</a>
             <?php endif; ?>
         </div>
+        <?php if ($threadLockFilter !== '' || $threadLockFilterInvalid): ?>
+            <p class="mt-3 mb-0"><a class="site-link" href="<?= e($threadUrl($activeCategoryId, $threadSearch, null, '')) ?>">Clear lock filter</a></p>
+        <?php endif; ?>
+        <?php if ($threadLockFilterInvalid): ?><p class="mb-0 mt-2" id="forum-lock-error" role="alert">Choose All lock states, Unlocked threads or Locked threads, then search again. No thread results are shown until the filter is corrected.</p><?php endif; ?>
         <?php if ($threadSearchInvalid): ?>
             <p class="mb-0 mt-2" id="forum-search-error" role="alert">That search could not be run. Enter up to 120 characters or clear the search to see all threads in this view.</p>
         <?php endif; ?>
@@ -57,12 +71,12 @@ $activeCategoryId = $category === null ? null : (int) $category['id'];
         </details>
     <?php endif; ?>
 
-    <?php if (!$threadSearchInvalid && $threads === []): ?>
+    <?php if (!$threadFilterInvalid && $threads === []): ?>
         <section class="card card-body bg-body-tertiary" aria-labelledby="forum-thread-empty">
-            <h2 class="h5" id="forum-thread-empty"><?= $threadSearch !== '' ? ($before === null ? 'No matching threads' : 'No older matches') : ($before === null ? 'No threads yet' : 'No older threads') ?></h2>
-            <?php if ($threadSearch !== ''): ?>
-                <p class="mb-0">Try a different part of the thread title or clear the search.</p>
-            <?php elseif ($before === null && $category === null && !$threadSearchInvalid): ?>
+            <h2 class="h5" id="forum-thread-empty"><?= $hasThreadFilters ? ($before === null ? 'No matching threads' : 'No older matches') : ($before === null ? 'No threads yet' : 'No older threads') ?></h2>
+            <?php if ($hasThreadFilters): ?>
+                <p class="mb-0">Try another title or lock status, or clear a filter.</p>
+            <?php elseif ($before === null && $category === null && !$threadFilterInvalid): ?>
                 <?php $activeChoices = array_filter($threadCategoryLinks ?? [], static fn (array $entry): bool => !$entry['archived']); ?>
                 <?php if ($activeChoices !== []): ?>
                     <p>Choose a category for your first private discussion.</p>
@@ -79,16 +93,16 @@ $activeCategoryId = $category === null ? null : (int) $category['id'];
                 <p class="mb-0">Start a thread to add the first private discussion to this category.</p>
             <?php endif; ?>
         </section>
-    <?php elseif (!$threadSearchInvalid): ?>
+    <?php elseif (!$threadFilterInvalid): ?>
         <ul class="forum-threads">
             <?php $threadRenderer = new \App\Services\ForumThreadRenderer(); ?>
             <?php foreach ($threads as $entry): ?>
-                <?= $threadRenderer->render((int) $service['id'], $entry, titleSearch: $threadSearch, cursor: $before, fromAllThreads: $activeCategoryId === null) ?>
+                <?= $threadRenderer->render((int) $service['id'], $entry, titleSearch: $threadSearch, cursor: $before, fromAllThreads: $activeCategoryId === null, lockFilter: $threadLockFilter) ?>
             <?php endforeach; ?>
         </ul>
     <?php endif; ?>
 
-    <?php if (!$threadSearchInvalid && ($before !== null || $nextBefore !== null)): ?>
+    <?php if (!$threadFilterInvalid && ($before !== null || $nextBefore !== null)): ?>
         <nav aria-label="Thread pages">
             <?php if ($before !== null): ?><a class="site-link" href="<?= e($threadUrl($activeCategoryId, $threadSearch)) ?>">Newest threads</a><?php endif; ?>
             <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($threadUrl($activeCategoryId, $threadSearch, (int) $nextBefore)) ?>">Older threads</a><?php endif; ?>

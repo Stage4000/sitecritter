@@ -548,13 +548,15 @@ jobs:
         run: |
           SIGNUP_TRIAL_HTML_DIR="$(mktemp -d)"
           TRIAL_SETUP_HTML_DIR="$(mktemp -d)"
-          export SIGNUP_TRIAL_HTML_DIR TRIAL_SETUP_HTML_DIR
-          trap 'rm -rf -- "$SIGNUP_TRIAL_HTML_DIR" "$TRIAL_SETUP_HTML_DIR"' EXIT
+          ADMIN_TRIAL_HTML_DIR="$(mktemp -d)"
+          export SIGNUP_TRIAL_HTML_DIR TRIAL_SETUP_HTML_DIR ADMIN_TRIAL_HTML_DIR
+          trap 'rm -rf -- "$SIGNUP_TRIAL_HTML_DIR" "$TRIAL_SETUP_HTML_DIR" "$ADMIN_TRIAL_HTML_DIR"' EXIT
           php tests/Integration/SignupTrialOffersTest.php
           php tests/Integration/SignupTrialEnrollmentTest.php
           php tests/Integration/SignupTrialConversionTest.php
           php tests/Integration/SignupTrialJourneyTest.php
           php tests/Integration/SignupTrialReviewTest.php
+          php tests/Integration/AdminTrialEnrollmentsTest.php
           php tests/Integration/TrialSetupReviewTest.php
           php tests/Integration/TrialProvisioningTest.php
           php tests/Integration/NativeTrialEntitlementTest.php
@@ -563,7 +565,7 @@ jobs:
           test -s "$SIGNUP_TRIAL_HTML_DIR/canceled.html"
           node --test tests/Browser/SignupTrialReviewTest.mjs
           if [[ "$CI_PHP_PROFILE" == standard ]]; then
-            node --test tests/Browser/TrialSetupReviewTest.mjs
+            node --test tests/Browser/TrialSetupReviewTest.mjs tests/Browser/AdminTrialEnrollmentsTest.mjs
           fi
 
       - name: Run real MariaDB migration CLI regressions

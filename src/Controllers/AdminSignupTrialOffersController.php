@@ -16,6 +16,9 @@ final class AdminSignupTrialOffersController
     public function index(Request $request): Response
     {
         if ((new PlatformSuperAdmin($this->app))->currentAccess() === null) return $this->denied();
+        if ($request->input('view') === 'enrollments') {
+            return (new AdminTrialEnrollmentsController($this->app))->index($request);
+        }
         try {
             $offers = (new SignupTrialOffers($this->app))->adminOffers();
             return $this->app->render('admin/trial-offers', compact('offers'))->withHeaders(['Cache-Control'=>'private, no-store']);
