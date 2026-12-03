@@ -208,6 +208,24 @@ test('linked email points directly to its owning website DNS and HTTPS by keyboa
     assert.equal(await page.getByRole('link',{name:'View DNS records on the hosting service',exact:true}).count(),0);
     assert.equal(await page.getByRole('link',{name:'View HTTPS certificates on the hosting service',exact:true}).count(),0);
 });
+test('mailbox access controls do not offer a status change until saved setup and hold rules permit it',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    for(const [mode,message] of [
+        ['queued','Wait until the mailbox is provisioned'],
+        ['failed','Access changes are unavailable until setup succeeds'],
+        ['held','This mailbox cannot be activated while its email service is on hold'],
+        ['missing','Wait until the mailbox is provisioned'],
+    ]) {
+        await page.goto(origin+'/services/11?mailbox_fixture='+mode+'#mailbox-address-31');
+        const target=page.getByRole('region',{name:'info@first.example.invalid',exact:true});
+        const neighbor=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
+        assert.equal(await target.locator('form[action$="/status"]').count(),0);
+        assert.equal(await neighbor.getByRole('button',{name:'Reactivate mailbox billing@first.example.invalid',exact:true}).count(),1);
+        assert.match(await target.textContent(),new RegExp(message));
+        assert.doesNotMatch(await target.innerHTML(),/Synthetic mailbox provider failure|\/private\/mail\//);
+        await fits(page);
+    }
+});
 for(const width of [320,1440])test(`native mailbox context, large text and form targets at ${width}px`,async t=>{
     const {page}=await environment(t,{width,theme:'dark',javascript:false});await page.goto(origin+'/services/11');
     await page.locator('html').evaluate(el=>el.style.fontSize='200%');await fits(page);await readable(page);
