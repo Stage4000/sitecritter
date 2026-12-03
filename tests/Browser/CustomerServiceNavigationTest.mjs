@@ -460,3 +460,16 @@ test('invoice group counts lead to the exact section by keyboard without JavaScr
     await page.goto(origin+'/dashboard');
     assert.equal(await page.getByRole('navigation',{name:'Invoice sections'}).count(),0);
 });
+
+test('active custom hosting links to recorded health without implying a live site or requiring Builder',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/13?domain_search=FIRST#website');
+    const website=page.locator('#website');
+    await website.getByRole('heading',{name:'Your hosting service is active',exact:true}).waitFor();
+    assert.match(await website.textContent(),/doesn’t confirm that your site is reachable/);
+    assert.doesNotMatch(await website.textContent(),/Website setup needs attention|Contact SiteCritter support/);
+    assert.equal(await website.locator('a[href*="/builder"],form').count(),0);
+    await follow(page,website.getByRole('link',{name:'Review the launch checklist',exact:true}),origin+'/services/13?domain_search=FIRST#site-health');
+    assert.match(await page.locator('#site-health').textContent(),/does not test your live site/);
+    await fits(page);
+});

@@ -4,7 +4,8 @@
     'queued', 'provisioning', 'reactivating' => ['Your website is being prepared', 'You do not need to upload files or change your domain yet. Check this page again for updates.', null, null],
     'runtime_ready' => ['Your website is not public yet', 'Hosting has been prepared, but public access still needs to be verified.', '#site-health', 'Review the launch checklist'],
     'suspended', 'suspending' => ['Website setup is on hold', 'Review the service hold before changing website settings.', !empty($service['suspension_reason']) ? '#service-hold' : null, 'Review the service hold'],
-    'active', 'failed', 'provisioning_failed', 'activation_failed' => ['Website setup needs attention', 'Website details are not available. Contact SiteCritter support with the service name shown above before placing a new order.', null, null],
+    'active' => ['Your hosting service is active', 'If you use a custom website, you don’t need Builder. An active hosting service doesn’t confirm that your site is reachable. The launch checklist shows what’s on record for your domain, HTTPS, and website delivery.', '#site-health', 'Review the launch checklist'],
+    'failed', 'provisioning_failed', 'activation_failed' => ['Website setup needs attention', 'Website details are not available. Contact SiteCritter support with the service name shown above before placing a new order.', null, null],
     default => ['Website details are not available yet', 'Check this page again for updates. If you expected the website to be ready, contact SiteCritter support with the service name shown above.', null, null],
 };
 ?>
