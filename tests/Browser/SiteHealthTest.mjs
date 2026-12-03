@@ -104,7 +104,14 @@ for (const width of [390, 1280]) {
         await page.keyboard.press('Tab');
         assert.equal(await page.locator('#site-health-check-1 + p ~ a').evaluate(el => el === document.activeElement), true);
         assert.equal(requests, 1, 'Jump links must not make a network request');
-        const links = panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a)');
+        const connection = panel.getByRole('link', { name: 'Check website connection', exact: true });
+        assert.equal(await connection.getAttribute('href'), '/services/10/connection');
+        for (let tabs = 0; tabs < 80 && !await connection.evaluate(el => el === document.activeElement); tabs++) await page.keyboard.press('Tab');
+        assert.equal(await connection.evaluate(el => el === document.activeElement), true);
+        assert.equal(await connection.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+        assert.ok((await connection.boundingBox()).height >= 44);
+        assert.equal(requests, 1, 'Inspecting the connection entry must not run a check or navigate');
+        const links = panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a):not([href="/services/10/connection"])');
         assert.deepEqual(await links.evaluateAll(items => items.map(link => link.getAttribute('href'))),
             ['website','domains','ssl','website','backups','domains','ssl','website','backups','website'].map(anchor => '/services/10#' + anchor));
         for (let i = 0; i < 10; i++) {
@@ -130,7 +137,10 @@ for (const width of [390, 1280]) {
         assert.deepEqual(await panel.locator('li .badge').allTextContents(), ['Unknown', 'Unknown', 'Unknown', 'Unknown']);
         assert.equal(await panel.getByRole('heading',{name:/Review first/}).count(),0);
         assert.deepEqual(await panel.getByRole('navigation', { name: 'Jump to a recorded check' }).getByRole('link').allTextContents(), ['Domain and DNS: Unknown','HTTPS: Unknown','Publish state: Unknown','Backup record and coverage: Unknown']);
-        for (const href of await panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a)').evaluateAll(els => els.map(el => el.getAttribute('href')))) assert.ok(href.startsWith('/services/21#'));
+        const unknownConnection = panel.getByRole('link', { name: 'Check website connection', exact: true });
+        assert.equal(await unknownConnection.getAttribute('href'), '/services/21/connection');
+        assert.ok((await unknownConnection.boundingBox()).height >= 44);
+        for (const href of await panel.locator('a:not([href^="#site-health-check-"]):not(.health-dns-guide a):not([href="/services/21/connection"])').evaluateAll(els => els.map(el => el.getAttribute('href')))) assert.ok(href.startsWith('/services/21#'));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         if (process.env.HEALTH_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.HEALTH_SCREENSHOT_DIR, `health-unknown-${width}.png`) });
         const connect = panel.getByRole('link', { name: 'Connect a domain', exact: true });

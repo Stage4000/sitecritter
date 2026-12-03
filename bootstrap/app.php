@@ -55,6 +55,10 @@ $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'cre
 $app->router()->post('/orders/free-website', [App\Controllers\CustomerController::class, 'startFreeWebsite']);
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);
 $app->router()->get('/services/{id}', [App\Controllers\CustomerController::class, 'serviceDetail']);
+$app->router()->get('/services/{id}/connection', [App\Controllers\SiteConnectionController::class, 'workspace']);
+$app->router()->post('/services/{id}/connection', [App\Controllers\SiteConnectionController::class, 'save']);
+$app->router()->get('/services/{id}/connection/challenge/{challengeId}', [App\Controllers\SiteConnectionController::class, 'download']);
+$app->router()->add('HEAD', '/services/{id}/connection/challenge/{challengeId}', [App\Controllers\SiteConnectionController::class, 'download']);
 $app->router()->post('/services/{id}/enroll-builder', [App\Controllers\CustomerController::class, 'enrollBuilder']);
 $app->router()->post('/services/{id}/domains', [App\Controllers\CustomerController::class, 'attachDomain']);
 $app->router()->post('/services/{id}/domains/search', [App\Controllers\CustomerController::class, 'searchDomain']);

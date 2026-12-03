@@ -67,6 +67,7 @@ try {
                 }
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-estimates.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-estimates.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-catalog-publication.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-catalog-publication.css')) });
+                if (url.origin === fixtureOrigin && url.pathname === '/assets/site-connection.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/site-connection.css')) });
                 if (url.href === `${fixtureOrigin}/assets/app.css`) return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/app.css')) });
                 if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
                 if (url.href === `${fixtureOrigin}/favicon.ico`) return route.fulfill({ status: 204 });

@@ -1,0 +1,168 @@
+<?php
+
+declare(strict_types=1);
+
+use Tests\Support\SiteConnectionFixture;
+
+require_once dirname(__DIR__) . '/Support/SiteConnectionFixture.php';
+
+function connection_owner_xpath(string $html): DOMXPath
+{
+    $document = new DOMDocument();
+    @$document->loadHTML('<?xml encoding="UTF-8">' . $html);
+    return new DOMXPath($document);
+}
+/** @return array<string,string> */
+function connection_owner_form(string $html, string $action): array
+{
+    $xpath = connection_owner_xpath($html);
+    $forms = $xpath->query('//form[input[@name="action" and @value="' . $action . '"]]');
+    test_assert_same(1, $forms->length);
+    $fields = [];
+    foreach ($xpath->query('.//input[@type="hidden"]', $forms->item(0)) as $input) {
+        $fields[$input->getAttribute('name')] = $input->getAttribute('value');
+    }
+    return $fields;
+}
+/** @return array{int,array<mixed>,string} */
+function connection_owner_prepare(SiteConnectionFixture $fixture): array
+{
+    [$status, , $html] = $fixture->dispatch('GET', '/services/10/connection');
+    test_assert_same(200, $status);
+    [$status, $headers] = $fixture->dispatch('POST', '/services/10/connection', connection_owner_form($html, 'prepare'));
+    test_assert_same(303, $status);
+    test_assert_same('/services/10/connection', $headers['Location']);
+    return $fixture->dispatch('GET', $headers['Location']);
+}
+
+return [
+    'connection workspace GET action query does not create a challenge and custom sites need no Builder row' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            test_assert_same(null, $fixture->service()->workspace(1, 10, 1)['challenge']);
+            [$status, $headers, $html] = $fixture->dispatch('GET', '/services/10/connection', [], ['action' => 'prepare', 'request_key' => str_repeat('a', 32)]);
+            test_assert_same(200, $status);
+            test_assert_true(str_contains($headers['Cache-Control'], 'no-store'));
+            test_assert_true(str_contains($html, 'example.com'));
+            test_assert_same(1, connection_owner_xpath($html)->query('//button[contains(.,"Prepare verification file")]')->length);
+            test_assert_same(null, $fixture->service()->workspace(1, 10, 1)['website']);
+            test_assert_same(null, $fixture->service()->workspace(1, 10, 1)['challenge']);
+        } finally { $fixture->close(); }
+    },
+    'connection challenge downloads exact attachment bytes with correct HEAD and never includes proof in the workspace' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            [$status, , $html] = connection_owner_prepare($fixture);
+            test_assert_same(200, $status);
+            $link = connection_owner_xpath($html)->query('//a[contains(.,"Download verification file")]')->item(0)->getAttribute('href');
+            [$status, $headers, $bytes] = $fixture->dispatch('GET', $link);
+            test_assert_same(200, $status);
+            test_assert_true(str_starts_with($headers['Content-Disposition'], 'attachment; filename="sitecritter-connection-'));
+            test_assert_same('nosniff', $headers['X-Content-Type-Options']);
+            test_assert_true(str_ends_with($bytes, "\n"));
+            test_assert_true(!str_contains($html, trim($bytes)));
+            [$status, $headHeaders, $body] = $fixture->dispatch('HEAD', $link);
+            test_assert_same(200, $status); test_assert_same('', $body);
+            test_assert_same((string) strlen($bytes), $headHeaders['Content-Length']);
+            test_assert_same($headers['Content-Length'], $headHeaders['Content-Length']);
+            $fixture->now = $fixture->now->modify('+3601 seconds');
+            [$status, $expiredHeaders, $expiredBody] = $fixture->dispatch('GET', $link);
+            test_assert_same(409, $status);
+            [$status, $expiredHeadHeaders, $expiredHeadBody] = $fixture->dispatch('HEAD', $link);
+            test_assert_same(409, $status); test_assert_same('', $expiredHeadBody);
+            test_assert_same((string) strlen($expiredBody), $expiredHeaders['Content-Length']);
+            test_assert_same($expiredHeaders['Content-Length'], $expiredHeadHeaders['Content-Length']);
+            $fixture->actor = null;
+            [$status, $deniedHeaders, $deniedBody] = $fixture->dispatch('GET', $link);
+            test_assert_same(403, $status);
+            [$status, $deniedHeadHeaders, $deniedHeadBody] = $fixture->dispatch('HEAD', $link);
+            test_assert_same(403, $status); test_assert_same('', $deniedHeadBody);
+            test_assert_same((string) strlen($deniedBody), $deniedHeadHeaders['Content-Length']);
+            test_assert_same($deniedHeaders['Content-Length'], $deniedHeadHeaders['Content-Length']);
+        } finally { $fixture->close(); }
+    },
+    'connection mutations require body-only CSRF and fresh current customer identity' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            [, , $html] = $fixture->dispatch('GET', '/services/10/connection');
+            $fields = connection_owner_form($html, 'prepare');
+            $query = $fields; unset($fields['_csrf']);
+            [$status] = $fixture->dispatch('POST', '/services/10/connection', $fields, $query);
+            test_assert_same(403, $status);
+            test_assert_same(null, $fixture->service()->workspace(1, 10, 1)['challenge']);
+            $fixture->actor = null;
+            [$status, $headers] = $fixture->dispatch('GET', '/services/10/connection');
+            test_assert_same(403, $status); test_assert_true(str_contains($headers['Cache-Control'], 'no-store'));
+            $fixture->actor = 2;
+            [$status] = $fixture->dispatch('GET', '/services/10/connection'); test_assert_same(404, $status);
+        } finally { $fixture->close(); }
+    },
+    'connection replacement invalidates stale controls and offers an explicit refresh without a blind retry' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            [, , $html] = connection_owner_prepare($fixture);
+            $check = connection_owner_form($html, 'check');
+            $oldLink = connection_owner_xpath($html)->query('//a[contains(.,"Download verification file")]')->item(0)->getAttribute('href');
+            $replacement = connection_owner_form($html, 'reset') + ['confirm_reset' => '1'];
+            [$status] = $fixture->dispatch('POST', '/services/10/connection', $replacement); test_assert_same(303, $status);
+            [$status, , $conflict] = $fixture->dispatch('POST', '/services/10/connection', $check);
+            test_assert_same(409, $status);
+            test_assert_true(str_contains($conflict, 'Refresh current connection state'));
+            test_assert_same(1, connection_owner_xpath($conflict)->query('//button[contains(.,"Run check") and @disabled]')->length);
+            [$status] = $fixture->dispatch('GET', $oldLink); test_assert_same(409, $status);
+            [$status, , $fresh] = $fixture->dispatch('GET', '/services/10/connection'); test_assert_same(200, $status);
+            test_assert_same(1, connection_owner_xpath($fresh)->query('//button[contains(.,"Run check") and not(@disabled)]')->length);
+        } finally { $fixture->close(); }
+    },
+    'connection HTTP failure guidance distinguishes redirects missing files denied access and server errors without remote diagnostics' => static function (): void {
+        $prior = $GLOBALS['_SESSION'] ?? null;
+        try {
+            $_SESSION = ['_csrf_token' => 'site-connection-presentation'];
+            foreach ([302 => 'Redirects are not followed', 404 => 'verification file was not found', 403 => 'denied public access', 503 => 'returned a server error'] as $httpStatus => $expected) {
+                $connectionWorkspace = [
+                    'service' => ['id' => 10, 'name' => 'Custom website', 'status' => 'active'], 'website' => null,
+                    'revision' => 0, 'targetBinding' => str_repeat('a', 64), 'target' => ['domainId' => 30, 'hostname' => 'example.com', 'httpsUrl' => 'https://example.com/'],
+                    'canPrepare' => true, 'canCheck' => false, 'blockedReason' => 'challenge_required', 'nextCheckAt' => null,
+                    'challenge' => null, 'activeCheck' => null, 'history' => [], 'nextBefore' => null,
+                    'latest' => ['id' => 1, 'hostname' => 'example.com', 'state' => 'failed', 'requestedAt' => '2026-12-03 12:00:00', 'completedAt' => '2026-12-03 12:00:01', 'matchesCurrentTarget' => true, 'isStale' => false,
+                        'dns' => ['state' => 'passed', 'reason' => 'public_addresses', 'observedAt' => '2026-12-03 12:00:01'],
+                        'tls' => ['state' => 'passed', 'reason' => 'verified', 'observedAt' => '2026-12-03 12:00:01'],
+                        'content' => ['state' => 'failed', 'reason' => 'http_status', 'observedAt' => '2026-12-03 12:00:01'], 'addressCount' => 1, 'httpStatus' => $httpStatus],
+                ];
+                $connectionNotice = null; $connectionPaused = false;
+                ob_start(); require dirname(__DIR__, 2) . '/views/customer/site-connection.php'; $html = ob_get_clean();
+                test_assert_true(str_contains($html, $expected));
+                test_assert_same(1, connection_owner_xpath($html)->query('//section[@aria-label="HTTPS connection"]//p[contains(.,"Passed")]')->length);
+                test_assert_same(1, connection_owner_xpath($html)->query('//section[@aria-label="Verification file"]//p[contains(.,"Needs attention")]')->length);
+            }
+        } finally { if ($prior === null) { unset($_SESSION); } else { $_SESSION = $prior; } }
+    },
+    'connection history pages twenty owned observations and keeps native disclosure open across older and newest navigation' => static function (): void {
+        $fixture = new SiteConnectionFixture();
+        try {
+            $fixture->prepare();
+            for ($index = 0; $index < 23; ++$index) {
+                $workspace = $fixture->workspace();
+                if ($workspace['challenge']['state'] === 'expired') {
+                    $fixture->service()->prepare(1, 10, 1, $workspace['revision'], $workspace['targetBinding'], bin2hex(random_bytes(16)), true, true);
+                }
+                $fixture->check(); $fixture->advance(361);
+            }
+            [$status, , $html] = $fixture->dispatch('GET', '/services/10/connection');
+            test_assert_same(200, $status); $xpath = connection_owner_xpath($html);
+            test_assert_same(20, $xpath->query('//details[@id="connection-history"]/details')->length);
+            $older = $xpath->query('//a[contains(.,"Older checks")]')->item(0)->getAttribute('href');
+            $parts = parse_url($older); parse_str($parts['query'], $query);
+            [$status, , $html] = $fixture->dispatch('GET', $parts['path'], [], $query);
+            test_assert_same(200, $status); $xpath = connection_owner_xpath($html);
+            test_assert_same(3, $xpath->query('//details[@id="connection-history"]/details')->length);
+            test_assert_same(1, $xpath->query('//details[@id="connection-history" and @open]')->length);
+            $newest = $xpath->query('//a[contains(.,"Newest checks")]')->item(0)->getAttribute('href');
+            $parts = parse_url($newest); parse_str($parts['query'], $query);
+            [$status, , $html] = $fixture->dispatch('GET', $parts['path'], [], $query);
+            test_assert_same(200, $status); $xpath = connection_owner_xpath($html);
+            test_assert_same(20, $xpath->query('//details[@id="connection-history"]/details')->length);
+            test_assert_same(1, $xpath->query('//details[@id="connection-history" and @open]')->length);
+        } finally { $fixture->close(); }
+    },
+];

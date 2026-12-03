@@ -185,6 +185,12 @@ jobs:
         if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
         run: python3 tests/Integration/BlogCheckedPublicationAcceptance.py
 
+      - name: Verify website connection DNS and HTTPS in an isolated namespace
+        if: (inputs.profile == 'standard' && inputs.lane == 'Backend') || (inputs.profile == 'compatibility' && inputs.lane == 'Backend Core')
+        run: |
+          python3 tests/Integration/SiteConnectionTransportTest.py
+          python3 tests/Integration/SiteConnectionEndToEndTest.py
+
       - name: Run primary MariaDB preparation authority regressions
         if: inputs.lane == 'Backend'
         env:
@@ -197,6 +203,7 @@ jobs:
           php tests/Integration/NativeAdmissionAuthorityTest.php
           php tests/Integration/FpmAuthorityTest.php
           php tests/Integration/ConditionalAdmissionTest.php
+          php tests/Integration/SiteConnectionTransactionTest.php
 
       - name: Run unprivileged installer component acceptance
         if: inputs.lane == 'Backend'
@@ -370,6 +377,7 @@ jobs:
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
+          node --test tests/Browser/SiteConnectionWorkspaceTest.mjs
           node --test tests/Browser/StoreEstimatesTest.mjs
 
       - name: Retain synthetic panel field label evidence
@@ -494,6 +502,7 @@ jobs:
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
+          node --test tests/Browser/SiteConnectionWorkspaceTest.mjs
 
       - name: Retain synthetic panel field label evidence
         if: inputs.profile == 'compatibility' && (always() && inputs.lane == 'Browser A')

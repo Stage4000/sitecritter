@@ -489,6 +489,7 @@ class Application
             \App\Controllers\MemberDownloadController::class => new \App\Controllers\MemberDownloadController($this),
             \App\Controllers\PrivatePageController::class => new \App\Controllers\PrivatePageController($this),
             \App\Controllers\SiteWorkspaceController::class => new \App\Controllers\SiteWorkspaceController($this),
+            \App\Controllers\SiteConnectionController::class => new \App\Controllers\SiteConnectionController($this),
             \App\Controllers\AdminStaffController::class => new \App\Controllers\AdminStaffController($this),
             \App\Controllers\PlatformSuperAdminController::class => new \App\Controllers\PlatformSuperAdminController($this),
             AdminController::class => new AdminController($this),

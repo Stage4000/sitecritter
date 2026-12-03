@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { routeInventory } from './screenshot-inventory.mjs';
 test('Actual registry includes bodyless private downloads, approved catalog photos and public reading HEAD routes', () => {
  const routes = routeInventory(readFileSync(new URL('../../bootstrap/app.php', import.meta.url),'utf8'));
- assert.equal(routes.filter(r=>r.method==='HEAD').length,10);
+ assert.equal(routes.filter(r=>r.method==='HEAD').length,11);
  for(const route of ['/community/{publicationKey}', '/community/{publicationKey}/categories/{categoryId}', '/community/{publicationKey}/threads/{threadId}',
   '/store/{publicationKey}', '/store/{publicationKey}/products/{productId}', '/store/{publicationKey}/media/{mediaFilename}',
   '/services/{id}/store/publication/preview/media/{mediaFilename}']) {
@@ -23,6 +23,15 @@ test('Catalog image exclusions require the exact GET and HEAD image handlers', (
   const declaration="$app->router()->"+start+"'"+route+"', [App\\Controllers\\PublicStoreCatalogController::class, 'media']);";
   assert.equal(routeInventory(declaration).length,1);
   assert.throws(()=>routeInventory(declaration.replace("'media'","'index'")),/Image route handler changed/);
+ }
+});
+test('Verification-file exclusion requires the exact private GET and HEAD download handler', () => {
+ const path='/services/{id}/connection/challenge/{challengeId}';
+ for(const method of ['get','HEAD']) {
+  const start=method==='HEAD'?"add('HEAD',":"get(";
+  const declaration="$app->router()->"+start+"'"+path+"', [App\\Controllers\\SiteConnectionController::class, 'download']);";
+  assert.equal(routeInventory(declaration).length,1);
+  assert.throws(()=>routeInventory(declaration.replace("'download'","'workspace'")),/Text download route handler changed/);
  }
 });
 test('explicit HEAD routes are parsed without swallowing GET requirements',()=>{
