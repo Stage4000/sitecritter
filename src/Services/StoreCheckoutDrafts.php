@@ -17,7 +17,7 @@ final class StoreCheckoutDrafts
     }
 
     /** @return array<mixed> */
-    public function workspace(int $customerId, int $serviceId, ?int $draftId = null, ?int $before = null, string $search = '', ?int $relatedDraftId = null, ?string $fromDate = null, ?string $throughDate = null): array
+    public function workspace(int $customerId, int $serviceId, ?int $draftId = null, ?int $before = null, string $search = '', ?int $after = null, ?int $relatedDraftId = null, ?string $fromDate = null, ?string $throughDate = null): array
     {
         $catalog = $this->app->storeProducts()->workspace($customerId, $serviceId);
         $scope = ['website' => (int) $catalog['website']['id'], 'customer' => $customerId, 'service' => $serviceId];
@@ -80,19 +80,46 @@ final class StoreCheckoutDrafts
             $sql .= ' AND q.created_at <= :saved_through';
             $scope['saved_through'] = $throughDate . ' 23:59:59';
         }
+        if ($before !== null && $after !== null) {
+            throw new DomainException('Choose one quote page direction.');
+        }
+        $filteredSql = $sql;
+        $filteredScope = $scope;
         // Reuse the exact ownership and literal-search predicate, before applying the page cursor.
         $resultTotal = (int) ($this->rows('SELECT COUNT(*) AS total FROM (' . $sql . ') quote_results', $scope)[0]['total'] ?? 0);
         if ($before !== null) {
             $sql .= ' AND q.id < :before';
             $scope['before'] = $before;
+        } elseif ($after !== null) {
+            $sql .= ' AND q.id > :after';
+            $scope['after'] = $after;
         }
-        $drafts = $this->rows($sql . ' ORDER BY q.id DESC LIMIT ' . (self::PAGE_SIZE + 1), $scope);
+        $ascending = $after !== null;
+        $drafts = $this->rows($sql . ' ORDER BY q.id ' . ($ascending ? 'ASC' : 'DESC') . ' LIMIT ' . (self::PAGE_SIZE + 1), $scope);
+        $hasMore = count($drafts) > self::PAGE_SIZE;
+        if ($hasMore) { array_pop($drafts); }
+        if ($ascending) { $drafts = array_reverse($drafts); }
         $next = null;
-        if (count($drafts) > self::PAGE_SIZE) {
-            array_pop($drafts);
-            $next = (int) $drafts[self::PAGE_SIZE - 1]['id'];
+        $newer = null;
+        if ($drafts !== []) {
+            $newestId = (int) $drafts[0]['id'];
+            $oldestId = (int) $drafts[count($drafts) - 1]['id'];
+            if ($ascending) {
+                $newer = $hasMore ? $newestId : null;
+            } else {
+                $next = $hasMore ? $oldestId : null;
+            }
+            if ($before !== null || $after !== null) {
+                // Confirm the opposite page in the same scope, including arbitrary or stale cursor hints.
+                $opposite = $this->rows($filteredSql . ' AND q.id ' . ($ascending ? '<' : '>') . ' :opposite LIMIT 1',
+                    $filteredScope + ['opposite' => $ascending ? $oldestId : $newestId]);
+                if ($opposite !== []) {
+                    if ($ascending) { $next = $oldestId; } else { $newer = $newestId; }
+                }
+            }
         }
-        return array_replace($catalog, ['drafts' => $drafts, 'before' => $before, 'nextBefore' => $next, 'relatedQuote' => $relatedQuote, 'quoteResultTotal' => $resultTotal]);
+        return array_replace($catalog, ['drafts' => $drafts, 'before' => $before, 'after' => $after,
+            'nextBefore' => $next, 'nextAfter' => $newer, 'relatedQuote' => $relatedQuote, 'quoteResultTotal' => $resultTotal]);
     }
 
     /** @return array<mixed> */
