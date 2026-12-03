@@ -874,6 +874,61 @@ for(const width of [390,1280])test('choosing yourself stages assignment until ex
     assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
+test('my assignment queue pages combine with status and subject search while retaining the open draft',{timeout:30000},async t=>{
+ const {agent,origin,fixture,context}=await environment(t,390);fixture('assignment-tickets');
+ await agent.addInitScript(()=>{const interval=window.setInterval.bind(window);window.setInterval=(callback,delay,...args)=>delay===5000?0:interval(callback,delay,...args)});
+ await agent.goto(origin+'/support/?workspace=1');
+ await agent.getByRole('button',{name:/Assignment ticket 362 ·/}).click();
+ await agent.getByRole('heading',{name:'Assignment ticket 362',exact:true}).waitFor();
+ await agent.getByLabel('Reply',{exact:true}).fill('Keep this queue navigation draft');
+ const assignment=agent.getByLabel('Ticket assignment',{exact:true}),apply=agent.getByRole('button',{name:'Filter tickets',exact:true});
+ await assignment.selectOption('mine');await apply.click();
+ await agent.waitForFunction(()=>{const rows=[...document.querySelectorAll('#inbox button')];return rows.length===100&&rows.every(row=>Number(row.dataset.ticketId)%3===1)});
+ await agent.getByRole('button',{name:/Assignment ticket 360 ·/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),100);
+ await agent.getByRole('button',{name:'Older tickets',exact:true}).click();
+ await agent.getByRole('button',{name:/Assignment ticket 0 ·/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),21);
+ assert.equal(await agent.getByRole('heading',{name:'Assignment ticket 362',exact:true}).count(),1);
+ assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep this queue navigation draft');
+ await agent.getByLabel('Ticket status',{exact:true}).selectOption('open');await apply.click();
+ await agent.getByRole('button',{name:/Assignment ticket 360 · open/}).waitFor();
+ assert.equal(await agent.locator('#inbox button').count(),61);assert.equal(await agent.getByRole('button',{name:'Newest tickets',exact:true}).isDisabled(),true);
+ assert.ok((await agent.locator('#inbox button').allTextContents()).every(text=>text.includes(' · open · ')));
+ await agent.getByLabel('Search ticket subjects',{exact:true}).fill('ticket 0');
+ await agent.getByRole('button',{name:'Search',exact:true}).click();
+ await agent.locator('#ticket-search-summary').filter({hasText:'Subject contains: ticket 0.'}).waitFor();
+ await agent.getByRole('button',{name:/Assignment ticket 0 · open/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),1);
+ await agent.getByRole('button',{name:'Clear search',exact:true}).click();
+ await agent.getByRole('button',{name:/Assignment ticket 360 · open/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),61);
+ assert.equal(await assignment.inputValue(),'mine');
+ assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep this queue navigation draft');
+ assert.equal((await context.request.get(origin+'/support-api.php?action=inbox&workspace=2&assignment=mine')).status(),403);
+ assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+test('unassigned queue pages restore their filter on transient failure and clear it on revoked access',{timeout:30000},async t=>{
+ const {agent,origin,fixture,context}=await environment(t,1280);fixture('assignment-tickets');
+ await agent.goto(origin+'/support/?workspace=1');await agent.getByRole('button',{name:/Assignment ticket 362 ·/}).waitFor();
+ const assignment=agent.getByLabel('Ticket assignment',{exact:true}),apply=agent.getByRole('button',{name:'Filter tickets',exact:true});
+ await assignment.selectOption('unassigned');await apply.click();
+ await agent.waitForFunction(()=>{const rows=[...document.querySelectorAll('#inbox button')];return rows.length===100&&rows.every(row=>Number(row.dataset.ticketId)%3===2)});
+ await agent.getByRole('button',{name:/Assignment ticket 361 ·/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),100);
+ await agent.getByRole('button',{name:'Older tickets',exact:true}).click();
+ await agent.getByRole('button',{name:/Assignment ticket 1 ·/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),21);
+ await context.route('**/support-api.php?**',async route=>{
+  const url=new URL(route.request().url());
+  if(url.searchParams.get('action')==='inbox'&&url.searchParams.get('assignment')==='mine')return route.fulfill({status:503,json:{error:'Synthetic assignment filter unavailable'}});
+  return route.continue();
+ });
+ await assignment.selectOption('mine');await apply.click();
+ await agent.locator('#status').filter({hasText:'Synthetic assignment filter unavailable'}).waitFor();
+ assert.equal(await assignment.inputValue(),'unassigned');assert.equal(await agent.locator('#inbox button').count(),21);
+ await context.unrouteAll({behavior:'wait'});fixture('revoke');
+ await assignment.selectOption('mine');await apply.click();
+ await agent.locator('#status').filter({hasText:'Support access'}).waitFor();
+ assert.equal(await assignment.inputValue(),'');assert.equal(await agent.getByLabel('Ticket status',{exact:true}).inputValue(),'');
+ assert.equal(await agent.locator('#inbox button').count(),0);
+});
+
 for(const width of [390,1280]){
  test('explicit support message history pages retain drafts and privacy at '+width+'px',{timeout:30000},async t=>{
   const {visitor,agent,origin,fixture}=await environment(t,width);
