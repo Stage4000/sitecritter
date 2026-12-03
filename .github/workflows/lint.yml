@@ -57,6 +57,14 @@ jobs:
             lane: Browser Appearance
           - profile: compatibility
             lane: Backend Core
+          - profile: compatibility
+            lane: Browser B 2
+          - profile: compatibility
+            lane: Browser B 3
+          - profile: standard
+            lane: Browser Support 2
+          - profile: standard
+            lane: Browser Support 3
     uses: ./.github/workflows/ci-run-lane.yml
     with:
       profile: ${{ matrix.profile }}

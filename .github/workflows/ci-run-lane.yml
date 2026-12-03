@@ -34,7 +34,7 @@ jobs:
 
     steps:
       - name: Reject a profile or lane that would not run tests
-        if: (inputs.profile != 'standard' && inputs.profile != 'compatibility') || !contains(fromJSON('["Backend","Backend Core","Browser A","Browser B","Browser C","Browser Support","Browser Appearance"]'), inputs.lane) || ((inputs.lane == 'Browser Support' || inputs.lane == 'Browser Appearance') && inputs.profile != 'standard') || (inputs.lane == 'Backend Core' && inputs.profile != 'compatibility')
+        if: (inputs.profile != 'standard' && inputs.profile != 'compatibility') || !contains(fromJSON('["Backend","Backend Core","Browser A","Browser B","Browser B 2","Browser B 3","Browser C","Browser Support","Browser Support 2","Browser Support 3","Browser Appearance"]'), inputs.lane) || (contains(fromJSON('["Browser Support","Browser Support 2","Browser Support 3","Browser Appearance"]'), inputs.lane) && inputs.profile != 'standard') || (contains(fromJSON('["Backend Core","Browser B 2","Browser B 3"]'), inputs.lane) && inputs.profile != 'compatibility')
         run: exit 1
 
       - name: Check out repository
@@ -331,14 +331,15 @@ jobs:
           node --test tests/Browser/SiteHealthTest.mjs
 
       - name: Run SupportDesk browser suite
-        if: inputs.profile == 'standard' && inputs.lane == 'Browser Support'
+        if: (inputs.profile == 'standard' && contains(fromJSON('["Browser Support","Browser Support 2","Browser Support 3"]'), inputs.lane)) || (inputs.profile == 'compatibility' && contains(fromJSON('["Browser B 2","Browser B 3"]'), inputs.lane))
         env:
+          SUPPORT_BROWSER_SHARD: ${{ (endsWith(inputs.lane, ' 2') && '2') || (endsWith(inputs.lane, ' 3') && '3') || '1' }}
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
           CHROMIUM_BIN: /usr/bin/google-chrome
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
-          SUPPORT_BROWSER_PARALLEL=1 node --test tests/Browser/SupportDeskTest.mjs
+          node --test tests/Browser/SupportDeskTest.mjs
 
       - name: Run browser suites in shard C
         if: inputs.profile == 'standard' && (inputs.lane == 'Browser C')
@@ -453,14 +454,13 @@ jobs:
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
-          # Start Support first and let one other isolated browser file run alongside it.
-          SUPPORT_BROWSER_PARALLEL=1 node --test --test-concurrency=2 \
-            tests/Browser/SupportDeskTest.mjs \
+          node --test --test-concurrency=2 \
             tests/Browser/EmailAlertSettingsInlineTest.mjs \
             tests/Browser/StoreMediaTest.mjs \
-            tests/Browser/PanelSidebarTest.mjs \
-            tests/Browser/SupportSetupScopeTest.mjs \
-            tests/Browser/SupportBuilderTest.mjs
+            tests/Browser/PanelSidebarTest.mjs
+          node --test tests/Browser/SupportSetupScopeTest.mjs
+          node --test tests/Browser/SupportBuilderTest.mjs
+          SUPPORT_BROWSER_SHARD=1 node --test tests/Browser/SupportDeskTest.mjs
 
       - name: Run browser suites in shard C
         if: inputs.profile == 'compatibility' && (inputs.lane == 'Browser C')
