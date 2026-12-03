@@ -214,8 +214,22 @@ return [
         test_assert_same(null,$policy->savedPublicAddress($altered,$now));
         $altered=$service; $altered['builder_enabled']=true; $altered['website']['builder_enrolled']=1;
         test_assert_same(null,$policy->savedPublicAddress($altered,$now));
+        $altered['builder_enabled']=false;
+        test_assert_same(null,$policy->savedPublicAddress($altered,$now));
         $altered['website']['publish_status']='published';
         test_assert_same('https://website.example.invalid/',$policy->savedPublicAddress($altered,$now));
+
+        foreach ([null, []] as $noWebsite) {
+            $custom = array_replace($service, ['website' => $noWebsite, 'builder_enabled' => true]);
+            $delivery = $policy->checks($custom, $now)[2];
+            test_assert_same('Website delivery', $delivery['title']);
+            test_assert_same('unknown', $delivery['state']);
+            test_assert_same('', $delivery['verified_at']);
+            test_assert_true(str_contains($delivery['description'], 'has not verified public delivery'));
+            test_assert_same('https://website.example.invalid/', $policy->savedPublicAddress($custom, $now));
+            $custom['certificates'] = [$service['certificates'][0]];
+            test_assert_same(null, $policy->savedPublicAddress($custom, $now));
+        }
         ob_start(); require dirname(__DIR__,2).'/views/customer/partials/site-health.php'; $html=(string)ob_get_clean();
         test_assert_true(str_contains($html,'href="https://website.example.invalid/" target="_blank" rel="noopener noreferrer"'));
         test_assert_true(str_contains($html,'SiteCritter has not tested this address.'));

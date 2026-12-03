@@ -71,10 +71,13 @@ final class SiteHealthChecklist
 
         $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         // Saved content ownership does not depend on the current plan's Builder access.
-        $builderOwnsWebsite = in_array($website['builder_enrolled'] ?? null, [1, '1', true], true);
-        if ($website !== [] && ($service['service_type'] ?? null) === 'website_hosting' && !$builderOwnsWebsite) {
-            $checks[] = $this->check($now, 'Website delivery', 'unknown',
-                'This website is managed outside Builder. SiteCritter has not verified public delivery here. Review your hosting setup; you do not need to publish in Builder.',
+        $builderOwnsWebsite = $this->builderOwnsWebsite($website);
+        if (($service['service_type'] ?? null) === 'website_hosting' && !$builderOwnsWebsite
+            && ($website !== [] || ($service['status'] ?? null) === 'active')) {
+            $deliveryText = $website === []
+                ? 'No Builder publication is on record. A custom site does not need Builder. SiteCritter has not verified public delivery here.'
+                : 'This website is managed outside Builder. SiteCritter has not verified public delivery here. Review your hosting setup; you do not need to publish in Builder.';
+            $checks[] = $this->check($now, 'Website delivery', 'unknown', $deliveryText,
                 null, 'Review hosting setup', $base . '#website');
         } else {
             $published = $this->time($website['published_at'] ?? null, $now);
@@ -152,9 +155,9 @@ final class SiteHealthChecklist
     /** @param array<mixed> $service */
     public function savedPublicAddress(array $service, ?DateTimeImmutable $now = null): ?string
     {
+        $website = is_array($service['website'] ?? null) ? $service['website'] : [];
         if (($service['service_type'] ?? null) !== 'website_hosting' || ($service['status'] ?? null) !== 'active'
-            || !is_array($service['website'] ?? null)
-            || (BuilderEnrollmentPolicy::allows($service) && ($service['website']['publish_status'] ?? null) !== 'published')) {
+            || ($this->builderOwnsWebsite($website) && ($website['publish_status'] ?? null) !== 'published')) {
             return null;
         }
 
@@ -199,6 +202,12 @@ final class SiteHealthChecklist
             return null;
         }
         return null;
+    }
+
+    /** @param array<mixed> $website */
+    private function builderOwnsWebsite(array $website): bool
+    {
+        return in_array($website['builder_enrolled'] ?? null, [1, '1', true], true);
     }
 
     private function date(mixed $value): ?DateTimeImmutable

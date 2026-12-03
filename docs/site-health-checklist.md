@@ -31,6 +31,10 @@ outside this read-only screen and their live-provider acceptance is not claimed.
 - Publication shows saved drafts, pending work, failures and explicit withdrawal.
   The withdrawal record carries its own label and timestamp. A saved published
   flag leaves live delivery unknown. A saved publication over 24 hours old is stale.
+  Active custom hosting, including service records with no Builder website row,
+  shows Website delivery as unknown rather than implying that publishing is required.
+  The manual guide can show a saved address only for a canonical primary domain
+  with a current matching certificate record. The address is not a live test.
 - A healthy **backup record** requires a completion within 48 hours, a stored
   path, declared website content with Builder metadata coverage, and the checksum
   and byte count metadata required by restore. Missing or invalid evidence stays
