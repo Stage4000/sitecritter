@@ -23,7 +23,7 @@ const previewFixture = manifest.entries.find(entry => entry.kind === 'route' && 
 if (previewFixture) {
     assert.match(previewFixture.preview_path ?? '', /^\/services\/[1-9][0-9]*\/builder\/pages\/[1-9][0-9]*\/preview$/, 'The editor preview requires a concrete local fixture path');
 }
-const inputs = ['bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php', 'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', 'tests/Browser/ScreenshotCapture.mjs', 'tests/Browser/screenshot-inventory.mjs', 'public/assets/app.css', 'views/layouts/app.php', ...[...inventory.views, ...(inventory.partials || [])].map(v => `views/${v}.php`)]
+const inputs = ['bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php', 'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', 'tests/Browser/ScreenshotCapture.mjs', 'tests/Browser/screenshot-inventory.mjs', 'public/assets/app.css', 'public/assets/store-estimates.css', 'views/layouts/app.php', ...[...inventory.views, ...(inventory.partials || [])].map(v => `views/${v}.php`)]
     .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 mkdirSync(output, { recursive: true });
@@ -62,6 +62,7 @@ try {
                 if (previewFixture && url.href === `${fixtureOrigin}${previewFixture.preview_path}` && request.resourceType() === 'document') {
                     return route.fulfill({ contentType: 'text/html', body: pages.get(previewFixture.id) });
                 }
+                if (url.origin === fixtureOrigin && url.pathname === '/assets/store-estimates.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-estimates.css')) });
                 if (url.href === `${fixtureOrigin}/assets/app.css`) return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/app.css')) });
                 if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
                 if (url.href === `${fixtureOrigin}/favicon.ico`) return route.fulfill({ status: 204 });

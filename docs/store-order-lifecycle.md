@@ -55,6 +55,14 @@ Actual novice/human, assistive technology, physical-device and live storefront
 acceptance must be reported separately; these tests do not complete the Store
 module or authorize public commerce.
 
+## Multi-item private planning
+
+The separate [multi-item estimate workspace](store-multi-item-estimates.md) lets
+owners assemble current products/options, edit a working estimate and explicitly
+save fixed copies with history and safe reuse. Existing single-item checkout
+quotes keep their original routes and snapshots. This planning workflow does
+not activate a shopper cart, orders, stock reservation, payments or fulfillment.
+
 ## Order desk and permissions
 
 The future order desk starts with an order list grouped by payment and
