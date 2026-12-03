@@ -235,6 +235,7 @@ function deviceControls(result){
  $('support-signin').hidden=result.persistent===false;
 }
 function clearPrivate(heading){
+ if($('support-configuration'))$('support-configuration').hidden=true;
  $('reply').querySelector('button').disabled=false;
  clearSearch();epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;activeUser=0;inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
@@ -305,6 +306,7 @@ const requestedWorkspace=initial&&/^[0-9]+$/.test(initial)?Number(initial):0;
   const result=await api('workspaces',{workspace:requestedWorkspace},true);choices('workspace',result.workspaces,'Choose a support workspace');
   activeUser=Number(result.user_id);csrf=result.csrf;deviceControls(result);
   const legacy=result.legacy_workspace_setup===true;
+  if($('support-configuration'))$('support-configuration').hidden=legacy||result.assigned_configuration!==true;
   $('workspace-form').hidden=!legacy;
   const sole=result.workspaces.length===1?String(result.workspaces[0].id):'';
   const requested=initial||(result.persistent===true?sole:'');

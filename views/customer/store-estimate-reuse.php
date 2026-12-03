@@ -1,0 +1,16 @@
+<?php $estimateHeading = 'Use a fixed copy for a new estimate'; require __DIR__ . '/partials/store-estimate-start.php'; ?>
+    <a class="site-link mb-3" href="<?= e($estimatePath . '/copies/' . (int) $savedEstimate['id']) ?>">Back to fixed copy</a>
+    <section class="card card-body mb-3" aria-labelledby="estimate-reuse-heading">
+        <h2 class="h4" id="estimate-reuse-heading"><?= e($savedEstimate['title']) ?></h2>
+        <p>Fixed copy <?= e((string) $savedEstimate['id']) ?> has <?= e((string) count($lines)) ?> item lines and a recorded item total of <?= e(\App\Services\StoreCheckoutDrafts::formatAmount($totalMinor)) ?> USD.</p>
+        <p class="mb-0">This creates a separate working estimate with those recorded terms. The original copy and working estimate stay unchanged. Current prices are not adopted automatically; review changed or unavailable items before saving a new fixed copy.</p>
+    </section>
+    <form class="card card-body" method="post" action="<?= e($estimatePath . '/copies/' . (int) $savedEstimate['id'] . '/reuse') ?>"<?= $notice !== '' ? ' aria-describedby="estimate-notice"' : '' ?>>
+        <?php require __DIR__ . '/partials/store-estimate-fields.php'; ?>
+        <label class="form-label fw-semibold" for="estimate-reuse-title">New estimate name</label>
+        <input class="form-control estimate-input mb-3" id="estimate-reuse-title" name="title" maxlength="150" required value="<?= e($entry['title'] ?? mb_substr('Copy of ' . $savedEstimate['title'], 0, 150, 'UTF-8')) ?>">
+        <label class="form-label fw-semibold" for="estimate-reuse-notes">Private notes for the new estimate</label>
+        <textarea class="form-control mb-3" id="estimate-reuse-notes" name="notes" rows="3" maxlength="2000"><?= e($entry['notes'] ?? $savedEstimate['notes']) ?></textarea>
+        <div><button class="btn btn-primary estimate-action" type="submit">Create separate working estimate</button></div>
+    </form>
+</div>

@@ -321,7 +321,7 @@ final class BlogController
             $topic = $mode === 'list' ? $this->requestedTopic($r) : null;
             $topic = $topic === '' ? null : $topic;
             $context = $this->app->blog()->workspace($customer, $service, $id, $before,
-                includeLayout: $mode === 'preview', topic: $topic, includeTopics: $mode === 'list', titleSearch: $titleSearch);
+                includeLayout: $mode === 'preview', topic: $topic, includeTopics: in_array($mode, ['list','new','edit','save','save-new'], true), titleSearch: $titleSearch);
             if ($mode === 'new' && ($r->input('from_article') !== null || $r->input('from_version') !== null)) {
                 $sourceId = $this->number($r->input('from_article'), 1);
                 $sourceVersion = $this->number($r->input('from_version'), 1);
