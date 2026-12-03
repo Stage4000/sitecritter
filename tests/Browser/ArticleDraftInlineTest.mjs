@@ -12,7 +12,7 @@ const publicRoot = fileURLToPath(new URL('../../public', import.meta.url));
 const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS); let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
-async function environment(t, { width = 390, theme = 'light', javascript = true, fetch = true, asset = true, blocks = true, deferEnhancement = false, intercept } = {}) {
+async function environment(t, { width = 390, theme = 'light', javascript = true, fetch = true, asset = true, blocks = true, deferEnhancement = false, textEncoder = true, intercept } = {}) {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./article-inline-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let stderr = ''; child.stderr.on('data', data => stderr += data); const completed = once(child, 'exit');
@@ -24,6 +24,7 @@ async function environment(t, { width = 390, theme = 'light', javascript = true,
     };
     const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled: javascript, colorScheme: theme });
     if (!fetch) await context.addInitScript(() => { window.fetch = undefined; });
+    if (!textEncoder) await context.addInitScript(() => { window.TextEncoder = undefined; });
     let documents = 0; const posts = [], responses = [], errors = [];
     let releaseEnhancement; const enhancementGate = new Promise(resolve => releaseEnhancement = resolve);
     t.after(() => releaseEnhancement());
@@ -121,15 +122,18 @@ test('Article validation keeps text and help then accepts an explicit correction
     await title(page).fill('Retained validation draft'); await save(page); await waitIdle(page);
     assert.equal(responses.at(-1).status,422); assert.equal(await version(page).inputValue(),'1');
     assert.equal(await title(page).inputValue(),'Retained validation draft');
-    assert.equal(await page.getByLabel('Article web address',{exact:true}).getAttribute('aria-describedby'),'slug-help');
+    assert.ok((await page.getByLabel('Article web address',{exact:true}).getAttribute('aria-describedby')).split(/\s+/).includes('slug-help'));
     await page.getByLabel('Article web address',{exact:true}).fill('corrected'); await save(page); await waitIdle(page); assert.equal(posts.length,2);
     assert.equal(await form(page).getAttribute('data-unsaved'),'false');
 });
-test('Article byte limits reject oversized Unicode text while retaining it for correction',async t=>{
-    const {page,responses,posts}=await environment(t);
-    const body=page.getByLabel('Your article',{exact:true});await body.fill('é'.repeat(25001));await save(page);await waitIdle(page);
-    assert.equal(responses.at(-1).status,422);assert.equal((await body.inputValue()).length,25001);assert.equal(await version(page).inputValue(),'1');
-    await body.fill('Corrected short body');await save(page);await waitIdle(page);assert.equal(posts.length,2);assert.equal(await form(page).getAttribute('data-unsaved'),'false');
+test('Article byte limits prevent oversized Unicode submission while retaining it for correction',async t=>{
+    const {page,posts}=await environment(t);
+    const body=page.getByLabel('Your article',{exact:true});await body.fill('é'.repeat(25001));await save(page);
+    assert.equal(posts.length,0);assert.equal((await body.inputValue()).length,25001);assert.equal(await version(page).inputValue(),'1');
+    assert.equal(await body.evaluate(el=>el.validity.customError),true);
+    assert.match(await page.locator('[data-article-text-size=body]').textContent(),/50,002 of 50,000 bytes.*2 bytes over/);
+    assert.equal(await body.evaluate(el=>el===document.activeElement),true);
+    await body.fill('Corrected short body');await save(page);await waitIdle(page);assert.equal(posts.length,1);assert.equal(await form(page).getAttribute('data-unsaved'),'false');
 });
 test('Article expired CSRF keeps entries and pauses the old tab',async t=>{
     const {page,responses,posts}=await environment(t);await form(page).locator('[name=_csrf]').evaluate(el=>el.value='expired');
@@ -286,4 +290,58 @@ test('Article discard preserves text if a confirmed photo option is no longer av
     await page.locator('[data-article-discard]').click();await waitPaused(page);
     assert.equal(await title(page).inputValue(),'Keep this unsaved title');assert.equal(await version(page).inputValue(),'2');
     assert.equal(posts.length,1);assert.match(await page.locator('[data-article-message]').textContent(),/saved photo choice is no longer listed/);
+});
+
+test('Article byte counters accept the exact Unicode boundary and refresh canonical receipts',async t=>{
+    const {page,posts,responses}=await environment(t);
+    const body=page.getByLabel('Your article',{exact:true});
+    await body.fill('é'.repeat(25000));
+    assert.equal(await body.evaluate(el=>el.validity.customError),false);
+    assert.equal(await page.locator('[data-article-text-size=body]').textContent(),'50,000 of 50,000 bytes.');
+    await save(page);await waitIdle(page);assert.equal(posts.length,1);assert.equal(responses.at(-1).state.content.body.length,25000);
+    await body.fill('  Canonical short body  ');await save(page);await waitIdle(page);
+    assert.equal(await body.inputValue(),'Canonical short body');
+    assert.equal(await page.locator('[data-article-text-size=body]').textContent(),'20 of 50,000 bytes.');
+    assert.match(await body.getAttribute('aria-describedby'),/body-help.*article-body-text-size/);
+});
+test('Article text limits reveal oversized optional fields inside closed details before focusing them',async t=>{
+    const {page,posts}=await environment(t);
+    const details=page.locator('details').filter({has:page.locator('#article-seo-description')});
+    await details.locator('summary').click();
+    const description=page.getByLabel('Search description (optional)',{exact:true});
+    await description.fill('界'.repeat(167));
+    await details.locator('summary').click();
+    assert.equal(await details.evaluate(el=>el.open),false);
+    await save(page);
+    assert.equal(posts.length,0);assert.equal(await details.evaluate(el=>el.open),true);
+    assert.equal(await description.evaluate(el=>el===document.activeElement),true);
+    assert.match(await description.evaluate(el=>el.validationMessage),/501 of 500 bytes/);
+    await description.fill('Corrected description');await save(page);await waitIdle(page);assert.equal(posts.length,1);
+});
+test('Article native fallback still enforces the server byte limit without JavaScript',async t=>{
+    const {page,posts,responses}=await environment(t,{javascript:false});
+    const body=page.getByLabel('Your article',{exact:true});await body.fill('é'.repeat(25001));await save(page);
+    await page.locator('form[data-article-draft][data-unsaved=true]').waitFor();
+    assert.equal(posts.length,1);assert.equal(responses.at(-1).status,422);
+    assert.equal((await body.inputValue()).length,25001);assert.equal(await version(page).inputValue(),'1');
+    assert.equal(responses.at(-1).state.content.body,'Saved article body');
+    assert.equal(await page.locator('[data-article-text-size]').count(),0);
+});
+
+test('Article native text budgets include submitted CRLF bytes when inline saving is unavailable',async t=>{
+    const {page,posts,responses}=await environment(t,{fetch:false});
+    const body=page.getByLabel('Your article',{exact:true});
+    await body.fill('line\n'.repeat(100)+'x'.repeat(49400));
+    assert.equal(await page.locator('[data-article-text-size=body]').textContent(),'50,000 of 50,000 bytes.');
+    assert.equal(await body.evaluate(el=>el.validity.customError),false);
+    await save(page);await page.locator('form[data-article-draft][data-unsaved=false] [name=revision][value="2"]').waitFor({state:'attached'});
+    assert.equal(posts.length,1);assert.equal(Buffer.byteLength(responses.at(-1).state.content.body,'utf8'),50000);
+});
+
+test('Article size feedback gracefully defers to server validation when TextEncoder is unavailable',async t=>{
+    const {page,posts,responses}=await environment(t,{textEncoder:false});
+    const body=page.getByLabel('Your article',{exact:true});await body.fill('é'.repeat(25001));await save(page);await waitIdle(page);
+    assert.equal(posts.length,1);assert.equal(responses.at(-1).status,422);
+    assert.equal(await page.locator('[data-article-text-size]').count(),0);assert.equal((await body.inputValue()).length,25001);
+    await body.fill('Corrected short body');await save(page);await waitIdle(page);assert.equal(posts.length,2);
 });

@@ -139,6 +139,9 @@ $app->router()->get('/admin/audit', [App\Controllers\AdminController::class, 'au
 
 
 $app->router()->get('/services/{id}/articles', [App\Controllers\BlogController::class, 'index']);
+$app->router()->get('/services/{id}/articles/planner', [App\Controllers\BlogPlannerController::class, 'index']);
+$app->router()->post('/services/{id}/articles/planner/review', [App\Controllers\BlogPlannerController::class, 'review']);
+$app->router()->post('/services/{id}/articles/planner/move', [App\Controllers\BlogPlannerController::class, 'move']);
 $app->router()->get('/services/{id}/articles/time-preview', [App\Controllers\BlogController::class, 'timePreview']);
 $app->router()->get('/services/{id}/articles/new', [App\Controllers\BlogController::class, 'create']);
 $app->router()->post('/services/{id}/articles/new', [App\Controllers\BlogController::class, 'saveNew']);

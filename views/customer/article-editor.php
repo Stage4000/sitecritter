@@ -6,6 +6,7 @@ $savedTopic = $article['content']['category'] ?? '';
 ?>
 <div class="site-workspace"><p><?= e($website['name']) ?></p><h1><?= $articleId===null?'Write an article':'Edit article draft' ?></h1>
 <?php require __DIR__.'/partials/site-navigation.php';require __DIR__.'/partials/article-style.php'; ?>
+<script src="/assets/article-text-limits.js?v=article-text-limits-1" defer></script>
 <p><strong>Private draft — not published.</strong><?php if(!$recoveryRequired): ?> Saving here does not change your live website.<?php endif; ?></p>
 <?php if($notice!==''): ?><div class="article-notice" data-article-native-notice role="alert"><strong><?= e($notice) ?></strong></div><?php endif; ?>
 <?php if($unsaved): ?><p data-article-native-notice><strong>Your edits are not confirmed saved.</strong> Keep this page open until you have checked them.</p><?php endif; ?>
@@ -18,7 +19,7 @@ $savedTopic = $article['content']['category'] ?? '';
 <?php if ($articleId!==null): ?><input type="hidden" name="draft_identity" value="<?= e($draftIdentity??'') ?>"><?php endif; ?>
 <?php endif; ?>
 <label for="article-title">Article title</label><input id="article-title" name="title" maxlength="200" required value="<?= e((string)($values['title']??'')) ?>">
-<label for="article-body">Your article</label><textarea class="article-body" id="article-body" name="body" maxlength="50000" aria-describedby="body-help"><?= e((string)($values['body']??'')) ?></textarea><small id="body-help">Write in plain text. Use a blank line between paragraphs.<?php if(!$recoveryRequired): ?> You can save an unfinished draft.<?php endif; ?></small>
+<label for="article-body">Your article</label><textarea class="article-body" id="article-body" name="body" maxlength="50000" aria-describedby="body-help"><?= e((string)($values['body']??'')) ?></textarea><small id="body-help">Write in plain text. Use a blank line between paragraphs. Text limit: 50,000 bytes; accented letters and emoji may use more than one byte each.<?php if(!$recoveryRequired): ?> You can save an unfinished draft.<?php endif; ?></small>
 <label for="article-summary">Short introduction (optional)</label><textarea id="article-summary" name="summary" maxlength="500"><?= e((string)($values['summary']??'')) ?></textarea>
 <details><summary>Photo and article details</summary>
 <label for="article-photo">Photo from this website</label><select id="article-photo" name="asset_id"><option value="">No photo</option><?php foreach($assets as $asset): ?><option value="<?= e((string)$asset['id']) ?>" <?= (string)($values['asset_id']??'')===(string)$asset['id']?'selected':'' ?>><?= e((string)$asset['original_name']) ?></option><?php endforeach; ?></select>
@@ -47,6 +48,7 @@ $savedTopic = $article['content']['category'] ?? '';
 <p>Save first to include your latest changes in the preview. Unsaved changes stay only on this page.</p></form>
 <?php if ($articleId!==null): ?><p id="article-text-copy-help">Text downloads contain saved text only. Save first to include newer edits. Image files and live publication state are not included. Opens in a new tab so your edits stay here.</p><?php endif; ?>
 <?php endif; ?>
+<p><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/planner') ?>">Open editorial planner (new tab)</a> — Save and preview your draft first; plan its time from the original planner tab.</p>
 <section aria-labelledby="article-time-heading">
 <h2 id="article-time-heading">Publication time preview</h2>
 <p id="article-time-help">Check a date, local time and timezone in a separate tab. Your article edits stay here. This does not save a schedule or publish anything.</p>
