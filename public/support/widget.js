@@ -43,13 +43,20 @@ function showTicketState(value){
  const text=['open','pending','resolved'].includes(value)?labels[value]:'Last recorded ticket status: Not available.';
  const target=$('visitor-ticket-state');if(target.textContent!==text)target.textContent=text;target.hidden=false;
 }
+function messageTime(value){
+ if(!['number','string'].includes(typeof value))return null;
+ const seconds=Number(value);if(!Number.isSafeInteger(seconds)||seconds<=0)return null;
+ const date=new Date(seconds*1000);if(!Number.isFinite(date.getTime()))return null;
+ const label=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(date);
+ const time=document.createElement('time');time.className='meta';time.textContent='Saved '+label;time.dateTime=date.toISOString();time.title='Saved '+date.toISOString();return time;
+}
 async function refresh(){
  if(!saved?.conversation||busy||!embedVisible)return;busy=true;const g=generation,revision=noticeRevision;
  try{
   const h=await api('visitor-history',{after:cursor});if(g!==generation)return;
   showConversationTopic(h.ticket?.subject);
   showTicketState(h.ticket?.status);
-  for(const m of h.messages){if(rendered.has(String(m.id)))continue;rendered.add(String(m.id));const p=document.createElement('p');p.className='message';p.textContent=(m.author_kind==='agent'?'Support: ':'You: ')+m.body;$('messages').append(p)}
+  for(const m of h.messages){if(rendered.has(String(m.id)))continue;rendered.add(String(m.id));const p=document.createElement('p');p.className='message';const text=document.createElement('span');text.textContent=(m.author_kind==='agent'?'Support: ':'You: ')+m.body;p.append(text);const time=messageTime(m.created_at);if(time)p.append(document.createElement('br'),time);$('messages').append(p)}
   cursor=Math.max(cursor,Number(h.cursor));
   const notice=historyNotice;historyNotice=null;
   if(notice?.generation===g&&$('status').textContent===notice.text&&$('status').dataset.error==='true'){
