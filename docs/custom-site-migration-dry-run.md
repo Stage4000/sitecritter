@@ -85,7 +85,7 @@ of the archive is rejected. `restore-tree` reconstructs the verified prior
 target in a fresh directory, and the test compares its file checksums and
 HTTP responses against the earlier target.
 
-The `Synthetic custom-site recovery` GitHub Actions workflow runs the same
+The `Synthetic site and MariaDB recovery` GitHub Actions workflow runs the same
 rehearsal. For a handoff, record the source commit and test result together. An
 operator-led rehearsal also needs the source checkpoint, the separately retained
 prior-target archive checksum, and the route, row, and file checks before and after
