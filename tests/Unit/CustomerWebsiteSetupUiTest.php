@@ -11,7 +11,9 @@ return [
             ['runtime_ready', null, 'Your website is not public yet', '#site-health'],
             ['suspended', 'Account hold', 'Website setup is on hold', '#service-hold'],
             ['suspending', null, 'Website setup is on hold', null],
-            ['active', null, 'Website setup needs attention', null],
+            ['active', null, 'Your hosting service is active', '#site-health'],
+            ['failed', null, 'Website setup needs attention', null],
+            ['activation_failed', null, 'Website setup needs attention', null],
             ['provisioning_failed', null, 'Website setup needs attention', null],
             ['unknown', null, 'Website details are not available yet', null],
         ] as [$status, $hold, $message, $link]) {
@@ -24,6 +26,14 @@ return [
                 ob_end_clean();
             }
             test_assert_true(str_contains($html, $message));
+            if ($status === 'active') {
+                test_assert_true(str_contains($html, 'you don’t need Builder'));
+                test_assert_true(str_contains($html, 'doesn’t confirm that your site is reachable'));
+                test_assert_true(!str_contains($html, 'needs attention') && !str_contains($html, 'Contact SiteCritter support'));
+            }
+            if (in_array($status, ['failed', 'provisioning_failed', 'activation_failed'], true)) {
+                test_assert_true(str_contains($html, 'Contact SiteCritter support'));
+            }
             test_assert_true(!str_contains($html, 'run the worker') && !str_contains($html, '<form'));
             test_assert_same($link === null ? 0 : 1, substr_count($html, 'href="'));
             if ($link !== null) test_assert_true(str_contains($html, 'href="' . $link . '"'));
