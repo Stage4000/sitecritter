@@ -104,9 +104,11 @@ return [
         $onboarding = new OnboardingService();
         $service = ['id' => 77, 'service_type' => 'email_service', 'status' => 'active',
             'parent_service' => ['id' => 44], 'domains' => [['id' => 12, 'is_primary' => 1, 'status' => 'ssl_active']],
-            'mailboxes' => [['id' => 1]], 'mail_forwarders' => [['id' => 1]]];
+            'mailboxes' => [['id' => 1, 'status' => 'active']], 'mail_forwarders' => [['id' => 1]]];
         $service['onboarding'] = $onboarding->serviceChecklist($service);
         test_assert_same(null, $service['onboarding']['next_step']);
+        test_assert_same('Setup recorded', $service['onboarding']['status_label']);
+        test_assert_true(str_contains($service['onboarding']['steps'][2]['description'], 'does not verify sign-in or mail delivery'));
         test_assert_same('#services', $onboarding->dashboardSummary([$service])['action_url']);
         test_assert_same('#services', $onboarding->dashboardSummary([['id' => 99]])['action_url']);
         test_assert_same('/catalog', $onboarding->dashboardSummary([])['action_url']);
@@ -115,12 +117,38 @@ return [
         $onboarding = new OnboardingService();
         $email = ['id' => 77, 'service_type' => 'email_service', 'status' => 'active',
             'parent_service' => ['id' => 44], 'domains' => [['id' => 12, 'is_primary' => 1, 'status' => 'ssl_active']],
-            'mailboxes' => [['id' => 1]]];
+            'mailboxes' => [['id' => 1, 'status' => 'active']]];
         $hosting = ['id' => 44, 'service_type' => 'website_hosting', 'status' => 'active'];
         $email['onboarding'] = $onboarding->serviceChecklist($email);
         $hosting['onboarding'] = $onboarding->serviceChecklist($hosting);
         test_assert_same('/services/44#primary-domain', $onboarding->dashboardSummary([$email, $hosting])['action_url']);
         test_assert_same('/services/77#forwarders', $onboarding->dashboardSummary([$email])['action_url']);
+    },
+    'mailbox setup follows the saved lifecycle without suggesting a duplicate' => static function (): void {
+        $policy = new OnboardingService();
+        $service = ['id' => 77, 'service_type' => 'email_service', 'status' => 'active', 'email_accounts' => 2,
+            'parent_service' => ['id' => 44], 'domains' => [['id' => 12, 'is_primary' => 1, 'status' => 'ssl_active']]];
+        foreach ([
+            [['queued'], 'waiting', 'Check mailbox status'],
+            [['failed', 'queued'], 'waiting', 'Check mailbox status'],
+            [['provisioning'], 'waiting', 'Check mailbox status'],
+            [['failed'], 'blocked', 'Review mailboxes'],
+            [['suspended'], 'blocked', 'Review mailboxes'],
+            [['other'], 'waiting', 'Check mailbox status'],
+            [['failed', 'active'], 'complete', null],
+        ] as [$statuses, $expected, $label]) {
+            $service['mailboxes'] = array_map(static fn (string $status): array => ['status' => $status], $statuses);
+            $step = $policy->serviceChecklist($service)['steps'][2];
+            test_assert_same($expected, $step['status']);
+            test_assert_same($label, $step['action_label']);
+            test_assert_same($label === null ? null : '/services/77#business-email', $step['action_url']);
+        }
+        $service['mailboxes'] = [];
+        $service['email_accounts'] = 0;
+        test_assert_same('blocked', $policy->serviceChecklist($service)['steps'][2]['status']);
+        $service['email_accounts'] = 2;
+        $service['status'] = 'queued';
+        test_assert_same('blocked', $policy->serviceChecklist($service)['steps'][2]['status']);
     },
     'the website setup checklist carries the originating website into email plans' => static function (): void {
         $service = ['id' => 44, 'service_type' => 'website_hosting', 'status' => 'active'];

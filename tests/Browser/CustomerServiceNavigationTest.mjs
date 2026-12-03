@@ -210,6 +210,23 @@ for(const width of [320,1440])test(`native mailbox context, large text and form 
     await page.emulateMedia({forcedColors:'active'});const create=page.getByRole('button',{name:'Create mailbox',exact:true});await create.focus();assert.equal(await create.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');await fits(page);
 });
 
+test('email setup shows saved mailbox preparation or failure without suggesting a duplicate',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    for(const [id,state,link,copy] of [
+        [20,'Waiting','Check mailbox status','still being prepared'],
+        [21,'Blocked','Review mailboxes','Mailbox setup needs attention'],
+    ]) {
+        await page.goto(origin+'/services/'+id+'#email-setup');
+        const checklist=page.locator('#email-setup');
+        const step=checklist.locator('.border.rounded').filter({hasText:'Create your first mailbox'});
+        assert.match(await step.textContent(),new RegExp(copy));
+        assert.equal(await step.getByText(state,{exact:true}).count(),1);
+        assert.equal(await checklist.getByRole('link',{name:'Create mailbox',exact:true}).count(),0);
+        await follow(page,step.getByRole('link',{name:link,exact:true}),origin+'/services/'+id+'#business-email');
+        assert.equal(await page.locator('#business-email').evaluate(el=>el===document.activeElement),true);
+        await fits(page);
+    }
+});
 test('domain card distinguishes the previous DNS check from the next action',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/10#ssl');
