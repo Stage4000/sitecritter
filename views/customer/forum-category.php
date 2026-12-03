@@ -1,12 +1,16 @@
 <?php
 $forumPath = '/services/' . (int) $service['id'] . '/forum';
-$categoryPath = $forumPath . '/categories/' . ($category === null ? 'new' : (int) $category['id']);
+$categoryFilters ??= \App\Services\ForumCategoryFilters::fromInput();
+$categoryPath = $categoryFilters->categoryUrl((int) $service['id'], $category === null ? null : (int) $category['id']);
+$forumCategoriesUrl = $categoryFilters->listUrl((int) $service['id']);
+$forumWorkspaceTitle = $category === null ? 'Add category' : 'Edit category';
+$forumWorkspaceDescription = 'Save private category details. Archiving and restoring are separate actions.';
+$forumWorkspaceSection = 'categories';
+$forumWorkspaceBack = ['href' => $forumCategoriesUrl, 'label' => 'Back to categories'];
 ?>
 <?php $unsaved = $values['name'] !== ($category['name'] ?? '') || $values['description'] !== ($category['description'] ?? ''); ?>
 <div class="site-workspace forum-workspace" data-forum-editor data-unsaved="<?= $unsaved ? 'true' : 'false' ?>" data-paused="<?= $reloadRequired ? 'true' : 'false' ?>" data-save-action="Save category">
-    <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
-    <h1><?= $category === null ? 'Add category' : 'Edit category' ?></h1>
-    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <?php require __DIR__ . '/partials/forum-workspace.php'; ?>
 
     <div class="alert alert-warning" role="alert" data-category-feedback<?= $notice === '' ? ' hidden' : '' ?>>
         <p class="mb-0" data-category-error><?= e($notice) ?></p>
@@ -33,7 +37,6 @@ $categoryPath = $forumPath . '/categories/' . ($category === null ? 'new' : (int
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
             <button class="btn btn-primary" type="submit"<?= $reloadRequired ? ' disabled' : '' ?>>Save category</button>
-            <a class="site-link" href="<?= e($forumPath) ?>">Back to categories</a>
         </div>
         <p class="mb-0" id="forum-editor-status" role="status"><?= $unsaved ? 'Your category changes are not confirmed saved. Keep this page open while you review them.' : 'Choose Save category to keep edits. Nothing is published.' ?></p>
     </form>

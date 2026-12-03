@@ -3,9 +3,13 @@ $threadPath = '/services/' . (int) $service['id'] . '/forum/threads/' . (int) $t
 $movePath = $threadPath . '/move';
 ?>
 <div class="site-workspace forum-workspace">
-    <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
-    <h1>Move thread</h1>
-    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <?php
+    $forumWorkspaceTitle = 'Move thread';
+    $forumWorkspaceDescription = 'Choose an active destination for this saved discussion.';
+    $forumWorkspaceSection = 'threads';
+    $forumWorkspaceBack = ['href'=>$threadPath, 'label'=>'Back to thread'];
+    require __DIR__ . '/partials/forum-workspace.php';
+    ?>
     <p>Move <strong><?= e($thread['title']) ?></strong> from <strong><?= e($category['name']) ?></strong> to another active category. The message and lock status stay the same.</p>
     <?php if ($notice !== ''): ?>
         <div class="alert alert-warning" role="alert">
@@ -41,7 +45,6 @@ $movePath = $threadPath . '/move';
         <?php if (!$canMoveOnPage): ?><p>No active destinations on this page. Browse other categories or <a href="/services/<?= (int) $service['id'] ?>/forum">manage categories</a>.</p><?php endif; ?>
     <?php endif; ?>
     <nav aria-label="Category choices">
-        <a class="site-link" href="<?= e($threadPath) ?>">Back to thread</a>
         <?php if (!$reloadRequired && $destinations['before'] !== null): ?><a class="site-link" href="<?= e($movePath) ?>">Newest categories</a><?php endif; ?>
         <?php if (!$reloadRequired && $destinations['nextBefore'] !== null): ?><a class="site-link" href="<?= e($movePath) ?>?before=<?= (int) $destinations['nextBefore'] ?>">Older categories</a><?php endif; ?>
     </nav>

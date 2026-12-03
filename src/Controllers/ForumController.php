@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\ForumCategoryConflict;
+use App\Services\ForumCategoryFilters;
 use App\Services\ForumWritePermissionChanged;
 use DomainException;
 use InvalidArgumentException;
@@ -40,11 +41,15 @@ final class ForumController
                 return $this->app->redirect('/admin');
             }
 
+            $filters = $preview ? ForumCategoryFilters::fromInput() : ForumCategoryFilters::fromInput(
+                $request->input('q'), $request->input('status'), $request->input('before')
+            );
             $context = $this->app->forumCategories()->workspace(
                 $this->customerId($user),
                 $this->id($request->route('id')),
                 null,
-                $preview || $request->input('before') === null ? null : $this->id($request->input('before'))
+                null,
+                $filters
             );
             if ($preview) {
                 // No discussion, report or member data enters the sample view.
@@ -53,7 +58,7 @@ final class ForumController
                     'workspaceSection' => 'forum', 'workspaceForumEditor' => true,
                 ]);
             }
-            return $this->app->render('customer/forum-index', $context + ['workspaceSection' => 'forum']);
+            return $this->app->render('customer/forum-index', $context + ['workspaceSection' => 'forum'], $filters->errors === [] ? 200 : 422);
         } catch (DomainException) {
             return $this->unavailable(404);
         } catch (Throwable) {
@@ -79,6 +84,8 @@ final class ForumController
             $serviceId = $this->id($request->route('id'));
             $categoryId = $request->route('categoryId') === null ? null : $this->id($request->route('categoryId'));
             $context = $this->app->forumCategories()->workspace($customerId, $serviceId, $categoryId);
+            $returnFilters = ForumCategoryFilters::fromInput($request->input('q'), $request->input('status'), $request->input('before'));
+            $context['categoryFilters'] = $returnFilters->errors === [] ? $returnFilters : ForumCategoryFilters::fromInput();
         } catch (DomainException) {
             return $json ? $this->categoryJson(['ok' => false], 404) : $this->unavailable(404);
         } catch (Throwable) {
@@ -102,17 +109,17 @@ final class ForumController
         $notice = '';
         $status = 200;
         if ($request->method() === 'POST') {
-            $action = $request->input('action');
+            $action = $request->bodyInput('action');
             if ($action === 'save') {
                 $values = [
-                    'name' => $this->formValue($request->input('name'), 320),
-                    'description' => $this->formValue($request->input('description'), 1600),
+                    'name' => $this->formValue($request->bodyInput('name'), 320),
+                    'description' => $this->formValue($request->bodyInput('description'), 1600),
                 ];
-                $revision = $this->formValue($request->input('revision'), 10);
+                $revision = $this->formValue($request->bodyInput('revision'), 10);
             }
 
             try {
-                $csrf = $json ? $request->bodyInput('_csrf') : $request->input('_csrf');
+                $csrf = $request->bodyInput('_csrf');
                 if (!is_string($csrf) || !verify_csrf($csrf)) {
                     if ($json) { return $this->categoryJson(['ok' => false], 419); }
                     return $this->app->render('customer/forum-category', $context + [
@@ -133,22 +140,22 @@ final class ForumController
                         $serviceId,
                         $actorId,
                         $categoryId,
-                        $categoryId === null ? null : $this->revision($json ? $request->bodyInput('revision') : $request->input('revision')),
-                        $json ? $request->bodyInput('name') : $request->input('name'),
-                        $json ? ($request->bodyInput('description') ?? '') : $request->input('description', '')
+                        $categoryId === null ? null : $this->revision($request->bodyInput('revision')),
+                        $request->bodyInput('name'),
+                        $request->bodyInput('description') ?? ''
                     );
                     if ($json) { return $this->categoryJson(['ok' => true, 'snapshot' => $this->categorySnapshot($identity, $saved)]); }
                     flash('success', $categoryId === null ? 'Category added.' : 'Category saved.');
                 } elseif ($categoryId !== null && in_array($action, ['archive', 'restore'], true)) {
                     $archived = $action === 'archive';
                     $this->app->forumCategories()->setArchived($customerId, $serviceId, $actorId, $categoryId,
-                        $this->revision($request->input('revision')), $archived);
+                        $this->revision($request->bodyInput('revision')), $archived);
                     flash('success', $archived ? 'Category archived.' : 'Category restored.');
                 } else {
                     throw new InvalidArgumentException('Choose an action on this page.');
                 }
 
-                return $this->app->redirect('/services/' . $serviceId . '/forum', 303);
+                return $this->app->redirect($context['categoryFilters']->listUrl($serviceId), 303);
             } catch (ForumWritePermissionChanged) {
                 return $json ? $this->categoryJson(['ok' => false], 403) : $this->unavailable(403);
             } catch (DomainException) {

@@ -9,18 +9,22 @@ if ($before !== null) {
 $detailSuffix = '?' . http_build_query($detailQuery);
 ?>
 <div class="site-workspace forum-workspace">
-    <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
-    <h1>Owner reports</h1>
-    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <?php
+    $forumWorkspaceTitle = 'Owner reports';
+    $forumWorkspaceDescription = 'Review issues awaiting a decision, or revisit resolved reports.';
+    $forumWorkspaceSection = 'reports';
+    $forumReportsUrl = $filterPath . ($before === null ? '' : '&before=' . (int) $before);
+    require __DIR__ . '/partials/forum-workspace.php';
+    ?>
     <p>Open reports need a review. Resolved reports keep the saved decision available for reference.</p>
 
-    <nav aria-label="Report status">
+    <nav class="site-module-tabs forum-report-filters" aria-label="Report status">
         <a class="site-link" href="<?= e($queuePath) ?>"<?= !$resolved ? ' aria-current="page"' : '' ?>>Open reports</a>
         <a class="site-link" href="<?= e($queuePath) ?>?state=resolved"<?= $resolved ? ' aria-current="page"' : '' ?>>Resolved reports</a>
     </nav>
 
     <?php if ($reports === []): ?>
-        <section class="card card-body bg-body-tertiary" aria-labelledby="report-queue-empty">
+        <section class="site-empty-state" aria-labelledby="report-queue-empty">
             <h2 class="h5" id="report-queue-empty"><?= $before !== null ? 'No older reports' : ($resolved ? 'No resolved reports' : 'No open reports') ?></h2>
             <?php if ($before !== null): ?>
                 <p>There are no more reports in this group. You can return to the newest ones without changing the filter.</p>
@@ -48,7 +52,5 @@ $detailSuffix = '?' . http_build_query($detailQuery);
     <nav aria-label="Report pages and forum links">
         <?php if ($before !== null && $reports !== []): ?><a class="site-link" href="<?= e($filterPath) ?>">Newest reports</a><?php endif; ?>
         <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($filterPath . '&before=' . (int) $nextBefore) ?>">Older reports</a><?php endif; ?>
-        <a class="site-link" href="<?= e($forumPath) ?>/threads">All threads</a>
-        <a class="site-link" href="<?= e($forumPath) ?>">Forum categories</a>
     </nav>
 </div>
