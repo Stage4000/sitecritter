@@ -7,9 +7,14 @@ $threadPath = $thread === null
 ?>
 <?php $unsaved = $values['title'] !== ($thread['title'] ?? '') || $values['body'] !== ($thread['body'] ?? ''); ?>
 <div class="site-workspace forum-workspace" data-forum-thread data-unsaved="<?= $unsaved ? 'true' : 'false' ?>" data-paused="<?= $reloadRequired || $category['archived'] ? 'true' : 'false' ?>">
-    <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
-    <h1><?= $thread === null ? 'Start a thread' : e($thread['title']) ?></h1>
-    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <?php
+    $forumWorkspaceTitle = $thread === null ? 'Start a thread' : $thread['title'];
+    $forumWorkspaceDescription = $thread === null ? 'Start a private discussion in ' . $category['name'] . '.' : 'Read the saved discussion, reply, or manage this thread.';
+    $forumWorkspaceSection = 'threads';
+    $forumWorkspaceBack = ['href'=>$threadResultsPath ?? $categoryPath, 'label'=>isset($threadResultsPath) ? 'Back to thread results' : 'Back to category threads'];
+    $forumWorkspaceAction = $thread !== null && $notice === '' ? ['href'=>$threadPath . '/replies', 'label'=>'Private replies'] : null;
+    require __DIR__ . '/partials/forum-workspace.php';
+    ?>
     <p>Category <a href="<?= e($categoryPath) ?>"><?= e($category['name']) ?></a><?php if ($thread !== null && $thread['locked']): ?> <span class="badge text-bg-secondary">Locked</span><?php endif; ?></p>
     <?php if ($notice !== ''): ?>
         <div class="alert alert-warning" role="alert">
@@ -29,6 +34,8 @@ $threadPath = $thread === null
         <p>This category is archived.<?php if ($thread !== null): ?> Move the thread to an active category to edit it.<?php endif; ?></p>
     <?php endif; ?>
     <?php if (!$category['archived'] || $values['title'] !== ($thread['title'] ?? '') || $values['body'] !== ($thread['body'] ?? '')): ?>
+        <?php if ($thread !== null): ?><details class="forum-edit-panel"<?= $unsaved || $reloadRequired ? ' open' : '' ?>>
+            <summary>Edit thread</summary><?php endif; ?>
         <form method="post" action="<?= e($threadPath) ?>" data-thread-editor class="card card-body d-grid gap-3 mb-4">
             <?= csrf_input() ?>
             <input type="hidden" name="action" value="save">
@@ -53,13 +60,13 @@ $threadPath = $thread === null
             </div>
             <p class="mb-0" id="forum-thread-save-status" role="status"><?= $unsaved ? 'Your thread changes are not confirmed saved. Keep this page open while you review them.' : 'Choose Save thread to keep edits. Nothing is published.' ?></p>
         </form>
+        <?php if ($thread !== null): ?></details><?php endif; ?>
     <?php endif; ?>
 
     <?php if ($thread !== null && $notice === ''): ?>
         <section class="card card-body mb-4" aria-labelledby="forum-thread-settings">
             <h2 class="h5" id="forum-thread-settings">Thread actions</h2>
             <div class="d-flex flex-wrap align-items-center gap-2">
-                <a class="site-link" href="<?= e($threadPath) ?>/replies">Private replies</a>
                 <a class="site-link" href="<?= e($threadPath) ?>/move">Move to another category</a>
                 <a class="site-link" href="<?= e($threadPath) ?>/report">Report thread</a>
                 <?php if (!$category['archived']): ?>
@@ -73,11 +80,6 @@ $threadPath = $thread === null
                 <?php endif; ?>
             </div>
         </section>
-    <?php endif; ?>
-    <?php if (isset($threadResultsPath)): ?>
-        <a class="site-link" href="<?= e($threadResultsPath) ?>">Back to thread results</a>
-    <?php else: ?>
-        <a class="site-link" href="<?= e($categoryPath) ?>">Back to category threads</a>
     <?php endif; ?>
     <script src="/assets/forum-thread.js" defer></script>
 </div>

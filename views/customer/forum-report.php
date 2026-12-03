@@ -20,9 +20,13 @@ $submittedDecision = match ($submittedAction) {
 };
 ?>
 <div class="site-workspace forum-workspace" data-forum-editor data-unsaved="<?= $values['reason'] !== '' ? 'true' : 'false' ?>" data-paused="<?= $reloadRequired ? 'true' : 'false' ?>" data-save-action="<?= $newReport ? 'Save report' : ($resolved ? 'Reopen report' : 'Resolve report') ?>">
-    <p class="text-body-secondary mb-1"><?= e($website['name']) ?></p>
-    <h1><?= $newReport ? 'Report thread' : 'Review report' ?></h1>
-    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <?php
+    $forumWorkspaceTitle = $newReport ? 'Report thread' : 'Review report';
+    $forumWorkspaceDescription = $newReport ? 'Flag an issue for private owner review.' : 'Review the saved issue and record a decision.';
+    $forumWorkspaceSection = 'reports';
+    $forumReportsUrl = $queueReturnPath;
+    require __DIR__ . '/partials/forum-workspace.php';
+    ?>
     <p>Thread <a href="<?= e($threadPath) ?>"><?= e($newReport ? $thread['title'] : $report['thread_title']) ?></a></p>
     <?php if ($notice !== ''): ?>
         <div class="alert alert-warning" role="alert">

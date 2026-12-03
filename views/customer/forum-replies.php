@@ -1,15 +1,21 @@
 <?php $visibility ??= 'all'; ?>
 <div class="site-workspace forum-workspace" data-forum-reply data-unsaved="<?= $posted ? 'true' : 'false' ?>" data-paused="<?= $paused ? 'true' : 'false' ?>">
-    <p><?= e($website['name']) ?></p>
-    <h1>Private replies</h1>
-    <p class="h4"><?= e($thread['title']) ?></p>
-    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
-    <p>Only website owners can reply here. Member participation and public access are not available.</p>
-    <a class="site-link" href="<?= e(substr($repliesPath, 0, -8)) ?>">Back to thread</a>
+    <?php
+    $forumWorkspaceTitle = 'Private replies';
+    $forumWorkspaceDescription = 'Owner discussion for ' . $thread['title'] . '. Replies stay private to this website workspace.';
+    $forumWorkspaceSection = 'threads';
+    $forumWorkspaceBack = ['href'=>substr($repliesPath, 0, -8), 'label'=>'Back to thread'];
+    $forumWorkspaceAction = $available && !$thread['locked'] && !$category['archived']
+        ? ['href'=>'#add-private-reply', 'label'=>'Add reply'] : null;
+    require __DIR__ . '/partials/forum-workspace.php';
+    ?>
+    <details class="forum-opening-message">
+        <summary>Opening message</summary>
     <section class="card card-body my-4" aria-labelledby="reply-opening">
         <h2 class="h5" id="reply-opening">Opening message</h2>
         <p class="forum-description mb-0"><?= e($thread['body']) ?></p>
     </section>
+    </details>
     <?php if ($notice !== ''): ?>
         <div class="alert alert-warning" role="alert">
             <p><?= e($notice) ?></p>
@@ -17,7 +23,7 @@
         </div>
     <?php endif; ?>
     <?php if ($available): ?>
-        <nav class="d-flex flex-wrap gap-3 mb-3" aria-label="Reply visibility">
+        <nav class="site-module-tabs forum-reply-filters" aria-label="Reply visibility">
             <?php foreach (['all' => 'All replies', 'visible' => 'Visible replies', 'hidden' => 'Hidden replies'] as $filter => $label): ?>
                 <a class="site-link" href="<?= e($repliesPath . ($filter === 'all' ? '' : '?visibility=' . $filter)) ?>"<?= $visibility === $filter ? ' aria-current="page"' : '' ?>><?= $label ?></a>
             <?php endforeach; ?>
@@ -51,7 +57,7 @@
             <input type="hidden" name="create_key" value="<?= e($createKey) ?>">
             <input type="hidden" name="thread_revision" value="<?= (int) $thread['revision'] ?>">
             <input type="hidden" name="category_revision" value="<?= (int) $category['revision'] ?>">
-            <h2 class="h5">Add a private reply</h2>
+            <h2 class="h5" id="add-private-reply" tabindex="-1">Add a private reply</h2>
             <label class="form-label" for="forum-reply-body">Reply</label>
             <textarea class="form-control" id="forum-reply-body" name="body" rows="6" required maxlength="6000" aria-describedby="forum-reply-status"><?= e($body) ?></textarea>
             <button class="btn btn-outline-primary" style="min-height:44px" type="button" data-reply-preview aria-controls="forum-reply-preview" aria-expanded="false" hidden>Preview reply</button>

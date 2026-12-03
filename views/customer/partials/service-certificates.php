@@ -13,18 +13,7 @@ $certificateNow = new DateTimeImmutable('now', new DateTimeZone('UTC'));
         $certificateDomain = $certificateDomains[$certificateDomainId] ?? null;
         $certificateStatus = (string) $certificate['status'];
         $rawExpiry = $certificate['expires_at'] ?? null;
-        $expiry = null;
-        if ($certificateStatus === 'active' && is_string($rawExpiry)
-            && preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})?$/D', $rawExpiry) === 1) {
-            try {
-                $parsedExpiry = new DateTimeImmutable($rawExpiry, new DateTimeZone('UTC'));
-                if (DateTimeImmutable::getLastErrors() === false) {
-                    $expiry = $parsedExpiry;
-                }
-            } catch (Exception) {
-                // An unusable timestamp cannot establish expiry.
-            }
-        }
+        $expiry = $certificateStatus === 'active' ? \App\Support\SavedTimestamp::parse($rawExpiry) : null;
         $expired = $expiry !== null && $expiry <= $certificateNow;
         $expiryUnknown = $certificateStatus === 'active' && $expiry === null;
         $statusLabel = match (true) {

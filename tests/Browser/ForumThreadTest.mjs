@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
@@ -18,11 +18,12 @@ let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => { await browser?.close(); });
 
-async function environment(t, width, javaScriptEnabled = true) {
+async function environment(t, width, javaScriptEnabled = true, theme = 'light') {
     const child = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./forum-thread-workflow-fixture.php', import.meta.url))]);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
     let errors = ''; child.stderr.on('data', bytes => { errors += bytes; });
     let context;
+    const pageErrors = [];
     let pending = Promise.resolve();
     const completion = once(child, 'exit');
     t.after(async () => {
@@ -37,21 +38,28 @@ async function environment(t, width, javaScriptEnabled = true) {
         child.stdin.end();
         const [code] = await completion;
         assert.equal(code, 0, errors);
+        assert.equal(errors, '');
+        assert.deepEqual(pageErrors, []);
     });
     const ready = await lines.next(); assert.equal(JSON.parse(ready.value).ready, true, errors);
     const fixture = input => {
         const next = pending.then(async () => { child.stdin.write(JSON.stringify(input) + '\n'); const line = await lines.next(); assert.equal(line.done, false, errors); return JSON.parse(line.value); });
         pending = next.catch(() => {}); return next;
     };
-    context = await browser.newContext({ javaScriptEnabled, viewport: { width, height: 950 } });
+    context = await browser.newContext({ javaScriptEnabled, viewport: { width, height: 950 }, colorScheme: theme });
+    if (javaScriptEnabled) await context.addInitScript(theme => {
+        try { localStorage.setItem('sitecritter:appearance', theme); } catch { /* Opaque initial popup document. */ }
+    }, theme);
+    context.on('page', candidate => candidate.on('pageerror', error => pageErrors.push(error.message)));
     const responses = [];
     await context.route('**/*', async route => {
         const req = route.request(); const url = new URL(req.url());
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
         assert.equal(url.origin, origin, 'No external requests');
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
-        if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
+        if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/forum-thread.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-thread.js', import.meta.url), 'utf8') });
+        if (url.pathname === '/assets/forum-reply.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-reply.js', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/forum-editor.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-editor.js', import.meta.url), 'utf8') });
         // Keep this suite's native category form/guard coverage; the inline suite exercises the enhancement.
         if (url.pathname === '/assets/forum-category-save.js') return route.fulfill({ status: 404, body: '' });
@@ -77,7 +85,8 @@ async function environment(t, width, javaScriptEnabled = true) {
 }
 
 async function keyboard(page, target) {
-    for (let i = 0; i < 45 && !(await target.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    const budget = await page.locator('a[href],button,input,select,textarea,summary,[tabindex]').count() + 2;
+    for (let i = 0; i < budget && !(await target.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
     assert.ok(await target.evaluate(el => el === document.activeElement), 'Target reachable by Tab');
     assert.ok(await target.evaluate(el => {
         const css = getComputedStyle(el); return el.getBoundingClientRect().height >= 44
@@ -139,6 +148,7 @@ for (const width of [320, 768, 1280]) {
         // Competing save interrupts the old editor without discarding rejected text.
         const save = { ...csrf, action: 'save', thread_revision: '1', category_revision: '1', title: 'Saved elsewhere', body };
         assert.equal((await fixture({ method: 'POST', path: root + '/threads/1', form: save })).status, 303);
+        await keyboard(page, page.locator('.forum-edit-panel > summary'));
         await page.getByLabel('Title', { exact: true }).fill('Keep my interrupted edit');
         await keyboard(page, page.getByRole('button', { name: 'Save thread', exact: true }));
         await page.getByRole('alert').waitFor();
@@ -251,6 +261,7 @@ for (const width of [390, 1280]) {
         assert.equal((await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: {
             ...csrf, action: 'save', category_revision: '1', create_key: 'a'.repeat(32), title: 'Saved title', body: 'Saved message' } })).status, 303);
         await page.goto(origin + path);
+        await keyboard(page, page.locator('.forum-edit-panel > summary'));
         const title = page.getByLabel('Title', { exact: true });
         await title.fill('Keep this unsaved title');
         await page.getByRole('status').filter({ hasText: 'You have unsaved thread changes.' }).waitFor();
@@ -282,9 +293,11 @@ for (const width of [390, 1280]) {
         await page.waitForURL(origin + root + '/threads?category=1');
         await keyboard(page, page.locator('.forum-thread h2 a'));
         await page.waitForURL(origin + path);
+        await keyboard(page, page.locator('.forum-edit-panel > summary'));
         await title.fill('Intentionally saved title');
         await keyboard(page, page.getByRole('button', { name: 'Save thread', exact: true }));
         await page.getByRole('heading', { name: 'Intentionally saved title', exact: true }).waitFor();
+        await keyboard(page, page.locator('.forum-edit-panel > summary'));
         await title.fill('Do not save with lock');
         const allowAction = page.waitForEvent('dialog').then(async d => { assert.equal(d.type(), 'confirm'); await d.accept(); });
         await keyboard(page, page.getByRole('button', { name: 'Lock thread', exact: true })); await allowAction;
@@ -416,6 +429,7 @@ for (const [width, javascript] of [[390, true], [1280, true], [390, false]]) {
             _csrf: 'forum-browser-token', action: 'save', category_revision: '1', create_key: 'e'.repeat(32), title: 'PRIVATE-THREAD-TITLE', body: 'PRIVATE-OPENING-MESSAGE' } });
         const before = await fixture({ path: previewPath, theme: '{"accent":"#F0A","smtp_password":"PRIVATE-THEME-SETTING"}' });
         await page.goto(origin + root);
+        await keyboard(page, page.locator('.site-module-tools > summary'));
         await keyboard(page, page.getByRole('link', { name: 'Preview appearance', exact: true }));
         await page.waitForURL(origin + previewPath);
         await page.getByRole('heading', { name: 'Forum appearance preview', exact: true }).waitFor();
@@ -493,6 +507,7 @@ test('find private thread titles by category using only the keyboard on a phone'
     } });
     assert.equal(saved.status, 303);
     await page.goto(origin + root + '/threads?category=1');
+    await keyboard(page, page.locator('.forum-filter-panel > summary'));
     const search = page.getByRole('searchbox', { name: 'Search thread titles' });
     for (let i = 0; i < 45 && !(await search.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
     assert.ok(await search.evaluate(el => el === document.activeElement));
@@ -590,6 +605,7 @@ test('invalid Forum search explains recovery without showing unfiltered private 
     await keyboard(page, clear);
     await page.waitForURL(origin + root + '/threads?category=1');
     await page.getByRole('link', { name: 'Existing private discussion', exact: true }).waitFor();
+    await keyboard(page, page.locator('.forum-filter-panel > summary'));
     assert.equal(await search.getAttribute('aria-invalid'), null);
     assert.equal(responses.at(-1).status, 200);
     await fits(page);
@@ -606,6 +622,7 @@ for(const [width,javaScriptEnabled] of [[390,false],[1280,true]]) {
         }
         const before=responses.length===0?(await fixture({path:root+'/threads'})):responses.at(-1);
         await page.goto(origin+root+'/threads');
+        await keyboard(page, page.locator('.forum-filter-panel > summary'));
         await page.getByLabel('Thread lock status',{exact:true}).selectOption('locked');
         await page.getByRole('searchbox',{name:'Search thread titles',exact:true}).fill('Triage topic');
         await Promise.all([page.waitForURL(url=>url.searchParams.get('lock')==='locked'&&url.searchParams.get('q')==='Triage topic'),keyboard(page,page.getByRole('button',{name:'Search',exact:true}))]);
@@ -615,7 +632,8 @@ for(const [width,javaScriptEnabled] of [[390,false],[1280,true]]) {
         await Promise.all([page.waitForURL(url=>url.searchParams.has('before')),keyboard(page,page.getByRole('link',{name:'Older threads',exact:true}))]);
         const older=page.url();assert.equal(await page.locator('[data-forum-component="thread-v1"]').count(),3);
         await keyboard(page,page.getByRole('link',{name:'Triage topic 1',exact:true}));
-        await page.getByRole('heading',{name:'Edit thread',exact:true}).waitFor();
+        await page.getByRole('heading',{name:'Saved message',exact:true}).waitFor();
+        assert.equal(await page.locator('.forum-edit-panel').getAttribute('open'), null);
         const back=page.getByRole('link',{name:'Back to thread results',exact:true});
         const returnUrl=new URL(await back.getAttribute('href'),origin);
         assert.equal(returnUrl.pathname,new URL(older).pathname);
@@ -635,5 +653,80 @@ for(const [width,javaScriptEnabled] of [[390,false],[1280,true]]) {
         await Promise.all([page.waitForURL(url=>!url.searchParams.has('lock[]')),keyboard(page,page.getByRole('link',{name:'Clear lock filter',exact:true}))]);
         for(const field of ['threads','categories','replies','reports','decisions','reportDecisions'])assert.deepEqual(responses.at(-1)[field],before[field]);
         await fits(page);
+    });
+}
+
+
+for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'dark']]) {
+    test(`Forum workspace keeps reading, filters and moderation connected at ${width}px ${theme} JS ${javascript}`, { timeout: 60000 }, async t => {
+        const { page, fixture, responses } = await environment(t, width, javascript, theme);
+        const csrf = { _csrf: 'forum-browser-token' };
+        const seed = await fixture({ method: 'POST', path: root + '/categories/1/threads/new', form: {
+            ...csrf, action: 'save', category_revision: '1', create_key: 'e'.repeat(32),
+            title: 'A private workspace discussion', body: 'Read this saved opening message before editing the discussion.'
+        } });
+        assert.equal(seed.status, 303);
+        const original = seed.threads;
+        await page.goto(origin + root + '/threads');
+        const tabs = page.getByRole('navigation', { name: 'Forum workspace', exact: true });
+        assert.deepEqual(await tabs.getByRole('link').allTextContents(), ['Categories', 'All threads', 'Owner reports']);
+        assert.equal(await tabs.getByRole('link', { name: 'All threads', exact: true }).getAttribute('aria-current'), 'page');
+        assert.match(await page.locator('.site-module-eyebrow').textContent(), /Forum.*Design shop/);
+        assert.equal(await page.locator('.forum-filter-panel').getAttribute('open'), null);
+        assert.ok(await page.locator('.forum-thread').first().evaluate(el => el.getBoundingClientRect().top + scrollY < 800), 'Saved discussions appear before long optional controls.');
+        if (width === 390) assert.ok(await page.locator('.site-module-header').evaluate(el => el.firstElementChild.getBoundingClientRect().width >= el.getBoundingClientRect().width - 1), 'Mobile site context spans the available width.');
+        await keyboard(page, page.locator('.forum-filter-panel > summary'));
+        await page.getByRole('searchbox', { name: 'Search thread titles', exact: true }).fill('workspace');
+        await keyboard(page, page.getByRole('button', { name: 'Search', exact: true }));
+        await page.waitForURL(url => url.searchParams.get('q') === 'workspace');
+        assert.equal(await page.locator('.forum-filter-panel').getAttribute('open'), '');
+        await keyboard(page, page.getByRole('link', { name: 'A private workspace discussion', exact: true }));
+        await page.getByRole('heading', { name: 'Saved message', exact: true }).waitFor();
+        assert.equal(await page.locator('.forum-edit-panel').getAttribute('open'), null);
+        assert.equal(await page.getByRole('button', { name: 'Save thread', exact: true }).isVisible(), false);
+        assert.ok(await page.locator('#forum-saved-thread').evaluate(el => el.getBoundingClientRect().top + scrollY < 850), 'Reading the saved message has priority over the editor.');
+        const back = page.getByRole('link', { name: 'Back to thread results', exact: true });
+        assert.equal(new URL(await back.getAttribute('href'), origin).searchParams.get('q'), 'workspace');
+        if (process.env.FORUM_WORKSPACE_SCREENSHOTS) {
+            mkdirSync(process.env.FORUM_WORKSPACE_SCREENSHOTS, { recursive: true });
+            await page.screenshot({ path: resolve(process.env.FORUM_WORKSPACE_SCREENSHOTS, `reading-${width}-${theme}.png`), fullPage: true });
+        }
+        await keyboard(page, page.getByRole('link', { name: 'Private replies', exact: true }));
+        await page.waitForURL(origin + root + '/threads/1/replies');
+        assert.equal(await page.locator('.forum-opening-message').getAttribute('open'), null);
+        await page.getByRole('heading', { name: 'Saved replies', exact: true }).waitFor();
+        await keyboard(page, page.getByRole('link', { name: 'Add reply', exact: true }));
+        await page.getByLabel('Reply', { exact: true }).fill('A saved private answer.');
+        await keyboard(page, page.getByRole('button', { name: 'Save reply', exact: true }));
+        const savedAnswer = page.getByRole('list', { name: 'Saved replies', exact: true }).getByText('A saved private answer.', { exact: true });
+        await savedAnswer.waitFor();
+        assert.ok(await savedAnswer.evaluate(el => el.getBoundingClientRect().top + scrollY < 950), 'Compact visibility tabs prioritize the saved reply.');
+        assert.equal(responses.at(-1).replies.length, 1);
+        await keyboard(page, tabs.getByRole('link', { name: 'Owner reports', exact: true }));
+        await page.getByRole('heading', { name: 'Owner reports', exact: true }).waitFor();
+        assert.equal(await tabs.getByRole('link', { name: 'Owner reports', exact: true }).getAttribute('aria-current'), 'page');
+        await page.getByRole('heading', { name: 'No open reports', exact: true }).waitFor();
+        assert.deepEqual(responses.at(-1).threads, original);
+        assert.deepEqual(responses.at(-1).reports, []);
+        await fits(page);
+        if (javascript) {
+            await page.goto(origin + root + '/threads/1');
+            await keyboard(page, page.locator('.forum-edit-panel > summary'));
+            const title = page.getByLabel('Title', { exact: true });
+            await title.fill('Keep my draft when changing Forum tabs');
+            await keyboard(page, page.locator('.forum-edit-panel > summary'));
+            const count = responses.length;
+            const canceled = page.waitForEvent('dialog').then(async dialog => { assert.equal(dialog.type(), 'beforeunload'); await dialog.dismiss(); });
+            await keyboard(page, tabs.getByRole('link', { name: 'Owner reports', exact: true })); await canceled;
+            assert.equal(new URL(page.url()).pathname, root + '/threads/1');
+            assert.equal(await title.inputValue(), 'Keep my draft when changing Forum tabs');
+            assert.equal(responses.length, count, 'Canceled Forum navigation neither loses the editor nor sends a mutation.');
+        }
+        for (const input of [{ customer: 2 }, { roles: ['support'] }, { signedOut: true }]) {
+            const denied = await fixture({ path: root + '/threads/1', ...input });
+            assert.ok([302, 403, 404].includes(denied.status));
+            assert.ok(!denied.body.includes('A private workspace discussion'));
+            assert.ok(!denied.body.includes('aria-label="Forum workspace"'));
+        }
     });
 }

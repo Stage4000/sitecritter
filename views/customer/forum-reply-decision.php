@@ -3,12 +3,13 @@ $replyListPath ??= $repliesPath;
 $decisionCursorSeparator = str_contains($moderationPath, '?') ? '&' : '?';
 ?>
 <div class="site-workspace forum-workspace" data-forum-decision data-unsaved="<?= $posted?'true':'false' ?>" data-paused="<?= $paused?'true':'false' ?>">
-    <p><?= e($website['name']) ?></p>
-    <h1>Review reply visibility</h1>
-    <p class="h4"><?= e($thread['title']) ?></p>
-    <?php require __DIR__.'/partials/site-navigation.php'; ?>
-    <p>Owner-only review. This changes the private reply list, not public access or report decisions.</p>
-    <a class="site-link" href="<?= e($replyListPath) ?>">Back to private replies</a>
+    <?php
+    $forumWorkspaceTitle = 'Review reply visibility';
+    $forumWorkspaceDescription = 'Review the saved reply and explain any change to its visibility in the private discussion.';
+    $forumWorkspaceSection = 'threads';
+    $forumWorkspaceBack = ['href'=>$replyListPath, 'label'=>'Back to private replies'];
+    require __DIR__ . '/partials/forum-workspace.php';
+    ?>
     <?php if(!$available): ?><a class="site-link" href="<?= e('/services/'.(int)$service['id'].'/forum/threads/'.(int)$thread['id']) ?>">Back to saved thread</a><?php endif; ?>
     <?php if($notice!==''): ?><div class="alert alert-warning my-4" role="alert">
         <p><?= e($notice) ?></p><a class="site-link" href="<?= e($moderationPath) ?>" target="_blank" rel="noopener">Open a fresh copy in a new tab</a>
