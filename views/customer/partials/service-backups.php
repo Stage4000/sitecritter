@@ -11,6 +11,13 @@
                     break;
                 }
             }
+            $restoresByBackup = [];
+            foreach (($service['backup_restores'] ?? []) as $restore) {
+                $backupId = $backupReference($restore['backup_id'] ?? null);
+                if ($backupId !== false) {
+                    $restoresByBackup[$backupId][] = $restore;
+                }
+            }
             $recentReference = $backupReference($latestBackupEntry['id'] ?? null);
             $completedReference = $backupReference($latestCompletedEntry['id'] ?? null);
             ?>
@@ -90,6 +97,42 @@
                                     </div>
                                     <span class="<?= e(status_class($backup['status'])) ?>"><?= e($backup['status']) ?></span>
                                 </div>
+                                <?php if (($backup['status'] ?? '') === 'completed'): ?>
+                                    <?php
+                                    $summary = $backup['content_summary'] ?? [];
+                                    $coverage = is_array($summary) ? ($summary['coverage'] ?? null) : null;
+                                    $scope = is_array($coverage) ? ($coverage['scope'] ?? null) : null;
+                                    $coverageLabel = match ($scope) {
+                                        \App\Services\BackupRecoveryScope::BUILDER_METADATA => ($coverage['builder_metadata'] ?? null) === false
+                                            ? 'Service information only. Builder content and settings, custom website files, application databases, uploaded assets and mail are not included.'
+                                            : \App\Services\BackupRecoveryScope::DESCRIPTION,
+                                        \App\Services\CheckedBuilderReleaseBackup::SCOPE => \App\Services\BackupRecoveryScope::CHECKED_DESCRIPTION,
+                                        default => 'Coverage for this backup is not recorded. Ask support before relying on it for recovery.',
+                                    };
+                                    ?>
+                                    <div class="small site-backup-muted">Recorded coverage: <?= e($coverageLabel) ?></div>
+                                <?php endif; ?>
+                                <?php if ($reference !== false && !empty($restoresByBackup[$reference])): ?>
+                                    <div class="mt-2">
+                                        <div class="fw-semibold small">Recovery activity for this backup</div>
+                                        <ul class="small mb-0 ps-3">
+                                            <?php foreach ($restoresByBackup[$reference] as $restore): ?>
+                                                <?php $restoreReference = $backupReference($restore['id'] ?? null); ?>
+                                                <li>
+                                                    <?php $restoreStatus = (string) ($restore['status'] ?? ''); ?>
+                                                    <?= e(match ($restoreStatus) {
+                                                        'queued' => 'Queued', 'running' => 'Running',
+                                                        'completed' => 'Completed', 'failed' => 'Failed',
+                                                        default => 'Status unavailable',
+                                                    }) ?>
+                                                    <?php if ($restoreReference !== false): ?>(request #<?= $restoreReference ?>)<?php endif; ?>
+                                                    <?php if (!empty($restore['completed_at'])): ?>, recorded <?= e((string) $restore['completed_at']) ?><?php elseif (!empty($restore['created_at'])): ?>, requested <?= e((string) $restore['created_at']) ?><?php endif; ?>.
+                                                    <?php if (($restore['status'] ?? '') === 'failed'): ?>Contact support with the request reference.<?php endif; ?>
+                                                </li>
+                                            <?php endforeach; ?>
+                                        </ul>
+                                    </div>
+                                <?php endif; ?>
                                 <?php if ($backup['size_bytes']): ?>
                                     <div class="small site-backup-muted">Size <?= e((string) $backup['size_bytes']) ?> bytes</div>
                                 <?php endif; ?>
