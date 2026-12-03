@@ -78,6 +78,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $routes = [
         ['/', 'home', 'public'], ['/login', 'auth/login', 'public'], ['/register', 'auth/register', 'public'],
         ['/dashboard', 'customer/dashboard', 'customer'], ['/account', 'customer/profile', 'customer'], ['/catalog', 'customer/catalog', 'customer'],
+        ['/trials/{id}', 'customer/signup-trial', 'customer'],
         ['/support/services/{id}', 'support/service', 'customer'],
         ['/support/services/{id}/pages/{pageId}', 'support/draft', 'customer'],
         ['/templates/{id}/preview', 'builder-preview', 'customer'],
@@ -209,6 +210,13 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         }
         if ($view === 'admin/customer-new') {
             $data = array_merge($data, ['name' => '', 'billingEmail' => '', 'errors' => [], 'customerFormNonce' => 'synthetic-form-marker']);
+        }
+        if ($view === 'customer/signup-trial') {
+            // Display synthetic terms only; neither trial action is dispatched.
+            $data = array_merge($data, ['planId'=>1, 'identity'=>'synthetic-review-only', 'terms'=>[
+                'product_name'=>'Synthetic Website Hosting', 'plan_name'=>'Synthetic Trial',
+                'trial_days'=>14, 'paid_amount'=>'12.00', 'terms_sha256'=>str_repeat('a', 64),
+            ]]);
         }
         if ($view === 'customer/dashboard') {
             $data['subscriptions'] = [[

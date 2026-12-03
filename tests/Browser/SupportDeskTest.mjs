@@ -948,6 +948,61 @@ for(const width of [390,1280])test('choosing yourself stages assignment until ex
     assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
+test('my assignment queue pages combine with status and subject search while retaining the open draft',{timeout:30000},async t=>{
+ const {agent,origin,fixture,context}=await environment(t,390);fixture('assignment-tickets');
+ await agent.addInitScript(()=>{const interval=window.setInterval.bind(window);window.setInterval=(callback,delay,...args)=>delay===5000?0:interval(callback,delay,...args)});
+ await agent.goto(origin+'/support/?workspace=1');
+ await agent.getByRole('button',{name:/Assignment ticket 362 ·/}).click();
+ await agent.getByRole('heading',{name:'Assignment ticket 362',exact:true}).waitFor();
+ await agent.getByLabel('Reply',{exact:true}).fill('Keep this queue navigation draft');
+ const assignment=agent.getByLabel('Ticket assignment',{exact:true}),apply=agent.getByRole('button',{name:'Filter tickets',exact:true});
+ await assignment.selectOption('mine');await apply.click();
+ await agent.waitForFunction(()=>{const rows=[...document.querySelectorAll('#inbox button')];return rows.length===100&&rows.every(row=>Number(row.dataset.ticketId)%3===1)});
+ await agent.getByRole('button',{name:/Assignment ticket 360 ·/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),100);
+ await agent.getByRole('button',{name:'Older tickets',exact:true}).click();
+ await agent.getByRole('button',{name:/Assignment ticket 0 ·/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),21);
+ assert.equal(await agent.getByRole('heading',{name:'Assignment ticket 362',exact:true}).count(),1);
+ assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep this queue navigation draft');
+ await agent.getByLabel('Ticket status',{exact:true}).selectOption('open');await apply.click();
+ await agent.getByRole('button',{name:/Assignment ticket 360 · open/}).waitFor();
+ assert.equal(await agent.locator('#inbox button').count(),61);assert.equal(await agent.getByRole('button',{name:'Newest tickets',exact:true}).isDisabled(),true);
+ assert.ok((await agent.locator('#inbox button').allTextContents()).every(text=>text.includes(' · open · ')));
+ await agent.getByLabel('Search ticket subjects',{exact:true}).fill('ticket 0');
+ await agent.getByRole('button',{name:'Search',exact:true}).click();
+ await agent.locator('#ticket-search-summary').filter({hasText:'Subject contains: ticket 0.'}).waitFor();
+ await agent.getByRole('button',{name:/Assignment ticket 0 · open/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),1);
+ await agent.getByRole('button',{name:'Clear search',exact:true}).click();
+ await agent.getByRole('button',{name:/Assignment ticket 360 · open/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),61);
+ assert.equal(await assignment.inputValue(),'mine');
+ assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep this queue navigation draft');
+ assert.equal((await context.request.get(origin+'/support-api.php?action=inbox&workspace=2&assignment=mine')).status(),403);
+ assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+test('unassigned queue pages restore their filter on transient failure and clear it on revoked access',{timeout:30000},async t=>{
+ const {agent,origin,fixture,context}=await environment(t,1280);fixture('assignment-tickets');
+ await agent.goto(origin+'/support/?workspace=1');await agent.getByRole('button',{name:/Assignment ticket 362 ·/}).waitFor();
+ const assignment=agent.getByLabel('Ticket assignment',{exact:true}),apply=agent.getByRole('button',{name:'Filter tickets',exact:true});
+ await assignment.selectOption('unassigned');await apply.click();
+ await agent.waitForFunction(()=>{const rows=[...document.querySelectorAll('#inbox button')];return rows.length===100&&rows.every(row=>Number(row.dataset.ticketId)%3===2)});
+ await agent.getByRole('button',{name:/Assignment ticket 361 ·/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),100);
+ await agent.getByRole('button',{name:'Older tickets',exact:true}).click();
+ await agent.getByRole('button',{name:/Assignment ticket 1 ·/}).waitFor();assert.equal(await agent.locator('#inbox button').count(),21);
+ await context.route('**/support-api.php?**',async route=>{
+  const url=new URL(route.request().url());
+  if(url.searchParams.get('action')==='inbox'&&url.searchParams.get('assignment')==='mine')return route.fulfill({status:503,json:{error:'Synthetic assignment filter unavailable'}});
+  return route.continue();
+ });
+ await assignment.selectOption('mine');await apply.click();
+ await agent.locator('#status').filter({hasText:'Synthetic assignment filter unavailable'}).waitFor();
+ assert.equal(await assignment.inputValue(),'unassigned');assert.equal(await agent.locator('#inbox button').count(),21);
+ await context.unrouteAll({behavior:'wait'});fixture('revoke');
+ await assignment.selectOption('mine');await apply.click();
+ await agent.locator('#status').filter({hasText:'Support access'}).waitFor();
+ assert.equal(await assignment.inputValue(),'');assert.equal(await agent.getByLabel('Ticket status',{exact:true}).inputValue(),'');
+ assert.equal(await agent.locator('#inbox button').count(),0);
+});
+
 for(const width of [390,1280]){
  test('explicit support message history pages retain drafts and privacy at '+width+'px',{timeout:30000},async t=>{
   const {visitor,agent,origin,fixture}=await environment(t,width);
@@ -1001,6 +1056,74 @@ test('overlapping history responses cannot restore completed paging controls',{t
   assert.equal(JSON.parse(fixture('counts')).messages,241);
  }finally{release();await context.unrouteAll({behavior:'wait'})}
 });
+
+for(const mode of ['polling','validation','recovery','pending']){
+ test('visitor history reconnect clears only polling notices: '+mode,{timeout:30000},async t=>{
+  const {context,visitor,fixture}=await environment(t,390);
+  if(mode==='recovery'){fixture('enable-recovery');await visitor.reload()}
+  await create(visitor);
+  const sends=[];let lose=true;
+  if(mode==='pending'){
+   await context.route('**/support-api.php',async route=>{
+    const input=route.request().postDataJSON();
+    if(input?.action==='visitor-send'){
+     sends.push(input.client_id);const response=await route.fetch();
+     if(lose){lose=false;return route.abort('failed')}
+     return route.fulfill({response});
+    }return route.continue();
+   });
+   await visitor.getByLabel('Message',{exact:true}).fill('Keep this uncertain visitor message');
+   await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+   await visitor.locator('#status').filter({hasText:'Retry keeps its original ID.'}).waitFor();
+  }else await visitor.getByLabel('Message',{exact:true}).fill('Keep this offline message draft');
+  if(mode!=='pending'){await context.setOffline(true);await visitor.locator('#status').filter({hasText:'You are offline.'}).waitFor();}
+  let protectedNotice=mode==='pending'?await visitor.locator('#status').innerText():'';
+  if(mode==='validation'){
+   await visitor.getByLabel('Message',{exact:true}).fill('   ');
+   await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+   await visitor.locator('#status').filter({hasText:'Enter a message of at most'}).waitFor();
+   protectedNotice=await visitor.locator('#status').innerText();
+  }
+  if(mode==='recovery'){
+   await visitor.getByLabel('Message',{exact:true}).fill('');
+   await visitor.getByText('Save or use a recovery code',{exact:true}).click();
+   await visitor.getByLabel('Your saved recovery code',{exact:true}).fill('invalid recovery JSON');
+   await visitor.getByRole('button',{name:'Recover this conversation',exact:true}).click();
+   await visitor.locator('#status').filter({hasText:'Recovery was not confirmed.'}).waitFor();
+   protectedNotice=await visitor.locator('#status').innerText();
+  }
+  let failHistory=mode!=='polling';
+  if(failHistory){
+   let failures=0;
+   await context.route('**/support-api.php',async route=>{
+    if(failHistory&&route.request().postDataJSON()?.action==='visitor-history'){
+     failures++;return route.fulfill({status:503,json:{error:'Synthetic repeated history failure'}});
+    }
+    return route.fallback();
+   });
+   // Allow two background failures to finish before recording the reconnect message.
+   const failed=()=>visitor.waitForResponse(r=>r.status()===503&&r.request().postDataJSON()?.action==='visitor-history');
+   const first=failed();await context.setOffline(false);await first;await failed();
+   assert.equal(failures,2);
+  }
+  fixture('page-reply');const before=JSON.parse(fixture('counts')).messages;
+  failHistory=false;await context.setOffline(false);
+  await visitor.getByText('You: New message on the older page',{exact:true}).waitFor();
+  if(mode==='polling'){
+   await visitor.locator('#status').filter({hasText:'Connected. Your saved conversation is available.'}).waitFor({timeout:2000});
+   assert.equal(await visitor.locator('#status').getAttribute('data-error'),'false');
+   assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'Keep this offline message draft');
+  }else if(mode==='pending'){
+   assert.equal(await visitor.locator('#status').innerText(),protectedNotice);
+   assert.equal(sends.length,1);assert.equal(JSON.parse(fixture('counts')).messages,before);
+   assert.equal(await visitor.getByLabel('Message',{exact:true}).inputValue(),'Keep this uncertain visitor message');
+   await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+   await visitor.locator('#status').filter({hasText:'Message saved.'}).waitFor();
+   assert.equal(sends.length,2);assert.equal(sends[0],sends[1]);
+  }else assert.equal(await visitor.locator('#status').innerText(),protectedNotice);
+  assert.equal(JSON.parse(fixture('counts')).messages,before,'History reconnection must not resend messages.');
+ });
+}
 
 for(const width of [320,1280]){
  test('saved visitor conversation topic stays plain text and clears with its thread at '+width+'px',{timeout:30000},async t=>{

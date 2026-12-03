@@ -785,6 +785,40 @@ for(const [width,javascript] of [[390,false],[1280,true]])test('compare a saved 
     await current.close();
 });
 
+test('newer quote pages retain filtered order and detail return context on a phone without JavaScript',async t=>{
+    const {page,fixture,responses}=await environment(t,390,false);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:productFields})).status,302);
+    for(let i=1;i<=65;i++) assert.equal((await fixture({method:'POST',path:product+'/quote',form:{...csrf,product_revision:'1',quantity:'1',operation_key:i.toString(16).padStart(64,'0')}})).status,302);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:{...productFields,name:'Other item',sku:'OTHER'}})).status,302);
+    assert.equal((await fixture({method:'POST',path:base+'/products/2/quote',form:{...csrf,product_revision:'1',quantity:'1',operation_key:'b'.repeat(64)}})).status,302);
+    const before=(await fixture({path:base+'/quotes'})).state;
+    const ids=async()=>await page.getByRole('link',{name:/^Quote [0-9]+$/}).allTextContents();
+    const expected=(high,low)=>Array.from({length:high-low+1},(_,i)=>'Quote '+(high-i));
+    await page.goto(origin+base+'/quotes?q=MUG-01');
+    assert.deepEqual(await ids(),expected(65,41));
+    const activate=async name=>{const link=page.getByRole('link',{name,exact:true});await link.focus();await keyboard(page,link);};
+    await activate('Older quotes');await page.waitForURL(url=>url.searchParams.get('before')==='41');
+    assert.deepEqual(await ids(),expected(40,16));
+    await activate('Older quotes');await page.waitForURL(url=>url.searchParams.get('before')==='16');
+    assert.deepEqual(await ids(),expected(15,1));
+    assert.equal(await page.getByRole('link',{name:'Older quotes',exact:true}).count(),0);
+    await activate('Newer quotes');await page.waitForURL(url=>url.searchParams.get('after')==='15'&&url.searchParams.get('q')==='MUG-01');
+    assert.deepEqual(await ids(),expected(40,16));
+    await activate('Quote 40');await page.getByRole('heading',{name:'Checkout quote 40',exact:true}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Back to checkout drafts',exact:true}).getAttribute('href'),base+'/quotes?q=MUG-01&after=15');
+    await activate('Back to checkout drafts');await page.waitForURL(url=>url.pathname===base+'/quotes'&&url.searchParams.get('after')==='15');
+    assert.deepEqual(await ids(),expected(40,16));
+    await activate('Newer quotes');await page.waitForURL(url=>url.searchParams.get('after')==='40');
+    assert.deepEqual(await ids(),expected(65,41));
+    assert.equal(await page.getByRole('link',{name:'Newer quotes',exact:true}).count(),0);
+    await page.goto(origin+base+'/quotes?q=MUG-01&after=65');
+    await page.getByRole('heading',{name:'No newer matching quotes',exact:true}).waitFor();
+    await activate('Newest quotes');await page.waitForURL(url=>url.searchParams.get('q')==='MUG-01'&&!url.searchParams.has('after'));
+    assert.deepEqual(await ids(),expected(65,41));
+    await fits(page);assert.deepEqual(responses.at(-1).state,before);
+    assert.equal(before.jobs,0);assert.deepEqual(before.published,['.','..']);
+});
+
 test('related estimate history survives item renames and preserves native filter and detail context without JavaScript',async t=>{
     const {page,fixture,responses}=await environment(t,390,false);
     assert.equal((await fixture({method:'POST',path:base+'/products/new',form:productFields})).status,302);
