@@ -9,6 +9,10 @@ $variantListUrl = static function (?int $cursor = null, ?int $variantId = null) 
     if ($cursor !== null) { $query['before'] = $cursor; }
     return $variantsPath . ($variantId === null ? '' : '/' . $variantId) . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
 };
+$worksheetQuery = [];
+if ($stockFilter !== '') { $worksheetQuery['stock'] = $stockFilter; }
+if ($variantSearch !== '') { $worksheetQuery['q'] = $variantSearch; }
+$worksheetUrl = $variantsPath . '/stock-count' . ($worksheetQuery === [] ? '' : '?' . http_build_query($worksheetQuery, '', '&', PHP_QUERY_RFC3986));
 ?>
 <div class="site-workspace">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
@@ -45,6 +49,14 @@ $variantListUrl = static function (?int $cursor = null, ?int $variantId = null) 
         <?php if ($stockFilterInvalid): ?><p role="alert">Choose All variants, Out of stock, Low stock or Unavailable.</p><?php endif; ?>
         <?php if ($variantSearchInvalid): ?><p role="alert">Enter a single search of 80 characters or fewer, without line breaks.</p><?php endif; ?>
     </form>
+
+    <section class="mb-4" aria-label="Stock count worksheet">
+        <h2 class="h5">Count stock away from the screen</h2>
+        <p class="mb-2">Download a CSV with every variant matching these filters, including older pages (up to 5,000). Fill in counted units and notes in your spreadsheet or on paper. Your saved stock stays unchanged.</p>
+        <?php if (!$stockFilterInvalid && !$variantSearchInvalid): ?>
+            <a class="site-link" href="<?= e($worksheetUrl) ?>">Download stock count worksheet (CSV)</a>
+        <?php else: ?><p class="mb-0">Correct the filters before downloading a worksheet.</p><?php endif; ?>
+    </section>
 
     <?php if ($variants === []): ?>
         <div class="card">

@@ -8,6 +8,7 @@ const binaryDownloadHandlers = new Map([
     ['/my-access/{portalKey}/pages/{pageId}/attachments/{generation}', 'pageAttachment'],
 ]);
 const textDownloadHandlers = new Map([
+    ['/services/{id}/store/products/{productId}/variants/stock-count', ['StoreProductsController', 'stockCountWorksheet']],
     ['/services/{id}/articles/{articleId}/download', ['BlogController', 'download']],
     ['/services/{id}/articles/{articleId}/versions/{version}/download', ['BlogController', 'download']],
 ]);
