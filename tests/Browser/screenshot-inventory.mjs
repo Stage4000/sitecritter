@@ -102,7 +102,7 @@ export function validateCoverage(inventory, manifest) {
     assert.equal(new Set(manifest.templates.map(t => t.name)).size, manifest.templates.length, 'Duplicate template name');
     const ids = new Set(), files = new Set();
     for (const entry of manifest.entries) {
-        assert.ok(['route', 'error', 'template'].includes(entry.kind), 'Unknown screen kind');
+        assert.ok(['route', 'error', 'state', 'template'].includes(entry.kind), 'Unknown screen kind');
         assert.equal(typeof entry.id, 'string');
         assert.match(entry.id, /^[a-z0-9-]+$/);
         assert.equal(entry.file, `${entry.id}.html`);

@@ -166,6 +166,15 @@ $app->router()->get('/services/{id}/articles/{articleId}', [App\Controllers\Blog
 $app->router()->post('/services/{id}/articles/{articleId}', [App\Controllers\BlogController::class, 'save']);
 $app->router()->get('/services/{id}/forum', [App\Controllers\ForumController::class, 'index']);
 $app->router()->get('/services/{id}/forum/appearance-preview', [App\Controllers\ForumController::class, 'appearancePreview']);
+$app->router()->get('/services/{id}/forum/publication', [App\Controllers\ForumPublicationController::class, 'workspace']);
+$app->router()->post('/services/{id}/forum/publication', [App\Controllers\ForumPublicationController::class, 'workspace']);
+$app->router()->get('/services/{id}/forum/publication/preview', [App\Controllers\ForumPublicationController::class, 'preview']);
+$app->router()->get('/community/{publicationKey}', [App\Controllers\PublicForumController::class, 'index']);
+$app->router()->get('/community/{publicationKey}/categories/{categoryId}', [App\Controllers\PublicForumController::class, 'category']);
+$app->router()->get('/community/{publicationKey}/threads/{threadId}', [App\Controllers\PublicForumController::class, 'thread']);
+$app->router()->add('HEAD', '/community/{publicationKey}', [App\Controllers\PublicForumController::class, 'index']);
+$app->router()->add('HEAD', '/community/{publicationKey}/categories/{categoryId}', [App\Controllers\PublicForumController::class, 'category']);
+$app->router()->add('HEAD', '/community/{publicationKey}/threads/{threadId}', [App\Controllers\PublicForumController::class, 'thread']);
 $app->router()->get('/services/{id}/forum/categories/new', [App\Controllers\ForumController::class, 'category']);
 $app->router()->post('/services/{id}/forum/categories/new', [App\Controllers\ForumController::class, 'category']);
 $app->router()->get('/services/{id}/forum/categories/{categoryId}', [App\Controllers\ForumController::class, 'category']);

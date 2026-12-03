@@ -327,6 +327,7 @@ jobs:
           node --test tests/Browser/ForumCategoryTest.mjs
           node --test tests/Browser/ForumThreadTest.mjs
           node --test tests/Browser/ForumModerationTest.mjs
+          node --test tests/Browser/ForumPublicationTest.mjs
           node --test tests/Browser/WorkspaceNavigationTest.mjs
           node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
@@ -465,6 +466,7 @@ jobs:
           node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
           SUPPORT_BROWSER_SHARD=1 node --test tests/Browser/SupportDeskTest.mjs
+          node --test tests/Browser/ForumPublicationTest.mjs
 
       - name: Run browser suites in shard C
         if: inputs.profile == 'compatibility' && (inputs.lane == 'Browser C')
@@ -674,6 +676,7 @@ jobs:
           php tests/Integration/StoreStockHistoryTest.php
           php tests/Integration/StoreEstimatesTransactionTest.php
           php tests/Integration/ForumCategoryTransactionTest.php
+          php tests/Integration/ForumPublicationTransactionTest.php
 
       - name: Run atomic contact receipt transaction regressions
         if: inputs.profile == 'standard' && (inputs.lane == 'Backend')

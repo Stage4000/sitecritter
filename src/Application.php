@@ -473,6 +473,8 @@ class Application
             \App\Controllers\BlogController::class => new \App\Controllers\BlogController($this),
             \App\Controllers\BlogPlannerController::class => new \App\Controllers\BlogPlannerController($this),
             \App\Controllers\ForumController::class => new \App\Controllers\ForumController($this),
+            \App\Controllers\ForumPublicationController::class => new \App\Controllers\ForumPublicationController($this),
+            \App\Controllers\PublicForumController::class => new \App\Controllers\PublicForumController($this),
             \App\Controllers\ForumThreadController::class => new \App\Controllers\ForumThreadController($this),
             \App\Controllers\ForumReplyController::class => new \App\Controllers\ForumReplyController($this),
             \App\Controllers\ForumReplyModerationController::class => new \App\Controllers\ForumReplyModerationController($this),
