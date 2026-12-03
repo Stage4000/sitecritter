@@ -327,6 +327,21 @@ final class BlogController
             $topic = $topic === '' ? null : $topic;
             $context = $this->app->blog()->workspace($customer, $service, $id, $before,
                 includeLayout: $mode === 'preview', topic: $topic, includeTopics: in_array($mode, ['list','new','edit','save','save-new'], true), titleSearch: $titleSearch);
+            if ($mode === 'new' && ($r->input('from_article') !== null || $r->input('from_version') !== null)) {
+                $sourceId = $this->number($r->input('from_article'), 1);
+                $sourceVersion = $this->number($r->input('from_version'), 1);
+                $source = $this->app->blog()->version($customer, $service, $sourceId, $sourceVersion);
+                $copied = $source['article']['content'];
+                $copied['title'] = 'Copy of ' . mb_strcut($copied['title'], 0, 192, 'UTF-8');
+                $copied['slug'] = '';
+                if ($source['sourcePhotoUnavailable']) {
+                    $copied['asset_id'] = null;
+                    $copied['alt_text'] = '';
+                }
+                $context['draftCopyValues'] = $copied;
+                $context['draftCopySource'] = ['id'=>$sourceId, 'revision'=>$sourceVersion,
+                    'title'=>$source['article']['content']['title'], 'photoOmitted'=>$source['sourcePhotoUnavailable']];
+            }
             $context['versionHistoryOpen'] = $mode === 'edit' && $r->input('versions') === 'latest';
             if ($mode === 'edit' && $id !== null && $r->input('versions_before') !== null) {
                 $context = array_replace($context, $this->app->blog()->savedVersions($customer, $service, $id,
@@ -339,7 +354,7 @@ final class BlogController
             $context['articleListReturnPath'] = $this->articleListReturnPath($r, $service, $id);
             $context['releaseReviewAvailable'] = (new BlogCheckedPublication($this->app))->available($customer, $service);
         }
-        $values=(array)($context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice=$titleSearchInvalid?'Use up to 80 characters on one line to search saved article titles. Showing drafts without a title search.':'';$status=$titleSearchInvalid?422:200;$unsaved=false;$recoveryRequired=false;
+        $values=(array)($context['draftCopyValues']??$context['article']['content']??[]);$revision=(int)($context['article']['revision']??0);$notice=$titleSearchInvalid?'Use up to 80 characters on one line to search saved article titles. Showing drafts without a title search.':'';$status=$titleSearchInvalid?422:200;$unsaved=isset($context['draftCopySource']);$recoveryRequired=false;
         if(in_array($mode,['save','save-new'],true)){
             $raw=$r->only(['title','slug','summary','body','seo_title','seo_description','author_name','category','asset_id','alt_text']);
             $values=array_map(static fn(mixed $v):string=>is_string($v)?$v:'',$raw);$unsaved=true;
@@ -370,7 +385,8 @@ final class BlogController
         }
         $context=array_merge($context,['values'=>$values,'revision'=>$revision,'notice'=>$notice,'unsaved'=>$unsaved,'recoveryRequired'=>$recoveryRequired,'workspaceSection'=>'articles','workspaceArticleIndex'=>$mode==='list','message'=>null,'before'=>$before,'topic'=>$topic,'titleSearch'=>$titleSearch,
             'draftIdentity'=>(int)$user['id'].':'.$customer.':'.$service.':'.(int)$context['website']['id'].':'.($id??0)]);
-        return $this->app->render('customer/'.($mode==='list'?'articles-index':($mode==='preview'?'article-preview':'article-editor')),$context,$status);
+        $response = $this->app->render('customer/'.($mode==='list'?'articles-index':($mode==='preview'?'article-preview':'article-editor')),$context,$status);
+        return isset($context['draftCopySource']) ? $response->withHeaders(['Cache-Control'=>'private, no-store']) : $response;
     }
 
     private function saveInlineDraft(Request $request): Response

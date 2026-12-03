@@ -8,6 +8,12 @@ $savedTopic = $article['content']['category'] ?? '';
 <?php require __DIR__.'/partials/site-navigation.php';require __DIR__.'/partials/article-style.php'; ?>
 <script src="/assets/article-text-limits.js?v=article-text-limits-1" defer></script>
 <p><strong>Private draft — not published.</strong><?php if(!$recoveryRequired): ?> Saving here does not change your live website.<?php endif; ?></p>
+<?php if (isset($draftCopySource)): ?>
+<div class="article-notice"><strong>Unsaved copy of saved version <?= (int)$draftCopySource['revision'] ?>: <?= e($draftCopySource['title']) ?>.</strong>
+Review the copied text, title, web address and search details, then choose Save draft to create a separate article. Your original draft, time plans and published articles stay unchanged.
+<?php if ($draftCopySource['photoOmitted']): ?><p>The saved photo is no longer available. This copy starts without that photo or its description. Choose another photo if needed.</p><?php endif; ?>
+<a class="site-link" href="<?= e($base . '/' . (int)$draftCopySource['id'] . '/versions/' . (int)$draftCopySource['revision']) ?>" target="_blank" rel="noopener">Review the original saved version (new tab)</a></div>
+<?php endif; ?>
 <?php if($notice!==''): ?><div class="article-notice" data-article-native-notice role="alert"><strong><?= e($notice) ?></strong></div><?php endif; ?>
 <?php if($unsaved): ?><p data-article-native-notice><strong>Your edits are not confirmed saved.</strong> Keep this page open until you have checked them.</p><?php endif; ?>
 <?php if($recoveryRequired): ?>
@@ -45,6 +51,7 @@ $savedTopic = $article['content']['category'] ?? '';
 <?php endif; ?>
 <div class="article-actions"><button type="submit">Save draft</button><?php if ($articleId!==null): ?><button type="button" data-article-discard aria-describedby="article-discard-help" hidden>Discard unsaved edits</button><?php endif; ?><?php if($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/preview') ?>">Preview saved draft (new tab)</a><?php endif; ?>
 <?php if ($articleId!==null): ?><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/'.$articleId.'/download') ?>" aria-describedby="article-text-copy-help">Download latest saved text</a><?php endif; ?>
+<?php if ($articleId!==null): ?><a class="site-link" data-article-copy-link href="<?= e($base . '/new?from_article=' . $articleId . '&from_version=' . (int)($article['revision']??$revision)) ?>" target="_blank" rel="noopener">Start another article from saved text (new tab)</a><?php endif; ?>
 <?php if ($articleId!==null): ?><a class="site-link" data-article-topic-preview target="_blank" rel="noopener" href="<?= e('/services/' . (int) $service['id'] . '/builder/blog-layout/preview?topic=' . rawurlencode($savedTopic)) ?>"<?= $savedTopic===''?' hidden':'' ?>>Preview saved topic archive (new tab)</a><?php endif; ?></div>
 <?php if ($articleId!==null): ?><p id="article-discard-help" data-article-discard-help hidden>Discard restores the last saved values confirmed in this tab. It does not save or check changes made elsewhere. You will be asked to confirm.</p><?php endif; ?>
 <p>Save first to include your latest changes in the preview. Unsaved changes stay only on this page.</p></form>

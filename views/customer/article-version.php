@@ -5,6 +5,7 @@
 <?php if($sourceRevision===$currentRevision): ?><p><strong>This is your current saved draft.</strong> There is nothing to restore from this version.</p><?php endif; ?>
 <?php if($notice!==''): ?><div class="article-notice" role="alert"><?= e($notice) ?></div><?php endif; ?>
 <a class="site-link" href="<?= e($base) ?>">Open current draft (last loaded: version <?= e((string)$currentRevision) ?>)</a>
+<p><a class="site-link" href="<?= e('/services/' . (int)$service['id'] . '/articles/new?from_article=' . (int)$article['id'] . '&from_version=' . (int)$sourceRevision) ?>" target="_blank" rel="noopener">Start another article from this saved version (new tab)</a></p>
 <?php if(isset($currentArticleContent)): ?>
 <?php
 $comparisonLabels=['title'=>'Title','body'=>'Article text','summary'=>'Summary','author_name'=>'Author','category'=>'Topic','slug'=>'Web address','seo_title'=>'Search title','seo_description'=>'Search description','alt_text'=>'Photo description','asset_id'=>'Image choice'];
