@@ -23,7 +23,7 @@ function catalog_request(Application $app, string $path, array $input): array
 {
     $response = $app->router()->dispatch(new Request('POST', $path, [], $input, '', ['REMOTE_ADDR' => '192.0.2.99']), $app);
     $field = static fn(string $name): mixed => (new ReflectionProperty(Response::class, $name))->getValue($response);
-    return ['headers' => $field('headers'), 'status' => $field('status')];
+    return ['headers' => $field('headers'), 'status' => $field('status'), 'body'=>$field('body')];
 }
 function catalog_counts(PDO $pdo): array
 {
@@ -41,7 +41,7 @@ function catalog_identity(Application $app, ?int $user): void
 }
 
 try {
-    $app = new Application(['url' => 'https://fixture.invalid', 'db' => ['dsn' => $dsn . ';dbname=' . $database,
+    $app = new Application(['name'=>'Synthetic catalog', 'paths'=>['views'=>dirname(__DIR__,2).'/views'], 'url' => 'https://fixture.invalid', 'db' => ['dsn' => $dsn . ';dbname=' . $database,
         'user' => (string) getenv('MIGRATION_TEST_USER'), 'pass' => (string) getenv('MIGRATION_TEST_PASSWORD'),
         'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]],
         'notifications' => ['email_transport' => 'log']]);
@@ -91,13 +91,22 @@ try {
     test_assert_same(403,catalog_request($app,$path,array_replace($input,['_csrf'=>['synthetic-catalog-csrf']]))['status']);
     test_assert_same($before,catalog_counts($pdo));
     foreach (['0.00','199999.999','200000.00','1e2','99.999'] as $bad) {
-        catalog_request($app,$path,array_replace($input,['price'=>$bad]));
+        $rejected=catalog_request($app,$path,array_replace($input,['price'=>$bad]));
+        test_assert_same(422,$rejected['status']);
+        test_assert_same('private, no-store, max-age=0',$rejected['headers']['Cache-Control']);
+        $dom=new DOMDocument();@$dom->loadHTML('<?xml encoding="UTF-8">'.$rejected['body']);
+        $draftPrice=(new DOMXPath($dom))->query('//form[@action="'.$path.'"]//input[@name="price"]')->item(0);
+        test_assert_true($draftPrice instanceof DOMElement);test_assert_same($bad,$draftPrice->getAttribute('value'));
         test_assert_same('4.17',$row($plan)['billing_unit_amount']);
         test_assert_same($before,catalog_counts($pdo));
         consume_flashes();
     }
     $pdo->exec("CREATE TRIGGER fixture_reject_product_audit BEFORE INSERT ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic audit failure'");
-    catalog_request($app,$path,$input);
+    $unconfirmed=catalog_request($app,$path,$input);
+    test_assert_same(503,$unconfirmed['status']);
+    test_assert_true(str_contains($unconfirmed['body'],'Saving could not be confirmed.'));
+    test_assert_true(!str_contains($unconfirmed['body'],'action="'.$path.'"'));
+    test_assert_true(!str_contains($unconfirmed['body'],'Synthetic audit failure'));
     test_assert_same('4.17',$row($plan)['billing_unit_amount']);
     test_assert_same('Fixture first',$row($plan)['product_name']);
     test_assert_same($before,catalog_counts($pdo));
@@ -119,7 +128,10 @@ try {
     test_assert_same(7,(int)$after['storage_gb']);
     test_assert_same($before['audit_logs']+1,catalog_counts($pdo)['audit_logs']);
     $audited = catalog_counts($pdo);
-    catalog_request($app,$path,array_replace($input,['price'=>'8.99']));
+    $stale=catalog_request($app,$path,array_replace($input,['price'=>'8.99']));
+    test_assert_same(409,$stale['status']);
+    test_assert_true(str_contains($stale['body'],'Your draft is kept below'));
+    test_assert_true(!str_contains($stale['body'],'action="'.$path.'"'));
     test_assert_same('6.43',$row($plan)['billing_unit_amount']);
     test_assert_same($audited,catalog_counts($pdo));
 

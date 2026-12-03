@@ -46,7 +46,7 @@ async function environment(t, { width = 1200, theme = 'light', javascript = true
         assert.equal(url.origin, origin, 'Only routed fixture requests');
         if (url.pathname === '/favicon.ico') return route.fulfill({status:204});
         if (url.pathname === '/assets/email-alert-save.js' && !enhancement) return route.abort();
-        if (/^\/assets\/(app\.css|forms-settings\.js|email-alert-save\.js|sitecritter-guide-mascot\.webp)$/.test(url.pathname)) {
+        if (/^\/assets\/(app\.css|panel-product\.css|forms-settings\.js|email-alert-save\.js|sitecritter-guide-mascot\.webp)$/.test(url.pathname)) {
             return route.fulfill({contentType:url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.css')?'text/css':'image/webp',body:url.pathname === '/assets/app.css' ? readFileSync(new URL('../../public'+url.pathname,import.meta.url),'utf8') + '\nhtml { font-size: ' + (textScale*100) + '%; }' : readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         }
         assert.equal(url.pathname,path);
@@ -163,6 +163,7 @@ test('A delayed validation result does not mark a newer address invalid',async t
     try {await e.page.getByLabel('Request email alerts for new messages').check();await e.save.click();await waitPosts(e.controls,1);await e.recipient.fill('newer-valid@example.invalid');}finally{release();}
     await e.saved('You have unsaved email settings. Choose Save email settings when ready.');
     assert.equal(await e.recipient.getAttribute('aria-invalid'),null);assert.equal(await e.recipient.inputValue(),'newer-valid@example.invalid');
+    assert.equal(await e.page.locator('[data-settings-feedback]').isVisible(),false,'A delayed error for the old address stays hidden');
     await e.save.click();await e.saved();
 });
 

@@ -50,6 +50,7 @@ async function environment(t, width, javaScriptEnabled = true) {
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
         assert.equal(url.origin, origin, 'No external requests');
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
+        if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
         if (url.pathname === '/assets/forum-thread.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-thread.js', import.meta.url), 'utf8') });
         if (url.pathname === '/assets/forum-editor.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/forum-editor.js', import.meta.url), 'utf8') });
         // Keep this suite's native category form/guard coverage; the inline suite exercises the enhancement.

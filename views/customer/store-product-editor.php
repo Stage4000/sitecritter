@@ -1,15 +1,20 @@
 <?php $productPath = $productsPath . '/' . ($product['id'] ?? 'new'); ?>
 <div class="site-workspace" data-store-draft data-unsaved="<?= $notice !== '' || !empty($photoSelectionPending) ? 'true' : 'false' ?>" data-save-paused="<?= $recovery ? 'true' : 'false' ?>">
-    <p class="text-muted mb-1"><?= e($website['name']) ?></p>
-    <h1><?= $product === null ? 'Add product' : 'Edit product draft' ?></h1>
-    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <?php
+    $storePageTitle = $product === null ? 'Add product' : 'Edit product draft';
+    $storePageDescription = 'Save product details privately before preparing a quote or estimate.';
+    $storePageAction = null;
+    $storeNavigationSection = 'products';
+    $storeNavProductsUrl = $productsPath . ($productListSuffix ?? '');
+    require __DIR__ . '/partials/store-workspace.php';
+    ?>
     <p><a class="site-link d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productsPath . ($productListSuffix ?? '')) ?>"><?= e($productListLabel ?? 'Back to products') ?></a></p>
     <p>Saved product drafts stay in your control panel.</p>
     <p><a class="site-link" target="_blank" rel="noopener" href="<?= e('/services/' . (int) $service['id'] . '/store/quotes') ?>">Preview saved quotes (new tab)</a> Only saved quotes are shown; your unsaved edits stay here.</p>
     <?php if ($product !== null && !$recovery): ?>
         <div class="d-flex flex-wrap gap-2 mb-3">
             <a class="site-link" href="<?= e($productPath) ?>/variants">Manage variants and stock</a>
-            <a class="site-link" data-product-quote href="<?= e($productPath) ?>/quote"<?= (int) $product['available'] === 1 ? '' : ' hidden' ?>>Prepare quote</a>
+            <?php if ($storeWorkspaceOwner): ?><a class="site-link" data-product-quote href="<?= e($productPath) ?>/quote"<?= (int) $product['available'] === 1 ? '' : ' hidden' ?>>Prepare quote</a><?php endif; ?>
         </div>
     <?php endif; ?>
     <?php if ($notice !== ''): ?>

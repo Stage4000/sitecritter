@@ -1,8 +1,13 @@
 <?php $quoteAccent = $previewAccent ?? '#0d6efd'; ?>
 <div class="site-workspace store-quote-preview" style="--store-quote-accent:<?= e($quoteAccent) ?>">
-    <p class="text-muted mb-1"><?= e($website['name']) ?></p>
-    <h1>Checkout quote <?= e((string) $draft['id']) ?></h1>
-    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <?php
+    $storePageTitle = 'Checkout quote ' . $draft['id'];
+    $storePageAction = null;
+    $storeNavigationSection = 'quotes';
+    $storeNavQuotesUrl = $quotesReturnPath ?? $quotesPath;
+    $storeHideTabsForPrint = true;
+    require __DIR__ . '/partials/store-workspace.php';
+    ?>
     <a class="site-link mb-3" href="<?= e($quotesReturnPath ?? $quotesPath) ?>">Back to checkout drafts</a>
     <p><strong>Private quote preview — not published.</strong></p>
     <p>Saved <?= e($draft['created_at']) ?> (recorded time)</p>

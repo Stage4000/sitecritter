@@ -8,6 +8,7 @@ use App\Application;
 use App\Http\Request;
 use App\Http\Response;
 use App\Services\AdminPaymentHistory;
+use App\Services\AdminCatalogDraft;
 use App\Services\BackupRecoveryScope;
 use App\Services\BuilderService;
 use App\Services\CheckedBuilderReleaseBackup;
@@ -165,29 +166,33 @@ class AdminController
     public function storeProduct(Request $request): Response
     {
         $user = $this->requireAdmin();
-        if ($user instanceof Response) {
-            return $user;
-        }
-
-        if (!verify_csrf((string) $request->input('_csrf'))) {
+        if ($user instanceof Response) { return $user; }
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !verify_csrf($token)) {
             flash('danger', 'Your session expired. Please try again.');
-
-            return $this->app->redirect('/admin/products');
+            return $this->app->redirect('/admin/products')->withHeaders(['Cache-Control'=>'private, no-store']);
         }
-
+        $draft = AdminCatalogDraft::capture('create_product', AdminCatalogDraft::body($request, 'create_product'));
+        if ($draft['errors'] !== []) { return $this->catalogFormResponse($draft, 422); }
         try {
-            $this->app->catalog()->createProductWithPlan($request->all(), (int) $user['id']);
-        } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
-
-            return $this->app->redirect('/admin/products');
+            $this->app->catalog()->createProductWithPlan($draft['values'] + ['description'=>''], (int) $user['id']);
+        } catch (\PDOException) {
+            $draft['message'] = 'Creation could not be confirmed. Check the latest saved catalog before trying again.';
+            $draft['paused'] = true;
+            return $this->catalogFormResponse($draft, 503);
+        } catch (RuntimeException $error) {
+            $message = AdminCatalogDraft::validationMessage($error->getMessage());
+            $draft['message'] = $message ?? 'Creation could not be confirmed. Check the latest saved catalog before trying again.';
+            $draft['paused'] = $message === null;
+            return $this->catalogFormResponse($draft, $message === null ? 503 : 422);
+        } catch (\Throwable) {
+            $draft['message'] = 'Creation could not be confirmed. Check the latest saved catalog before trying again.';
+            $draft['paused'] = true;
+            return $this->catalogFormResponse($draft, 503);
         }
-
         flash('success', 'Product and plan created.');
-
         return $this->app->redirect('/admin/products');
     }
-
 
     public function updateProduct(Request $request): Response
     {
@@ -204,18 +209,32 @@ class AdminController
         if ($planId === null || $actorId === null) {
             return new Response('Plan not found.', 404, ['Cache-Control' => 'private, no-store']);
         }
-        $input = [];
-        foreach (['product_name', 'description', 'plan_name', 'price', 'edit_version'] as $key) {
-            $input[$key] = $request->bodyInput($key);
+        $draft = AdminCatalogDraft::capture('edit_product', AdminCatalogDraft::body($request, 'edit_product'), $planId);
+        if (isset($draft['errors']['edit_version']) || preg_match('/\A[a-f0-9]{64}\z/D', $draft['values']['edit_version'] ?? '') !== 1) {
+            $draft['message'] = 'This saved version cannot be verified. Open a fresh catalog before saving again.';
+            $draft['paused'] = true;
+            return $this->catalogFormResponse($draft, 409);
         }
+        if ($draft['errors'] !== []) { return $this->catalogFormResponse($draft, 422); }
         try {
-            $changed = $this->app->catalog()->updateProductPlan($planId, $input, $actorId);
-            flash($changed ? 'success' : 'info', $changed ? 'Product and plan updated.' : 'No changes to save.');
+            $changed = $this->app->catalog()->updateProductPlan($planId, $draft['values'] + ['description'=>''], $actorId);
         } catch (\PDOException) {
-            flash('danger', 'Product changes could not be saved. Reload and try again.');
+            $draft['message'] = 'Saving could not be confirmed. Compare the latest saved catalog before trying again.';
+            $draft['paused'] = true;
+            return $this->catalogFormResponse($draft, 503);
         } catch (RuntimeException $error) {
-            flash('danger', $error->getMessage());
+            $stale = $error->getMessage() === 'This plan changed or is no longer available. Reload before editing.';
+            $message = $stale ? 'This plan changed or is no longer available. Your draft is kept below; compare a fresh saved copy before saving again.'
+                : AdminCatalogDraft::validationMessage($error->getMessage());
+            $draft['message'] = $message ?? 'Saving could not be confirmed. Compare the latest saved catalog before trying again.';
+            $draft['paused'] = $stale || $message === null;
+            return $this->catalogFormResponse($draft, $stale ? 409 : ($message === null ? 503 : 422));
+        } catch (\Throwable) {
+            $draft['message'] = 'Saving could not be confirmed. Compare the latest saved catalog before trying again.';
+            $draft['paused'] = true;
+            return $this->catalogFormResponse($draft, 503);
         }
+        flash($changed ? 'success' : 'info', $changed ? 'Product and plan updated.' : 'No changes to save.');
         return new Response('', 303, ['Location' => '/admin/products', 'Cache-Control' => 'private, no-store']);
     }
 
@@ -265,27 +284,72 @@ class AdminController
     public function storeTemplate(Request $request): Response
     {
         $user = $this->requireAdmin();
-        if ($user instanceof Response) {
-            return $user;
-        }
-
-        if (!verify_csrf((string) $request->input('_csrf'))) {
+        if ($user instanceof Response) { return $user; }
+        $token = $request->bodyInput('_csrf');
+        if (!is_string($token) || !verify_csrf($token)) {
             flash('danger', 'Your session expired. Please try again.');
-
-            return $this->app->redirect('/admin/templates');
+            return $this->app->redirect('/admin/templates')->withHeaders(['Cache-Control'=>'private, no-store']);
         }
-
+        $draft = AdminCatalogDraft::capture('create_template', AdminCatalogDraft::body($request, 'create_template'));
+        if ($draft['errors'] !== []) { return $this->templateFormResponse($draft, 422); }
         try {
-            $this->app->templates()->createTemplate($request->all(), (int) $user['id']);
-        } catch (RuntimeException $exception) {
-            flash('danger', $exception->getMessage());
-
-            return $this->app->redirect('/admin/templates');
+            $this->app->templates()->createTemplate($draft['values'], (int) $user['id']);
+        } catch (\PDOException) {
+            $draft['message'] = 'Creation could not be confirmed. Check the latest templates before trying again.';
+            $draft['paused'] = true;
+            return $this->templateFormResponse($draft, 503);
+        } catch (RuntimeException $error) {
+            $message = AdminCatalogDraft::validationMessage($error->getMessage());
+            $draft['message'] = $message ?? 'Creation could not be confirmed. Check the latest templates before trying again.';
+            $draft['paused'] = $message === null;
+            return $this->templateFormResponse($draft, $message === null ? 503 : 422);
+        } catch (\Throwable) {
+            $draft['message'] = 'Creation could not be confirmed. Check the latest templates before trying again.';
+            $draft['paused'] = true;
+            return $this->templateFormResponse($draft, 503);
         }
-
         flash('success', 'Template created.');
-
         return $this->app->redirect('/admin/templates');
+    }
+
+    /** @param array<mixed> $draft */
+    private function catalogFormResponse(array $draft, int $status): Response
+    {
+        $headers = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer'];
+        try { $this->app->auth()->refreshUser(); }
+        catch (\Throwable) { return new Response('Your access could not be verified. Reload the catalog before continuing.', 503, $headers); }
+        $guard = $this->requireAdmin();
+        if ($guard instanceof Response) { return $guard->withHeaders($headers); }
+        $canEditProducts = (new \App\Services\PlatformSuperAdmin($this->app))->currentAccess() !== null;
+        if (($draft['kind'] ?? '') === 'edit_product' && !$canEditProducts) {
+            return new Response('Super admin access required.', 403, $headers);
+        }
+        $unavailable = false;
+        try { $plans = $this->app->catalog()->listPlans(); }
+        catch (\Throwable) {
+            $plans = []; $unavailable = true; $status = 503; $draft['paused'] = true;
+            $draft['message'] = 'The saved catalog could not be loaded. Keep this draft and open a fresh copy before saving.';
+        }
+        return $this->app->render('admin/products', ['plans'=>$plans, 'canEditProducts'=>$canEditProducts,
+            'catalogDraft'=>$draft, 'catalogUnavailable'=>$unavailable], $status)->withHeaders($headers);
+    }
+
+    /** @param array<mixed> $draft */
+    private function templateFormResponse(array $draft, int $status): Response
+    {
+        $headers = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer'];
+        try { $this->app->auth()->refreshUser(); }
+        catch (\Throwable) { return new Response('Your access could not be verified. Reload templates before continuing.', 503, $headers); }
+        $guard = $this->requireAdmin();
+        if ($guard instanceof Response) { return $guard->withHeaders($headers); }
+        $unavailable = false;
+        try { $templates = $this->app->templates()->adminTemplates(); }
+        catch (\Throwable) {
+            $templates = []; $unavailable = true; $status = 503; $draft['paused'] = true;
+            $draft['message'] = 'Saved templates could not be loaded. Keep this draft and open a fresh copy before saving.';
+        }
+        return $this->app->render('admin/templates', ['templates'=>$templates,
+            'catalogDraft'=>$draft, 'catalogUnavailable'=>$unavailable], $status)->withHeaders($headers);
     }
 
     public function services(Request $request): Response

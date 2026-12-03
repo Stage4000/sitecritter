@@ -37,18 +37,40 @@ return [
             test_assert_same(50,count($filtered['savedTopics']));
         } finally {$fixture->cleanup();}
     },
-    'Saved topic selection preserves an optional title-search context without requiring that feature' => static function (): void {
-        $render=static function (?string $search):string {
+    'Unified article filters retain optional title input exact suggestions and current page context' => static function (): void {
+        $render=static function (?string $search,array $topics=['News'],?string $selected=null,?int $cursor=null,bool $limited=false):string {
             $service=['id'=>10];$website=['name'=>'Site'];$canEdit=true;$workspaceSection='articles';$workspaceArticleIndex=true;
-            $message=null;$articles=[['id'=>1,'title'=>'Draft','category'=>'News','updated_at'=>'2026-12-02']];$topic=null;$before=null;$nextBefore=null;$savedTopics=['News'];$savedTopicsLimited=false;
+            $message=null;$articles=[['id'=>1,'title'=>'Draft','category'=>'News','updated_at'=>'2026-12-02']];
+            $topic=$selected;$before=$cursor;$nextBefore=null;$savedTopics=$topics;$savedTopicsLimited=$limited;
             if($search!==null){$titleSearch=$search;}
             ob_start();try{require dirname(__DIR__,2).'/views/customer/articles-index.php';return (string)ob_get_contents();}finally{ob_end_clean();}
         };
-        foreach(['0','<title> & search'] as $search){
-            $html=$render($search);preg_match('~<form[^>]*aria-label="Choose a saved article topic".*?</form>~s',$html,$form);
-            test_assert_true(isset($form[0]) && str_contains($form[0],'name="q" value="'.e($search).'"'));
-            test_assert_true(!str_contains($form[0],'<title>'));
+        $parse=static function(string $html):DOMXPath {
+            $document=new DOMDocument();@$document->loadHTML('<?xml encoding="UTF-8"?>'.$html);return new DOMXPath($document);
+        };
+        foreach(['0','<title> & search',null,''] as $search){
+            $html=$render($search);$xpath=$parse($html);
+            test_assert_same(1,$xpath->query('//form[@method="get"]')->length);
+            test_assert_same(1,$xpath->query('//form[@aria-label="Filter article drafts"]')->length);
+            test_assert_same($search!==null&&$search!=='', $xpath->query('//details[contains(@class,"site-filter-disclosure") and @open]')->length===1);
+            $title=$xpath->query('//form//input[@name="q"]');$topic=$xpath->query('//form//input[@name="topic"]');
+            test_assert_same(1,$title->length);test_assert_same($search??'',$title->item(0)->getAttribute('value'));
+            test_assert_same(1,$topic->length);test_assert_same('article-filter-topics',$topic->item(0)->getAttribute('list'));
+            test_assert_true(!str_contains($html,'<title>'));
         }
-        foreach([null,''] as $search){$html=$render($search);preg_match('~<form[^>]*aria-label="Choose a saved article topic".*?</form>~s',$html,$form);test_assert_true(!str_contains($form[0],'name="q"'));}
+        $labels=['Café & Coast','Garden','garden','0'];$html=$render('Needle',$labels,'Outside suggestions',7);
+        $xpath=$parse($html);$options=[];
+        foreach($xpath->query('//datalist[@id="article-filter-topics"]/option') as $option)$options[]=$option->getAttribute('value');
+        test_assert_same($labels,$options);
+        test_assert_same('Outside suggestions',$xpath->query('//input[@name="topic"]')->item(0)->getAttribute('value'));
+        test_assert_same(0,$xpath->query('//form//input[@name="before"]')->length,'Filtering deliberately restarts at newest matches.');
+        $current=$xpath->query('//a[@aria-current="page" and normalize-space(.)="Saved drafts"]')->item(0)->getAttribute('href');
+        parse_str((string)parse_url($current,PHP_URL_QUERY),$query);
+        test_assert_same(['topic'=>'Outside suggestions','q'=>'Needle','before'=>'7'],$query);
+        $limited=array_map(static fn(int $number):string=>'Topic '.sprintf('%03d',$number),range(0,49));
+        $html=$render(null,$limited,'Topic 052',null,true);$xpath=$parse($html);
+        test_assert_same(50,$xpath->query('//datalist/option')->length);
+        test_assert_same('Topic 052',$xpath->query('//input[@name="topic"]')->item(0)->getAttribute('value'));
+        test_assert_true(str_contains($html,'first 50 saved topics'));
     },
 ];

@@ -13,6 +13,7 @@ assert.equal(staffViews.size, 14, 'Cover the standard staff screens and the Supe
 assert.ok(staffViews.has('admin/trial-offers'), 'Include the synthetic trial-offer configuration screen.');
 const css = readFileSync(process.env.STAFF_APPEARANCE_CSS || new URL('../../public/assets/app.css', import.meta.url));
 const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
+const productCss=readFileSync(new URL('../../public/assets/panel-product.css',import.meta.url));
 const reports = []; let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
 after(async () => {
@@ -28,6 +29,7 @@ async function open(t, entry, { width = 360, theme = 'light', javascript = true,
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
         assert.equal(url.origin, 'https://staff.example.test');
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: Buffer.concat([css, Buffer.from('\nhtml{font-size:' + textScale * 100 + '%;}')]) });
+        if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
         if (url.pathname === '/' + entry.file) return route.fulfill({ contentType: 'text/html', body: html });
         // Dedicated inbox scripts and all action endpoints stay unavailable.
         if (url.pathname.endsWith('.js')) return route.abort();
@@ -49,7 +51,7 @@ async function audit(page, theme, { forcedColors = false } = {}) {
         const name = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + ' ' + (el.textContent || el.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 55);
         const same = (a, b) => a.slice(0, 3).join(',') === b.join(',');
         if (!forcedColors) {
-            if (!same(bg(document.body), theme === 'dark' ? [17, 35, 46] : [238, 244, 248])) issues.push('Canvas differs from the shared panel palette');
+            if (!same(bg(document.body), theme === 'dark' ? [17, 35, 46] : [246, 248, 250])) issues.push('Canvas differs from the shared panel palette');
             for (const el of root.querySelectorAll('.card,.bg-white')) if (visible(el) && !same(bg(el), theme === 'dark' ? [25, 47, 58] : [255, 255, 255])) issues.push('Fixed or inconsistent panel surface: ' + name(el));
             for (const el of root.querySelectorAll('*')) {
                 if (!visible(el) || el.closest(':disabled,[aria-disabled=true]')) continue;
@@ -169,12 +171,13 @@ for (const theme of ['light', 'dark']) for (const reduced of ['no-preference', '
 for (const [from, to] of [['dark', 'light'], ['light', 'dark']]) {
     test(`Products create buttons keep readable contrast during ${from} to ${to} theme changes`, {timeout:30000}, async t => {
         const page = await open(t, entries.find(e => e.view === 'admin/products'), {width:360, theme:from});
-        const labels = ['Create business email plan', 'Create domain service plan'];
-        for (const label of labels) {
+        await page.locator('summary').filter({hasText:/^Add product$/}).press('Enter');
+        const choices = [['Create business email plan', 'Business email'], ['Create domain service plan', 'Domain service']];
+        for (const [label, section] of choices) {
+            await page.locator('summary').filter({hasText:new RegExp('^' + section + '$')}).press('Enter');
             const button = page.locator('button[type=submit]').filter({hasText:label});
             await button.evaluate(async (el, from) => {
                 document.documentElement.dataset.bsTheme = from;
-                el.closest('details').open = true;
                 getComputedStyle(el).backgroundColor;
                 await Promise.all(el.getAnimations().map(animation => animation.finished));
                 await new Promise(requestAnimationFrame);

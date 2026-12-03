@@ -22,8 +22,16 @@ return [
         } finally {
             ob_end_clean();
         }
-        test_assert_true(str_contains($output, '5 hosting services'));
-        test_assert_true(str_contains($output, '1 active &middot; 2 in setup &middot; 2 need attention'));
+        $dom = new DOMDocument();
+        @$dom->loadHTML('<?xml encoding="UTF-8">' . $output);
+        $xpath = new DOMXPath($dom);
+        $websiteSummary = $xpath->query('//dl[@aria-label="Workspace summary"]/div[dt/a[@href="#websites"]]')->item(0);
+        $emailSummary = $xpath->query('//dl[@aria-label="Workspace summary"]/div[dt/a[@href="#email"]]')->item(0);
+        test_assert_true($websiteSummary instanceof DOMElement && $emailSummary instanceof DOMElement);
+        test_assert_same('5', trim($xpath->evaluate('string(./dd/text()[1])', $websiteSummary)), 'The website count excludes the active email service.');
+        test_assert_same('1', trim($xpath->evaluate('string(./dd/text()[1])', $emailSummary)));
+        test_assert_same('1 active · 2 in setup · 2 need attention', trim($xpath->evaluate('string(./dd/span)', $websiteSummary)));
+        test_assert_true(str_contains($output, '6 services'), 'The complete service list still includes all five websites and the email service.');
         test_assert_true(str_contains($output, 'href="#services"'));
         test_assert_true(str_contains($output, 'id="services"'));
         test_assert_true(!str_contains($output, 'live services'));

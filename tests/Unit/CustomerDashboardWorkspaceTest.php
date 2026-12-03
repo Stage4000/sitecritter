@@ -86,7 +86,7 @@ return [
             test_assert_true(!str_contains($html, 'href="' . $href . '"'));
         }
     },
-    'service jump links land on the correct settings rather than the previous swapped anchors' => static function (): void {
+    'service navigation reaches the correct owned settings with focusable targets' => static function (): void {
         $render = static function (string $type): string {
             $service = [
                 'id' => 10, 'name' => 'Fixture', 'product_name' => 'Fixture', 'service_type' => $type,
@@ -117,10 +117,21 @@ return [
             } else {
                 $anchors['backups'] = 'Backups';
             }
+            $dom = new DOMDocument();
+            @$dom->loadHTML('<?xml encoding="UTF-8">' . $html);
+            $xpath = new DOMXPath($dom);
             foreach ($anchors as $id => $heading) {
-                test_assert_true(str_contains($html, 'href="#' . $id . '"'));
-                test_assert_true(preg_match('/id="' . $id . '" tabindex="-1">[^<]*(?:<div[^>]*>[^<]*){1,2}<h2[^>]*>\\s*'
-                    . preg_quote($heading, '/') . '/s', $html) === 1, $type . ': ' . $id);
+                $href = ($type === 'website_hosting' ? '/services/10' : '') . '#' . $id;
+                $navigation = $type === 'website_hosting' ? 'Website navigation' : 'Service sections';
+                test_assert_true($xpath->query('//nav[@aria-label="' . $navigation . '"]//a[@href="' . $href . '"]')->length > 0,
+                    $type . ': navigation must target the selected service section ' . $id);
+                $targets = $xpath->query('//*[@id="' . $id . '"]');
+                test_assert_same(1, $targets->length, $type . ': unique target ' . $id);
+                $target = $targets->item(0);
+                test_assert_true($target instanceof DOMElement);
+                test_assert_same('-1', $target->getAttribute('tabindex'), $type . ': focusable target ' . $id);
+                test_assert_same(1, $xpath->query('.//h2[normalize-space(.)="' . $heading . '"]', $target)->length,
+                    $type . ': the link must not land on another settings section');
             }
         }
     },

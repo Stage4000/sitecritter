@@ -1,0 +1,128 @@
+import {test, before, after} from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {readFileSync,mkdirSync} from 'node:fs';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {resolve} from 'node:path';
+
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+assert.ok(process.env.FORMS_BOOTSTRAP_CSS, 'Use the local production Bootstrap stylesheet.');
+const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
+const origin='https://blog-polish.example.test';
+const list='/services/10/articles';
+const fixture=fileURLToPath(new URL('./article-list-return-fixture.php', import.meta.url));
+let browser;
+before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
+after(async()=>browser?.close());
+
+async function open(t,width,theme){
+    const context=await browser.newContext({viewport:{width,height:1000},javaScriptEnabled:false,colorScheme:theme});
+    t.after(()=>context.close());
+    await context.route('**/*',async route=>{
+        const request=route.request(),url=new URL(request.url());
+        assert.equal(request.method(),'GET','The polished Blog journey does not write or publish.');
+        if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
+        assert.equal(url.origin,origin,'No real site or provider is contacted.');
+        if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        if(['/assets/app.css','/assets/panel-product.css'].includes(url.pathname))return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
+        const result=JSON.parse(execFileSync(process.env.PHP_BINARY||'php',[fixture,url.pathname+url.search],{encoding:'utf8'}));
+        const head='<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"><link rel="stylesheet" href="/assets/app.css"><link rel="stylesheet" href="/assets/panel-product.css">';
+        return route.fulfill({status:result.status,contentType:'text/html',body:'<!doctype html><html lang="en" data-bs-theme="'+theme+'"><head>'+head+'</head><body class="site-product-panel"><main id="sitecritter-app-main">'+result.html+'</main></body></html>'});
+    });
+    const page=await context.newPage();page.setDefaultTimeout(5000);return page;
+}
+async function fits(page){assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'The real Blog workspace fits the viewport.');}
+async function capture(page,name){
+    if(!process.env.BLOG_WORKSPACE_POLISH_SCREENSHOTS)return;
+    mkdirSync(process.env.BLOG_WORKSPACE_POLISH_SCREENSHOTS,{recursive:true});
+    await page.screenshot({path:resolve(process.env.BLOG_WORKSPACE_POLISH_SCREENSHOTS,name+'.png'),fullPage:true});
+}
+
+
+for(const [width,theme] of [[390,'light'],[1440,'dark']]){
+    test(`one native Blog toolbar combines saved titles and custom topics at ${width}px`,async t=>{
+        const page=await open(t,width,theme);
+        await page.goto(origin+list+'?topic=Tips%20%26%20Tools&q=Tip&before=3');
+        await capture(page,'article-list-'+width);
+        const form=page.getByRole('search',{name:'Filter article drafts',exact:true});
+        assert.equal(await page.locator('form[method="get"]').count(),1);
+        assert.equal(await form.getByRole('searchbox',{name:'Search saved titles',exact:true}).inputValue(),'Tip');
+        const topic=form.getByLabel('Topic',{exact:true});
+        assert.equal(await topic.inputValue(),'Tips & Tools');
+        const currentTab=new URL(await page.getByRole('navigation',{name:'Article workspace',exact:true}).getByRole('link',{name:'Saved drafts',exact:true}).getAttribute('href'),origin);
+        assert.equal(currentTab.searchParams.get('before'),'3');assert.equal(currentTab.searchParams.get('q'),'Tip');
+        assert.equal(await topic.getAttribute('list'),'article-filter-topics');
+        assert.deepEqual(await page.locator('#article-filter-topics option').evaluateAll(options=>options.map(option=>option.value)),['News','Tips & Tools']);
+        assert.equal(await form.locator('[name="before"]').count(),0,'Applying different filters starts on the newest matching page.');
+        await form.getByRole('searchbox').fill('Tip 2');
+        await form.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter');
+        await page.waitForURL(url=>url.searchParams.get('q')==='Tip 2'&&!url.searchParams.has('before'));
+        assert.equal(new URL(page.url()).searchParams.get('topic'),'Tips & Tools');
+        assert.equal(await page.locator('article.message-card').count(),9);
+        await topic.fill('Unlisted <topic>');
+        await form.getByRole('button',{name:'Filter drafts',exact:true}).press('Enter');
+        await page.waitForURL(url=>url.searchParams.get('topic')==='Unlisted <topic>');
+        await page.getByRole('heading',{name:'No drafts match your filters',exact:true}).waitFor();
+        assert.equal(await topic.inputValue(),'Unlisted <topic>');
+        assert.equal(await page.locator('topic').count(),0,'Free-entry topic text stays escaped.');
+        await form.getByRole('link',{name:'Clear filters',exact:true}).press('Enter');
+        await page.waitForURL(origin+list);
+        const filters=page.locator('.site-filter-disclosure');assert.equal(await filters.evaluate(el=>el.open),false);
+        await filters.locator('summary').press('Enter');
+        assert.equal(await topic.inputValue(),'');
+        assert.equal(await form.getByRole('searchbox').inputValue(),'');
+        await fits(page);
+    });
+
+    test(`saved Blog preview keeps return context and deliberate secondary tools at ${width}px`,async t=>{
+        const page=await open(t,width,theme);
+        await page.goto(origin+list+'?topic=Tips%20%26%20Tools&q=Tip&before=3');
+        await page.getByRole('link',{name:'Preview saved draft: Tip 2',exact:true}).press('Enter');
+        await page.getByRole('heading',{name:'Preview saved draft',exact:true}).waitFor();
+        await capture(page,'article-preview-'+width);
+        const back=page.getByRole('link',{name:'Back to saved drafts',exact:true});
+        const target=new URL(await back.getAttribute('href'),origin);
+        assert.equal(target.searchParams.get('q'),'Tip');assert.equal(target.searchParams.get('topic'),'Tips & Tools');
+        assert.equal(target.searchParams.get('before'),'3');assert.equal(target.hash,'#article-draft-2');
+        assert.equal(await page.getByRole('link',{name:'Back to draft',exact:true}).isVisible(),true);
+        assert.equal(await page.locator('.site-module-header .btn-primary').count(),1,'Preview offers one primary next action.');
+        await page.getByText('This preview does not publish your article.',{exact:false}).waitFor();
+        for(const label of ['Plan and review publication','Export, reuse and saved versions','Blog appearance']){
+            const summary=page.locator('summary').filter({hasText:label});
+            assert.equal(await summary.locator('..').evaluate(el=>el.open),false);
+            assert.ok((await summary.boundingBox()).height>=44);
+            await summary.focus();assert.notEqual(await summary.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+            await summary.press('Enter');assert.equal(await summary.locator('..').evaluate(el=>el.open),true);
+        }
+        assert.equal(await page.getByRole('link',{name:'Recorded release approvals',exact:true}).getAttribute('href'),list+'?view=approvals');
+        assert.equal(await page.getByRole('link',{name:'Download latest saved text',exact:true}).getAttribute('href'),list+'/2/download');
+        const copy=page.getByRole('link',{name:'Start another article from this saved draft (new tab)',exact:true});
+        assert.equal(await copy.getAttribute('href'),list+'/new?from_article=2&from_version=1');assert.equal(await copy.getAttribute('target'),'_blank');
+        assert.equal(await page.getByRole('link',{name:'Review saved versions',exact:true}).getAttribute('href'),list+'/2?versions=latest#article-saved-versions');
+        assert.equal(await page.getByRole('link',{name:'Preview article list',exact:true}).isVisible(),true);
+        await fits(page);await back.press('Enter');
+        await page.waitForURL(url=>url.hash==='#article-draft-2');
+        assert.equal(await page.locator('#article-draft-2').evaluate(el=>el===document.activeElement),true);
+        assert.equal(await page.locator('article.message-card').count(),2);await fits(page);
+    });
+}
+
+for(const width of [390,768,1024,1440])test(`unfiltered Blog prioritizes articles and the responsive website menu at ${width}px`,async t=>{
+    const page=await open(t,width,'light');await page.goto(origin+list);
+    const filters=page.locator('.site-filter-disclosure');assert.equal(await filters.evaluate(el=>el.open),false);
+    assert.equal(await page.getByRole('search',{name:'Filter article drafts',exact:true}).count(),0,'Unfiltered reading starts with a named native filter disclosure.');
+    const first=await page.locator('article.message-card').first().boundingBox();assert.ok(first.y<1000,'A first article is visible before scrolling the task frame.');
+    const navigation=page.getByRole('navigation',{name:'Website navigation',exact:true});
+    const wide=navigation.locator('.site-navigation-wide');
+    if(width<768){assert.equal(await wide.isVisible(),false);assert.equal(await navigation.locator('.site-navigation-compact').isVisible(),true);}
+    else if(width<1280){
+        const grid=await wide.evaluate(el=>({display:getComputedStyle(el).display,columns:getComputedStyle(el).gridTemplateColumns.split(/\s+/).length}));
+        assert.deepEqual(grid,{display:'grid',columns:4},'Tablet navigation stays grouped in four columns instead of a long in-flow link stack.');
+    }else{
+        assert.equal(await wide.evaluate(el=>getComputedStyle(el).display),'flex');
+        const rail=await navigation.boundingBox();assert.ok(first.x>=rail.x+rail.width,'The desktop website rail remains beside the article task.');
+    }
+    await filters.locator('summary').press('Enter');
+    assert.equal(await page.getByRole('search',{name:'Filter article drafts',exact:true}).isVisible(),true);await fits(page);
+});

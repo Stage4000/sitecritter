@@ -13,6 +13,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
 assert.ok(process.env.FORMS_BOOTSTRAP_CSS, 'Provide a local Bootstrap 5.3.3 stylesheet.');
 const css = readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8');
 const appCss = readFileSync(new URL('../../public/assets/app.css', import.meta.url), 'utf8');
+const productCss = readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url), 'utf8');
 const origin = 'https://workspace.example.test';
 const root = '/services/10';
 let browser;
@@ -57,6 +58,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         if (/^\/assets\/(article-draft|article-text-limits|store-draft|store-product-media|paid-offer-draft|forum-editor|forum-thread|forum-reply|forum-reply-decision|forms-settings|media-picker)\.js$/.test(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
         if (url.pathname === '/assets/media-library.css') return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/media-library.css',import.meta.url),'utf8')});
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
+        if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: productCss });
         if (['/assets/block-studio.js','/assets/block-studio.css'].includes(url.pathname)) {
             // Existing native-form cases cover the optional editor's fallback;
             // enhanced routed save/navigation cases below load its actual assets.
@@ -92,11 +94,15 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
 }
 
 async function keyboard(page, target) {
-    for (let i = 0; i < 65 && !(await target.evaluate(el => el === document.activeElement)); i++) {
+    // Traverse at most one current tab cycle; long editors and grouped menus
+    // must not fail solely because their real focus order exceeds a fixed 65 steps.
+    const steps = await page.locator('a[href],button,input,select,textarea,summary,[tabindex]').evaluateAll(nodes =>
+        nodes.filter(el => el.tabIndex >= 0 && !el.disabled && el.checkVisibility()).length + 1);
+    for (let i = 0; i < steps && !(await target.evaluate(el => el === document.activeElement)); i++) {
         const backwards = await target.evaluate(el => !!(el.compareDocumentPosition(document.activeElement) & Node.DOCUMENT_POSITION_FOLLOWING));
         await page.keyboard.press(backwards ? 'Shift+Tab' : 'Tab');
     }
-    assert.ok(await target.evaluate(el => el === document.activeElement), 'Target reachable by Tab');
+    assert.ok(await target.evaluate(el => el === document.activeElement), 'Target reachable by Tab within one current focus cycle');
     assert.ok(await target.evaluate(el => {
         const css = getComputedStyle(el); return el.getBoundingClientRect().height >= 44
             && ((css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) > 0) || css.boxShadow !== 'none');
@@ -104,6 +110,11 @@ async function keyboard(page, target) {
     await page.keyboard.press('Enter');
 }
 async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+async function openPanelMenu(page) {
+    const panelMenu = page.locator('[data-panel-menu]');
+    if (await panelMenu.count() && !await panelMenu.evaluate(el => el.open)) await panelMenu.locator('summary').press('Enter');
+}
+
 async function menu(page) {
     const compact = page.locator('.site-navigation-compact');
     if (await compact.isVisible() && !(await compact.getAttribute('open') !== null)) {
@@ -126,6 +137,8 @@ for (const width of [390, 1440]) {
         const warning = page.waitForEvent('dialog').then(async dialog => {
             assert.equal(dialog.type(), 'beforeunload'); await dialog.dismiss();
         });
+        // Keep a pending dialog's teardown rejection from masking a keyboard assertion.
+        warning.catch(() => {});
         await keyboard(page, links); await warning;
         assert.equal(new URL(page.url()).pathname, editor);
         assert.equal(await page.locator('[name="form_heading"]').inputValue(), 'Keep my design edit');
@@ -400,9 +413,8 @@ for (const width of [390, 1440]) {
         await page.emulateMedia({ colorScheme: 'dark' });
         await page.goto(origin + editor);
         const choice = page.getByLabel('Appearance', { exact: true });
+        await openPanelMenu(page);
         await choice.waitFor();
-        const panelMenu = page.locator('[data-panel-menu]');
-        if (await panelMenu.count() && !await panelMenu.evaluate(el => el.open)) await panelMenu.locator('summary').press('Enter');
         assert.equal(await choice.inputValue(), 'system');
         const theme = () => page.locator('html').getAttribute('data-bs-theme');
         assert.equal(await theme(), 'dark');
@@ -432,6 +444,7 @@ for (const width of [390, 1440]) {
         if (process.env.PANEL_APPEARANCE_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PANEL_APPEARANCE_SCREENSHOT_DIR, `panel-light-${width}.png`) });
         await page.reload();
         assert.equal(await theme(), 'light');
+        await openPanelMenu(page);
         await choice.selectOption('dark');
         await page.emulateMedia({ colorScheme: 'light' });
         assert.equal(await theme(), 'dark');
@@ -444,6 +457,7 @@ for (const width of [390, 1440]) {
         // Another panel tab changing this browser preference keeps open tabs in sync.
         const other = await page.context().newPage();
         await other.goto(origin + editor);
+        await openPanelMenu(other);
         await other.getByLabel('Appearance', { exact: true }).selectOption('light');
         await page.waitForFunction(() => document.documentElement.dataset.bsTheme === 'light');
         assert.equal(await choice.inputValue(), 'light');
@@ -459,6 +473,7 @@ test('appearance remains usable when browser storage is blocked', async t => {
         for (const method of ['getItem', 'setItem']) Storage.prototype[method] = () => { throw new DOMException('Fixture blocked storage', 'SecurityError'); };
     });
     await page.goto(origin + editor);
+    await openPanelMenu(page);
     await page.getByLabel('Appearance', { exact: true }).selectOption('dark');
     assert.equal(await page.locator('html').getAttribute('data-bs-theme'), 'dark');
     assert.deepEqual(errors, []);
@@ -489,12 +504,13 @@ test('explicit appearance overrides the device across the site panels and articl
         [root + '/media', '.media-workspace', 'rgb(20, 40, 50)', 'rgb(255, 255, 255)'],
         [root + '/statistics', '.stats', 'rgb(16, 28, 44)', 'rgba(0, 0, 0, 0)'],
         ['/services/999/statistics', '#statistics-error .card', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
-        [root + '/forms', '.site-messages .site-link[aria-current]', 'rgb(33, 63, 66)', 'rgb(223, 243, 237)'],
+        [root + '/forms', '.site-messages .site-link[aria-current]', 'rgb(33, 63, 66)', 'rgb(234, 245, 241)'],
         [root + '/articles/new', '.article-form input:not([type="hidden"])', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
     ];
     for (const [path, selector, dark, light] of panels) {
         await page.emulateMedia({ colorScheme: 'light' });
         await page.goto(origin + path);
+        await openPanelMenu(page);
         await page.getByLabel('Appearance', { exact: true }).selectOption('dark');
         const surface = page.locator(selector).first();
         assert.equal(await surface.evaluate(el => getComputedStyle(el).backgroundColor), dark, path + ' uses explicit dark');

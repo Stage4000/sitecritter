@@ -178,12 +178,13 @@ test('website navigation stays compact and keyboard operable without JavaScript 
     const menu = nav.locator('summary');
     const builder = nav.getByRole('link', { name: 'Edit website', exact: true });
     const messages = nav.getByRole('link', { name: 'Messages', exact: true });
-    const destinations = [
-        '', '#site-health', '#primary-domain', '#domains', '#dns-records',
-        '#ssl', '#backups', '#business-email', '/media', '/builder', '/forms',
-        '/statistics', '/builder/releases', '/forms/email-settings', '/articles',
-        '/forum', '/store/products', '/paid-access',
-    ].map(path => '/services/10' + path);
+    const groups = [
+        ['Overview', ['', '#site-health', '/statistics']],
+        ['Website content', ['/forms', '/articles', '/forum', '/store/products', '/paid-access']],
+        ['Hosting', ['#primary-domain', '#domains', '#dns-records', '#ssl', '#backups', '#business-email']],
+        ['Design and settings', ['/builder', '/media', '/builder/releases', '/forms/email-settings']],
+    ];
+    const destinations = groups.flatMap(([, paths]) => paths.map(path => '/services/10' + path));
     const visibleDestinations = () => nav.getByRole('link').evaluateAll(links =>
         links.map(link => link.getAttribute('href')));
 
@@ -195,6 +196,11 @@ test('website navigation stays compact and keyboard operable without JavaScript 
     const opened = await nav.boundingBox();
     assert.ok(opened.height > closed.height);
     assert.deepEqual(await visibleDestinations(), destinations);
+    for (const [name, paths] of groups) {
+        const group = nav.getByRole('group', { name, exact: true });
+        assert.deepEqual(await group.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))),
+            paths.map(path => '/services/10' + path));
+    }
     assert.equal(await builder.getAttribute('aria-current'), 'page');
     assert.equal(await messages.getAttribute('href'), '/services/10/forms');
     for (const [name, href] of [['Launch checklist', '/services/10#site-health'], ['Statistics', '/services/10/statistics'], ['Redirects', '/services/10/builder/releases']]) {

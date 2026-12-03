@@ -57,23 +57,43 @@ try {
         }
     };
 
-    $requestUrl = $argv[1] ?? '';
-    $path = (string) parse_url($requestUrl, PHP_URL_PATH);
-    parse_str((string) parse_url($requestUrl, PHP_URL_QUERY), $query);
-    if (!preg_match('~^/services/([1-9][0-9]*)/articles(?:/([1-9][0-9]*)/preview)?$~D', $path, $parts)) {
-        exit(2);
-    }
     $controller = new App\Controllers\BlogController($app);
-    $params = ['id' => $parts[1]];
-    if (isset($parts[2])) {
-        $params['articleId'] = $parts[2];
+    $render = static function (string $requestUrl) use ($controller): array {
+        $path = (string) parse_url($requestUrl, PHP_URL_PATH);
+        parse_str((string) parse_url($requestUrl, PHP_URL_QUERY), $query);
+        if (!preg_match('~^/services/([1-9][0-9]*)/articles(?:/([1-9][0-9]*)/preview)?$~D', $path, $parts)) {
+            throw new InvalidArgumentException('Unsupported article fixture URL.');
+        }
+        $params = ['id' => $parts[1]];
+        if (isset($parts[2])) {
+            $params['articleId'] = $parts[2];
+        }
+        $request = new App\Http\Request('GET', $path, $query, [], '', [], [], $params);
+        $response = isset($parts[2]) ? $controller->preview($request) : $controller->index($request);
+        // Each line represents a separate HTTP response; CLI headers cannot be reset after stdout.
+        return [
+            'status' => (new ReflectionProperty(App\Http\Response::class, 'status'))->getValue($response),
+            'html' => (new ReflectionProperty(App\Http\Response::class, 'body'))->getValue($response),
+        ];
+    };
+
+    if (($argv[1] ?? '') === '--stdio') {
+        while (($line = fgets(STDIN)) !== false) {
+            $input = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
+            if (!is_array($input) || !is_string($input['url'] ?? null)) {
+                throw new InvalidArgumentException('Article fixture requests need a URL.');
+            }
+            echo json_encode($render($input['url']), JSON_THROW_ON_ERROR) . PHP_EOL;
+            flush();
+        }
+    } else {
+        try {
+            $result = $render($argv[1] ?? '');
+        } catch (InvalidArgumentException) {
+            exit(2);
+        }
+        echo json_encode($result, JSON_THROW_ON_ERROR);
     }
-    $request = new App\Http\Request('GET', $path, $query, [], '', [], [], $params);
-    $response = isset($parts[2]) ? $controller->preview($request) : $controller->index($request);
-    ob_start();
-    $response->send();
-    $html = (string) ob_get_clean();
-    echo json_encode(['status' => http_response_code(), 'html' => $html], JSON_THROW_ON_ERROR);
 } finally {
     $fixture->cleanup();
 }

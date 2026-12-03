@@ -1,8 +1,12 @@
 <?php $showQuantityError = !empty($quantityInvalid) && !$recovery && $source !== null; ?>
 <div class="site-workspace" data-workspace-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>">
-    <p class="text-muted mb-1"><?= e($website['name']) ?></p>
-    <h1 id="store-quote-heading">Prepare checkout quote</h1>
-    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <?php
+    $storePageTitle = 'Prepare checkout quote';
+    $storePageAction = null;
+    $storeNavigationSection = 'quotes';
+    $storePageHeadingId = 'store-quote-heading';
+    require __DIR__ . '/partials/store-workspace.php';
+    ?>
     <div class="d-flex flex-wrap gap-2 mb-3">
         <a class="site-link" href="<?= e($sourcePath) ?>">Back to source draft</a>
         <?php if ($hasSelectedVariant || ($source !== null && $source['has_variants'] && $source['product_available'])): ?>

@@ -1,14 +1,21 @@
-<?php $estimateHeading = 'Multi-item estimates'; require __DIR__ . '/partials/store-estimate-start.php'; ?>
-    <nav aria-label="Store estimate navigation"><a class="site-link" href="<?= e($productsPath) ?>">Products</a><a class="site-link" href="<?= e($quotesPath) ?>">Single-item checkout drafts</a></nav>
-    <section class="card card-body mb-4" aria-labelledby="estimate-guide">
-        <h2 id="estimate-guide" class="h4">Build an estimate in three steps</h2>
+<?php
+$estimateHeading = 'Multi-item estimates';
+$storePageDescription = 'Collect more than one product or option, then keep a fixed copy of the agreed item terms.';
+$storePageAction = ['href' => $estimatesPath . '/new', 'label' => 'Start an estimate'];
+$storeNavEstimatesUrl = $estimatesPath . ($before === null ? '' : '?before=' . (int) $before);
+require __DIR__ . '/partials/store-estimate-start.php';
+?>
+    <details class="site-module-guide mb-4">
+        <summary>How estimates work</summary>
+        <h2 id="estimate-guide" class="h4 mt-3">Build an estimate in three steps</h2>
         <ol><li>Name your working estimate.</li><li>Add products or options, then review quantities.</li><li>Save a fixed copy when the item terms are ready.</li></ol>
         <p>A working estimate can change. Fixed copies keep their saved details, even when the catalog changes later.</p>
-        <div><a class="btn btn-primary estimate-action" href="<?= e($estimatesPath) ?>/new">Start an estimate</a></div>
-    </section>
+    </details>
     <?php if ($estimates === []): ?>
-        <h2 class="h4"><?= $before === null ? 'No working estimates yet' : 'No older working estimates' ?></h2>
-        <p>Start an estimate to collect more than one item without creating an order.</p>
+        <section class="site-empty-state card card-body">
+            <h2 class="h4"><?= $before === null ? 'No working estimates yet' : 'No older working estimates' ?></h2>
+            <p class="mb-0">Start an estimate to collect more than one item without creating an order.</p>
+        </section>
     <?php else: ?>
         <h2 class="h4">Saved working estimates</h2>
         <ul class="list-unstyled estimate-list">

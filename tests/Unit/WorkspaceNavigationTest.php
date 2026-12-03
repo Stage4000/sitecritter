@@ -77,14 +77,14 @@ return [
         with_workspace_navigation(static function ($app, $pdo, $send): void {
             $paths = ['', '/builder', '/media', '/forms', '/forms/email-settings', '/statistics', '/articles', '/forum', '/store/products', '/paid-access', '/builder/releases'];
             foreach ($paths as $path) {
-                foreach ([null, ['id'=>7,'customer_id'=>2,'roles'=>['customer']], ['id'=>7,'customer_id'=>1,'roles'=>['admin']]] as $user) {
+                foreach ([null, ['id'=>7,'customer_id'=>2,'roles'=>['customer'],'name'=>'Synthetic owner'], ['id'=>7,'customer_id'=>1,'roles'=>['admin'],'name'=>'Synthetic owner']] as $user) {
                     $app->signedIn = $user;
                     $response = $send('/services/10' . $path);
                     test_assert_true($response['status'] >= 300, $path);
                     test_assert_true(!str_contains($response['body'], 'aria-label="Website navigation"'), $path);
                 }
             }
-            $app->signedIn = ['id'=>7,'customer_id'=>1,'roles'=>['customer']];
+            $app->signedIn = ['id'=>7,'customer_id'=>1,'roles'=>['customer'],'name'=>'Synthetic owner'];
             $pdo->exec('UPDATE websites SET builder_enrolled=0 WHERE service_id=10');
             foreach (['', '/forms', '/statistics'] as $path) {
                 $response = $send('/services/10' . $path);

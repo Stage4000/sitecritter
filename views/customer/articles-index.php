@@ -7,59 +7,66 @@ $previewQuery = '?' . http_build_query(array_filter([
 ], static fn ($value): bool => $value !== null), '', '&', PHP_QUERY_RFC3986);
 $filterQuery = http_build_query(['topic'=>$topic, 'q'=>$titleSearch === '' ? null : $titleSearch], '', '&', PHP_QUERY_RFC3986);
 $filteredPath = $articlesPath . ($filterQuery !== '' ? '?' . $filterQuery : '');
+$currentListPath = $filteredPath . ($before === null ? '' : ($filterQuery === '' ? '?' : '&') . 'before=' . (int)$before);
 ?>
 <div class="site-workspace">
-    <p><?= e($website['name']) ?></p>
-    <h1>Articles</h1>
+    <header class="site-module-header">
+        <div>
+            <p class="site-module-eyebrow"><?= e($website['name']) ?></p>
+            <h1>Articles</h1>
+            <p class="site-module-description">Write and manage private drafts. Review a separate release before publishing.</p>
+        </div>
+        <div class="site-module-actions">
+            <a class="btn btn-primary" href="<?= e($articlesPath . '/new') ?>">Write an article</a>
+        </div>
+    </header>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
-    <p>Write and save articles here without changing your website’s design.</p>
-    <p>Saving here keeps a private draft. Publishing and automatic scheduling require a separate checked release review.</p>
-    <a class="site-link" href="<?= e($articlesPath . '/new') ?>">Write an article</a>
-    <a class="site-link" href="<?= e($articlesPath . '/planner') ?>">Open editorial planner</a>
+    <nav class="site-module-tabs" aria-label="Article workspace">
+        <a class="site-link" href="<?= e($currentListPath) ?>" aria-current="page">Saved drafts</a>
+        <a class="site-link" href="<?= e($articlesPath . '/planner') ?>" aria-label="Open editorial planner">Planner</a>
+        <a class="site-link" href="<?= e($articlesPath . '?view=approvals') ?>" aria-label="Recorded release approvals">Release approvals</a>
+        <a class="site-link" href="<?= e($articlesPath . '/topics') ?>" aria-label="Organize article topics">Topics</a>
+        <a class="site-link" href="<?= e('/services/' . (int)$service['id'] . '/builder/blog-layout') ?>" aria-label="Change Blog layout">Blog layout</a>
+    </nav>
 
     <?php if (!empty($notice)): ?><p class="article-notice" role="alert"><?= e($notice) ?></p><?php endif; ?>
-    <form class="my-4" method="get" action="<?= e($articlesPath) ?>" role="search" aria-label="Search article draft titles">
-        <?php if ($topic !== null): ?><input type="hidden" name="topic" value="<?= e($topic) ?>"><?php endif; ?>
-        <label class="form-label fw-semibold" for="article-title-search">Search saved titles</label>
-        <div class="d-flex flex-wrap gap-2">
-            <input class="form-control" style="max-width:22rem;min-height:44px" id="article-title-search" type="search" name="q" maxlength="80" value="<?= e($titleSearch) ?>">
-            <button class="btn btn-outline-primary" style="min-height:44px" type="submit">Search drafts</button>
-            <?php if ($titleSearch !== ''): ?><a class="site-link" href="<?= e($topic === null ? $articlesPath : $articlesPath . '?topic=' . rawurlencode($topic)) ?>">Clear title search</a><?php endif; ?>
-        </div>
-    </form>
-
-    <?php if ($articles !== [] || $topic !== null || $before !== null || $titleSearch !== ''): ?>
-        <form class="my-4" method="get" action="<?= e($articlesPath) ?>" role="search" aria-label="Filter article drafts">
-            <?php if ($titleSearch !== ''): ?><input type="hidden" name="q" value="<?= e($titleSearch) ?>"><?php endif; ?>
-            <label class="form-label fw-semibold" for="article-topic-filter">Topic</label>
-            <div class="d-flex flex-wrap gap-2">
-                <input class="form-control" style="max-width:22rem; min-height:44px" type="text" id="article-topic-filter"
-                    name="topic" maxlength="80" value="<?= e($topic ?? '') ?>" aria-describedby="article-topic-filter-help">
-                <button class="btn btn-outline-primary" type="submit" style="min-height:44px">Filter drafts</button>
+    <details class="site-module-help site-filter-disclosure"<?= ($titleSearch !== '' || $topic !== null || !empty($notice)) ? ' open' : '' ?>>
+        <summary>Filter articles</summary>
+        <form class="site-filter-toolbar" method="get" action="<?= e($articlesPath) ?>" role="search" aria-label="Filter article drafts">
+            <div class="site-filter-field">
+                <label for="article-title-search">Search saved titles</label>
+                <input class="form-control" id="article-title-search" type="search" name="q" maxlength="80" value="<?= e($titleSearch) ?>">
+            </div>
+            <div class="site-filter-field">
+                <label for="article-topic-filter">Topic</label>
+                <input class="form-control" type="text" id="article-topic-filter" name="topic" maxlength="80"
+                       value="<?= e($topic ?? '') ?>" aria-describedby="article-topic-filter-help"<?= !empty($savedTopics) ? ' list="article-filter-topics"' : '' ?>>
+                <?php if (!empty($savedTopics)): ?>
+                    <datalist id="article-filter-topics">
+                        <?php foreach ($savedTopics as $savedTopic): ?><option value="<?= e($savedTopic) ?>"></option><?php endforeach; ?>
+                    </datalist>
+                <?php endif; ?>
+            </div>
+            <div class="site-module-actions">
+                <button class="btn btn-outline-primary" type="submit">Filter drafts</button>
+                <?php if ($titleSearch !== '' || $topic !== null): ?><a class="site-link" href="<?= e($articlesPath) ?>">Clear filters</a><?php endif; ?>
+            </div>
+        </form>
+        <p class="site-module-help" id="article-topic-filter-help"><?= !empty($savedTopics) ? 'Choose a suggestion or enter an exact saved topic, including capitalization.' : 'Enter an exact saved topic, including capitalization.' ?><?= !empty($savedTopicsLimited) ? ' Suggestions show the first 50 saved topics; you can enter another topic.' : '' ?> Leave Topic blank for all topics.</p>
+        <?php if ($titleSearch !== '' || $topic !== null): ?>
+            <div class="site-module-actions mb-3" role="group" aria-label="Applied article filters">
+                <?php if ($titleSearch !== ''): ?><a class="site-link" href="<?= e($topic === null ? $articlesPath : $articlesPath . '?topic=' . rawurlencode($topic)) ?>">Clear title search</a><?php endif; ?>
                 <?php if ($topic !== null): ?><a class="site-link" href="<?= e($titleSearch === '' ? $articlesPath : $articlesPath . '?q=' . rawurlencode($titleSearch)) ?>">Clear topic</a><?php endif; ?>
             </div>
-            <p class="form-text mb-0" id="article-topic-filter-help">Use the exact saved topic, including capitalization.</p>
-        </form>
-    <?php endif; ?>
-
-    <p><a class="site-link" href="<?= e($articlesPath . '/topics') ?>">Organize article topics</a></p>
-    <?php if (!empty($savedTopics)): ?>
-        <form class="my-4" method="get" action="<?= e($articlesPath) ?>" aria-label="Choose a saved article topic">
-            <?php if(isset($titleSearch) && is_string($titleSearch) && $titleSearch !== ''): ?><input type="hidden" name="q" value="<?= e($titleSearch) ?>"><?php endif; ?>
-            <label class="form-label fw-semibold" for="article-saved-topic">Saved topic</label>
-            <div class="d-flex flex-wrap gap-2">
-                <select class="form-select" style="max-width:22rem; min-height:44px" id="article-saved-topic" name="topic" aria-describedby="article-saved-topic-help">
-                    <option value="">All topics</option>
-                    <?php foreach ($savedTopics as $savedTopic): ?><option value="<?= e($savedTopic) ?>"<?= $topic === $savedTopic ? ' selected' : '' ?>><?= e($savedTopic) ?></option><?php endforeach; ?>
-                </select>
-                <button class="btn btn-outline-primary" type="submit" style="min-height:44px">Show saved topic</button>
-            </div>
-            <p class="form-text mb-0" id="article-saved-topic-help"><?= !empty($savedTopicsLimited) ? 'Showing the first 50 saved topics. Enter another exact topic above if it is not listed.' : 'Choose a topic already used by this website’s saved drafts, including drafts on older pages.' ?> Choosing a topic does not save or publish anything.</p>
-        </form>
-    <?php endif; ?>
+        <?php endif; ?>
+    </details>
 
     <?php if ($articles === []): ?>
-        <?php if ($titleSearch !== ''): ?>
+        <section class="site-empty-state" aria-label="Article results">
+        <?php if ($titleSearch !== '' && $topic !== null): ?>
+            <h2><?= $before !== null ? 'No older matching drafts' : 'No drafts match your filters' ?></h2>
+            <p>Try another title or topic, or clear the filters to see more saved drafts.</p>
+        <?php elseif ($titleSearch !== ''): ?>
             <h2>No matching saved titles</h2>
             <p>Try a shorter title search or clear it to see more drafts.</p>
         <?php elseif ($before !== null): ?>
@@ -70,6 +77,7 @@ $filteredPath = $articlesPath . ($filterQuery !== '' ? '?' . $filterQuery : '');
             <h2>Your first article starts here</h2>
             <p>Choose Write an article, add a title and your story, then save your draft. You can preview it before anything goes live.</p>
         <?php endif; ?>
+        </section>
     <?php else: ?>
         <h2 class="text-break"><?= $topic === null ? 'Saved drafts' : 'Saved drafts for ' . e($topic) ?></h2>
         <?php foreach ($articles as $item): ?>
@@ -117,4 +125,9 @@ $filteredPath = $articlesPath . ($filterQuery !== '' ? '?' . $filterQuery : '');
             <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($filteredPath . ($filterQuery === '' ? '?' : '&') . 'before=' . (int) $nextBefore) ?>">Older articles</a><?php endif; ?>
         </nav>
     <?php endif; ?>
+    <details class="site-module-help">
+        <summary>About drafts and publication</summary>
+        <p>Saving here keeps a private draft. Publishing and automatic scheduling require a separate checked release review.</p>
+        <p>Applying filters starts with the newest matching drafts.</p>
+    </details>
 </div>

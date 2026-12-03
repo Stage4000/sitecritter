@@ -35,6 +35,7 @@ async function environment(t, width, javaScriptEnabled = true) {
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
         assert.equal(url.origin, origin, 'No external/provider requests');
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
+        if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
         if (url.pathname === '/assets/paid-offer-draft.js') return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public/assets/paid-offer-draft.js', import.meta.url), 'utf8') });
         if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
         assert.ok(/^\/services\/(10|11)\/paid-access(?:\/[a-z0-9/]+)?$/.test(url.pathname));
