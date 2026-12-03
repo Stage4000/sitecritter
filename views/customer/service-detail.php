@@ -386,7 +386,8 @@
                                     <div class="small text-muted mt-2"><?= e((string) $domain['delegation_error']) ?></div>
                                 <?php endif; ?>
                                 <?php if (!empty($domain['registrar_last_error'])): ?>
-                                    <div class="small text-danger mt-2"><?= e((string) $domain['registrar_last_error']) ?></div>
+                                    <p class="small text-danger mt-2 mb-1">The last registrar update did not complete. This is separate from the saved DNS result.</p>
+                                    <p class="small mb-1">Before repeating a registration or renewal, contact SiteCritter support with this domain name so they can confirm the outcome.</p>
                                 <?php endif; ?>
                                 <div class="d-flex flex-wrap gap-2 mt-3">
                                     <?php if ($isWebsiteService && $domain['status'] === 'pending_dns'): ?>
