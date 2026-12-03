@@ -51,7 +51,7 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
     await context.route('**/*', async route => {
         const req = route.request(); const url = new URL(req.url());
         // Inline enhancements have dedicated routed coverage; keep native navigation coverage here.
-        if (['/assets/settings-save.js', '/assets/email-alert-save.js', '/assets/blog-layout-save.js', '/assets/builder-draft-save.js', '/assets/store-quote-estimate.js'].includes(url.pathname)) return route.abort();
+        if (['/assets/settings-save.js', '/assets/email-alert-save.js', '/assets/blog-layout-save.js', '/assets/builder-draft-save.js', '/assets/store-quote-estimate.js', '/assets/store-quote-reference.js'].includes(url.pathname)) return route.abort();
         if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: css });
         assert.equal(url.origin, origin, 'No external requests');
         if (/^\/assets\/(article-draft|store-draft|store-product-media|paid-offer-draft|forum-editor|forum-thread|forum-reply|forum-reply-decision|forms-settings|media-picker)\.js$/.test(url.pathname)) return route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('../../public' + url.pathname, import.meta.url), 'utf8') });
