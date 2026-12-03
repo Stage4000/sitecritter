@@ -18,6 +18,8 @@ async function environment(t,width=390,javascript=true){
     const context=await browser.newContext({viewport:{width,height:1000},javaScriptEnabled:javascript,colorScheme:width===390?'dark':'light'});
     const responses=[];
     t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');});
+    // Surface fixture bootstrap errors before Chromium starts waiting for a document.
+    assert.ok((await fixture({})).state, 'Catalog fixture did not return its startup state.');
     await context.route('**/*',async route=>{
         const request=route.request(),url=new URL(request.url());
         if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({body:bootstrap,contentType:'text/css'});
