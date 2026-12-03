@@ -1,0 +1,49 @@
+<div class="site-workspace store-catalog-workspace store-catalog-publication">
+    <link rel="stylesheet" href="/assets/store-catalog-publication.css">
+    <?php
+    $storePageTitle='Review public catalog';
+    $storePageDescription='Check the exact products, prices, option names and photos before publishing.';
+    $storeNavigationSection='publication';
+    require __DIR__.'/partials/store-workspace.php';
+    ?>
+    <p><a class="site-link" href="<?= e($selectionUrl) ?>">Back to selection</a></p>
+    <?php if(($publicationPausedReason??null)!==null): ?><p class="alert alert-warning" role="status"><?= e($publicationPausedReason) ?></p><?php endif; ?>
+    <section class="card card-body mb-4" aria-labelledby="catalog-address-heading">
+        <h2 class="h5" id="catalog-address-heading">Visitor address</h2>
+        <p class="store-catalog-publication-url"><a href="<?= e($publicUrl) ?>" target="_blank" rel="noopener noreferrer"><?= e($publicUrl) ?></a></p>
+        <p>This catalog uses the platform address shown here. Online ordering, payments and a custom-domain storefront are not included.</p>
+        <p class="mb-0"><?= $publication['state']==='published'?'The current public copy stays unchanged while you review this replacement.':'This address does not show this private review until you publish it.' ?></p>
+    </section>
+    <div class="store-catalog-publication-next mb-4"><a class="btn btn-outline-primary" href="<?= e($previewUrl) ?>" target="_blank" rel="noopener noreferrer">Open private catalog preview (new tab)</a><p class="text-muted small mb-0">Preview the same approved details and photos while keeping this review open.</p></div>
+    <section aria-labelledby="catalog-review-content">
+        <h2 class="h4" id="catalog-review-content">Content to publish (<?= count($ids) ?> <?= count($ids)===1?'product':'products' ?>)</h2>
+        <p>Internal SKUs, stock counts, private quotes and media-library details are excluded. All option names and photos below are included.</p>
+        <?php foreach($snapshot['products'] as $entry): ?>
+            <article class="card card-body mb-3" aria-labelledby="catalog-review-product-<?= (int)$entry['id'] ?>">
+                <h3 class="h5" id="catalog-review-product-<?= (int)$entry['id'] ?>"><?= e($entry['name']) ?></h3>
+                <p class="fw-bold"><?= e($entry['price']) ?> USD</p>
+                <?php if($entry['photo']!==null): ?>
+                    <img class="catalog-review-photo" src="<?= e($reviewPhotoUrl($entry['photo'])) ?>" alt="<?= e($entry['photo']['alt']) ?>" width="640" height="480" loading="lazy">
+                    <p class="small"><strong>Image description:</strong> <?= $entry['photo']['alt']===''?'Decorative image (empty description)':e($entry['photo']['alt']) ?></p>
+                <?php else: ?><p class="small text-muted">No product photo</p><?php endif; ?>
+                <?php if($entry['description']!==''): ?><p class="store-catalog-publication-description"><?= e($entry['description']) ?></p><?php endif; ?>
+                <?php if($entry['options']!==[]): ?><h4 class="h6">Available option names included (<?= count($entry['options']) ?>)</h4><ul class="catalog-review-options"><?php foreach($entry['options'] as $option): ?><li><?= e($option['name']) ?></li><?php endforeach; ?></ul><?php else: ?><p class="small text-muted mb-0">No available options included</p><?php endif; ?>
+            </article>
+        <?php endforeach; ?>
+    </section>
+    <section class="card card-body mt-4" aria-labelledby="catalog-confirmation-heading">
+        <h2 class="h5" id="catalog-confirmation-heading"><?= $publication['state']==='published'?'Publish this replacement':'Publish this catalog' ?></h2>
+        <form method="post" action="<?= e($publicationPath) ?>" class="d-grid gap-3">
+            <?= csrf_input() ?>
+            <input type="hidden" name="action" value="publish">
+            <input type="hidden" name="expected_revision" value="<?= (int)$expectedRevision ?>">
+            <input type="hidden" name="fingerprint" value="<?= e($fingerprint) ?>">
+            <input type="hidden" name="q" value="<?= e($search) ?>">
+            <?php if($before!==null): ?><input type="hidden" name="before" value="<?= (int)$before ?>"><?php endif; ?>
+            <?php foreach($ids as $selectedId): ?><input type="hidden" name="selected[]" value="<?= (int)$selectedId ?>"><?php endforeach; ?>
+            <label class="store-catalog-publication-choice"><input type="checkbox" name="confirm_publish" value="1" required<?= empty($canPublish)?' disabled':'' ?>><span>I have reviewed these details, photos, image descriptions and visitor address. Make this catalog available to anyone with the link.</span></label>
+            <div><button class="btn btn-primary" type="submit"<?= empty($canPublish)?' disabled':'' ?>>Publish public catalog</button></div>
+            <p class="text-muted small mb-0">Later private product, option and photo changes stay private until you explicitly review and publish another copy.</p>
+        </form>
+    </section>
+</div>

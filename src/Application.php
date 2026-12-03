@@ -475,6 +475,8 @@ class Application
             \App\Controllers\ForumController::class => new \App\Controllers\ForumController($this),
             \App\Controllers\ForumPublicationController::class => new \App\Controllers\ForumPublicationController($this),
             \App\Controllers\PublicForumController::class => new \App\Controllers\PublicForumController($this),
+            \App\Controllers\StoreCatalogPublicationController::class => new \App\Controllers\StoreCatalogPublicationController($this),
+            \App\Controllers\PublicStoreCatalogController::class => new \App\Controllers\PublicStoreCatalogController($this),
             \App\Controllers\ForumThreadController::class => new \App\Controllers\ForumThreadController($this),
             \App\Controllers\ForumReplyController::class => new \App\Controllers\ForumReplyController($this),
             \App\Controllers\ForumReplyModerationController::class => new \App\Controllers\ForumReplyModerationController($this),

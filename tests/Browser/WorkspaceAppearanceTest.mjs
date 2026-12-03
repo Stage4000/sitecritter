@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {loadFixtureImages} from './screenshot-fixture-images.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
 const directory=process.env.WORKSPACE_APPEARANCE_HTML_DIR;
 assert.ok(directory,'Generate the screenshot HTML fixtures first.');
 const manifest=JSON.parse(readFileSync(resolve(directory,'manifest.json'),'utf8'));
+const fixtureImages=loadFixtureImages(manifest,directory);
 const entries=manifest.entries.filter(e=>e.role==='customer'&&/<(?:div|section|main)\b[^>]*\bclass="[^"]*\bsite-workspace\b/.test(readFileSync(resolve(directory,e.file),'utf8')));
 assert.ok(entries.length>=48,'Retain coverage of every existing workspace fixture.');
 const css=readFileSync(new URL('../../public/assets/app.css',import.meta.url));
@@ -27,11 +29,13 @@ async function open(t,entry,{width,theme,javascript=true,textScale=1,forcedColor
         const url=new URL(route.request().url());
         if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
         assert.equal(url.origin,'https://appearance.example.test','No live or external module requests');
+        if(fixtureImages.has(url.pathname))return route.fulfill(fixtureImages.get(url.pathname));
         if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:Buffer.concat([css,Buffer.from('\nhtml{font-size:'+textScale*100+'%;}')])});
         if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
         // Serve the real scoped estimate layout, including recovery link targets.
         if(url.pathname==='/assets/store-estimates.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-estimates.css',import.meta.url))});
         if(url.pathname==='/assets/forum-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/forum-publication.css',import.meta.url))});
+        if(url.pathname==='/assets/store-catalog-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-catalog-publication.css',import.meta.url))});
         if(url.pathname==='/'+entry.file)return route.fulfill({contentType:'text/html',body:html});
         // Module scripts are deliberately unavailable in this appearance-only
         // suite. Routed interaction suites exercise the enhancements separately.

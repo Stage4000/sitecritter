@@ -15,8 +15,18 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 105);
-    assert.equal(actual.routes.filter(isHtmlRoute).length, 98);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 111);
+    assert.equal(actual.routes.filter(isHtmlRoute).length, 102);
+    for (const route of ['/store/{publicationKey}', '/store/{publicationKey}/products/{productId}', '/services/{id}/store/publication', '/services/{id}/store/publication/preview']) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
+    }
+    for (const route of ['/store/{publicationKey}/media/{mediaFilename}', '/services/{id}/store/publication/preview/media/{mediaFilename}']) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && !isHtmlRoute(r)));
+        assert.ok(actual.routes.some(r => r.method === 'HEAD' && r.route === route));
+    }
+    for (const view of ['customer/store-catalog-publication', 'customer/store-catalog-publication-review', 'customer/store-catalog-publication-unavailable']) {
+        assert.ok(actual.views.includes(view));
+    }
     for (const route of ['/admin/alerts', '/admin/alerts/{id}']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === route && isHtmlRoute(r)));
     }
@@ -53,7 +63,7 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.views.includes('customer/blog-release-review'));
     assert.ok(actual.views.includes('customer/statistics') && actual.views.includes('customer/statistics-error'));
     assert.ok(actual.views.includes('customer/service-detail') && actual.views.includes('errors/404'));
-    assert.equal(actual.routes.filter(r => r.method === 'HEAD').length, 6);
+    assert.equal(actual.routes.filter(r => r.method === 'HEAD').length, 10);
     assert.ok(actual.routes.some(r => r.route === '/services/{id}/paid-access/private-pages'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/threads/{threadId}/replies'));
     assert.ok(actual.views.includes('customer/forum-replies'));
