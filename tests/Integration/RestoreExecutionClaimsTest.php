@@ -147,7 +147,7 @@ try{
         ALTER TABLE job_attempts ADD CONSTRAINT fk_job_attempts_job FOREIGN KEY(job_id) REFERENCES jobs(id) ON DELETE CASCADE;
         ALTER TABLE hosting_admission_acceptance ADD CONSTRAINT fk_admission_attempt FOREIGN KEY(attempt_id) REFERENCES job_attempts(id) ON DELETE CASCADE');
     echo "[PASS] MariaDB refuses nontransactional job-attempt participation before terminal writes\n";$passed++;
-    $pdo->exec("UPDATE backup_restores SET status='queued',execution_claim=NULL WHERE id=3; ALTER TABLE audit_logs DROP FOREIGN KEY fk_audit_logs_actor; ALTER TABLE audit_logs ENGINE=MyISAM");
+    $pdo->exec("UPDATE backup_restores SET status='queued',execution_claim=NULL WHERE id=3; ALTER TABLE audit_logs DROP INDEX idx_audit_store_variant_history, DROP FOREIGN KEY fk_audit_logs_actor; ALTER TABLE audit_logs ENGINE=MyISAM");
     $rejected=false;try{$claims->claim(3,3);}catch(RuntimeException $error){$rejected=$error->getPrevious()?->getMessage()==='Restore execution transitions require InnoDB tables.';}
     test_assert_true($rejected);test_assert_same('queued',$pdo->query('SELECT status FROM backup_restores WHERE id=3')->fetchColumn());
     echo "[PASS] MariaDB execution admission refuses nontransactional participating tables\n";$passed++;
