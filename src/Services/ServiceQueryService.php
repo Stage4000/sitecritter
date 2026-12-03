@@ -87,6 +87,7 @@ class ServiceQueryService
     {
         $sql = 'SELECT s.id, s.customer_id, s.parent_service_id, s.name, s.service_type, s.status, s.billing_status, s.parent_hold_service_id,
                        (SELECT COUNT(*) FROM mailboxes m WHERE m.service_id = s.id) AS mailbox_count,
+                       (SELECT COUNT(*) FROM mailboxes m WHERE m.service_id = s.id AND m.status = \'active\') AS active_mailbox_count,
                        c.name AS customer_name, p.name AS product_name, pl.name AS plan_name
                 FROM services s
                 INNER JOIN customers c ON c.id = s.customer_id

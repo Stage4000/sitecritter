@@ -51,7 +51,7 @@ final class BuilderSocialLinksFixture
                 CREATE TABLE domains (id INTEGER PRIMARY KEY, service_id INTEGER, domain_name TEXT);
                 CREATE TABLE dns_zones (id INTEGER PRIMARY KEY, service_id INTEGER, zone_name TEXT, status TEXT);
                 CREATE TABLE dns_records (id INTEGER PRIMARY KEY, zone_id INTEGER, type TEXT, host TEXT, value TEXT, ttl INTEGER, priority INTEGER, is_system_managed INTEGER);
-                CREATE TABLE certificates (id INTEGER PRIMARY KEY, service_id INTEGER, domain_id INTEGER);
+                CREATE TABLE certificates (id INTEGER PRIMARY KEY, service_id INTEGER, domain_id INTEGER, status TEXT);
                 CREATE TABLE backups (id INTEGER PRIMARY KEY, service_id INTEGER);
                 CREATE TABLE backup_restores (id INTEGER PRIMARY KEY, service_id INTEGER, requested_by_user_id INTEGER);
                 CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT);
