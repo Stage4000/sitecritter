@@ -4,6 +4,12 @@ $siteNavigationSection = $workspaceSection ?? 'messages';
 $siteNavigationItems = [
     'overview' => ['', 'Overview', false, false],
     'health' => ['#site-health', 'Launch checklist', false, false],
+    'connect-domain' => ['#primary-domain', 'Connect domain', false, false],
+    'domains' => ['#domains', 'Domains', false, false],
+    'dns-records' => ['#dns-records', 'DNS records', false, false],
+    'ssl' => ['#ssl', 'HTTPS', false, false],
+    'backups' => ['#backups', 'Backups', false, false],
+    'business-email' => ['#business-email', 'Business email', false, false],
     'media' => ['/media', 'Media', true, false],
     'builder' => ['/builder', 'Edit website', true, !empty($workspaceBuilderEditor)],
     'messages' => ['/forms', 'Messages', false, ($message ?? null) !== null],
@@ -19,7 +25,12 @@ $siteNavigationLinks = '';
 $siteNavigationCurrent = '';
 foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $descendant]) {
     if ($section === 'media' && isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])) { continue; }
-    if ($section === 'health' && ($service['service_type'] ?? '') !== 'website_hosting') {
+    if (in_array($section, ['health', 'connect-domain', 'domains', 'dns-records', 'ssl', 'backups', 'business-email'], true)
+        && ($service['service_type'] ?? '') !== 'website_hosting') {
+        continue;
+    }
+    if (isset($workspaceHasSiteRecord) && !$workspaceHasSiteRecord
+        && !in_array($section, ['overview', 'health', 'connect-domain', 'domains', 'dns-records', 'ssl', 'backups', 'business-email'], true)) {
         continue;
     }
     $ownerModule = in_array($section, ['media', 'statistics', 'redirects', 'articles', 'forum', 'paid-access'], true);

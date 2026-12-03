@@ -59,6 +59,35 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1440,'light',true]])t
     await page.goto(origin+'/services/11');
     assert.equal(await page.getByRole('searchbox',{name:'Find connected domain'}).count(),0,'Email uses parent hosting domain controls');
 });
+for(const [width,javascript] of [[390,false],[1440,true]])test(`custom hosting has an owned-site operations menu at ${width}px`,async t=>{
+    const {page}=await environment(t,{width,theme:'dark',javascript});
+    await page.goto(origin+'/services/10');
+    const nav=page.getByRole('navigation',{name:'Website navigation'});
+    assert.equal(await nav.count(),1,'Custom hosting without Builder still has site navigation');
+    if(width<768)await nav.locator('summary').press('Enter');
+    const visible=name=>nav.getByRole('link',{name,exact:true}).filter({visible:true});
+    for(const [name,hash,heading] of [
+        ['Connect domain','#primary-domain','Primary domain'],
+        ['Domains','#domains','Domains'],
+        ['DNS records','#dns-records','DNS records'],
+        ['HTTPS','#ssl','SSL certificates'],
+        ['Backups','#backups','Backups'],
+        ['Business email','#business-email','Linked email services'],
+    ]){
+        const link=visible(name);assert.equal(await link.getAttribute('href'),'/services/10'+hash);
+        await follow(page,link,origin+'/services/10'+hash);
+        assert.equal(await page.locator(hash).getByRole('heading',{name:heading,exact:true}).count(),1);
+        assert.equal(await page.locator(hash).evaluate(el=>el===document.activeElement),true);
+        await fits(page);
+    }
+    assert.equal(await visible('Edit website').count(),0,'Custom website is never coerced into Builder');
+    assert.equal(await visible('Messages').count(),0,'No website record means no Forms inbox claim');
+    assert.equal(await page.getByText('Foreign mail',{exact:true}).count(),0);
+    assert.equal(await page.getByText('Other website mail',{exact:true}).count(),0);
+    const linked=page.getByRole('group',{name:'Email actions for First email service',exact:true});
+    await follow(page,linked.getByRole('link',{name:'Manage mailboxes',exact:true}),origin+'/services/11#business-email');
+    assert.equal(await page.getByRole('navigation',{name:'Website navigation'}).count(),0,'Email service has its own mailbox navigation');
+});
 test('saved DNS values and priority fit a 320px screen without changing the copyable value',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/10#dns-records');
