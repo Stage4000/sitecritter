@@ -13,7 +13,7 @@ use App\Services\ForumPublicationService;
 use PDO;
 use RuntimeException;
 
-/** Shared transaction fault hooks for both SQLite driver class versions. */
+/** Shared transaction fault hooks for SQLite and MariaDB publication tests. */
 trait ForumPublicationCommitFault
 {
     public ?string $commitFault = null;
@@ -41,6 +41,12 @@ if (class_exists(\Pdo\Sqlite::class)) {
     {
         use ForumPublicationCommitFault;
     }
+}
+
+/** MariaDB tests need the commit hooks, not SQLite driver methods. */
+final class ForumPublicationMariaDbPdo extends PDO
+{
+    use ForumPublicationCommitFault;
 }
 
 /** Actual Application/services/controllers; only identity SQL is adapted for SQLite. */
