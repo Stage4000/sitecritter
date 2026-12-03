@@ -24,7 +24,7 @@ for (const width of [390, 1280]) {
             if (url.pathname === '/assets/sitecritter-guide-mascot.webp') {
                 return route.fulfill({ contentType: 'image/webp', body: readFileSync(new URL('../../public/assets/sitecritter-guide-mascot.webp', import.meta.url)) });
             }
-            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23'].includes(url.pathname));
+            assert.ok(['/services/10', '/services/21', '/services/22', '/services/23', '/services/24', '/services/25'].includes(url.pathname));
             requests++;
             const result = spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('./site-health-fixture.php', import.meta.url)), url.pathname.split('/').at(-1)], { encoding: 'utf8' });
             assert.equal(result.status, 0, result.stderr);
@@ -147,6 +147,25 @@ for (const width of [390, 1280]) {
         assert.equal(await page.locator('#website').evaluate(el => el === document.activeElement), true);
         assert.equal(await page.getByRole('link', {name:'Open builder', exact:true}).count(), 0);
         assert.equal(requests, beforeSetup);
+        if (width === 390) {
+            for (const [id, hasMatchingCertificate] of [[24, true], [25, false]]) {
+                await page.goto('https://health.example.test/services/' + id + '#site-health');
+                assert.equal(await panel.getByRole('heading', { name: /Publish state/ }).count(), 0);
+                assert.match(await delivery.innerText(), /No Builder publication is on record.*has not verified public delivery/);
+                assert.equal(await delivery.locator('.badge').innerText(), 'Unknown');
+                await panel.getByText('Check your site before sharing it', { exact: true }).press('Enter');
+                const address = panel.getByRole('link', { name: 'open in a new tab', exact: true });
+                if (hasMatchingCertificate) {
+                    assert.equal(await address.getAttribute('href'), 'https://custom.example.test/');
+                    assert.equal(await address.getAttribute('rel'), 'noopener noreferrer');
+                    assert.ok(await panel.getByText('SiteCritter has not tested this address.', { exact: false }).isVisible());
+                } else {
+                    assert.equal(await address.count(), 0);
+                    assert.ok(await panel.getByText(/No saved HTTPS address is available/).isVisible());
+                }
+                assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+            }
+        }
         // The same saved states remain readable in dark mode, including keyboard focus.
         await page.emulateMedia({ colorScheme: 'dark' });
         await page.goto('https://health.example.test/services/10');
