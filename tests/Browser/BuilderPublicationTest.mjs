@@ -25,6 +25,7 @@ for(const width of [390,1440]) test(`owner rename remove revert publish rollback
   if(url.origin==='https://platform.example.test'&&url.pathname==='/assets/media-picker.js')return route.fulfill({contentType:'text/javascript',body:readFileSync(new URL('../../public/assets/media-picker.js',import.meta.url),'utf8')});
   if(url.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'text/css',body:bootstrap});
   if(url.origin==='https://platform.example.test'&&url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
+  if(url.origin==='https://platform.example.test'&&url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
   // Exercise the native publication workflow while optional block editor assets are unavailable.
   if(url.origin==='https://platform.example.test'&&['/assets/block-studio.js','/assets/block-studio.css','/assets/builder-draft-save.js'].includes(url.pathname))return route.abort();
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
@@ -67,6 +68,7 @@ test('no selected release preserves the redirect draft and the link checks remai
   if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
   if(url.origin!==origin)return route.abort();
   if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
+  if(url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
   if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
   assert.equal(url.pathname,release);methods.push(request.method());
   const response=await call({method:request.method(),path:release,form:{}});
@@ -153,6 +155,7 @@ test('open a saved Builder draft directly from the overview by keyboard without 
   if(url.hostname==='cdn.jsdelivr.net') return route.fulfill({contentType:'text/css',body:bootstrap});
   assert.equal(url.origin,origin);
   if(url.pathname==='/assets/app.css') return route.fulfill({contentType:'text/css',body:styles});
+  if(url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
   if(url.pathname.startsWith('/assets/')||url.pathname==='/favicon.ico') return route.fulfill({status:204});
   assert.equal(req.method(),'GET');
   assert.ok([base,previewPath].includes(url.pathname),url.pathname);
@@ -190,6 +193,7 @@ test('Builder page filters reset from an empty result without navigation', async
   const request=route.request(), target=new URL(request.url());
   if(target.hostname==='cdn.jsdelivr.net')return route.fulfill({contentType:'text/css',body:bootstrap});
   if(target.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:styles});
+  if(target.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
   if(target.pathname.startsWith('/assets/')||target.pathname==='/favicon.ico') return route.fulfill({status:204});
   assert.equal(request.url(),url);
   assert.equal(request.method(),'GET');
