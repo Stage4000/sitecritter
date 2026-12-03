@@ -55,6 +55,7 @@ $secondaryMetrics = [
             <div class="card-body">
                 <h2 class="h5 mb-2" id="admin-alerts-title">Recent operator alerts</h2>
                 <p class="small text-muted mb-3">Review recorded incidents, open the related job, and acknowledge an alert after checking it.</p>
+                <a class="btn btn-outline-secondary mb-3" href="/admin/alerts">Open the alert queue</a>
                 <div class="vstack gap-3">
                     <?php if (empty($alerts)): ?>
                         <div class="border rounded p-3">
@@ -79,12 +80,10 @@ $secondaryMetrics = [
                                 <?php endif; ?>
                             </p>
                             <?php if ((string) $alert['status'] === 'open'): ?>
-                                <form method="post" action="/admin/alerts/<?= e((string) $alert['id']) ?>/acknowledge" class="m-0">
-                                    <?= csrf_input() ?>
-                                    <button class="btn btn-outline-secondary btn-sm" type="submit">Acknowledge</button>
-                                </form>
+                                <a class="btn btn-outline-secondary btn-sm" href="/admin/alerts/<?= e((string) $alert['id']) ?>">Review alert #<?= e((string) $alert['id']) ?></a>
                             <?php else: ?>
                                 <p class="small text-muted mb-0">Acknowledged <?= e((string) ($alert['acknowledged_at'] ?? '')) ?> by <?= e((string) ($alert['acknowledged_by_name'] ?? 'unknown')) ?></p>
+                                <a class="btn btn-outline-secondary btn-sm mt-2" href="/admin/alerts/<?= e((string) $alert['id']) ?>">View current triage</a>
                             <?php endif; ?>
                         </article>
                     <?php endforeach; ?>

@@ -1,0 +1,168 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Application;
+use App\Http\Request;
+use App\Http\Response;
+use App\Services\OperatorAlertConflict;
+use App\Services\OperatorAlertFilters;
+use App\Services\OperatorAlertQueueService;
+use App\Services\PlatformSuperAdmin;
+use DomainException;
+use InvalidArgumentException;
+use Throwable;
+
+final class AdminOperatorAlertsController
+{
+    private const HEADERS = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer', 'X-Content-Type-Options'=>'nosniff'];
+    private const DEFAULTS = ['state'=>'unresolved', 'severity'=>'all', 'source'=>'all', 'number'=>'', 'since'=>'all'];
+
+    public function __construct(private readonly Application $app) {}
+
+    public function index(Request $request): Response
+    {
+        try {
+            $actor=$this->actor();
+            $filters=$this->filters($request);
+            $before=$this->cursor($request->input('before'));
+            $listing=(new OperatorAlertQueueService($this->app))->listing($actor,$filters,$before);
+            return $this->app->render('admin/operator-alerts',$listing+[
+                'queuePath'=>'/admin/alerts',
+                'filterSuffix'=>$this->suffix($filters),
+                'detailSuffix'=>$this->suffix($filters,$before),
+                'filtersActive'=>$filters!==self::DEFAULTS,
+            ])->withHeaders(self::HEADERS);
+        } catch (InvalidArgumentException) { return $this->unavailable(422); }
+        catch (DomainException $error) { return $this->unavailable($error->getCode()===404?404:403); }
+        catch (Throwable) { return $this->unavailable(503); }
+    }
+
+    public function show(Request $request): Response
+    {
+        try {
+            $actor=$this->actor(); $id=$this->positive($request->route('id'));
+            $filters=$this->filters($request); $before=$this->cursor($request->input('before'));
+            $detail=(new OperatorAlertQueueService($this->app))->detail($actor,$id);
+            return $this->detailResponse($detail,$filters,$before);
+        } catch (InvalidArgumentException) { return $this->unavailable(422); }
+        catch (DomainException $error) { return $this->unavailable($error->getCode()===404?404:403); }
+        catch (Throwable) { return $this->unavailable(503); }
+    }
+
+    public function update(Request $request): Response { return $this->change($request,false); }
+    public function legacyAcknowledge(Request $request): Response { return $this->change($request,true); }
+
+    private function change(Request $request, bool $legacy): Response
+    {
+        $actor=null; $id=null; $filters=self::DEFAULTS; $before=null; $revision=null; $fingerprint=null; $action=null; $reason=null;
+        try {
+            $actor=$this->actor(); $id=$this->positive($request->route('id'));
+            $token=$request->bodyInput('_csrf');
+            if (!is_string($token)||!verify_csrf($token)) { return $this->unavailable(403); }
+            $filters=$this->filters($request,true); $before=$this->cursor($request->bodyInput('before'));
+            if ($legacy && ($request->bodyInput('expected_revision')===null || $request->bodyInput('fingerprint')===null)) {
+                // An old dashboard button is navigation to a current receipt, never permission inferred from a stale form.
+                (new OperatorAlertQueueService($this->app))->detail($actor,$id);
+                flash('info','Review the current alert below before acknowledging it. No alert state was changed.');
+                return $this->redirect($id,$filters,$before);
+            }
+            $revision=$this->revision($request->bodyInput('expected_revision'));
+            $fingerprint=$request->bodyInput('fingerprint');
+            if (!is_string($fingerprint)||preg_match('/\A[a-f0-9]{64}\z/D',$fingerprint)!==1) { $fingerprint=null; throw new InvalidArgumentException(); }
+            $action=$legacy?'acknowledge':$request->bodyInput('action');
+            if (!in_array($action,['acknowledge','resolve','reopen'],true)) { $action=null; throw new InvalidArgumentException(); }
+            $reason=$request->bodyInput('reason');
+            if ($reason===null||$reason==='') { $reason=null; }
+            if ($reason!==null&&!in_array($reason,['fixed','no_action','superseded','needs_review'],true)) { $reason=null; throw new InvalidArgumentException(); }
+            (new OperatorAlertQueueService($this->app))->act($actor,$id,$action,$revision,$fingerprint,$reason,$request->bodyInput('confirm')==='1');
+            flash('success',match($action) {
+                'acknowledge'=>'Alert acknowledged. This records a review, not a repair.',
+                'resolve'=>'Alert resolved in the operator queue.',
+                'reopen'=>'Alert reopened for review.',
+            });
+            return $this->redirect($id,$filters,$before);
+        } catch (DomainException $error) { return $this->unavailable($error->getCode()===404?404:403); }
+        catch (Throwable $error) {
+            if ($actor===null||$id===null) { return $this->unavailable($error instanceof InvalidArgumentException?422:503); }
+            $invalid=$error instanceof InvalidArgumentException;
+            $conflict=$error instanceof OperatorAlertConflict;
+            $status=$invalid?422:($conflict?409:503);
+            $paused=!$invalid||$revision===null||$fingerprint===null;
+            $notice=$invalid?'Check the decision and required confirmation. No new decision was confirmed.'
+                :($conflict?'This alert changed after the page was opened. Your selected decision is retained below. Review a fresh copy before recording it.'
+                    :'The decision outcome could not be confirmed. Your selected decision is retained below. Check a fresh saved copy before trying again.');
+            try {
+                $detail=(new OperatorAlertQueueService($this->app))->detail($this->actor(),$id);
+                return $this->detailResponse($detail,$filters,$before,$status,[
+                    'notice'=>$notice,'paused'=>$paused,'attemptedAction'=>$action,'attemptedReason'=>$reason,
+                    'formRevision'=>$revision,'formFingerprint'=>$fingerprint,
+                ]);
+            } catch (DomainException $denied) { return $this->unavailable($denied->getCode()===404?404:403); }
+            catch (Throwable) { return $this->unavailable(503); }
+        }
+    }
+
+    /** @param array<mixed> $detail
+     * @param array<string,string> $filters
+     * @param array<mixed> $recovery
+     */
+    private function detailResponse(array $detail,array $filters,?int $before,int $status=200,array $recovery=[]): Response
+    {
+        $id=(int)$detail['alert']['id']; $suffix=$this->suffix($filters,$before);
+        return $this->app->render('admin/operator-alert',$recovery+$detail+[
+            'filters'=>$filters,'before'=>$before,'returnPath'=>'/admin/alerts'.$suffix,
+            'detailPath'=>'/admin/alerts/'.$id.$suffix,'actionPath'=>'/admin/alerts/'.$id.'/triage',
+            'notice'=>'','paused'=>false,'attemptedAction'=>null,'attemptedReason'=>null,
+            'formRevision'=>$detail['alert']['revision'],'formFingerprint'=>$detail['alert']['fingerprint'],
+        ],$status)->withHeaders(self::HEADERS);
+    }
+
+    private function actor(): int
+    {
+        $user=$this->app->auth()->refreshUser();
+        if (!in_array('admin',(array)($user['roles']??[]),true)||!PlatformSuperAdmin::isDirectSession()
+            ||(new PlatformSuperAdmin($this->app))->accessFor($user)===null) { throw new DomainException('',403); }
+        return $this->positive($user['id']??null);
+    }
+
+    /** @return array<string,string> */
+    private function filters(Request $request,bool $post=false): array
+    {
+        $read=fn(string $key):mixed=>$post?$request->bodyInput($key):$request->input($key);
+        $result=[];
+        foreach (self::DEFAULTS as $key=>$default) {
+            $raw=$read($key); if ($raw===null) { $raw=$default; }
+            $result[$key]=$raw;
+        }
+        return OperatorAlertFilters::normalize($result);
+    }
+
+    /** @param array<string,string> $filters */
+    private function suffix(array $filters,?int $before=null): string
+    {
+        $query=[];
+        foreach(self::DEFAULTS as $key=>$default) { if($filters[$key]!==$default) { $query[$key]=$filters[$key]; } }
+        if($before!==null) { $query['before']=$before; }
+        return $query===[]?'':'?'.http_build_query($query,'','&',PHP_QUERY_RFC3986);
+    }
+    /** @param array<string,string> $filters */
+    private function redirect(int $id,array $filters,?int $before): Response
+    {
+        return new Response('',303,self::HEADERS+['Location'=>'/admin/alerts/'.$id.$this->suffix($filters,$before)]);
+    }
+    private function positive(mixed $value): int
+    {
+        if((!is_int($value)&&!is_string($value))||preg_match('/\A[1-9][0-9]*\z/D',(string)$value)!==1
+            ||filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]])===false) { throw new InvalidArgumentException(); }
+        return (int)$value;
+    }
+    private function revision(mixed $value): int { return $value===0||$value==='0'?0:$this->positive($value); }
+    private function cursor(mixed $value): ?int { return OperatorAlertFilters::cursor($value); }
+    private function unavailable(int $status): Response
+    {
+        return $this->app->render('admin/operator-alert-unavailable',['alertStatus'=>$status],$status)->withHeaders(self::HEADERS);
+    }
+}

@@ -71,7 +71,10 @@ return [
         ]]);
         test_assert_true(str_contains($html, '&lt;script&gt;open&lt;/script&gt;'));
         test_assert_true(!str_contains($html, '<script>open</script>'));
-        test_assert_true(str_contains($html, 'action="/admin/alerts/21/acknowledge"'));
+        test_assert_true(str_contains($html, 'href="/admin/alerts"'));
+        test_assert_true(str_contains($html, 'href="/admin/alerts/21"'));
+        test_assert_true(str_contains($html, 'href="/admin/alerts/22"'));
+        test_assert_true(!str_contains($html, 'action="/admin/alerts/21/acknowledge"'));
         test_assert_true(!str_contains($html, 'action="/admin/alerts/22/acknowledge"'));
         test_assert_true(str_contains($html, 'href="/admin/jobs/71"'));
         test_assert_true(str_contains($html, 'Recorded operator'));

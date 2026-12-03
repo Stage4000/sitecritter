@@ -1,0 +1,122 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {createInterface} from 'node:readline';
+import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
+const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS),origin='https://panel.example.invalid',queue='/admin/alerts';
+let browser;
+before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
+after(async()=>{await browser?.close();});
+async function environment(t,width,javascript,theme) {
+    const child=spawn('php',[fileURLToPath(new URL('./operator-alert-triage-fixture.php',import.meta.url))]);
+    const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();
+    let pending=Promise.resolve(),stderr='';child.stderr.on('data',data=>stderr+=data);const completed=once(child,'exit');
+    assert.equal(JSON.parse((await lines.next()).value).ready,true,stderr);
+    const fixture=input=>{const result=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,stderr);return JSON.parse(line.value);});pending=result.catch(()=>{});return result;};
+    const context=await browser.newContext({viewport:{width,height:1000},javaScriptEnabled:javascript,colorScheme:theme});
+    if(javascript)await context.addInitScript(theme=>{try{localStorage.setItem('sitecritter:appearance',theme);}catch{/* Initial opaque popup document. */}},theme);
+    const errors=[],responses=[],posts=[];context.on('page',page=>page.on('pageerror',error=>errors.push(error.message)));
+    t.after(async()=>{for(const page of context.pages())await page.close();await context.unrouteAll({behavior:'wait'});await context.close();await pending;child.stdin.end();assert.equal((await completed)[0],0,stderr);assert.equal(stderr,'');assert.deepEqual(errors,[]);});
+    await context.route('**/*',async route=>{
+        const request=route.request(),url=new URL(request.url());
+        if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
+        assert.equal(url.origin,origin,'No collector, provider or external request.');
+        if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        if(url.pathname.startsWith('/assets/'))return route.fulfill({body:readFileSync(new URL('../../public'+url.pathname,import.meta.url)),contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':'image/webp'});
+        assert.match(url.pathname,/^\/admin\/alerts(?:\/[1-9][0-9]*(?:\/(?:triage|acknowledge))?)?$/);
+        if(request.method()==='POST')posts.push(new URLSearchParams(request.postData()).get('action'));
+        const result=await fixture({method:request.method(),path:url.pathname+url.search,formEncoded:request.postData()||''});responses.push(result);
+        if(result.headers.Location)return route.fulfill({status:200,contentType:'text/html',headers:{refresh:'0; url='+new URL(result.headers.Location,origin).href},body:''});
+        return route.fulfill({status:result.status,headers:{'content-type':'text/html',...result.headers},body:result.body});
+    });
+    const page=await context.newPage();page.setDefaultTimeout(7000);return{page,context,fixture,responses,posts};
+}
+async function activate(page,target) {
+    await page.keyboard.press('Tab');await target.focus();assert.equal(await target.evaluate(el=>el===document.activeElement),true);
+    assert.ok(await target.evaluate(el=>{const css=getComputedStyle(el);return el.getBoundingClientRect().height>=44&&(css.outlineStyle!=='none'||css.boxShadow!=='none');}),'Large named action has visible keyboard focus.');
+    if(await target.evaluate(el=>el.tagName==='A'&&el.target==='_blank'))await page.keyboard.press('Enter');
+    else await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.keyboard.press('Enter')]);
+}
+async function fits(page){assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal overflow.');}
+async function privateProjection(page) {
+    const text=await page.locator('.operator-alerts').innerText();
+    for(const secret of ['PRIVATE TITLE','PRIVATE MESSAGE','PRIVATE_CONTEXT_SECRET','PRIVATE_JOB_PAYLOAD','PRIVATE_SOURCE','Synthetic owner','owner@example.invalid'])assert.ok(!text.includes(secret),secret);
+    assert.equal(await page.locator('.operator-alerts textarea').count(),0,'No arbitrary diagnostic or note field.');
+}
+async function capture(page,name,width,theme) {
+    await fits(page);await privateProjection(page);
+    if(process.env.OPERATOR_ALERT_SCREENSHOTS){mkdirSync(process.env.OPERATOR_ALERT_SCREENSHOTS,{recursive:true});const stem=name+'-'+width+'-'+theme;await page.screenshot({path:resolve(process.env.OPERATOR_ALERT_SCREENSHOTS,stem+'.png'),fullPage:true});writeFileSync(resolve(process.env.OPERATOR_ALERT_SCREENSHOTS,stem+'.html'),await page.content());}
+}
+const currentState=page=>page.getByRole('region',{name:'Current recorded state',exact:true});
+
+for(const [width,javascript,theme] of [[390,false,'light'],[1440,true,'dark']])test('recorded alerts filter page review acknowledge resolve and reopen at '+width+'px '+theme+' JS '+javascript,{timeout:60000},async t=>{
+    const{page,fixture,responses}=await environment(t,width,javascript,theme);await fixture({seedMany:true});await page.goto(origin+queue);
+    assert.equal(await page.locator('.operator-alert-list>li').count(),25);
+    assert.equal(await page.locator('.operator-alert-filters').getAttribute('open'),null);
+    assert.deepEqual(responses.at(-1).heads,[]);assert.deepEqual(responses.at(-1).events,[]);
+    await page.locator('.operator-alert-filters>summary').press('Enter');
+    await page.getByLabel('Review state',{exact:true}).selectOption('open');await page.getByLabel('Severity',{exact:true}).selectOption('error');
+    await page.getByLabel('Recorded source',{exact:true}).selectOption('job_queue');await page.getByLabel('Alert or job number',{exact:true}).fill('10');
+    await activate(page,page.getByRole('button',{name:'Apply filters',exact:true}));
+    assert.equal(await page.locator('.operator-alert-list>li').count(),25);assert.equal(await page.locator('.operator-alert-filters').getAttribute('open'),'');
+    await capture(page,'filtered-queue',width,theme);
+    await activate(page,page.getByRole('link',{name:'Older alerts',exact:true}));const older=page.url();
+    await page.getByRole('link',{name:'Alert #100',exact:true}).waitFor();
+    await activate(page,page.getByRole('link',{name:'Alert #100',exact:true}));
+    await currentState(page).getByText('Open',{exact:true}).waitFor();
+    const back=page.getByRole('link',{name:'Back to alert queue',exact:true});assert.equal(new URL(await back.getAttribute('href'),origin).search,new URL(older).search);
+    assert.equal(await page.getByRole('link',{name:'Open related job #10',exact:true}).getAttribute('href'),'/admin/jobs/10');
+    await capture(page,'detail-open',width,theme);
+    await activate(page,page.getByRole('button',{name:'Acknowledge alert',exact:true}));
+    await currentState(page).getByText('Acknowledged',{exact:true}).waitFor();assert.equal(responses.at(-1).events.length,1);
+    await page.getByLabel('Resolution decision',{exact:true}).selectOption('no_action');
+    await page.getByRole('checkbox',{name:/I have reviewed this record and want to resolve/}).check();
+    await activate(page,page.getByRole('button',{name:'Resolve alert',exact:true}));
+    await currentState(page).getByText('Resolved',{exact:true}).waitFor();assert.equal(responses.at(-1).events.length,2);
+    await capture(page,'detail-resolved',width,theme);
+    await page.getByRole('checkbox',{name:'This alert needs another review.',exact:true}).check();
+    await activate(page,page.getByRole('button',{name:'Reopen alert',exact:true}));
+    await currentState(page).getByText('Open',{exact:true}).waitFor();
+    assert.deepEqual(responses.at(-1).events.map(e=>e.action),['acknowledge','resolve','reopen']);
+    await activate(page,back);assert.equal(page.url(),older);await page.getByRole('link',{name:'Alert #100',exact:true}).waitFor();
+    await activate(page,page.getByRole('navigation',{name:'Alert queue views',exact:true}).getByRole('link',{name:'Resolved',exact:true}));
+    await page.getByRole('heading',{name:'No matching recorded alerts',exact:true}).waitFor();
+    await page.getByText('This view has no matching records. It does not establish whether new errors are being captured.',{exact:true}).waitFor();
+    await capture(page,'empty-filter',width,theme);
+});
+
+test('stale and unknown decisions preserve structured intent and pause retries in separate fresh copies',{timeout:60000},async t=>{
+    const{page,context,fixture,responses,posts}=await environment(t,390,true,'dark');await page.goto(origin+queue+'/100');
+    await page.locator('summary').filter({hasText:'Resolve this alert instead'}).press('Enter');
+    await page.getByLabel('Resolution decision',{exact:true}).selectOption('superseded');
+    await page.getByRole('checkbox',{name:/I have reviewed this record/}).check();await fixture({compete:true});
+    await activate(page,page.getByRole('button',{name:'Resolve alert',exact:true}));
+    await page.getByRole('alert').filter({hasText:'changed after'}).waitFor();assert.equal(responses.at(-1).status,409);
+    await currentState(page).getByText('Acknowledged',{exact:true}).waitFor();
+    assert.equal(await page.locator('form[data-alert-decision]').count(),0);
+    await page.getByRole('heading',{name:'Your selected decision',exact:true}).waitFor();await page.getByText('Superseded',{exact:true}).waitFor();
+    const popup=context.waitForEvent('page');await activate(page,page.getByRole('link',{name:'Open a fresh alert copy (new tab)',exact:true}));
+    const fresh=await popup;await currentState(fresh).getByText('Acknowledged',{exact:true}).waitFor();assert.equal(await fresh.evaluate(()=>window.opener),null);
+    await fresh.getByLabel('Resolution decision',{exact:true}).selectOption('fixed');await fresh.getByRole('checkbox',{name:/I have reviewed this record/}).check();
+    await fixture({commitFault:'after'});await activate(fresh,fresh.getByRole('button',{name:'Resolve alert',exact:true}));
+    await fresh.getByRole('alert').filter({hasText:'outcome could not be confirmed'}).waitFor();assert.equal(responses.at(-1).status,503);
+    await currentState(fresh).getByText('Resolved',{exact:true}).waitFor();assert.equal(await fresh.locator('form[data-alert-decision]').count(),0);
+    assert.equal(responses.at(-1).events.length,2);assert.deepEqual(posts,['resolve','resolve']);
+    const originalUrl=fresh.url(),count=responses.length;
+    const canceled=fresh.waitForEvent('dialog').then(async dialog=>{assert.equal(dialog.type(),'beforeunload');await dialog.dismiss();});
+    await fresh.getByRole('link',{name:'Back to alert queue',exact:true}).press('Enter');await canceled;
+    assert.equal(fresh.url(),originalUrl);assert.equal(responses.length,count);
+    await capture(fresh,'unknown-decision',390,'dark');
+});
+
+test('invalid filters do not reveal an unfiltered list and read access stays private and authoritative',{timeout:30000},async t=>{
+    const{page,fixture,responses}=await environment(t,390,false,'light');await page.goto(origin+queue+'?state%5B%5D=open&before=0');
+    assert.equal(responses.at(-1).status,422);assert.equal(await page.locator('.operator-alert-list').count(),0);
+    await activate(page,page.getByRole('link',{name:'Clear filters and open the queue',exact:true}));assert.equal(responses.at(-1).status,200);
+    for(const actor of [null,3,4,5,6]){const denied=await fixture({path:queue+'/100',actor});assert.equal(denied.status,403);assert.equal(denied.headers['Cache-Control'],'private, no-store, max-age=0');assert.ok(!denied.body.includes('Current recorded state'));}
+    assert.deepEqual(responses.at(-1).heads,[]);assert.deepEqual(responses.at(-1).events,[]);await fits(page);
+});

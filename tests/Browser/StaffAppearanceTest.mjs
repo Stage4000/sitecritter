@@ -9,7 +9,10 @@ assert.ok(directory, 'Generate the real-view screenshot fixtures first.');
 const manifest = JSON.parse(readFileSync(resolve(directory, 'manifest.json'), 'utf8'));
 const entries = manifest.entries.filter(e => e.role === 'admin' && e.view.startsWith('admin/') && !['admin/support-inbox', 'admin/customer-preview'].includes(e.view));
 const staffViews = new Set(entries.map(entry => entry.view));
-assert.equal(staffViews.size, 14, 'Cover the standard staff screens and the Super Admin trial-offer screen.');
+assert.equal(staffViews.size, 17, 'Cover standard staff screens, trial offers, and recorded alert triage.');
+for (const view of ['admin/operator-alerts', 'admin/operator-alert', 'admin/operator-alert-unavailable']) {
+    assert.ok(staffViews.has(view), 'Include the actual operator alert screen: ' + view);
+}
 assert.ok(staffViews.has('admin/trial-offers'), 'Include the synthetic trial-offer configuration screen.');
 const css = readFileSync(process.env.STAFF_APPEARANCE_CSS || new URL('../../public/assets/app.css', import.meta.url));
 const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS);
@@ -30,6 +33,7 @@ async function open(t, entry, { width = 360, theme = 'light', javascript = true,
         assert.equal(url.origin, 'https://staff.example.test');
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: Buffer.concat([css, Buffer.from('\nhtml{font-size:' + textScale * 100 + '%;}')]) });
         if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
+        if(url.pathname==='/assets/operator-alerts.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/operator-alerts.css',import.meta.url))});
         if (url.pathname === '/' + entry.file) return route.fulfill({ contentType: 'text/html', body: html });
         // Dedicated inbox scripts and all action endpoints stay unavailable.
         if (url.pathname.endsWith('.js')) return route.abort();
