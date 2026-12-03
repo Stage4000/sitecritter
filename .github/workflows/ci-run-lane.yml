@@ -336,6 +336,7 @@ jobs:
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs
+          node --test tests/Browser/StoreEstimatesTest.mjs
 
       - name: Retain synthetic panel field label evidence
         if: inputs.profile == 'standard' && (always() && inputs.lane == 'Browser A')
@@ -624,6 +625,7 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: |
           php tests/Integration/StoreSettingsTransactionTest.php
+          php tests/Integration/StoreEstimatesTransactionTest.php
           php tests/Integration/ForumCategoryTransactionTest.php
 
       - name: Run atomic contact receipt transaction regressions

@@ -27,6 +27,8 @@ async function open(t,entry,{width,theme,javascript=true,textScale=1,forcedColor
         if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
         assert.equal(url.origin,'https://appearance.example.test','No live or external module requests');
         if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:Buffer.concat([css,Buffer.from('\nhtml{font-size:'+textScale*100+'%;}')])});
+        // Serve the real scoped estimate layout, including recovery link targets.
+        if(url.pathname==='/assets/store-estimates.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-estimates.css',import.meta.url))});
         if(url.pathname==='/'+entry.file)return route.fulfill({contentType:'text/html',body:html});
         // Module scripts are deliberately unavailable in this appearance-only
         // suite. Routed interaction suites exercise the enhancements separately.
