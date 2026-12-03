@@ -132,6 +132,7 @@ try {
     if ($action==='workspaces') {
         support_reply(['workspaces'=>$workspaces(),'csrf'=>$csrf,'user_id'=>$userId,'persistent'=>$platformId===0,
             'legacy_workspace_setup'=>getenv('SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED')==='1',
+            'assigned_configuration'=>$platformId>0 && (new Settings($db))->configurationAvailable($userId),
             'remember_enabled'=>$platformId>0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')==='1']);
     }
     if ($action==='bootstrap' || $action==='inbox') {

@@ -198,6 +198,9 @@ final class BlogController
         $result = null;
         $status = 200;
         $now = $this->timePreviewClock ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $plannerReturn = \App\Services\BlogPlannerQuery::returnContext($request->only([
+            'planner_month','planner_timezone','planner_view','planner_q','planner_topic','planner_day','planner_cancelled',
+        ]), $now);
         if ($write && $article !== null) {
             try {
                 $csrf = $request->bodyInput('_csrf');
@@ -219,7 +222,8 @@ final class BlogController
                 } else {
                     throw new \DomainException('Choose whether to save or cancel the publication plan.');
                 }
-                return $this->app->redirect('/services/' . $service . '/articles/time-preview?article=' . $article, 303);
+                $returnState = $plannerReturn === null ? '' : '&' . http_build_query($plannerReturn->handoff(), '', '&', PHP_QUERY_RFC3986);
+                return $this->app->redirect('/services/' . $service . '/articles/time-preview?article=' . $article . $returnState, 303);
             } catch (BlogConflict $error) {
                 $notice = $error->getMessage();
                 $status = 409;
@@ -267,6 +271,7 @@ final class BlogController
             'planElapsed' => is_string($planUtc) && $planUtc <= $now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
             'planActionsAllowed' => $status !== 503,
             'releaseReviewPath' => $releaseReviewPath,
+            'plannerReturnPath' => $plannerReturn?->url($service), 'plannerHandoff' => $plannerReturn?->handoff() ?? [],
             'workspaceSection' => 'articles',
             'workspaceArticleIndex' => false, 'message' => null,
         ], $status);
@@ -321,7 +326,7 @@ final class BlogController
             $topic = $mode === 'list' ? $this->requestedTopic($r) : null;
             $topic = $topic === '' ? null : $topic;
             $context = $this->app->blog()->workspace($customer, $service, $id, $before,
-                includeLayout: $mode === 'preview', topic: $topic, includeTopics: $mode === 'list', titleSearch: $titleSearch);
+                includeLayout: $mode === 'preview', topic: $topic, includeTopics: in_array($mode, ['list','new','edit','save','save-new'], true), titleSearch: $titleSearch);
             $context['versionHistoryOpen'] = $mode === 'edit' && $r->input('versions') === 'latest';
             if ($mode === 'edit' && $id !== null && $r->input('versions_before') !== null) {
                 $context = array_replace($context, $this->app->blog()->savedVersions($customer, $service, $id,

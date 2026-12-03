@@ -50,6 +50,7 @@ $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'cat
 $app->router()->get('/trials/{id}', [App\Controllers\SignupTrialController::class, 'show']);
 $app->router()->post('/trials/{id}', [App\Controllers\SignupTrialController::class, 'accept']);
 $app->router()->post('/trials/{id}/cancel', [App\Controllers\SignupTrialController::class, 'cancel']);
+$app->router()->post('/trials/{id}/setup', [App\Controllers\SignupTrialController::class, 'provision']);
 $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
 $app->router()->post('/orders/free-website', [App\Controllers\CustomerController::class, 'startFreeWebsite']);
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);
@@ -144,6 +145,9 @@ $app->router()->get('/admin/audit', [App\Controllers\AdminController::class, 'au
 
 
 $app->router()->get('/services/{id}/articles', [App\Controllers\BlogController::class, 'index']);
+$app->router()->get('/services/{id}/articles/planner', [App\Controllers\BlogPlannerController::class, 'index']);
+$app->router()->post('/services/{id}/articles/planner/review', [App\Controllers\BlogPlannerController::class, 'review']);
+$app->router()->post('/services/{id}/articles/planner/move', [App\Controllers\BlogPlannerController::class, 'move']);
 $app->router()->get('/services/{id}/articles/time-preview', [App\Controllers\BlogController::class, 'timePreview']);
 $app->router()->get('/services/{id}/articles/new', [App\Controllers\BlogController::class, 'create']);
 $app->router()->post('/services/{id}/articles/new', [App\Controllers\BlogController::class, 'saveNew']);
@@ -192,6 +196,20 @@ $app->router()->get('/services/{id}/store/products/{productId}/variants/{variant
 $app->router()->post('/services/{id}/store/products/{productId}/variants/{variantId}', [App\Controllers\StoreProductsController::class, 'updateVariant']);
 $app->router()->get('/services/{id}/store/settings', [App\Controllers\StoreProductsController::class, 'settings']);
 $app->router()->post('/services/{id}/store/settings', [App\Controllers\StoreProductsController::class, 'saveSettings']);
+$app->router()->get('/services/{id}/store/estimates', [App\Controllers\StoreEstimatesController::class, 'index']);
+$app->router()->get('/services/{id}/store/estimates/new', [App\Controllers\StoreEstimatesController::class, 'newForm']);
+$app->router()->post('/services/{id}/store/estimates/new', [App\Controllers\StoreEstimatesController::class, 'create']);
+$app->router()->get('/services/{id}/store/estimates/{estimateId}', [App\Controllers\StoreEstimatesController::class, 'detail']);
+$app->router()->post('/services/{id}/store/estimates/{estimateId}', [App\Controllers\StoreEstimatesController::class, 'save']);
+$app->router()->get('/services/{id}/store/estimates/{estimateId}/items/new', [App\Controllers\StoreEstimatesController::class, 'picker']);
+$app->router()->post('/services/{id}/store/estimates/{estimateId}/items/new', [App\Controllers\StoreEstimatesController::class, 'add']);
+$app->router()->get('/services/{id}/store/estimates/{estimateId}/items/{lineId}/review', [App\Controllers\StoreEstimatesController::class, 'review']);
+$app->router()->post('/services/{id}/store/estimates/{estimateId}/items/{lineId}/review', [App\Controllers\StoreEstimatesController::class, 'accept']);
+$app->router()->get('/services/{id}/store/estimates/{estimateId}/items/{lineId}/remove', [App\Controllers\StoreEstimatesController::class, 'confirmRemove']);
+$app->router()->post('/services/{id}/store/estimates/{estimateId}/items/{lineId}/remove', [App\Controllers\StoreEstimatesController::class, 'remove']);
+$app->router()->get('/services/{id}/store/estimates/{estimateId}/copies/{copyId}', [App\Controllers\StoreEstimatesController::class, 'copy']);
+$app->router()->get('/services/{id}/store/estimates/{estimateId}/copies/{copyId}/reuse', [App\Controllers\StoreEstimatesController::class, 'reuseForm']);
+$app->router()->post('/services/{id}/store/estimates/{estimateId}/copies/{copyId}/reuse', [App\Controllers\StoreEstimatesController::class, 'reuse']);
 $app->router()->get('/services/{id}/store/quotes', [App\Controllers\StoreCheckoutController::class, 'index']);
 $app->router()->get('/services/{id}/store/quotes/{draftId}', [App\Controllers\StoreCheckoutController::class, 'detail']);
 $app->router()->get('/services/{id}/store/products/{productId}/quote', [App\Controllers\StoreCheckoutController::class, 'productQuote']);

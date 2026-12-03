@@ -9,12 +9,21 @@ use RuntimeException;
  * composition. Constructor callback/root seams are trusted fixtures/composition,
  * never request/configuration fields. Default remains unavailable.
  */
-final class HeldNativeHostingRuntime implements BrokerOwnedHostingRuntime
+final class HeldNativeHostingRuntime implements BrokerOwnedHostingRuntime, TrialEntitledHostingRuntime
 {
     private readonly ?Closure $transport;
-    public function __construct(?callable $transport=null,private readonly string $sitesRoot='/var/lib/sitecritter/tenants')
+    private readonly ?Closure $trialPolicy;
+    public function __construct(?callable $transport=null,private readonly string $sitesRoot='/var/lib/sitecritter/tenants',?callable $trialPolicy=null)
     {
         $this->transport=$transport===null?null:Closure::fromCallable($transport);
+        $this->trialPolicy=$trialPolicy===null?null:Closure::fromCallable($trialPolicy);
+    }
+    public function assertTrialPolicyAccepted(): void
+    {
+        // This verifier is a trusted constructor seam, never a request/env flag.
+        if ($this->transport===null || $this->trialPolicy===null || ($this->trialPolicy)()!==true) {
+            throw new RuntimeException('Trial-aware native policy has not been independently accepted.');
+        }
     }
     public function capabilities(): RuntimeCapabilities
     {

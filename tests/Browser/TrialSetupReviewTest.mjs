@@ -1,0 +1,85 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+const directory = process.env.TRIAL_SETUP_HTML_DIR;
+assert.ok(directory, 'Render TrialSetupReviewTest.php with TRIAL_SETUP_HTML_DIR first.');
+const css = readFileSync(new URL('../../public/assets/app.css', import.meta.url), 'utf8');
+const bootstrap = process.env.FORMS_BOOTSTRAP_CSS ? readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8') : '';
+
+for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
+    test(`native trial setup confirmation and recovery at ${width}px`, { timeout: 30000 }, async t => {
+        const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+        t.after(() => browser.close());
+        const context = await browser.newContext({ viewport: { width, height: 950 }, javaScriptEnabled });
+        const posts = [];
+        let state = 'ready';
+        await context.route('**/*', async route => {
+            const request = route.request();
+            const url = new URL(request.url());
+            if (request.method() === 'POST') {
+                posts.push({ path: url.pathname, body: new URLSearchParams(request.postData()) });
+                // A lost acknowledgement never licenses a replacement. The
+                // subsequent native GET is the actual integration-rendered receipt.
+                state = 'queued';
+                return route.abort('connectionreset');
+            }
+            if (url.pathname === '/trials/1') {
+                const html = readFileSync(resolve(directory, `${state}.html`), 'utf8')
+                    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+                return route.fulfill({ contentType: 'text/html', body: html });
+            }
+            if (url.pathname.endsWith('.css')) {
+                return route.fulfill({ contentType: 'text/css', body: url.href.includes('bootstrap') ? bootstrap : css });
+            }
+            return route.abort();
+        });
+        const page = await context.newPage(); page.setDefaultTimeout(5000);
+        await page.goto('https://trial.example.test/trials/1');
+        const form = page.locator('form[action="/trials/1/setup"]');
+        assert.equal(await form.getByRole('checkbox').isChecked(), false);
+        assert.equal(await form.evaluate(node => node.checkValidity()), false);
+        await form.getByRole('button').click(); assert.equal(posts.length, 0);
+        await form.getByRole('checkbox').check();
+        await Promise.all([page.waitForRequest(request => request.method() === 'POST'),
+            page.waitForEvent('domcontentloaded'), form.getByRole('button').click()]);
+        assert.equal(posts.length, 1);
+        assert.equal(posts[0].path, '/trials/1/setup');
+        assert.equal(posts[0].body.get('request_setup'), '1');
+        assert.equal(posts[0].body.get('trial_identity'), '2:1');
+        assert.match(posts[0].body.get('terms_sha256'), /^[a-f0-9]{64}$/);
+        await page.goto('https://trial.example.test/trials/1');
+        assert.equal(await page.locator('form[action$="/setup"]').count(), 0);
+        assert.equal(await page.getByRole('heading', { name: 'Website setup requested' }).count(), 1);
+        await page.getByRole('link', { name: 'Refresh recorded status' }).click();
+        assert.equal(posts.length, 1);
+        assert.equal(await page.locator('form[action$="/cancel"]').count(), 1);
+
+        const labels = { held: 'Website setup has not started', running: 'Website setup in progress',
+            completed: 'Setup request processed', failed: 'Website setup needs operator review',
+            missing: 'Setup needs review', ended: 'Trial period ended', canceled: 'Trial canceled' };
+        for (const [fixture, heading] of Object.entries(labels)) {
+            state = fixture; await page.goto('https://trial.example.test/trials/1');
+            assert.equal(await page.getByRole('heading', { name: heading, exact: true }).count(), 1);
+            assert.equal(await page.locator('form[action$="/setup"]').count(), 0);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true);
+            assert.equal(await page.locator('dl time[datetime$="Z"]').count(), 2);
+            assert.doesNotMatch(await page.locator('main').innerText(), /hidden\.env|private-key|password/);
+            assert.equal(posts.length, 1);
+        }
+        state = 'history'; await page.goto('https://trial.example.test/trials/1');
+        const history = page.getByRole('region', { name: 'Recorded trial activity' });
+        assert.equal(await history.locator('li').count(), 25);
+        const earlier = history.getByRole('link', { name: 'Earlier recorded activity' });
+        assert.match(await earlier.getAttribute('href'), /^\/trials\/1\?before_event=[1-9][0-9]*$/);
+        assert.equal(await history.locator('time[datetime$="Z"]').count(), 25);
+        assert.equal(posts.length, 1);
+        if (process.env.TRIAL_SETUP_SCREENSHOT_DIR) {
+            await page.screenshot({ path: resolve(process.env.TRIAL_SETUP_SCREENSHOT_DIR, `trial-history-${width}.png`), fullPage: true });
+        }
+    });
+}

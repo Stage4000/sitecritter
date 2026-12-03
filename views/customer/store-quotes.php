@@ -33,6 +33,7 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
             <div><a class="site-link" href="<?= e($clearRelatedPath) ?>">Clear recorded item filter</a></div>
         </section>
     <?php endif; ?>
+    <a class="site-link mb-3" href="/services/<?= e((string) $service['id']) ?>/store/estimates">Multi-item estimates</a>
     <form method="get" action="<?= e($quotesPath) ?>" class="card card-body mb-3" role="search" aria-label="Saved quotes">
         <?php if ($quoteRelatedId !== null): ?><input type="hidden" name="related" value="<?= e((string) $quoteRelatedId) ?>"><?php endif; ?>
         <label class="form-label fw-semibold" for="quote-search">Find a saved quote by item name or SKU</label>

@@ -151,7 +151,7 @@ test('edit and return to the same older filtered drafts without JavaScript', asy
     }
     const list = origin + base + '/products';
     await page.goto(list + '?q=mug&availability=available');
-    await keyboard(page, page.getByRole('link', { name: 'Older drafts' }));
+    await keyboard(page, page.getByRole('link', { name: 'Browse older drafts', exact: true }));
     const older = list + '?q=mug&availability=available&before=2';
     await page.waitForURL(older);
     const name = page.getByRole('link', { name: 'Mug draft 1', exact: true });

@@ -43,6 +43,79 @@ final class Settings
         return $w;
     }
     /**
+     * Resolve configuration authority without trusting a selected workspace.
+     * Disabled workspaces remain included so their managers can repair them.
+     * @param array<string,mixed> $user
+     */
+    private function assignedWorkspace(array $user, int $requested = 0): int
+    {
+        $query = $this->db->prepare("SELECT w.id,m.role FROM support_workspaces w
+            JOIN support_members m ON m.workspace_id=w.id
+            WHERE m.user_id=? AND m.active=1 AND m.role IN ('agent','manager')
+            AND (w.customer_id=? OR (w.customer_id IS NULL AND ? IS NULL))
+            ORDER BY w.id LIMIT 2".$this->lock());
+        $query->execute([$user['id'],$user['customer_id'],$user['customer_id']]);
+        $rows = $query->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows === []) {
+            throw new SupportError('No assigned support workspace is available. Contact your support administrator.',404);
+        }
+        if (count($rows) !== 1) {
+            throw new SupportError('More than one support workspace is assigned. Ask your administrator to resolve the assignment.',409);
+        }
+        if ($rows[0]['role'] !== 'manager') {
+            throw new SupportError('Manager access is required to configure assigned support.',403);
+        }
+        $workspace = (int)$rows[0]['id'];
+        if ($requested !== 0 && $requested !== $workspace) {
+            throw new SupportError('Assigned support configuration is unavailable.',403);
+        }
+        return $workspace;
+    }
+
+    /** Navigation hint only. Configuration reads and writes independently reauthorize. */
+    public function configurationAvailable(int $user): bool
+    {
+        try {
+            return Transaction::run($this->db,function() use ($user): bool {
+                $this->assignedWorkspace($this->user($user));
+                return true;
+            },['users','roles','user_roles','support_workspaces','support_members']);
+        } catch (\Throwable) {
+            // Optional navigation must never make an otherwise usable inbox fail.
+            return false;
+        }
+    }
+
+    /** @return array<string,mixed> */
+    public function assignedDetail(int $user, int $workspace = 0): array
+    {
+        return $this->detail($user,$workspace,true);
+    }
+
+    /**
+     * Same business operation and durable retry record as legacy setup, with
+     * current assigned scope checked inside the mutation transaction.
+     * @param array<string,mixed> $data
+     * @return array<string,mixed>
+     */
+    public function changeAssigned(int $user, string $password, string $operation,
+        string $action, int $workspace, int $version, array $data): array
+    {
+        if (!in_array($action,['workspace','member','site','revoke-visitors'],true) || $workspace < 1) {
+            throw new SupportError('Unknown assigned configuration action.',404);
+        }
+        return $this->change($user,$password,$operation,$action,$workspace,$version,$data,true);
+    }
+
+    /** Hash canonical inputs only; passwords and plaintext inputs are never retained.
+     * @param array<string,mixed> $data
+     */
+    public function requestFingerprint(string $action, int $workspace, int $version, array $data): string
+    {
+        return hash('sha256',json_encode([$action,$workspace,$version,$this->normalize($action,$data)],JSON_THROW_ON_ERROR));
+    }
+
+    /**
      * @return list<array<string,mixed>> */
     public function workspaces(int $user): array
     {
@@ -55,10 +128,12 @@ final class Settings
     }
     /**
      * @return array<string,mixed> */
-    public function detail(int $user,int $workspace): array
+    public function detail(int $user,int $workspace,bool $assignedOnly=false): array
     {
-        return Transaction::run($this->db,function()use($user,$workspace):array{
-            $u=$this->user($user);$w=$this->managed($workspace,$u);
+        return Transaction::run($this->db,function()use($user,$workspace,$assignedOnly):array{
+            $u=$this->user($user);
+            if($assignedOnly){$workspace=$this->assignedWorkspace($u,$workspace);}
+            $w=$this->managed($workspace,$u);
             $s=$this->db->prepare('SELECT s.id,s.name,s.origin,s.enabled,s.public_key,COALESCE(b.color,\'#17654b\') AS color
                 FROM support_sites s LEFT JOIN support_site_settings b ON b.site_id=s.id WHERE s.workspace_id=? ORDER BY s.id LIMIT 101');
             $s->execute([$workspace]);$sites=array_values($s->fetchAll(PDO::FETCH_ASSOC));
@@ -75,13 +150,14 @@ final class Settings
     }
     /** @param array<string,mixed> $data
      * @return array<string,mixed> */
-    public function change(int $user,string $password,string $operation,string $action,int $workspace,int $version,array $data): array
+    public function change(int $user,string $password,string $operation,string $action,int $workspace,int $version,array $data,bool $assignedOnly=false): array
     {
         if(!preg_match('/\A[A-Za-z0-9_-]{16,64}\z/D',$operation)){throw new SupportError('Invalid operation ID.');}
         $data=$this->normalize($action,$data);
         $digest=hash('sha256',json_encode([$action,$workspace,$version,$data],JSON_THROW_ON_ERROR));
-        return Transaction::run($this->db,function()use($user,$password,$operation,$action,$workspace,$version,$data,$digest):array{
+        return Transaction::run($this->db,function()use($user,$password,$operation,$action,$workspace,$version,$data,$digest,$assignedOnly):array{
             $u=$this->user($user);
+            if($assignedOnly){$workspace=$this->assignedWorkspace($u,$workspace);}
             if($password===''||strlen($password)>1024||!password_verify($password,(string)$u['password_hash'])){throw new SupportError('Current password was not accepted.',422);}
             $w=$action==='create-workspace'?null:$this->managed($workspace,$u);
             $prior=$this->one('SELECT request_hash,result_json,workspace_id FROM support_admin_operations WHERE user_id=? AND operation_id=?'.$this->lock(),[$user,$operation]);

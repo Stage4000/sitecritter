@@ -1,0 +1,44 @@
+.article-planner-workspace { max-width: 96rem; overflow-wrap: anywhere; }
+.article-planner-workspace > section { margin-block: 2rem; }
+.article-planner-workspace .planner-filters { max-width: 48rem; }
+.article-planner-workspace .planner-check { display: flex; gap: .75rem; align-items: start; font-weight: 500; min-height: 44px; }
+.article-planner-workspace .planner-check input { flex: 0 0 1.5rem; width: 1.5rem; height: 1.5rem; min-height: 1.5rem; margin-top: .2rem; }
+.article-planner-workspace .planner-batch-selection { border: 0; padding: 0; min-width: 0; }
+.article-planner-workspace .planner-days { margin-block: 1.5rem; }
+.article-planner-workspace .planner-day { min-width: 0; border: 1px solid var(--bs-border-color, #63758a); border-radius: .5rem; padding: .75rem; }
+.article-planner-workspace .planner-day h3 { margin: 0 0 .5rem; font-size: 1.1rem; }
+.article-planner-workspace .planner-day h4 { font-size: 1.05rem; font-weight: 700; }
+.article-planner-workspace .planner-plan { border-top: 2px solid var(--bs-border-color, #63758a); padding-block: 1rem; overflow-wrap: anywhere; }
+.article-planner-workspace .planner-plan p { font-size: .95rem; }
+.article-planner-workspace .planner-plan-links { display: flex; flex-direction: column; gap: .5rem; }
+.article-planner-workspace .planner-plan-links a { white-space: normal; }
+.article-planner-workspace .planner-selected-day { outline: 3px solid var(--bs-emphasis-color, #182230); outline-offset: 2px; }
+.article-planner-workspace .planner-agenda { display: grid; gap: 1rem; }
+.article-planner-workspace .planner-agenda .planner-empty-day:not(.planner-selected-day) { display: none; }
+.article-planner-workspace .planner-review { border: 2px solid var(--bs-border-color, #63758a); padding: 1.25rem; border-radius: .75rem; }
+.article-planner-workspace .planner-review-list { display: grid; gap: 1rem; }
+.article-planner-workspace .planner-review-card { padding: 1rem; border: 1px solid var(--bs-border-color, #63758a); border-radius: .5rem; overflow-wrap: anywhere; }
+.article-planner-workspace .planner-review-card h3 { font-size: 1.2rem; }
+.article-planner-workspace .planner-review-card dd { margin-bottom: 1rem; }
+.article-planner-workspace .planner-move-controls { max-width: 52rem; margin-block: 1.5rem; padding: 1rem; border: 2px solid var(--bs-border-color, #63758a); border-radius: .5rem; }
+.article-planner-workspace .planner-move-controls legend { float: none; width: auto; padding-inline: .5rem; font-size: 1.25rem; font-weight: 700; }
+.article-planner-workspace .planner-move-controls input[type=number] { max-width: 12rem; }
+.article-planner-workspace .planner-draft-choices { display: grid; gap: 1rem; margin-block: 1rem; }
+.article-planner-workspace .planner-draft-choice { padding: 1rem; border: 1px solid var(--bs-border-color, #63758a); border-radius: .5rem; overflow-wrap: anywhere; }
+.article-planner-workspace .planner-draft-choice h3 { font-size: 1.2rem; }
+.article-planner-workspace :target { scroll-margin-top: 2rem; }
+.article-planner-workspace :is(input,select,button,a,summary):focus-visible { outline: 3px solid var(--bs-emphasis-color, #182230); outline-offset: 3px; }
+@media (min-width: 75rem) {
+    .article-planner-workspace .planner-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .75rem; }
+    .article-planner-workspace .planner-calendar .planner-day { min-height: 10rem; }
+    .article-planner-workspace .planner-review-list { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .article-planner-workspace .planner-draft-choices { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
+@media (max-width: 74.999rem) {
+    .article-planner-workspace .planner-calendar { display: grid; gap: 1rem; }
+    .article-planner-workspace .planner-calendar .planner-day { grid-column: auto !important; }
+    .article-planner-workspace .planner-calendar .planner-empty-day:not(.planner-selected-day) { display: none; }
+}
+@media (forced-colors: active) {
+    .article-planner-workspace :is(.planner-selected-day,input,select,button,a):focus-visible { outline-color: Highlight; }
+}

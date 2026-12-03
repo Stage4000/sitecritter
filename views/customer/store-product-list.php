@@ -17,6 +17,7 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
         <div class="d-flex flex-wrap align-items-center gap-2">
             <a class="site-link" href="<?= e($storeSettingsPath) ?>">Store settings</a>
             <a class="site-link" href="/services/<?= e((string) $service['id']) ?>/store/quotes">Checkout drafts</a>
+            <a class="site-link" href="/services/<?= e((string) $service['id']) ?>/store/estimates">Multi-item estimates</a>
             <?php if ($products !== [] || $before !== null || $productSearch !== '' || $productAvailability !== ''): ?>
                 <a class="btn btn-primary text-decoration-none d-inline-flex align-items-center" style="min-height:44px" href="<?= e($productsPath) ?>/new">Add product</a>
             <?php endif; ?>
@@ -42,6 +43,12 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
         <?php if (!empty($productAvailabilityInvalid)): ?><p class="mt-2 mb-0" role="alert">Choose Any setting, Available or Unavailable.</p><?php endif; ?>
         <?php if (!empty($productSearchInvalid)): ?><p class="mt-2 mb-0" role="alert">Enter up to 80 characters on one line.</p><?php endif; ?>
     </form>
+    <?php if ($products !== [] && ($before !== null || $nextBefore !== null)): ?>
+        <nav aria-label="Product page shortcuts">
+            <?php if ($before !== null): ?><a class="site-link" href="<?= e($productListUrl()) ?>">Return to newest drafts</a><?php endif; ?>
+            <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($productListUrl((int) $nextBefore)) ?>">Browse older drafts</a><?php endif; ?>
+        </nav>
+    <?php endif; ?>
     <?php if ($products === []): ?>
         <div class="card">
             <div class="card-body p-4">

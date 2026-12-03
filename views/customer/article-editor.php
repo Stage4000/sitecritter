@@ -6,6 +6,7 @@ $savedTopic = $article['content']['category'] ?? '';
 ?>
 <div class="site-workspace"><p><?= e($website['name']) ?></p><h1><?= $articleId===null?'Write an article':'Edit article draft' ?></h1>
 <?php require __DIR__.'/partials/site-navigation.php';require __DIR__.'/partials/article-style.php'; ?>
+<script src="/assets/article-text-limits.js?v=article-text-limits-1" defer></script>
 <p><strong>Private draft — not published.</strong><?php if(!$recoveryRequired): ?> Saving here does not change your live website.<?php endif; ?></p>
 <?php if($notice!==''): ?><div class="article-notice" data-article-native-notice role="alert"><strong><?= e($notice) ?></strong></div><?php endif; ?>
 <?php if($unsaved): ?><p data-article-native-notice><strong>Your edits are not confirmed saved.</strong> Keep this page open until you have checked them.</p><?php endif; ?>
@@ -18,14 +19,16 @@ $savedTopic = $article['content']['category'] ?? '';
 <?php if ($articleId!==null): ?><input type="hidden" name="draft_identity" value="<?= e($draftIdentity??'') ?>"><?php endif; ?>
 <?php endif; ?>
 <label for="article-title">Article title</label><input id="article-title" name="title" maxlength="200" required value="<?= e((string)($values['title']??'')) ?>">
-<label for="article-body">Your article</label><textarea class="article-body" id="article-body" name="body" maxlength="50000" aria-describedby="body-help"><?= e((string)($values['body']??'')) ?></textarea><small id="body-help">Write in plain text. Use a blank line between paragraphs.<?php if(!$recoveryRequired): ?> You can save an unfinished draft.<?php endif; ?></small>
+<label for="article-body">Your article</label><textarea class="article-body" id="article-body" name="body" maxlength="50000" aria-describedby="body-help"><?= e((string)($values['body']??'')) ?></textarea><small id="body-help">Write in plain text. Use a blank line between paragraphs. Text limit: 50,000 bytes; accented letters and emoji may use more than one byte each.<?php if(!$recoveryRequired): ?> You can save an unfinished draft.<?php endif; ?></small>
 <label for="article-summary">Short introduction (optional)</label><textarea id="article-summary" name="summary" maxlength="500"><?= e((string)($values['summary']??'')) ?></textarea>
 <details><summary>Photo and article details</summary>
 <label for="article-photo">Photo from this website</label><select id="article-photo" name="asset_id"><option value="">No photo</option><?php foreach($assets as $asset): ?><option value="<?= e((string)$asset['id']) ?>" <?= (string)($values['asset_id']??'')===(string)$asset['id']?'selected':'' ?>><?= e((string)$asset['original_name']) ?></option><?php endforeach; ?></select>
 <?php if (!$recoveryRequired): ?><p><a class="site-link" href="/services/<?= e((string) $service['id']) ?>/media" target="_blank" rel="noopener" data-media-picker data-media-service="<?= e((string) $service['id']) ?>" data-media-input="article-photo" data-media-alt="article-alt_text">Choose or upload an image (new tab)</a></p><?php endif; ?>
 <small>Choose from this website’s Media library while your article edits stay here. Save this draft after choosing an image. Without JavaScript, save your draft before opening Media, then reopen the draft to choose a newly uploaded image.</small>
-<?php foreach(['alt_text'=>['Describe the photo for someone who cannot see it',255],'author_name'=>['Author name (optional)',120],'category'=>['Topic (optional)',80]] as $field=>$info): ?><label for="article-<?= e($field) ?>"><?= e($info[0]) ?></label><input id="article-<?= e($field) ?>" name="<?= e($field) ?>" maxlength="<?= e((string)$info[1]) ?>" value="<?= e((string)($values[$field]??'')) ?>"<?= $field === 'category' ? ' aria-describedby="article-topic-help"' : '' ?>><?php endforeach; ?>
-<small id="article-topic-help">Use the same spelling and capitalization to group drafts in a topic archive.</small>
+<?php foreach(['alt_text'=>['Describe the photo for someone who cannot see it',255],'author_name'=>['Author name (optional)',120],'category'=>['Topic (optional)',80]] as $field=>$info): ?><label for="article-<?= e($field) ?>"><?= e($info[0]) ?></label><input id="article-<?= e($field) ?>" name="<?= e($field) ?>" maxlength="<?= e((string)$info[1]) ?>" value="<?= e((string)($values[$field]??'')) ?>"<?= $field === 'category' ? ' aria-describedby="article-topic-help"' . (!empty($savedTopics) ? ' list="article-saved-topics"' : '') : '' ?>><?php endforeach; ?>
+<small id="article-topic-help">Use the same spelling and capitalization to group drafts in a topic archive.
+<?php if (!empty($savedTopics)): ?><?= !empty($savedTopicsLimited) ? 'Suggestions include the first 50 saved topics for this website.' : 'Suggestions use topics already saved on this website, including drafts on older pages.' ?> You can also type a new topic or another exact saved topic.<?php endif; ?></small>
+<?php if (!empty($savedTopics)): ?><datalist id="article-saved-topics"><?php foreach ($savedTopics as $topicChoice): ?><option value="<?= e($topicChoice) ?>"></option><?php endforeach; ?></datalist><?php endif; ?>
 </details>
 <details><summary id="article-web-address">Web address and search appearance</summary>
 <label for="article-slug">Article web address</label><input id="article-slug" name="slug" maxlength="150" value="<?= e((string)($values['slug']??'')) ?>" aria-describedby="slug-help"><small id="slug-help">Use lowercase words separated by dashes, such as garden-care. Leave blank to use your title. This does not publish the article.</small>
@@ -47,6 +50,7 @@ $savedTopic = $article['content']['category'] ?? '';
 <p>Save first to include your latest changes in the preview. Unsaved changes stay only on this page.</p></form>
 <?php if ($articleId!==null): ?><p id="article-text-copy-help">Text downloads contain saved text only. Save first to include newer edits. Image files and live publication state are not included. Opens in a new tab so your edits stay here.</p><?php endif; ?>
 <?php endif; ?>
+<p><a class="site-link" target="_blank" rel="noopener" href="<?= e($base.'/planner') ?>">Open editorial planner (new tab)</a> — Save and preview your draft first; plan its time from the original planner tab.</p>
 <section aria-labelledby="article-time-heading">
 <h2 id="article-time-heading">Publication time preview</h2>
 <p id="article-time-help">Check a date, local time and timezone in a separate tab. Your article edits stay here. This does not save a schedule or publish anything.</p>

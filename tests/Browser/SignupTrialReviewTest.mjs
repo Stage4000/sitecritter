@@ -46,7 +46,7 @@ for (const [width, javaScriptEnabled] of [[320,false],[1280,true]]) {
         assert.equal(await page.locator('form[action="/trials/1"]').count(),0);
         assert.match(await page.locator('main').innerText(),/\$12\.70 USD per month/);
         assert.match(await page.getByRole('status').innerText(),/request is recorded.*setup has not started/);
-        assert.equal(await page.locator('time[datetime$="Z"]').count(),2);
+        assert.equal(await page.locator('dl time[datetime$="Z"]').count(),2);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
         assert.equal(posts,1);
         const cancelForm=page.locator('form[action="/trials/1/cancel"]');
@@ -60,7 +60,7 @@ for (const [width, javaScriptEnabled] of [[320,false],[1280,true]]) {
         assert.equal(await page.locator('form[action="/trials/1/cancel"]').count(),0);
         assert.match(await page.getByRole('status').innerText(),/No invoice will be created from this trial/);
         assert.match(await page.locator('main').innerText(),/Original trial end/);
-        assert.equal(await page.locator('time[datetime$="Z"]').count(),3);
+        assert.equal(await page.locator('dl time[datetime$="Z"], p > time[datetime$="Z"]').count(),3);
         assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
     });
 }
