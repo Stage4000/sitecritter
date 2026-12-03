@@ -533,12 +533,7 @@
                                         <input class="form-control" id="new-mailbox-name" type="text" name="local_part" placeholder="info" required>
                                     </div>
                                     <div class="col-md-4">
-                                        <label class="form-label" for="new-mailbox-domain">Domain</label>
-                                        <select class="form-select" id="new-mailbox-domain" name="domain_id">
-                                            <?php foreach ($service['domains'] as $domain): ?>
-                                                <option value="<?= e((string) $domain['id']) ?>"><?= e($domain['domain_name']) ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
+                                        <?php $emailDomainField = 'new-mailbox-domain'; require __DIR__ . '/partials/email-domain-select.php'; ?>
                                     </div>
                                     <div class="col-md-4">
                                         <label class="form-label" for="new-mailbox-display-name">Display name</label>
@@ -647,12 +642,7 @@
                                     <input class="form-control" id="new-forwarder-name" type="text" name="source_local_part" placeholder="sales" required>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label" for="new-forwarder-domain">Domain</label>
-                                    <select class="form-select" id="new-forwarder-domain" name="domain_id">
-                                        <?php foreach ($service['domains'] as $domain): ?>
-                                            <option value="<?= e((string) $domain['id']) ?>"><?= e($domain['domain_name']) ?></option>
-                                        <?php endforeach; ?>
-                                    </select>
+                                    <?php $emailDomainField = 'new-forwarder-domain'; require __DIR__ . '/partials/email-domain-select.php'; ?>
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label" for="new-forwarder-destination">Destination</label>

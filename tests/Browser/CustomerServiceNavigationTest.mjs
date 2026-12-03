@@ -232,6 +232,23 @@ test('domain card distinguishes the previous DNS check from the next action',asy
     assert.equal(await page.getByText('Last recorded DNS check:',{exact:false}).count(),0);
 });
 
+test('mailbox and forwarder forms use the saved primary domain, not the most recently attached one',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    for(const mode of ['primary','no-primary','two-primaries']){
+        await page.goto(origin+'/services/12?domain_fixture='+mode+'#business-email');
+        for(const [field,path] of [['new-mailbox-domain','mailboxes'],['new-forwarder-domain','forwarders']]){
+            const select=page.locator('#'+field);
+            assert.equal(await select.getAttribute('name'),'domain_id');
+            assert.notEqual(await select.getAttribute('required'),null);
+            assert.equal(await select.inputValue(),mode==='primary'?'21':'');
+            assert.equal(await select.locator('option:checked').textContent(),mode==='primary'?'first.example.invalid (primary)':'Choose a domain');
+            assert.equal(await select.evaluate(el=>el.form.action),origin+'/services/12/'+path);
+            await select.selectOption('22');
+            assert.equal(await select.inputValue(),'22');
+        }
+        await fits(page);
+    }
+});
 test('SSL panel leads to the missing or unverified primary domain without submitting at 390px',async t=>{
     const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
     for(const [id,message,label,target] of [

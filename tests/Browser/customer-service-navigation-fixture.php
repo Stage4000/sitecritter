@@ -106,6 +106,14 @@ while (($line = fgets(STDIN)) !== false) {
                 stripos((string) $domain['domain_name'], $domainSearch) !== false));
         }
         $data['dnsRecordFilter'] = App\Services\SavedDnsRecordFilter::apply($service['dns_records'], $query['dns_type'] ?? null, $query['dns_host'] ?? null);
+        if ($path === '/services/12' && in_array($query['domain_fixture'] ?? null, ['primary', 'no-primary', 'two-primaries'], true)) {
+            $service['domains'] = [
+                array_replace($domain, ['id' => 22, 'domain_name' => 'second.example.invalid',
+                    'is_primary' => $query['domain_fixture'] === 'two-primaries' ? 1 : 0]),
+                array_replace($domain, ['is_primary' => $query['domain_fixture'] === 'no-primary' ? 0 : 1]),
+            ];
+            $connectedDomains = $service['domains'];
+        }
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'domainSearch' => $domainSearch, 'connectedDomains' => $connectedDomains,
             'onboarding' => (new App\Services\OnboardingService())->serviceChecklist($service)]);
