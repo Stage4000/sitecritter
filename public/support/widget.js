@@ -10,7 +10,8 @@ if(embedded){
   embedVisible=d.open;if(embedVisible)refresh();
  });
 }
-const say=(s,error=false)=>{$('status').textContent=s;$('status').dataset.error=String(error)};
+let noticeRevision=0,historyNotice=null;
+const say=(s,error=false)=>{noticeRevision++;historyNotice=null;$('status').textContent=s;$('status').dataset.error=String(error)};
 const hex=bytes=>Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join(''),secret=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
 const bytes=s=>{if(typeof s!=='string'||s.length%2||!s.match(/^[a-f0-9]+$/))throw Error('Recovery retry data is unavailable.');return Uint8Array.from(s.match(/../g),n=>parseInt(n,16))};
 const sha=async s=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))));
@@ -43,14 +44,22 @@ function showTicketState(value){
  const target=$('visitor-ticket-state');if(target.textContent!==text)target.textContent=text;target.hidden=false;
 }
 async function refresh(){
- if(!saved?.conversation||busy||!embedVisible)return;busy=true;const g=generation;
+ if(!saved?.conversation||busy||!embedVisible)return;busy=true;const g=generation,revision=noticeRevision;
  try{
   const h=await api('visitor-history',{after:cursor});if(g!==generation)return;
   showConversationTopic(h.ticket?.subject);
   showTicketState(h.ticket?.status);
   for(const m of h.messages){if(rendered.has(String(m.id)))continue;rendered.add(String(m.id));const p=document.createElement('p');p.className='message';p.textContent=(m.author_kind==='agent'?'Support: ':'You: ')+m.body;$('messages').append(p)}
   cursor=Math.max(cursor,Number(h.cursor));
- }catch(e){say(e.message,true)}finally{busy=false}
+  const notice=historyNotice;historyNotice=null;
+  if(notice?.generation===g&&$('status').textContent===notice.text&&$('status').dataset.error==='true'){
+   say(pending?'Connected. Your last message still awaits confirmation. Use Send message with the original text to retry. Polling does not send messages.':'Connected. Your saved conversation is available.',pending!==null);
+  }
+ }catch(e){
+  if(g===generation&&noticeRevision===revision&&($('status').dataset.error!=='true'||historyNotice?.generation===g)){
+   say(e.message,true);historyNotice={text:e.message,generation:g};
+  }
+ }finally{busy=false}
 }
 $('message-form').onsubmit=async e=>{
  e.preventDefault();const body=$('body').value,subject=$('subject').value,draft={body,subject};

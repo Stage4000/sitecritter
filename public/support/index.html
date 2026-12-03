@@ -32,6 +32,7 @@
         <div class="support-intro">
             <p class="support-kicker">Your SiteCritter workspace</p>
             <h1>Support inbox</h1>
+            <a id="support-configuration" class="support-button" href="/support/configuration/" hidden>Support configuration</a>
             <p>Review incoming tickets, reply to customers, and track who is handling each conversation.</p>
         </div>
         <div class="support-toolbar support-panel">
@@ -60,6 +61,8 @@
                 <form id="ticket-filter-form">
                     <label for="ticket-filter-status">Ticket status</label>
                     <select id="ticket-filter-status"><option value="">All statuses</option><option value="open">Open</option><option value="pending">Pending</option><option value="resolved">Resolved</option></select>
+                    <label for="ticket-filter-assignment">Ticket assignment</label>
+                    <select id="ticket-filter-assignment"><option value="">All assignments</option><option value="mine">Assigned to me</option><option value="unassigned">Unassigned</option></select>
                     <button type="submit">Filter tickets</button>
                 </form>
                 <p id="inbox-empty" role="status" hidden>No tickets match this filter.</p>
@@ -136,6 +139,6 @@
         </section>
         <!-- support-inbox-content:end -->
     </main>
-    <script type="module" src="inbox.js?v=history-pages-reply-owner-mode-subject-search-saved-times-self-1"></script>
+    <script type="module" src="inbox.js?v=assigned-configuration-history-retry-1"></script>
 </body>
 </html>

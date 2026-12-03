@@ -132,10 +132,11 @@ try {
     if ($action==='workspaces') {
         support_reply(['workspaces'=>$workspaces(),'csrf'=>$csrf,'user_id'=>$userId,'persistent'=>$platformId===0,
             'legacy_workspace_setup'=>getenv('SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED')==='1',
+            'assigned_configuration'=>$platformId>0 && (new Settings($db))->configurationAvailable($userId),
             'remember_enabled'=>$platformId>0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')==='1']);
     }
     if ($action==='bootstrap' || $action==='inbox') {
-        $inbox=$desk->inbox($workspace,$actor,support_int($input,'before',PHP_INT_MAX),support_string($input,'status'),support_string($input,'search'));
+        $inbox=$desk->inbox($workspace,$actor,support_int($input,'before',PHP_INT_MAX),support_string($input,'status'),support_string($input,'search'),support_string($input,'assignment'));
         support_reply(['tickets'=>$inbox,'csrf'=>$csrf,'user_id'=>$userId,'persistent'=>$platformId===0,
             'remember_enabled'=>$platformId>0 && getenv('SUPPORT_TRUSTED_DEVICES_ENABLED')==='1',
             'workspaces'=>$workspaces(),'agents'=>$desk->agents($workspace,$actor)]);

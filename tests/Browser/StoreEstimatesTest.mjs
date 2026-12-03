@@ -1,0 +1,239 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {createInterface} from 'node:readline';
+import {readFileSync} from 'node:fs';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {resolve} from 'node:path';
+
+const {chromium}=await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
+const bootstrap=readFileSync(process.env.FORMS_BOOTSTRAP_CSS,'utf8');
+const root=new URL('../../',import.meta.url);
+const origin='https://estimates.example.test',base='/services/10/store',estimates=base+'/estimates';
+const csrf={_csrf:'store-fixture-token'};
+const product={...csrf,name:'Office mug',sku:'MUG',description:'Private product',price:'19.90',available:'1',revision:'0'};
+const option={...csrf,name:'Blue',sku:'BLUE',stock_quantity:'8',available:'1',revision:'0'};
+let browser;
+before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN});});
+after(async()=>{await browser?.close();});
+
+async function environment(t,width=390,javascript=true,dark=false){
+    const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./store-estimates-fixture.php',import.meta.url))]);
+    const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();
+    let errors='';child.stderr.on('data',bytes=>errors+=bytes);const completed=once(child,'exit');
+    t.after(async()=>{child.stdin.end();const [code]=await completed;assert.equal(code,0,errors);});
+    assert.equal(JSON.parse((await lines.next()).value).ready,true,errors);
+    let pending=Promise.resolve();
+    const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,errors);return JSON.parse(line.value);});pending=next.catch(()=>{});return next;};
+    const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:javascript,colorScheme:dark?'dark':'light'});
+    t.after(()=>context.close());const responses=[];const posts=[];
+    await context.route('**/*',async route=>{
+        const req=route.request(),url=new URL(req.url());
+        if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
+        assert.equal(url.origin,origin,'No external requests or provider handoffs');
+        if(/^\/assets\/[a-z0-9-]+\.(css|js)$/.test(url.pathname))return route.fulfill({contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript',body:readFileSync(new URL('public'+url.pathname,root),'utf8')});
+        if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+        assert.match(url.pathname,/^\/services\/(10|11)\/store(?:\/[a-z0-9/-]+)?$/);
+        const input={method:req.method(),path:url.pathname+url.search,formEncoded:req.postData()||''};
+        if(req.method()==='POST')posts.push(input);
+        const result=await fixture(input);responses.push(result);
+        if(result.headers.Location){const target=new URL(result.headers.Location,url);assert.equal(target.origin,origin);return route.fulfill({status:200,contentType:'text/html',headers:{refresh:`0; url=${target.href}`},body:''});}
+        return route.fulfill({status:result.status,headers:result.headers,body:result.body});
+    });
+    const page=await context.newPage();page.setDefaultTimeout(6000);
+    return {page,context,fixture,responses,posts};
+}
+async function keyboard(page,target){
+    await target.focus();assert.equal(await target.evaluate(el=>el===document.activeElement),true);
+    assert.ok(await target.evaluate(el=>{const s=getComputedStyle(el);return el.getBoundingClientRect().height>=44&&((s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>0)||s.boxShadow!=='none');}),'Large target with visible keyboard focus');
+    await page.keyboard.press('Enter');
+}
+async function fits(page){assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal page overflow');}
+async function seed(fixture){
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:product})).status,302);
+    assert.equal((await fixture({method:'POST',path:base+'/products/1/variants/new',form:option})).status,302);
+    assert.equal((await fixture({method:'POST',path:base+'/products/new',form:{...product,name:'Pen',sku:'PEN',price:'0.10'}})).status,302);
+}
+async function create(page,title='Office kit'){
+    await page.goto(origin+estimates);await keyboard(page,page.getByRole('link',{name:'Start an estimate',exact:true}));
+    await page.getByRole('heading',{name:'Start a private estimate'}).waitFor();
+    await page.getByLabel('Estimate name',{exact:true}).fill(title);
+    await keyboard(page,page.getByRole('button',{name:'Create working estimate'}));
+    await page.getByRole('heading',{name:'Working estimate 1',exact:true}).waitFor();
+}
+async function add(page,name,variant=null,quantity='1'){
+    await keyboard(page,page.getByRole('link',{name:'Add an item',exact:true}));
+    await page.getByRole('heading',{name:'Choose a saved product',exact:true}).waitFor();
+    await keyboard(page,page.getByRole('link',{name,exact:true}));
+    if(variant!==null){await page.getByRole('heading',{name:'Choose an available option',exact:true}).waitFor();await keyboard(page,page.getByRole('link',{name:variant,exact:true}));}
+    await page.getByLabel('Quantity',{exact:true}).fill(quantity);
+    await keyboard(page,page.getByRole('button',{name:'Add item to estimate'}));
+    await page.getByRole('heading',{name:'Working estimate 1',exact:true}).waitFor();
+}
+function noCommerce(state){
+    assert.equal(state.website_store_checkout_drafts.length,0);assert.equal(state.jobs.length,0);assert.deepEqual(state.published,['.','..']);
+    assert.equal(Number(state.website_store_variants[0].stock_quantity),8);
+}
+
+for(const [width,javascript,dark] of [[390,false,false],[1440,true,true]])test(`guided multi-item working and immutable copy workflow at ${width}px JS ${javascript}`,{timeout:90000},async t=>{
+    const {page,fixture,responses}=await environment(t,width,javascript,dark);await seed(fixture);await create(page);
+    await add(page,'Office mug','Blue','2');await add(page,'Pen',null,'3');
+    await page.getByLabel('Estimate name',{exact:true}).fill('Saved <script> office kit');
+    await page.getByLabel('Private notes (optional)',{exact:true}).fill('Keep this note\n'+ 'LongText'.repeat(100));
+    await page.getByLabel('Quantity for Office mug · Blue',{exact:true}).fill('3');
+    await page.getByLabel('Quantity for Pen',{exact:true}).fill('4');
+    await keyboard(page,page.getByRole('button',{name:'Save fixed copy',exact:true}));
+    await page.getByRole('heading',{name:'Fixed estimate copy 1',exact:true}).waitFor();
+    await page.getByRole('region',{name:'Saved item total',exact:true}).getByText('60.10 USD',{exact:true}).waitFor();
+    assert.equal(await page.locator('.store-estimate-copy form,.store-estimate-copy button').count(),0);
+    assert.equal(await page.getByRole('heading',{name:'Saved <script> office kit',exact:true}).count(),1);
+    assert.equal(await page.locator('.store-estimate-copy script').count(),1,'Only existing navigation guard script');
+    assert.equal(await page.evaluate(()=>document.querySelector('.store-estimate-copy script')?.hasAttribute('data-workspace-navigation')),true);
+    const saved=responses.at(-1).state;noCommerce(saved);await fits(page);
+    await page.emulateMedia({media:'print'});assert.equal(await page.getByRole('navigation',{name:'Main navigation',exact:true}).isVisible(),false);
+    assert.match(await page.locator('.store-estimate-copy').innerText(),/not an order or a payment receipt/);
+    const pdf=await page.pdf({format:'A4'});assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
+    await page.emulateMedia({media:'screen'});
+    if(process.env.STORE_ESTIMATE_SCREENSHOTS)await page.screenshot({path:resolve(process.env.STORE_ESTIMATE_SCREENSHOTS,`fixed-${width}.png`),fullPage:true});
+    await keyboard(page,page.getByRole('link',{name:'Back to working estimate',exact:true}));
+    await page.getByRole('heading',{name:'Working estimate 1',exact:true}).waitFor();
+    await page.getByLabel('Quantity for Office mug · Blue',{exact:true}).fill('2');
+    await keyboard(page,page.getByRole('button',{name:'Save working estimate',exact:true}));
+    await page.getByText('Saved working version 5.',{exact:false}).waitFor();
+    await keyboard(page,page.getByRole('link',{name:/^Remove item\s*:\s*Pen$/}));
+    await page.getByRole('heading',{name:'Remove an estimate item'}).waitFor();
+    await keyboard(page,page.getByRole('link',{name:'Keep item',exact:true}));await page.getByRole('heading',{name:'Working estimate 1'}).waitFor();
+    await keyboard(page,page.getByRole('link',{name:/^Remove item\s*:\s*Pen$/}));
+    await keyboard(page,page.getByRole('button',{name:'Remove item from working estimate',exact:true}));
+    await page.getByRole('heading',{name:'Working estimate 1'}).waitFor();assert.equal(await page.getByLabel('Quantity for Pen',{exact:true}).count(),0);
+    await page.goto(origin+estimates+'/1/copies/1');
+    await page.getByRole('region',{name:'Saved item total',exact:true}).getByText('60.10 USD',{exact:true}).waitFor();
+    assert.deepEqual(responses.at(-1).state.website_store_estimate_copy_lines,saved.website_store_estimate_copy_lines);
+    noCommerce(responses.at(-1).state);await fits(page);
+});
+
+test('native validation preserves the complete form and another tab cannot overwrite it',async t=>{
+    const {page,context,fixture,responses}=await environment(t,390,false);await seed(fixture);await create(page);await add(page,'Office mug','Blue','2');await add(page,'Pen',null,'3');
+    const before=responses.at(-1).state;
+    await page.getByLabel('Estimate name',{exact:true}).fill('Retained new title');await page.getByLabel('Private notes (optional)',{exact:true}).fill('Retained note');
+    await page.getByLabel('Quantity for Office mug · Blue',{exact:true}).fill('4');await page.getByLabel('Quantity for Pen',{exact:true}).fill('bad');
+    await keyboard(page,page.getByRole('button',{name:'Save working estimate',exact:true}));await page.getByRole('alert').waitFor();
+    assert.equal(responses.at(-1).status,422);assert.deepEqual(responses.at(-1).state,before);
+    assert.equal(await page.getByLabel('Estimate name',{exact:true}).inputValue(),'Retained new title');assert.equal(await page.getByLabel('Quantity for Office mug · Blue',{exact:true}).inputValue(),'4');
+    assert.equal(await page.getByLabel('Quantity for Pen',{exact:true}).inputValue(),'bad');
+    const other=await context.newPage();await other.goto(origin+estimates+'/1');await other.getByLabel('Estimate name',{exact:true}).fill('Saved elsewhere');
+    await keyboard(other,other.getByRole('button',{name:'Save working estimate',exact:true}));await other.getByRole('heading',{name:'Working estimate 1'}).waitFor();
+    const current=responses.at(-1).state;await page.getByLabel('Quantity for Pen',{exact:true}).fill('5');
+    await keyboard(page,page.getByRole('button',{name:'Save fixed copy',exact:true}));await page.getByRole('alert').waitFor();
+    assert.equal(responses.at(-1).status,409);assert.deepEqual(responses.at(-1).state,current);
+    assert.match(await page.locator('main').innerText(),/Retained new title[\s\S]*Retained note[\s\S]*Item line 1: 4[\s\S]*Item line 2: 5/);
+    assert.equal(await page.getByRole('button',{name:/Save/}).count(),0);
+    const [fresh]=await Promise.all([context.waitForEvent('page'),keyboard(page,page.getByRole('link',{name:'Open current saved estimate (new tab)',exact:true}))]);
+    await fresh.getByRole('heading',{name:'Working estimate 1'}).waitFor();assert.equal(await fresh.getByLabel('Estimate name',{exact:true}).inputValue(),'Saved elsewhere');
+    assert.equal(await fresh.evaluate(()=>window.opener),null);await fits(page);await fits(fresh);
+});
+
+test('price changes are compared and accepted explicitly before a new copy while old copies stay fixed',async t=>{
+    const {page,context,fixture,responses}=await environment(t,390,true);await seed(fixture);await create(page);await add(page,'Office mug','Blue','2');
+    await keyboard(page,page.getByRole('button',{name:'Save fixed copy',exact:true}));await page.getByRole('heading',{name:'Fixed estimate copy 1'}).waitFor();
+    const original=responses.at(-1).state.website_store_estimate_copy_lines;
+    assert.equal((await fixture({method:'POST',path:base+'/products/1',form:{...product,revision:'1',price:'25.00',name:'Renamed mug'}})).status,302);
+    await page.goto(origin+estimates+'/1');await page.getByText('Catalog terms changed.',{exact:true}).waitFor();
+    const [review]=await Promise.all([context.waitForEvent('page'),keyboard(page,page.getByRole('link',{name:/^Review current terms \(new tab\)/}))]);
+    await review.getByRole('heading',{name:'Review current item terms'}).waitFor();
+    await review.getByRole('region',{name:'Saved working terms',exact:true}).getByText('19.90 USD',{exact:true}).waitFor();
+    await review.getByRole('region',{name:'Current catalog terms',exact:true}).getByText('25.00 USD',{exact:true}).waitFor();
+    await review.getByLabel('Quantity with current terms',{exact:true}).fill('3');
+    await keyboard(review,review.getByRole('button',{name:'Accept current terms for this item',exact:true}));await review.getByRole('heading',{name:'Working estimate 1'}).waitFor();
+    await keyboard(review,review.getByRole('button',{name:'Save fixed copy',exact:true}));await review.getByRole('heading',{name:'Fixed estimate copy 2'}).waitFor();
+    await review.getByRole('region',{name:'Saved item total',exact:true}).getByText('75.00 USD',{exact:true}).waitFor();
+    await page.goto(origin+estimates+'/1/copies/1');await page.getByRole('region',{name:'Saved item total',exact:true}).getByText('39.80 USD',{exact:true}).waitFor();
+    assert.deepEqual(responses.at(-1).state.website_store_estimate_copy_lines.filter(line=>Number(line.copy_id)===1),original);
+    noCommerce(responses.at(-1).state);await fits(review);
+});
+
+test('a real commit with a lost acknowledgement pauses and a matching replay cannot duplicate it',async t=>{
+    const {page,context,fixture,responses,posts}=await environment(t,390,false);await seed(fixture);await create(page);await add(page,'Office mug','Blue','2');
+    await page.getByLabel('Estimate name',{exact:true}).fill('Committed despite missing acknowledgement');
+    await fixture({control:'lose-next-commit'});await keyboard(page,page.getByRole('button',{name:'Save fixed copy',exact:true}));
+    await page.getByRole('heading',{name:'Check the saved estimate before retrying'}).waitFor();assert.equal(responses.at(-1).status,503);
+    const committed=responses.at(-1).state;assert.equal(committed.website_store_estimate_copies.length,1);assert.equal(committed.website_store_estimate_copies[0].title,'Committed despite missing acknowledgement');
+    const count=posts.length;await page.getByRole('alert').filter({hasText:'could not confirm'}).waitFor();assert.equal(posts.length,count);
+    const [fresh]=await Promise.all([context.waitForEvent('page'),keyboard(page,page.getByRole('link',{name:'Open current saved estimate (new tab)',exact:true}))]);
+    await fresh.getByRole('heading',{name:'Working estimate 1'}).waitFor();assert.equal(await fresh.getByLabel('Estimate name',{exact:true}).inputValue(),'Committed despite missing acknowledgement');
+    const replay=await fixture(posts.at(-1));assert.equal(replay.status,302);assert.deepEqual(replay.state,committed);noCommerce(replay.state);
+    assert.equal(await page.getByRole('button',{name:/Save/}).count(),0);await fits(page);
+});
+
+test('new source unavailability and source scope errors cannot freeze or alter a working estimate',async t=>{
+    const {page,fixture,responses}=await environment(t,1440,false);await seed(fixture);await create(page);await add(page,'Office mug','Blue','2');
+    assert.equal((await fixture({method:'POST',path:base+'/products/1/variants/1',form:{...option,revision:'1',stock_quantity:'0'}})).status,302);
+    const before=(await fixture({path:estimates+'/1'})).state;
+    await page.goto(origin+estimates+'/1');await page.getByText('The current item needs attention.',{exact:true}).waitFor();
+    await keyboard(page,page.getByRole('button',{name:'Save fixed copy',exact:true}));await page.getByRole('alert').waitFor();
+    assert.equal(responses.at(-1).status,409);assert.deepEqual(responses.at(-1).state,before);
+    for(const input of [{path:estimates+'/1',customer:2},{path:estimates+'/1/items/1/review',roles:['support']},{path:'/services/11/store/estimates/1'},{path:estimates+'/1/copies/999'}]){
+        const result=await fixture(input);assert.equal(result.status,404);assert.deepEqual(result.state,before);
+    }
+    await page.goto(origin+estimates+'/1/items/1/review');assert.equal(await page.getByRole('button',{name:'Accept current terms for this item'}).count(),0);
+    await keyboard(page,page.getByRole('link',{name:'Remove this item instead',exact:true}));await keyboard(page,page.getByRole('button',{name:'Remove item from working estimate',exact:true}));
+    await page.getByRole('heading',{name:'Working estimate 1'}).waitFor();assert.equal(responses.at(-1).state.website_store_estimate_lines.length,0);
+    assert.equal(Number(responses.at(-1).state.website_store_variants[0].stock_quantity),0);await fits(page);
+});
+
+test('native product and option searches keep older choice context after a quantity error',async t=>{
+    const {page,fixture,responses}=await environment(t,390,false);await seed(fixture);
+    for(let i=2;i<=28;i++)assert.equal((await fixture({method:'POST',path:base+'/products/1/variants/new',form:{...option,name:'Finish '+i,sku:'FIN-'+i}})).status,302);
+    for(const form of [{...option,name:'Finish hidden stock',sku:'HIDDEN-STOCK',stock_quantity:'0'},{...option,name:'Finish disabled',sku:'HIDDEN-FLAG',available:'0'}])assert.equal((await fixture({method:'POST',path:base+'/products/1/variants/new',form})).status,302);
+    for(let i=3;i<=28;i++)assert.equal((await fixture({method:'POST',path:base+'/products/new',form:{...product,name:'Supply '+i,sku:'SUPPLY-'+i}})).status,302);
+    await create(page);await keyboard(page,page.getByRole('link',{name:'Add an item',exact:true}));
+    await page.getByRole('heading',{name:'Choose a saved product'}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Office mug',exact:true}).count(),0);
+    await page.getByLabel('Find an item by name or SKU',{exact:true}).fill('MUG');
+    await keyboard(page,page.getByRole('button',{name:'Search items',exact:true}));await page.getByRole('link',{name:'Office mug',exact:true}).waitFor();
+    await keyboard(page,page.getByRole('link',{name:'Office mug',exact:true}));await page.getByRole('heading',{name:'Choose an available option'}).waitFor();
+    assert.equal(await page.getByRole('link',{name:'Finish hidden stock',exact:true}).count(),0);assert.equal(await page.getByRole('link',{name:'Finish disabled',exact:true}).count(),0);
+    await page.getByLabel('Find an item by name or SKU',{exact:true}).fill('Finish');await keyboard(page,page.getByRole('button',{name:'Search items',exact:true}));
+    await page.waitForURL(url=>url.searchParams.get('q')==='Finish');
+    await keyboard(page,page.getByRole('link',{name:'Older choices',exact:true}));await page.waitForURL(url=>url.searchParams.get('before')==='4');
+    await keyboard(page,page.getByRole('link',{name:'Finish 2',exact:true}));await page.getByLabel('Quantity',{exact:true}).fill('9');
+    const before=responses.at(-1).state;await keyboard(page,page.getByRole('button',{name:'Add item to estimate',exact:true}));await page.getByRole('alert').waitFor();
+    assert.equal(responses.at(-1).status,422);assert.equal(await page.getByLabel('Quantity',{exact:true}).inputValue(),'9');assert.deepEqual(responses.at(-1).state,before);
+    const back=page.getByRole('link',{name:'Back to these option choices',exact:true});const url=new URL(await back.getAttribute('href'),origin);
+    assert.equal(url.searchParams.get('product'),'1');assert.equal(url.searchParams.get('q'),'Finish');assert.equal(url.searchParams.get('before'),'4');
+    await keyboard(page,back);await page.getByRole('link',{name:'Finish 2',exact:true}).waitFor();
+    await keyboard(page,page.getByRole('link',{name:'Finish 2',exact:true}));await page.getByLabel('Quantity',{exact:true}).fill('1');
+    await keyboard(page,page.getByRole('button',{name:'Add item to estimate'}));await page.getByRole('heading',{name:'Working estimate 1'}).waitFor();
+    assert.equal(await page.getByLabel('Quantity for Office mug · Finish 2',{exact:true}).inputValue(),'1');await fits(page);noCommerce(responses.at(-1).state);
+});
+
+test('a fixed copy recovers removed lines into a new private estimate without changing either original',async t=>{
+    const {page,fixture,responses}=await environment(t,1440,false);await seed(fixture);await create(page);await add(page,'Office mug','Blue','2');await add(page,'Pen',null,'3');
+    await keyboard(page,page.getByRole('button',{name:'Save fixed copy',exact:true}));await page.getByRole('heading',{name:'Fixed estimate copy 1'}).waitFor();
+    const fixed=responses.at(-1).state.website_store_estimate_copy_lines;
+    await keyboard(page,page.getByRole('link',{name:'Back to working estimate',exact:true}));await page.getByRole('heading',{name:'Working estimate 1'}).waitFor();
+    await keyboard(page,page.getByRole('link',{name:/^Remove item\s*:\s*Pen$/}));await keyboard(page,page.getByRole('button',{name:'Remove item from working estimate'}));await page.getByRole('heading',{name:'Working estimate 1'}).waitFor();
+    await page.goto(origin+estimates+'/1/copies/1');await keyboard(page,page.getByRole('link',{name:'Use this copy for a new estimate',exact:true}));
+    await page.getByRole('heading',{name:'Use a fixed copy for a new estimate'}).waitFor();
+    await page.getByLabel('New estimate name',{exact:true}).fill('Recovered office kit');
+    await keyboard(page,page.getByRole('button',{name:'Create separate working estimate',exact:true}));await page.getByRole('heading',{name:'Working estimate 2'}).waitFor();
+    assert.equal(await page.getByLabel('Estimate name',{exact:true}).inputValue(),'Recovered office kit');assert.equal(await page.getByLabel('Quantity for Pen',{exact:true}).inputValue(),'3');
+    const state=responses.at(-1).state;assert.deepEqual(state.website_store_estimate_copy_lines,fixed);
+    assert.equal(state.website_store_estimate_lines.filter(line=>Number(line.estimate_id)===1).length,1);assert.equal(state.website_store_estimate_lines.filter(line=>Number(line.estimate_id)===2).length,2);
+    assert.equal(state.website_store_estimate_copies.length,1);noCommerce(state);await fits(page);
+});
+
+test('working text and quantities keep their leave warning until an explicit successful save',async t=>{
+    const {page,fixture,responses}=await environment(t,390,true);await seed(fixture);await create(page);await add(page,'Pen',null,'2');
+    await page.getByLabel('Estimate name',{exact:true}).fill('Unsaved name');await page.getByLabel('Quantity for Pen',{exact:true}).fill('5');
+    const before=responses.at(-1).state;
+    const pending=page.waitForEvent('dialog');const navigation=keyboard(page,page.getByRole('link',{name:'Add an item',exact:true}));
+    const dialog=await pending;assert.equal(dialog.type(),'beforeunload');await dialog.dismiss();await navigation;
+    assert.equal(await page.getByLabel('Estimate name',{exact:true}).inputValue(),'Unsaved name');assert.equal(await page.getByLabel('Quantity for Pen',{exact:true}).inputValue(),'5');
+    assert.deepEqual(responses.at(-1).state,before);
+    await keyboard(page,page.getByRole('button',{name:'Save working estimate',exact:true}));await page.getByRole('heading',{name:'Working estimate 1'}).waitFor();
+    assert.equal(await page.getByLabel('Quantity for Pen',{exact:true}).inputValue(),'5');
+    await keyboard(page,page.getByRole('link',{name:'Add an item',exact:true}));await page.getByRole('heading',{name:'Choose a saved product'}).waitFor();
+    assert.equal(responses.at(-1).state.website_store_estimate_copies.length,0);await fits(page);
+});
