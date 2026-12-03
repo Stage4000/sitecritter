@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\SavedTimestamp;
+use DateTimeImmutable;
+use DateTimeZone;
+
 class OnboardingService
 {
     /**
@@ -117,8 +121,10 @@ class OnboardingService
         $primaryDomain = $this->primaryDomain($domains);
         $dnsReady = $this->dnsReady($primaryDomain);
         $primaryDomainId = (int) ($primaryDomain['id'] ?? 0);
-        $activeCertificate = $this->findCertificateByStatus($certificates, $primaryDomainId, 'active');
-        $pendingCertificate = $this->findCertificateByStatus($certificates, $primaryDomainId, 'pending');
+        $certificate = $this->latestCertificateForDomain($certificates, $primaryDomainId);
+        $certificateStatus = $certificate['status'] ?? null;
+        $expiry = SavedTimestamp::parse($certificate['expires_at'] ?? null);
+        $sslUrl = '/services/' . $serviceId . '#ssl';
 
         $steps = [
             $this->provisioningStep($service),
@@ -136,12 +142,26 @@ class OnboardingService
             $steps[] = $this->step('Secure your site with SSL', 'blocked', 'Connect a domain first. SSL can be issued after DNS is ready.');
         } elseif (!$dnsReady) {
             $steps[] = $this->step('Secure your site with SSL', 'blocked', 'Finish domain delegation first so SSL can be issued.');
-        } elseif ($activeCertificate) {
-            $steps[] = $this->step('Secure your site with SSL', 'complete', 'The saved certificate for your primary domain is active.');
-        } elseif ($pendingCertificate) {
+        } elseif ($certificateStatus === 'failed' || !empty($certificate['last_error'])) {
+            $steps[] = $this->step('Secure your site with SSL', 'action',
+                'The saved certificate request or update did not complete. Review the record before relying on HTTPS.',
+                'Review HTTPS details', $sslUrl);
+        } elseif ($certificateStatus === 'active') {
+            $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            $steps[] = match (true) {
+                $expiry === null => $this->step('Secure your site with SSL', 'action',
+                    'The saved certificate has no usable expiration date. Review HTTPS details before relying on it.',
+                    'Review HTTPS details', $sslUrl),
+                $expiry <= $now => $this->step('Secure your site with SSL', 'action',
+                    'The saved certificate has expired. This does not verify what your website serves now.',
+                    'Review HTTPS details', $sslUrl),
+                default => $this->step('Secure your site with SSL', 'complete',
+                    'An unexpired certificate is on record for the primary domain. Live HTTPS has not been verified.'),
+            };
+        } elseif ($certificateStatus === 'pending') {
             $steps[] = $this->step('Secure your site with SSL', 'waiting', 'Certificate issuance is in progress.');
         } else {
-            $steps[] = $this->step('Secure your site with SSL', 'action', 'Request an SSL certificate for the connected domain.', 'Request SSL', '/services/' . $serviceId . '#ssl');
+            $steps[] = $this->step('Secure your site with SSL', 'action', 'Request an SSL certificate for the connected domain.', 'Request SSL', $sslUrl);
         }
 
         if (empty($service['builder_enabled'])) {
@@ -340,11 +360,11 @@ class OnboardingService
      * @param array<int, array<mixed>> $certificates
      * @return array<mixed>|null
      */
-    private function findCertificateByStatus(array $certificates, int $domainId, string $status): ?array
+    private function latestCertificateForDomain(array $certificates, int $domainId): ?array
     {
+        // The service query supplies newest certificates first.
         foreach ($certificates as $certificate) {
-            if ($domainId > 0 && (int) ($certificate['domain_id'] ?? 0) === $domainId
-                && (string) ($certificate['status'] ?? '') === $status) {
+            if ($domainId > 0 && (int) ($certificate['domain_id'] ?? 0) === $domainId) {
                 return $certificate;
             }
         }

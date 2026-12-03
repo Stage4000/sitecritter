@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Support\SavedTimestamp;
 use DateTimeImmutable;
 use DateTimeZone;
 
@@ -54,7 +55,7 @@ final class SiteHealthChecklist
         $certificates = array_values(array_filter((array) ($service['certificates'] ?? []), static fn (array $c): bool => $domain !== null && (int) ($c['domain_id'] ?? 0) === (int) ($domain['id'] ?? 0)));
         $certificate = $certificates[0] ?? [];
         $issued = $this->time($certificate['issued_at'] ?? null, $now);
-        $expires = $this->date($certificate['expires_at'] ?? null);
+        $expires = SavedTimestamp::parse($certificate['expires_at'] ?? null);
         $sslState = 'unknown';
         $sslText = 'No verified live HTTPS connection is available. Review the certificate for your primary domain.';
         if (($certificate['status'] ?? '') === 'failed' || !empty($certificate['last_error']) || ($expires !== null && $expires <= $now)) {
@@ -191,7 +192,7 @@ final class SiteHealthChecklist
             if (!is_array($certificate) || (int) ($certificate['domain_id'] ?? 0) !== $id) {
                 continue;
             }
-            $expiration = $this->date($certificate['expires_at'] ?? null);
+            $expiration = SavedTimestamp::parse($certificate['expires_at'] ?? null);
             if (($certificate['status'] ?? null) === 'active' && empty($certificate['last_error'])
                 && $this->time($certificate['issued_at'] ?? null, $now) !== null
                 && $expiration !== null && $expiration > $now) {
@@ -210,23 +211,9 @@ final class SiteHealthChecklist
         return in_array($website['builder_enrolled'] ?? null, [1, '1', true], true);
     }
 
-    private function date(mixed $value): ?DateTimeImmutable
-    {
-        if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})?$/D', $value)) {
-            return null;
-        }
-        try {
-            $date = new DateTimeImmutable($value, new DateTimeZone('UTC'));
-            $errors = DateTimeImmutable::getLastErrors();
-            return $errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0) ? null : $date;
-        } catch (\Throwable) {
-            return null;
-        }
-    }
-
     private function time(mixed $value, DateTimeImmutable $now): ?DateTimeImmutable
     {
-        $date = $this->date($value);
+        $date = SavedTimestamp::parse($value);
         return $date !== null && $date <= $now ? $date : null;
     }
 
