@@ -55,7 +55,7 @@ while (($line = fgets(STDIN)) !== false) {
     $uri = $input['path'];
     $path = parse_url($uri, PHP_URL_PATH);
     parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
-    if (!in_array($path, ['/dashboard', '/services/10', '/services/11', '/services/12', '/services/13', '/services/14', '/services/15', '/services/16', '/services/17', '/services/18', '/services/19'], true)) { throw new RuntimeException('Read-only fixture route required.'); }
+    if (!in_array($path, ['/dashboard', '/services/10', '/services/11', '/services/12', '/services/13', '/services/14', '/services/15', '/services/16', '/services/17', '/services/18', '/services/19', '/services/20', '/services/21'], true)) { throw new RuntimeException('Read-only fixture route required.'); }
     $_SERVER['REQUEST_URI'] = $uri;
     $authUser = $app->auth()->user();
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
@@ -98,6 +98,15 @@ while (($line = fgets(STDIN)) !== false) {
         }
         if ($path === '/services/10') {
             $data['domain_check_feedback'] = ['domain_id' => 21, 'type' => 'success', 'message' => 'DNS check queued. The last recorded result stays visible until the new check finishes.'];
+        }
+        if ($path === '/services/20' || $path === '/services/21') {
+            $service['id'] = (int) basename($path);
+            $service['domains'][0]['status'] = 'dns_ready';
+            $service['domains'][0]['delegation_error'] = null;
+            $service['mailboxes'] = [array_replace($email['mailboxes'][0], [
+                'status' => $path === '/services/20' ? 'queued' : 'failed',
+                'last_error' => null,
+            ])];
         }
         $domainSearch = $service['service_type'] === 'website_hosting' ? App\Services\DashboardServiceSearch::query($query['domain_search'] ?? null) : '';
         $connectedDomains = $service['domains'];
