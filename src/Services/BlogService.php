@@ -363,6 +363,149 @@ final class BlogService
                 'revision'=>(string)$revision,'values'=>$values];
         });
     }
+    /** @param list<int> $articles
+     * @return array<mixed> */
+    public function reviewTopicChanges(int $customer, int $service, array $articles, string $topic): array
+    {
+        $articles = BlogTopicQuery::selection($articles);
+        if ($topic !== '') BlogTopicQuery::label($topic);
+        $site = $this->owned($customer, $service);
+        $rows = $this->topicChangeRows((int)$site['id'], $articles, false);
+        return $this->topicChangeProposal($site, $service, $rows, $topic, false);
+    }
+
+    /** @param list<int> $articles
+     * @param (callable():void)|null $authorize
+     * @return array{changed:int,plansCancelled:int,approvalsHeld:int} */
+    public function confirmTopicChanges(int $customer, int $service, int $actor, int $website, array $articles,
+        string $topic, string $reviewHash, ?callable $authorize = null): array
+    {
+        $articles = BlogTopicQuery::selection($articles);
+        if ($topic !== '') BlogTopicQuery::label($topic);
+        if (preg_match('/\A[a-f0-9]{64}\z/D', $reviewHash) !== 1) {
+            throw new DomainException('Review the topic changes again before confirming them.');
+        }
+        return BlogTransaction::run($this->app->db()->pdo(), $actor, $customer, function () use (
+            $customer, $service, $actor, $website, $articles, $topic, $reviewHash, $authorize
+        ): array {
+            if ($authorize !== null) $authorize();
+            $site = $this->owned($customer, $service, true);
+            if ((int)$site['id'] !== $website) throw new DomainException('This topic review belongs to another website.');
+            try {
+                $proposal = $this->topicChangeProposal($site, $service,
+                    $this->topicChangeRows($website, $articles, true), $topic, true);
+            } catch (DomainException) {
+                throw new BlogConflict('A selected draft, photo or plan changed. Nothing was organized. Review the current drafts again.');
+            }
+            if (!hash_equals($proposal['hash'], $reviewHash)) {
+                throw new BlogConflict('A selected draft, time plan or approval changed. Nothing was organized. Review the current drafts again.');
+            }
+            $cancelled = 0;
+            $held = 0;
+            $resolvedAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+            foreach ($proposal['changes'] as $change) {
+                // Copy the stored object and change only category, retaining all other saved fields.
+                $content = json_decode($change['sourceJson'], true, 512, JSON_THROW_ON_ERROR);
+                $content['category'] = $topic;
+                $revision = $change['revision'] + 1;
+                $this->execute('INSERT INTO website_article_revisions(article_id,revision,content_json,created_at)
+                    VALUES(:article,:revision,:json,NOW())', ['article'=>$change['id'], 'revision'=>$revision,
+                        'json'=>json_encode($content, JSON_THROW_ON_ERROR)]);
+                $updated = $this->app->db()->pdo()->prepare('UPDATE website_articles SET revision=:new,updated_at=NOW()
+                    WHERE id=:article AND website_id=:site AND revision=:old');
+                $updated->execute(['new'=>$revision, 'article'=>$change['id'], 'site'=>$website, 'old'=>$change['revision']]);
+                if ($updated->rowCount() !== 1) throw new BlogConflict('A selected draft changed. Nothing was organized.');
+                if ($change['activePlan']) {
+                    $plan = $this->app->db()->pdo()->prepare('UPDATE website_blog_publication_plans SET cancelled=1,
+                        plan_version=:new WHERE article_id=:article AND plan_version=:old AND cancelled=0');
+                    $plan->execute(['new'=>$change['planVersion']+1, 'article'=>$change['id'], 'old'=>$change['planVersion']]);
+                    if ($plan->rowCount() !== 1) throw new BlogConflict('A selected time plan changed. Nothing was organized.');
+                    $cancelled++;
+                    $this->app->audit()->log($actor, 'blog.publication_plan_cancelled', 'website_article', $change['id'],
+                        ['article_revision'=>$change['plannedArticleRevision'], 'plan_version'=>$change['planVersion']+1,
+                            'reason'=>'topic_change', 'review'=>$reviewHash]);
+                }
+                if ($change['pendingApproval']) {
+                    $approval = $this->app->db()->pdo()->prepare("UPDATE website_blog_scheduled_releases
+                        SET status='needs_review',resolved_at_utc=:now
+                        WHERE website_id=:site AND article_id=:article AND approval_id=:approval AND status='scheduled'");
+                    $approval->execute(['now'=>$resolvedAt, 'site'=>$website, 'article'=>$change['id'], 'approval'=>$change['approvalId']]);
+                    if ($approval->rowCount() !== 1) throw new BlogConflict('A selected approval changed. Nothing was organized.');
+                    $held++;
+                }
+                $this->app->audit()->log($actor, 'blog.draft_topic_changed', 'website_article', $change['id'],
+                    ['previous_revision'=>$change['revision'], 'revision'=>$revision, 'previous_topic'=>$change['oldTopic'],
+                        'topic'=>$topic, 'review'=>$reviewHash, 'plan_cancelled'=>$change['activePlan'],
+                        'approval_held'=>$change['pendingApproval']]);
+            }
+            $this->app->audit()->log($actor, 'blog.draft_topics_organized', 'website', $website,
+                ['article_ids'=>$articles, 'topic'=>$topic, 'review'=>$reviewHash,
+                    'plans_cancelled'=>$cancelled, 'approvals_held'=>$held]);
+            return ['changed'=>count($proposal['changes']), 'plansCancelled'=>$cancelled, 'approvalsHeld'=>$held];
+        }, withPlan: true, withSchedule: true);
+    }
+
+    /** @param list<int> $articles
+     * @return list<array<mixed>> */
+    private function topicChangeRows(int $website, array $articles, bool $lock): array
+    {
+        $parameters = ['site'=>$website];
+        $placeholders = [];
+        foreach ($articles as $n=>$article) {
+            $placeholders[] = ':article' . $n;
+            $parameters['article' . $n] = $article;
+        }
+        $rows = $this->rows('SELECT a.id,a.revision,r.content_json,
+            p.plan_version,p.article_revision AS planned_article_revision,p.local_time,p.timezone,p.planned_at_utc,p.cancelled,
+            s.approval_id,s.status AS approval_status,s.plan_version AS approved_plan_version,
+            s.planned_at_utc AS approved_utc,s.article_revision AS approved_article_revision
+            FROM website_articles a INNER JOIN website_article_revisions r ON r.article_id=a.id AND r.revision=a.revision
+            LEFT JOIN website_blog_publication_plans p ON p.article_id=a.id
+            LEFT JOIN website_blog_scheduled_releases s ON s.article_id=a.id AND s.website_id=a.website_id
+            WHERE a.website_id=:site AND a.id IN (' . implode(',', $placeholders) . ') ORDER BY a.id'
+            . ($lock ? $this->lock() : ''), $parameters);
+        if (count($rows) !== count($articles)) throw new DomainException('One or more selected drafts are unavailable on this website.');
+        return $rows;
+    }
+
+    /** @param array<mixed> $site
+     * @param list<array<mixed>> $rows
+     * @return array<mixed> */
+    private function topicChangeProposal(array $site, int $service, array $rows, string $topic, bool $lock): array
+    {
+        $assets = $this->assets((int)$site['id'], $service, $lock);
+        $available = array_column($assets, 'id');
+        $changes = [];
+        $fingerprints = [];
+        foreach ($rows as $row) {
+            $revision = (int)$row['revision'];
+            $content = $this->decode((string)$row['content_json']);
+            if ($revision < 1 || $revision >= PHP_INT_MAX - 1) throw new DomainException('A selected draft cannot receive another saved version.');
+            if ($content['category'] === $topic) {
+                throw new DomainException('“' . $content['title'] . '” already has that topic. Leave it unselected and review the other drafts.');
+            }
+            if ($content['asset_id'] !== null && !in_array($content['asset_id'], $available, true)) {
+                throw new DomainException('A selected draft has an unavailable photo. Review its editor before organizing it.');
+            }
+            $active = $row['plan_version'] !== null && !(bool)$row['cancelled'];
+            if ($active && ((int)$row['plan_version'] < 1 || (int)$row['plan_version'] >= PHP_INT_MAX - 1)) {
+                throw new DomainException('A selected time plan cannot receive another version. Review it individually.');
+            }
+            $changes[] = ['id'=>(int)$row['id'], 'revision'=>$revision, 'title'=>$content['title'],
+                'oldTopic'=>$content['category'], 'sourceJson'=>(string)$row['content_json'], 'activePlan'=>$active,
+                'planVersion'=>$row['plan_version'] === null ? null : (int)$row['plan_version'],
+                'plannedArticleRevision'=>$row['planned_article_revision'] === null ? null : (int)$row['planned_article_revision'],
+                'localTime'=>$row['local_time'], 'timezone'=>$row['timezone'], 'plannedUtc'=>$row['planned_at_utc'],
+                'pendingApproval'=>$row['approval_status'] === 'scheduled', 'approvalId'=>$row['approval_id']];
+            // Bind every source byte plus current plan/approval state, not only labels visible in the review.
+            $fingerprint = $row;
+            $fingerprint['content_json'] = hash('sha256', (string)$row['content_json']);
+            $fingerprints[] = $fingerprint;
+        }
+        $hash = hash('sha256', json_encode(['website'=>(int)$site['id'], 'topic'=>$topic, 'sources'=>$fingerprints], JSON_THROW_ON_ERROR));
+        return ['website'=>(int)$site['id'], 'topic'=>$topic, 'changes'=>$changes, 'hash'=>$hash];
+    }
+
     /** @return array{revisions:list<array<mixed>>,nextVersionBefore:?int,versionsBefore:?int} */
     public function savedVersions(int $customer, int $service, int $article, ?int $before = null): array
     {

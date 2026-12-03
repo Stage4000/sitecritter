@@ -3,4 +3,4 @@
     <a id="support-signin" class="support-button support-primary" href="/login" hidden>Sign in to SiteCritter</a>
     <?= $supportInboxMarkup /* Fixed local markup from the standalone inbox shell. */ ?>
 </div>
-<script type="module" src="/support/inbox.js?panel=1&v=assigned-configuration-ticket-links-epoch-1"></script>
+<script type="module" src="/support/inbox.js?panel=1&v=pending-reply-restore-1"></script>

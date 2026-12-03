@@ -192,6 +192,20 @@ function hydrate(action) {
         else element.value = '';
     }
 }
+function discardLocalEdits(action) {
+    if (!model.available || busy || frozen || model.pending || needsReview.has(action)) return;
+    const binding = model.forms[action];
+    const button = form(action)?.querySelector('[data-discard]');
+    if (!button || button.disabled || binding.blocked || binding.uncertain) return;
+    if (!confirm('Discard only the edits in this section and restore its last loaded saved values? Password and confirmation fields in this section will be cleared. Nothing will be saved.')) return;
+    if (!model.available || busy || frozen || model.pending || model.forms[action] !== binding) return;
+    hydrate(action);
+    dirty.delete(action);
+    updateSaved();
+    updateControls();
+    say('Local edits discarded for this section. Last loaded saved values restored; nothing was saved.');
+    form(action).querySelector('input:not([type=hidden]),select,textarea')?.focus();
+}
 function updateControls() {
     if (!model.available) return;
     const pendingAction = model.pending?.action || frozen;
@@ -212,6 +226,9 @@ function updateControls() {
             : ({ workspace: 'Save workspace', member: 'Save member', site: 'Save widget site', 'revoke-visitors': 'Revoke visitor access' })[action];
         target.querySelector('[data-review-panel]').hidden = !blocked && !uncertain;
         target.querySelector('[value="review"]').disabled = busy;
+        const discard = target.querySelector('[data-discard]');
+        if (discard) discard.disabled = busy || Boolean(pendingAction) || blocked || binding.uncertain || wrongTarget;
+
         input(action, 'review_version').value = String(model.detail.workspace.version);
     }
     for (const kind of ['member', 'site']) {
@@ -416,6 +433,10 @@ if (model.available && new URL(location.href).searchParams.get('native') !== '1'
     document.querySelector('.config-native-refresh').hidden = true;
     $('copy-embed').hidden = false;
     if (model.values?.action) dirty.add(model.values.action);
+    for (const button of document.querySelectorAll('[data-discard]')) {
+        button.hidden = false;
+        button.onclick = () => discardLocalEdits(button.dataset.discard);
+    }
     for (const action of actions) {
         form(action).addEventListener('input', event => {
             if (!protocolNames.has(event.target.name)) dirty.add(action);

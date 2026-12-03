@@ -134,3 +134,18 @@ Source validation does not deploy the page, change a live workspace/site, enable
 remembered devices/recovery, send provider notifications or complete production
 preflight, human/supported-device acceptance or the bounded-pilot release gate.
 Legacy /support/settings/ remains behind SUPPORT_LEGACY_WORKSPACE_SETUP_ENABLED.
+
+## Discard one section's local edits
+
+With JavaScript enabled, workspace, team and widget forms each have an explicit
+Discard edits button. Confirmation restores that section's last loaded saved
+fields and clears its password, confirmation and review checkbox. Other sections,
+the selected account/site, form bindings and server state stay intact. This is a
+local undo; it does not fetch fresher settings, save, grant access or activate a
+workspace or widget. The existing refresh action loads current saved settings.
+
+Discard stays disabled during requests and whenever a save is unconfirmed or the
+section requires saved-state review. It cannot abandon a pending retry or bypass
+version/operation recovery. New widget drafts reset to their original empty
+fields and default color. Standard native forms retain their existing reload
+behavior and do not show an inactive enhanced control.

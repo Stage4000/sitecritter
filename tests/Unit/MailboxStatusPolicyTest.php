@@ -44,6 +44,18 @@ return [
             test_assert_true(str_contains($e->getMessage(), 'Wait until the mailbox is provisioned'));
         }
     },
+    'customer access controls use saved eligibility without checking the filesystem' => static function (): void {
+        $policy = new MailboxStatusPolicy();
+        $active = ['status' => 'active'];
+        $mailbox = ['status' => 'suspended', 'provisioned_at' => '2026-12-02 00:00:00',
+            'mailbox_path' => '/not-a-real-mailbox', 'service_hold' => 0];
+        test_assert_same(null, $policy->recordedBlockReason($active, $mailbox, 'active'));
+        test_assert_true(str_contains((string) $policy->recordedBlockReason($active, array_replace($mailbox, ['status' => 'queued']), 'suspended'), 'provisioned'));
+        test_assert_true(str_contains((string) $policy->recordedBlockReason($active, array_replace($mailbox, ['mailbox_path' => null]), 'active'), 'provisioned'));
+        test_assert_true(str_contains((string) $policy->recordedBlockReason($active, array_replace($mailbox, ['service_hold' => 1]), 'active'), 'on hold'));
+        test_assert_true(str_contains((string) $policy->recordedBlockReason(['status' => 'suspended'], $mailbox, 'active'), 'on hold'));
+        test_assert_throws(static fn () => $policy->assertCustomerTransition($active, $mailbox, 'active', false), RuntimeException::class);
+    },
     'customer cannot reactivate mailboxes while the service is held' => static function (): void {
         $policy = new MailboxStatusPolicy();
         $mailbox = [

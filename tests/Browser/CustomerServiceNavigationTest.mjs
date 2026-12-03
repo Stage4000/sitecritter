@@ -59,6 +59,35 @@ for(const [width,theme,javascript] of [[390,'dark',false],[1440,'light',true]])t
     await page.goto(origin+'/services/11');
     assert.equal(await page.getByRole('searchbox',{name:'Find connected domain'}).count(),0,'Email uses parent hosting domain controls');
 });
+for(const [width,javascript] of [[390,false],[1440,true]])test(`custom hosting has an owned-site operations menu at ${width}px`,async t=>{
+    const {page}=await environment(t,{width,theme:'dark',javascript});
+    await page.goto(origin+'/services/10');
+    const nav=page.getByRole('navigation',{name:'Website navigation'});
+    assert.equal(await nav.count(),1,'Custom hosting without Builder still has site navigation');
+    if(width<768)await nav.locator('summary').press('Enter');
+    const visible=name=>nav.getByRole('link',{name,exact:true}).filter({visible:true});
+    for(const [name,hash,heading] of [
+        ['Connect domain','#primary-domain','Primary domain'],
+        ['Domains','#domains','Domains'],
+        ['DNS records','#dns-records','DNS records'],
+        ['HTTPS','#ssl','SSL certificates'],
+        ['Backups','#backups','Backups'],
+        ['Business email','#business-email','Linked email services'],
+    ]){
+        const link=visible(name);assert.equal(await link.getAttribute('href'),'/services/10'+hash);
+        await follow(page,link,origin+'/services/10'+hash);
+        assert.equal(await page.locator(hash).getByRole('heading',{name:heading,exact:true}).count(),1);
+        assert.equal(await page.locator(hash).evaluate(el=>el===document.activeElement),true);
+        await fits(page);
+    }
+    assert.equal(await visible('Edit website').count(),0,'Custom website is never coerced into Builder');
+    assert.equal(await visible('Messages').count(),0,'No website record means no Forms inbox claim');
+    assert.equal(await page.getByText('Foreign mail',{exact:true}).count(),0);
+    assert.equal(await page.getByText('Other website mail',{exact:true}).count(),0);
+    const linked=page.getByRole('group',{name:'Email actions for First email service',exact:true});
+    await follow(page,linked.getByRole('link',{name:'Manage mailboxes',exact:true}),origin+'/services/11#business-email');
+    assert.equal(await page.getByRole('navigation',{name:'Website navigation'}).count(),0,'Email service has its own mailbox navigation');
+});
 test('saved DNS values and priority fit a 320px screen without changing the copyable value',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/10#dns-records');
@@ -179,6 +208,24 @@ test('linked email points directly to its owning website DNS and HTTPS by keyboa
     assert.equal(await page.getByRole('link',{name:'View DNS records on the hosting service',exact:true}).count(),0);
     assert.equal(await page.getByRole('link',{name:'View HTTPS certificates on the hosting service',exact:true}).count(),0);
 });
+test('mailbox access controls do not offer a status change until saved setup and hold rules permit it',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    for(const [mode,message] of [
+        ['queued','Wait until the mailbox is provisioned'],
+        ['failed','Access changes are unavailable until setup succeeds'],
+        ['held','This mailbox cannot be activated while its email service is on hold'],
+        ['missing','Wait until the mailbox is provisioned'],
+    ]) {
+        await page.goto(origin+'/services/11?mailbox_fixture='+mode+'#mailbox-address-31');
+        const target=page.getByRole('region',{name:'info@first.example.invalid',exact:true});
+        const neighbor=page.getByRole('region',{name:'billing@first.example.invalid',exact:true});
+        assert.equal(await target.locator('form[action$="/status"]').count(),0);
+        assert.equal(await neighbor.getByRole('button',{name:'Reactivate mailbox billing@first.example.invalid',exact:true}).count(),1);
+        assert.match(await target.textContent(),new RegExp(message));
+        assert.doesNotMatch(await target.innerHTML(),/Synthetic mailbox provider failure|\/private\/mail\//);
+        await fits(page);
+    }
+});
 for(const width of [320,1440])test(`native mailbox context, large text and form targets at ${width}px`,async t=>{
     const {page}=await environment(t,{width,theme:'dark',javascript:false});await page.goto(origin+'/services/11');
     await page.locator('html').evaluate(el=>el.style.fontSize='200%');await fits(page);await readable(page);
@@ -210,6 +257,23 @@ for(const width of [320,1440])test(`native mailbox context, large text and form 
     await page.emulateMedia({forcedColors:'active'});const create=page.getByRole('button',{name:'Create mailbox',exact:true});await create.focus();assert.equal(await create.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');await fits(page);
 });
 
+test('email setup shows saved mailbox preparation or failure without suggesting a duplicate',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    for(const [id,state,link,copy] of [
+        [20,'Waiting','Check mailbox status','still being prepared'],
+        [21,'Blocked','Review mailboxes','Mailbox setup needs attention'],
+    ]) {
+        await page.goto(origin+'/services/'+id+'#email-setup');
+        const checklist=page.locator('#email-setup');
+        const step=checklist.locator('.border.rounded').filter({hasText:'Create your first mailbox'});
+        assert.match(await step.textContent(),new RegExp(copy));
+        assert.equal(await step.getByText(state,{exact:true}).count(),1);
+        assert.equal(await checklist.getByRole('link',{name:'Create mailbox',exact:true}).count(),0);
+        await follow(page,step.getByRole('link',{name:link,exact:true}),origin+'/services/'+id+'#business-email');
+        assert.equal(await page.locator('#business-email').evaluate(el=>el===document.activeElement),true);
+        await fits(page);
+    }
+});
 test('domain card distinguishes the previous DNS check from the next action',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/10#ssl');
@@ -232,6 +296,23 @@ test('domain card distinguishes the previous DNS check from the next action',asy
     assert.equal(await page.getByText('Last recorded DNS check:',{exact:false}).count(),0);
 });
 
+test('mailbox and forwarder forms use the saved primary domain, not the most recently attached one',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    for(const mode of ['primary','no-primary','two-primaries']){
+        await page.goto(origin+'/services/12?domain_fixture='+mode+'#business-email');
+        for(const [field,path] of [['new-mailbox-domain','mailboxes'],['new-forwarder-domain','forwarders']]){
+            const select=page.locator('#'+field);
+            assert.equal(await select.getAttribute('name'),'domain_id');
+            assert.notEqual(await select.getAttribute('required'),null);
+            assert.equal(await select.inputValue(),mode==='primary'?'21':'');
+            assert.equal(await select.locator('option:checked').textContent(),mode==='primary'?'first.example.invalid (primary)':'Choose a domain');
+            assert.equal(await select.evaluate(el=>el.form.action),origin+'/services/12/'+path);
+            await select.selectOption('22');
+            assert.equal(await select.inputValue(),'22');
+        }
+        await fits(page);
+    }
+});
 test('SSL panel leads to the missing or unverified primary domain without submitting at 390px',async t=>{
     const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
     for(const [id,message,label,target] of [
@@ -306,6 +387,19 @@ test('customer dashboard searches saved names and domains and can clear the sear
     assert.equal(await page.getByRole('article',{name:'First email service'}).count(),1);
 });
 
+test('domain setup separates registrar errors from DNS and HTTPS without exposing provider diagnostics',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/10#domains');
+    const domain=page.getByRole('region',{name:'first.example.invalid',exact:true});
+    assert.match(await domain.textContent(),/The last registrar update did not complete/);
+    assert.match(await domain.textContent(),/Before repeating a registration or renewal, contact SiteCritter support with this domain name/);
+    assert.doesNotMatch(await page.locator('main').textContent(),/Synthetic registrar provider failure|provider-state[.]log/);
+    assert.match(await domain.textContent(),/Expected nameservers: ns1.example.invalid[.] Observed: ns1.old.example.invalid/);
+    assert.match(await domain.textContent(),/separate from the saved DNS result/);
+    assert.equal(await domain.getByRole('button',{name:'Run delegation check',exact:true}).count(),1);
+    assert.equal(await domain.getByRole('button',{name:'Renew',exact:true}).count(),0,'External registrations are not renewable here');
+    await fits(page);
+});
 test('certificate errors use safe guidance and the exact connected domain without JavaScript',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/17#ssl');
@@ -430,4 +524,17 @@ test('invoice group counts lead to the exact section by keyboard without JavaScr
     await fits(page);
     await page.goto(origin+'/dashboard');
     assert.equal(await page.getByRole('navigation',{name:'Invoice sections'}).count(),0);
+});
+
+test('active custom hosting links to recorded health without implying a live site or requiring Builder',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/13?domain_search=FIRST#website');
+    const website=page.locator('#website');
+    await website.getByRole('heading',{name:'Your hosting service is active',exact:true}).waitFor();
+    assert.match(await website.textContent(),/doesn’t confirm that your site is reachable/);
+    assert.doesNotMatch(await website.textContent(),/Website setup needs attention|Contact SiteCritter support/);
+    assert.equal(await website.locator('a[href*="/builder"],form').count(),0);
+    await follow(page,website.getByRole('link',{name:'Review the launch checklist',exact:true}),origin+'/services/13?domain_search=FIRST#site-health');
+    assert.match(await page.locator('#site-health').textContent(),/does not test your live site/);
+    await fits(page);
 });

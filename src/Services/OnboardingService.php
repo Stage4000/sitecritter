@@ -20,6 +20,7 @@ class OnboardingService
 
         $completed = 0;
         $nextStep = null;
+        $allDoneLabel = ($service['service_type'] ?? null) === 'email_service' ? 'Setup recorded' : 'Launch ready';
 
         foreach ($steps as $step) {
             if (($step['status'] ?? '') === 'complete') {
@@ -40,7 +41,7 @@ class OnboardingService
             'completed' => $completed,
             'total' => $total,
             'progress' => $progress,
-            'status_label' => $nextStep ? $this->statusLabel((string) $nextStep['status']) : 'Launch ready',
+            'status_label' => $nextStep ? $this->statusLabel((string) $nextStep['status']) : $allDoneLabel,
             'next_step' => $nextStep,
         ];
     }
@@ -195,11 +196,7 @@ class OnboardingService
             $steps[] = $this->step('Connect a website domain first', 'complete', 'Domain authority is ready for business email.');
         }
 
-        if (count($mailboxes) > 0) {
-            $steps[] = $this->step('Create your first mailbox', 'complete', 'At least one mailbox is already configured.');
-        } else {
-            $steps[] = $this->step('Create your first mailbox', 'action', 'Create your first mailbox so your team can start using email.', 'Create mailbox', '/services/' . $serviceId . '#business-email');
-        }
+        $steps[] = $this->firstMailboxStep($service, $mailboxes, $serviceId);
 
         $forwarders = is_array($service['mail_forwarders'] ?? null) ? $service['mail_forwarders'] : [];
         if (count($forwarders) > 0) {
@@ -209,6 +206,42 @@ class OnboardingService
         }
 
         return $steps;
+    }
+
+    /**
+     * @param array<mixed> $service
+     * @param array<mixed> $mailboxes
+     * @return array<string, mixed>
+     */
+    private function firstMailboxStep(array $service, array $mailboxes, int $serviceId): array
+    {
+        $title = 'Create your first mailbox';
+        $url = '/services/' . $serviceId . '#business-email';
+        $statuses = [];
+        foreach ($mailboxes as $mailbox) {
+            if (is_array($mailbox) && is_string($mailbox['status'] ?? null)) {
+                $statuses[$mailbox['status']] = true;
+            }
+        }
+
+        return match (true) {
+            ($service['status'] ?? null) !== 'active' => $this->step($title, 'blocked',
+                'Wait for the email service to be active before setting up a mailbox.'),
+            isset($statuses['active']) => $this->step($title, 'complete',
+                'At least one mailbox is marked active. This does not verify sign-in or mail delivery.'),
+            isset($statuses['queued']), isset($statuses['provisioning'])
+                => $this->step($title, 'waiting', 'A mailbox is still being prepared. Check its status before creating another.',
+                    'Check mailbox status', $url),
+            isset($statuses['failed']) => $this->step($title, 'blocked',
+                'Mailbox setup needs attention. Review your saved mailbox before creating another.', 'Review mailboxes', $url),
+            isset($statuses['suspended']) => $this->step($title, 'blocked',
+                'No mailbox is marked active. Review suspended mailboxes before creating another.', 'Review mailboxes', $url),
+            $mailboxes !== [] => $this->step($title, 'waiting',
+                'A mailbox exists, but its setup status is not available. Check its saved details.', 'Check mailbox status', $url),
+            isset($service['email_accounts']) && (int) $service['email_accounts'] < 1 => $this->step($title, 'blocked',
+                'This email service has no mailbox slots.'),
+            default => $this->step($title, 'action', 'Create your first mailbox so your team can start using email.', 'Create mailbox', $url),
+        };
     }
 
     /**

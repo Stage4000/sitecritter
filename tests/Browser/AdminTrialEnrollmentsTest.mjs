@@ -1,0 +1,74 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
+    ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+assert.ok(process.env.ADMIN_TRIAL_HTML_DIR, 'Render AdminTrialEnrollmentsTest.php first.');
+const css = readFileSync(new URL('../../public/assets/app.css', import.meta.url), 'utf8');
+const bootstrap = process.env.FORMS_BOOTSTRAP_CSS ? readFileSync(process.env.FORMS_BOOTSTRAP_CSS, 'utf8') : '';
+
+for (const [width, javaScriptEnabled] of [[320, false], [1280, true]]) {
+    test(`private native trial records filter and page at ${width}px`, { timeout: 30000 }, async t => {
+        const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' });
+        t.after(() => browser.close());
+        const context = await browser.newContext({ viewport: { width, height: 900 }, javaScriptEnabled });
+        let posts = 0;
+        await context.route('**/*', async route => {
+            const request = route.request(), url = new URL(request.url());
+            if (request.method() !== 'GET') { posts++; return route.abort(); }
+            if (url.pathname === '/admin/trial-offers') {
+                const query = url.searchParams;
+                const fixture = query.has('before') ? 'earlier' : query.get('q') === 'No such customer' ? 'empty'
+                    : query.get('q') ? 'search' : ['attention', 'converted', 'ended'].includes(query.get('state')) ? query.get('state') : 'all';
+                const html = readFileSync(resolve(process.env.ADMIN_TRIAL_HTML_DIR, `${fixture}.html`), 'utf8')
+                    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+                return route.fulfill({ contentType: 'text/html', body: html });
+            }
+            if (url.pathname.endsWith('.css')) {
+                return route.fulfill({ contentType: 'text/css', body: url.href.includes('bootstrap') ? bootstrap : css });
+            }
+            return route.abort();
+        });
+        const page = await context.newPage(); page.setDefaultTimeout(5000);
+        const cards = page.locator('section[aria-labelledby^="trial-record-"]');
+        await page.goto('https://trial.example.test/admin/trial-offers?view=enrollments');
+        assert.equal(await cards.count(), 25);
+        assert.match(await page.getByRole('heading', { name: 'Recorded website trials' }).innerText(), /Recorded/);
+        await page.getByRole('link', { name: 'Earlier matching records' }).click();
+        assert.equal(await cards.count(), 11);
+        assert.match(new URL(page.url()).searchParams.get('before'), /^2026-12-01T12:00:00Z~112$/);
+        assert.match(await page.locator('main').innerText(), /Accepted terms need review/);
+        assert.doesNotMatch(await page.locator('main').innerText(), /Changed catalog|private_operator_note/);
+        assert.equal(await page.getByRole('link', { name: 'Earlier matching records' }).count(), 0);
+        await page.getByRole('link', { name: 'First matching records' }).click(); assert.equal(await cards.count(), 25);
+
+        await page.getByLabel('Customer name or billing email').fill('100%_! Café');
+        await page.getByRole('button', { name: 'Filter trial records' }).click();
+        assert.equal(new URL(page.url()).searchParams.get('q'), '100%_! Café');
+        assert.equal(await cards.count(), 1);
+        assert.match(await cards.innerText(), /100%_! Café <script>unsafe\(\)<\/script>/);
+        assert.equal(await cards.getByRole('link').getAttribute('href'), '/admin/customers/132');
+        await page.getByLabel('Customer name or billing email').fill('');
+        await page.getByLabel('Trial records', { exact: true }).selectOption('converted');
+        await page.getByRole('button', { name: 'Filter trial records' }).click();
+        assert.equal(await cards.count(), 2);
+        assert.match(await page.locator('main').innerText(), /Original invoice unavailable; conversion remains recorded/);
+        assert.match(await page.locator('main').innerText(), /Paid/);
+
+        await page.getByLabel('Trial records', { exact: true }).selectOption('attention');
+        await page.getByRole('button', { name: 'Filter trial records' }).click();
+        assert.equal(await cards.count(), 5);
+        assert.match(await page.locator('main').innerText(), /Service missing or ownership changed/);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+        if (process.env.ADMIN_TRIAL_SCREENSHOT_DIR) {
+            await page.screenshot({ path: resolve(process.env.ADMIN_TRIAL_SCREENSHOT_DIR, `trial-records-${width}.png`), fullPage: true });
+        }
+        await page.getByLabel('Customer name or billing email').fill('No such customer');
+        await page.getByRole('button', { name: 'Filter trial records' }).click();
+        assert.equal(await cards.count(), 0);
+        assert.match(await page.getByRole('status').innerText(), /No trial records match/);
+        assert.equal(posts, 0);
+    });
+}

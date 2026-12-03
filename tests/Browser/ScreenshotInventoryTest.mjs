@@ -15,8 +15,8 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 96);
-    assert.equal(actual.routes.filter(isHtmlRoute).length, 90);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 98);
+    assert.equal(actual.routes.filter(isHtmlRoute).length, 91);
     assert.ok(actual.routes.some(r => isHtmlRoute(r) && r.route === '/trials/{id}'));
     assert.ok(actual.views.includes('customer/signup-trial'));
     for (const route of [
@@ -33,6 +33,8 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/statistics'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/articles/time-preview'));
     assert.ok(actual.views.includes('customer/article-time-preview'));
+    assert.ok(actual.routes.some(r => isHtmlRoute(r) && r.route === '/services/{id}/articles/topics'));
+    assert.ok(actual.views.includes('customer/article-topics'));
     assert.ok(actual.routes.some(r => isHtmlRoute(r) && r.route === '/services/{id}/articles/planner'));
     assert.ok(actual.views.includes('customer/article-planner'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/articles/{articleId}/release'));
@@ -198,4 +200,13 @@ test('Only explicit private saved-article text handlers bypass HTML captures', (
             assert.throws(() => withRouteSource(prefix + handler + ');', () => {}), /Text download route handler changed/);
         }
     }
+});
+
+
+test('Stock worksheet CSV exclusion requires the exact guarded download controller', () => {
+    const prefix = "$app->router()->get('/', $handler);\n$app->router()->get('/services/{id}/store/products/{productId}/variants/stock-count', ";
+    withRouteSource(prefix + "[App\\Controllers\\StoreProductsController::class, 'stockCountWorksheet']);", actual => {
+        assert.equal(validateCoverage(actual, fixture())[0].status, 'excluded-text-download');
+    });
+    assert.throws(() => withRouteSource(prefix + "[App\\Controllers\\StoreProductsController::class, 'variants']);", () => {}), /Text download route handler changed/);
 });

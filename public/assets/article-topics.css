@@ -1,0 +1,33 @@
+.article-topics-workspace { overflow-wrap: anywhere; }
+.article-topics-workspace section { margin-top: 2rem; }
+.topic-catalog { display: grid; gap: .75rem; list-style: none; padding: 0; }
+.topic-catalog li { min-width: 0; }
+.topic-catalog a { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; width: 100%; padding: .75rem; border: 1px solid #63758a; border-radius: .4rem; text-decoration: none; }
+.topic-catalog a:hover { text-decoration: underline; }
+.topic-catalog a span:last-child { color: var(--bs-secondary-color, #344054); }
+.topic-filter { max-width: 42rem; display: grid; gap: .75rem; }
+.topic-filter label { margin-top: 0; }
+.topic-selection { border: 0; padding: 0; min-width: 0; }
+.topic-selection > legend { font-weight: 700; font-size: 1.25rem; margin: 1rem 0; }
+.topic-drafts, .topic-review-list { display: grid; gap: 1rem; }
+.topic-draft, .topic-review-card { min-width: 0; padding: 1.25rem; border: 1px solid #63758a; border-radius: .5rem; background: var(--bs-body-bg, #fff); }
+.topic-draft h3, .topic-review-card h3 { font-size: 1.25rem; }
+.topic-draft-links { display: flex; flex-wrap: wrap; gap: 1rem; }
+.article-form .topic-check { display: flex; align-items: center; gap: .75rem; min-height: 48px; padding: .5rem 0; cursor: pointer; }
+.article-form .topic-check input { width: 1.5rem; min-height: 1.5rem; height: 1.5rem; flex: 0 0 1.5rem; padding: 0; }
+.topic-destination { margin-top: 1.5rem; padding: 1.25rem; border: 1px solid #63758a; border-radius: .5rem; min-width: 0; }
+.topic-destination legend { float: none; width: auto; padding: 0 .5rem; font-size: 1.25rem; font-weight: 700; }
+.topic-review { padding: 1.25rem; border: 3px solid #124a83; border-radius: .5rem; }
+.topic-review-card dl { margin-bottom: 1rem; }
+.topic-review-card dt { margin-top: .75rem; }
+.topic-review-card dd { margin-left: 0; }
+.article-topics-workspace .site-link:focus-visible { outline: 3px solid var(--bs-emphasis-color, #182230); outline-offset: 3px; }
+.topic-selection:disabled { opacity: .8; }
+@media (min-width: 48rem) {
+    .topic-catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .topic-drafts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (forced-colors: active) {
+    .topic-draft, .topic-review-card, .topic-review, .topic-catalog a { border-color: CanvasText; }
+    .article-form .topic-check input { forced-color-adjust: auto; }
+}

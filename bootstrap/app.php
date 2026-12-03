@@ -144,6 +144,9 @@ $app->router()->post('/admin/platform-settings/super-admins', [App\Controllers\P
 $app->router()->get('/admin/audit', [App\Controllers\AdminController::class, 'audit']);
 
 
+$app->router()->get('/services/{id}/articles/topics', [App\Controllers\BlogTopicsController::class, 'index']);
+$app->router()->post('/services/{id}/articles/topics/review', [App\Controllers\BlogTopicsController::class, 'review']);
+$app->router()->post('/services/{id}/articles/topics/confirm', [App\Controllers\BlogTopicsController::class, 'confirm']);
 $app->router()->get('/services/{id}/articles', [App\Controllers\BlogController::class, 'index']);
 $app->router()->get('/services/{id}/articles/planner', [App\Controllers\BlogPlannerController::class, 'index']);
 $app->router()->post('/services/{id}/articles/planner/review', [App\Controllers\BlogPlannerController::class, 'review']);
@@ -190,6 +193,7 @@ $app->router()->get('/services/{id}/store/products/{productId}/preview', [App\Co
 $app->router()->get('/services/{id}/store/products/{productId}', [App\Controllers\StoreProductsController::class, 'edit']);
 $app->router()->post('/services/{id}/store/products/{productId}', [App\Controllers\StoreProductsController::class, 'update']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants', [App\Controllers\StoreProductsController::class, 'variants']);
+$app->router()->get('/services/{id}/store/products/{productId}/variants/stock-count', [App\Controllers\StoreProductsController::class, 'stockCountWorksheet']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants/new', [App\Controllers\StoreProductsController::class, 'createVariant']);
 $app->router()->post('/services/{id}/store/products/{productId}/variants/new', [App\Controllers\StoreProductsController::class, 'storeVariant']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants/{variantId}/stock-history', [App\Controllers\StoreProductsController::class, 'stockHistory']);

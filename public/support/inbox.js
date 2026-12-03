@@ -4,7 +4,7 @@ let workspace=0,csrf='',conversation=0,version=0,cursor=0,busy=false,timer,epoch
 let ticketDirty=false,ticketConflict=false,editVersion=0;
 let notificationProblem=false,deviceCursor='',deviceBusy=false;
 let moreHistoryRequest=null;
-let inboxBefore=0,nextInboxBefore=0,inboxStatus='',inboxSearch='',inboxAssignment='';
+let inboxBefore=0,nextInboxBefore=0,inboxStatus='',inboxSearch='',inboxAssignment='',inboxReading='';
 const pendingGuidance='Reply confirmation is pending. Use Send with the original text and Internal note setting to retry safely. Polling does not resend replies.';
 const state=(text,error=false)=>{$('status').textContent=text;$('status').dataset.error=String(error)};
 async function api(action,data={},get=false,operation=null){
@@ -39,7 +39,7 @@ function choices(id,rows,empty,force=false){
  select.value=selected;
 }
 async function loadInbox(){
- const generation=epoch,result=await api('inbox',{...(inboxBefore?{before:inboxBefore}:{}),status:inboxStatus,assignment:inboxAssignment,...(inboxSearch?{search:inboxSearch}:{})},true);
+ const generation=epoch,result=await api('inbox',{...(inboxBefore?{before:inboxBefore}:{}),status:inboxStatus,assignment:inboxAssignment,reading:inboxReading,...(inboxSearch?{search:inboxSearch}:{})},true);
  if(generation!==epoch)return;
  const changedUser=activeUser&&activeUser!==Number(result.user_id);
  if(changedUser)clearPrivate('Select a ticket');
@@ -147,11 +147,11 @@ async function poll(){
  if(!workspace||busy)return;busy=true;
  try{await loadInbox();await loadHistory()}catch(e){state(e.message+(pending?' '+pendingGuidance:''),true)}finally{busy=false}
 }
-async function ticketPage(before,status=inboxStatus,assignment=inboxAssignment){
- if(busy)return;busy=true;const previous=inboxBefore,previousStatus=inboxStatus,previousAssignment=inboxAssignment,wasBooted=booted;inboxBefore=before;inboxStatus=status;inboxAssignment=assignment;booted=false;const generation=++epoch;
- try{await loadInbox()}catch(error){if(generation===epoch){inboxBefore=previous;inboxStatus=previousStatus;inboxAssignment=previousAssignment;$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;booted=wasBooted;state(error.message,true)}}finally{busy=false}
+async function ticketPage(before,status=inboxStatus,assignment=inboxAssignment,reading=inboxReading){
+ if(busy)return;busy=true;const previous=inboxBefore,previousStatus=inboxStatus,previousAssignment=inboxAssignment,previousReading=inboxReading,wasBooted=booted;inboxBefore=before;inboxStatus=status;inboxAssignment=assignment;inboxReading=reading;booted=false;const generation=++epoch;
+ try{await loadInbox()}catch(error){if(generation===epoch){inboxBefore=previous;inboxStatus=previousStatus;inboxAssignment=previousAssignment;inboxReading=previousReading;$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;booted=wasBooted;state(error.message,true)}}finally{busy=false}
 }
-$('ticket-filter-form').onsubmit=e=>{e.preventDefault();if(busy){$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;state('Inbox updates are loading. Try the filter again in a moment.');return}ticketPage(0,$('ticket-filter-status').value,$('ticket-filter-assignment').value)};
+$('ticket-filter-form').onsubmit=e=>{e.preventDefault();if(busy){$('ticket-filter-status').value=inboxStatus;$('ticket-filter-assignment').value=inboxAssignment;$('ticket-filter-reading').value=inboxReading;state('Inbox updates are loading. Try the filter again in a moment.');return}ticketPage(0,$('ticket-filter-status').value,$('ticket-filter-assignment').value,$('ticket-filter-reading').value)};
 $('older-tickets').onclick=()=>{if(nextInboxBefore)ticketPage(nextInboxBefore)};
 $('newest-tickets').onclick=()=>ticketPage(0);
 async function searchTickets(value){
@@ -178,7 +178,7 @@ function clearSearch(){
 $('workspace-form').onsubmit=async e=>{
  e.preventDefault();
  if(!canLeave()){$('workspace').value=workspace?String(workspace):'';return}
- clearSearch();clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
+ clearSearch();clearInterval(timer);epoch++;conversation=0;cursor=0;known.clear();booted=false;pending=null;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('internal').checked=false;updateReplyMode();$('subject').textContent='Select a ticket';$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
  workspace=Number($('workspace').value);if(!Number.isSafeInteger(workspace)||workspace<1)return;
@@ -193,6 +193,17 @@ function updateReplyMode(){
 }
 $('internal').onchange=updateReplyMode;
 updateReplyMode();
+function updatePendingRestore(){
+ const button=$('restore-reply');button.hidden=pending===null;button.disabled=Boolean(pending?.sending);
+}
+$('restore-reply').onclick=()=>{
+ const operation=pending;if(!operation||operation.sending||operation.draft.conversation!==conversation)return;
+ const draft=operation.draft,changed=$('body').value!==draft.body||$('internal').checked!==draft.internal;
+ if(changed&&!confirm('Replace your edited reply and Internal note setting with the original unconfirmed reply? Your newer edits will be cleared. No message will be sent.'))return;
+ if(pending!==operation||operation.sending||draft.conversation!==conversation)return;
+ $('body').value=draft.body;$('internal').checked=draft.internal;updateReplyMode();$('body').focus();
+ state('Original unconfirmed reply restored. Nothing was sent. Check its visibility, then use Send to retry.',true);
+};
 $('reply').onsubmit=async e=>{
  e.preventDefault();if(!conversation)return;
  // Keep operation identity across an ambiguous send. New input requires explicit retry/cancel.
@@ -202,13 +213,13 @@ $('reply').onsubmit=async e=>{
  const retrying=pending!==null;
  pending??={draft,client_id:crypto.randomUUID()};
  const operation=pending;
- const button=e.submitter;button.disabled=true;
+ const button=e.submitter;operation.sending=true;button.disabled=true;updatePendingRestore();
  try{
   await api(draft.internal?'note':'send',{conversation:draft.conversation,body:draft.body,client_id:operation.client_id},false,operation);
   if(pending!==operation)return; // A cleared or replaced operation no longer owns this view.
   pending=null;if($('body').value===draft.body&&$('internal').checked===draft.internal)$('body').value='';state('Reply saved.');await poll();
  }catch(error){if(pending!==operation)return;if(!retrying&&[400,422].includes(error.status))pending=null;state(error.message+' Your text is kept; Retry uses the same message ID.',true)}
- finally{if(!pending||pending===operation)button.disabled=false}
+ finally{if(!pending||pending===operation){operation.sending=false;button.disabled=false;updatePendingRestore()}}
 };
 $('ticket-form').onsubmit=async e=>{
  e.preventDefault();if(!conversation)return;
@@ -253,7 +264,7 @@ function clearPrivate(heading,forgetLink=true){
  if(forgetLink)clearTicketLink();
  if($('support-configuration'))$('support-configuration').hidden=true;
  $('reply').querySelector('button').disabled=false;
- clearSearch();epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;activeUser=0;inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
+ clearSearch();epoch++;conversation=0;cursor=0;pending=null;notify=false;known.clear();rendered.clear();booted=false;activeUser=0;updatePendingRestore();inboxBefore=0;nextInboxBefore=0;inboxStatus='';inboxAssignment='';inboxReading='';$('ticket-filter-status').value='';$('ticket-filter-assignment').value='';$('ticket-filter-reading').value='';$('inbox-empty').hidden=true;$('assign-self').disabled=true;
  ticketDirty=false;ticketConflict=false;notificationProblem=false;editVersion=0;$('refresh-ticket').hidden=true;
  $('inbox').replaceChildren();$('messages').replaceChildren();clearHistoryPage();$('body').value='';$('subject').textContent=heading;$('internal').checked=false;updateReplyMode();$('ticket-reference').textContent='';$('ticket-reference').hidden=true;
  $('workspace').replaceChildren(option('','Choose a support workspace'));$('assigned').replaceChildren(option('','Unassigned'));

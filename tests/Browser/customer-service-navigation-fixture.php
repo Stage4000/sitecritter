@@ -18,7 +18,7 @@ $_SESSION = ['_csrf_token' => 'synthetic-navigation-token'];
 $domain = ['id' => 21, 'is_primary' => 1, 'domain_name' => 'first.example.invalid', 'status' => 'pending_dns',
     'dns_target' => '192.0.2.10', 'delegation_checked_at' => '2026-12-01 15:25:00', 'delegation_error' => 'Expected nameservers: ns1.example.invalid. Observed: ns1.old.example.invalid.',
     'registrar_provider' => null, 'registrar_status' => null, 'expires_at' => null,
-    'registrar_last_error' => 'Synthetic registrar provider failure'];
+    'registrar_last_error' => 'Synthetic registrar provider failure: /private/registrar/provider-state.log'];
 $website = ['id' => 10, 'customer_id' => 1, 'product_name' => 'Website Hosting', 'plan_name' => 'Custom website',
     'name' => 'First website', 'service_type' => 'website_hosting', 'status' => 'runtime_ready', 'billing_status' => 'paid',
     'storage_gb' => 5, 'email_accounts' => 0, 'builder_enabled' => 0, 'website' => null,
@@ -42,8 +42,9 @@ $email = array_merge($website, ['id' => 11, 'name' => 'First email service', 'se
 unset($email['dashboard_domains']);
 foreach ([31 => 'info@first.example.invalid', 32 => 'billing@first.example.invalid'] as $id => $address) {
     $email['mailboxes'][] = ['id' => $id, 'email_address' => $address, 'display_name' => 'Synthetic <Owner>',
-        'status' => $id === 31 ? 'active' : 'suspended', 'quota_mb' => 1024, 'provisioned_at' => null,
-        'last_error' => $id === 31 ? 'Synthetic mailbox provider failure' : null, 'responder_enabled' => 0, 'responder_subject' => '', 'responder_message' => ''];
+        'status' => $id === 31 ? 'active' : 'suspended', 'quota_mb' => 1024, 'provisioned_at' => '2026-12-01 08:00:00',
+        'mailbox_path' => '/private/mail/fixture-' . $id, 'service_hold' => 0,
+        'last_error' => $id === 31 ? 'Synthetic mailbox provider failure: /private/mail/diagnostic.log' : null, 'responder_enabled' => 0, 'responder_subject' => '', 'responder_message' => ''];
 }
 $website['child_services'] = [$email, array_replace($email, ['id' => 91, 'customer_id' => 2, 'name' => 'Foreign mail']),
     array_replace($email, ['id' => 92, 'parent_service_id' => 20, 'name' => 'Other website mail'])];
@@ -55,7 +56,7 @@ while (($line = fgets(STDIN)) !== false) {
     $uri = $input['path'];
     $path = parse_url($uri, PHP_URL_PATH);
     parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
-    if (!in_array($path, ['/dashboard', '/services/10', '/services/11', '/services/12', '/services/13', '/services/14', '/services/15', '/services/16', '/services/17', '/services/18', '/services/19'], true)) { throw new RuntimeException('Read-only fixture route required.'); }
+    if (!in_array($path, ['/dashboard', '/services/10', '/services/11', '/services/12', '/services/13', '/services/14', '/services/15', '/services/16', '/services/17', '/services/18', '/services/19', '/services/20', '/services/21'], true)) { throw new RuntimeException('Read-only fixture route required.'); }
     $_SERVER['REQUEST_URI'] = $uri;
     $authUser = $app->auth()->user();
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
@@ -74,6 +75,19 @@ while (($line = fgets(STDIN)) !== false) {
         $content = $app->view()->renderStandalone('customer/dashboard', $data);
     } else {
         $service = $path === '/services/10' ? $website : $email;
+        $mailboxFixture = $path === '/services/11' ? ($query['mailbox_fixture'] ?? null) : null;
+        if (in_array($mailboxFixture, ['queued', 'failed', 'held', 'missing'], true)) {
+            $service['mailboxes'][0]['status'] = match ($mailboxFixture) {
+                'held' => 'suspended',
+                'missing' => 'active',
+                default => $mailboxFixture,
+            };
+            if ($mailboxFixture === 'held') {
+                $service['mailboxes'][0]['service_hold'] = 1;
+            } elseif ($mailboxFixture === 'missing') {
+                $service['mailboxes'][0]['mailbox_path'] = null;
+            }
+        }
         if ($path === '/services/12') { $service['id'] = 12; $service['mailboxes'] = []; }
         if ($path === '/services/13' || $path === '/services/14') {
             $service = array_replace($website, ['id' => (int) basename($path), 'status' => 'active', 'child_services' => []]);
@@ -99,6 +113,15 @@ while (($line = fgets(STDIN)) !== false) {
         if ($path === '/services/10') {
             $data['domain_check_feedback'] = ['domain_id' => 21, 'type' => 'success', 'message' => 'DNS check queued. The last recorded result stays visible until the new check finishes.'];
         }
+        if ($path === '/services/20' || $path === '/services/21') {
+            $service['id'] = (int) basename($path);
+            $service['domains'][0]['status'] = 'dns_ready';
+            $service['domains'][0]['delegation_error'] = null;
+            $service['mailboxes'] = [array_replace($email['mailboxes'][0], [
+                'status' => $path === '/services/20' ? 'queued' : 'failed',
+                'last_error' => null,
+            ])];
+        }
         $domainSearch = $service['service_type'] === 'website_hosting' ? App\Services\DashboardServiceSearch::query($query['domain_search'] ?? null) : '';
         $connectedDomains = $service['domains'];
         if ($domainSearch !== '') {
@@ -106,6 +129,14 @@ while (($line = fgets(STDIN)) !== false) {
                 stripos((string) $domain['domain_name'], $domainSearch) !== false));
         }
         $data['dnsRecordFilter'] = App\Services\SavedDnsRecordFilter::apply($service['dns_records'], $query['dns_type'] ?? null, $query['dns_host'] ?? null);
+        if ($path === '/services/12' && in_array($query['domain_fixture'] ?? null, ['primary', 'no-primary', 'two-primaries'], true)) {
+            $service['domains'] = [
+                array_replace($domain, ['id' => 22, 'domain_name' => 'second.example.invalid',
+                    'is_primary' => $query['domain_fixture'] === 'two-primaries' ? 1 : 0]),
+                array_replace($domain, ['is_primary' => $query['domain_fixture'] === 'no-primary' ? 0 : 1]),
+            ];
+            $connectedDomains = $service['domains'];
+        }
         $content = $app->view()->renderStandalone('customer/service-detail', $data + ['service' => $service,
             'domainSearch' => $domainSearch, 'connectedDomains' => $connectedDomains,
             'onboarding' => (new App\Services\OnboardingService())->serviceChecklist($service)]);

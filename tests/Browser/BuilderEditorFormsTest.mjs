@@ -178,6 +178,14 @@ test('website navigation stays compact and keyboard operable without JavaScript 
     const menu = nav.locator('summary');
     const builder = nav.getByRole('link', { name: 'Edit website', exact: true });
     const messages = nav.getByRole('link', { name: 'Messages', exact: true });
+    const destinations = [
+        '', '#site-health', '#primary-domain', '#domains', '#dns-records',
+        '#ssl', '#backups', '#business-email', '/media', '/builder', '/forms',
+        '/statistics', '/builder/releases', '/forms/email-settings', '/articles',
+        '/forum', '/store/products', '/paid-access',
+    ].map(path => '/services/10' + path);
+    const visibleDestinations = () => nav.getByRole('link').evaluateAll(links =>
+        links.map(link => link.getAttribute('href')));
 
     assert.match(await menu.innerText(), /Website menu\s+Edit website/);
     assert.ok((await menu.boundingBox()).height >= 44);
@@ -186,7 +194,7 @@ test('website navigation stays compact and keyboard operable without JavaScript 
     await menu.press('Enter');
     const opened = await nav.boundingBox();
     assert.ok(opened.height > closed.height);
-    assert.equal(await nav.getByRole('link').count(), 12);
+    assert.deepEqual(await visibleDestinations(), destinations);
     assert.equal(await builder.getAttribute('aria-current'), 'page');
     assert.equal(await messages.getAttribute('href'), '/services/10/forms');
     for (const [name, href] of [['Launch checklist', '/services/10#site-health'], ['Statistics', '/services/10/statistics'], ['Redirects', '/services/10/builder/releases']]) {
@@ -195,9 +203,7 @@ test('website navigation stays compact and keyboard operable without JavaScript 
         assert.ok(await link.isVisible());
         assert.ok((await link.boundingBox()).height >= 44);
     }
-    await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('href')), '/services/10');
-    for (const href of ['/services/10#site-health', '/services/10/media', '/services/10/builder', '/services/10/forms', '/services/10/statistics', '/services/10/builder/releases']) {
+    for (const href of destinations) {
         await page.keyboard.press('Tab');
         assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('href')), href);
     }
@@ -206,7 +212,7 @@ test('website navigation stays compact and keyboard operable without JavaScript 
 
     await page.setViewportSize({ width: 1440, height: 1000 });
     assert.equal(await menu.isVisible(), false);
-    assert.equal(await nav.getByRole('link').count(), 12);
+    assert.deepEqual(await visibleDestinations(), destinations);
     assert.equal(await builder.getAttribute('aria-current'), 'page');
 });
 

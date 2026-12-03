@@ -61,7 +61,12 @@ return [
         test_assert_true(str_contains($output, 'ns1.platform.test'));
         test_assert_true(str_contains($output, 'ns2.platform.test'));
         test_assert_true(str_contains($output, 'unlock SSL issuance automatically'));
-        test_assert_same(false, str_contains($output, 'aria-label="Website navigation"'));
+        test_assert_same(true, str_contains($output, 'aria-label="Website navigation"'));
+        foreach (['#primary-domain', '#domains', '#dns-records', '#ssl', '#backups', '#business-email'] as $section) {
+            test_assert_true(str_contains($output, 'href="/services/10' . $section . '"'));
+        }
+        test_assert_same(false, str_contains($output, 'href="/services/10/builder"'));
+        test_assert_same(false, str_contains($output, 'href="/services/10/forms"'));
 
         $service['website'] = ['publish_status'=>'published','site_path'=>'/fixture/public','pages'=>[]];
         foreach ([[0, 1], [0, 0], [1, 1], [1, 0], [1, null]] as [$enabled, $enrolled]) {

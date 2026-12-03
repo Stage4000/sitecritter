@@ -1,4 +1,4 @@
-// Async enhancement. Only this script's own controls and frame are inspected.
+// Async enhancement. Host activation is limited to explicit matching Support links.
 (()=>{
  const script=document.currentScript;if(!script)return;
  const site=script.dataset.site;if(!/^[A-Za-z0-9_-]{16,64}$/.test(site||''))return;
@@ -31,15 +31,23 @@
   dialog.append(header,frame,footer);document.body.append(button,dialog);
   if(document.activeElement!==fallback)fallback.hidden=true;
   else fallback.addEventListener('blur',()=>{fallback.hidden=true},{once:true});
-  let ready=false,timer;
+  let ready=false,timer,opener=button;
   const visibility=()=>{if(frame.contentWindow)frame.contentWindow.postMessage({type:'sitecritter-support-visibility',site,open:dialog.open},base.origin)};
   function load(){
    clearTimeout(timer);ready=false;retry.hidden=true;status.textContent='Loading support…';frame.src=widget;
    timer=setTimeout(()=>{if(!ready){status.textContent='Support could not be opened. Retry or open support in a new tab.';retry.hidden=false}},8000);
   }
-  button.addEventListener('click',()=>{
-   if(dialog.open)return;dialog.showModal();button.setAttribute('aria-expanded','true');
+  function open(trigger){
+   if(dialog.open)return;opener=trigger;dialog.showModal();button.setAttribute('aria-expanded','true');
    if(!ready)load();else visibility();
+  }
+  button.addEventListener('click',()=>open(button));
+  document.addEventListener('click',event=>{
+   if(event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+   const anchor=event.target instanceof Element?event.target.closest('a[data-sitecritter-support]'):null;
+   if(!anchor||anchor.dataset.sitecritterSupport!==site||anchor.href!==widget||anchor.hasAttribute('download'))return;
+   if(anchor.target&&!['_self','_blank'].includes(anchor.target.toLowerCase()))return;
+   event.preventDefault();open(anchor);
   });
   close.addEventListener('click',()=>dialog.close());
   dialog.addEventListener('keydown',event=>{
@@ -47,7 +55,7 @@
    if(event.shiftKey&&event.target===close){event.preventDefault();external.focus()}
    else if(!event.shiftKey&&event.target===external){event.preventDefault();close.focus()}
   });
-  dialog.addEventListener('close',()=>{clearTimeout(timer);button.setAttribute('aria-expanded','false');visibility();button.focus()});
+  dialog.addEventListener('close',()=>{clearTimeout(timer);button.setAttribute('aria-expanded','false');visibility();const target=opener.isConnected&&opener.getClientRects().length?opener:button;target.focus();if(document.activeElement!==target)button.focus()});
   retry.addEventListener('click',load);
   window.addEventListener('message',event=>{
    const data=event.data;

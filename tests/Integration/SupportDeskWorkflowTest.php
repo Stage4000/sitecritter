@@ -285,6 +285,27 @@ try {
     test_assert_throws(static fn()=>$recovery->recover('synthetic-site-0001','recovery-db-start01',str_repeat('f',64),'unsafe-recovery-op01',str_repeat('a',64),str_repeat('b',64)),RuntimeException::class,'requires InnoDB');
     $db->exec('ALTER TABLE support_requester_keys ENGINE=InnoDB');
     echo "[PASS] Recovery event faults and unsafe key storage never acknowledge partial key rotation\n";
+
+    // Exercise the actor-scoped derived-count filter on real MariaDB as well as SQLite.
+    $db->exec("UPDATE support_members SET active=1 WHERE workspace_id=1 AND user_id IN(1,4)");
+    $readingIds=[];
+    for($i=0;$i<121;$i++){
+        $row=$desk->start('synthetic-site-0001','reading-mariadb-'.sprintf('%05d',$i),bin2hex(random_bytes(32)),'Reading MariaDB '.$i,'Synthetic unread message');
+        $readingIds[]=(int)$row['id'];
+        $db->prepare("UPDATE support_conversations SET assigned_user_id=1,status='pending' WHERE id=?")->execute([$row['id']]);
+    }
+    foreach(array_slice($readingIds,-21) as$rid){$desk->markRead(1,$rid,Actor::agent(1),(int)$desk->history(1,$rid,Actor::agent(1))['cursor']);}
+    $unread=$desk->inbox(1,Actor::agent(1),PHP_INT_MAX,'pending','Reading MariaDB','mine','unread');
+    test_assert_same(100,count($unread));test_assert_same(array_reverse(array_slice($readingIds,0,100)),array_map('intval',array_column($unread,'id')));
+    test_assert_same([], $desk->inbox(1,Actor::agent(1),(int)$unread[99]['id'],'pending','Reading MariaDB','mine','unread'));
+    $read=$desk->inbox(1,Actor::agent(1),PHP_INT_MAX,'pending','Reading MariaDB','mine','read');
+    test_assert_same(array_reverse(array_slice($readingIds,-21)),array_map('intval',array_column($read,'id')));
+    test_assert_same(100,count($desk->inbox(1,Actor::agent(4),PHP_INT_MAX,'pending','Reading MariaDB','','unread')));
+    test_assert_same([], $desk->inbox(1,Actor::agent(4),PHP_INT_MAX,'pending','Reading MariaDB','','read'));
+    $db->exec('UPDATE support_members SET active=0 WHERE workspace_id=1 AND user_id=4');
+    try{$desk->inbox(1,Actor::agent(4),PHP_INT_MAX,'','Reading MariaDB','','unread');throw new LogicException('Revoked reader remained authorized.');}
+    catch(SupportError $error){test_assert_same(403,$error->status);}
+    echo "[PASS] Per-agent read/unread filters combine before MariaDB pagination without inheriting other agents acknowledgements\n";
 } finally {
     foreach ($children as [$child, $pipes]) {
         if (is_resource($child)) {

@@ -287,6 +287,58 @@ final class StoreProductsController
         }
     }
 
+    public function stockCountWorksheet(Request $request): Response
+    {
+        $headers = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer', 'X-Content-Type-Options'=>'nosniff'];
+        $variantsPath = null;
+        try {
+            $user = $this->app->auth()->refreshUser();
+            if ($user === null) return $this->app->redirect('/login')->withHeaders($headers);
+            $roles = (array) ($user['roles'] ?? []);
+            if (in_array('admin', $roles, true)) return $this->app->redirect('/admin')->withHeaders($headers);
+            if (!in_array('customer', $roles, true)) {
+                return $this->app->render('customer/store-products-unavailable', [], 403)->withHeaders($headers);
+            }
+            $customer = $this->number($user['customer_id'] ?? null, 1);
+            $actor = $this->number($user['id'] ?? null, 1);
+            $service = $this->number($request->route('id'), 1);
+            $product = $this->number($request->route('productId'), 1);
+            // Verify owner/site/product before rendering any filter-specific recovery.
+            $this->app->storeProducts()->workspace($customer, $service, $product);
+            $variantsPath = '/services/' . $service . '/store/products/' . $product . '/variants';
+            $stock = $request->input('stock', '');
+            $search = $request->input('q', '');
+            if (!is_string($stock) || !is_string($search)) {
+                throw new \App\Services\StoreProductValidation('Choose a stock status and a single name or SKU search.');
+            }
+            if (in_array($stock, ['', 'out', 'low', 'unavailable'], true) && mb_check_encoding($search, 'UTF-8')
+                && mb_strlen($search, 'UTF-8') <= 80 && preg_match('/[\x00-\x1F\x7F]/', $search) !== 1) {
+                $query = [];
+                if ($stock !== '') $query['stock'] = $stock;
+                if (trim($search) !== '') $query['q'] = trim($search);
+                if ($query !== []) $variantsPath .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+            }
+            $data = $this->app->storeProducts()->stockCountWorksheet($customer, $service, $product, $actor, $stock, $search);
+            return new Response(\App\Services\StoreStockWorksheet::render($data), 200, [
+                'Content-Type'=>'text/csv; charset=utf-8',
+                'Content-Disposition'=>'attachment; filename="sitecritter-stock-count-' . $product . '.csv"',
+            ] + $headers);
+        } catch (\App\Services\StoreWritePermissionChanged) {
+            return $this->app->render('customer/store-products-unavailable', [], 403)->withHeaders($headers);
+        } catch (\App\Services\StoreProductValidation $error) {
+            return $this->app->render('customer/store-stock-worksheet-unavailable', [
+                'notice'=>$error->getMessage(), 'variantsPath'=>$variantsPath,
+            ], 422)->withHeaders($headers);
+        } catch (DomainException) {
+            return $this->app->render('customer/store-products-unavailable', [], 404)->withHeaders($headers);
+        } catch (Throwable) {
+            return $this->app->render('customer/store-stock-worksheet-unavailable', [
+                'notice'=>'We could not prepare the worksheet. Return to your saved variants and try a new download.',
+                'variantsPath'=>$variantsPath,
+            ], 503)->withHeaders($headers);
+        }
+    }
+
     private function handleVariant(Request $request, string $action): Response
     {
         try {

@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+$render = static function (array $record): string {
+    $service = [
+        'id' => 17,
+        'domains' => [['id' => 21, 'domain_name' => 'owned.example.invalid']],
+        'certificates' => [array_replace([
+            'id' => 41,
+            'domain_id' => 21,
+            'common_name' => 'owned.example.invalid',
+            'provider' => 'synthetic',
+            'status' => 'active',
+        ], $record)],
+    ];
+    $isWebsiteService = true;
+    $parentId = 0;
+    ob_start();
+    try {
+        require dirname(__DIR__, 2) . '/views/customer/partials/service-certificates.php';
+        return (string) ob_get_contents();
+    } finally {
+        ob_end_clean();
+    }
+};
+
+return [
+    'expired active record is not presented as live HTTPS evidence' => static function () use ($render): void {
+        $html = $render(['expires_at' => '2000-01-01 00:00:00']);
+        test_assert_true(str_contains($html, '>Expired on record</span>'));
+        test_assert_true(!str_contains($html, 'Recorded active'));
+        test_assert_true(str_contains($html, 'does not tell you which certificate your website serves now'));
+        test_assert_true(str_contains($html, 'stop if your browser shows a security warning'));
+        test_assert_true(str_contains($html, 'certificate #41'));
+        test_assert_true(str_contains($html, '/services/17#connected-domain-21'));
+        test_assert_true(!str_contains($html, 'This certificate request did not complete.'));
+    },
+    'renewal diagnostics stay hidden even when the saved active certificate expired' => static function () use ($render): void {
+        $html = $render(['expires_at' => '2000-01-01T00:00:00+01:00', 'last_error' => 'private renewal diagnostic']);
+        test_assert_true(str_contains($html, 'Expired on record'));
+        test_assert_true(str_contains($html, 'The last certificate update did not complete.'));
+        test_assert_same(1, substr_count($html, 'certificate #41'));
+        test_assert_true(!str_contains($html, 'private renewal diagnostic'));
+    },
+    'valid unexpired active record stays distinct from expiry or failure' => static function () use ($render): void {
+        $html = $render(['expires_at' => '2099-01-01T00:00:00Z']);
+        test_assert_true(str_contains($html, '>Recorded active</span>'));
+        test_assert_true(str_contains($html, 'Expires: 2099-01-01T00:00:00Z'));
+        test_assert_true(!str_contains($html, 'Expired on record'));
+    },
+    'missing malformed and normalized impossible dates are unknown' => static function () use ($render): void {
+        foreach ([null, '2000-02-30 00:00:00', 'yesterday', '<untrusted>', ['2000-01-01']] as $expiry) {
+            $html = $render(['expires_at' => $expiry]);
+            test_assert_true(str_contains($html, '>Expiry unknown</span>'));
+            test_assert_true(str_contains($html, 'This record does not verify live HTTPS.'));
+            test_assert_true(!str_contains($html, 'Expired on record'));
+            test_assert_true(!str_contains($html, 'untrusted'));
+        }
+    },
+    'failed or pending requests preserve their own state even with an old date' => static function () use ($render): void {
+        foreach (['failed', 'pending'] as $status) {
+            $html = $render(['status' => $status, 'expires_at' => '2000-01-01 00:00:00']);
+            test_assert_true(str_contains($html, '>' . ucfirst($status) . '</span>'));
+            test_assert_true(!str_contains($html, 'Expired on record'));
+        }
+    },
+];

@@ -148,6 +148,7 @@ $boot = json_encode(['model'=>$model,'csrf'=>$available?$csrf:'','public_origin'
                         <p class="config-hint">Passwords are not stored with retry records. Re-enter your current password for each change.</p>
                         <button type="submit" name="intent" value="save" data-save
                             <?=$model['forms']['workspace']['blocked']?'disabled':''?>><?=$model['forms']['workspace']['uncertain']?'Retry original workspace change':'Save workspace'?></button>
+                        <button type="button" data-discard="workspace" hidden>Discard workspace edits</button>
                         <?php $reviewPanel('workspace'); ?>
                     </fieldset>
                 </form>
@@ -201,6 +202,7 @@ $boot = json_encode(['model'=>$model,'csrf'=>$available?$csrf:'','public_origin'
                         <input id="member-password" name="password" type="password" autocomplete="current-password" maxlength="1024" required>
                         <button type="submit" name="intent" value="save" data-save
                             <?=$model['forms']['member']['blocked']?'disabled':''?>><?=$model['forms']['member']['uncertain']?'Retry original team change':'Save member'?></button>
+                        <button type="button" data-discard="member" hidden>Discard team edits</button>
                         <?php $reviewPanel('member'); ?>
                     </fieldset>
                 </form>
@@ -262,6 +264,7 @@ $boot = json_encode(['model'=>$model,'csrf'=>$available?$csrf:'','public_origin'
                         <input id="site-password" name="password" type="password" autocomplete="current-password" maxlength="1024" required>
                         <button type="submit" name="intent" value="save" data-save
                             <?=$model['forms']['site']['blocked']?'disabled':''?>><?=$model['forms']['site']['uncertain']?'Retry original widget change':'Save widget site'?></button>
+                        <button type="button" data-discard="site" hidden>Discard widget edits</button>
                         <?php $reviewPanel('site'); ?>
                     </fieldset>
                 </form>
@@ -300,6 +303,6 @@ $boot = json_encode(['model'=>$model,'csrf'=>$available?$csrf:'','public_origin'
         </div>
     </main>
     <script id="configuration-bootstrap" type="application/json" nonce="<?=$escape($nonce)?>"><?=$boot?></script>
-    <script type="module" src="/support/configuration/configuration.js?v=assigned-center-1"></script>
+    <script type="module" src="/support/configuration/configuration.js?v=local-discard-1"></script>
 </body>
 </html>

@@ -101,6 +101,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/articles', 'customer/articles-index', 'customer'],
         ['/services/{id}/articles/planner', 'customer/article-planner', 'customer'],
         ['/services/{id}/articles/time-preview', 'customer/article-time-preview', 'customer'],
+        ['/services/{id}/articles/topics', 'customer/article-topics', 'customer'],
         ['/services/{id}/articles/new', 'customer/article-editor', 'customer'],
         ['/services/{id}/articles/{articleId}/versions/{version}', 'customer/article-version', 'customer'],
         ['/services/{id}/articles/{articleId}/preview', 'customer/article-preview', 'customer'],
@@ -157,6 +158,21 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ];
     foreach ($routes as $i => [$route, $view, $role]) {
         $data = screenshot_workspace_context($view, $route, $base);
+        if ($view === 'customer/article-topics') {
+            // Render saved draft/topic context only; never dispatch review or confirmation.
+            $data = array_replace($data, [
+                'query' => App\Services\BlogTopicQuery::fromInput([]),
+                'notice' => '', 'review' => null, 'selection' => [], 'topicAction' => 'assign',
+                'destination' => '', 'actionsAllowed' => false, 'articleCount' => 1, 'topicCount' => 1,
+                'unclassifiedCount' => 0, 'topics' => [['label' => 'Synthetic topic', 'count' => 1]],
+                'nextTopicAfter' => null, 'matchingCount' => 1, 'nextBefore' => null,
+                'articles' => [[
+                    'id' => 1, 'title' => 'Synthetic draft', 'topic' => 'Synthetic topic', 'revision' => 1,
+                    'summary' => '', 'activePlan' => false, 'stalePlan' => false, 'pendingApproval' => false,
+                    'selectable' => true,
+                ]],
+            ]);
+        }
         if ($view === 'admin/trial-offers') {
             $data['offers'] = [[
                 'id' => 1, 'product_name' => 'Synthetic website hosting', 'name' => 'Monthly fixture plan',
@@ -283,6 +299,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $mailSetup['service'] = array_replace($service, [
         'id' => 11, 'name' => 'Synthetic email service', 'service_type' => 'email_service',
         'product_name' => 'Business Email', 'status' => 'active', 'email_accounts' => 2,
+        'domains' => [
+            ['id' => 22, 'domain_name' => 'secondary-mail.example.invalid', 'is_primary' => 0, 'status' => 'dns_ready', 'dns_target' => '192.0.2.10'],
+            ['id' => 21, 'domain_name' => 'primary-mail.example.invalid', 'is_primary' => 1, 'status' => 'dns_ready', 'dns_target' => '192.0.2.10'],
+        ],
     ]);
     $save('state-mail-connection-setup', $render('customer/service-detail', $mailSetup, 'customer'),
         ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
@@ -290,7 +310,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $save('state-support-code', $render('support/code', ['code'=>'synthetic-example-not-a-live-code','customerId'=>1], 'admin'), ['kind'=>'error','view'=>'support/code','role'=>'admin']);
     $save('state-support-unavailable', $render('support/unavailable', ['canEnd'=>true], 'admin'), ['kind'=>'error','view'=>'support/unavailable','role'=>'admin']);
     $save('error-404', $render('errors/404', $base, 'public'), ['kind' => 'error', 'route' => '/missing-fixture-page', 'view' => 'errors/404', 'role' => 'public']);
-    foreach (['articles-unavailable','forum-unavailable','messages-unavailable','paid-access-unavailable','store-products-unavailable','store-stock-history-unavailable','store-quote-variant-picker','statistics-error','builder-support-widget','media-unavailable','store-estimate-recovery','store-estimate-unavailable'] as $name) {
+    foreach (['articles-unavailable','forum-unavailable','messages-unavailable','paid-access-unavailable','store-products-unavailable','store-stock-worksheet-unavailable','store-stock-history-unavailable','store-quote-variant-picker','statistics-error','builder-support-widget','media-unavailable','store-estimate-recovery','store-estimate-unavailable'] as $name) {
         $view = 'customer/' . $name;
         $save('state-' . $name, $render($view, screenshot_workspace_context($view, '', $base), 'customer'), ['kind'=>'error','view'=>$view,'role'=>'customer']);
     }

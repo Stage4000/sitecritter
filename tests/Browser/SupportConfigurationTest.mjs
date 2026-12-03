@@ -591,3 +591,87 @@ test('temporary unavailable refresh retains opaque retry identity without restor
     assert.equal(e.counts().operations.length,1);
     assert.equal(await e.page.evaluate(()=>sessionStorage.getItem('sc-assigned-support-retry')),null);
 });
+
+const protocolBinding=async target=>{
+ const values=await binding(target);
+ return Object.fromEntries(['_csrf','account','workspace','version','action','form_token','review_version'].map(name=>[name,values[name]]));
+};
+for(const width of [390,1280])test('discard local configuration edits restores only its section without requests at '+width,{timeout:45000},async t=>{
+ const e=await environment(t,{width});await e.open();
+ const workspace=form(e.page,'workspace'),member=form(e.page,'member'),site=form(e.page,'site');
+ const bindings=await Promise.all([workspace,member,site].map(protocolBinding)),before=e.counts();
+ const saved={name:await workspace.locator('[name=name]').inputValue(),enabled:await workspace.locator('[name=enabled]').isChecked(),
+  days:await workspace.locator('[name=recovery_days]').inputValue(),role:await member.locator('[name=role]').inputValue(),
+  active:await member.locator('[name=active]').isChecked(),siteName:await site.locator('[name=site_name]').inputValue(),
+  origin:await site.locator('[name=origin]').inputValue(),color:await site.locator('[name=color]').inputValue(),siteEnabled:await site.locator('[name=site_enabled]').isChecked()};
+ let posts=0;e.page.on('request',r=>{if(r.method()==='POST')posts++});
+ await workspace.locator('[name=name]').fill('Local workspace draft');await workspace.locator('[name=enabled]').setChecked(!saved.enabled);
+ await workspace.locator('[name=recovery_days]').fill('7');await workspace.locator('[name=password]').fill(password);await workspace.locator('[name=confirmed]').check();
+ await member.locator('[name=role]').selectOption(saved.role==='manager'?'agent':'manager');await member.locator('[name=active]').setChecked(!saved.active);await member.locator('[name=password]').fill(password);
+ await site.locator('[name=site_name]').fill('Local widget draft');await site.locator('[name=origin]').fill('https://edited.example.invalid');await site.locator('[name=color]').fill('#abcdef');
+ await site.locator('[name=site_enabled]').setChecked(!saved.siteEnabled);await site.locator('[name=password]').fill(password);
+ const discard=workspace.getByRole('button',{name:'Discard workspace edits',exact:true});
+ assert.equal(await discard.isVisible(),true);
+ e.page.once('dialog',dialog=>dialog.dismiss());await discard.click();
+ assert.equal(await workspace.locator('[name=name]').inputValue(),'Local workspace draft');assert.equal(await workspace.locator('[name=password]').inputValue(),password);
+ e.page.once('dialog',dialog=>{assert.match(dialog.message(),/Nothing will be saved/);return dialog.accept()});await discard.click();
+ await notice(e.page,'Local edits discarded for this section.');
+ assert.equal(await workspace.locator('[name=name]').inputValue(),saved.name);assert.equal(await workspace.locator('[name=enabled]').isChecked(),saved.enabled);
+ assert.equal(await workspace.locator('[name=recovery_days]').inputValue(),saved.days);assert.equal(await workspace.locator('[name=password]').inputValue(),'');
+ assert.equal(await workspace.locator('[name=confirmed]').isChecked(),false);assert.equal(await workspace.locator('[name=reviewed]').isChecked(),false);
+ assert.equal(await member.locator('[name=password]').inputValue(),password);assert.equal(await site.locator('[name=site_name]').inputValue(),'Local widget draft');
+ e.page.once('dialog',dialog=>dialog.accept());await member.getByRole('button',{name:'Discard team edits',exact:true}).click();
+ assert.equal(await member.locator('[name=role]').inputValue(),saved.role);assert.equal(await member.locator('[name=active]').isChecked(),saved.active);
+ assert.equal(await member.locator('[name=password]').inputValue(),'');assert.equal(await site.locator('[name=password]').inputValue(),password);
+ e.page.once('dialog',dialog=>dialog.accept());await site.getByRole('button',{name:'Discard widget edits',exact:true}).click();
+ assert.equal(await site.locator('[name=site_name]').inputValue(),saved.siteName);assert.equal(await site.locator('[name=origin]').inputValue(),saved.origin);
+ assert.equal(await site.locator('[name=color]').inputValue(),saved.color);assert.equal(await site.locator('[name=site_enabled]').isChecked(),saved.siteEnabled);
+ assert.equal(await site.locator('[name=password]').inputValue(),'');assert.deepEqual(await Promise.all([workspace,member,site].map(protocolBinding)),bindings);
+ assert.deepEqual(e.counts(),before);assert.equal(posts,0);
+ await e.page.getByLabel('Widget site',{exact:true}).selectOption('0');await e.page.getByRole('button',{name:'Load widget site',exact:true}).click();
+ const newBinding=await protocolBinding(site);await site.locator('[name=site_name]').fill('Unsent new widget');await site.locator('[name=origin]').fill('https://new.example.invalid');
+ await site.locator('[name=color]').fill('#ffffff');await site.locator('[name=site_enabled]').check();
+ e.page.once('dialog',dialog=>dialog.accept());await site.getByRole('button',{name:'Discard widget edits',exact:true}).click();
+ assert.equal(await site.locator('[name=site]').inputValue(),'0');assert.equal(await site.locator('[name=site_name]').inputValue(),'');assert.equal(await site.locator('[name=origin]').inputValue(),'');
+ assert.equal(await site.locator('[name=color]').inputValue(),'#17654b');assert.equal(await site.locator('[name=site_enabled]').isChecked(),false);
+ assert.deepEqual(await protocolBinding(site),newBinding);assert.deepEqual(e.counts(),before);assert.equal(posts,0);
+ assert.equal(await e.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+test('discard local configuration controls stay hidden in native forms',{timeout:30000},async t=>{
+ const e=await environment(t,{javascript:false});await e.open();
+ const controls=e.page.locator('[data-discard]');assert.equal(await controls.count(),3);
+ for(const control of await controls.all()){assert.equal(await control.isVisible(),false);assert.equal(await control.getAttribute('type'),'button')}
+ assert.equal(e.counts().operations.length,0);
+});
+
+test('discard local configuration cannot abandon an in-flight or unconfirmed save',{timeout:45000},async t=>{
+ const e=await environment(t);await e.open();const workspace=form(e.page,'workspace');
+ await workspace.locator('[name=name]').fill('Original ambiguous workspace edit');
+ let release,started;const gate=new Promise(resolve=>release=resolve),began=new Promise(resolve=>started=resolve);
+ await e.context.route('**/support/configuration/',async route=>{
+  if(route.request().method()!=='POST')return route.continue();
+  const response=await route.fetch();started();await gate;return route.fulfill({status:503,json:{error:'Synthetic lost configuration acknowledgement'}});
+ });
+ try{
+  await save(workspace);await began;
+  for(const button of await e.page.locator('[data-discard]').all())assert.equal(await button.isDisabled(),true);
+  release();await notice(e.page,'The save may already be recorded.');
+  const token=await workspace.locator('[name=form_token]').inputValue();
+  for(const button of await e.page.locator('[data-discard]').all())assert.equal(await button.isDisabled(),true);
+  await workspace.locator('[data-discard]').dispatchEvent('click');
+  assert.equal(await workspace.locator('[name=name]').inputValue(),'Original ambiguous workspace edit');assert.equal(await workspace.locator('[name=form_token]').inputValue(),token);
+  assert.equal(e.counts().operations.length,1);assert.equal(e.counts().workspaces.find(row=>Number(row.id)===1).name,'Original ambiguous workspace edit');
+ }finally{release();await e.context.unrouteAll({behavior:'wait'})}
+});
+
+test('discard local configuration cannot bypass stale saved-state review',{timeout:45000},async t=>{
+ const e=await environment(t);await e.open();const peer=await e.context.newPage();await e.open(peer);
+ const workspace=form(e.page,'workspace');await workspace.locator('[name=name]').fill('Keep stale local workspace edits');
+ await form(peer,'workspace').locator('[name=name]').fill('Current peer saved value');await save(form(peer,'workspace'));await notice(peer,'Change saved.');
+ await save(workspace);await notice(e.page,'Settings changed.');
+ assert.equal(await workspace.locator('[data-discard]').isDisabled(),true);
+ const token=await workspace.locator('[name=form_token]').inputValue();await workspace.locator('[data-discard]').dispatchEvent('click');
+ assert.equal(await workspace.locator('[name=name]').inputValue(),'Keep stale local workspace edits');assert.equal(await workspace.locator('[name=form_token]').inputValue(),token);
+ assert.equal(await workspace.locator('[data-save]').isDisabled(),true);assert.equal(e.counts().operations.length,1);
+});

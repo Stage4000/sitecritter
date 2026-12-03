@@ -12,6 +12,19 @@ return [
         test_assert_same($rows,DashboardInvoiceFilter::apply($rows,null)['rows']);
         test_assert_same($original,$rows);
     },
+    'Invoice search uses exact numbers or literal billed service names and combines with status' => static function (): void {
+        $rows=[['id'=>123,'status'=>'unpaid','billed_service_name'=>'Studio Étoile (North)'],['id'=>'23','status'=>'paid','billed_service_name'=>'Studio Étoile (South)'],
+            ['id'=>24,'status'=>'unpaid','billed_service_name'=>null]];
+        test_assert_same([$rows[1]], DashboardInvoiceFilter::apply($rows, '', '#023')['rows']);
+        test_assert_same([], DashboardInvoiceFilter::apply($rows, 'needs_payment', '23')['rows']);
+        test_assert_same([$rows[0]], DashboardInvoiceFilter::apply($rows, 'needs_payment', 'étoile')['rows']);
+        test_assert_same([$rows[0]], DashboardInvoiceFilter::apply($rows, '', '(north)')['rows']);
+        test_assert_same([], DashboardInvoiceFilter::apply($rows, '', 'No match')['rows']);
+        $invalid=DashboardInvoiceFilter::apply($rows, 'paid', ['#123']);
+        test_assert_same([$rows[1]],$invalid['rows']);
+        test_assert_same('', $invalid['search']);
+        test_assert_true(str_contains($invalid['notice'], 'No search was applied.'));
+    },
     'Invoice filters recover from malformed choices and keep empty results distinct from no invoices' => static function (): void {
         $rows=[['id'=>1,'status'=>'paid']];
         foreach ([[],42,'<script>','0'] as $input) {

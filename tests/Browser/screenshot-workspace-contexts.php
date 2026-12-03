@@ -39,6 +39,7 @@ function screenshot_workspace_context(string $view, string $route, array $base):
       'messages'=>[$message],'archiveView'=>false,'canChangeInbox'=>true,'delivery_settings'=>['revision'=>1],
       'platform_enabled'=>false,'recipient'=>'owner@example.invalid','enabled'=>false,
     ]);
+    if($view==='customer/store-stock-worksheet-unavailable')$data['notice']='Narrow the stock filters to download a complete worksheet.';
     if(str_contains($view,'store-stock-history')) {
         $data['variantPath']=$prefix.'/store/products/1/variants/1';
         $data['historyPath']=$data['variantPath'].'/stock-history';$data['historyQuery']=[];$data['variantListSuffix']='';

@@ -16,7 +16,7 @@ return [
                 'billing_status'=>'paid','storage_gb'=>1,'email_accounts'=>2,'suspension_reason'=>null,'suspended_at'=>null,'website'=>null,
                 'domains'=>$connected?[$domain]:[],'parent_service'=>['id'=>10,'customer_id'=>$owned?2:3,'name'=>'Fixture website','service_type'=>'website_hosting'],
                 'mail_settings'=>['hostname'=>'fixture.invalid','imap_port'=>993,'pop_port'=>995,'smtp_port'=>465,'security'=>'Fixture'],
-                'mail_forwarders'=>[['source_address'=>'demo@example.invalid','destination_address'=>'demo2@example.invalid']]];
+                'mail_forwarders'=>[['id'=>31,'source_address'=>'demo@example.invalid','destination_address'=>'demo2@example.invalid']]];
             foreach(['backup_restores','backups','certificates','child_services','dns_nameservers','dns_records','events','mailboxes','provisioning_steps'] as $key) {$service[$key]=[];}
             if ($index===4) {for($i=1;$i<3;$i++) $service['mailboxes'][]=['id'=>$i,'email_address'=>"mail$i@example.invalid",'display_name'=>null,'status'=>'active','quota_mb'=>1024,'provisioned_at'=>null,'last_error'=>null,'responder_enabled'=>0];}
             $onboarding=['completed'=>0,'total'=>1,'progress'=>0,'status_label'=>'Fixture','steps'=>[]];

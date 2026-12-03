@@ -1,4 +1,4 @@
-import { test, before, after } from 'node:test';
+import { test as nodeTest, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -15,6 +15,12 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const php = process.env.PHP_BINARY || 'php';
 let browser;
+// Direct invocations retain the whole serial suite. CI opts into one of
+// three disjoint shards, each with its own runner and Chromium instance.
+const shard = process.env.SUPPORT_BROWSER_SHARD;
+assert.ok(shard === undefined || /^[123]$/.test(shard), 'SUPPORT_BROWSER_SHARD must be 1, 2, or 3');
+const cases = [];
+const test = shard ? (...args) => { cases.push(args); } : nodeTest;
 before(async () => {
     // The certificate belongs only to an isolated loopback HTTPS fixture.
     // No CA/trust store is changed and no public TLS acceptance is claimed.
@@ -1248,6 +1254,67 @@ for(const oldOutcome of ['saved','failed','forbidden']){
  });
 }
 
+for(const width of [390,1280])test('per-agent reading queues page before limits while retaining the open reply at '+width+'px',{timeout:45000},async t=>{
+ const {agent,origin,fixture,context}=await environment(t,width);fixture('reading-tickets');
+ await agent.goto(origin+'/support/?workspace=1');await agent.getByRole('button',{name:/Reading ticket 482 ·/}).waitFor();
+ const reading=agent.getByLabel('Ticket reading state',{exact:true}),status=agent.getByLabel('Ticket status',{exact:true}),assignment=agent.getByLabel('Ticket assignment',{exact:true});
+ await reading.selectOption('unread');await status.selectOption('pending');await assignment.selectOption('mine');
+ await keyboard(agent,agent.getByRole('button',{name:'Filter tickets',exact:true}));
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===100&&[...document.querySelectorAll('#inbox button')].every(b=>b.textContent.includes(' · pending · 1 unread')));
+ const acknowledged=agent.waitForResponse(r=>r.request().method()==='POST'&&r.request().postDataJSON()?.action==='read');
+ await agent.getByRole('button',{name:/Reading ticket 482 ·/}).click();await acknowledged;
+ await agent.getByRole('heading',{name:'Reading ticket 482',exact:true}).waitFor();
+ await agent.getByLabel('Reply',{exact:true}).fill('Keep the reply while reading queues change');
+ await agent.getByRole('button',{name:'Filter tickets',exact:true}).click();
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===100&&![...document.querySelectorAll('#inbox button')].some(b=>b.textContent.includes('Reading ticket 482 ·')));
+ await agent.getByRole('button',{name:'Older tickets',exact:true}).click();
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===20);
+ assert.equal(await reading.inputValue(),'unread');assert.equal(await status.inputValue(),'pending');assert.equal(await assignment.inputValue(),'mine');
+ assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep the reply while reading queues change');
+ assert.equal(await agent.getByRole('heading',{name:'Reading ticket 482',exact:true}).count(),1);
+ assert.equal(await agent.getByRole('button',{name:'Older tickets',exact:true}).isDisabled(),true);
+ await reading.selectOption('read');await agent.getByRole('button',{name:'Filter tickets',exact:true}).click();
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===100&&[...document.querySelectorAll('#inbox button')].every(b=>b.textContent.includes(' · 0 unread')));
+ assert.equal(await agent.getByRole('button',{name:'Newest tickets',exact:true}).isDisabled(),true);
+ assert.equal(await agent.getByLabel('Reply',{exact:true}).inputValue(),'Keep the reply while reading queues change');
+ const normal=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&reading=unread&status=pending&assignment=mine&search=Reading');
+ const forged=await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&reading=unread&status=pending&assignment=mine&search=Reading&user_id=4');
+ const rows=(await normal.json()).tickets;assert.equal(rows.length,100);assert.ok(rows.every(row=>Number(row.unread)>0&&Number(row.assigned_user_id)===1));
+ assert.deepEqual((await forged.json()).tickets.map(row=>row.id),rows.map(row=>row.id),'Reading cursors cannot be chosen with a forged user parameter.');
+ for(const query of ['reading=unknown','reading[]=unread'])assert.equal((await context.request.get(origin+'/support-api.php?action=inbox&workspace=1&'+query)).status(),400);
+ assert.equal((await context.request.get(origin+'/support-api.php?action=inbox&workspace=2&reading=unread')).status(),403);
+ await agent.getByLabel('Search ticket subjects',{exact:true}).fill('Reading ticket 482');
+ await agent.getByRole('button',{name:'Search',exact:true}).click();
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===1);
+ assert.match(await agent.locator('#inbox').innerText(),/Reading ticket 482 · pending · 0 unread/);
+ assert.equal(await reading.inputValue(),'read');
+ assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ assert.equal(JSON.parse(fixture('counts')).messages,483,'Filtering does not send any message.');
+});
+
+test('reading queue failure restores the applied state and access loss clears private controls',{timeout:30000},async t=>{
+ const {agent,origin,fixture,context}=await environment(t,390);fixture('reading-tickets');
+ await agent.goto(origin+'/support/?workspace=1');await agent.getByRole('button',{name:/Reading ticket 482 ·/}).waitFor();
+ const reading=agent.getByLabel('Ticket reading state',{exact:true});
+ await reading.selectOption('unread');await agent.getByRole('button',{name:'Filter tickets',exact:true}).click();
+ await agent.waitForFunction(()=>document.querySelectorAll('#inbox button').length===100&&[...document.querySelectorAll('#inbox button')].every(b=>b.textContent.includes(' · 1 unread')));
+ const ids=await agent.locator('#inbox button').evaluateAll(rows=>rows.map(row=>row.dataset.ticketId));
+ await context.route('**/support-api.php?**',route=>{
+  const url=new URL(route.request().url());
+  if(url.searchParams.get('action')==='inbox'&&url.searchParams.get('reading')==='read')return route.fulfill({status:503,json:{error:'Synthetic reading queue unavailable'}});
+  return route.continue();
+ });
+ await reading.selectOption('read');await agent.getByRole('button',{name:'Filter tickets',exact:true}).click();
+ await agent.locator('#status').filter({hasText:'Synthetic reading queue unavailable'}).waitFor();
+ assert.equal(await reading.inputValue(),'unread');
+ assert.deepEqual(await agent.locator('#inbox button').evaluateAll(rows=>rows.map(row=>row.dataset.ticketId)),ids);
+ await context.unrouteAll({behavior:'wait'});fixture('revoke');
+ await reading.selectOption('read');await agent.getByRole('button',{name:'Filter tickets',exact:true}).click();
+ await agent.locator('#status').filter({hasText:'Support access'}).waitFor();
+ assert.equal(await reading.inputValue(),'');assert.equal(await agent.locator('#inbox button').count(),0);
+ assert.equal(await agent.getByLabel('Ticket status',{exact:true}).inputValue(),'');
+ assert.equal(await agent.getByLabel('Ticket assignment',{exact:true}).inputValue(),'');
+});
 
 for(const oldKind of ['start','reply','failure']){
  test('replaced visitor conversation owns its send despite late '+oldKind+' response',{timeout:45000},async t=>{
@@ -1331,3 +1398,74 @@ test('visitor conversation replacement cancels safely and clears confirmed draft
  assert.equal(await visitor.locator('#conversation-topic').isVisible(),false);
  assert.equal(JSON.parse(fixture('counts')).messages,1);
 });
+
+for(const [width,timezoneId] of [[320,'America/New_York'],[1280,'Europe/Berlin']]){
+ test('visitor message saved times preserve UTC and public-only history at '+width+'px in '+timezoneId,{timeout:45000},async t=>{
+  const {context,visitor,agent,origin,fixture}=await environment(t,width,false,true,null,timezoneId);
+  await visitor.emulateMedia({colorScheme:width===320?'dark':'light'});
+  await create(visitor);await open(agent,origin);
+  await agent.getByLabel('Reply',{exact:true}).fill('Public visitor timestamp reply');
+  await agent.getByRole('button',{name:'Send',exact:true}).click();await agent.getByText('Public visitor timestamp reply',{exact:true}).waitFor();
+  await agent.getByLabel('Internal note (agents only)').check();
+  await agent.getByLabel('Reply',{exact:true}).fill('PRIVATE timestamp note');
+  await agent.getByRole('button',{name:'Send',exact:true}).click();await agent.getByText('PRIVATE timestamp note',{exact:true}).waitFor();
+  await visitor.getByLabel('Message',{exact:true}).fill('Timestamp after the public reply');
+  await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+  await visitor.getByText('You: Timestamp after the public reply',{exact:true}).waitFor();
+  const stamps=[1730611800,1730615400,'<script>invalid timestamp</script>'];
+  await context.route('**/support-api.php',async route=>{
+   if(route.request().postDataJSON()?.action!=='visitor-history')return route.continue();
+   const response=await route.fetch(),value=await response.json();
+   value.messages.forEach((message,index)=>{message.created_at=stamps[index]});
+   return route.fulfill({response,json:value});
+  });
+  await visitor.reload();await visitor.getByText('You: Timestamp after the public reply',{exact:true}).waitFor();
+  const rows=visitor.locator('#messages .message');assert.equal(await rows.count(),3);
+  assert.equal(await visitor.locator('#messages time').count(),2);
+  for(let index=0;index<2;index++){
+   const expected=new Date(stamps[index]*1000).toISOString(),time=rows.nth(index).locator('time');
+   assert.equal(await time.getAttribute('datetime'),expected);assert.equal(await time.getAttribute('title'),'Saved '+expected);
+   const label=await visitor.evaluate(seconds=>'Saved '+new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(new Date(seconds*1000)),stamps[index]);
+   assert.equal(await time.innerText(),label);
+  }
+  const labels=await visitor.locator('#messages time').allTextContents();
+  assert.notEqual(labels[0],labels[1],'Saved instants remain distinct across a repeated local clock hour.');
+  assert.equal(await visitor.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone),timezoneId);
+  assert.doesNotMatch(await visitor.locator('#messages').innerText(),/PRIVATE|Invalid Date|invalid timestamp/);
+  assert.equal(await rows.nth(2).locator('time').count(),0,'Invalid server timestamps are omitted without hiding the public message.');
+  await visitor.getByText('Support: Public visitor timestamp reply',{exact:true}).waitFor();
+  const poll=visitor.waitForResponse(r=>r.request().method()==='POST'&&r.request().postDataJSON()?.action==='visitor-history');
+  await poll;assert.equal(await visitor.locator('#messages time').count(),2,'Polling does not duplicate message times.');
+  assert.equal(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  const before=JSON.parse(fixture('counts'));assert.equal(before.messages,4);
+  visitor.once('dialog',dialog=>dialog.accept());await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
+  assert.equal(await visitor.locator('#messages time').count(),0);assert.equal(await visitor.locator('#messages').innerText(),'');
+  assert.equal(JSON.parse(fixture('counts')).messages,before.messages,'Rendering and replacing history do not send messages.');
+ });
+}
+
+if (shard) {
+    // Approximate hosted seconds from the SupportDesk TAP timings. The first
+    // compatibility shard also runs the existing non-SupportDesk browser files.
+    const weights = [
+        [/^support visitor\/agent keyboard|: (validation|recovery|pending)$/, 21],
+        [/^a browser notification failure|^saved visitor recovery/, 16],
+        [/^late reply |^uncertain support reply|: polling$/, 11],
+        [/^fixture retries|^visitor message saved times|^recovering a conversation/, 9],
+        [/^older support tickets|^rejected message drafts|^offline visitor reply|^polling preserves|^an unsent reply|^manager setup|^default assigned inbox|^ticket links|^stable ticket references|^choosing yourself|^saved visitor conversation topic|^replaced visitor conversation/, 6],
+    ];
+    const load = [55, 0, 0];
+    const groups = [[], [], []];
+    const scheduled = cases.map((args, index) => ({
+        index, weight: weights.find(([pattern]) => pattern.test(args[0]))?.[1] ?? 3,
+    })).sort((a, b) => b.weight - a.weight || a.index - b.index);
+    for (const { index, weight } of scheduled) {
+        const next = load.indexOf(Math.min(...load));
+        groups[next].push(index);
+        load[next] += weight;
+    }
+    const selected = groups[Number(shard) - 1].sort((a, b) => a - b);
+    assert.ok(selected.length > 0, 'SupportDesk shard selected no cases');
+    console.log('SupportDesk shard %s/3: %d of %d cases', shard, selected.length, cases.length);
+    for (const index of selected) nodeTest(...cases[index]);
+}
