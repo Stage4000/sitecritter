@@ -369,6 +369,7 @@ jobs:
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs
+          node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
           node --test tests/Browser/StoreEstimatesTest.mjs
 
       - name: Retain synthetic panel field label evidence
@@ -492,6 +493,7 @@ jobs:
           node --test tests/Browser/SignupFunnelTest.mjs
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
+          node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
 
       - name: Retain synthetic panel field label evidence
         if: inputs.profile == 'compatibility' && (always() && inputs.lane == 'Browser A')
