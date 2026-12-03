@@ -52,6 +52,9 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
             assert.equal((await page.locator('#backup-record-42').innerText()).includes('Recovery activity for this backup'),false);
             assert.match(await page.locator('#backup-record-41').innerText(),/Custom website files, application databases, uploaded assets and mail are not included/);
             assert.match(await page.locator('#backup-record-42').innerText(),/This backup failed/);
+            assert.match(await page.locator('#backup-record-40').innerText(),/Service information only\. Builder content and settings, custom website files, application databases, uploaded assets and mail are not included/);
+            assert.match(await page.locator('#backup-record-39').innerText(),/Coverage for this backup is not recorded/);
+            assert.match(await page.locator('#backup-record-38').innerText(),/Selected Builder release, redirect rules, and its public page revisions/);
             assert.equal(await button.isEnabled(),true);
             for(const [label,reference] of [['View latest backup (#42)',42],['View last completed backup (#41)',41]]){
                 const link=summary.getByRole('link',{name:label,exact:true});

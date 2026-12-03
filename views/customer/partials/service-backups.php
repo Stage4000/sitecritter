@@ -103,7 +103,9 @@
                                     $coverage = is_array($summary) ? ($summary['coverage'] ?? null) : null;
                                     $scope = is_array($coverage) ? ($coverage['scope'] ?? null) : null;
                                     $coverageLabel = match ($scope) {
-                                        \App\Services\BackupRecoveryScope::BUILDER_METADATA => \App\Services\BackupRecoveryScope::DESCRIPTION,
+                                        \App\Services\BackupRecoveryScope::BUILDER_METADATA => ($coverage['builder_metadata'] ?? null) === false
+                                            ? 'Service information only. Builder content and settings, custom website files, application databases, uploaded assets and mail are not included.'
+                                            : \App\Services\BackupRecoveryScope::DESCRIPTION,
                                         \App\Services\CheckedBuilderReleaseBackup::SCOPE => \App\Services\BackupRecoveryScope::CHECKED_DESCRIPTION,
                                         default => 'Coverage for this backup is not recorded. Ask support before relying on it for recovery.',
                                     };
