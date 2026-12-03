@@ -306,6 +306,19 @@ test('customer dashboard searches saved names and domains and can clear the sear
     assert.equal(await page.getByRole('article',{name:'First email service'}).count(),1);
 });
 
+test('domain setup separates registrar errors from DNS and HTTPS without exposing provider diagnostics',async t=>{
+    const {page}=await environment(t,{width:390,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/10#domains');
+    const domain=page.getByRole('region',{name:'first.example.invalid',exact:true});
+    assert.match(await domain.textContent(),/The last registrar update did not complete/);
+    assert.match(await domain.textContent(),/Before repeating a registration or renewal, contact SiteCritter support with this domain name/);
+    assert.doesNotMatch(await page.locator('main').textContent(),/Synthetic registrar provider failure|provider-state[.]log/);
+    assert.match(await domain.textContent(),/Expected nameservers: ns1.example.invalid[.] Observed: ns1.old.example.invalid/);
+    assert.match(await domain.textContent(),/separate from the saved DNS result/);
+    assert.equal(await domain.getByRole('button',{name:'Run delegation check',exact:true}).count(),1);
+    assert.equal(await domain.getByRole('button',{name:'Renew',exact:true}).count(),0,'External registrations are not renewable here');
+    await fits(page);
+});
 test('certificate errors use safe guidance and the exact connected domain without JavaScript',async t=>{
     const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
     await page.goto(origin+'/services/17#ssl');

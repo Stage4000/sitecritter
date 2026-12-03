@@ -18,7 +18,7 @@ $_SESSION = ['_csrf_token' => 'synthetic-navigation-token'];
 $domain = ['id' => 21, 'is_primary' => 1, 'domain_name' => 'first.example.invalid', 'status' => 'pending_dns',
     'dns_target' => '192.0.2.10', 'delegation_checked_at' => '2026-12-01 15:25:00', 'delegation_error' => 'Expected nameservers: ns1.example.invalid. Observed: ns1.old.example.invalid.',
     'registrar_provider' => null, 'registrar_status' => null, 'expires_at' => null,
-    'registrar_last_error' => 'Synthetic registrar provider failure'];
+    'registrar_last_error' => 'Synthetic registrar provider failure: /private/registrar/provider-state.log'];
 $website = ['id' => 10, 'customer_id' => 1, 'product_name' => 'Website Hosting', 'plan_name' => 'Custom website',
     'name' => 'First website', 'service_type' => 'website_hosting', 'status' => 'runtime_ready', 'billing_status' => 'paid',
     'storage_gb' => 5, 'email_accounts' => 0, 'builder_enabled' => 0, 'website' => null,
