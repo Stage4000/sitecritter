@@ -8,6 +8,27 @@ use App\Services\StoreProductConflict;
 require_once dirname(__DIR__) . '/Support/StoreEstimatesFixture.php';
 
 return [
+    'Working estimate list exposes older and newest cursors beyond the first 25' => static function (): void {
+        with_store_estimates_fixture(static function (callable $send, PDO $db, object $fixture, App\Application $app): void {
+            $path = '/services/10/store/estimates';
+            for ($i = 1; $i <= 26; $i++) {
+                $app->storeEstimates()->create(1, 10, 1, sprintf('Paged estimate %02d', $i), '', hash('sha256', 'estimate-page-' . $i));
+            }
+            $before = estimate_database_state($db);
+            $first = $send('GET', $path);
+            test_assert_same(200, $first['status']);
+            test_assert_true(str_contains($first['body'], 'Paged estimate 26') && !str_contains($first['body'], 'Paged estimate 01'));
+            test_assert_true(str_contains($first['body'], 'href="' . $path . '?before=2">Older estimates'));
+            $older = $send('GET', $path . '?before=2');
+            test_assert_same(200, $older['status']);
+            test_assert_true(str_contains($older['body'], 'Paged estimate 01') && !str_contains($older['body'], 'Paged estimate 02'));
+            test_assert_true(str_contains($older['body'], 'href="' . $path . '">Newest estimates') && !str_contains($older['body'], '>Older estimates'));
+            $empty = $send('GET', $path . '?before=1');
+            test_assert_same(200, $empty['status']);
+            test_assert_true(str_contains($empty['body'], 'No older working estimates') && str_contains($empty['body'], '>Newest estimates'));
+            test_assert_same($before, estimate_database_state($db));
+        });
+    },
     'Owners assemble products and options, save all quantities and freeze an immutable multi-item copy' => static function (): void {
         with_store_estimates_fixture(static function (callable $send, PDO $db, object $fixture, App\Application $app): void {
             $base='/services/10/store'; $path=$base.'/estimates/1'; $model=$app->storeEstimates();

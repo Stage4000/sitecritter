@@ -31,7 +31,7 @@ final class StoreEstimates
             $items = $this->rows('SELECT id, revision, title, created_at, updated_at FROM website_store_estimates
                 WHERE website_id=:website AND customer_id=:customer' . $cursor . ' ORDER BY id DESC LIMIT 26', $parameters);
             $next = count($items) > self::PAGE_SIZE ? (int) $items[self::PAGE_SIZE - 1]['id'] : null;
-            return $catalog + ['estimates' => array_slice($items, 0, self::PAGE_SIZE), 'before' => $before, 'nextBefore' => $next];
+            return array_replace($catalog, ['estimates' => array_slice($items, 0, self::PAGE_SIZE), 'before' => $before, 'nextBefore' => $next]);
         }
         $draft = $this->draft($site, $customer, $id);
         $lines = $this->lines($site, $customer, $id);
