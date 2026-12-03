@@ -14,7 +14,7 @@ use App\Http\Response;
 require dirname(__DIR__, 2) . '/bootstrap.php';
 require dirname(__DIR__, 2) . '/Support/BlogCheckedPublicationFixture.php';
 
-$fixture = new BlogCheckedPublicationFixture(($argv[1] ?? null) !== '--unreserved');
+$fixture = new BlogCheckedPublicationFixture(!in_array('--unreserved', $argv, true), in_array('--managed-uploads', $argv, true));
 $_SESSION = ['_csrf_token' => 'synthetic-blog-release-review'];
 $router = (require dirname(__DIR__, 3) . '/bootstrap/app.php')->router();
 $route = static function (array $input) use ($fixture, $router): array {
@@ -63,6 +63,15 @@ try {
             'publish-builder' => $fixture->publishBuilder(),
             'publish-due' => $fixture->blog->publishDueSchedules(new DateTimeImmutable($input['clock'])),
             'image' => $fixture->setImage(base64_decode(BlogCheckedPublicationFixture::PNG) . 'changed image in the synthetic upload store'),
+            'reset-image' => $fixture->setImage(base64_decode(BlogCheckedPublicationFixture::PNG, true)),
+            'remove-image' => unlink($fixture->image),
+            'source-photo' => (static function () use ($fixture): array {
+                $bytes = is_file($fixture->image) ? file_get_contents($fixture->image) : false;
+                return ['status' => is_string($bytes) ? 200 : 404, 'mime' => 'image/png',
+                    'bodyBase64' => is_string($bytes) ? base64_encode($bytes) : '',
+                    'sha256' => is_string($bytes) ? hash('sha256', $bytes) : null,
+                    'managedUploads' => is_link((string) $fixture->app->config('paths.uploads'))];
+            })(),
             'hold' => $fixture->pdo->exec('UPDATE services SET parent_hold_service_id=10 WHERE id=10'),
             'delivery' => $delivery($fixture),
             default => throw new RuntimeException('Invalid fixture operation.'),
