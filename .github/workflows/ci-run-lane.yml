@@ -198,6 +198,36 @@ jobs:
           php tests/Integration/FpmAuthorityTest.php
           php tests/Integration/ConditionalAdmissionTest.php
 
+      - name: Run trial consent queue effect and native grant regressions
+        if: inputs.lane == 'Database'
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+          SIGNUP_TRIAL_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-consent
+          TRIAL_SETUP_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-setup
+        run: |
+          mkdir -p "$SIGNUP_TRIAL_HTML_DIR" "$TRIAL_SETUP_HTML_DIR"
+          php tests/Integration/SignupTrialEnrollmentTest.php
+          php tests/Integration/SignupTrialReviewTest.php
+          php tests/Integration/SignupTrialConversionTest.php
+          php tests/Integration/TrialSetupReviewTest.php
+          php tests/Integration/TrialProvisioningTest.php
+          php tests/Integration/NativeTrialEntitlementTest.php
+
+      - name: Run native trial consent and setup browser journeys
+        if: inputs.profile == 'standard' && inputs.lane == 'Database'
+        env:
+          SIGNUP_TRIAL_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-consent
+          TRIAL_SETUP_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-setup
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-trial-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-trial-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: |
+          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-trial-browser" playwright-core@1.57.0 bootstrap@5.3.3
+          node --test tests/Browser/SignupTrialReviewTest.mjs tests/Browser/TrialSetupReviewTest.mjs
+
       - name: Run unprivileged installer component acceptance
         if: inputs.lane == 'Backend'
         env:

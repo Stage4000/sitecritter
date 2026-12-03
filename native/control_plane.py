@@ -31,7 +31,7 @@ ACCEPTED='/etc/sitecritter/native.accepted.json'
 CONTROL='/run/sitecritter-native/control.sock'
 READY='/var/lib/sitecritter/admission'
 FPM_STATE='/var/lib/sitecritter/fpm-state'
-FILES=('control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','tenant_sql_socket.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php','frontend_inputs.py','frontend_transport.py','frontend_generation.py','frontend_renewal.py','frontend-activation.php','apache_denied_observation.py','frontend_denied_observer.py','frontend_listener_observation.py','frontend_tls_observation.py','frontend_module_observation.py','frontend_cohort_observation.py','frontend_cutover_observation.py','frontend_process_observation.py','frontend_serving_v2.py','frontend_serving_store.py')
+FILES=('trial-entitlement.php','control_plane.py','native_templates.py','native_install.py','preparation_broker.py','request_admission.py','fpm_lifecycle.py','fpm_artifacts.py','tenant_sql_socket.py','current-authority.php','current-admission.php','current-fpm.php','conditional-acceptance.php','sql-bridge.php','frontend_inputs.py','frontend_transport.py','frontend_generation.py','frontend_renewal.py','frontend-activation.php','apache_denied_observation.py','frontend_denied_observer.py','frontend_listener_observation.py','frontend_tls_observation.py','frontend_module_observation.py','frontend_cohort_observation.py','frontend_cutover_observation.py','frontend_process_observation.py','frontend_serving_v2.py','frontend_serving_store.py')
 EXTENSIONS=(
     '/usr/lib/php/20230831/mysqlnd.so',
     '/usr/lib/php/20230831/pdo.so',
@@ -150,6 +150,9 @@ class Policy:
         if type(config) is dict and 'admission_policy' in config:
             if config['admission_policy']!='activation-v2':raise Unavailable('admission_policy')
             keys=keys|{'admission_policy'}
+        if type(config) is dict and 'trial_entitlements_version' in config:
+            if type(config['trial_entitlements_version']) is not int or config['trial_entitlements_version']!=1:raise Unavailable('trial_policy')
+            keys=keys|{'trial_entitlements_version'}
         coexist=type(config) is dict and bool({'frontend_read_version','frontend_uid'}&set(config))
         if coexist:
             if type(config.get('frontend_read_version')) is not int or config.get('frontend_read_version')!=1 or not positive(config.get('frontend_uid')) or config['frontend_uid']>2**31-2 or 'grant_policy' in config:raise Unavailable('frontend_identity')
