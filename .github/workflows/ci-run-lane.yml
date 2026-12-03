@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 25
     services:
       mariadb:
-        image: ${{ inputs.lane == 'Database' && (inputs.profile == 'standard' && 'mariadb:11.4' || inputs.profile == 'compatibility' && 'mariadb:11.8') || '' }}
+        image: ${{ inputs.lane == 'Backend' && (inputs.profile == 'standard' && 'mariadb:11.4' || inputs.profile == 'compatibility' && 'mariadb:11.8') || '' }}
         env:
           MARIADB_ROOT_PASSWORD: migration-fixture-only
         ports:
@@ -34,15 +34,26 @@ jobs:
 
     steps:
       - name: Reject a profile or lane that would not run tests
-        if: (inputs.profile != 'standard' && inputs.profile != 'compatibility') || !contains(fromJSON('["Core","Database","Browser A","Browser B","Browser C"]'), inputs.lane)
+        if: (inputs.profile != 'standard' && inputs.profile != 'compatibility') || !contains(fromJSON('["Backend","Browser A","Browser B","Browser C"]'), inputs.lane)
         run: exit 1
 
       - name: Check out repository
         uses: actions/checkout@v4
 
       - name: Verify CI documentation scope
-        if: inputs.lane == 'Core'
+        if: inputs.lane == 'Backend'
         run: python3 tests/Integration/CiDocumentationScopeTest.py
+
+      - name: Run ShellCheck
+        if: inputs.lane == 'Backend'
+        run: shellcheck install/ubuntu-24.04/bootstrap.sh
+
+      - name: Run actionlint
+        if: inputs.lane == 'Backend'
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          GOBIN="$HOME/.local/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$HOME/.local/bin/actionlint"
 
       - name: Set up PHP
         if: inputs.profile == 'standard'
@@ -61,7 +72,7 @@ jobs:
           tools: phpstan:2.1.51
 
       - name: Verify authenticated MariaDB fixture readiness
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
           MIGRATION_TEST_USER: root
@@ -90,19 +101,19 @@ jobs:
           exit 1
 
       - name: Run repository lint checks
-        if: inputs.lane == 'Core'
+        if: inputs.lane == 'Backend'
         run: php bin/lint.php
 
       - name: Run unit tests
-        if: inputs.lane == 'Core'
+        if: inputs.lane == 'Backend'
         run: php bin/test.php
 
       - name: Run PHPStan level 7
-        if: inputs.lane == 'Core'
+        if: inputs.lane == 'Backend'
         run: phpstan analyse --configuration=phpstan.neon.dist --no-progress
 
       - name: Run unprivileged native preparation broker acceptance
-        if: inputs.profile == 'standard' && (inputs.lane == 'Core')
+        if: inputs.profile == 'standard' && (inputs.lane == 'Backend')
         run: |
           php -l native/current-authority.php
           python3 tests/Integration/NativePreparationBrokerTest.py
@@ -126,7 +137,7 @@ jobs:
           python3 tests/Integration/NativeCompositionTest.py
 
       - name: Run unprivileged native preparation broker acceptance
-        if: inputs.profile == 'compatibility' && (inputs.lane == 'Core')
+        if: inputs.profile == 'compatibility' && (inputs.lane == 'Backend')
         run: |
           php -l native/current-authority.php
           python3 tests/Integration/NativePreparationBrokerTest.py
@@ -149,7 +160,7 @@ jobs:
           python3 tests/Integration/NativeCompositionTest.py
 
       - name: Parse and probe complete denied Apache frontend candidates
-        if: inputs.lane == 'Core'
+        if: inputs.lane == 'Backend'
         run: |
           python3 tests/Integration/ApacheFrontendParserAcceptance.py --require-tools
           python3 tests/Integration/ApacheDeniedObservationTest.py --require-tools
@@ -165,17 +176,17 @@ jobs:
           python3 tests/Integration/FrontendProcessObservationTest.py --require-tools
 
       - name: Verify Builder redirect release and rollback on rootless Apache
-        if: inputs.lane == 'Core'
+        if: inputs.lane == 'Backend'
         run: |
           python3 tests/Integration/ApacheBuilderRedirectAcceptance.py --require-tools
           python3 tests/Integration/BuilderOwnerPublishAcceptance.py --require-tools
 
       - name: Verify checked Blog releases over disposable HTTP
-        if: inputs.lane == 'Core'
+        if: inputs.lane == 'Backend'
         run: python3 tests/Integration/BlogCheckedPublicationAcceptance.py
 
       - name: Run primary MariaDB preparation authority regressions
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -188,7 +199,7 @@ jobs:
           php tests/Integration/ConditionalAdmissionTest.php
 
       - name: Run unprivileged installer component acceptance
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -197,7 +208,7 @@ jobs:
         run: python3 tests/Integration/InstallerComponentAcceptance.py --require-ubuntu --require-systemd-host --require-mariadb
 
       - name: Verify local release artifacts without installation
-        if: inputs.lane == 'Core'
+        if: inputs.lane == 'Backend'
         env:
           RELEASE_TEST_CURRENT_SOURCE: '1'
         run: |
@@ -205,11 +216,11 @@ jobs:
           python3 tests/Integration/DevReleaseAuditTest.py
 
       - name: Verify quickstart wizard with synthetic credentials only
-        if: inputs.lane == 'Core'
+        if: inputs.lane == 'Backend'
         run: python3 tests/Integration/QuickstartWizardAcceptance.py
 
       - name: Run builder editor interaction regressions
-        if: inputs.profile == 'standard' && (inputs.lane == 'Core')
+        if: inputs.profile == 'standard' && (inputs.lane == 'Backend')
         run: node --test tests/Browser/BuilderSectionOrderTest.mjs tests/Browser/ArticleDraftGuardTest.mjs tests/Browser/StoreDraftGuardTest.mjs tests/Fixtures/ContextGuide/guide-unit-test.mjs
 
       - name: Inventory every screenshot route, view and seeded template
@@ -288,13 +299,15 @@ jobs:
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           php tests/Browser/render-forum-fixtures.php "$FORUM_TEST_HTML_DIR"
-          node --test tests/Browser/EmailAlertSettingsInlineTest.mjs
-          node --test tests/Browser/StoreMediaTest.mjs
+          # These browser files use isolated fixtures; keep the Support servers serial.
+          node --test --test-concurrency=2 \
+            tests/Browser/EmailAlertSettingsInlineTest.mjs \
+            tests/Browser/StoreMediaTest.mjs \
+            tests/Browser/PanelSidebarTest.mjs
           node --test tests/Browser/ForumCategoryTest.mjs
           node --test tests/Browser/ForumThreadTest.mjs
           node --test tests/Browser/ForumModerationTest.mjs
           node --test tests/Browser/WorkspaceNavigationTest.mjs
-          node --test tests/Browser/PanelSidebarTest.mjs
           node --test tests/Browser/SupportDeskTest.mjs
           node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
@@ -355,13 +368,13 @@ jobs:
           retention-days: 14
 
       - name: Verify Ubuntu26 package selection with mocked launchers
-        if: inputs.profile == 'compatibility' && (inputs.lane == 'Core')
+        if: inputs.profile == 'compatibility' && (inputs.lane == 'Backend')
         run: |
           python3 tests/Integration/Ubuntu26PackageAcceptance.py
           QUICKSTART_TEST_ENTRY=ubuntu-26.04 python3 tests/Integration/QuickstartWizardAcceptance.py
 
       - name: Run builder editor interaction regressions
-        if: inputs.profile == 'compatibility' && (inputs.lane == 'Core')
+        if: inputs.profile == 'compatibility' && (inputs.lane == 'Backend')
         run: node --test tests/Browser/BuilderSectionOrderTest.mjs
 
       - name: Run browser suites in shard A
@@ -412,9 +425,11 @@ jobs:
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
-          node --test tests/Browser/EmailAlertSettingsInlineTest.mjs
-          node --test tests/Browser/PanelSidebarTest.mjs
-          node --test tests/Browser/StoreMediaTest.mjs
+          # These browser files use isolated fixtures; keep the Support servers serial.
+          node --test --test-concurrency=2 \
+            tests/Browser/EmailAlertSettingsInlineTest.mjs \
+            tests/Browser/StoreMediaTest.mjs \
+            tests/Browser/PanelSidebarTest.mjs
           node --test tests/Browser/SupportDeskTest.mjs
           node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
@@ -471,7 +486,7 @@ jobs:
           retention-days: 14
 
       - name: Verify shared Media with native MariaDB and two HTTP workers
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           SITECRITTER_MEDIA_MYSQL: '1'
           MIGRATION_TEST_ALLOW_CREATE: '1'
@@ -487,7 +502,7 @@ jobs:
           node --test tests/Browser/StoreMediaTest.mjs
 
       - name: Run real MariaDB migration CLI regressions
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -499,7 +514,7 @@ jobs:
           php tests/Integration/CatalogProductEditTest.php
 
       - name: Run concurrent MariaDB lifecycle publication regressions
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -508,7 +523,7 @@ jobs:
         run: php tests/Integration/LifecycleConcurrencyTest.php
 
       - name: Run disposable MariaDB frontend activation contention regressions
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -520,7 +535,7 @@ jobs:
           php tests/Integration/RegistrarOperationConcurrencyTest.php
 
       - name: Run durable MariaDB Builder restore admission regressions
-        if: inputs.profile == 'standard' && (inputs.lane == 'Database')
+        if: inputs.profile == 'standard' && (inputs.lane == 'Backend')
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -529,7 +544,7 @@ jobs:
         run: php tests/Integration/RestoreExecutionClaimsTest.php
 
       - name: Run interrupted lifecycle job recovery regressions
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -538,7 +553,7 @@ jobs:
         run: php tests/Integration/InterruptedLifecycleJobTest.php
 
       - name: Run notification claims and corrected-recipient retries with fake transport
-        if: inputs.profile == 'compatibility' && (inputs.lane == 'Database')
+        if: inputs.profile == 'compatibility' && (inputs.lane == 'Backend')
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -547,7 +562,7 @@ jobs:
         run: php tests/Integration/NotificationDeliveryWorkflowTest.php
 
       - name: Run support persistence, concurrent writers and revocation regressions
-        if: inputs.profile == 'compatibility' && (inputs.lane == 'Database')
+        if: inputs.profile == 'compatibility' && (inputs.lane == 'Backend')
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -558,17 +573,17 @@ jobs:
           php tests/Integration/SupportBuilderWidgetTest.php
 
       - name: Verify missing CLI arguments fail before application bootstrap
-        if: inputs.profile == 'compatibility' && (inputs.lane == 'Core')
+        if: inputs.profile == 'compatibility' && (inputs.lane == 'Backend')
         run: python3 tests/Integration/HostingConfigCliArgumentsTest.py
 
       - name: Verify legacy account-secret retirement with isolated fixtures
-        if: inputs.lane == 'Core'
+        if: inputs.lane == 'Backend'
         run: |
           python3 tests/Integration/InstallerSecretRetirementAcceptance.py
           QUICKSTART_TEST_ENTRY=legacy python3 tests/Integration/QuickstartWizardAcceptance.py
 
       - name: Run atomic MariaDB builder settings regressions
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -577,7 +592,7 @@ jobs:
         run: php tests/Integration/BuilderSettingsTransactionTest.php
 
       - name: Run atomic MariaDB Store settings and Forum category regressions
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -588,7 +603,7 @@ jobs:
           php tests/Integration/ForumCategoryTransactionTest.php
 
       - name: Run atomic contact receipt transaction regressions
-        if: inputs.profile == 'standard' && (inputs.lane == 'Database')
+        if: inputs.profile == 'standard' && (inputs.lane == 'Backend')
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -597,7 +612,7 @@ jobs:
         run: php tests/Integration/FormSubmissionTransactionTest.php
 
       - name: Run website email alert outbox regressions with fake transport
-        if: inputs.profile == 'standard' && (inputs.lane == 'Database')
+        if: inputs.profile == 'standard' && (inputs.lane == 'Backend')
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -608,7 +623,7 @@ jobs:
           php tests/Integration/NotificationDeliveryWorkflowTest.php
 
       - name: Run support persistence, concurrent writers and revocation regressions
-        if: inputs.profile == 'standard' && (inputs.lane == 'Database')
+        if: inputs.profile == 'standard' && (inputs.lane == 'Backend')
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -619,7 +634,7 @@ jobs:
           php tests/Integration/SupportBuilderWidgetTest.php
 
       - name: Run MariaDB article draft and rollback regressions
-        if: inputs.profile == 'standard' && (inputs.lane == 'Database')
+        if: inputs.profile == 'standard' && (inputs.lane == 'Backend')
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -628,7 +643,7 @@ jobs:
         run: php tests/Integration/BlogDraftWorkflowTest.php
 
       - name: Run atomic manual backup request and contention regressions
-        if: inputs.profile == 'standard' && (inputs.lane == 'Database')
+        if: inputs.profile == 'standard' && (inputs.lane == 'Backend')
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -637,7 +652,7 @@ jobs:
         run: php tests/Integration/ManualBackupRequestWorkflowTest.php
 
       - name: Run checked Builder release recovery on MariaDB
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           SITECRITTER_CHECKED_RELEASE_TEST_ALLOW_CREATE: '1'
           SITECRITTER_CHECKED_RELEASE_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -646,7 +661,7 @@ jobs:
         run: php tests/Integration/CheckedBuilderReleaseWorkflowTest.php
 
       - name: Run paid invoice settlement and contention regressions
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -657,7 +672,7 @@ jobs:
           php tests/Integration/InitialInvoiceWaiverTest.php
 
       - name: Run account privacy and real authentication regressions
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -666,7 +681,7 @@ jobs:
         run: php tests/Integration/AuthPrivacyTest.php
 
       - name: Run exact catalog admin purchase and renewal regressions
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -677,7 +692,7 @@ jobs:
           php tests/Integration/FreeWebsiteSignupTest.php
 
       - name: Verify owned catalog edit transactions and storage faults
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -688,7 +703,7 @@ jobs:
           php tests/Integration/CatalogProductEditTest.php
 
       - name: Run customer profile authorization and atomic save regressions
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
@@ -697,21 +712,10 @@ jobs:
         run: php tests/Integration/CustomerProfileTest.php
 
       - name: Run read-only native PHP pool configuration regressions
-        if: inputs.lane == 'Database'
+        if: inputs.lane == 'Backend'
         env:
           MIGRATION_TEST_ALLOW_CREATE: '1'
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: php tests/Integration/HostingPoolConfigTest.php
-
-      - name: Run ShellCheck
-        if: inputs.lane == 'Core'
-        run: shellcheck install/ubuntu-24.04/bootstrap.sh
-
-      - name: Run actionlint
-        if: inputs.lane == 'Core'
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          GOBIN="$HOME/.local/bin" go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
-          "$HOME/.local/bin/actionlint"

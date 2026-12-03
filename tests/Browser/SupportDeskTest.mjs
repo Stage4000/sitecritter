@@ -31,7 +31,7 @@ async function freePort() {
     const server = net.createServer(); server.listen(0, '127.0.0.1'); await once(server, 'listening');
     const port = server.address().port; await new Promise(resolve => server.close(resolve)); return port;
 }
-async function environment(t, width, remember=false, legacySetup=true, firstBackendPort=null) {
+async function environment(t, width, remember=false, legacySetup=true, firstBackendPort=null, timezoneId=undefined) {
     const directory = mkdtempSync(join(tmpdir(), 'sc-support-browser-'));
     writeFileSync(join(directory, '.support-browser-fixture'), 'synthetic\n');
     mkdirSync(join(directory, 'bootstrap')); mkdirSync(join(directory, 'public'));
@@ -59,7 +59,7 @@ async function environment(t, width, remember=false, legacySetup=true, firstBack
         return { process: child, exit: once(child, 'exit') };
     };
     let running = startBackend();
-    const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ viewport: { width, height: 900 }, ignoreHTTPSErrors: true, reducedMotion: 'reduce', ...(timezoneId?{timezoneId}:{}) });
     t.after(async () => {
         await context.close(); running.process.kill(); await running.exit;
         proxy.closeAllConnections(); await new Promise(resolve => proxy.close(resolve));
@@ -580,6 +580,7 @@ test('saved visitor recovery rotates both keys after expiry and encrypted interr
     await visitor.getByLabel('Your saved recovery code',{exact:true}).fill(JSON.stringify(oldKit));
     await visitor.getByRole('button',{name:'Recover this conversation',exact:true}).click();
     await visitor.locator('#status').filter({hasText:'Conversation recovered.'}).waitFor();
+    await visitor.getByRole('heading',{name:'Topic: Synthetic browser ticket',exact:true}).waitFor();
     await visitor.getByText('You: Hello <script>window.__supportXss=1</script>',{exact:true}).waitFor();
     assert.equal(attempts.length,2);assert.equal(attempts[0],attempts[1]);assert.equal(JSON.parse(fixture('setup-counts')).recovery_operations,1);
     assert.equal(JSON.parse(await visitor.getByLabel('Private recovery code',{exact:true}).inputValue()).proof,nextKit.proof);
@@ -666,6 +667,41 @@ for(const ambiguous of [false,true]){
  });
 }
 
+
+for(const timezoneId of ['America/New_York','Europe/Berlin']){
+ test('agent message saved times preserve UTC instants in '+timezoneId,{timeout:30000},async t=>{
+  const {context,visitor,agent,origin}=await environment(t,390,false,true,null,timezoneId);
+  await create(visitor);await open(agent,origin);
+  await agent.getByLabel('Reply',{exact:true}).fill('Public timestamp reply');
+  await agent.getByRole('button',{name:'Send',exact:true}).click();await agent.getByText('Public timestamp reply',{exact:true}).waitFor();
+  await agent.getByLabel('Internal note (agents only)').check();
+  await agent.getByLabel('Reply',{exact:true}).fill('Private timestamp note');
+  await agent.getByRole('button',{name:'Send',exact:true}).click();await agent.getByText('Private timestamp note',{exact:true}).waitFor();
+  const stamps=[1730611800,1730615400,'<script>invalid timestamp</script>'];
+  await context.route('**/support-api.php?**',async route=>{
+   if(new URL(route.request().url()).searchParams.get('action')!=='history')return route.continue();
+   const response=await route.fetch(),value=await response.json();
+   value.messages.forEach((message,index)=>{message.created_at=stamps[index]});
+   await route.fulfill({response,json:value});
+  });
+  await open(agent,origin);
+  const rows=agent.locator('#messages article');await rows.nth(2).waitFor();
+  assert.equal(await rows.count(),3);assert.equal(await agent.locator('#messages time').count(),2);
+  for(let index=0;index<2;index++){
+   const expected=new Date(stamps[index]*1000).toISOString(),time=rows.nth(index).locator('time');
+   assert.equal(await time.getAttribute('datetime'),expected);
+   assert.equal(await time.getAttribute('title'),'Saved '+expected);
+   const label=await agent.evaluate(seconds=>'Saved '+new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(new Date(seconds*1000)),stamps[index]);
+   assert.equal(await time.innerText(),label);
+  }
+  const labels=await agent.locator('#messages time').allTextContents();assert.notEqual(labels[0],labels[1],'The repeated clock hour must remain distinguishable by timezone.');
+  assert.equal(await agent.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone),timezoneId);
+  assert.match(await rows.nth(2).innerText(),/Internal note/);
+  assert.doesNotMatch(await agent.locator('#messages').innerText(),/Invalid Date|invalid timestamp/);
+  await visitor.reload();await visitor.getByText('Support: Public timestamp reply',{exact:true}).waitFor();
+  assert.doesNotMatch(await visitor.locator('body').innerText(),/Private timestamp note/);
+ });
+}
 
 test('subject search reaches older matching tickets and keeps the open reply draft',{timeout:45000},async t=>{
  const {agent,origin,fixture,context}=await environment(t,390);fixture('search-tickets');
@@ -811,6 +847,62 @@ for(const width of [390,1280])test('stable ticket references distinguish duplica
     assert.equal(await agent.locator('#inbox button').count(),0);
 });
 
+for(const width of [390,1280])test('choosing yourself stages assignment until explicit save without clearing reply text at '+width+'px',{timeout:45000},async t=>{
+    const {visitor,agent,context,origin,fixture}=await environment(t,width);await create(visitor);await open(agent,origin);
+    const choose=agent.getByRole('button',{name:'Choose me',exact:true});
+    const input=agent.getByLabel('Reply',{exact:true}),assigned=agent.getByLabel('Assigned agent',{exact:true});
+    await input.fill('Keep assignment reply draft');
+    let updates=0;agent.on('request',request=>{
+        if(request.method()==='POST'&&new URL(request.url()).pathname==='/support-api.php'&&request.postDataJSON()?.action==='update')updates++;
+    });
+    await keyboard(agent,choose);
+    assert.equal(await assigned.inputValue(),'1');
+    assert.equal(updates,0);
+    const before=await context.request.get(origin+'/support-api.php?action=history&workspace=1&conversation=1&after=0');
+    assert.equal((await before.json()).ticket.assigned_user_id,null);
+    await agent.locator('#status').filter({hasText:'Your assignment choice is not saved.'}).waitFor();
+    assert.equal(await input.inputValue(),'Keep assignment reply draft');
+    const saved=agent.waitForResponse(response=>response.request().method()==='POST'&&response.request().postDataJSON()?.action==='update');
+    await agent.getByRole('button',{name:'Update ticket',exact:true}).click();await saved;
+    const after=await context.request.get(origin+'/support-api.php?action=history&workspace=1&conversation=1&after=0');
+    assert.equal(Number((await after.json()).ticket.assigned_user_id),1);
+    assert.equal(updates,1);
+    assert.equal(await input.inputValue(),'Keep assignment reply draft');
+    fixture('revoke');
+    await agent.locator('#status').filter({hasText:'Support access denied.'}).waitFor();
+    assert.equal(await choose.isDisabled(),true);
+    assert.equal(await agent.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});
+
+for(const width of [320,1280]){
+ test('saved visitor conversation topic stays plain text and clears with its thread at '+width+'px',{timeout:30000},async t=>{
+  const {visitor,fixture}=await environment(t,width);
+  const topic='Topic <img src=x onerror="window.__supportTopicXss=1"> '+'x'.repeat(90);
+  assert.ok(new TextEncoder().encode(topic).length<=160);
+  await visitor.getByLabel('Topic',{exact:true}).fill(topic);
+  await visitor.getByLabel('Message',{exact:true}).fill('A saved topic context message');
+  await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+  const heading=visitor.getByRole('heading',{name:'Topic: '+topic,exact:true});await heading.waitFor();
+  assert.equal(await visitor.getByLabel('Topic',{exact:true}).isVisible(),false);
+  assert.equal(await visitor.locator('#conversation-topic img').count(),0);
+  assert.equal(await visitor.evaluate(()=>window.__supportTopicXss),undefined);
+  assert.equal(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await visitor.reload();await heading.waitFor();
+  assert.equal(JSON.parse(fixture('counts')).messages,1);
+  visitor.once('dialog',dialog=>dialog.accept());
+  await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
+  assert.equal(await visitor.locator('#conversation-topic').isVisible(),false);
+  assert.equal(await visitor.locator('#conversation-topic').innerText(),'');
+  await visitor.getByLabel('Topic',{exact:true}).fill('A different saved topic');
+  await visitor.getByLabel('Message',{exact:true}).fill('A different thread message');
+  await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+  await visitor.getByRole('heading',{name:'Topic: A different saved topic',exact:true}).waitFor();
+  assert.equal(await heading.count(),0);
+  await visitor.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
+  assert.equal(await visitor.locator('#conversation-topic').isVisible(),false);
+  assert.equal(await visitor.locator('#conversation-topic').innerText(),'');
+ });
+}
 
 for(const oldOutcome of ['saved','failed','forbidden']){
  test('late reply '+oldOutcome+' cannot change a new account send in a shared workspace',{timeout:45000},async t=>{

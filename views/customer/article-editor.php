@@ -69,6 +69,6 @@ $savedTopic = $article['content']['category'] ?? '';
 </nav>
 </details>
 <?php endif; ?>
-</div><script src="/assets/article-draft.js?v=article-discard-1" defer></script>
+</div><script src="/assets/article-draft.js?v=article-feedback-1" defer></script>
 
 <script src="/assets/media-picker.js" defer></script>

@@ -345,3 +345,17 @@ test('Article size feedback gracefully defers to server validation when TextEnco
     assert.equal(await page.locator('[data-article-text-size]').count(),0);assert.equal((await body.inputValue()).length,25001);
     await body.fill('Corrected short body');await save(page);await waitIdle(page);assert.equal(posts.length,2);
 });
+
+test('Article keeps the discard pointer target stable when newer body edits outlive a save',async t=>{
+    let release;const gate=new Promise(resolve=>release=resolve);t.after(()=>release());
+    const {page,posts}=await environment(t,{intercept:async(route,r,_,count)=>{if(count===1)await gate;return deliver(route,r);}});
+    const body=page.getByLabel('Your article',{exact:true});
+    await body.fill('Submitted saved body');await save(page);
+    await page.waitForFunction(()=>document.querySelector('form[data-article-draft]').getAttribute('aria-busy')==='true');
+    await body.fill('Newer unsaved body');release();await waitIdle(page);
+    assert.equal(await version(page).inputValue(),'2');
+    const confirmation=page.waitForEvent('dialog');const click=page.locator('[data-article-discard]').click();
+    const dialog=await confirmation;assert.equal(dialog.type(),'confirm');await dialog.accept();await click;
+    await page.waitForFunction(()=>document.querySelector('form[data-article-draft]').dataset.unsaved==='false');
+    assert.equal(await body.inputValue(),'Submitted saved body');assert.equal(await version(page).inputValue(),'2');assert.equal(posts.length,1);
+});

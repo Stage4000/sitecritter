@@ -41,7 +41,8 @@ jobs:
       fail-fast: true
       matrix:
         profile: [compatibility]
-        lane: [Core, Database, Browser A, Browser B, Browser C]
+        # The manual compatibility run uses the same four lanes as the combined CI.
+        lane: [Backend, Browser A, Browser B, Browser C]
     uses: ./.github/workflows/ci-run-lane.yml
     with:
       profile: ${{ matrix.profile }}
