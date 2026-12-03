@@ -32,11 +32,10 @@ trait OperatorAlertQueueTransactionFaults
 }
 
 if (class_exists(\Pdo\Sqlite::class)) {
-    class_alias(\Pdo\Sqlite::class,__NAMESPACE__.'\\OperatorAlertQueuePdoBase');
+    final class OperatorAlertQueuePdo extends \Pdo\Sqlite { use OperatorAlertQueueTransactionFaults; }
 } else {
-    class_alias(PDO::class,__NAMESPACE__.'\\OperatorAlertQueuePdoBase');
+    final class OperatorAlertQueuePdo extends PDO { use OperatorAlertQueueTransactionFaults; }
 }
-final class OperatorAlertQueuePdo extends OperatorAlertQueuePdoBase { use OperatorAlertQueueTransactionFaults; }
 final class OperatorAlertQueueNativePdo extends PDO { use OperatorAlertQueueTransactionFaults; }
 
 /** Real application and storage; portable identity SQL adapts SQLite's GROUP_CONCAT syntax only. */
