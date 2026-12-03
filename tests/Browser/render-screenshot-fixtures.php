@@ -99,6 +99,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/builder/blog-layout', 'customer/blog-layout', 'customer'],
         ['/services/{id}/builder/blog-layout/preview', 'customer/blog-index-preview', 'customer'],
         ['/services/{id}/articles', 'customer/articles-index', 'customer'],
+        ['/services/{id}/articles/planner', 'customer/article-planner', 'customer'],
         ['/services/{id}/articles/time-preview', 'customer/article-time-preview', 'customer'],
         ['/services/{id}/articles/new', 'customer/article-editor', 'customer'],
         ['/services/{id}/articles/{articleId}/versions/{version}', 'customer/article-version', 'customer'],
@@ -126,6 +127,14 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/store/products/{productId}/variants/new', 'customer/store-variant-editor', 'customer'],
         ['/services/{id}/store/products/{productId}/variants/{variantId}', 'customer/store-variant-editor', 'customer'],
         ['/services/{id}/store/settings', 'customer/store-settings', 'customer'],
+        ['/services/{id}/store/estimates', 'customer/store-estimate-index', 'customer'],
+        ['/services/{id}/store/estimates/new', 'customer/store-estimate-new', 'customer'],
+        ['/services/{id}/store/estimates/{estimateId}', 'customer/store-estimate-detail', 'customer'],
+        ['/services/{id}/store/estimates/{estimateId}/items/new', 'customer/store-estimate-add', 'customer'],
+        ['/services/{id}/store/estimates/{estimateId}/items/{lineId}/review', 'customer/store-estimate-review', 'customer'],
+        ['/services/{id}/store/estimates/{estimateId}/items/{lineId}/remove', 'customer/store-estimate-remove', 'customer'],
+        ['/services/{id}/store/estimates/{estimateId}/copies/{copyId}', 'customer/store-estimate-copy', 'customer'],
+        ['/services/{id}/store/estimates/{estimateId}/copies/{copyId}/reuse', 'customer/store-estimate-reuse', 'customer'],
         ['/services/{id}/store/quotes', 'customer/store-quotes', 'customer'],
         ['/services/{id}/store/quotes/{draftId}', 'customer/store-quote-detail', 'customer'],
         ['/services/{id}/store/products/{productId}/quote', 'customer/store-quote-editor', 'customer'],
@@ -218,6 +227,14 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'trial_days'=>14, 'paid_amount'=>'12.00', 'terms_sha256'=>str_repeat('a', 64),
             ]]);
         }
+        if ($view === 'customer/article-planner') {
+            // Render the real customer view without dispatching either planner POST.
+            $data = array_merge($data, [
+                'query' => App\Services\BlogPlannerQuery::fromInput(['month'=>'2030-04', 'timezone'=>'UTC'], new DateTimeImmutable('2030-04-05T00:00:00Z')),
+                'notice'=>'', 'review'=>null, 'plans'=>[], 'total'=>0, 'drafts'=>[], 'nextAfter'=>null,
+                'nextDraftBefore'=>null, 'plannerActionsAllowed'=>true, 'shiftDays'=>'7', 'workspaceSection'=>'articles',
+            ]);
+        }
         if ($view === 'customer/dashboard') {
             $data['subscriptions'] = [[
                 'product_name' => 'Business Email', 'plan_name' => 'Synthetic inbox plan',
@@ -272,7 +289,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $save('state-support-code', $render('support/code', ['code'=>'synthetic-example-not-a-live-code','customerId'=>1], 'admin'), ['kind'=>'error','view'=>'support/code','role'=>'admin']);
     $save('state-support-unavailable', $render('support/unavailable', ['canEnd'=>true], 'admin'), ['kind'=>'error','view'=>'support/unavailable','role'=>'admin']);
     $save('error-404', $render('errors/404', $base, 'public'), ['kind' => 'error', 'route' => '/missing-fixture-page', 'view' => 'errors/404', 'role' => 'public']);
-    foreach (['articles-unavailable','forum-unavailable','messages-unavailable','paid-access-unavailable','store-products-unavailable','store-quote-variant-picker','statistics-error','builder-support-widget','media-unavailable'] as $name) {
+    foreach (['articles-unavailable','forum-unavailable','messages-unavailable','paid-access-unavailable','store-products-unavailable','store-quote-variant-picker','statistics-error','builder-support-widget','media-unavailable','store-estimate-recovery','store-estimate-unavailable'] as $name) {
         $view = 'customer/' . $name;
         $save('state-' . $name, $render($view, screenshot_workspace_context($view, '', $base), 'customer'), ['kind'=>'error','view'=>$view,'role'=>'customer']);
     }

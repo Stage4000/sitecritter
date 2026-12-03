@@ -5,6 +5,7 @@ parameters:
         - bin
         - bootstrap
         - native/current-authority.php
+        - native/trial-entitlement.php
         - native/current-admission.php
         - native/current-fpm.php
         - native/current-frontend-inventory.php

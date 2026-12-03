@@ -331,6 +331,11 @@ class Application
         return new \App\Services\StoreProducts($this);
     }
 
+    public function storeEstimates(): \App\Services\StoreEstimates
+    {
+        return new \App\Services\StoreEstimates($this);
+    }
+
     public function storeCheckoutDrafts(): \App\Services\StoreCheckoutDrafts
     {
         return new \App\Services\StoreCheckoutDrafts($this);
@@ -465,12 +470,14 @@ class Application
             \App\Controllers\BuilderPublicationController::class => new \App\Controllers\BuilderPublicationController($this),
             \App\Controllers\BlogReleaseController::class => new \App\Controllers\BlogReleaseController($this),
             \App\Controllers\BlogController::class => new \App\Controllers\BlogController($this),
+            \App\Controllers\BlogPlannerController::class => new \App\Controllers\BlogPlannerController($this),
             \App\Controllers\ForumController::class => new \App\Controllers\ForumController($this),
             \App\Controllers\ForumThreadController::class => new \App\Controllers\ForumThreadController($this),
             \App\Controllers\ForumReplyController::class => new \App\Controllers\ForumReplyController($this),
             \App\Controllers\ForumReplyModerationController::class => new \App\Controllers\ForumReplyModerationController($this),
             \App\Controllers\ForumReportController::class => new \App\Controllers\ForumReportController($this),
             \App\Controllers\StoreProductsController::class => new \App\Controllers\StoreProductsController($this),
+            \App\Controllers\StoreEstimatesController::class => new \App\Controllers\StoreEstimatesController($this),
             \App\Controllers\StoreCheckoutController::class => new \App\Controllers\StoreCheckoutController($this),
             \App\Controllers\PaidAccessController::class => new \App\Controllers\PaidAccessController($this),
             \App\Controllers\MemberDownloadOwnerController::class => new \App\Controllers\MemberDownloadOwnerController($this),

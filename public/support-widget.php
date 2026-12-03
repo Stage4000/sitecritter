@@ -39,4 +39,4 @@ try {
 </details>
 <?php endif ?>
 <button id="new" type="button">Start a different conversation</button></section></main>
-<script src="/support/widget.js?v=visitor-saved-times-1" type="module"></script></body></html>
+<script src="/support/widget.js?v=visitor-saved-times-send-ownership-1" type="module"></script></body></html>

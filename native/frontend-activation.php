@@ -93,7 +93,7 @@ final class UnavailableFrontendActivationNotice implements FrontendActivationNot
 /** SQL authority and ledger only. No automatic schema, factory, worker or replay. */
 final class FrontendActivationLedger
 {
-    public function __construct(private readonly PDO $pdo) {}
+    public function __construct(private readonly PDO $pdo,private readonly bool $trialEntitlements=false) {}
     public function assertSchema(): void
     {
         if ($this->pdo->inTransaction()||$this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME)!=='mysql') { throw new RuntimeException('activation_requires_innodb'); }
@@ -152,9 +152,9 @@ final class FrontendActivationLedger
         $row=$ancestor?$this->historical($id):$this->record($id);$context=self::decode($row['context_json']);
         if ($locked) { $this->lockFence((int)$context['service_id']); }
         if ($row['phase']!=='accepted'||$row['renewal_state']!=='clear'||!self::epochEdge($context)) { throw new RuntimeException('activation_reconciliation_required'); }
-        $reader=new CurrentFrontendPublicationAuthority($this->pdo);
+        $reader=new CurrentFrontendPublicationAuthority($this->pdo,$this->trialEntitlements);
         $claim=$ancestor?$reader->completedAncestor((int)$row['job_id'],(int)$row['attempt_id'],$locked):$reader->claim((int)$row['job_id'],(int)$row['attempt_id'],$locked);
-        $fpm=new CurrentFpmAuthority($this->pdo);$payload=$fpm->claimedPayload($claim);
+        $fpm=new CurrentFpmAuthority($this->pdo,$this->trialEntitlements);$payload=$fpm->claimedPayload($claim);
         if ($claim['job_status']!=='completed'||$claim['service_status']!=='active'||!in_array($claim['builder_enrolled'],[0,'0'],true)||$payload!==$context['payload']) { throw new RuntimeException('activation_reproof_origin'); }
         $origin=$fpm->current((int)$context['runtime_job_id'],(int)$context['runtime_attempt_id'],'refresh',$locked);
         $expected=$context['origin'];$expected['intent_epoch']=$origin['intent_epoch'];
@@ -168,7 +168,7 @@ final class FrontendActivationLedger
      */
     public function reproofAuthority(int $job,int $attempt,bool $locked=false): array
     {
-        $reader=new CurrentFrontendPublicationAuthority($this->pdo);$claim=$reader->claim($job,$attempt,$locked);$fpm=new CurrentFpmAuthority($this->pdo);$payload=$fpm->claimedPayload($claim);$keys=array_keys($payload);sort($keys);
+        $reader=new CurrentFrontendPublicationAuthority($this->pdo,$this->trialEntitlements);$claim=$reader->claim($job,$attempt,$locked);$fpm=new CurrentFpmAuthority($this->pdo,$this->trialEntitlements);$payload=$fpm->claimedPayload($claim);$keys=array_keys($payload);sort($keys);
         if ($keys!==['expected_customer_id','intent_epoch','mode','origin_attempt_id','origin_job_id','previous_activation_id','service_id']||$payload['mode']!=='reproof'
             ||$claim['job_status']!=='running'||$claim['service_status']!=='active'||!in_array($claim['builder_enrolled'],[0,'0'],true)) { throw new RuntimeException('activation_reproof_claim'); }
         foreach (['service_id','expected_customer_id','origin_job_id','origin_attempt_id','previous_activation_id','intent_epoch'] as $key) { if (!is_int($payload[$key])||$payload[$key]<1) { throw new RuntimeException('activation_reproof_claim'); } }
@@ -206,8 +206,8 @@ final class FrontendActivationLedger
         if ($row['renewal_state']!=='clear'&&!($completed&&$renewalSequence!==null&&$row['renewal_state']==='pending'&&(int)$row['lease_sequence']===$renewalSequence)) { throw new RuntimeException('activation_renewal_reconciliation'); }
         $this->lineage($context,$locked,$completed);
         $job=self::id($row['job_id']);$attempt=self::id($row['attempt_id']);
-        $reader=new CurrentFrontendPublicationAuthority($this->pdo);$claim=$reader->claim($job,$attempt,$locked);
-        $fpm=new CurrentFpmAuthority($this->pdo);$payload=$fpm->claimedPayload($claim);
+        $reader=new CurrentFrontendPublicationAuthority($this->pdo,$this->trialEntitlements);$claim=$reader->claim($job,$attempt,$locked);
+        $fpm=new CurrentFpmAuthority($this->pdo,$this->trialEntitlements);$payload=$fpm->claimedPayload($claim);
         if ($claim['job_status']!==($completed?'completed':'running')||$claim['service_status']!=='active'||!in_array($claim['builder_enrolled'],[0,'0'],true)
             ||$payload!==$context['payload']||$job!==$context['job_id']||$attempt!==$context['attempt_id']||self::id($row['service_id'])!==$context['service_id']
             ||$context['activation_id']!==$id||!self::epochEdge($context)) { throw new RuntimeException('activation_claim'); }
@@ -279,9 +279,9 @@ final class FrontendActivation
 {
     private readonly FrontendActivationObserver $observer;
     private readonly FrontendActivationLedger $ledger;
-    public function __construct(private readonly Application $app,?FrontendActivationObserver $observer=null)
+    public function __construct(private readonly Application $app,?FrontendActivationObserver $observer=null,private readonly bool $trialEntitlements=false)
     {
-        $this->observer=$observer??new UnavailableFrontendActivation();$this->ledger=new FrontendActivationLedger($app->db()->pdo());
+        $this->observer=$observer??new UnavailableFrontendActivation();$this->ledger=new FrontendActivationLedger($app->db()->pdo(),$this->trialEntitlements);
     }
     /** @param array<mixed> $job
      * @return array<mixed>
@@ -299,7 +299,7 @@ final class FrontendActivation
         if ($keys!==['bundle_sha256','generation','inventory_sha256','profile_sha256','source_sha256']) { throw new RuntimeException('activation_inputs'); }
         foreach (['bundle_sha256','inventory_sha256','profile_sha256','source_sha256'] as $key) { FrontendActivationLedger::sha($pins[$key]); }
         if (!is_int($pins['generation'])||$pins['generation']<1) { throw new RuntimeException('activation_generation'); }
-        $origin=(new CurrentFpmAuthority($pdo))->current((int)$authority['runtime_job_id'],(int)$authority['runtime_attempt_id'],'refresh');
+        $origin=(new CurrentFpmAuthority($pdo,$this->trialEntitlements))->current((int)$authority['runtime_job_id'],(int)$authority['runtime_attempt_id'],'refresh');
         $context=['activation_id'=>0,'service_id'=>(int)$authority['service_id'],'customer_id'=>(int)$authority['customer_id'],'job_id'=>$claim->jobId,'attempt_id'=>$claim->attemptId,
             'runtime_job_id'=>(int)$authority['runtime_job_id'],'runtime_attempt_id'=>(int)$authority['runtime_attempt_id'],'epoch_before'=>(int)$authority['intent_epoch'],'epoch_after'=>0,
             'payload'=>$payload,'origin'=>$origin,'pins'=>$pins,'fpm_binding'=>null,'notice_activation_id'=>0];
@@ -346,7 +346,7 @@ final class FrontendActivation
             public function __construct(private readonly FrontendActivationObserver $observer) {}
             public function refresh(int $jobId,int $attemptId): array { return $this->observer->refresh($jobId,$attemptId); }
         };
-        $binding=(new ConditionalAdmissionAcceptance($pdo,$readiness,true))->publish((int)$context['runtime_job_id'],(int)$context['runtime_attempt_id']);
+        $binding=(new ConditionalAdmissionAcceptance($pdo,$readiness,true,trialEntitlements:$this->trialEntitlements))->publish((int)$context['runtime_job_id'],(int)$context['runtime_attempt_id']);
         $context=ServiceLifecycleTransaction::run($pdo,(int)$context['service_id'],function(array $service) use($context,$binding,$id,$pdo): array {
             if ($this->ledger->current($id,true)!==$context) { throw new RuntimeException('activation_changed'); }
             $next=$context;$next['fpm_binding']=$binding;$this->ledger->acceptance($next,true);
@@ -373,8 +373,8 @@ final class FrontendActivation
      */
     private function mutation(ClaimedJobAttempt $claim,bool $locked=false): array
     {
-        $reader=new CurrentFrontendPublicationAuthority($this->app->db()->pdo());$row=$reader->claim($claim->jobId,$claim->attemptId,$locked);
-        $payload=(new CurrentFpmAuthority($this->app->db()->pdo()))->claimedPayload($row);
+        $reader=new CurrentFrontendPublicationAuthority($this->app->db()->pdo(),$this->trialEntitlements);$row=$reader->claim($claim->jobId,$claim->attemptId,$locked);
+        $payload=(new CurrentFpmAuthority($this->app->db()->pdo(),$this->trialEntitlements))->claimedPayload($row);
         return isset($payload['previous_activation_id'])?$this->ledger->reproofAuthority($claim->jobId,$claim->attemptId,$locked):$reader->current($claim->jobId,$claim->attemptId,$locked);
     }
     private function renewalObserver(): FrontendObservationRenewal

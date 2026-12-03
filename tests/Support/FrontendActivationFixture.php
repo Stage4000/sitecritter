@@ -55,7 +55,7 @@ final class ActivationFixtureObserver implements SiteCritter\Native\FrontendActi
     public ?array $observed=null;
     public ?Closure $observationTransform=null;
     public ?array $published=null;
-    public function __construct(public readonly PDO $pdo) {}
+    public function __construct(public readonly PDO $pdo,private readonly bool $trialEntitlements=false) {}
     public function event(string $stage): void
     {
         test_assert_same(false,$this->pdo->inTransaction(),'Observer called inside SQL transaction.');$this->events[]=$stage;
@@ -66,7 +66,7 @@ final class ActivationFixtureObserver implements SiteCritter\Native\FrontendActi
     public function hold(array $context): void { $this->event('hold'); }
     public function refresh(int $jobId,int $attemptId): array
     {
-        $this->event('refresh');$s=(new SiteCritter\Native\CurrentFpmAuthority($this->pdo))->current($jobId,$attemptId,'refresh');$sid=$s['service_id'];$cid=$s['customer_id'];
+        $this->event('refresh');$s=(new SiteCritter\Native\CurrentFpmAuthority($this->pdo,$this->trialEntitlements))->current($jobId,$attemptId,'refresh');$sid=$s['service_id'];$cid=$s['customer_id'];
         $q=$this->pdo->prepare('SELECT generation,intent_epoch FROM hosting_admission_acceptance WHERE service_id=:id');$q->execute(['id'=>$sid]);$old=$q->fetch(PDO::FETCH_ASSOC);
         $generation=$old&&((int)$old['intent_epoch']===$s['intent_epoch'])?(int)$old['generation']:max(5,$old?(int)$old['generation']+1:5);
         return ['service_id'=>$sid,'customer_id'=>$cid,'job_id'=>$jobId,'attempt_id'=>$attemptId,'generation'=>$generation,'target_fingerprint'=>hash('sha256',json_encode([$sid,$cid,"/var/lib/sitecritter/tenants/service-$sid/public","/var/lib/sitecritter/tenants/service-$sid/data"],JSON_THROW_ON_ERROR)),

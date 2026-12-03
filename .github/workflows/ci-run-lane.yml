@@ -34,7 +34,7 @@ jobs:
 
     steps:
       - name: Reject a profile or lane that would not run tests
-        if: (inputs.profile != 'standard' && inputs.profile != 'compatibility') || !contains(fromJSON('["Backend","Browser A","Browser B","Browser C"]'), inputs.lane)
+        if: (inputs.profile != 'standard' && inputs.profile != 'compatibility') || !contains(fromJSON('["Backend","Browser A","Browser B","Browser C","Browser Support","Browser Appearance"]'), inputs.lane) || ((inputs.lane == 'Browser Support' || inputs.lane == 'Browser Appearance') && inputs.profile != 'standard')
         run: exit 1
 
       - name: Check out repository
@@ -198,6 +198,36 @@ jobs:
           php tests/Integration/FpmAuthorityTest.php
           php tests/Integration/ConditionalAdmissionTest.php
 
+      - name: Run trial consent queue effect and native grant regressions
+        if: inputs.lane == 'Database'
+        env:
+          MIGRATION_TEST_ALLOW_CREATE: '1'
+          MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
+          MIGRATION_TEST_USER: root
+          MIGRATION_TEST_PASSWORD: migration-fixture-only
+          SIGNUP_TRIAL_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-consent
+          TRIAL_SETUP_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-setup
+        run: |
+          mkdir -p "$SIGNUP_TRIAL_HTML_DIR" "$TRIAL_SETUP_HTML_DIR"
+          php tests/Integration/SignupTrialEnrollmentTest.php
+          php tests/Integration/SignupTrialReviewTest.php
+          php tests/Integration/SignupTrialConversionTest.php
+          php tests/Integration/TrialSetupReviewTest.php
+          php tests/Integration/TrialProvisioningTest.php
+          php tests/Integration/NativeTrialEntitlementTest.php
+
+      - name: Run native trial consent and setup browser journeys
+        if: inputs.profile == 'standard' && inputs.lane == 'Database'
+        env:
+          SIGNUP_TRIAL_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-consent
+          TRIAL_SETUP_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-setup
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-trial-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-trial-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: |
+          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-trial-browser" playwright-core@1.57.0 bootstrap@5.3.3
+          node --test tests/Browser/SignupTrialReviewTest.mjs tests/Browser/TrialSetupReviewTest.mjs
+
       - name: Run unprivileged installer component acceptance
         if: inputs.lane == 'Backend'
         env:
@@ -224,7 +254,7 @@ jobs:
         run: node --test tests/Browser/BuilderSectionOrderTest.mjs tests/Browser/ArticleDraftGuardTest.mjs tests/Browser/StoreDraftGuardTest.mjs tests/Fixtures/ContextGuide/guide-unit-test.mjs
 
       - name: Inventory every screenshot route, view and seeded template
-        if: inputs.profile == 'standard' && (inputs.lane == 'Browser A')
+        if: inputs.profile == 'standard' && (inputs.lane == 'Browser Appearance')
         env:
           SCREENSHOT_FIXTURE_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
           SCREENSHOT_SOURCE_REVISION: ${{ github.sha }}
@@ -235,7 +265,7 @@ jobs:
           node tests/Browser/ScreenshotCoverageCheck.mjs
 
       - name: Retain synthetic screenshot inputs and coverage (not PNG captures)
-        if: inputs.profile == 'standard' && (always() && inputs.lane == 'Browser A')
+        if: inputs.profile == 'standard' && (always() && inputs.lane == 'Browser Appearance')
         uses: actions/upload-artifact@v4
         with:
           name: synthetic-screenshot-inputs-${{ github.sha }}
@@ -265,12 +295,7 @@ jobs:
           node --test tests/Browser/BlogLayoutInlineTest.mjs
           node --test tests/Browser/StoreSettingsInlineTest.mjs
           node --test tests/Browser/ForumCategoryInlineTest.mjs
-          node --test tests/Browser/WorkspaceAppearanceTest.mjs
-          node --test tests/Browser/StaffAppearanceTest.mjs
-          node --test tests/Browser/PanelFieldLabelsTest.mjs
           node --test tests/Browser/BuilderQuickFactsTest.mjs
-          node --test tests/Browser/CustomerProfileTest.mjs
-          node --test tests/Browser/CustomerServiceNavigationTest.mjs
           node --test tests/Browser/BackupSummaryTest.mjs
           node --test tests/Browser/StatisticsTest.mjs
           node --test tests/Browser/ModuleRecoveryTest.mjs
@@ -280,6 +305,29 @@ jobs:
           node --test tests/Browser/BuilderPublicationTest.mjs
           node --test tests/Browser/PaidAccessOfferTest.mjs
           node --test tests/Browser/ContextGuideTest.mjs
+
+      - name: Run appearance and customer navigation browser suites
+        if: inputs.profile == 'standard' && (inputs.lane == 'Browser Appearance')
+        env:
+          BUILDER_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-editor-fixtures
+          FORUM_TEST_HTML_DIR: ${{ runner.temp }}/sitecritter-forum-fixtures
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          WORKSPACE_APPEARANCE_HTML_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
+          STAFF_APPEARANCE_HTML_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
+          PANEL_FIELD_LABELS_HTML_DIR: ${{ runner.temp }}/sitecritter-screenshot-fixtures
+          PANEL_FIELD_LABELS_REPORT: ${{ runner.temp }}/panel-field-labels-report.json
+          STAFF_APPEARANCE_REPORT: ${{ runner.temp }}/staff-appearance-report.json
+          WORKSPACE_APPEARANCE_REPORT: ${{ runner.temp }}/workspace-appearance-report.json
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: |
+          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
+          php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
+          node --test tests/Browser/WorkspaceAppearanceTest.mjs
+          node --test tests/Browser/StaffAppearanceTest.mjs
+          node --test tests/Browser/PanelFieldLabelsTest.mjs
+          node --test tests/Browser/CustomerProfileTest.mjs
+          node --test tests/Browser/CustomerServiceNavigationTest.mjs
 
       - name: Run browser suites in shard B
         if: inputs.profile == 'standard' && (inputs.lane == 'Browser B')
@@ -308,10 +356,19 @@ jobs:
           node --test tests/Browser/ForumThreadTest.mjs
           node --test tests/Browser/ForumModerationTest.mjs
           node --test tests/Browser/WorkspaceNavigationTest.mjs
-          node --test tests/Browser/SupportDeskTest.mjs
           node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
           node --test tests/Browser/SiteHealthTest.mjs
+
+      - name: Run SupportDesk browser suite
+        if: inputs.profile == 'standard' && inputs.lane == 'Browser Support'
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-browser/node_modules/playwright-core/index.mjs
+          FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
+          CHROMIUM_BIN: /usr/bin/google-chrome
+        run: |
+          npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
+          node --test tests/Browser/SupportDeskTest.mjs
 
       - name: Run browser suites in shard C
         if: inputs.profile == 'standard' && (inputs.lane == 'Browser C')
@@ -331,14 +388,15 @@ jobs:
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           php tests/Browser/render-forum-fixtures.php "$FORUM_TEST_HTML_DIR"
-          node --test --test-concurrency=2 tests/Browser/BuilderDraftInlineTest.mjs tests/Browser/ArticleDraftInlineTest.mjs
+          node --test --test-concurrency=2 tests/Browser/BuilderDraftInlineTest.mjs tests/Browser/ArticleDraftInlineTest.mjs tests/Browser/BlogCopyStartTest.mjs
           node --test --test-concurrency=2 tests/Browser/SignupFunnelTest.mjs tests/Browser/FormsReceiptWorkflowTest.mjs
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test --test-concurrency=2 tests/Browser/StoreWorkflowTest.mjs tests/Browser/BlogReleaseReviewTest.mjs tests/Browser/ForumReplyTest.mjs
+          node --test tests/Browser/StoreEstimatesTest.mjs
 
       - name: Retain synthetic panel field label evidence
-        if: inputs.profile == 'standard' && (always() && inputs.lane == 'Browser A')
+        if: inputs.profile == 'standard' && (always() && inputs.lane == 'Browser Appearance')
         uses: actions/upload-artifact@v4
         with:
           name: panel-field-labels-${{ github.sha }}
@@ -348,7 +406,7 @@ jobs:
           retention-days: 14
 
       - name: Retain synthetic staff screen appearance report
-        if: inputs.profile == 'standard' && (always() && inputs.lane == 'Browser A')
+        if: inputs.profile == 'standard' && (always() && inputs.lane == 'Browser Appearance')
         uses: actions/upload-artifact@v4
         with:
           name: staff-screen-appearance-${{ github.sha }}
@@ -358,7 +416,7 @@ jobs:
           retention-days: 14
 
       - name: Retain synthetic private workspace appearance report
-        if: inputs.profile == 'standard' && (always() && inputs.lane == 'Browser A')
+        if: inputs.profile == 'standard' && (always() && inputs.lane == 'Browser Appearance')
         uses: actions/upload-artifact@v4
         with:
           name: private-workspace-appearance-${{ github.sha }}
@@ -450,7 +508,7 @@ jobs:
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
-          node --test --test-concurrency=2 tests/Browser/BuilderDraftInlineTest.mjs tests/Browser/ArticleDraftInlineTest.mjs
+          node --test --test-concurrency=2 tests/Browser/BuilderDraftInlineTest.mjs tests/Browser/ArticleDraftInlineTest.mjs tests/Browser/BlogCopyStartTest.mjs
           node --test tests/Browser/SignupFunnelTest.mjs
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
@@ -624,6 +682,7 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
         run: |
           php tests/Integration/StoreSettingsTransactionTest.php
+          php tests/Integration/StoreEstimatesTransactionTest.php
           php tests/Integration/ForumCategoryTransactionTest.php
 
       - name: Run atomic contact receipt transaction regressions

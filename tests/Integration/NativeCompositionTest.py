@@ -61,6 +61,29 @@ def role(name,io):
 
 
 class PolicyTest(unittest.TestCase):
+    def test_trial_policy_requires_integer_version_and_independently_pinned_helper(self):
+        io=IO()
+        self.assertIn('trial-entitlement.php',c.FILES)
+        with role('root',io):c.Policy('root',io)
+        io.config['trial_entitlements_version']=1;io.seal()
+        with role('root',io):c.Policy('root',io)
+        for bad in (True,False,'1',0,2,None,[],{}):
+            with self.subTest(version=bad):
+                io=IO();io.config['trial_entitlements_version']=bad;io.seal()
+                with role('root',io),self.assertRaisesRegex(c.Unavailable,'trial_policy'):
+                    c.Policy('root',io)
+        for enabled in (False,True):
+            with self.subTest(trial_enabled=enabled):
+                io=IO()
+                if enabled:io.config['trial_entitlements_version']=1
+                io.seal()
+                with role('root',io):policy=c.Policy('root',io)
+                io.data[c.BUNDLE+'/trial-entitlement.php']=b'changed-unaccepted-trial-helper'
+                with role('root',io),self.assertRaises(c.Unavailable):policy.assert_enabled()
+                io.accepted['files']['trial-entitlement.php']=sha(io.data[c.BUNDLE+'/trial-entitlement.php']);io.seal()
+                # Changed acceptance is independently detected by an old context.
+                with role('root',io),self.assertRaises(c.Unavailable):policy.assert_enabled()
+
     def test_process_configuration_capture_is_a_required_serving_source(self):
         self.assertIn('frontend_process_observation', c._SERVING_MODULES)
         for change in ('missing', 'drift'):

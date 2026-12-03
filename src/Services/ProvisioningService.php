@@ -51,7 +51,7 @@ class ProvisioningService
         $existing = $pdo->prepare('SELECT * FROM websites WHERE service_id = :service_id LIMIT 1');
         $existing->execute(['service_id' => $serviceId]);
         $target = $this->app->hostingRuntime()->preflight($service, 'provision', $existing->fetch(PDO::FETCH_ASSOC) ?: null);
-        $this->app->hostingRuntime()->assertCurrentIntent($service, 'provision', $jobId, false, $attempt);
+        $this->app->hostingRuntime()->assertCurrentProvisioningPreparation($service, $target, $jobId, $attempt);
         if ($this->app->hostingRuntime()->usesBrokerPreparation()) {
             $this->provisionBrokerOwned($service, $target, $jobId, $attempt);
             return;
