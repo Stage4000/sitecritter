@@ -123,6 +123,8 @@ for(const width of [390,1280])test('choose an exact saved topic from outside the
     await apply.press('Enter');await page.waitForURL(url=>url.searchParams.get('topic')==='');
     await page.getByRole('heading',{name:'Saved drafts',exact:true}).waitFor();
     assert.equal(posts,0);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    assert.match(await page.locator('body').innerText(),/private drafts.*Publishing is not available/s);
+    const notice=page.getByText('Saving here keeps a private draft. Publishing and automatic scheduling require a separate checked release review.',{exact:true});
+    assert.equal(await notice.isVisible(),true);
+    for(const role of ['button','link'])assert.equal(await page.getByRole(role,{name:/^(?:Publish|Schedule)(?: (?:now|article|publication))?$/i}).count(),0);
     assert.equal((await page.goto(origin+'/services/11/articles')).status(),404);
 });

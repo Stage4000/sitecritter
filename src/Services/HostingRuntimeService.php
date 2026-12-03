@@ -32,6 +32,19 @@ class HostingRuntimeService
         }
     }
 
+    /** Read-only acceptance/target checks before reserving a trial lifecycle intent.
+     * @param array<mixed> $service
+     */
+    public function preflightTrial(array $service): RuntimeTarget
+    {
+        $this->assertAvailable('provision');
+        if (!$this->adapter instanceof \App\Hosting\TrialEntitledHostingRuntime) {
+            throw new RuntimeException('Trial provisioning requires independently accepted trial-aware runtime support.');
+        }
+        $this->adapter->assertTrialPolicyAccepted();
+        return $this->preflight($service,'provision');
+    }
+
     /**
      * @param array<mixed> $service
      * @param array<mixed>|null $website
@@ -49,12 +62,32 @@ class HostingRuntimeService
         return $target;
     }
 
+    /** Authorize the actual worker before either preparation path can mutate state.
+     * @param array<mixed> $service
+     */
+    public function assertCurrentProvisioningPreparation(array $service, RuntimeTarget $target, ?int $jobId, ?ClaimedJobAttempt $attempt): void
+    {
+        $this->assertCurrentIntent($service, 'provision', $jobId, false, $attempt);
+        if ($this->app->config('billing.signup_trials_enabled', false) === true || ($service['billing_status'] ?? null) === 'trialing') {
+            $this->assertTrialPolicyForEffect($target, 'provision');
+            // Policy verification may race a cancellation. Recheck before any preparation.
+            $this->assertStillCurrent($service, 'provision', $jobId, false, false, $attempt);
+        }
+    }
+
     /** Reject delayed jobs before lifecycle writes. This is not a concurrent lock.
      * @param array<mixed> $service
      */
     public function assertCurrentIntent(array $service, string $operation, ?int $jobId, bool $currentRead = false, ?ClaimedJobAttempt $attempt = null): void
     {
-        $this->assertClaimedAttempt($service, $operation, $jobId, $attempt, $currentRead);
+        $payload=$this->assertClaimedAttempt($service, $operation, $jobId, $attempt, $currentRead);
+        // Keep the paid legacy path unchanged. Queued trials retain their marker
+        // so revocation is still checked after trial enablement is turned off.
+        if ($this->app->config('billing.signup_trials_enabled',false)===true
+            || (is_array($payload)&&array_key_exists('trial_terms_sha256',$payload))
+            || in_array($service['billing_status']??null,['trialing','trial_canceled'],true)) {
+            (new TrialRuntimeAuthorizer($this->app))->assertCurrent($service,$operation,$jobId,$payload);
+        }
         $allowed = match ($operation) {
             'provision' => ['queued', 'provisioning', 'failed', 'active'],
             'suspend' => ['suspending', 'suspended'],
@@ -85,10 +118,12 @@ class HostingRuntimeService
         }
     }
 
-    /** @param array<mixed> $service */
-    private function assertClaimedAttempt(array $service, string $operation, ?int $jobId, ?ClaimedJobAttempt $attempt, bool $currentRead): void
+    /** @param array<mixed> $service
+     * @return array<mixed>|null
+     */
+    private function assertClaimedAttempt(array $service, string $operation, ?int $jobId, ?ClaimedJobAttempt $attempt, bool $currentRead): ?array
     {
-        if ($jobId === null && $attempt === null) { return; } // Explicit manual reconciliation.
+        if ($jobId === null && $attempt === null) { return null; } // Explicit manual reconciliation.
         if ($attempt === null || $attempt->jobId !== $jobId) {
             throw new HostingIntentChanged('Hosting runtime requires the exact claimed job attempt.');
         }
@@ -123,6 +158,7 @@ class HostingRuntimeService
                 throw new HostingIntentChanged('Hosting reactivation was superseded by a changed suspension binding.');
             }
         }
+        return $payload;
     }
 
     /** Re-read intent after external effects, before publishing their result.
@@ -225,7 +261,18 @@ class HostingRuntimeService
         );
         $queued = $jobId !== null || $attempt !== null;
         $original = ['id' => $target->serviceId, 'customer_id' => $target->customerId, 'service_type' => 'website_hosting'];
+        if (!$queued && ($this->app->config('billing.signup_trials_enabled',false)===true
+            || $this->adapter instanceof \App\Hosting\TrialEntitledHostingRuntime)) {
+            (new TrialRuntimeAuthorizer($this->app))->assertCurrent($original,$operation,null,null);
+        }
         if ($queued) { $this->assertStillCurrent($original, $operation, $jobId, false, true, $attempt); }
+        if ($queued && ($this->app->config('billing.signup_trials_enabled',false)===true
+            || $this->adapter instanceof \App\Hosting\TrialEntitledHostingRuntime)) {
+            $this->assertTrialPolicyForEffect($target,$operation);
+            // A read-only acceptance verifier may race a cancellation. Recheck
+            // the primary grant after it returns, before invoking any backend.
+            $this->assertStillCurrent($original,$operation,$jobId,false,true,$attempt);
+        }
         $state = $operation === 'suspend' ? 'suspended' : ($operation === 'provision' && $this->usesBrokerPreparation() ? 'runtime_ready' : 'active');
         $operationId = 'hosting:' . $target->serviceId . ':' . $operation . ':' . ($jobId === null ? 'manual' : 'job-' . $jobId);
         $publish = function(callable $write) use($queued, $original, $operation, $jobId, $attempt): void {
@@ -252,5 +299,22 @@ class HostingRuntimeService
         $publish(function() use($target, $context, $state): void {
             $this->app->audit()->log(null, 'hosting.runtime_confirmed', 'service', $target->serviceId, $context + ['state' => $state]);
         });
+    }
+
+    private function assertTrialPolicyForEffect(RuntimeTarget $target,string $operation): void
+    {
+        if ($operation==='suspend') { return; }
+        $query=$this->app->db()->pdo()->prepare('SELECT customer_id,billing_status FROM services WHERE id=?');
+        $query->execute([$target->serviceId]);$service=$query->fetch(\PDO::FETCH_ASSOC);
+        if (!is_array($service)||(int)$service['customer_id']!==$target->customerId) {
+            throw new HostingIntentChanged('Trial runtime tenant changed before the effect.');
+        }
+        if ($service['billing_status']==='trialing') {
+            $this->assertAvailable($operation);
+            if (!$this->adapter instanceof \App\Hosting\TrialEntitledHostingRuntime) {
+                throw new RuntimeException('Trial-aware runtime policy is unavailable.');
+            }
+            $this->adapter->assertTrialPolicyAccepted();
+        }
     }
 }

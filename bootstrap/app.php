@@ -50,6 +50,7 @@ $app->router()->get('/catalog', [App\Controllers\CustomerController::class, 'cat
 $app->router()->get('/trials/{id}', [App\Controllers\SignupTrialController::class, 'show']);
 $app->router()->post('/trials/{id}', [App\Controllers\SignupTrialController::class, 'accept']);
 $app->router()->post('/trials/{id}/cancel', [App\Controllers\SignupTrialController::class, 'cancel']);
+$app->router()->post('/trials/{id}/setup', [App\Controllers\SignupTrialController::class, 'provision']);
 $app->router()->post('/orders', [App\Controllers\CustomerController::class, 'createOrder']);
 $app->router()->post('/orders/free-website', [App\Controllers\CustomerController::class, 'startFreeWebsite']);
 $app->router()->post('/billing/checkout', [App\Controllers\CustomerController::class, 'startStripeCheckout']);
@@ -144,6 +145,9 @@ $app->router()->get('/admin/audit', [App\Controllers\AdminController::class, 'au
 
 
 $app->router()->get('/services/{id}/articles', [App\Controllers\BlogController::class, 'index']);
+$app->router()->get('/services/{id}/articles/planner', [App\Controllers\BlogPlannerController::class, 'index']);
+$app->router()->post('/services/{id}/articles/planner/review', [App\Controllers\BlogPlannerController::class, 'review']);
+$app->router()->post('/services/{id}/articles/planner/move', [App\Controllers\BlogPlannerController::class, 'move']);
 $app->router()->get('/services/{id}/articles/time-preview', [App\Controllers\BlogController::class, 'timePreview']);
 $app->router()->get('/services/{id}/articles/new', [App\Controllers\BlogController::class, 'create']);
 $app->router()->post('/services/{id}/articles/new', [App\Controllers\BlogController::class, 'saveNew']);
