@@ -256,12 +256,13 @@ final class Desk
     }
 
     /** @return list<array<mixed>> */
-    public function inbox(int $workspace, Actor $actor, int $before = PHP_INT_MAX, string $status = '', string $search = '', string $assignment = ''): array
+    public function inbox(int $workspace, Actor $actor, int $before = PHP_INT_MAX, string $status = '', string $search = '', string $assignment = '', string $reading = ''): array
     {
         if ($actor->kind !== 'agent') { throw new SupportError('Agent required.',403); }
         $this->member($workspace,$actor->userId);
         if (!in_array($status, ['', 'open', 'pending', 'resolved'], true)) { throw new SupportError('Choose a valid ticket status.'); }
         if (!in_array($assignment, ['', 'mine', 'unassigned'], true)) { throw new SupportError('Choose a valid ticket assignment filter.'); }
+        if (!in_array($reading, ['', 'unread', 'read'], true)) { throw new SupportError('Choose a valid ticket reading filter.'); }
         $search = trim($search);
         $parameters = [$actor->userId,$workspace,$before];
         if ($status !== '') { $parameters[]=$status; }
@@ -275,12 +276,15 @@ final class Desk
         $assignmentFilter = '';
         if ($assignment === 'mine') { $assignmentFilter = ' AND c.assigned_user_id=?'; $parameters[]=$actor->userId; }
         elseif ($assignment === 'unassigned') { $assignmentFilter = ' AND c.assigned_user_id IS NULL'; }
-        $s = $this->db->prepare('SELECT c.id,c.site_id,c.subject,c.status,c.assigned_user_id,c.version,c.updated_at,
+        $sql = 'SELECT c.id,c.site_id,c.subject,c.status,c.assigned_user_id,c.version,c.updated_at,
             (SELECT COUNT(*) FROM support_messages m WHERE m.conversation_id=c.id
              AND m.workspace_id=c.workspace_id AND m.author_kind=\'visitor\'
              AND m.id>COALESCE((SELECT r.message_id FROM support_reads r
               WHERE r.workspace_id=c.workspace_id AND r.conversation_id=c.id AND r.user_id=?),0)) AS unread
-            FROM support_conversations c WHERE c.workspace_id=? AND c.id<?' . ($status !== '' ? ' AND c.status=?' : '') . $subjectFilter . $assignmentFilter . ' ORDER BY c.id DESC LIMIT 100');
+            FROM support_conversations c WHERE c.workspace_id=? AND c.id<?' . ($status !== '' ? ' AND c.status=?' : '') . $subjectFilter . $assignmentFilter;
+        // Filter the same actor-scoped count before pagination, on both SQLite and MySQL.
+        if ($reading !== '') { $sql = 'SELECT * FROM (' . $sql . ') support_inbox WHERE unread' . ($reading === 'unread' ? '>0' : '=0'); }
+        $s = $this->db->prepare($sql . ' ORDER BY id DESC LIMIT 100');
         $s->execute($parameters); return array_values($s->fetchAll(PDO::FETCH_ASSOC));
     }
 

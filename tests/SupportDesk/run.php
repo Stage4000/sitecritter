@@ -114,4 +114,38 @@ support_check(count($desk->inbox(1,$agent,PHP_INT_MAX,'','Queue fixture',''))===
 support_denied(fn()=>$desk->inbox(1,$agent,PHP_INT_MAX,'','','1 OR 1=1'),400);
 support_denied(fn()=>$desk->inbox(2,$agent,PHP_INT_MAX,'','','mine'),403);
 support_denied(fn()=>$desk->inbox(1,$visitor,PHP_INT_MAX,'','','mine'),403);
+
+// Reading state belongs to the authenticated agent and is filtered before the page limit.
+$ownedId=(int)$owned['id'];$freeId=(int)$free['id'];$otherId=(int)$other['id'];
+$ownedHistory=$desk->history(1,$ownedId,$agent);
+$desk->markRead(1,$ownedId,$agent,(int)$ownedHistory['cursor']);
+support_check(array_column($desk->inbox(1,$agent,PHP_INT_MAX,'','Queue fixture','','read'),'id')==[$ownedId],'read queue uses this agent read cursor');
+support_check(array_column($desk->inbox(1,$agent,PHP_INT_MAX,'','Queue fixture','','unread'),'id')==[$otherId,$freeId],'unread excludes acknowledged visitor content');
+support_check(count($desk->inbox(1,Actor::agent(4),PHP_INT_MAX,'','Queue fixture','','read'))===0,'another agent does not inherit the read acknowledgement');
+support_check(count($desk->inbox(1,Actor::agent(4),PHP_INT_MAX,'','Queue fixture','','unread'))===3,'another agent retains all unread visitor content');
+support_check(array_column($desk->inbox(1,$agent,PHP_INT_MAX,'pending','Queue fixture','mine','read'),'id')==[$ownedId],'reading combines with assignment status and literal search');
+support_check(count($desk->inbox(1,$agent,PHP_INT_MAX,'open','Queue fixture','mine','read'))===0,'reading does not broaden status');
+$desk->send(1,$ownedId,$agent,'reading-internal-001','Only an internal note',true);
+support_check(count($desk->inbox(1,$agent,PHP_INT_MAX,'','Queue fixture','mine','unread'))===0,'internal agent note never creates visitor unread state');
+$newVisitor=Actor::visitor($token);
+$new=$desk->start('site-a','reading-new-fixture',$token,'Reading reopened','Visitor reading fixture');
+$newId=(int)$new['id'];$desk->markRead(1,$newId,$agent,(int)$desk->history(1,$newId,$agent)['cursor']);
+$desk->send(1,$newId,$newVisitor,'reading-followup-001','A later visitor message');
+support_check(array_column($desk->inbox(1,$agent,PHP_INT_MAX,'','Reading reopened','','unread'),'id')==[$newId],'new visitor message returns an acknowledged conversation to unread');
+$desk->markRead(1,$newId,$agent,(int)$desk->history(1,$newId,$agent)['cursor']);
+support_check(count($desk->inbox(1,$agent,PHP_INT_MAX,'','Reading reopened','','unread'))===0,'explicit read acknowledgement removes that conversation from unread');
+$searchRows=$desk->inbox(1,$agent,PHP_INT_MAX,'','Findable subject');
+foreach(array_slice($searchRows,0,21) as$row){$rid=(int)$row['id'];$desk->markRead(1,$rid,$agent,(int)$desk->history(1,$rid,$agent)['cursor']);}
+$unreadPage=$desk->inbox(1,$agent,PHP_INT_MAX,'','Findable subject','','unread');
+support_check(count($unreadPage)===100,'unread filtering occurs before the one hundred ticket limit');
+support_check(!array_intersect(array_column($unreadPage,'id'),array_column(array_slice($searchRows,0,21),'id')),'read tickets are absent even when newer than the unread page');
+support_check(count($desk->inbox(1,$agent,(int)$unreadPage[99]['id'],'','Findable subject','','unread'))===0,'unread cursor reaches the final oldest matching ticket');
+support_check(count($desk->inbox(1,$agent,PHP_INT_MAX,'','Findable subject','','read'))===21,'read queue returns exactly acknowledged matching tickets');
+support_check(count($desk->inbox(1,Actor::agent(4),PHP_INT_MAX,'','Findable subject','','unread'))===100,'other agent paging uses its own unread frontier');
+support_denied(fn()=>$desk->inbox(1,$agent,PHP_INT_MAX,'','','','unread OR 1=1'),400);
+support_denied(fn()=>$desk->inbox(1,$visitor,PHP_INT_MAX,'','','','unread'),403);
+support_denied(fn()=>$desk->inbox(2,$agent,PHP_INT_MAX,'','','','read'),403);
+$db->exec('UPDATE support_members SET active=0 WHERE user_id=1');
+support_denied(fn()=>$desk->inbox(1,$agent,PHP_INT_MAX,'','','','unread'),403);
+$db->exec('UPDATE support_members SET active=1 WHERE user_id=1');
 echo "PASS: ".$GLOBALS['support_assertions']." support security/lifecycle assertions\n";
