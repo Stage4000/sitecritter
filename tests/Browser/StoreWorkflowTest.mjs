@@ -1104,3 +1104,34 @@ for(const [width,javascript] of [[390,false],[1440,true]])test(`saved date filte
     await fits(page);assert.deepEqual(responses.at(-1).state,before);
     assert.equal(before.jobs,0);assert.deepEqual(before.published,['.','..']);
 });
+
+for (const [width, javaScriptEnabled] of [[390, false], [1440, true]]) {
+    test(`stock count worksheets download all filtered pages without changing stock at ${width}px, JS ${javaScriptEnabled}`, {timeout:45000}, async t => {
+        const { page, fixture, responses } = await environment(t, width, javaScriptEnabled);
+        assert.equal((await fixture({method:'POST',path:base+'/products/new',form:productFields})).status,302);
+        for (let n=1;n<=28;n++) assert.equal((await fixture({method:'POST',path:product+'/variants/new',form:{...variantFields,
+            name:n===1?'=SUM(1,2)':'Countable '+n,sku:'COUNT-'+n,stock_quantity:'2'}})).status,302);
+        await fixture({method:'POST',path:product+'/variants/new',form:{...variantFields,name:'Count plenty',sku:'COUNT-HIGH',stock_quantity:'80'}});
+        assert.equal((await fixture({method:'POST',path:base+'/settings',form:{...csrf,settings_identity:'1:1:10:20',revision:'0',low_stock_threshold:'3'}})).status,302);
+        const path=product+'/variants?stock=low&q=COUNT&before=4';
+        await page.goto(origin+path);
+        const link=page.getByRole('link',{name:'Download stock count worksheet (CSV)',exact:true});
+        assert.equal(await link.getAttribute('href'),product+'/variants/stock-count?stock=low&q=COUNT');
+        await page.getByText('Your saved stock stays unchanged.',{exact:false}).waitFor();
+        const before=responses.at(-1).state;
+        const pending=page.waitForEvent('download');await keyboard(page,link);const download=await pending;
+        assert.equal(download.suggestedFilename(),'sitecritter-stock-count-1.csv');
+        const csv=readFileSync(await download.path(),'utf8');
+        assert.ok(csv.startsWith('\uFEFF'));assert.equal(csv.trimEnd().split('\r\n').length,29);
+        for (const expected of ['Counted units','Count notes','COUNT-28','COUNT-1','Low stock',"'=SUM(1,2)"]) assert.ok(csv.includes(expected),expected);
+        assert.ok(!csv.includes('COUNT-HIGH'));assert.equal(page.url(),origin+path);
+        assert.equal(responses.at(-1).headers['Content-Type'],'text/csv; charset=utf-8');
+        assert.equal(responses.at(-1).headers['Cache-Control'],'private, no-store, max-age=0');
+        assert.deepEqual(responses.at(-1).state,before);await fits(page);
+        await page.goto(origin+product+'/variants/stock-count?stock=wrong');
+        await page.getByRole('heading',{name:'Stock worksheet unavailable',exact:true}).waitFor();
+        const back=page.getByRole('link',{name:'Back to variants and stock',exact:true});
+        await Promise.all([page.waitForURL(origin+product+'/variants'),keyboard(page,back)]);
+        assert.deepEqual(responses.at(-1).state,before);await fits(page);
+    });
+}

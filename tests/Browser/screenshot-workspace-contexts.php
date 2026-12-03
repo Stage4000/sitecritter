@@ -39,6 +39,7 @@ function screenshot_workspace_context(string $view, string $route, array $base):
       'messages'=>[$message],'archiveView'=>false,'canChangeInbox'=>true,'delivery_settings'=>['revision'=>1],
       'platform_enabled'=>false,'recipient'=>'owner@example.invalid','enabled'=>false,
     ]);
+    if($view==='customer/store-stock-worksheet-unavailable')$data['notice']='Narrow the stock filters to download a complete worksheet.';
     if(str_contains($view,'article')||str_contains($view,'blog-'))$data['workspaceSection']='articles';
     if($view==='customer/article-time-preview'){$data['localTime']='';$data['timezone']='';$data['timezones']=['UTC','Europe/London'];$data['timeResult']=null;}
     if ($view === 'customer/blog-release-review') {

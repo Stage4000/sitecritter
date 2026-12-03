@@ -272,7 +272,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $save('state-support-code', $render('support/code', ['code'=>'synthetic-example-not-a-live-code','customerId'=>1], 'admin'), ['kind'=>'error','view'=>'support/code','role'=>'admin']);
     $save('state-support-unavailable', $render('support/unavailable', ['canEnd'=>true], 'admin'), ['kind'=>'error','view'=>'support/unavailable','role'=>'admin']);
     $save('error-404', $render('errors/404', $base, 'public'), ['kind' => 'error', 'route' => '/missing-fixture-page', 'view' => 'errors/404', 'role' => 'public']);
-    foreach (['articles-unavailable','forum-unavailable','messages-unavailable','paid-access-unavailable','store-products-unavailable','store-quote-variant-picker','statistics-error','builder-support-widget','media-unavailable'] as $name) {
+    foreach (['articles-unavailable','forum-unavailable','messages-unavailable','paid-access-unavailable','store-products-unavailable','store-stock-worksheet-unavailable','store-quote-variant-picker','statistics-error','builder-support-widget','media-unavailable'] as $name) {
         $view = 'customer/' . $name;
         $save('state-' . $name, $render($view, screenshot_workspace_context($view, '', $base), 'customer'), ['kind'=>'error','view'=>$view,'role'=>'customer']);
     }

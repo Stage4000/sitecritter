@@ -186,6 +186,7 @@ $app->router()->get('/services/{id}/store/products/{productId}/preview', [App\Co
 $app->router()->get('/services/{id}/store/products/{productId}', [App\Controllers\StoreProductsController::class, 'edit']);
 $app->router()->post('/services/{id}/store/products/{productId}', [App\Controllers\StoreProductsController::class, 'update']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants', [App\Controllers\StoreProductsController::class, 'variants']);
+$app->router()->get('/services/{id}/store/products/{productId}/variants/stock-count', [App\Controllers\StoreProductsController::class, 'stockCountWorksheet']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants/new', [App\Controllers\StoreProductsController::class, 'createVariant']);
 $app->router()->post('/services/{id}/store/products/{productId}/variants/new', [App\Controllers\StoreProductsController::class, 'storeVariant']);
 $app->router()->get('/services/{id}/store/products/{productId}/variants/{variantId}', [App\Controllers\StoreProductsController::class, 'editVariant']);
