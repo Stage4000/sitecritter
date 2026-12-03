@@ -1,4 +1,6 @@
 <?php
+$after = $after ?? null;
+$nextAfter = $nextAfter ?? null;
 $quoteSearch = $quoteSearch ?? '';
 $quoteSearchInvalid = $quoteSearchInvalid ?? false;
 $quoteListSuffix = $quoteListSuffix ?? '';
@@ -31,6 +33,7 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
             <div><a class="site-link" href="<?= e($clearRelatedPath) ?>">Clear recorded item filter</a></div>
         </section>
     <?php endif; ?>
+    <a class="site-link mb-3" href="/services/<?= e((string) $service['id']) ?>/store/estimates">Multi-item estimates</a>
     <form method="get" action="<?= e($quotesPath) ?>" class="card card-body mb-3" role="search" aria-label="Saved quotes">
         <?php if ($quoteRelatedId !== null): ?><input type="hidden" name="related" value="<?= e((string) $quoteRelatedId) ?>"><?php endif; ?>
         <label class="form-label fw-semibold" for="quote-search">Find a saved quote by item name or SKU</label>
@@ -67,11 +70,11 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
         <?php if ($quoteSearchInvalid): ?><p role="alert" class="alert alert-warning">Enter a single search of 80 characters or fewer, without line breaks.</p><?php endif; ?>
     <?php elseif ($drafts === []): ?>
         <?php if ($quoteSearch !== '' || $quoteDateQuery !== [] || $quoteRelatedId !== null): ?>
-            <h2 class="h4"><?= $before === null ? 'No matching quotes' : 'No older matching quotes' ?></h2>
+            <h2 class="h4"><?= $after !== null ? 'No newer matching quotes' : ($before === null ? 'No matching quotes' : 'No older matching quotes') ?></h2>
             <p>Try a different item name, SKU or saved date range, or clear a filter.</p>
         <?php else: ?>
-            <h2 class="h4"><?= $before === null ? 'No saved quotes yet' : 'No older quotes' ?></h2>
-            <?php if ($before === null): ?><p>Open a saved product or variant to prepare a private price estimate.</p><?php endif; ?>
+            <h2 class="h4"><?= $after !== null ? 'No newer quotes' : ($before === null ? 'No saved quotes yet' : 'No older quotes') ?></h2>
+            <?php if ($before === null && $after === null): ?><p>Open a saved product or variant to prepare a private price estimate.</p><?php endif; ?>
         <?php endif; ?>
     <?php else: ?>
         <ul class="list-unstyled vstack gap-3">
@@ -90,9 +93,10 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
             <?php endforeach; ?>
         </ul>
     <?php endif; ?>
-    <?php if (!$quoteSearchInvalid && !$quoteDatesInvalid && ($nextBefore !== null || $before !== null)): ?>
+    <?php if (!$quoteSearchInvalid && !$quoteDatesInvalid && ($nextBefore !== null || $nextAfter !== null || $before !== null || $after !== null)): ?>
         <nav aria-label="Quote pages">
-            <?php if ($before !== null): ?><a class="site-link" href="<?= e($newestQuotesPath) ?>">Newest quotes</a><?php endif; ?>
+            <?php if ($before !== null || $after !== null): ?><a class="site-link" href="<?= e($newestQuotesPath) ?>">Newest quotes</a><?php endif; ?>
+            <?php if ($nextAfter !== null): ?><a class="site-link" href="<?= e($quotesPath . '?' . http_build_query($quoteSearchQuery + ['after' => $nextAfter], '', '&', PHP_QUERY_RFC3986)) ?>">Newer quotes</a><?php endif; ?>
             <?php if ($nextBefore !== null): ?><a class="site-link" href="<?= e($quotesPath . '?' . http_build_query($quoteSearchQuery + ['before' => $nextBefore], '', '&', PHP_QUERY_RFC3986)) ?>">Older quotes</a><?php endif; ?>
         </nav>
     <?php endif; ?>

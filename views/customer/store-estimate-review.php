@@ -1,0 +1,29 @@
+<?php $estimateHeading = 'Review current item terms'; require __DIR__ . '/partials/store-estimate-start.php'; ?>
+    <a class="site-link mb-3" href="<?= e($estimatePath) ?>">Back to working estimate</a>
+    <p>Accepting current terms updates this working line only. Previous fixed copies keep their original item details and amounts.</p>
+    <div class="estimate-comparison">
+        <section class="card card-body" aria-labelledby="estimate-recorded-heading"><h2 class="h4" id="estimate-recorded-heading">Saved working terms</h2>
+            <p><?= e($line['product_name']) ?><?= $line['variant_name'] === null ? '' : ' · ' . e($line['variant_name']) ?></p>
+            <dl><dt>Recorded SKU</dt><dd><?= e($line['sku']) ?></dd><dt>Saved unit price</dt><dd><?= e(\App\Services\StoreCheckoutDrafts::formatAmount($line['unit_price_minor'])) ?> USD</dd><dt>Saved quantity</dt><dd><?= e((string) $line['quantity']) ?></dd></dl>
+        </section>
+        <section class="card card-body" aria-labelledby="estimate-current-heading"><h2 class="h4" id="estimate-current-heading">Current catalog terms</h2>
+            <?php if ($current === null): ?><p>The original item is no longer available in this website’s current catalog. Keep the recorded line for reference, or remove it before saving a new fixed copy.</p><?php else: ?>
+                <?php $source = $current['source']; ?><p><?= e($source['product_name']) ?><?= $source['variant_name'] === null ? '' : ' · ' . e($source['variant_name']) ?></p>
+                <dl><dt>Current SKU</dt><dd><?= e($source['sku']) ?></dd><dt>Current unit price</dt><dd><?= e($source['price']) ?> USD</dd><?php if ($source['stock_quantity'] !== null): ?><dt>Recorded stock</dt><dd><?= e((string) $source['stock_quantity']) ?></dd><?php endif; ?></dl>
+                <?php if ($current['eligibility'] !== ''): ?><p class="alert alert-warning" role="alert"><?= e($current['eligibility']) ?> Remove this line and choose a current product or option if needed.</p><?php endif; ?>
+            <?php endif; ?>
+        </section>
+    </div>
+    <?php if ($current !== null && $current['eligibility'] === ''): ?>
+        <form method="post" class="card card-body mt-3" action="<?= e($estimatePath . '/items/' . (int) $line['id'] . '/review') ?>"<?= $notice !== '' ? ' aria-describedby="estimate-notice"' : '' ?>>
+            <?php require __DIR__ . '/partials/store-estimate-fields.php'; ?>
+            <input type="hidden" name="product_revision" value="<?= e((string) $current['source']['product_revision']) ?>">
+            <?php if ($current['source']['variant_revision'] !== null): ?><input type="hidden" name="variant_revision" value="<?= e((string) $current['source']['variant_revision']) ?>"><?php endif; ?>
+            <label class="form-label fw-semibold" for="estimate-review-quantity">Quantity with current terms</label>
+            <input class="form-control estimate-input estimate-quantity" id="estimate-review-quantity" name="quantity" inputmode="numeric" maxlength="10" required value="<?= e($entry['quantity'] ?? (string) $line['quantity']) ?>">
+            <p>Choose this only after reviewing the current item and unit price above. It does not reserve stock or confirm future availability.</p>
+            <div><button class="btn btn-primary estimate-action" type="submit">Accept current terms for this item</button></div>
+        </form>
+    <?php endif; ?>
+    <a class="site-link mt-3" href="<?= e($estimatePath . '/items/' . (int) $line['id'] . '/remove') ?>">Remove this item instead</a>
+</div>

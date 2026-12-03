@@ -98,4 +98,20 @@ $now=1000000+2592001;support_denied(fn()=>$devices->authenticate($device,1),401)
 $db->exec('UPDATE support_workspaces SET enabled=0 WHERE id=1');
 support_denied(fn()=>$devices->issue(1,1),403);
 support_denied(fn()=>$desk->history(1,$id,$agent),404);
+// Queue filtering derives ownership from the authenticated actor and combines with status/search.
+$db->exec('UPDATE support_workspaces SET enabled=1 WHERE id=1;UPDATE users SET is_active=1 WHERE id=4');$now=1000000;
+$owned=$desk->start('site-a','queue-owned-fixture',bin2hex(random_bytes(32)),'Queue fixture own','Owned queue fixture');
+$free=$desk->start('site-a','queue-free-fixture',bin2hex(random_bytes(32)),'Queue fixture free','Unassigned queue fixture');
+$other=$desk->start('site-a','queue-other-fixture',bin2hex(random_bytes(32)),'Queue fixture other','Other queue fixture');
+$desk->update(1,(int)$owned['id'],$agent,(int)$owned['version'],'pending',1);
+$db->prepare('UPDATE support_conversations SET assigned_user_id=4 WHERE id=?')->execute([$other['id']]);
+support_check(array_column($desk->inbox(1,$agent,PHP_INT_MAX,'','Queue fixture','mine'),'id')==[$owned['id']],'mine uses current agent');
+support_check(array_column($desk->inbox(1,Actor::agent(4),PHP_INT_MAX,'','Queue fixture','mine'),'id')==[$other['id']],'mine changes with the authenticated actor');
+support_check(array_column($desk->inbox(1,$agent,PHP_INT_MAX,'','Queue fixture','unassigned'),'id')==[$free['id']],'unassigned excludes other owners');
+support_check(count($desk->inbox(1,$agent,PHP_INT_MAX,'open','Queue fixture','mine'))===0,'queue combines with status');
+support_check(count($desk->inbox(1,$agent,PHP_INT_MAX,'pending','Queue fixture','mine'))===1,'queue combines with status and subject search');
+support_check(count($desk->inbox(1,$agent,PHP_INT_MAX,'','Queue fixture',''))===3,'all assignments retains the normal queue');
+support_denied(fn()=>$desk->inbox(1,$agent,PHP_INT_MAX,'','','1 OR 1=1'),400);
+support_denied(fn()=>$desk->inbox(2,$agent,PHP_INT_MAX,'','','mine'),403);
+support_denied(fn()=>$desk->inbox(1,$visitor,PHP_INT_MAX,'','','mine'),403);
 echo "PASS: ".$GLOBALS['support_assertions']." support security/lifecycle assertions\n";
