@@ -8,9 +8,15 @@ $quoteDatesInvalid = $quoteDatesInvalid ?? false;
 $quoteFromDate = $quoteFromDate ?? '';
 $quoteThroughDate = $quoteThroughDate ?? '';
 $quoteDateQuery = $quoteDatesInvalid ? [] : (($quoteFromDate === '' ? [] : ['saved_from' => $quoteFromDate]) + ($quoteThroughDate === '' ? [] : ['saved_through' => $quoteThroughDate]));
-$quoteSearchQuery = ($quoteSearch === '' ? [] : ['q' => $quoteSearch]) + $quoteDateQuery;
-$clearSearchPath = $quotesPath . ($quoteDateQuery === [] ? '' : '?' . http_build_query($quoteDateQuery, '', '&', PHP_QUERY_RFC3986));
-$clearDatesPath = $quotesPath . ($quoteSearch === '' ? '' : '?' . http_build_query(['q' => $quoteSearch], '', '&', PHP_QUERY_RFC3986));
+$quoteRelatedId = $quoteRelatedId ?? null;
+$relatedQuote = $relatedQuote ?? null;
+$relatedQuery = $quoteRelatedId === null ? [] : ['related' => $quoteRelatedId];
+$quoteSearchQuery = ($quoteSearch === '' ? [] : ['q' => $quoteSearch]) + $quoteDateQuery + $relatedQuery;
+$clearSearchPath = $quotesPath . (($quoteDateQuery + $relatedQuery) === [] ? '' : '?' . http_build_query($quoteDateQuery + $relatedQuery, '', '&', PHP_QUERY_RFC3986));
+$clearDatesQuery = ($quoteSearch === '' ? [] : ['q' => $quoteSearch]) + $relatedQuery;
+$clearDatesPath = $quotesPath . ($clearDatesQuery === [] ? '' : '?' . http_build_query($clearDatesQuery, '', '&', PHP_QUERY_RFC3986));
+$clearRelatedQuery = ($quoteSearch === '' ? [] : ['q' => $quoteSearch]) + $quoteDateQuery;
+$clearRelatedPath = $quotesPath . ($clearRelatedQuery === [] ? '' : '?' . http_build_query($clearRelatedQuery, '', '&', PHP_QUERY_RFC3986));
 $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_build_query($quoteSearchQuery, '', '&', PHP_QUERY_RFC3986));
 ?>
 <div class="site-workspace store-quotes-preview" style="overflow-wrap:anywhere">
@@ -19,7 +25,16 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <p>Private saved estimates only — not published. Opening a quote previews its recorded item, quantity and price; checkout is not enabled.</p>
     <a class="site-link mb-3" href="<?= e($productsPath) ?>">Back to products</a>
+    <?php if ($relatedQuote !== null): ?>
+        <section class="card card-body mb-3" aria-label="Recorded item history">
+            <h2 class="h4">Same recorded item as Quote <?= e((string) $relatedQuote['id']) ?></h2>
+            <p><?= e($relatedQuote['product_name']) ?><?php if ($relatedQuote['variant_name'] !== null): ?> · <?= e($relatedQuote['variant_name']) ?><?php else: ?> · No option selected<?php endif; ?></p>
+            <p>Quotes share this recorded source item, even if its name or SKU changed. Each estimate keeps its own saved terms; current availability is not confirmed here.</p>
+            <div><a class="site-link" href="<?= e($clearRelatedPath) ?>">Clear recorded item filter</a></div>
+        </section>
+    <?php endif; ?>
     <form method="get" action="<?= e($quotesPath) ?>" class="card card-body mb-3" role="search" aria-label="Saved quotes">
+        <?php if ($quoteRelatedId !== null): ?><input type="hidden" name="related" value="<?= e((string) $quoteRelatedId) ?>"><?php endif; ?>
         <label class="form-label fw-semibold" for="quote-search">Find a saved quote by item name or SKU</label>
         <input class="form-control" style="min-height:48px" type="search" id="quote-search" name="q" maxlength="80"
             value="<?= e($quoteSearch) ?>" aria-describedby="quote-search-help"<?= $quoteSearchInvalid ? ' aria-invalid="true"' : '' ?>>
@@ -46,14 +61,14 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
     </form>
     <?php if (!$quoteSearchInvalid && !$quoteDatesInvalid && isset($quoteResultTotal)): ?>
         <p class="text-break" data-quote-result-summary>
-            <strong><?= e((string) $quoteResultTotal) ?> <?= ($quoteSearch !== '' || $quoteDateQuery !== []) ? 'matching saved' : 'saved' ?> <?= $quoteResultTotal === 1 ? 'quote' : 'quotes' ?></strong>
+            <strong><?= e((string) $quoteResultTotal) ?> <?= ($quoteSearch !== '' || $quoteDateQuery !== [] || $quoteRelatedId !== null) ? 'matching saved' : 'saved' ?> <?= $quoteResultTotal === 1 ? 'quote' : 'quotes' ?></strong>
             · <?= e((string) count($drafts)) ?> on this page
         </p>
     <?php endif; ?>
     <?php if ($quoteSearchInvalid || $quoteDatesInvalid): ?>
         <?php if ($quoteSearchInvalid): ?><p role="alert" class="alert alert-warning">Enter a single search of 80 characters or fewer, without line breaks.</p><?php endif; ?>
     <?php elseif ($drafts === []): ?>
-        <?php if ($quoteSearch !== '' || $quoteDateQuery !== []): ?>
+        <?php if ($quoteSearch !== '' || $quoteDateQuery !== [] || $quoteRelatedId !== null): ?>
             <h2 class="h4"><?= $after !== null ? 'No newer matching quotes' : ($before === null ? 'No matching quotes' : 'No older matching quotes') ?></h2>
             <p>Try a different item name, SKU or saved date range, or clear a filter.</p>
         <?php else: ?>

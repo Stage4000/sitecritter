@@ -17,7 +17,7 @@ final class StoreCheckoutDrafts
     }
 
     /** @return array<mixed> */
-    public function workspace(int $customerId, int $serviceId, ?int $draftId = null, ?int $before = null, string $search = '', ?int $after = null, ?string $fromDate = null, ?string $throughDate = null): array
+    public function workspace(int $customerId, int $serviceId, ?int $draftId = null, ?int $before = null, string $search = '', ?int $after = null, ?int $relatedDraftId = null, ?string $fromDate = null, ?string $throughDate = null): array
     {
         $catalog = $this->app->storeProducts()->workspace($customerId, $serviceId);
         $scope = ['website' => (int) $catalog['website']['id'], 'customer' => $customerId, 'service' => $serviceId];
@@ -31,7 +31,7 @@ final class StoreCheckoutDrafts
                 WHERE current_variant.id=q.variant_id AND current_variant.product_id=q.product_id
                     AND current_variant.website_id=q.website_id)
                 THEN q.variant_id ELSE NULL END AS current_variant_id';
-        $sql = 'SELECT q.id, q.product_name, q.variant_name, q.sku, q.quantity, q.currency, q.unit_price_minor, q.subtotal_minor, q.created_at' . $currentTargets . '
+        $sql = 'SELECT q.id, q.product_id, q.variant_id, q.product_name, q.variant_name, q.sku, q.quantity, q.currency, q.unit_price_minor, q.subtotal_minor, q.created_at' . $currentTargets . '
             FROM website_store_checkout_drafts q
             INNER JOIN websites w ON w.id = q.website_id
             INNER JOIN services s ON s.id = w.service_id AND s.customer_id = q.customer_id
@@ -44,6 +44,19 @@ final class StoreCheckoutDrafts
                 throw new DomainException('Saved quote unavailable.');
             }
             return $catalog + ['draft' => $draft, 'previewAccent' => $this->app->storeProducts()->previewAccent($customerId, $serviceId)];
+        }
+        $relatedQuote = null;
+        if ($relatedDraftId !== null) {
+            $relatedQuote = $this->rows($sql . ' AND q.id = :related_draft', $scope + ['related_draft' => $relatedDraftId])[0] ?? null;
+            if ($relatedQuote === null) { throw new DomainException('Saved quote unavailable.'); }
+            $sql .= ' AND q.product_id = :related_product';
+            $scope['related_product'] = (int) $relatedQuote['product_id'];
+            if ($relatedQuote['variant_id'] === null) {
+                $sql .= ' AND q.variant_id IS NULL';
+            } else {
+                $sql .= ' AND q.variant_id = :related_variant';
+                $scope['related_variant'] = (int) $relatedQuote['variant_id'];
+            }
         }
         if ($search !== '') {
             $pattern = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
@@ -106,7 +119,7 @@ final class StoreCheckoutDrafts
             }
         }
         return array_replace($catalog, ['drafts' => $drafts, 'before' => $before, 'after' => $after,
-            'nextBefore' => $next, 'nextAfter' => $newer, 'quoteResultTotal' => $resultTotal]);
+            'nextBefore' => $next, 'nextAfter' => $newer, 'relatedQuote' => $relatedQuote, 'quoteResultTotal' => $resultTotal]);
     }
 
     /** @return array<mixed> */
