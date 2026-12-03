@@ -299,13 +299,15 @@ jobs:
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
           php tests/Browser/render-forum-fixtures.php "$FORUM_TEST_HTML_DIR"
-          node --test tests/Browser/EmailAlertSettingsInlineTest.mjs
-          node --test tests/Browser/StoreMediaTest.mjs
+          # These browser files use isolated fixtures; keep the Support servers serial.
+          node --test --test-concurrency=2 \
+            tests/Browser/EmailAlertSettingsInlineTest.mjs \
+            tests/Browser/StoreMediaTest.mjs \
+            tests/Browser/PanelSidebarTest.mjs
           node --test tests/Browser/ForumCategoryTest.mjs
           node --test tests/Browser/ForumThreadTest.mjs
           node --test tests/Browser/ForumModerationTest.mjs
           node --test tests/Browser/WorkspaceNavigationTest.mjs
-          node --test tests/Browser/PanelSidebarTest.mjs
           node --test tests/Browser/SupportDeskTest.mjs
           node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
@@ -423,9 +425,11 @@ jobs:
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-browser" playwright-core@1.57.0 bootstrap@5.3.3
           php tests/Browser/render-editor-fixtures.php "$BUILDER_TEST_HTML_DIR"
-          node --test tests/Browser/EmailAlertSettingsInlineTest.mjs
-          node --test tests/Browser/PanelSidebarTest.mjs
-          node --test tests/Browser/StoreMediaTest.mjs
+          # These browser files use isolated fixtures; keep the Support servers serial.
+          node --test --test-concurrency=2 \
+            tests/Browser/EmailAlertSettingsInlineTest.mjs \
+            tests/Browser/StoreMediaTest.mjs \
+            tests/Browser/PanelSidebarTest.mjs
           node --test tests/Browser/SupportDeskTest.mjs
           node --test tests/Browser/SupportSetupScopeTest.mjs
           node --test tests/Browser/SupportBuilderTest.mjs
