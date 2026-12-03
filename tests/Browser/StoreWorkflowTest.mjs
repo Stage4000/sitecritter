@@ -1135,3 +1135,42 @@ for (const [width, javaScriptEnabled] of [[390, false], [1440, true]]) {
         assert.deepEqual(responses.at(-1).state,before);await fits(page);
     });
 }
+
+for (const [width, javaScriptEnabled] of [[390,false],[1440,true]]) {
+    test(`review saved stock history in another tab and preserve unsaved quantities at ${width}px, JS ${javaScriptEnabled}`, {timeout:45000}, async t=>{
+        const {page,context,fixture,responses}=await environment(t,width,javaScriptEnabled);
+        await fixture({method:'POST',path:base+'/products/new',form:productFields});
+        await fixture({method:'POST',path:product+'/variants/new',form:variantFields});
+        for(let revision=1;revision<=28;revision++) assert.equal((await fixture({method:'POST',path:variant,form:{...variantFields,
+            revision:String(revision),stock_quantity:String(revision)}})).status,302);
+        await page.goto(origin+variant+'?before=4&stock=low&q=Blue');
+        await page.getByLabel('Stock on hand',{exact:true}).fill('999');
+        const before=responses.at(-1).state;
+        const popup=context.waitForEvent('page');
+        await keyboard(page,page.getByRole('link',{name:'View saved stock history (new tab)',exact:true}));
+        const history=await popup;history.setDefaultTimeout(5000);
+        await history.getByRole('heading',{name:'Saved stock history',exact:true}).waitFor();
+        assert.equal(new URL(history.url()).searchParams.get('list_before'),'4');
+        assert.equal(new URL(history.url()).searchParams.get('q'),'Blue');
+        assert.equal(await history.locator('ol[aria-label="Saved stock records"] > li').count(),25);
+        await history.getByText('Currently saved stock on hand: 28',{exact:true}).waitFor();
+        assert.equal(await page.getByLabel('Stock on hand',{exact:true}).inputValue(),'999');
+        assert.deepEqual(responses.at(-1).state,before);await fits(history);
+        await Promise.all([history.waitForURL(url=>url.searchParams.has('before')),keyboard(history,history.getByRole('link',{name:'Older stock records',exact:true}))]);
+        await history.getByRole('heading',{name:'Initial stock recorded',exact:true}).waitFor();
+        assert.equal(await history.locator('ol[aria-label="Saved stock records"] > li').count(),4);
+        assert.equal(await history.getByRole('link',{name:'Back to saved variant',exact:true}).getAttribute('href'),variant+'?before=4&stock=low&q=Blue');
+        await Promise.all([history.waitForURL(url=>!url.searchParams.has('before')),keyboard(history,history.getByRole('link',{name:'Newest stock records',exact:true}))]);
+        assert.equal(await history.locator('ol[aria-label="Saved stock records"] > li').count(),25);
+        assert.deepEqual(responses.at(-1).state,before);await fits(history);
+        const failed=await fixture({path:variant+'/stock-history',historyStorage:false});
+        assert.equal(failed.status,503);assert.equal(failed.headers['Cache-Control'],'private, no-store, max-age=0');
+        await history.route('**/stock-history?failure=fixture',route=>route.fulfill({status:failed.status,headers:failed.headers,body:failed.body}));
+        await history.goto(origin+variant+'/stock-history?failure=fixture');
+        await history.getByRole('heading',{name:'Stock history unavailable',exact:true}).waitFor();await fits(history);
+        await Promise.all([history.waitForURL(origin+variant),keyboard(history,history.getByRole('link',{name:'Back to saved variant',exact:true}))]);
+        assert.equal(await history.getByLabel('Stock on hand',{exact:true}).inputValue(),'28');
+        assert.deepEqual(responses.at(-1).state,before);
+        await history.close();assert.equal(await page.getByLabel('Stock on hand',{exact:true}).inputValue(),'999');
+    });
+}

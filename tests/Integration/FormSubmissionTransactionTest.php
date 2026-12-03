@@ -70,6 +70,8 @@ try {
     echo "[PASS] MariaDB ambient transaction and caller work preserved\n";$passed++;
     // Disposable fixture only: remove the new incoming outbox FK before testing MyISAM rejection.
     $pdo->exec('ALTER TABLE form_delivery_intents DROP FOREIGN KEY fk_form_delivery_intent_submission');
+    // Only the disposable engine probe needs to fit MyISAM's smaller key limit.
+    $pdo->exec('ALTER TABLE audit_logs DROP INDEX idx_audit_store_variant_history');
     $foreignKeys=['website_form_submissions'=>['fk_form_submissions_website','fk_form_submissions_page'],'service_events'=>['fk_service_events_service'],'audit_logs'=>['fk_audit_logs_actor']];
     foreach($foreignKeys as $table=>$keys) {
         foreach($keys as $key){$pdo->exec('ALTER TABLE '.$table.' DROP FOREIGN KEY '.$key);}

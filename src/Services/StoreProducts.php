@@ -330,6 +330,40 @@ final class StoreProducts
         });
     }
 
+    /** Private retained inventory history; no stock or audit rows are modified.
+     * @return array<mixed>
+     */
+    public function stockHistoryWorkspace(int $customerId, int $serviceId, int $productId, int $variantId, int $actorId, ?int $before = null): array
+    {
+        if ($before !== null && $before < 1) throw new DomainException('Invalid history page.');
+        $this->requireCurrentActor($actorId, $customerId, false);
+        $context = $this->variantWorkspace($customerId, $serviceId, $productId, $variantId, null, false);
+        $websiteId = (int) $context['website']['id'];
+        // CASE prevents malformed legacy JSON from breaking the scoped read on either SQL engine.
+        $document = "CASE WHEN JSON_VALID(a.context_json) THEN a.context_json ELSE '{}' END";
+        $sql = 'SELECT a.id, a.context_json, a.created_at, u.name AS actor_name FROM audit_logs a
+            LEFT JOIN users u ON u.id = a.actor_user_id AND u.customer_id = :actor_customer
+            WHERE a.entity_type = \'website_store_variant\' AND a.entity_id = :variant
+                AND a.action = \'store.variant_draft_saved\'
+                AND CAST(JSON_EXTRACT(' . $document . ', \'$.website_id\') AS CHAR) = :website_context
+                AND CAST(JSON_EXTRACT(' . $document . ', \'$.product_id\') AS CHAR) = :product_context';
+        $parameters = ['actor_customer'=>$customerId, 'variant'=>$variantId,
+            'website_context'=>(string) $websiteId, 'product_context'=>(string) $productId];
+        if ($before !== null) { $sql .= ' AND a.id < :before'; $parameters['before'] = $before; }
+        $records = $this->rows($sql . ' ORDER BY a.id DESC LIMIT ' . (self::PAGE_SIZE + 1), $parameters);
+        $next = null;
+        if (count($records) > self::PAGE_SIZE) {
+            array_pop($records);
+            $next = (int) $records[self::PAGE_SIZE - 1]['id'];
+        }
+        $history = [];
+        foreach ($records as $record) {
+            $entry = StoreStockHistoryEntry::fromRow($record, $websiteId, $productId);
+            if ($entry !== null) $history[] = $entry;
+        }
+        return array_replace($context, ['history'=>$history, 'historyBefore'=>$before, 'historyNextBefore'=>$next]);
+    }
+
     /** @return array<mixed> */
     public function settingsWorkspace(int $customerId, int $serviceId): array
     {

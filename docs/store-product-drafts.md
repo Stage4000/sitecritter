@@ -132,3 +132,33 @@ actor restrictions, bounded counts, malformed input and read-only recovery.
 Browser checks exercise a real download and keyboard navigation on a narrow
 screen without JavaScript and on a desktop with JavaScript. Human stock-count,
 screen-reader and physical-device acceptance remain open.
+
+## Saved stock history
+
+Open **View saved stock history (new tab)** from a saved variant. The separate
+tab keeps any unsaved quantity or other edits in the original editor. History
+shows the currently saved option and its earlier retained save records, newest
+first, with native links to older records and back to the same filtered list.
+
+A record distinguishes the initial count, a quantity change, and a save that did
+not change stock. It shows previous/saved units, the change, recorded time,
+editor and saved variant version when those details are available. Missing or
+invalid older quantity details are labelled incomplete rather than shown as
+zero. The editor name reflects the current account name; unavailable editor
+identities are not guessed. Some older saves may have no history record.
+
+History is read-only. Use the existing variant editor to make a deliberate new
+stock change after reviewing any discrepancy. Reading records does not undo a
+save, reserve stock, create an order or contact a payment provider. History for
+deleted options is not exposed by this workspace.
+
+Migration `081_store_variant_history_index.sql` adds an entity/action lookup
+index on existing audit records. The owner read verifies the current customer
+actor, website/product/variant and each record's website/product context before
+showing a bounded page. Arbitrary audit context is never rendered.
+
+Local checks cover record projection, exact integer bounds, native paging and
+return context, incomplete legacy records, current actor/tenant restrictions,
+unchanged stock/audits, SQL-engine behavior and no-JavaScript/mobile recovery.
+Automated browser/source checks are separate from human, assistive-technology,
+physical-device and live-publishing acceptance.

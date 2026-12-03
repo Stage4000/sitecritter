@@ -241,6 +241,52 @@ final class StoreProductsController
         catch (Throwable) { return null; }
     }
 
+    public function stockHistory(Request $request): Response
+    {
+        $headers = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer', 'X-Content-Type-Options'=>'nosniff'];
+        $variantPath = null;
+        try {
+            $user = $this->app->auth()->refreshUser();
+            if ($user === null) return $this->app->redirect('/login')->withHeaders($headers);
+            $roles = (array) ($user['roles'] ?? []);
+            if (in_array('admin', $roles, true)) return $this->app->redirect('/admin')->withHeaders($headers);
+            if (!in_array('customer', $roles, true)) return $this->app->render('customer/store-products-unavailable', [], 403)->withHeaders($headers);
+            $customer = $this->number($user['customer_id'] ?? null, 1);
+            $actor = $this->number($user['id'] ?? null, 1);
+            $service = $this->number($request->route('id'), 1);
+            $product = $this->number($request->route('productId'), 1);
+            $variant = $this->number($request->route('variantId'), 1);
+            $variantPath = '/services/' . $service . '/store/products/' . $product . '/variants/' . $variant;
+            $before = $request->input('before') === null ? null : $this->number($request->input('before'), 1);
+            $context = $this->app->storeProducts()->stockHistoryWorkspace($customer, $service, $product, $variant, $actor, $before);
+            // Return hints select only native list context, never a destination or source identity.
+            $return = [];
+            try {
+                if ($request->input('list_before') !== null) $return['before'] = $this->number($request->input('list_before'), 1);
+            } catch (DomainException) { /* Ignore a malformed optional list hint. */ }
+            $stock = $request->input('stock');
+            if (is_string($stock) && in_array($stock, ['out','low','unavailable'], true)) $return['stock'] = $stock;
+            $search = $request->input('q');
+            if (is_string($search) && mb_check_encoding($search, 'UTF-8') && mb_strlen($search, 'UTF-8') <= 80
+                && preg_match('/[\x00-\x1F\x7F]/', $search) !== 1 && trim($search) !== '') $return['q'] = trim($search);
+            $context['variantListSuffix'] = $return === [] ? '' : '?' . http_build_query($return, '', '&', PHP_QUERY_RFC3986);
+            $historyQuery = $return;
+            if (isset($historyQuery['before'])) { $historyQuery['list_before'] = $historyQuery['before']; unset($historyQuery['before']); }
+            $context['historyQuery'] = $historyQuery;
+            $context['variantsPath'] = '/services/' . $service . '/store/products/' . $product . '/variants';
+            $context['variantPath'] = $context['variantsPath'] . '/' . $variant;
+            $context['historyPath'] = $context['variantPath'] . '/stock-history';
+            $context['workspaceSection'] = 'products';
+            return $this->app->render('customer/store-stock-history', $context)->withHeaders($headers);
+        } catch (\App\Services\StoreWritePermissionChanged) {
+            return $this->app->render('customer/store-products-unavailable', [], 403)->withHeaders($headers);
+        } catch (DomainException) {
+            return $this->app->render('customer/store-products-unavailable', [], 404)->withHeaders($headers);
+        } catch (Throwable) {
+            return $this->app->render('customer/store-stock-history-unavailable', ['variantPath'=>$variantPath], 503)->withHeaders($headers);
+        }
+    }
+
     public function stockCountWorksheet(Request $request): Response
     {
         $headers = ['Cache-Control'=>'private, no-store, max-age=0', 'Referrer-Policy'=>'no-referrer', 'X-Content-Type-Options'=>'nosniff'];
