@@ -207,8 +207,10 @@ jobs:
           MIGRATION_TEST_PASSWORD: migration-fixture-only
           SIGNUP_TRIAL_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-consent
           TRIAL_SETUP_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-setup
+          ADMIN_TRIAL_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-monitor
         run: |
-          mkdir -p "$SIGNUP_TRIAL_HTML_DIR" "$TRIAL_SETUP_HTML_DIR"
+          mkdir -p "$SIGNUP_TRIAL_HTML_DIR" "$TRIAL_SETUP_HTML_DIR" "$ADMIN_TRIAL_HTML_DIR"
+          php tests/Integration/AdminTrialEnrollmentsTest.php
           php tests/Integration/SignupTrialEnrollmentTest.php
           php tests/Integration/SignupTrialReviewTest.php
           php tests/Integration/SignupTrialConversionTest.php
@@ -221,12 +223,13 @@ jobs:
         env:
           SIGNUP_TRIAL_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-consent
           TRIAL_SETUP_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-setup
+          ADMIN_TRIAL_HTML_DIR: ${{ runner.temp }}/sitecritter-trial-monitor
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sitecritter-trial-browser/node_modules/playwright-core/index.mjs
           FORMS_BOOTSTRAP_CSS: ${{ runner.temp }}/sitecritter-trial-browser/node_modules/bootstrap/dist/css/bootstrap.min.css
           CHROMIUM_BIN: /usr/bin/google-chrome
         run: |
           npm install --ignore-scripts --no-save --package-lock=false --prefix "$RUNNER_TEMP/sitecritter-trial-browser" playwright-core@1.57.0 bootstrap@5.3.3
-          node --test tests/Browser/SignupTrialReviewTest.mjs tests/Browser/TrialSetupReviewTest.mjs
+          node --test tests/Browser/SignupTrialReviewTest.mjs tests/Browser/TrialSetupReviewTest.mjs tests/Browser/AdminTrialEnrollmentsTest.mjs
 
       - name: Run unprivileged installer component acceptance
         if: inputs.lane == 'Backend'
