@@ -497,7 +497,7 @@ test('find private thread titles by category using only the keyboard on a phone'
     assert.ok(await search.evaluate(el => el === document.activeElement));
     await page.keyboard.type('SEARCHABLE');
     await page.keyboard.press('Enter');
-    await page.waitForURL(origin + root + '/threads?category=1&q=SEARCHABLE');
+    await page.waitForURL(origin + root + '/threads?category=1&lock=&q=SEARCHABLE');
     await page.getByRole('link', { name: 'Searchable title', exact: false }).waitFor();
     await fits(page);
     await keyboard(page, page.getByRole('link', { name: 'Clear search', exact: true }));
@@ -593,3 +593,46 @@ test('invalid Forum search explains recovery without showing unfiltered private 
     assert.equal(responses.at(-1).status, 200);
     await fits(page);
 });
+
+for(const [width,javaScriptEnabled] of [[390,false],[1280,true]]) {
+    test(`triage private Forum lock states across search category paging and return at ${width}px, JS ${javaScriptEnabled}`,{timeout:45000},async t=>{
+        const {page,fixture,responses}=await environment(t,width,javaScriptEnabled);
+        const csrf={_csrf:'forum-browser-token'};
+        for(let id=1;id<=56;id++){
+            assert.equal((await fixture({method:'POST',path:root+'/categories/1/threads/new',form:{...csrf,action:'save',category_revision:'1',
+                title:'Triage topic '+id,body:'Private discussion '+id,create_key:id.toString(16).padStart(32,'0')}})).status,303);
+            if(id%2===1)assert.equal((await fixture({method:'POST',path:root+'/threads/'+id,form:{...csrf,action:'lock',category_revision:'1',thread_revision:'1'}})).status,303);
+        }
+        const before=responses.length===0?(await fixture({path:root+'/threads'})):responses.at(-1);
+        await page.goto(origin+root+'/threads');
+        await page.getByLabel('Thread lock status',{exact:true}).selectOption('locked');
+        await page.getByRole('searchbox',{name:'Search thread titles',exact:true}).fill('Triage topic');
+        await Promise.all([page.waitForURL(url=>url.searchParams.get('lock')==='locked'&&url.searchParams.get('q')==='Triage topic'),keyboard(page,page.getByRole('button',{name:'Search',exact:true}))]);
+        assert.equal(await page.locator('[data-forum-component="thread-v1"]').count(),25);
+        assert.equal(await page.getByRole('link',{name:'Triage topic 56',exact:true}).count(),0);await fits(page);
+        await page.keyboard.press('Shift+Tab');
+        await Promise.all([page.waitForURL(url=>url.searchParams.has('before')),keyboard(page,page.getByRole('link',{name:'Older threads',exact:true}))]);
+        const older=page.url();assert.equal(await page.locator('[data-forum-component="thread-v1"]').count(),3);
+        await keyboard(page,page.getByRole('link',{name:'Triage topic 1',exact:true}));
+        await page.getByRole('heading',{name:'Edit thread',exact:true}).waitFor();
+        const back=page.getByRole('link',{name:'Back to thread results',exact:true});
+        const returnUrl=new URL(await back.getAttribute('href'),origin);
+        assert.equal(returnUrl.pathname,new URL(older).pathname);
+        assert.deepEqual([...returnUrl.searchParams].sort(),[...new URL(older).searchParams].sort());
+        await Promise.all([page.waitForURL(url=>url.pathname===returnUrl.pathname&&JSON.stringify([...url.searchParams].sort())===JSON.stringify([...returnUrl.searchParams].sort())),keyboard(page,back)]);
+        const directory=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Browse threads by category'})});
+        await keyboard(page,directory.locator('summary'));
+        await Promise.all([page.waitForURL(url=>url.searchParams.get('category')==='1'&&!url.searchParams.has('before')),keyboard(page,directory.getByRole('link',{name:'Questions <guide>',exact:true}))]);
+        assert.equal(new URL(page.url()).searchParams.get('lock'),'locked');
+        assert.equal(new URL(page.url()).searchParams.get('q'),'Triage topic');
+        await Promise.all([page.waitForURL(url=>!url.searchParams.has('lock')),keyboard(page,page.getByRole('link',{name:'Clear lock filter',exact:true}))]);
+        assert.equal(new URL(page.url()).searchParams.get('category'),'1');
+        assert.equal(await page.getByRole('searchbox',{name:'Search thread titles',exact:true}).inputValue(),'Triage topic');
+        await page.goto(origin+root+'/threads?category=1&q=Triage%20topic&lock%5B%5D=locked&before=bad');
+        assert.equal(responses.at(-1).status,422);assert.equal(await page.locator('[data-forum-component="thread-v1"]').count(),0);
+        await page.getByText('No thread results are shown until the filter is corrected.',{exact:false}).waitFor();await fits(page);
+        await Promise.all([page.waitForURL(url=>!url.searchParams.has('lock[]')),keyboard(page,page.getByRole('link',{name:'Clear lock filter',exact:true}))]);
+        for(const field of ['threads','categories','replies','reports','decisions','reportDecisions'])assert.deepEqual(responses.at(-1)[field],before[field]);
+        await fits(page);
+    });
+}

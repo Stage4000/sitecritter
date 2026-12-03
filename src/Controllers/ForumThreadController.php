@@ -69,26 +69,32 @@ final class ForumThreadController
             $searchInvalid = $rawSearch !== null && (!is_string($rawSearch) || strlen($rawSearch) > 480
                 || !mb_check_encoding($rawSearch, 'UTF-8') || mb_strlen($search, 'UTF-8') > 120);
             if ($searchInvalid) { $search = ''; }
+            $rawLock = $screen === 'list' || $returnFromList ? $request->input('lock') : null;
+            $lockInvalid = $rawLock !== null && !in_array($rawLock, ['', 'locked', 'unlocked'], true);
+            $lockFilter = !$lockInvalid && is_string($rawLock) ? $rawLock : '';
+            $filterInvalid = $searchInvalid || $lockInvalid;
             $threads = $this->app->forumThreads();
             $context = $threads->workspace($customerId, $serviceId, $categoryId, $threadId,
-                $screen === 'list' && !$searchInvalid ? $this->optionalId($request->input('before')) : null,
-                $screen === 'list' ? $search : '');
+                $screen === 'list' && !$filterInvalid ? $this->optionalId($request->input('before')) : null,
+                $screen === 'list' ? $search : '', $screen === 'list' && !$filterInvalid ? $lockFilter : '');
             $context += ['workspaceSection' => 'forum', 'workspaceForumEditor' => true];
 
             if ($screen === 'list') {
                 $directory = $this->app->forumCategories()->workspace($customerId, $serviceId);
                 $context['threadCategoryLinks'] = $directory['categories'];
                 $context['threadCategoryLinksMore'] = $directory['nextBefore'] !== null;
-                return $this->app->render('customer/forum-threads', $context + ['threadSearch' => $search, 'threadSearchInvalid' => $searchInvalid],
-                    $searchInvalid ? 422 : 200);
+                return $this->app->render('customer/forum-threads', $context + ['threadSearch' => $search, 'threadSearchInvalid' => $searchInvalid,
+                    'threadLockFilter'=>$lockFilter, 'threadLockFilterInvalid'=>$lockInvalid],
+                    $filterInvalid ? 422 : 200);
             }
-            if ($returnFromList && !$searchInvalid) {
+            if ($returnFromList && !$filterInvalid) {
                 // Use only authorized scope, bounded search and a positive internal list cursor.
                 $cursor = filter_var($request->input('before'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-                if ($search !== '' || $cursor !== false) {
+                if ($search !== '' || $cursor !== false || $lockFilter !== '') {
                     $query = array_filter([
                         'category' => $returnScope === 'category' ? (int) $context['category']['id'] : null,
                         'q' => $search !== '' ? $search : null,
+                        'lock' => $lockFilter !== '' ? $lockFilter : null,
                         'before' => $cursor !== false ? $cursor : null,
                     ], static fn (mixed $value): bool => $value !== null);
                     $context['threadResultsPath'] = '/services/' . $serviceId . '/forum/threads?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
