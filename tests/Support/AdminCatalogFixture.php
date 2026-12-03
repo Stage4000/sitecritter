@@ -28,8 +28,15 @@ final class AdminCatalogFixture
         $this->priorSession = $_SESSION ?? null;
         $this->priorUri = $_SERVER['REQUEST_URI'] ?? null;
         $_SESSION = ['_csrf_token'=>'catalog-fixture-token'];
-        $this->pdo = new PDO('sqlite::memory:', '', '', [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
-        $this->pdo->sqliteCreateFunction('NOW', static fn (): string => '2026-12-03 12:00:00');
+        $database = new \App\Database\Database(['dsn' => 'sqlite::memory:', 'user' => '', 'pass' => '',
+            'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]]);
+        $this->pdo = $database->pdo();
+        $now = static fn (): string => '2026-12-03 12:00:00';
+        if ($this->pdo instanceof \Pdo\Sqlite) {
+            $this->pdo->createFunction('NOW', $now);
+        } else {
+            $this->pdo->sqliteCreateFunction('NOW', $now);
+        }
         $this->pdo->exec("CREATE TABLE users(id INTEGER PRIMARY KEY,name TEXT,is_active INTEGER);
             CREATE TABLE roles(id INTEGER PRIMARY KEY,name TEXT);
             CREATE TABLE user_roles(user_id INTEGER,role_id INTEGER);
