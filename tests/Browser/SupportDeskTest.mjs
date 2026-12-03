@@ -1,4 +1,4 @@
-import { test, before, after } from 'node:test';
+import { test as nodeTest, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -15,6 +15,12 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const php = process.env.PHP_BINARY || 'php';
 let browser;
+// Direct invocations retain the whole serial suite. CI opts into one of
+// three disjoint shards, each with its own runner and Chromium instance.
+const shard = process.env.SUPPORT_BROWSER_SHARD;
+assert.ok(shard === undefined || /^[123]$/.test(shard), 'SUPPORT_BROWSER_SHARD must be 1, 2, or 3');
+const cases = [];
+const test = shard ? (...args) => { cases.push(args); } : nodeTest;
 before(async () => {
     // The certificate belongs only to an isolated loopback HTTPS fixture.
     // No CA/trust store is changed and no public TLS acceptance is claimed.
@@ -1436,4 +1442,30 @@ for(const [width,timezoneId] of [[320,'America/New_York'],[1280,'Europe/Berlin']
   assert.equal(await visitor.locator('#messages time').count(),0);assert.equal(await visitor.locator('#messages').innerText(),'');
   assert.equal(JSON.parse(fixture('counts')).messages,before.messages,'Rendering and replacing history do not send messages.');
  });
+}
+
+if (shard) {
+    // Approximate hosted seconds from the SupportDesk TAP timings. The first
+    // compatibility shard also runs the existing non-SupportDesk browser files.
+    const weights = [
+        [/^support visitor\/agent keyboard|: (validation|recovery|pending)$/, 21],
+        [/^a browser notification failure|^saved visitor recovery/, 16],
+        [/^late reply |^uncertain support reply|: polling$/, 11],
+        [/^fixture retries|^visitor message saved times|^recovering a conversation/, 9],
+        [/^older support tickets|^rejected message drafts|^offline visitor reply|^polling preserves|^an unsent reply|^manager setup|^default assigned inbox|^ticket links|^stable ticket references|^choosing yourself|^saved visitor conversation topic|^replaced visitor conversation/, 6],
+    ];
+    const load = [55, 0, 0];
+    const groups = [[], [], []];
+    const scheduled = cases.map((args, index) => ({
+        index, weight: weights.find(([pattern]) => pattern.test(args[0]))?.[1] ?? 3,
+    })).sort((a, b) => b.weight - a.weight || a.index - b.index);
+    for (const { index, weight } of scheduled) {
+        const next = load.indexOf(Math.min(...load));
+        groups[next].push(index);
+        load[next] += weight;
+    }
+    const selected = groups[Number(shard) - 1].sort((a, b) => a - b);
+    assert.ok(selected.length > 0, 'SupportDesk shard selected no cases');
+    console.log('SupportDesk shard %s/3: %d of %d cases', shard, selected.length, cases.length);
+    for (const index of selected) nodeTest(...cases[index]);
 }
