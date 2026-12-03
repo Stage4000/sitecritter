@@ -14,19 +14,44 @@ final class MailboxStatusPolicy
      */
     public function assertCustomerTransition(array $service, array $mailbox, string $target, bool $storageExists): void
     {
+        $reason = $this->transitionBlockReason($service, $mailbox, $target, $storageExists);
+        if ($reason !== null) {
+            throw new RuntimeException($reason);
+        }
+    }
+
+    /**
+     * Read-only guidance from the saved records. Actual storage is checked only on submit.
+     *
+     * @param array<mixed> $service
+     * @param array<mixed> $mailbox
+     */
+    public function recordedBlockReason(array $service, array $mailbox, string $target): ?string
+    {
+        return $this->transitionBlockReason($service, $mailbox, $target, null);
+    }
+
+    /**
+     * @param array<mixed> $service
+     * @param array<mixed> $mailbox
+     */
+    private function transitionBlockReason(array $service, array $mailbox, string $target, ?bool $storageExists): ?string
+    {
         if (!in_array($target, ['active', 'suspended'], true)) {
-            throw new RuntimeException('Unsupported mailbox status change.');
+            return 'Unsupported mailbox status change.';
         }
 
         if (!in_array((string) ($mailbox['status'] ?? ''), ['active', 'suspended'], true)
             || empty($mailbox['provisioned_at'])
             || empty($mailbox['mailbox_path'])
-            || !$storageExists) {
-            throw new RuntimeException('Wait until the mailbox is provisioned and its storage is available before changing its status.');
+            || $storageExists === false) {
+            return 'Wait until the mailbox is provisioned and its storage is available before changing its status.';
         }
 
         if ($target === 'active' && ((string) ($service['status'] ?? '') !== 'active' || (int) ($mailbox['service_hold'] ?? 0) === 1)) {
-            throw new RuntimeException('This mailbox cannot be activated while its email service is on hold.');
+            return 'This mailbox cannot be activated while its email service is on hold.';
         }
+
+        return null;
     }
 }

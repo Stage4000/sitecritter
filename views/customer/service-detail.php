@@ -573,7 +573,12 @@
                             <?php if (!$service['mailboxes']): ?>
                                 <p class="text-muted mb-0">No mailboxes created yet.</p>
                             <?php endif; ?>
+                            <?php $mailboxStatusPolicy = new \App\Services\MailboxStatusPolicy(); ?>
                             <?php foreach ($service['mailboxes'] as $mailbox): ?>
+                                <?php
+                                $mailboxTarget = $mailbox['status'] === 'suspended' ? 'active' : 'suspended';
+                                $mailboxBlockReason = $mailboxStatusPolicy->recordedBlockReason($service, $mailbox, $mailboxTarget);
+                                ?>
                                 <section class="site-mailbox border rounded p-3 bg-white" aria-labelledby="mailbox-address-<?= (int) $mailbox['id'] ?>">
                                     <div class="d-flex flex-wrap gap-2 justify-content-between align-items-start mb-2">
                                         <div>
@@ -583,8 +588,11 @@
                                         <span class="<?= e(status_class($mailbox['status'])) ?>"><?= e($mailbox['status']) ?></span>
                                     </div>
                                     <div class="small text-muted mb-3">Quota <?= e((string) $mailbox['quota_mb']) ?> MB<?php if ($mailbox['provisioned_at']): ?> / provisioned <?= e((string) $mailbox['provisioned_at']) ?><?php endif; ?></div>
-                                    <?php if ($mailbox['last_error']): ?>
-                                        <div class="small text-danger mb-3"><?= e($mailbox['last_error']) ?></div>
+                                    <?php if ($mailbox['status'] === 'failed' || !empty($mailbox['last_error'])): ?>
+                                        <p class="small text-danger mb-1"><?= $mailbox['status'] === 'failed'
+                                            ? 'Mailbox setup did not complete.'
+                                            : 'The last mailbox update did not complete.' ?></p>
+                                        <p class="small mb-3">If you contact SiteCritter support, include this mailbox address. Never share its password.</p>
                                     <?php endif; ?>
                                     <div class="site-mailbox-tools">
                                         <div>
@@ -596,12 +604,21 @@
                                             </form>
                                         </div>
                                         <div>
-                                            <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/status" class="border rounded p-3 h-100">
-                                                <?= csrf_input() ?>
-                                                <input type="hidden" name="status" value="<?= $mailbox['status'] === 'suspended' ? 'active' : 'suspended' ?>">
-                                                <div class="small text-muted mb-3">Temporarily disable or restore mailbox access.</div>
-                                                <button class="btn btn-outline-secondary btn-sm w-100" type="submit" aria-label="<?= e(($mailbox['status'] === 'suspended' ? 'Reactivate mailbox ' : 'Suspend mailbox ') . $mailbox['email_address']) ?>"><?= $mailbox['status'] === 'suspended' ? 'Reactivate mailbox' : 'Suspend mailbox' ?></button>
-                                            </form>
+                                            <?php if ($mailboxBlockReason === null): ?>
+                                                <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/status" class="border rounded p-3 h-100">
+                                                    <?= csrf_input() ?>
+                                                    <input type="hidden" name="status" value="<?= e($mailboxTarget) ?>">
+                                                    <div class="small text-muted mb-3">Temporarily disable or restore mailbox access.</div>
+                                                    <button class="btn btn-outline-secondary btn-sm w-100" type="submit" aria-label="<?= e(($mailboxTarget === 'active' ? 'Reactivate mailbox ' : 'Suspend mailbox ') . $mailbox['email_address']) ?>"><?= $mailboxTarget === 'active' ? 'Reactivate mailbox' : 'Suspend mailbox' ?></button>
+                                                </form>
+                                            <?php else: ?>
+                                                <div class="border rounded p-3 h-100">
+                                                    <h4 class="h6">Mailbox access</h4>
+                                                    <p class="small mb-0"><?= e($mailbox['status'] === 'failed'
+                                                        ? 'Access changes are unavailable until setup succeeds.'
+                                                        : $mailboxBlockReason) ?></p>
+                                                </div>
+                                            <?php endif; ?>
                                         </div>
                                         <div>
                                             <form method="post" action="/services/<?= e((string) $service['id']) ?>/mailboxes/<?= e((string) $mailbox['id']) ?>/responder" class="border rounded p-3 h-100">

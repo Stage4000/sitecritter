@@ -42,8 +42,9 @@ $email = array_merge($website, ['id' => 11, 'name' => 'First email service', 'se
 unset($email['dashboard_domains']);
 foreach ([31 => 'info@first.example.invalid', 32 => 'billing@first.example.invalid'] as $id => $address) {
     $email['mailboxes'][] = ['id' => $id, 'email_address' => $address, 'display_name' => 'Synthetic <Owner>',
-        'status' => $id === 31 ? 'active' : 'suspended', 'quota_mb' => 1024, 'provisioned_at' => null,
-        'last_error' => $id === 31 ? 'Synthetic mailbox provider failure' : null, 'responder_enabled' => 0, 'responder_subject' => '', 'responder_message' => ''];
+        'status' => $id === 31 ? 'active' : 'suspended', 'quota_mb' => 1024, 'provisioned_at' => '2026-12-01 08:00:00',
+        'mailbox_path' => '/private/mail/fixture-' . $id, 'service_hold' => 0,
+        'last_error' => $id === 31 ? 'Synthetic mailbox provider failure: /private/mail/diagnostic.log' : null, 'responder_enabled' => 0, 'responder_subject' => '', 'responder_message' => ''];
 }
 $website['child_services'] = [$email, array_replace($email, ['id' => 91, 'customer_id' => 2, 'name' => 'Foreign mail']),
     array_replace($email, ['id' => 92, 'parent_service_id' => 20, 'name' => 'Other website mail'])];
@@ -74,6 +75,19 @@ while (($line = fgets(STDIN)) !== false) {
         $content = $app->view()->renderStandalone('customer/dashboard', $data);
     } else {
         $service = $path === '/services/10' ? $website : $email;
+        $mailboxFixture = $path === '/services/11' ? ($query['mailbox_fixture'] ?? null) : null;
+        if (in_array($mailboxFixture, ['queued', 'failed', 'held', 'missing'], true)) {
+            $service['mailboxes'][0]['status'] = match ($mailboxFixture) {
+                'held' => 'suspended',
+                'missing' => 'active',
+                default => $mailboxFixture,
+            };
+            if ($mailboxFixture === 'held') {
+                $service['mailboxes'][0]['service_hold'] = 1;
+            } elseif ($mailboxFixture === 'missing') {
+                $service['mailboxes'][0]['mailbox_path'] = null;
+            }
+        }
         if ($path === '/services/12') { $service['id'] = 12; $service['mailboxes'] = []; }
         if ($path === '/services/13' || $path === '/services/14') {
             $service = array_replace($website, ['id' => (int) basename($path), 'status' => 'active', 'child_services' => []]);
