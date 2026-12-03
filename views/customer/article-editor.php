@@ -35,6 +35,7 @@ Review the copied text, title, web address and search details, then choose Save 
 <small id="article-topic-help">Use the same spelling and capitalization to group drafts in a topic archive.
 <?php if (!empty($savedTopics)): ?><?= !empty($savedTopicsLimited) ? 'Suggestions include the first 50 saved topics for this website.' : 'Suggestions use topics already saved on this website, including drafts on older pages.' ?> You can also type a new topic or another exact saved topic.<?php endif; ?></small>
 <?php if (!empty($savedTopics)): ?><datalist id="article-saved-topics"><?php foreach ($savedTopics as $topicChoice): ?><option value="<?= e($topicChoice) ?>"></option><?php endforeach; ?></datalist><?php endif; ?>
+<?php if ($articleId!==null): ?><a class="site-link" href="<?= e('/services/' . (int)$service['id'] . '/articles/topics') ?>" target="_blank" rel="noopener">Organize saved topics (new tab)</a><?php endif; ?>
 </details>
 <details><summary id="article-web-address">Web address and search appearance</summary>
 <label for="article-slug">Article web address</label><input id="article-slug" name="slug" maxlength="150" value="<?= e((string)($values['slug']??'')) ?>" aria-describedby="slug-help"><small id="slug-help">Use lowercase words separated by dashes, such as garden-care. Leave blank to use your title. This does not publish the article.</small>

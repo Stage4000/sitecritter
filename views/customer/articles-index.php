@@ -42,6 +42,7 @@ $filteredPath = $articlesPath . ($filterQuery !== '' ? '?' . $filterQuery : '');
         </form>
     <?php endif; ?>
 
+    <p><a class="site-link" href="<?= e($articlesPath . '/topics') ?>">Organize article topics</a></p>
     <?php if (!empty($savedTopics)): ?>
         <form class="my-4" method="get" action="<?= e($articlesPath) ?>" aria-label="Choose a saved article topic">
             <?php if(isset($titleSearch) && is_string($titleSearch) && $titleSearch !== ''): ?><input type="hidden" name="q" value="<?= e($titleSearch) ?>"><?php endif; ?>
