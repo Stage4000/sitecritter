@@ -1392,3 +1392,48 @@ test('visitor conversation replacement cancels safely and clears confirmed draft
  assert.equal(await visitor.locator('#conversation-topic').isVisible(),false);
  assert.equal(JSON.parse(fixture('counts')).messages,1);
 });
+
+for(const [width,timezoneId] of [[320,'America/New_York'],[1280,'Europe/Berlin']]){
+ test('visitor message saved times preserve UTC and public-only history at '+width+'px in '+timezoneId,{timeout:45000},async t=>{
+  const {context,visitor,agent,origin,fixture}=await environment(t,width,false,true,null,timezoneId);
+  await visitor.emulateMedia({colorScheme:width===320?'dark':'light'});
+  await create(visitor);await open(agent,origin);
+  await agent.getByLabel('Reply',{exact:true}).fill('Public visitor timestamp reply');
+  await agent.getByRole('button',{name:'Send',exact:true}).click();await agent.getByText('Public visitor timestamp reply',{exact:true}).waitFor();
+  await agent.getByLabel('Internal note (agents only)').check();
+  await agent.getByLabel('Reply',{exact:true}).fill('PRIVATE timestamp note');
+  await agent.getByRole('button',{name:'Send',exact:true}).click();await agent.getByText('PRIVATE timestamp note',{exact:true}).waitFor();
+  await visitor.getByLabel('Message',{exact:true}).fill('Timestamp after the public reply');
+  await visitor.getByRole('button',{name:'Send message',exact:true}).click();
+  await visitor.getByText('You: Timestamp after the public reply',{exact:true}).waitFor();
+  const stamps=[1730611800,1730615400,'<script>invalid timestamp</script>'];
+  await context.route('**/support-api.php',async route=>{
+   if(route.request().postDataJSON()?.action!=='visitor-history')return route.continue();
+   const response=await route.fetch(),value=await response.json();
+   value.messages.forEach((message,index)=>{message.created_at=stamps[index]});
+   return route.fulfill({response,json:value});
+  });
+  await visitor.reload();await visitor.getByText('You: Timestamp after the public reply',{exact:true}).waitFor();
+  const rows=visitor.locator('#messages .message');assert.equal(await rows.count(),3);
+  assert.equal(await visitor.locator('#messages time').count(),2);
+  for(let index=0;index<2;index++){
+   const expected=new Date(stamps[index]*1000).toISOString(),time=rows.nth(index).locator('time');
+   assert.equal(await time.getAttribute('datetime'),expected);assert.equal(await time.getAttribute('title'),'Saved '+expected);
+   const label=await visitor.evaluate(seconds=>'Saved '+new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(new Date(seconds*1000)),stamps[index]);
+   assert.equal(await time.innerText(),label);
+  }
+  const labels=await visitor.locator('#messages time').allTextContents();
+  assert.notEqual(labels[0],labels[1],'Saved instants remain distinct across a repeated local clock hour.');
+  assert.equal(await visitor.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone),timezoneId);
+  assert.doesNotMatch(await visitor.locator('#messages').innerText(),/PRIVATE|Invalid Date|invalid timestamp/);
+  assert.equal(await rows.nth(2).locator('time').count(),0,'Invalid server timestamps are omitted without hiding the public message.');
+  await visitor.getByText('Support: Public visitor timestamp reply',{exact:true}).waitFor();
+  const poll=visitor.waitForResponse(r=>r.request().method()==='POST'&&r.request().postDataJSON()?.action==='visitor-history');
+  await poll;assert.equal(await visitor.locator('#messages time').count(),2,'Polling does not duplicate message times.');
+  assert.equal(await visitor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  const before=JSON.parse(fixture('counts'));assert.equal(before.messages,4);
+  visitor.once('dialog',dialog=>dialog.accept());await visitor.getByRole('button',{name:'Start a different conversation',exact:true}).click();
+  assert.equal(await visitor.locator('#messages time').count(),0);assert.equal(await visitor.locator('#messages').innerText(),'');
+  assert.equal(JSON.parse(fixture('counts')).messages,before.messages,'Rendering and replacing history do not send messages.');
+ });
+}
