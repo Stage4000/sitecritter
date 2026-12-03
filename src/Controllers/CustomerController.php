@@ -95,6 +95,7 @@ class CustomerController
         return $this->app->render('customer/dashboard', [
             'inCustomerSupport' => false,
             'invoiceFilterInput' => $request->input('invoice_status'),
+            'invoiceSearchInput' => $request->input('invoice_search'),
             'serviceSearch' => DashboardServiceSearch::query($request->input('service_search')),
             'services' => $services,
             'invoices' => $this->customerInvoices((int) $user['customer_id']),
