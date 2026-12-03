@@ -1,12 +1,16 @@
 <?php
 $variantPath = $variantsPath . '/' . ($variant['id'] ?? 'new');
 $variantListSuffix = $variantListSuffix ?? '';
+parse_str(ltrim($variantListSuffix, '?'), $stockHistoryQuery);
+if (isset($stockHistoryQuery['before'])) { $stockHistoryQuery['list_before'] = $stockHistoryQuery['before']; unset($stockHistoryQuery['before']); }
+$stockHistorySuffix = $stockHistoryQuery === [] ? '' : '?' . http_build_query($stockHistoryQuery, '', '&', PHP_QUERY_RFC3986);
 ?>
 <div class="site-workspace" data-store-draft data-unsaved="<?= $notice !== '' ? 'true' : 'false' ?>" data-save-paused="<?= $recovery ? 'true' : 'false' ?>">
     <p class="text-muted mb-1"><?= e($website['name']) ?></p>
     <h1><?= $variant === null ? 'Add variant' : 'Edit variant draft' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
     <p>Product <strong><?= e($product['name']) ?></strong></p>
+    <?php if ($variant !== null): ?><p><a class="site-link" href="<?= e($variantPath . '/stock-history' . $stockHistorySuffix) ?>" target="_blank" rel="noopener noreferrer">View saved stock history (new tab)</a></p><?php endif; ?>
     <?php if ($notice !== ''): ?>
         <p class="alert alert-warning" role="alert"><?= e($notice) ?></p>
     <?php endif; ?>

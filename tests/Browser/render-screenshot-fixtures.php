@@ -126,6 +126,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/services/{id}/store/products/{productId}/variants', 'customer/store-variant-list', 'customer'],
         ['/services/{id}/store/products/{productId}/variants/new', 'customer/store-variant-editor', 'customer'],
         ['/services/{id}/store/products/{productId}/variants/{variantId}', 'customer/store-variant-editor', 'customer'],
+        ['/services/{id}/store/products/{productId}/variants/{variantId}/stock-history', 'customer/store-stock-history', 'customer'],
         ['/services/{id}/store/settings', 'customer/store-settings', 'customer'],
         ['/services/{id}/store/estimates', 'customer/store-estimate-index', 'customer'],
         ['/services/{id}/store/estimates/new', 'customer/store-estimate-new', 'customer'],
@@ -289,7 +290,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $save('state-support-code', $render('support/code', ['code'=>'synthetic-example-not-a-live-code','customerId'=>1], 'admin'), ['kind'=>'error','view'=>'support/code','role'=>'admin']);
     $save('state-support-unavailable', $render('support/unavailable', ['canEnd'=>true], 'admin'), ['kind'=>'error','view'=>'support/unavailable','role'=>'admin']);
     $save('error-404', $render('errors/404', $base, 'public'), ['kind' => 'error', 'route' => '/missing-fixture-page', 'view' => 'errors/404', 'role' => 'public']);
-    foreach (['articles-unavailable','forum-unavailable','messages-unavailable','paid-access-unavailable','store-products-unavailable','store-quote-variant-picker','statistics-error','builder-support-widget','media-unavailable','store-estimate-recovery','store-estimate-unavailable'] as $name) {
+    foreach (['articles-unavailable','forum-unavailable','messages-unavailable','paid-access-unavailable','store-products-unavailable','store-stock-history-unavailable','store-quote-variant-picker','statistics-error','builder-support-widget','media-unavailable','store-estimate-recovery','store-estimate-unavailable'] as $name) {
         $view = 'customer/' . $name;
         $save('state-' . $name, $render($view, screenshot_workspace_context($view, '', $base), 'customer'), ['kind'=>'error','view'=>$view,'role'=>'customer']);
     }

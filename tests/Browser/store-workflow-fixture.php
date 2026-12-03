@@ -55,10 +55,12 @@ with_store_products_fixture(static function (callable $send, PDO $db, object $fi
             $db->exec('ALTER TABLE website_store_checkout_drafts RENAME TO held_quote_preview');
         }
         if ($input['failAudit'] ?? false) { $db->exec("CREATE TRIGGER fail_settings_audit BEFORE INSERT ON audit_logs BEGIN SELECT RAISE(ABORT,'private-settings-fixture-fault'); END"); }
+        if (($input['historyStorage'] ?? true) === false) $db->exec('ALTER TABLE audit_logs RENAME TO held_history_audits');
         try {
             $response = $send($input['method'] ?? 'GET', $input['path'], $input['form'] ?? [],
                 ($input['signedOut'] ?? false) ? null : ($input['customer'] ?? 1), $input['roles'] ?? ['customer'], $input['server'] ?? []);
         } finally {
+            if (($input['historyStorage'] ?? true) === false) $db->exec('ALTER TABLE held_history_audits RENAME TO audit_logs');
             if ($input['failAudit'] ?? false) { $db->exec('DROP TRIGGER fail_settings_audit'); }
         }
         if (($input['previewStorage'] ?? true) === false) {

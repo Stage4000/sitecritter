@@ -39,6 +39,13 @@ function screenshot_workspace_context(string $view, string $route, array $base):
       'messages'=>[$message],'archiveView'=>false,'canChangeInbox'=>true,'delivery_settings'=>['revision'=>1],
       'platform_enabled'=>false,'recipient'=>'owner@example.invalid','enabled'=>false,
     ]);
+    if(str_contains($view,'store-stock-history')) {
+        $data['variantPath']=$prefix.'/store/products/1/variants/1';
+        $data['historyPath']=$data['variantPath'].'/stock-history';$data['historyQuery']=[];$data['variantListSuffix']='';
+        $data['historyBefore']=null;$data['historyNextBefore']=null;
+        $data['history']=[['id'=>1,'recordedAt'=>'2026-12-03 12:00:00','actor'=>'Synthetic owner',
+          'hasDetails'=>true,'revision'=>'2','previous'=>'3','current'=>'8','change'=>'5','title'=>'Stock changed']];
+    }
     if(str_contains($view,'article')||str_contains($view,'blog-'))$data['workspaceSection']='articles';
     if($view==='customer/article-time-preview'){$data['localTime']='';$data['timezone']='';$data['timezones']=['UTC','Europe/London'];$data['timeResult']=null;}
     if ($view === 'customer/blog-release-review') {
