@@ -2,11 +2,12 @@
 
 declare(strict_types=1);
 
-// No application bootstrap/environment/real database. Real PHP views and builder
-// renderer, explicit view-role contexts, disposable SQLite seed/apply/preview only.
+// Real PHP views and renderers on disposable SQLite. Publication fixtures dispatch
+// actual registered routes on an injected synthetic application; no live accounts or providers.
 require dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/Support/BuilderSocialLinksFixture.php';
 require_once __DIR__ . '/screenshot-workspace-contexts.php';
+require_once __DIR__ . '/screenshot-forum-publication-contexts.php';
 
 set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
     throw new ErrorException($message, 0, $severity, $file, $line);
@@ -156,7 +157,20 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         ['/my-access/{portalKey}', 'member/downloads', 'public'],
         ['/my-access/{portalKey}/pages/{pageId}', 'member/private-page', 'public'],
     ];
+    $forumPublicationScreens = screenshot_forum_publication_screens();
+    foreach ($forumPublicationScreens['routes'] as $forumPublicationRoute => $forumPublicationScreen) {
+        $routes[] = [$forumPublicationRoute, $forumPublicationScreen['view'] ?? '', $forumPublicationScreen['role']];
+    }
     foreach ($routes as $i => [$route, $view, $role]) {
+        if (isset($forumPublicationScreens['routes'][$route])) {
+            $screen = $forumPublicationScreens['routes'][$route];
+            $metadata = ['kind' => 'route', 'route' => $route, 'role' => $role,
+                'renderer' => 'actual Forum owner/public controllers on disposable SQL',
+                'authentication' => 'synthetic injected identities; not live login acceptance'];
+            if (isset($screen['view'])) { $metadata['view'] = $screen['view']; }
+            $save('page-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $screen['html'], $metadata);
+            continue;
+        }
         $data = screenshot_workspace_context($view, $route, $base);
         if ($view === 'customer/article-topics') {
             // Render saved draft/topic context only; never dispatch review or confirmation.
@@ -293,6 +307,8 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         }
         $save('page-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $html, $metadata);
     }
+    $save('state-forum-publication-review', $forumPublicationScreens['review'],
+        ['kind' => 'state', 'view' => 'customer/forum-publication-review', 'role' => 'customer']);
     // The service page also renders a separate mailbox setup state. Include the real view
     // with saved synthetic settings so coverage observes its contextual help partial.
     $mailSetup = $base;

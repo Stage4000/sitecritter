@@ -2,9 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { routeInventory } from './screenshot-inventory.mjs';
-test('Actual registry includes the bodyless private page, PDF and attachment HEAD routes', () => {
+test('Actual registry includes bodyless private downloads and public Forum HEAD routes', () => {
  const routes = routeInventory(readFileSync(new URL('../../bootstrap/app.php', import.meta.url),'utf8'));
- assert.equal(routes.filter(r=>r.method==='HEAD').length,3);
+ assert.equal(routes.filter(r=>r.method==='HEAD').length,6);
+ for(const route of ['/community/{publicationKey}', '/community/{publicationKey}/categories/{categoryId}', '/community/{publicationKey}/threads/{threadId}']) {
+  assert.ok(routes.some(r=>r.method==='HEAD' && r.route===route));
+  assert.ok(routes.some(r=>r.method==='GET' && r.route===route));
+ }
  assert.ok(routes.some(r=>r.method==='HEAD' && r.route==='/my-access/{portalKey}/pages/{pageId}/attachments/{generation}'));
  assert.ok(routes.some(r=>r.route==='/services/{id}/paid-access/private-pages'));
  assert.ok(routes.some(r=>r.route==='/services/{id}/store/quotes'));

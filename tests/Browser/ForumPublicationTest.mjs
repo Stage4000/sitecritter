@@ -1,0 +1,205 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
+const bootstrap = readFileSync(process.env.FORMS_BOOTSTRAP_CSS), origin = 'https://panel.example.invalid', path = '/services/10/forum/publication';
+let browser;
+before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_BIN || '/usr/bin/chromium' }); });
+after(async () => { await browser?.close(); });
+
+async function environment(t, width, javascript, theme) {
+    const child = spawn('php', [fileURLToPath(new URL('./forum-publication-workflow-fixture.php', import.meta.url))]);
+    const lines = createInterface({ input: child.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
+    let stderr = '', pending = Promise.resolve(); child.stderr.on('data', data => { stderr += data; });
+    const completion = once(child, 'exit');
+    assert.equal(JSON.parse((await lines.next()).value).ready, true, stderr);
+    const fixture = input => {
+        const result = pending.then(async () => {
+            child.stdin.write(JSON.stringify(input) + '\n');
+            const line = await lines.next(); assert.equal(line.done, false, stderr);
+            return JSON.parse(line.value);
+        });
+        pending = result.catch(() => {}); return result;
+    };
+    const context = await browser.newContext({ viewport: { width, height: 1000 }, javaScriptEnabled: javascript, colorScheme: theme });
+    if (javascript) await context.addInitScript(theme => { try { localStorage.setItem('sitecritter:appearance', theme); } catch { /* Opaque popup document. */ } }, theme);
+    const errors = [], responses = [], posts = [];
+    context.on('page', page => page.on('pageerror', error => errors.push(error.message)));
+    t.after(async () => {
+        for (const page of context.pages()) await page.close();
+        await context.unrouteAll({ behavior: 'wait' }); await context.close(); await pending;
+        child.stdin.end(); assert.equal((await completion)[0], 0, stderr); assert.equal(stderr, ''); assert.deepEqual(errors, []);
+    });
+    await context.route('**/*', async route => {
+        const request = route.request(), url = new URL(request.url());
+        if (url.href === 'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') return route.fulfill({ contentType: 'text/css', body: bootstrap });
+        assert.equal(url.origin, origin, 'No external request or provider call.');
+        if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204 });
+        if (url.pathname.startsWith('/assets/')) return route.fulfill({ body: readFileSync(new URL('../../public' + url.pathname, import.meta.url)),
+            contentType: url.pathname.endsWith('.css') ? 'text/css' : url.pathname.endsWith('.js') ? 'text/javascript' : 'image/webp' });
+        assert.match(url.pathname, /^\/(?:services\/10\/forum\/publication(?:\/preview)?|community\/[a-f0-9]{32}(?:\/(?:categories|threads)\/[1-9][0-9]*)?)$/);
+        if (request.method() === 'POST') posts.push(new URLSearchParams(request.postData()).get('action'));
+        const result = await fixture({ method: request.method(), path: url.pathname + url.search,
+            formEncoded: request.postData() || '', actor: url.pathname.startsWith('/community/') ? null : 1 });
+        responses.push(result);
+        if (result.headers.Location) return route.fulfill({ status: 200, contentType: 'text/html',
+            headers: { refresh: '0; url=' + new URL(result.headers.Location, origin).href }, body: '' });
+        return route.fulfill({ status: result.status, headers: { 'content-type': 'text/html', ...result.headers }, body: result.body });
+    });
+    const page = await context.newPage(); page.setDefaultTimeout(7000);
+    return { page, context, fixture, responses, posts };
+}
+async function activate(page, target) {
+    await page.keyboard.press('Tab');
+    await target.focus();
+    assert.equal(await target.evaluate(element => element === document.activeElement), true);
+    assert.ok(await target.evaluate(element => {
+        const style = getComputedStyle(element);
+        return element.getBoundingClientRect().height >= 44 && (style.outlineStyle !== 'none' || style.boxShadow !== 'none');
+    }), 'Named action is large and has visible keyboard focus.');
+    const samePage = await target.evaluate(element => element.tagName !== 'A' || element.target !== '_blank');
+    if (samePage) await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.keyboard.press('Enter')]);
+    else await page.keyboard.press('Enter');
+}
+async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'No horizontal overflow.'); }
+async function capture(page, name, width, theme) {
+    await fits(page);
+    if (process.env.FORUM_PUBLICATION_SCREENSHOTS) {
+        mkdirSync(process.env.FORUM_PUBLICATION_SCREENSHOTS, { recursive: true });
+        const filename = name + '-' + width + '-' + theme;
+        await page.screenshot({ path: resolve(process.env.FORUM_PUBLICATION_SCREENSHOTS, filename + '.png'), fullPage: true });
+        writeFileSync(resolve(process.env.FORUM_PUBLICATION_SCREENSHOTS, filename + '.html'), await page.content());
+    }
+}
+async function confirmPublish(page) {
+    await page.getByRole('checkbox', { name: /I have reviewed this content and visitor address/ }).check();
+    await activate(page, page.getByRole('button', { name: 'Publish public discussions', exact: true }));
+    await page.getByRole('heading', { name: 'Current public copy', exact: true }).waitFor();
+}
+async function publicPrivacy(page) {
+    assert.equal(await page.locator('script,form,[data-panel-menu]').count(), 0);
+    assert.equal(await page.locator('a[href^="/services/"],a[href^="/admin"]').count(), 0);
+    const html = await page.content();
+    for (const secret of ['PRIVATE HIDDEN REPLY', 'PRIVATE VISIBLE REPLY', 'PRIVATE REPORT EVIDENCE', 'PRIVATE MODERATION REASON',
+        'PRIVATE UNSELECTED', 'PRIVATE OTHER SITE', 'PRIVATE OTHER ACCOUNT', 'Fixture owner', 'owner@example.invalid']) assert.ok(!html.includes(secret), secret);
+    assert.equal(await page.evaluate(() => window.injected), undefined);
+}
+
+for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'dark']]) {
+    test('owner selects reviews previews publishes reads republishes and withdraws at ' + width + 'px ' + theme + ' JS ' + javascript, { timeout: 90000 }, async t => {
+        const { page, context, fixture, responses } = await environment(t, width, javascript, theme);
+        await fixture({ seedMany: true }); await page.goto(origin + path);
+        assert.deepEqual(responses.at(-1).publications, []);
+        await page.locator('input[name="checked[]"][value="226"]').check();
+        await activate(page, page.getByRole('button', { name: 'Older threads', exact: true }));
+        await page.getByText('1 of 50 selected', { exact: true }).waitFor();
+        await page.locator('input[name="checked[]"][value="100"]').check();
+        await page.getByLabel('Find thread titles', { exact: true }).fill('Welcome');
+        await activate(page, page.getByRole('button', { name: 'Search threads', exact: true }));
+        await page.getByText('2 of 50 selected', { exact: true }).waitFor();
+        assert.equal(await page.locator('input[name="selected[]"][value="226"]').count(), 1);
+        assert.equal(await page.locator('input[name="checked[]"][value="100"]').isChecked(), true);
+        assert.deepEqual(responses.at(-1).publications, []);
+        await capture(page, 'selection', width, theme);
+        await activate(page, page.getByRole('button', { name: 'Review public copy', exact: true }));
+        await page.getByRole('heading', { name: 'Visitor address', exact: true }).waitFor();
+        const state = responses.at(-1);
+        assert.equal(state.publications.length, 1); assert.equal(state.publications[0].state, 'private');
+        const key = state.publications[0].public_key, publicUrl = origin + '/community/' + key;
+        assert.match(key, /^[a-f0-9]{32}$/);
+        assert.equal(await page.getByRole('link', { name: publicUrl, exact: true }).getAttribute('href'), publicUrl);
+        assert.equal((await fixture({ path: '/community/' + key, actor: null })).status, 404);
+        await capture(page, 'review', width, theme);
+        const popup = context.waitForEvent('page');
+        await activate(page, page.getByRole('link', { name: 'Open private reading preview (new tab)', exact: true }));
+        const preview = await popup; await preview.getByRole('heading', { name: 'Community', exact: true }).waitFor();
+        assert.equal(await preview.evaluate(() => window.opener), null);
+        const previewRows = responses.at(-1).publications;
+        await activate(preview, preview.getByRole('link', { name: 'Welcome <group>', exact: true }));
+        await preview.getByRole('heading', { name: 'Welcome <group>', exact: true }).waitFor();
+        await activate(preview, preview.getByRole('link', { name: 'Welcome <thread>', exact: true }));
+        await preview.getByRole('heading', { name: 'Welcome <thread>', exact: true }).waitFor();
+        assert.ok((await preview.getByRole('article').innerText()).includes('Opening <script>'));
+        assert.equal(await preview.locator('script,form').count(), 0);
+        await capture(preview, 'private-preview-thread', width, theme);
+        assert.deepEqual(responses.at(-1).publications, previewRows, 'Preview navigation never changes a publication.');
+        await preview.close(); await confirmPublish(page);
+        assert.equal(responses.at(-1).publications[0].state, 'published');
+        const visitor = await context.newPage(); await visitor.goto(publicUrl);
+        await publicPrivacy(visitor); await capture(visitor, 'public-index', width, theme);
+        await activate(visitor, visitor.getByRole('link', { name: 'Welcome <group>', exact: true }));
+        await capture(visitor, 'public-category', width, theme);
+        await activate(visitor, visitor.getByRole('link', { name: 'Welcome <thread>', exact: true }));
+        await publicPrivacy(visitor); await capture(visitor, 'public-thread', width, theme);
+        await fixture({ privateEdit: { title: 'Changed private title', body: 'Changed private opening message' } });
+        await visitor.reload(); await visitor.getByRole('heading', { name: 'Welcome <thread>', exact: true }).waitFor();
+        assert.ok(!(await visitor.content()).includes('Changed private opening message'));
+        await page.goto(origin + path);
+        await page.getByLabel('Find thread titles', { exact: true }).fill('Changed private');
+        await activate(page, page.getByRole('button', { name: 'Search threads', exact: true }));
+        await page.locator('.forum-opening-message > summary').filter({ hasText: 'Review or remove selected titles' }).press('Enter');
+        await activate(page, page.getByRole('button', { name: 'Clear selection', exact: true }));
+        await page.getByText('0 of 50 selected', { exact: true }).waitFor();
+        await page.locator('input[name="checked[]"][value="100"]').check();
+        await activate(page, page.getByRole('button', { name: 'Review public copy', exact: true }));
+        await page.getByRole('heading', { name: 'Changed private title', exact: true }).waitFor();
+        await confirmPublish(page); assert.equal(Number(responses.at(-1).publications[0].revision), 2);
+        await visitor.reload(); await visitor.getByRole('heading', { name: 'Changed private title', exact: true }).waitFor();
+        await visitor.getByText('Changed private opening message', { exact: true }).waitFor(); await publicPrivacy(visitor);
+        await page.locator('.forum-opening-message > summary').filter({ hasText: 'Withdraw public discussions' }).press('Enter');
+        await page.getByRole('checkbox', { name: /Remove this public copy from visitor access/ }).check();
+        await activate(page, page.getByRole('button', { name: 'Withdraw public discussions', exact: true }));
+        await page.getByText(/Withdrawn\. The public address no longer/).waitFor();
+        assert.equal(responses.at(-1).publications[0].state, 'withdrawn');
+        await visitor.reload(); await visitor.getByRole('heading', { name: 'Reading area unavailable', exact: true }).waitFor();
+        assert.equal(responses.at(-1).status, 404); await capture(page, 'withdrawn', width, theme);
+    });
+}
+
+test('stale and unknown outcomes retain selection and require a fresh explicit review', { timeout: 60000 }, async t => {
+    const { page, context, fixture, responses, posts } = await environment(t, 390, true, 'dark');
+    await page.goto(origin + path); await page.locator('input[name="checked[]"][value="100"]').check();
+    await activate(page, page.getByRole('button', { name: 'Review public copy', exact: true }));
+    await fixture({ privateEdit: { title: 'Changed before approval', body: 'New private source' } });
+    await page.getByRole('checkbox', { name: /I have reviewed this content/ }).check();
+    await activate(page, page.getByRole('button', { name: 'Publish public discussions', exact: true }));
+    await page.getByRole('alert').filter({ hasText: 'changed' }).waitFor();
+    assert.equal(responses.at(-1).status, 409);
+    assert.equal(await page.locator('input[name="selected[]"][value="100"]').count(), 1);
+    assert.equal(await page.getByRole('button', { name: 'Review public copy', exact: true }).isDisabled(), true);
+    const popup = context.waitForEvent('page');
+    await activate(page, page.getByRole('link', { name: 'Open a fresh selection copy (new tab)', exact: true }));
+    const fresh = await popup; await fresh.getByRole('heading', { name: 'Public discussions', exact: true }).waitFor();
+    await activate(fresh, fresh.getByRole('button', { name: 'Review public copy', exact: true }));
+    await fresh.getByRole('heading', { name: 'Changed before approval', exact: true }).waitFor();
+    await fixture({ commitFault: 'after' });
+    await fresh.getByRole('checkbox', { name: /I have reviewed this content/ }).check();
+    await activate(fresh, fresh.getByRole('button', { name: 'Publish public discussions', exact: true }));
+    await fresh.getByRole('alert').filter({ hasText: 'outcome could not be confirmed' }).waitFor();
+    assert.equal(responses.at(-1).status, 503); assert.equal(responses.at(-1).publications[0].state, 'published');
+    assert.equal(await fresh.getByRole('button', { name: 'Review public copy', exact: true }).isDisabled(), true);
+    assert.equal(await fresh.locator('input[name="selected[]"][value="100"]').count(), 1);
+    assert.equal(posts.filter(action => action === 'publish').length, 2, 'No automatic publish retry.');
+    await capture(fresh, 'unknown-outcome', 390, 'dark');
+});
+
+test('a fifty-first native choice is rejected while the prior fifty and private state are kept', { timeout: 60000 }, async t => {
+    const { page, fixture, responses } = await environment(t, 390, false, 'light');
+    await fixture({ seedMany: true, seedCount: 53 }); await page.goto(origin + path);
+    for (let batch = 0; batch < 2; batch++) {
+        for (const choice of await page.locator('input[name="checked[]"]').all()) await choice.check();
+        await activate(page, page.getByRole('button', { name: 'Older threads', exact: true }));
+    }
+    await page.getByText('50 of 50 selected', { exact: true }).waitFor();
+    await page.locator('input[name="checked[]"]').first().check();
+    await activate(page, page.getByRole('button', { name: 'Search threads', exact: true }));
+    await page.getByRole('alert').filter({ hasText: 'latest page choices were not applied' }).waitFor();
+    assert.equal(responses.at(-1).status, 422);
+    assert.equal(await page.locator('input[name="selected[]"]').count(), 50);
+    assert.deepEqual(responses.at(-1).publications, []); await fits(page);
+});

@@ -6,7 +6,10 @@ $forumWorkspaceTitle = 'Forum';
 $forumWorkspaceDescription = 'Organize private discussion categories, read threads and review owner reports.';
 $forumWorkspaceSection = 'categories';
 $forumWorkspaceAction = ['href' => $categoryFilters->categoryUrl((int) $service['id'], null), 'label' => 'Add category'];
-$forumWorkspaceTools = [['href' => $forumPath . '/appearance-preview', 'label' => 'Preview appearance']];
+$forumWorkspaceTools = [
+    ['href' => $forumPath . '/publication', 'label' => 'Public reading area'],
+    ['href' => $forumPath . '/appearance-preview', 'label' => 'Preview appearance'],
+];
 $clearSearch = \App\Services\ForumCategoryFilters::fromInput(null, $categoryFilters->status);
 $clearStatus = \App\Services\ForumCategoryFilters::fromInput($categoryFilters->search);
 ?>
