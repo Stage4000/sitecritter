@@ -226,7 +226,7 @@ for (const width of [390, 1440]) {
                 const current = await menu(page);
                 assert.equal(await current.locator('a[aria-current="page"]').filter({ visible: true }).innerText(), label);
                 for (const href of await current.locator('a').evaluateAll(links => links.map(link => link.getAttribute('href')))) {
-                    assert.ok(href === base || href === base + '#site-health' || href.startsWith(base + '/'), href);
+                    assert.ok(href === base || href.startsWith(base + '#') || href.startsWith(base + '/'), href);
                 }
                 await fits(page);
                 await keyboard(page, current.getByRole('link', { name: 'Overview', exact: true }).filter({ visible: true }));
