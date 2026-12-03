@@ -298,6 +298,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $mailSetup['service'] = array_replace($service, [
         'id' => 11, 'name' => 'Synthetic email service', 'service_type' => 'email_service',
         'product_name' => 'Business Email', 'status' => 'active', 'email_accounts' => 2,
+        'domains' => [
+            ['id' => 22, 'domain_name' => 'secondary-mail.example.invalid', 'is_primary' => 0, 'status' => 'dns_ready', 'dns_target' => '192.0.2.10'],
+            ['id' => 21, 'domain_name' => 'primary-mail.example.invalid', 'is_primary' => 1, 'status' => 'dns_ready', 'dns_target' => '192.0.2.10'],
+        ],
     ]);
     $save('state-mail-connection-setup', $render('customer/service-detail', $mailSetup, 'customer'),
         ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
