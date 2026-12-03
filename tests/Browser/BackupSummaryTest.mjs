@@ -45,6 +45,13 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
             assert.equal(await page.getByText('This backup failed. Contact support with its backup reference.',{exact:true}).isVisible(),true);
             assert.equal((await page.locator('#backups').innerText()).includes('/private/fixture'),false);
             assert.equal((await page.locator('#backups').innerText()).includes('SQL error'),false);
+            assert.equal((await page.locator('#backups').innerText()).includes('private operator notes'),false);
+            assert.match(await page.locator('#backup-record-41').innerText(),/Recorded coverage: Builder content and settings only/);
+            assert.match(await page.locator('#backup-record-41').innerText(),/Recovery activity for this backup[\s\S]*failed \(request #7\)/i);
+            assert.equal((await page.locator('#backups').innerText()).includes('request #8'),false);
+            assert.equal((await page.locator('#backup-record-42').innerText()).includes('Recovery activity for this backup'),false);
+            assert.match(await page.locator('#backup-record-41').innerText(),/Custom website files, application databases, uploaded assets and mail are not included/);
+            assert.match(await page.locator('#backup-record-42').innerText(),/This backup failed/);
             assert.equal(await button.isEnabled(),true);
             for(const [label,reference] of [['View latest backup (#42)',42],['View last completed backup (#41)',41]]){
                 const link=summary.getByRole('link',{name:label,exact:true});

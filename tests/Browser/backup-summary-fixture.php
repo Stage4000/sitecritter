@@ -13,7 +13,13 @@ $older = ['id' => 41, 'status' => 'completed', 'created_at' => '2026-12-01 05:00
 $failed = ['id' => 42, 'status' => 'failed', 'created_at' => '2026-12-02 05:00:00', 'last_error' => 'SQL error: /private/fixture/site.backup'] + $base;
 $queued = ['status' => 'queued', 'created_at' => '2026-12-02 05:00:00'] + $base;
 $manual_backup_pending = $scenario === 'pending';
-$service = ['id' => 10, 'backups' => $manual_backup_pending ? [$queued] : [$failed, $older]];
+$older['content_summary'] = ['coverage' => ['scope' => \App\Services\BackupRecoveryScope::BUILDER_METADATA]];
+$service = ['id' => 10, 'backups' => $manual_backup_pending ? [$queued] : [$failed, $older],
+    'backup_restores' => $manual_backup_pending ? [] : [
+        ['id' => 7, 'backup_id' => 41, 'status' => 'failed', 'created_at' => '2026-12-01 06:00:00',
+         'last_error' => 'SQL error: /private/fixture/site.backup', 'notes' => 'private operator notes'],
+        ['id' => 8, 'backup_id' => 999, 'status' => 'completed', 'created_at' => '2026-12-01 08:00:00'],
+    ]];
 ?>
 <!doctype html>
 <html lang="en">
