@@ -20,8 +20,9 @@ final class ForumThreadService
     }
 
     /** @return array<mixed> */
-    public function workspace(int $customerId, int $serviceId, ?int $categoryId = null, ?int $threadId = null, ?int $before = null, string $titleSearch = ''): array
+    public function workspace(int $customerId, int $serviceId, ?int $categoryId = null, ?int $threadId = null, ?int $before = null, string $titleSearch = '', string $lockFilter = ''): array
     {
+        if (!in_array($lockFilter, ['', 'locked', 'unlocked'], true)) throw new DomainException('Choose a thread lock status.');
         $params = ['service' => $serviceId, 'customer' => $customerId];
         $categories = ' LEFT JOIN forum_categories c ON c.website_id = w.id';
         if ($categoryId !== null) {
@@ -40,6 +41,11 @@ final class ForumThreadService
         if ($threadId === null && $titleSearch !== '') {
             $threads .= " AND LOWER(t.title) LIKE LOWER(:title_search) ESCAPE '!'";
             $params['title_search'] = '%' . strtr($titleSearch, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        }
+
+        if ($threadId === null && $lockFilter !== '') {
+            $threads .= ' AND t.is_locked = :lock_filter';
+            $params['lock_filter'] = $lockFilter === 'locked' ? 1 : 0;
         }
 
         $body = $threadId === null ? '' : ', t.body_text';

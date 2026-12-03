@@ -347,3 +347,22 @@ and confirm it cannot enter this view. Builder handoff URLs are checked; actual
 Builder theme-edit/save roundtrips and human novice/AT/device/cross-browser/host
 acceptance remain unrun for this increment. Existing migration043 pause,source044/045,
 032/042 backup/recovery and release gates remain unchanged.
+
+## Triage threads by lock status
+
+The private thread list can show all lock states, only unlocked threads, or
+only locked threads. The filter combines with title search and the selected
+category before pagination. Category links keep the applied search and lock
+state while returning to the newest results in that category.
+
+Opening a thread from filtered results offers **Back to thread results** with
+the same category, title, lock state and older-page position. Clear search and
+Clear lock filter work separately and reset pagination. Lock status describes
+the saved thread flag; an archived category remains read-only independently.
+Invalid lock filters show a correction message and no thread results until the
+filter is corrected. These read-only controls never lock/unlock a discussion.
+
+Focused routed PHP and browser checks cover combined filters, paging, return
+context, malformed query values, empty results, same-site access and unchanged
+saved discussion data. Human, screen-reader, physical-device and public Forum
+acceptance remain separate gates.
