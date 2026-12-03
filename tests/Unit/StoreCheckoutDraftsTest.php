@@ -279,7 +279,9 @@ return [
             $products = '/services/10/store/products';
             $quotes = '/services/10/store/quotes';
             $formPath = $products . '/1/quote';
-            test_assert_true(str_contains($send('GET', $products)['body'], 'href="' . $quotes . '">Checkout drafts'));
+            $productsBody = $send('GET', $products)['body'];
+            test_assert_true(str_contains($productsBody, 'aria-label="Store navigation"'));
+            test_assert_true(str_contains($productsBody, 'href="' . $quotes . '">Quotes'));
             test_assert_true(str_contains($send('GET', $quotes)['body'], 'No saved quotes yet'));
             test_assert_same(302, $send('POST', $products . '/new', store_product_draft())['status']);
             test_assert_true(str_contains($send('GET', $products . '/1')['body'], 'href="' . $formPath . '">Prepare quote'));

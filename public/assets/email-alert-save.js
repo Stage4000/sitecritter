@@ -101,9 +101,11 @@
                     recipient.setAttribute('aria-invalid', 'true');
                     recipient.setAttribute('aria-describedby', 'recipient-error recipient-help forms-settings-status');
                     errorLink.hidden = false;
+                    feedback.hidden = false;
+                    error.textContent = result.errors.recipient;
+                } else {
+                    clearError();
                 }
-                feedback.hidden = false;
-                error.textContent = result.errors.recipient;
             } else {
                 pause(response.status === 409 ? 'These settings changed in another tab. Compare a fresh copy before making another change.'
                     : 'Saving could not be confirmed. Keep your edits and review a fresh copy before making another change.',

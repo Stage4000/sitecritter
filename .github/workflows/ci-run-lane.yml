@@ -299,6 +299,7 @@ jobs:
           node --test tests/Browser/CustomerProfileTest.mjs
           node --test tests/Browser/CustomerServiceNavigationTest.mjs
           node --test tests/Browser/CustomerProductPolishTest.mjs tests/Browser/AdminDashboardPolishTest.mjs
+          node --test tests/Browser/BlogWorkspacePolishTest.mjs tests/Browser/StoreWorkspacePolishTest.mjs tests/Browser/AdminCatalogPolishTest.mjs
 
       - name: Run browser suites in shard B
         if: inputs.profile == 'standard' && (inputs.lane == 'Browser B')
@@ -439,6 +440,7 @@ jobs:
           node --test tests/Browser/CustomerProfileTest.mjs
           node --test tests/Browser/CustomerServiceNavigationTest.mjs
           node --test tests/Browser/CustomerProductPolishTest.mjs tests/Browser/AdminDashboardPolishTest.mjs
+          node --test tests/Browser/BlogWorkspacePolishTest.mjs tests/Browser/StoreWorkspacePolishTest.mjs tests/Browser/AdminCatalogPolishTest.mjs
 
       - name: Run browser suites in shard B
         if: inputs.profile == 'compatibility' && (inputs.lane == 'Browser B')

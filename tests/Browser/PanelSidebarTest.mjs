@@ -113,6 +113,9 @@ for(const width of [390,1440]){
     });
     test(`native disclosure and session controls work without JavaScript at ${width}px`,async t=>{
         const {page,menu}=await environment(t,{width,javascript:false});
+        assert.equal(await menu.evaluate(el=>el.open),false,'Menu starts compact without depending on JavaScript');
+        assert.equal(await menu.getByRole('link',{name:'Dashboard',exact:true}).isVisible(),false);
+        await menu.locator('summary').press('Enter');
         assert.equal(await menu.evaluate(el=>el.open),true);
         assert.equal(await menu.getByRole('link',{name:'Dashboard',exact:true}).isVisible(),true);
         assert.equal(await page.getByLabel('Appearance',{exact:true}).isVisible(),false);

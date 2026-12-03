@@ -16,7 +16,9 @@ return [
             $products = '/services/10/store/products';
             $settings = '/services/10/store/settings';
             $variants = $products . '/1/variants';
-            test_assert_true(str_contains($send('GET', $products)['body'], 'href="' . $settings . '">Store settings'));
+            $productsBody = $send('GET', $products)['body'];
+            test_assert_true(str_contains($productsBody, 'aria-label="Store navigation"'));
+            test_assert_true(str_contains($productsBody, 'href="' . $settings . '">Settings'));
             $form = $send('GET', $settings);
             test_assert_same(200, $form['status']);
             test_assert_true(str_contains($form['body'], 'Price currency</strong> USD'));

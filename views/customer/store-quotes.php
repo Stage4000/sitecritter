@@ -20,11 +20,15 @@ $clearRelatedPath = $quotesPath . ($clearRelatedQuery === [] ? '' : '?' . http_b
 $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_build_query($quoteSearchQuery, '', '&', PHP_QUERY_RFC3986));
 ?>
 <div class="site-workspace store-quotes-preview" style="overflow-wrap:anywhere">
-    <p class="text-muted mb-1"><?= e($website['name']) ?></p>
-    <h1>Checkout drafts</h1>
-    <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <?php
+    $storePageTitle = 'Saved quotes';
+    $storePageDescription = 'Review a saved item, quantity and price, or choose a product to prepare another private quote.';
+    $storePageAction = ['href' => $productsPath, 'label' => 'Choose a product to quote'];
+    $storeNavigationSection = 'quotes';
+    $storeNavQuotesUrl = $quotesPath . $quoteListSuffix;
+    require __DIR__ . '/partials/store-workspace.php';
+    ?>
     <p>Private saved estimates only — not published. Opening a quote previews its recorded item, quantity and price; checkout is not enabled.</p>
-    <a class="site-link mb-3" href="<?= e($productsPath) ?>">Back to products</a>
     <?php if ($relatedQuote !== null): ?>
         <section class="card card-body mb-3" aria-label="Recorded item history">
             <h2 class="h4">Same recorded item as Quote <?= e((string) $relatedQuote['id']) ?></h2>
@@ -33,33 +37,35 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
             <div><a class="site-link" href="<?= e($clearRelatedPath) ?>">Clear recorded item filter</a></div>
         </section>
     <?php endif; ?>
-    <a class="site-link mb-3" href="/services/<?= e((string) $service['id']) ?>/store/estimates">Multi-item estimates</a>
-    <form method="get" action="<?= e($quotesPath) ?>" class="card card-body mb-3" role="search" aria-label="Saved quotes">
+    <details class="site-module-help site-filter-disclosure"<?= ($quoteSearch !== '' || $quoteDateQuery !== [] || $quoteRelatedId !== null || $quoteSearchInvalid || $quoteDatesInvalid) ? ' open' : '' ?>>
+    <summary>Filter quotes</summary>
+    <form method="get" action="<?= e($quotesPath) ?>" class="site-filter-toolbar align-items-start mb-3" role="search" aria-label="Saved quotes">
         <?php if ($quoteRelatedId !== null): ?><input type="hidden" name="related" value="<?= e((string) $quoteRelatedId) ?>"><?php endif; ?>
-        <label class="form-label fw-semibold" for="quote-search">Find a saved quote by item name or SKU</label>
-        <input class="form-control" style="min-height:48px" type="search" id="quote-search" name="q" maxlength="80"
-            value="<?= e($quoteSearch) ?>" aria-describedby="quote-search-help"<?= $quoteSearchInvalid ? ' aria-invalid="true"' : '' ?>>
-        <p class="form-text mb-2" id="quote-search-help">Search the product or variant name and SKU recorded on the quote, or a quote number such as #12.</p>
-        <div class="row g-3 mb-2">
-            <div class="col-md-6">
-                <label class="form-label fw-semibold" for="quote-saved-from">Saved from</label>
-                <input class="form-control" style="min-height:48px" id="quote-saved-from" type="date" name="saved_from" min="1000-01-01" max="9999-12-31" value="<?= e($quoteFromDate) ?>"
-                    aria-describedby="quote-dates-help<?= $quoteDatesInvalid ? ' quote-dates-error' : '' ?>"<?= $quoteDatesInvalid ? ' aria-invalid="true"' : '' ?>>
-            </div>
-            <div class="col-md-6">
-                <label class="form-label fw-semibold" for="quote-saved-through">Saved through</label>
-                <input class="form-control" style="min-height:48px" id="quote-saved-through" type="date" name="saved_through" min="1000-01-01" max="9999-12-31" value="<?= e($quoteThroughDate) ?>"
-                    aria-describedby="quote-dates-help<?= $quoteDatesInvalid ? ' quote-dates-error' : '' ?>"<?= $quoteDatesInvalid ? ' aria-invalid="true"' : '' ?>>
-            </div>
+        <div class="site-filter-field">
+            <label class="form-label fw-semibold" for="quote-search">Find a saved quote by item name or SKU</label>
+            <input class="form-control" style="min-height:48px" type="search" id="quote-search" name="q" maxlength="80"
+                value="<?= e($quoteSearch) ?>" aria-describedby="quote-search-help"<?= $quoteSearchInvalid ? ' aria-invalid="true"' : '' ?>>
+            <p class="form-text mb-0" id="quote-search-help">Search the product or variant name and SKU recorded on the quote, or a quote number such as #12.</p>
         </div>
-        <p class="form-text mb-2" id="quote-dates-help">Dates include the whole recorded save day. Leave either date empty for an open range; no timezone conversion is applied.</p>
+        <div class="site-filter-field">
+            <label class="form-label fw-semibold" for="quote-saved-from">Saved from</label>
+            <input class="form-control" style="min-height:48px" id="quote-saved-from" type="date" name="saved_from" min="1000-01-01" max="9999-12-31" value="<?= e($quoteFromDate) ?>"
+                aria-describedby="quote-dates-help<?= $quoteDatesInvalid ? ' quote-dates-error' : '' ?>"<?= $quoteDatesInvalid ? ' aria-invalid="true"' : '' ?>>
+        </div>
+        <div class="site-filter-field">
+            <label class="form-label fw-semibold" for="quote-saved-through">Saved through</label>
+            <input class="form-control" style="min-height:48px" id="quote-saved-through" type="date" name="saved_through" min="1000-01-01" max="9999-12-31" value="<?= e($quoteThroughDate) ?>"
+                aria-describedby="quote-dates-help<?= $quoteDatesInvalid ? ' quote-dates-error' : '' ?>"<?= $quoteDatesInvalid ? ' aria-invalid="true"' : '' ?>>
+        </div>
+        <p class="form-text w-100 mb-2" id="quote-dates-help">Dates include the whole recorded save day. Leave either date empty for an open range; no timezone conversion is applied.</p>
         <?php if ($quoteDatesInvalid): ?><p class="alert alert-warning" role="alert" id="quote-dates-error">Enter valid saved dates (YYYY-MM-DD), with the start on or before the end.</p><?php endif; ?>
         <div class="d-flex flex-wrap align-items-center gap-3">
-            <button type="submit" class="btn btn-primary" style="min-height:44px">Search</button>
+            <button type="submit" class="btn btn-outline-primary" style="min-height:44px">Search</button>
             <?php if ($quoteSearch !== '' || $quoteSearchInvalid): ?><a class="site-link" href="<?= e($clearSearchPath) ?>">Clear search</a><?php endif; ?>
             <?php if ($quoteDateQuery !== [] || $quoteDatesInvalid): ?><a class="site-link" href="<?= e($clearDatesPath) ?>">Clear saved dates</a><?php endif; ?>
         </div>
     </form>
+    </details>
     <?php if (!$quoteSearchInvalid && !$quoteDatesInvalid && isset($quoteResultTotal)): ?>
         <p class="text-break" data-quote-result-summary>
             <strong><?= e((string) $quoteResultTotal) ?> <?= ($quoteSearch !== '' || $quoteDateQuery !== [] || $quoteRelatedId !== null) ? 'matching saved' : 'saved' ?> <?= $quoteResultTotal === 1 ? 'quote' : 'quotes' ?></strong>
@@ -69,6 +75,7 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
     <?php if ($quoteSearchInvalid || $quoteDatesInvalid): ?>
         <?php if ($quoteSearchInvalid): ?><p role="alert" class="alert alert-warning">Enter a single search of 80 characters or fewer, without line breaks.</p><?php endif; ?>
     <?php elseif ($drafts === []): ?>
+        <section class="site-empty-state card card-body">
         <?php if ($quoteSearch !== '' || $quoteDateQuery !== [] || $quoteRelatedId !== null): ?>
             <h2 class="h4"><?= $after !== null ? 'No newer matching quotes' : ($before === null ? 'No matching quotes' : 'No older matching quotes') ?></h2>
             <p>Try a different item name, SKU or saved date range, or clear a filter.</p>
@@ -76,6 +83,7 @@ $newestQuotesPath = $quotesPath . ($quoteSearchQuery === [] ? '' : '?' . http_bu
             <h2 class="h4"><?= $after !== null ? 'No newer quotes' : ($before === null ? 'No saved quotes yet' : 'No older quotes') ?></h2>
             <?php if ($before === null && $after === null): ?><p>Open a saved product or variant to prepare a private price estimate.</p><?php endif; ?>
         <?php endif; ?>
+        </section>
     <?php else: ?>
         <ul class="list-unstyled vstack gap-3">
             <?php foreach ($drafts as $item): ?>

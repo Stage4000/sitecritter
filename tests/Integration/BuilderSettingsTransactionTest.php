@@ -217,7 +217,10 @@ try {
     $draftPeer->exec($draftProbe);
     echo "[PASS] Builder draft schema remains pinned until the transaction completes\n"; $passed++;
 
-    $pdo->exec('ALTER TABLE audit_logs DROP FOREIGN KEY fk_audit_logs_actor; ALTER TABLE audit_logs ENGINE=MyISAM');
+    // The stock-history read index can exceed MyISAM's smaller key limit. Remove it
+    // only in this disposable fixture, so the engine guard is what this test exercises.
+    $pdo->exec('ALTER TABLE audit_logs DROP INDEX idx_audit_store_variant_history,
+        DROP FOREIGN KEY fk_audit_logs_actor; ALTER TABLE audit_logs ENGINE=MyISAM');
     $draftCalled = false;
     test_assert_throws(static function () use ($pdo, &$draftCalled): void {
         BuilderDraftTransaction::run($pdo, static function () use (&$draftCalled): void {

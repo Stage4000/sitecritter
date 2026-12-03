@@ -64,7 +64,7 @@ try{
     $pdo->exec('UPDATE services SET customer_id=1 WHERE id=10');$pdo->exec('UPDATE users SET is_active=0 WHERE id=1');test_assert_throws(fn()=>$app->backups()->queueManualBackupForCustomer(1,10,1),DomainException::class);test_assert_same($before,$counts());
     echo "[PASS] MariaDB ownership and actor revocation refuse requests without writes\n";$passed++;
     // A nontransactional audit table would break the all-or-nothing guarantee.
-    $pdo->exec('ALTER TABLE audit_logs DROP FOREIGN KEY fk_audit_logs_actor');$pdo->exec('ALTER TABLE audit_logs ENGINE=MyISAM');
+    $pdo->exec('ALTER TABLE audit_logs DROP INDEX idx_audit_store_variant_history, DROP FOREIGN KEY fk_audit_logs_actor');$pdo->exec('ALTER TABLE audit_logs ENGINE=MyISAM');
     test_assert_throws(fn()=>$app->backups()->queueManualBackupForCustomer(1,10,1),RuntimeException::class);test_assert_same($before,$counts());
     echo "[PASS] MariaDB nontransactional table refused before writes\n";$passed++;
     echo "Passed: $passed; Failed: 0\n";

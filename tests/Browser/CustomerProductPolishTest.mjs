@@ -177,6 +177,12 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
 
 for (const width of [390, 1440]) test(`native links reveal setup and secondary tasks with JavaScript unavailable at ${width}px`, async t => {
     const { page } = await environment(t, { width, javascript: false });
+    await page.goto(origin + '/dashboard');
+    const menu = page.locator('[data-panel-menu]');
+    assert.equal(await menu.evaluate(element => element.open), false, 'Native Menu starts compact without depending on JavaScript.');
+    assert.equal(await menu.getByRole('button', { name: 'Sign out', exact: true }).isVisible(), false);
+    await menu.locator('summary').press('Enter');
+    assert.equal(await menu.getByRole('button', { name: 'Sign out', exact: true }).isVisible(), true, 'Account actions remain available through the native Menu.');
     for (const [path, target] of [['/services/10', 'site-health'], ['/services/10', 'site-health-check-0'], ['/services/11', 'email-setup'],
         ['/services/10', 'dns-records'], ['/services/10', 'ssl'], ['/services/10', 'register-domain-name']]) {
         await page.goto(origin + path + '#' + target);

@@ -29,45 +29,45 @@ $siteNavigationGroups = [
 ];
 $siteNavigationGroupLinks = [];
 $siteNavigationCurrent = '';
-foreach ($siteNavigationItems as $section => [$path, $label, $requiresBuilder, $descendant]) {
-    if ($section === 'media' && isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])) { continue; }
-    if (in_array($section, ['health', 'connect-domain', 'domains', 'dns-records', 'ssl', 'backups', 'business-email'], true)
+foreach ($siteNavigationItems as $siteNavSection => [$siteNavPath, $siteNavLabel, $siteNavRequiresBuilder, $siteNavDescendant]) {
+    if ($siteNavSection === 'media' && isset($_SESSION[\App\Services\CustomerSupportGrants::SESSION_KEY])) { continue; }
+    if (in_array($siteNavSection, ['health', 'connect-domain', 'domains', 'dns-records', 'ssl', 'backups', 'business-email'], true)
         && ($service['service_type'] ?? '') !== 'website_hosting') {
         continue;
     }
     if (isset($workspaceHasSiteRecord) && !$workspaceHasSiteRecord
-        && !in_array($section, ['overview', 'health', 'connect-domain', 'domains', 'dns-records', 'ssl', 'backups', 'business-email'], true)) {
+        && !in_array($siteNavSection, ['overview', 'health', 'connect-domain', 'domains', 'dns-records', 'ssl', 'backups', 'business-email'], true)) {
         continue;
     }
-    $ownerModule = in_array($section, ['media', 'statistics', 'redirects', 'articles', 'forum', 'paid-access'], true);
-    if ($ownerModule && isset($authUser) && (!in_array('customer', (array) ($authUser['roles'] ?? []), true) || in_array('admin', (array) ($authUser['roles'] ?? []), true))) {
+    $siteNavOwnerModule = in_array($siteNavSection, ['media', 'statistics', 'redirects', 'articles', 'forum', 'paid-access'], true);
+    if ($siteNavOwnerModule && isset($authUser) && (!in_array('customer', (array) ($authUser['roles'] ?? []), true) || in_array('admin', (array) ($authUser['roles'] ?? []), true))) {
         continue;
     }
-    if ($requiresBuilder && !$canEdit) {
+    if ($siteNavRequiresBuilder && !$canEdit) {
         continue;
     }
-    $current = '';
-    if ($siteNavigationSection === $section) {
-        $siteNavigationCurrent = $label;
-        $current = $descendant ? ' aria-current="location"' : ' aria-current="page"';
+    $siteNavCurrentAttribute = '';
+    if ($siteNavigationSection === $siteNavSection) {
+        $siteNavigationCurrent = $siteNavLabel;
+        $siteNavCurrentAttribute = $siteNavDescendant ? ' aria-current="location"' : ' aria-current="page"';
     }
-    foreach ($siteNavigationGroups as $groupKey => $group) {
-        if (in_array($section, $group['sections'], true)) {
-            $siteNavigationGroupLinks[$groupKey][$section] = '<a class="site-link" href="' . e($siteNavigationBase . $path) . '"' . $current . '>' . e($label) . '</a>' . PHP_EOL;
+    foreach ($siteNavigationGroups as $siteNavGroupKey => $siteNavGroup) {
+        if (in_array($siteNavSection, $siteNavGroup['sections'], true)) {
+            $siteNavigationGroupLinks[$siteNavGroupKey][$siteNavSection] = '<a class="site-link" href="' . e($siteNavigationBase . $siteNavPath) . '"' . $siteNavCurrentAttribute . '>' . e($siteNavLabel) . '</a>' . PHP_EOL;
             break;
         }
     }
 }
 $siteNavigationLinks = '';
-foreach ($siteNavigationGroups as $groupKey => $group) {
-    if (empty($siteNavigationGroupLinks[$groupKey])) { continue; }
-    $links = '';
-    foreach ($group['sections'] as $section) {
-        $links .= $siteNavigationGroupLinks[$groupKey][$section] ?? '';
+foreach ($siteNavigationGroups as $siteNavGroupKey => $siteNavGroup) {
+    if (empty($siteNavigationGroupLinks[$siteNavGroupKey])) { continue; }
+    $siteNavGroupMarkup = '';
+    foreach ($siteNavGroup['sections'] as $siteNavSection) {
+        $siteNavGroupMarkup .= $siteNavigationGroupLinks[$siteNavGroupKey][$siteNavSection] ?? '';
     }
-    $siteNavigationLinks .= '<div class="site-navigation-group" data-site-navigation-group="' . e($groupKey) . '" role="group" aria-label="' . e($group['label']) . '">'
-        . '<span class="site-navigation-group-title" aria-hidden="true">' . e($group['label']) . '</span>'
-        . '<div class="site-navigation-group-links">' . $links . '</div></div>' . PHP_EOL;
+    $siteNavigationLinks .= '<div class="site-navigation-group" data-site-navigation-group="' . e($siteNavGroupKey) . '" role="group" aria-label="' . e($siteNavGroup['label']) . '">'
+        . '<span class="site-navigation-group-title" aria-hidden="true">' . e($siteNavGroup['label']) . '</span>'
+        . '<div class="site-navigation-group-links">' . $siteNavGroupMarkup . '</div></div>' . PHP_EOL;
 }
 ?>
 <style>

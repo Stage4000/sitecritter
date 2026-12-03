@@ -38,6 +38,7 @@ for (const view of new Set(entries.map(e => e.view))) for (const options of [
         if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.endsWith('/bootstrap.min.css')) return route.fulfill({ contentType: 'text/css', body: bootstrap });
         assert.equal(url.origin, 'https://recovery.example.test');
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: Buffer.concat([css, Buffer.from(`\nhtml{font-size:${(options.scale || 1) * 100}%}`)]) });
+        if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(new URL('../../public/assets/panel-product.css', import.meta.url)) });
         if (url.pathname === '/error') return route.fulfill({ status: entry.status, contentType: 'text/html', body: entry.html });
         if (url.pathname === '/dashboard') return route.fulfill({ contentType: 'text/html', body: '<h1>Your websites</h1>' });
         return route.abort();

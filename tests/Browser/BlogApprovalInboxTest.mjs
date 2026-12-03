@@ -111,6 +111,8 @@ test('an empty approvals inbox explains private plans and returns to saved draft
     await page.getByRole('link',{name:'Back to saved drafts',exact:true}).click();
     await page.getByRole('heading',{name:'Articles',exact:true}).waitFor();
     await page.getByRole('link',{name:'Preview saved draft: Saved article',exact:true}).click();
+    const publicationTools=page.locator('summary').filter({hasText:'Plan and review publication'});
+    await publicationTools.press('Enter');
     await page.getByRole('link',{name:'Recorded release approvals',exact:true}).click();
     await page.getByRole('heading',{name:'Recorded release approvals',exact:true}).waitFor();
     assert.deepEqual(state(),initial.state);assert.equal(posts.length,0);

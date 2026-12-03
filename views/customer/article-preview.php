@@ -6,21 +6,21 @@ $approvalLabels = ['all'=>'All records','pending'=>'Pending records','needs_revi
     'cancelled'=>'Cancelled or unavailable plan','selected'=>'Selection recorded'];
 ?>
 <div class="site-workspace">
-<p><?= e($website['name']) ?></p><h1>Recorded release approvals</h1>
+<header class="site-module-header"><div><p class="site-module-eyebrow"><?= e($website['name']) ?></p><h1>Recorded release approvals</h1><p class="site-module-description">Review saved approval records and the drafts they refer to.</p></div></header>
 <?php require __DIR__ . '/partials/site-navigation.php'; require __DIR__ . '/partials/article-style.php'; ?>
 <p class="article-notice"><strong>These are saved approval records, not proof of live publication.</strong>
 A pending record still needs the existing publication checks and processing. A recorded selection can be replaced by a later release.
 Opening this page does not publish, create an approval, or run a job.</p>
 <p><a class="site-link" href="<?= e($articleBase) ?>">Back to saved drafts</a></p>
 <?php if ($notice !== ''): ?><p class="article-notice" role="alert"><?= e($notice) ?></p><?php endif; ?>
-<form class="article-form my-4" method="get" action="<?= e($articleBase) ?>" aria-label="Filter recorded approvals">
+<form class="site-filter-toolbar" method="get" action="<?= e($articleBase) ?>" aria-label="Filter recorded approvals">
 <input type="hidden" name="view" value="approvals">
-<label for="approval-state">Recorded state</label><select id="approval-state" name="state">
-<?php foreach ($approvalLabels as $state=>$label): ?><option value="<?= e($state) ?>"<?= $query->state===$state ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select>
-<label for="approval-title">Saved title contains</label><input id="approval-title" name="q" type="search" maxlength="80" value="<?= e($query->title) ?>">
-<label for="approval-topic">Exact saved topic (optional)</label><input id="approval-topic" name="topic" maxlength="80" value="<?= e($query->topic ?? '') ?>" aria-describedby="approval-topic-help">
-<small id="approval-topic-help">Use the spelling, accents and capitalization in the current saved draft.</small>
-<div class="article-actions"><button type="submit">Show approval records</button><a class="site-link" href="<?= e($inboxBase) ?>">Clear filters</a></div>
+<div class="site-filter-field"><label for="approval-state">Recorded state</label><select class="form-select" id="approval-state" name="state">
+<?php foreach ($approvalLabels as $state=>$label): ?><option value="<?= e($state) ?>"<?= $query->state===$state ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select></div>
+<div class="site-filter-field"><label for="approval-title">Saved title contains</label><input class="form-control" id="approval-title" name="q" type="search" maxlength="80" value="<?= e($query->title) ?>"></div>
+<div class="site-filter-field"><label for="approval-topic">Exact saved topic (optional)</label><input class="form-control" id="approval-topic" name="topic" maxlength="80" value="<?= e($query->topic ?? '') ?>" aria-describedby="approval-topic-help"></div>
+<div class="site-module-actions"><button class="btn btn-outline-primary" type="submit">Show approval records</button><a class="site-link" href="<?= e($inboxBase) ?>">Clear filters</a></div>
+<p class="small mb-0" id="approval-topic-help">Use the spelling, accents and capitalization in the current saved draft.</p>
 </form>
 <nav class="article-actions" aria-label="Recorded approval states">
 <?php foreach ($counts as $state=>$count): ?><a class="site-link" href="<?= e($query->url((int)$service['id'],['state'=>$state,'after'=>null])) ?>"><?= e($approvalLabels[$state]) ?> (<?= (int)$count ?>)</a><?php endforeach; ?>
@@ -28,7 +28,7 @@ Opening this page does not publish, create an approval, or run a job.</p>
 <p><?= (int)$total ?> matching records. Showing <?= count($entries) ?>, up to 50 per page, ordered by recorded UTC time and article.
 Counts use your title and topic filters before paging. Labels and topics come from current saved drafts.</p>
 <?php if ($entries === []): ?>
-<div class="article-notice"><p>No matching approval records are on this page. Choose another state, clear filters or return to the first page.</p>
+<div class="article-notice site-empty-state"><p>No matching approval records are on this page. Choose another state, clear filters or return to the first page.</p>
 <p>A private time plan alone does not create a release approval. Open a saved draft preview to find the release review when it is available for this website.</p>
 <a class="site-link" href="<?= e($query->url((int)$service['id'],['after'=>null])) ?>">First approval page</a></div>
 <?php endif; ?>
@@ -69,24 +69,22 @@ $showDetails = $blogLayout['showDetails'] ?? true;
 $servicePath = '/services/' . (int) $service['id'];
 ?>
 <div class="site-workspace article-preview-workspace">
-    <p><?= e((string) $website['name']) ?></p>
-    <h1>Preview saved draft</h1>
+    <header class="site-module-header">
+        <div>
+            <p class="site-module-eyebrow"><?= e((string) $website['name']) ?></p>
+            <h1>Preview saved draft</h1>
+            <p class="site-module-description"><strong>Private preview.</strong> Saved version <?= (int)$article['revision'] ?>. Save newer edits before refreshing this preview.</p>
+        </div>
+        <div class="site-module-actions">
+            <a class="site-link" href="<?= e($articleListReturnPath ?? $servicePath . '/articles') ?>">Back to saved drafts</a>
+            <a class="btn <?= ($releaseReviewAvailable ?? false) ? 'btn-outline-primary' : 'btn-primary' ?>" href="<?= e($servicePath . '/articles/' . (int) $article['id']) ?>">Back to draft</a>
+            <?php if ($releaseReviewAvailable ?? false): ?>
+                <a class="btn btn-primary" href="<?= e($servicePath . '/articles/' . (int) $article['id'] . '/release') ?>">Review Blog release</a>
+            <?php endif; ?>
+        </div>
+    </header>
     <?php require __DIR__ . '/partials/site-navigation.php'; require __DIR__ . '/partials/article-style.php'; ?>
-    <p class="article-notice"><strong>Private preview.</strong> This shows your saved draft and Blog layout. Save your changes before refreshing the preview.</p>
-    <div class="article-actions">
-        <a class="site-link" href="<?= e($servicePath . '/articles?view=approvals') ?>">Recorded release approvals</a>
-        <a class="site-link" href="<?= e($servicePath . '/articles/planner') ?>">Open editorial planner</a>
-        <a class="site-link" href="<?= e($articleListReturnPath ?? $servicePath . '/articles') ?>">Back to saved drafts</a>
-        <a class="site-link" href="<?= e($servicePath . '/articles/' . (int) $article['id']) ?>">Back to draft</a>
-        <a class="site-link" href="<?= e($servicePath . '/articles/' . (int) $article['id'] . '/download') ?>">Download latest saved text</a>
-        <a class="site-link" href="<?= e($servicePath . '/articles/new?from_article=' . (int)$article['id'] . '&from_version=' . (int)$article['revision']) ?>" target="_blank" rel="noopener">Start another article from this saved draft (new tab)</a>
-        <a class="site-link" href="<?= e($servicePath . '/articles/time-preview?article=' . (int) $article['id']) ?>">Plan a publication time</a>
-        <?php if ($releaseReviewAvailable ?? false): ?>
-            <a class="site-link" href="<?= e($servicePath . '/articles/' . (int) $article['id'] . '/release') ?>">Review Blog release</a>
-        <?php endif; ?>
-        <a class="site-link" href="<?= e($servicePath . '/builder/blog-layout/preview') ?>">Preview article list</a>
-        <a class="site-link" href="<?= e($servicePath . '/builder/blog-layout') ?>">Change Blog layout</a>
-    </div>
+    <p class="site-module-help">This preview does not publish your article. A release review checks the saved articles before any publication step.</p>
 
     <?php if (isset($releaseCheck)): ?>
         <?php
@@ -143,6 +141,30 @@ $servicePath = '/services/' . (int) $service['id'];
         <?php if (($content['summary'] ?? '') !== ''): ?><p><?= e((string) $content['summary']) ?></p><?php endif; ?>
         <div class="article-preview-body"><?= e((string) ($content['body'] ?? '')) ?></div>
     </article>
+    <details class="site-module-help">
+        <summary>Plan and review publication</summary>
+        <div class="article-actions">
+            <a class="site-link" href="<?= e($servicePath . '/articles/time-preview?article=' . (int) $article['id']) ?>">Plan a publication time</a>
+            <a class="site-link" href="<?= e($servicePath . '/articles/planner') ?>">Open editorial planner</a>
+            <a class="site-link" href="<?= e($servicePath . '/articles?view=approvals') ?>">Recorded release approvals</a>
+        </div>
+        <p>A saved time plan or approval record does not confirm live publication. Use the existing release review when it is available for this website.</p>
+    </details>
+    <details class="site-module-help">
+        <summary>Export, reuse and saved versions</summary>
+        <div class="article-actions">
+            <a class="site-link" href="<?= e($servicePath . '/articles/' . (int) $article['id'] . '/download') ?>">Download latest saved text</a>
+            <a class="site-link" href="<?= e($servicePath . '/articles/new?from_article=' . (int)$article['id'] . '&from_version=' . (int)$article['revision']) ?>" target="_blank" rel="noopener">Start another article from this saved draft (new tab)</a>
+            <a class="site-link" href="<?= e($servicePath . '/articles/' . (int)$article['id'] . '?versions=latest#article-saved-versions') ?>">Review saved versions</a>
+        </div>
+    </details>
+    <details class="site-module-help">
+        <summary>Blog appearance</summary>
+        <div class="article-actions">
+            <a class="site-link" href="<?= e($servicePath . '/builder/blog-layout/preview') ?>">Preview article list</a>
+            <a class="site-link" href="<?= e($servicePath . '/builder/blog-layout') ?>">Change Blog layout</a>
+        </div>
+    </details>
     <details class="mt-4">
         <summary>Search appearance preview</summary>
         <p>Search engines may display these details differently.</p>

@@ -35,6 +35,37 @@ Secondary counters are grouped by subject. Manual automation sweeps live in a
 closed Advanced operations disclosure, retain their original POST/CSRF guards,
 and never run from a summary link.
 
+## Everyday content workflows
+
+Forms puts saved messages and the original message body before delivery
+diagnostics. Search, folder selection and the return-to-row context use native
+links and GET forms. Reply opens the sender's address in the user's mail app;
+it does not send from SiteCritter. Email alert details remain available, and
+states needing attention open their guidance without offering an unsafe resend.
+An alert-setting validation response applies only to the address it checked.
+A newer typed address keeps its draft state without stale feedback moving the
+Save button when the user clicks it.
+
+Blog uses one title/topic filter form. Saved topics are suggestions; a custom
+topic remains valid, and applying filters starts on the newest matching page.
+Preview keeps the filtered return context and prioritizes returning to the
+draft or reviewing a release. Planning, exports, saved versions and appearance
+remain deliberate secondary actions. Previewing does not publish content.
+
+Store uses the same Products, Estimates, Quotes and Settings context across
+catalog editing, variants, counts, saved history and quote review. Tabs and
+actions follow the actual route permissions. Quotes and estimates are private
+records; their presentation must not imply a working public checkout. Filters,
+worksheet exports and return links keep their original saved context. Opening
+history or downloading a worksheet must not save a typed stock count.
+
+Admin products and templates prioritize saved records. Creation starts from a
+native disclosure; rejected submissions retain only admitted fields on that
+response. Numeric text that the browser would discard remains editable after
+rejection. Stale or uncertain outcomes stop resubmission and provide retained
+text alongside a route back to fresh saved state. Drafts are not persisted in
+session or browser storage. Existing service validation remains authoritative.
+
 ## Evidence required for each pass
 
 - Inspect realistic empty and populated screens at phone and desktop widths in
@@ -54,12 +85,10 @@ physical-device, supported-host and provider acceptance.
 
 ## Remaining product work
 
-The first shared presentation pass does not finish these workflows:
+The presentation and content passes do not finish these workflows:
 
-- Consolidate Blog's overlapping filters and its preview action hierarchy.
-- Give Forms a coherent inbox/detail/reply experience with compact delivery state.
-- Unify Store navigation and clearly distinguish products, private estimates and
-  actual commerce. Public storefront/cart/order/payment capabilities remain open.
+- Complete Store's public storefront/cart/order/payment capabilities separately
+  from the private catalog, estimate and quote workflows.
 - Complete the public Forum/community journey separately from owner workspaces.
 - Make operator incident triage complete: the existing recent-eight list can hide
   an older open alert; a count linking to that preview is not a complete queue.

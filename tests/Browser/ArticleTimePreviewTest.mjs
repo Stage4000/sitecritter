@@ -150,9 +150,10 @@ test('a mobile keyboard owner can save and cancel a private publication plan wit
     });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
-    const activate = async (role, name) => {
-        const control = page.getByRole(role, { name, exact: true });
+    const activateControl = async (control, name) => {
         await control.waitFor();
+        // Native date/time inputs have several internal Tab stops per DOM node.
+        // Retain the existing physical-key budget rather than counting DOM controls.
         for (let i = 0; i < 24; i++) {
             await page.keyboard.press('Tab');
             if (await control.evaluate(element => document.activeElement === element)) {
@@ -162,7 +163,9 @@ test('a mobile keyboard owner can save and cancel a private publication plan wit
         }
         assert.fail(`Could not reach ${name} by Tab`);
     };
+    const activate = (role,name) => activateControl(page.getByRole(role,{name,exact:true}),name);
     await page.goto(origin + previewPath);
+    await activateControl(page.locator('summary').filter({hasText:'Plan and review publication'}),'Plan and review publication');
     await activate('link', 'Plan a publication time');
     await page.locator('#publication-local-time').fill('2099-12-01T17:00');
     await page.locator('#publication-timezone').selectOption('Asia/Kathmandu');

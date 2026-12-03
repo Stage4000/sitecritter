@@ -171,12 +171,13 @@ for (const theme of ['light', 'dark']) for (const reduced of ['no-preference', '
 for (const [from, to] of [['dark', 'light'], ['light', 'dark']]) {
     test(`Products create buttons keep readable contrast during ${from} to ${to} theme changes`, {timeout:30000}, async t => {
         const page = await open(t, entries.find(e => e.view === 'admin/products'), {width:360, theme:from});
-        const labels = ['Create business email plan', 'Create domain service plan'];
-        for (const label of labels) {
+        await page.locator('summary').filter({hasText:/^Add product$/}).press('Enter');
+        const choices = [['Create business email plan', 'Business email'], ['Create domain service plan', 'Domain service']];
+        for (const [label, section] of choices) {
+            await page.locator('summary').filter({hasText:new RegExp('^' + section + '$')}).press('Enter');
             const button = page.locator('button[type=submit]').filter({hasText:label});
             await button.evaluate(async (el, from) => {
                 document.documentElement.dataset.bsTheme = from;
-                el.closest('details').open = true;
                 getComputedStyle(el).backgroundColor;
                 await Promise.all(el.getAnimations().map(animation => animation.finished));
                 await new Promise(requestAnimationFrame);

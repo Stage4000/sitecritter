@@ -121,8 +121,8 @@ return [
         $auth->identity['roles']=['admin','customer'];test_assert_same(403,$post());
         $auth->identity['roles']=['member'];test_assert_same(404,$post());
         $auth->identity=null;test_assert_same(401,$post());
-        $auth->identity=['id'=>1,'customer_id'=>2,'roles'=>['customer']];test_assert_same(404,$post());
-        $auth->identity=['id'=>1,'customer_id'=>1,'roles'=>['customer']];test_assert_same(404,$post('/services/11/forum/categories/1'));
+        $auth->identity=['id'=>1,'customer_id'=>2,'roles'=>['customer'],'name'=>'Fixture owner'];test_assert_same(404,$post());
+        $auth->identity=['id'=>1,'customer_id'=>1,'roles'=>['customer'],'name'=>'Fixture owner'];test_assert_same(404,$post('/services/11/forum/categories/1'));
         $pdo=$app->db()->pdo();$pdo->exec('DELETE FROM user_roles WHERE user_id=1');test_assert_same(403,$post());
         $pdo->exec('INSERT INTO user_roles VALUES(1,1);UPDATE websites SET builder_enrolled=0 WHERE id=20');test_assert_same(404,$post());
         test_assert_same('First',$pdo->query('SELECT name FROM forum_categories WHERE id=1')->fetchColumn());
@@ -169,7 +169,7 @@ return [
         $auth->identity['customer_id']=1;$auth->identity['roles']=['member'];test_assert_same(404,$send('GET',$path)[0]);
         $auth->identity['roles']=['admin'];test_assert_same('/admin',$send('GET',$path)[1]['Location']);
         $auth->identity=null;test_assert_same('/login',$send('GET',$path)[1]['Location']);
-        $auth->identity=['id'=>1,'customer_id'=>1,'roles'=>['customer']];
+        $auth->identity=['id'=>1,'customer_id'=>1,'roles'=>['customer'],'name'=>'Fixture owner'];
         $app->db()->pdo()->exec('UPDATE websites SET builder_enrolled=0 WHERE id=20');test_assert_same(404,$send('GET',$path)[0]);
     },
     'Appearance sample component links stay inside preview while ordinary component contracts remain scoped' => static function (): void {

@@ -41,7 +41,7 @@ $recipientInvalid = $recipientInvalid ?? false;
         <a class="site-link" href="/services/<?= e((string)$service['id']) ?>/forms">Back to messages</a>
     </form>
     <script type="application/json" data-settings-snapshot><?= json_encode($settingsSnapshot, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR) ?></script>
-    <script src="/assets/email-alert-save.js?v=3" defer></script>
+    <script src="/assets/email-alert-save.js?v=4" defer></script>
     <script src="/assets/forms-settings.js?v=inline-1" defer></script>
     <h2>How to check an alert</h2>
     <p>Open a message to see its email status. “Accepted by the mail system” does not guarantee it reached the inbox. If the outcome is unknown, check the receiving inbox before considering another email.</p>

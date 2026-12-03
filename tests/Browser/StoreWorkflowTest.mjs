@@ -69,7 +69,8 @@ async function environment(t, width, javaScriptEnabled = true) {
 }
 
 async function keyboard(page, target) {
-    for (let i = 0; i < 45 && !(await target.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    const budget = await page.locator('a[href],button,input,select,textarea,summary,[tabindex]').count() + 2;
+    for (let i = 0; i < budget && !(await target.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab');
     assert.ok(await target.evaluate(el => el === document.activeElement), 'Target reachable by Tab');
     assert.ok(await target.evaluate(el => {
         const css = getComputedStyle(el); return el.getBoundingClientRect().height >= 44
@@ -182,11 +183,11 @@ for (const width of [390, 1440]) {
         await page.locator('a[href="/services/10"]').first().press('Enter');
         await page.waitForURL(origin + '/services/10');
         if (width < 768) await page.locator('.site-navigation-compact summary').press('Enter');
-        await page.getByRole('link', { name: 'Products', exact: true }).filter({ visible: true }).press('Enter');
+        await page.getByRole('navigation', { name: 'Website navigation', exact: true }).getByRole('link', { name: 'Products', exact: true }).filter({ visible: true }).press('Enter');
         await page.getByRole('heading', { name: 'No product drafts yet' }).waitFor();
         assert.match(await page.locator('.card-body').innerText(), /preview it privately/);
         assert.equal(await page.getByRole('link', { name: 'Add product', exact: true }).count(), 1);
-        await keyboard(page, page.locator('.card-body').getByRole('link', { name: 'Add product', exact: true }));
+        await keyboard(page, page.locator('.site-module-header').getByRole('link', { name: 'Add product', exact: true }));
         await page.waitForURL(origin + base + '/products/new');
         await page.getByLabel('Product name', { exact: true }).fill(productFields.name);
         await page.getByLabel('SKU', { exact: true }).fill(productFields.sku);
@@ -210,7 +211,7 @@ for (const width of [390, 1440]) {
         await keyboard(page, page.getByRole('button', { name: 'Save variant draft', exact: true }));
         await page.waitForFunction(() => document.querySelector('input[name="revision"]')?.value === '2');
         await page.getByRole('link', { name: 'Back to variants and stock', exact: true }).press('Enter');
-        await page.getByRole('link', { name: 'Store settings', exact: true }).press('Enter');
+        await page.getByRole('navigation', { name: 'Store navigation', exact: true }).getByRole('link', { name: 'Settings', exact: true }).press('Enter');
         await page.getByLabel('Low-stock threshold', { exact: true }).fill('4');
         await keyboard(page, page.getByRole('button', { name: 'Save settings', exact: true }));
         await page.getByRole('link', { name: 'Back to products', exact: true }).press('Enter');
@@ -246,11 +247,10 @@ for (const width of [390, 1440]) {
         assert.equal(await page.getByLabel('Product name', { exact: true }).inputValue(), 'Keep rejected edits');
         assert.equal(await page.getByRole('button', { name: 'Save draft', exact: true }).count(), 0);
         await protectedEdits(page); await fits(page);
-        if (width < 768) await page.locator('.site-navigation-compact summary').press('Enter');
         const prompt = page.waitForEvent('dialog').then(async dialog => {
             assert.equal(dialog.type(), 'beforeunload'); await dialog.dismiss();
         });
-        await Promise.all([prompt, keyboard(page, page.getByRole('link', { name: 'Products', exact: true }).filter({ visible: true }))]);
+        await Promise.all([prompt, keyboard(page, page.getByRole('navigation', { name: 'Store navigation', exact: true }).getByRole('link', { name: 'Products', exact: true }))]);
         assert.equal(page.url(), origin + product);
         if (process.env.STORE_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.STORE_SCREENSHOT_DIR, `recovery-${width}.png`), fullPage: true });
         const opened = context.waitForEvent('page');
@@ -423,6 +423,7 @@ for (const [width,javascript] of [[390,false],[1280,true]]) test('find saved quo
     }})).status,302);
     const initial = await fixture({path:quotes});
     await page.goto(origin + quotes);
+    await page.getByText('Filter quotes', { exact: true }).press('Enter');
     const search = page.getByRole('searchbox', {name:'Find a saved quote by item name or SKU', exact:true});
     await search.fill('ceramic-01');
     await keyboard(page, page.getByRole('button', {name:'Search', exact:true}));
@@ -551,7 +552,7 @@ test('exhausted draft pages return to newest drafts without changing data', { ti
     assert.equal(await newest.count(), 1);
     await keyboard(page, newest);
     await page.waitForURL(origin + base + '/products');
-    await page.getByRole('link', { name: productFields.name }).waitFor();
+    await page.getByRole('link', { name: productFields.name, exact: true }).waitFor();
     assert.equal(await page.getByRole('link', { name: 'Add product', exact: true }).count(), 1);
     await fits(page);
 });
@@ -905,6 +906,7 @@ test('quote result totals stay scoped to the search across older and empty pages
     const before=(await fixture({method:'POST',path:foreign+'/3/quote',form:{...csrf,product_revision:'1',quantity:'1',operation_key:'c'.repeat(64)}})).state;
     await page.goto(origin+base+'/quotes');
     await page.getByText('27 saved quotes',{exact:true}).waitFor();
+    await page.getByText('Filter quotes', { exact: true }).press('Enter');
     const search=page.getByRole('searchbox',{name:'Find a saved quote by item name or SKU'});
     await search.fill('MUG-01');
     await keyboard(page,page.getByRole('button',{name:'Search',exact:true}));
