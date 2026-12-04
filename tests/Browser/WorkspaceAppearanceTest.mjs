@@ -138,3 +138,24 @@ for(const view of ['home','admin/support-inbox'])for(const theme of ['light','da
     assert.equal(await page.locator('#sitecritter-app-main > .site-workspace').count(),0);
     assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).getPropertyValue('--dash-canvas').trim()),'');
 });
+
+test('Builder overview distinguishes creating a draft from reviewing publication', async t=>{
+    const entry=manifest.entries.find(e=>e.view==='customer/builder-index');
+    assert.ok(entry,'Builder overview fixture exists');
+    const page=await open(t,entry,{width:320,theme:'dark',javascript:false});
+    const header=page.locator('.site-builder-overview-header');
+    await header.getByRole('heading',{name:'Website Builder',exact:true}).waitFor();
+    assert.equal(await header.getByRole('link').count(),1);
+    const create=header.getByRole('link',{name:'Create page',exact:true});
+    assert.match(await create.getAttribute('href'),/\/builder\/pages\/create$/);
+    const tools=page.getByRole('navigation',{name:'Builder tools',exact:true});
+    assert.match(await tools.getByRole('link',{name:'Redirects and publish review',exact:true}).getAttribute('href'),/\/builder\/releases$/);
+    for (const link of [create,...await tools.getByRole('link').all()]){
+        assert.ok((await link.boundingBox()).height>=44);
+        await link.focus();
+        assert.equal(await link.evaluate(el=>el===document.activeElement),true);
+    }
+    const status=page.locator('.site-builder-overview-status');
+    assert.match(await status.innerText(),/Publish status[\s\S]*Pages[\s\S]*Last published/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});

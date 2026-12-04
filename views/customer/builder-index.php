@@ -1,34 +1,34 @@
-<div class="container py-4">
+<div class="container py-4 site-builder-overview">
     <?php
         $qualitySummary = (array) ($website['quality_summary'] ?? ['errors' => 0, 'warnings' => 0, 'blocking_pages' => 0]);
         $blockingPages = (int) ($qualitySummary['blocking_pages'] ?? 0);
         $totalErrors = (int) ($qualitySummary['errors'] ?? 0);
         $totalWarnings = (int) ($qualitySummary['warnings'] ?? 0);
     ?>
-    <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center">
+    <header class="site-module-header site-builder-overview-header">
         <div>
-            <p class="text-muted small mb-1"><?= e($service['product_name']) ?></p>
-            <h1 class="h3 mb-1">Website Builder</h1>
-            <p class="text-muted mb-0" data-settings-site-name><?= e($website['name']) ?></p>
+            <p class="site-module-eyebrow"><?= e($service['product_name']) ?></p>
+            <h1>Website Builder</h1>
+            <p class="site-module-description" data-settings-site-name><?= e($website['name']) ?></p>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="#link-review">Review links</a>
-            <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/releases">Redirects and publish review</a>
-            <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/blog-layout">Blog layout</a>
-            <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create page</a>
-        </div>
-    </div>
+        <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Create page</a>
+    </header>
+    <nav class="site-builder-overview-tools" aria-label="Builder tools">
+        <a href="#link-review">Review links</a>
+        <a href="/services/<?= (int) $service['id'] ?>/builder/releases">Redirects and publish review</a>
+        <a href="/services/<?= (int) $service['id'] ?>/builder/blog-layout">Blog layout</a>
+    </nav>
     <?php
         $canEdit = true;
         $workspaceSection = 'builder';
         require __DIR__ . '/partials/site-navigation.php';
     ?>
 
-    <div class="row g-4 mb-4">
-        <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Publish status</div><div class="<?= e(status_class($website['publish_status'])) ?> mt-2"><?= e($website['publish_status']) ?></div></div></div></div>
-        <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Pages</div><div class="display-6 fw-bold"><?= e((string) count($website['pages'])) ?></div></div></div></div>
-        <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Last published</div><div class="h5 mt-2 mb-0"><?= e((string) ($website['published_at'] ?: 'Not published yet')) ?></div></div></div></div>
-    </div>
+    <dl class="site-builder-overview-status" aria-label="Saved Builder status">
+        <div><dt>Publish status</dt><dd><span class="<?= e(status_class($website['publish_status'])) ?>"><?= e($website['publish_status']) ?></span></dd></div>
+        <div><dt>Pages</dt><dd><?= count($website['pages']) ?></dd></div>
+        <div><dt>Last published</dt><dd><?= e((string) ($website['published_at'] ?: 'Not published yet')) ?></dd></div>
+    </dl>
 
     <?php if ($blockingPages > 0): ?>
         <div class="alert alert-danger mb-4">
