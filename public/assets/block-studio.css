@@ -270,3 +270,18 @@
  .site-builder-overview .builder-page-field-label{display:block;color:var(--dash-muted);font-size:.8rem;font-weight:650;margin-block-end:.15rem}
  .site-builder-overview .builder-page-row code{white-space:normal;overflow-wrap:anywhere}
 }
+
+/* Bootstrap RGB utilities also need the native, script-free workspace palette. */
+:is(.site-builder-overview,.builder-authoring) .bg-body-tertiary{background-color:var(--dash-subtle)!important}
+.site-builder-overview .builder-tools-panel .border.rounded.p-3>.d-flex{flex-wrap:wrap;gap:.5rem;min-width:0}
+.site-builder-overview .builder-tools-panel .border.rounded.p-3>.d-flex>div{min-width:0;max-width:100%}
+.builder-authoring .legacy-builder-controls .text-body{color:var(--dash-ink)!important}
+/* Open Site tools must leave useful word widths instead of stacking nested padding. */
+.site-builder-overview .builder-tools-panel .btn{overflow-wrap:normal;word-break:normal}
+@media(max-width:767.98px){
+ .site-builder-overview .builder-tools-panel{padding-inline:.5rem}
+ .site-builder-overview .builder-tools-panel>.row{--bs-gutter-x:0}
+ .site-builder-overview .builder-tools-panel .card{border:0;box-shadow:none;background:var(--dash-surface)}
+ .site-builder-overview .builder-tools-panel .card-body{padding:.75rem 0}
+ .site-builder-overview .builder-tools-panel .border.rounded.p-3{padding:.65rem!important}
+}

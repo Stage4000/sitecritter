@@ -44,6 +44,14 @@ try {
         if(array_key_exists('actor',$input))$auth->actor=$input['actor'];
         if(isset($input['control'])){
             switch($input['control']){
+                // Opt-in real catalog for expanded native Site-tools contrast checks.
+                // Default publication/authoring fixtures retain their original empty catalog.
+                case 'template_catalog':
+                    $pdo->exec('DROP TABLE template_pages; DROP TABLE templates;
+                        CREATE TABLE templates(id INTEGER PRIMARY KEY,name TEXT,category TEXT,description TEXT,theme_json TEXT,is_active INTEGER,created_at TEXT,updated_at TEXT);
+                        CREATE TABLE template_pages(id INTEGER PRIMARY KEY,template_id INTEGER,title TEXT,slug TEXT,seo_title TEXT,seo_description TEXT,is_homepage INTEGER,sort_order INTEGER,content_json TEXT,created_at TEXT,updated_at TEXT);');
+                    $app->templates()->seedDefaults();
+                    break;
                 case 'empty_pages':$pdo->exec('DELETE FROM website_page_revisions;DELETE FROM website_pages');break;
                 case 'restore_photo':file_put_contents($photo,$png);break;
                 case 'delete_photo':if(is_file($photo))unlink($photo);break;

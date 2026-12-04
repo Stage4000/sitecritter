@@ -340,7 +340,7 @@
                             <p class="text-muted mb-0">No imports uploaded yet.</p>
                         <?php endif; ?>
                         <?php foreach ($website['import_jobs'] as $job): ?>
-                            <div class="border rounded p-3 bg-white">
+                            <div class="border rounded p-3 bg-body-tertiary">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($job['original_filename']) ?></div>
@@ -369,7 +369,7 @@
                             <p class="text-muted mb-0">Your inbox is empty.</p>
                         <?php endif; ?>
                         <?php foreach ($website['recent_submissions'] as $submission): ?>
-                            <a class="border rounded p-3 bg-white d-block text-break" href="/services/<?= (int) $service['id'] ?>/forms/<?= (int) $submission['id'] ?>">
+                            <a class="border rounded p-3 bg-body-tertiary d-block text-break" href="/services/<?= (int) $service['id'] ?>/forms/<?= (int) $submission['id'] ?>">
                                 <strong class="d-block"><?= e($submission['submitted_name']) ?></strong>
                                 <span class="small text-muted"><?= e((string) $submission['created_at']) ?> · <?= e($submission['page_title']) ?></span>
                             </a>
@@ -393,7 +393,7 @@
                         <?php endif; ?>
                         <?php foreach ($website['available_templates'] as $template): ?>
                             <?php $templatePageOptions = array_values((array) ($template['page_options'] ?? [])); ?>
-                            <div class="border rounded p-3 bg-white">
+                            <div class="border rounded p-3 bg-body-tertiary">
                                 <div class="d-flex justify-content-between align-items-start mb-2">
                                     <div>
                                         <div class="fw-semibold"><?= e($template['name']) ?></div>
