@@ -349,6 +349,16 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ]);
     $save('state-mail-connection-setup', $render('customer/service-detail', $mailSetup, 'customer'),
         ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
+    // Keep the standalone custom-site fixture and also cover the enrolled website's operations hub.
+    $siteOperations = $base;
+    $siteOperations['service'] = array_replace($service, [
+        'status' => 'active', 'builder_enabled' => 1,
+        'website' => array_replace($context['website'], [
+            'builder_enrolled' => 1, 'publish_status' => 'draft', 'pages' => [], 'recent_submissions' => [],
+        ]),
+    ]);
+    $save('state-website-content-hub', $render('customer/service-detail', $siteOperations, 'customer'),
+        ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
     $save('state-dormant-support-consent', $render('support/consent', ['grants'=>[],'now'=>1], 'customer'), ['kind'=>'error','view'=>'support/consent','role'=>'customer']);
     $save('state-support-code', $render('support/code', ['code'=>'synthetic-example-not-a-live-code','customerId'=>1], 'admin'), ['kind'=>'error','view'=>'support/code','role'=>'admin']);
     $save('state-support-unavailable', $render('support/unavailable', ['canEnd'=>true], 'admin'), ['kind'=>'error','view'=>'support/unavailable','role'=>'admin']);

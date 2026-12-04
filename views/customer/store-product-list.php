@@ -11,7 +11,8 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
 <div class="site-workspace">
     <?php
     $storePageTitle = 'Products';
-    $storePageDescription = 'Manage saved products and options, then prepare private quotes or estimates.';
+    $storePageDescription = 'Manage private product drafts here. Public catalog updates go through a separate review.';
+    $storeBackToWebsiteTools = true;
     $storePageAction = ['href' => $productsPath . '/new', 'label' => 'Add product'];
     $storeNavigationSection = 'products';
     $storeNavProductsUrl = $productListUrl($before);
@@ -50,11 +51,15 @@ $productListUrl = static function (?int $cursor = null, bool $keepSearch = true,
         </nav>
     <?php endif; ?>
     <?php if ($products === []): ?>
-        <div class="card site-empty-state">
+        <div class="card site-empty-state" role="region" aria-labelledby="product-draft-empty-heading">
             <div class="card-body p-4">
-                <h3 class="h5"><?= ($productSearch !== '' || $productAvailability !== '') ? ($before === null ? 'No matching drafts' : 'No older matching drafts') : ($before === null ? 'No product drafts yet' : 'No product drafts on this page') ?></h3>
+                <h3 class="h5" id="product-draft-empty-heading"><?= ($productSearch !== '' || $productAvailability !== '') ? ($before === null ? 'No matching drafts' : 'No older matching drafts') : ($before === null ? 'No product drafts yet' : 'No product drafts on this page') ?></h3>
                 <?php if (($productSearch !== '' || $productAvailability !== '') && $before === null): ?>
-                    <p class="mb-0">Try a different name or SKU, or clear a filter to see more drafts.</p>
+                    <p class="mb-2">No saved drafts match this view. Change just the search or availability setting to see more results.</p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <?php if ($productSearch !== ''): ?><a class="btn btn-outline-primary" href="<?= e($productListUrl(keepSearch: false)) ?>"><?= $productAvailability === '' ? 'Show all product drafts' : 'Browse this availability without searching' ?></a><?php endif; ?>
+                        <?php if ($productAvailability !== ''): ?><a class="btn btn-outline-secondary" href="<?= e($productListUrl(keepAvailability: false)) ?>"><?= $productSearch === '' ? 'Show every availability setting' : 'Search across every availability setting' ?></a><?php endif; ?>
+                    </div>
                 <?php elseif ($before === null): ?>
                     <p>Add your first product and save it as a draft. You can preview it privately. Saving a draft doesn’t publish it.</p>
                 <?php else: ?>

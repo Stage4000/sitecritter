@@ -12,6 +12,9 @@ $storeWorkspaceTabs = [
 <header class="site-module-header">
     <div>
         <p class="site-module-context site-module-eyebrow text-muted mb-1">Store <span aria-hidden="true">·</span> <?= e($website['name']) ?></p>
+        <?php if ($storeWorkspaceOwner && !empty($storeBackToWebsiteTools)): ?>
+            <a class="site-workspace-home" href="/services/<?= (int) $service['id'] ?>#site-content-hub-heading">Back to website tools</a>
+        <?php endif; ?>
         <h1<?= !empty($storePageHeadingId) ? ' id="' . e($storePageHeadingId) . '"' : '' ?>><?= e($storePageTitle) ?></h1>
         <?php if (($storePageDescription ?? '') !== ''): ?><p class="site-module-description text-muted mb-0"><?= e($storePageDescription) ?></p><?php endif; ?>
     </div>

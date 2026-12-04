@@ -22,6 +22,7 @@ This is a living checklist for the draft PR. Do not mark it ready just because t
 - Use Builder to design pages, place content blocks and review the layout before publishing. Put operational shortcuts on the website overview rather than hiding them in an editor menu.
 - The Form Inbox returns to the website tools by keyboard and distinguishes saved messages from alerts. Empty filtered views can clear the search and page filter without changing the current folder or alert scope.
 - Blog drafts keep the website-tools return and make older drafts reachable before the list. Recover from a failed title search without clearing the chosen topic; drafting and preview still do not publish.
+- Store product drafts distinguish private editing from public catalog review. Recover from a dead-end search without losing the saved availability filter, or keep the query while widening availability.
 - Verify each module opens directly with its existing role, plan and enrollment rules. Do not imply that a custom hosting site has modules it does not have or that editing content publishes it.
 
 ## Review and delivery gates
