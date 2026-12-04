@@ -21,7 +21,7 @@
         require __DIR__ . '/partials/site-navigation.php';
     ?>
     <nav class="site-module-tabs builder-task-nav" aria-label="Page editing steps">
-        <a href="#builder-page-identity">1. Page setup</a><a href="#section-hero" data-builder-content-link>2. Content</a><a href="#section-preview">3. Saved preview</a>
+        <a href="#builder-page-identity">1. Page setup</a><a href="<?= is_array($block_stack ?? null) ? '#builder-stack-fallback' : '#section-hero' ?>" data-builder-content-link>2. Content</a><a href="#section-preview">3. Saved preview</a>
         <?php if ($mode === 'edit'): ?><a href="/services/<?= (int) $service['id'] ?>/builder/releases">4. Publish review</a><?php endif; ?>
     </nav>
 
@@ -306,6 +306,7 @@
                     </section>
                 <?php endif; ?>
 
+                <fieldset data-builder-legacy-content class="border-0 p-0 m-0" style="min-width:0"<?= $hasStack ? ' disabled hidden' : '' ?>>
                 <div class="card table-card mb-4 builder-shortcuts legacy-builder-controls">
                     <div class="card-body">
                         <h2 class="h6 text-uppercase text-muted mb-3">Editor shortcuts</h2>
@@ -320,7 +321,9 @@
                         </div>
                     </div>
                 </div>
+                </fieldset>
 
+                <fieldset data-builder-legacy-content class="border-0 p-0 m-0" style="min-width:0"<?= $hasStack ? ' disabled hidden' : '' ?>>
                 <div class="card table-card mb-4 legacy-builder-controls">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Visual Section Layout</h2>
@@ -339,6 +342,7 @@
                         <p class="visually-hidden" id="section-order-status" role="status" aria-live="polite"></p>
                     </div>
                 </div>
+                </fieldset>
 
                 <div class="card table-card mb-4">
                     <div class="card-body">
@@ -445,6 +449,7 @@
                     </div>
                 <?php endif; ?>
 
+                <fieldset data-builder-legacy-content class="border-0 p-0 m-0" style="min-width:0"<?= $hasStack ? ' disabled hidden' : '' ?>>
                 <div class="card table-card mb-4 legacy-builder-controls" id="section-hero">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Hero section</h2>
@@ -515,7 +520,9 @@
                         </div>
                     </div>
                 </div>
+                </fieldset>
 
+                <fieldset data-builder-legacy-content class="border-0 p-0 m-0" style="min-width:0"<?= $hasStack ? ' disabled hidden' : '' ?>>
                 <div class="card table-card mb-4 legacy-builder-controls" id="section-content">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Content section</h2>
@@ -529,7 +536,9 @@
                         </div>
                     </div>
                 </div>
+                </fieldset>
 
+                <fieldset data-builder-legacy-content class="border-0 p-0 m-0" style="min-width:0"<?= $hasStack ? ' disabled hidden' : '' ?>>
                 <div class="card table-card legacy-builder-controls" id="section-features">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Features and gallery</h2>
@@ -632,7 +641,9 @@
                         </div>
                     </div>
                 </div>
+                </fieldset>
 
+                <fieldset data-builder-legacy-content class="border-0 p-0 m-0" style="min-width:0"<?= $hasStack ? ' disabled hidden' : '' ?>>
                 <div class="card table-card mt-4 legacy-builder-controls" id="section-form">
                     <div class="card-body">
                         <h2 class="h5 mb-3">Contact form</h2>
@@ -685,6 +696,7 @@
                         <button class="btn btn-outline-primary mt-2" style="min-height:44px" type="submit"><?= $mode === 'create' ? 'Create page' : 'Save draft' ?></button>
                     </div>
                 </div>
+                </fieldset>
             </div>
         </div>
     </form>
