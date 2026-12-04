@@ -1,0 +1,31 @@
+.paid-member-workspace{--pm-line:var(--bs-border-color,#cbd5e1);--pm-muted:var(--bs-secondary-color,#475569)}
+.paid-member-workspace .pm-panel{border:1px solid var(--pm-line);border-radius:.85rem;padding:1.25rem;margin-block:1rem;background:var(--bs-body-bg,#fff)}
+.paid-member-workspace .pm-stack{display:grid;gap:1rem}
+.paid-member-workspace .pm-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.75rem}
+.paid-member-workspace .pm-heading h2,.paid-member-workspace .pm-heading h3{margin:0}
+.paid-member-workspace h2{font-size:1.2rem}.paid-member-workspace h3{font-size:1.05rem}
+.paid-member-workspace .pm-caption{color:var(--pm-muted);font-size:.9rem;margin-bottom:.5rem}
+.paid-member-workspace .pm-list{list-style:none;padding:0;margin:0;display:grid;gap:.75rem}
+.paid-member-workspace .pm-row{padding:1rem;border:1px solid var(--pm-line);border-radius:.65rem;overflow-wrap:anywhere}
+.paid-member-workspace .pm-row p:last-child{margin-bottom:0}
+.paid-member-workspace .pm-controls{display:flex;flex-wrap:wrap;align-items:end;gap:.85rem}
+.paid-member-workspace .pm-controls>div{flex:1 1 12rem}
+.paid-member-workspace .pm-controls .btn{flex:0 1 auto}
+.paid-member-workspace input:not([type=hidden]):not([type=checkbox]),.paid-member-workspace select,.paid-member-workspace textarea,.paid-member-workspace button,.paid-member-workspace .btn{min-height:44px}
+.paid-member-workspace input[type=checkbox]{width:1.15rem;height:1.15rem;margin:.15rem .6rem 0 0;flex-shrink:0}
+.paid-member-workspace .pm-check{display:flex;align-items:flex-start;min-height:44px;padding-block:.6rem;cursor:pointer;gap:.15rem}
+.paid-member-workspace summary{min-height:44px;padding-block:.65rem;cursor:pointer;font-weight:600}
+.paid-member-workspace details>summary+*{margin-top:.65rem}
+.paid-member-workspace .pm-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem;margin-top:1rem}
+.paid-member-workspace .pm-actions>*{max-width:100%;white-space:normal}
+.paid-member-workspace a,.paid-member-workspace button,.paid-member-workspace input,.paid-member-workspace select,.paid-member-workspace textarea{scroll-margin:2rem}
+.paid-member-workspace :focus-visible{outline:3px solid var(--bs-primary,#2563eb);outline-offset:3px}
+.paid-member-workspace .pm-secret{font-family:monospace;overflow-wrap:anywhere}
+.paid-member-workspace .pm-state{font-weight:600}
+.paid-member-workspace fieldset{min-width:0}.paid-member-workspace legend{float:none;width:auto;font-size:1.05rem;margin:0}
+@media(min-width:900px){.paid-member-workspace .pm-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem}.paid-member-workspace .pm-two>.pm-panel{margin:0}}
+@media(max-width:450px){.paid-member-workspace .pm-panel{padding:1rem}.paid-member-workspace .pm-actions>.btn{width:100%}}
+
+.paid-member-workspace>.site-link{justify-self:start;width:fit-content}
+.paid-member-workspace .pm-selection-toolbar{position:sticky;top:.5rem;z-index:2;background:var(--bs-body-bg,#fff);padding:.65rem;border:1px solid var(--pm-line);border-radius:.65rem;box-shadow:0 3px 10px #00000012}
+.paid-member-workspace .pm-selection-toolbar>.btn{width:auto;flex:1 1 auto}.paid-member-workspace .pm-selection-toolbar>.site-link{flex:0 0 auto}

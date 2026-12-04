@@ -8,6 +8,7 @@ $portalUrl = $portalPath === null ? null : rtrim((string) $app->config('url'), '
     <p class="text-body-secondary mb-1"><?= e((string) $website['name']) ?></p>
     <h1>Member downloads</h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <a class="site-link mb-3" href="/services/<?= (int) $service['id'] ?>/paid-access/members">Manage members and access</a>
     <p>Add a member and a private PDF, then choose which member can download it.</p>
     <?php if ($notice !== ''): ?><p class="alert alert-warning" role="alert"><?= e($notice) ?></p><?php endif; ?>
     <?php if ($portalPath !== null): ?>

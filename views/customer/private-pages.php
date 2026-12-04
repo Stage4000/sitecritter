@@ -11,6 +11,7 @@ $publishedAttachment = $page['published_attachment_label'] ?? null;
     <p class="text-body-secondary mb-1"><?= e((string) $website['name']) ?></p>
     <h1><?= $existing ? 'Edit private page' : 'Private pages' ?></h1>
     <?php require __DIR__ . '/partials/site-navigation.php'; ?>
+    <a class="site-link mb-3" href="/services/<?= (int) $service['id'] ?>/paid-access/members">Manage members and access</a>
     <?php if ($existing): ?><a class="site-link mb-3" href="<?= e($indexPath) ?>">All private pages</a><?php endif; ?>
     <?php if ($notice !== ''): ?>
         <div class="alert alert-warning" role="alert">
