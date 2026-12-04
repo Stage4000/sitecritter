@@ -177,12 +177,42 @@ class BuilderQualityPolicy
                     }
                 }
             }
+            if (in_array($type, ['cards', 'process', 'testimonials'], true)) {
+                $field = match ($type) { 'cards' => 'items', 'process' => 'steps', default => 'quotes' };
+                foreach ((array) ($block[$field] ?? []) as $entryIndex => $entry) {
+                    if (!is_array($entry)) { continue; }
+                    $first = trim((string) ($entry[$type === 'testimonials' ? 'quote' : 'heading'] ?? ''));
+                    $second = trim((string) ($entry[$type === 'testimonials' ? 'name' : 'body'] ?? ''));
+                    $nestedImage = (string) ($entry['image_url'] ?? '');
+                    $actionLabel = trim((string) ($entry['button']['label'] ?? ''));
+                    $actionUrl = trim((string) ($entry['button']['url'] ?? ''));
+                    $entryLabel = $label . ', entry ' . ($entryIndex + 1);
+                    if ($first !== '' && $second !== '') {
+                        $pairedText[] = $first;
+                        $pairedText[] = $second;
+                        $pairedText[] = (string) ($entry['role'] ?? '');
+                        $pairedText[] = $actionLabel;
+                    } elseif ($first !== '' || $second !== '' || $nestedImage !== '' || $actionLabel !== '' || $actionUrl !== '' || !empty($entry['role'])) {
+                        $warnings[] = $entryLabel . ': complete both required text fields for this entry to appear.';
+                    }
+                    if (($actionLabel === '') !== ($actionUrl === '')) {
+                        $warnings[] = $entryLabel . ': add both a link label and destination for the action to appear.';
+                    }
+                    if ($nestedImage !== '') {
+                        $imageWarnings = [];
+                        $this->evaluateImageQuality($nestedImage, $entryLabel . ' image', $imageWarnings, $uploadsRoot, false);
+                        foreach ($imageWarnings as $warning) {
+                            $warnings[] = str_replace('A gallery image', $entryLabel . ' image', $warning);
+                        }
+                    }
+                }
+            }
             $cta = $type === 'cta' && trim((string) ($block['button']['label'] ?? '')) !== ''
                 && trim((string) ($block['button']['url'] ?? '')) !== '';
             // Headings are optional in a stack. Useful copy, media, paired text,
             // actions, and forms count without a mandatory hero.
             $meaningful = $meaningful || $body !== '' || $subheading !== '' || $intro !== ''
-                || $image !== '' || $items !== [] || $cta || $pairedText !== [] || ($type === 'form' && !empty($block['enabled']));
+                || $image !== '' || (in_array($type, ['features', 'gallery'], true) && $items !== []) || $cta || $pairedText !== [] || ($type === 'form' && !empty($block['enabled']));
             if ($type === 'hero' && strlen($heading) > 96) {
                 $errors[] = $label . ': keep the hero headline under 96 characters.';
             }

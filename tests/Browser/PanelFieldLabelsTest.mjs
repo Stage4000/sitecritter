@@ -35,6 +35,8 @@ async function open(t, entry, width = 390) {
         if (url.pathname === '/assets/store-catalog-publication.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/store-catalog-publication.css', import.meta.url))});
         if (url.pathname === '/assets/site-connection.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/site-connection.css', import.meta.url))});
         if (url.pathname === '/assets/paid-member-workspace.css') return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public/assets/paid-member-workspace.css', import.meta.url))});
+        if (['/assets/block-studio.css', '/assets/media-library.css'].includes(url.pathname)) return route.fulfill({contentType:'text/css', body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
+        if (['/assets/scenes/sitecritter-builder-scene-v1-640.webp', '/assets/scenes/sitecritter-media-scene-v1-640.webp', '/assets/scenes/sitecritter-release-scene-v1-640.webp'].includes(url.pathname)) return route.fulfill({contentType:'image/webp', body:readFileSync(new URL('../../public' + url.pathname, import.meta.url))});
         return route.abort();
     });
     const page = await context.newPage(); await page.goto('https://labels.example.test/' + entry.file);

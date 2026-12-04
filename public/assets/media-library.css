@@ -1,4 +1,11 @@
 .media-workspace { max-width: 1120px; background: #fff; color: #192b38; padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid #d8e2e9; border-radius: 1.25rem; }
+.media-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.media-header > div { min-width: 0; max-width: 66ch; }
+.media-header h1 { margin-block: 0 .5rem; }
+.media-introduction { margin-bottom: 0; }
+.media-welcome-scene { width: clamp(6rem, 20vw, 11rem); max-width: 180px; height: auto; flex: 0 0 auto; }
+.media-draft-note { max-width: 72ch; }
+@media (max-width: 40rem) { .media-header { display: block; } .media-welcome-scene { width: 8rem; margin-block: .5rem 0; } }
 .media-workspace label { display: block; font-weight: 650; margin-block: 1rem .35rem; }
 .media-workspace input, .media-workspace button { min-height: 44px; max-width: 100%; }
 .media-workspace small { display: block; margin-top: .4rem; }

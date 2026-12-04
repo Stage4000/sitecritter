@@ -1,9 +1,10 @@
-<div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+<div class="site-workspace builder-authoring">
+<link rel="stylesheet" href="/assets/block-studio.css?v=builder-product-1">
+    <header class="site-module-header">
         <div>
-            <p class="text-muted small mb-1"><?= e($website['name']) ?></p>
+            <p class="site-module-eyebrow text-muted mb-1"><?= e($website['name']) ?></p>
             <h1 class="h3 mb-1"><?= $mode === 'create' ? 'Create page' : 'Edit page' ?></h1>
-            <p class="text-muted mb-0"><?= $mode === 'create' ? 'Add a new page to the site.' : 'Edit draft content and metadata.' ?></p>
+            <p class="site-module-description text-muted mb-0"><?= $mode === 'create' ? 'Add a new page to the site.' : 'Edit draft content and metadata.' ?></p>
         </div>
         <div class="d-flex gap-2">
             <a class="btn btn-outline-secondary" href="/services/<?= e((string) $service['id']) ?>/builder">Back to builder</a>
@@ -11,7 +12,7 @@
                 <a class="btn btn-outline-primary" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>/preview" target="_blank" rel="noreferrer">Preview</a>
             <?php endif; ?>
         </div>
-    </div>
+    </header>
 
     <?php
         $canEdit = true;
@@ -19,6 +20,11 @@
         $workspaceBuilderEditor = true;
         require __DIR__ . '/partials/site-navigation.php';
     ?>
+    <nav class="site-module-tabs builder-task-nav" aria-label="Page editing steps">
+        <a href="#builder-page-identity">1. Page setup</a><a href="#section-hero" data-builder-content-link>2. Content</a><a href="#section-preview">3. Saved preview</a>
+        <?php if ($mode === 'edit'): ?><a href="/services/<?= (int) $service['id'] ?>/builder/releases">4. Publish review</a><?php endif; ?>
+    </nav>
+
 
     <?php
         $templatePageOptions = array_values((array) ($website['template_page_options'] ?? []));
@@ -147,13 +153,15 @@
                 'gallery' => 'Gallery',
                 'form' => 'Contact Form',
             ];
+            $savedRevisionNumber = null;
+            foreach (($page['revisions'] ?? []) as $savedRevision) {
+                if ((int) ($savedRevision['id'] ?? 0) === (int) ($page['current_revision_id'] ?? 0)) { $savedRevisionNumber = (int) $savedRevision['revision_number']; break; }
+            }
             $qualityReport = (array) ($quality_report ?? ['errors' => [], 'warnings' => [], 'publish_blocked' => false]);
             $qualityErrors = array_values((array) ($qualityReport['errors'] ?? []));
             $qualityWarnings = array_values((array) ($qualityReport['warnings'] ?? []));
             $qualityErrorCount = count($qualityErrors);
             $qualityWarningCount = count($qualityWarnings);
-            $qualityScore = max(0, 100 - ($qualityErrorCount * 30) - ($qualityWarningCount * 8));
-            $qualityScoreClass = $qualityScore >= 85 ? 'bg-success' : ($qualityScore >= 65 ? 'bg-warning' : 'bg-danger');
             $previewViewports = array_values(array_filter(
                 (array) ($preview_viewports ?? []),
                 static function (mixed $preset): bool {
@@ -178,6 +186,41 @@
         ?>
         <input type="hidden" name="section_order" id="section_order" value="<?= e(implode(',', $orderedTypes)) ?>">
 
+<section class="card card-body builder-identity mb-3" id="builder-page-identity" aria-labelledby="builder-page-identity-heading">
+<h2 class="h5" id="builder-page-identity-heading">Page setup</h2>
+<p class="small text-body-secondary">Give the page a name and address before adding content. Saving creates a draft; publishing is a separate step.</p>
+<div class="builder-identity-fields">                        <div class="mb-3">
+                            <label class="form-label" for="builder-page-title">Title</label>
+                            <input class="form-control" id="builder-page-title" type="text" name="title" value="<?= e((string) $page['title']) ?>" required <?= isset($draftErrors['title']) ? 'aria-invalid="true" aria-describedby="draft-title-error"' : '' ?>>
+                            <?php if (isset($draftErrors['title'])): ?>
+                                <div class="invalid-feedback d-block" id="draft-title-error"><?= e((string) $draftErrors['title']) ?></div>
+                            <?php endif; ?>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="builder-page-slug">Page address</label>
+                            <input class="form-control" id="builder-page-slug" type="text" name="slug" value="<?= e((string) $page['slug']) ?>" required aria-describedby="builder-page-slug-help<?= isset($draftErrors['slug']) ? ' draft-slug-error' : '' ?>" <?= isset($draftErrors['slug']) ? 'aria-invalid="true"' : '' ?>>
+                            <?php if (isset($draftErrors['slug'])): ?>
+                                <div class="invalid-feedback d-block" id="draft-slug-error"><?= e((string) $draftErrors['slug']) ?></div>
+                            <?php endif; ?>
+                            <div class="form-text" id="builder-page-slug-help">Use `/` for the homepage or `/about` for internal pages.</div>
+                        </div>
+</div>                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="is_homepage" id="is_homepage" value="1" <?= (int) $page['is_homepage'] === 1 ? 'checked' : '' ?>>
+                            <label class="form-check-label" for="is_homepage">Set as homepage</label>
+                        </div>
+<details class="builder-secondary"><summary>Search listing and page appearance</summary>                        <div class="mb-3">
+                            <label class="form-label" for="builder-page-seo-title">SEO title</label>
+                            <input class="form-control" id="builder-page-seo-title" type="text" name="seo_title" value="<?= e((string) $page['seo_title']) ?>">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="builder-page-seo-description">SEO description</label>
+                            <textarea class="form-control" id="builder-page-seo-description" name="seo_description" rows="4"><?= e((string) $page['seo_description']) ?></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="page-accent">Accent color</label>
+                            <input class="form-control form-control-color" type="color" id="page-accent" name="accent_color" value="<?= e((string) $editor['accent_color']) ?>">
+                        </div>
+</details></section>
         <div class="card table-card mb-4 builder-action-bar">
             <div class="card-body py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div class="d-flex align-items-center gap-2 small">
@@ -226,43 +269,6 @@
 
         <div class="row g-4">
             <div class="col-lg-4">
-                <div class="card table-card mb-4">
-                    <div class="card-body">
-                        <h2 class="h5 mb-3">Page settings</h2>
-                        <div class="mb-3">
-                            <label class="form-label" for="page-accent">Accent color</label>
-                            <input class="form-control form-control-color" type="color" id="page-accent" name="accent_color" value="<?= e((string) $editor['accent_color']) ?>">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="builder-page-title">Title</label>
-                            <input class="form-control" id="builder-page-title" type="text" name="title" value="<?= e((string) $page['title']) ?>" required <?= isset($draftErrors['title']) ? 'aria-invalid="true" aria-describedby="draft-title-error"' : '' ?>>
-                            <?php if (isset($draftErrors['title'])): ?>
-                                <div class="invalid-feedback d-block" id="draft-title-error"><?= e((string) $draftErrors['title']) ?></div>
-                            <?php endif; ?>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="builder-page-slug">Slug</label>
-                            <input class="form-control" id="builder-page-slug" type="text" name="slug" value="<?= e((string) $page['slug']) ?>" required aria-describedby="builder-page-slug-help<?= isset($draftErrors['slug']) ? ' draft-slug-error' : '' ?>" <?= isset($draftErrors['slug']) ? 'aria-invalid="true"' : '' ?>>
-                            <?php if (isset($draftErrors['slug'])): ?>
-                                <div class="invalid-feedback d-block" id="draft-slug-error"><?= e((string) $draftErrors['slug']) ?></div>
-                            <?php endif; ?>
-                            <div class="form-text" id="builder-page-slug-help">Use `/` for the homepage or `/about` for internal pages.</div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="builder-page-seo-title">SEO title</label>
-                            <input class="form-control" id="builder-page-seo-title" type="text" name="seo_title" value="<?= e((string) $page['seo_title']) ?>">
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="builder-page-seo-description">SEO description</label>
-                            <textarea class="form-control" id="builder-page-seo-description" name="seo_description" rows="4"><?= e((string) $page['seo_description']) ?></textarea>
-                        </div>
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="is_homepage" id="is_homepage" value="1" <?= (int) $page['is_homepage'] === 1 ? 'checked' : '' ?>>
-                            <label class="form-check-label" for="is_homepage">Set as homepage</label>
-                        </div>
-                    </div>
-                </div>
-
                 <?php if ($mode === 'edit' && isset($access_editor)): ?>
                     <section class="card table-card mb-4" aria-labelledby="builder-access-heading">
                         <div class="card-body">
@@ -336,23 +342,15 @@
 
                 <div class="card table-card mb-4">
                     <div class="card-body">
-                        <h2 class="h5 mb-3">Responsive Guardrails</h2>
+                        <h2 class="h5 mb-3">Saved draft checks</h2>
                         <p data-draft-quality-stale class="text-muted small" hidden>These checks describe the draft loaded when this editor opened. Use the fresh saved copy above to review current quality checks.</p>
                         <div data-draft-quality-report>
-                        <?php if (!empty($draft_unsaved)): ?>
-                            <p class="text-muted small mb-0">Save your draft successfully to refresh quality checks for the retained edits.</p>
+                        <?php if ($mode === 'create' || !empty($draft_unsaved)): ?>
+                            <p class="text-muted small mb-0">Checks are available after a successful save. Unsaved content has not been checked.</p>
                         <?php else: ?>
-                        <div class="mb-3">
-                            <div class="d-flex justify-content-between small mb-1">
-                                <span class="text-muted">Draft quality score</span>
-                                <strong><?= e((string) $qualityScore) ?>/100</strong>
-                            </div>
-                            <div class="progress" role="progressbar" aria-label="Draft quality score" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<?= e((string) $qualityScore) ?>">
-                                <div class="progress-bar <?= e($qualityScoreClass) ?>" style="width: <?= e((string) $qualityScore) ?>%;"></div>
-                            </div>
-                        </div>
+                        <p class="small text-body-secondary">Checks for <?= $savedRevisionNumber === null ? 'the saved draft' : 'saved revision ' . $savedRevisionNumber ?> loaded when this editor opened. Saving does not publish the page.</p>
                         <?php if ($qualityErrors === [] && $qualityWarnings === []): ?>
-                            <p class="text-success small mb-0">No responsive risks detected in the current draft.</p>
+                            <p class="small mb-0">No content or layout issues were reported for this saved draft. Check the saved preview before publishing.</p>
                         <?php endif; ?>
                         <?php if ($qualityErrors !== []): ?>
                             <div class="alert alert-danger py-2 small mb-3">

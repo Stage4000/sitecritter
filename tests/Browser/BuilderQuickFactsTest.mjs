@@ -132,6 +132,7 @@ for (const width of [390, 1280]) {
             assert.deepEqual((await payload()).slice(0,beforeNewPresets.length),beforeNewPresets);
             assert.equal(await page.locator('#builder-editor-form').getAttribute('data-submit-attempted'),null);
             const beforeInsert=await payload();
+            if (!await page.locator('.studio-card').first().evaluate(card=>card.open)) await page.locator('.studio-card').first().locator(':scope > summary').press('Enter');
             const afterFirst=page.getByRole('button',{name:'Add after block 1',exact:true});
             await afterFirst.press('Enter');
             assert.equal(await afterFirst.getAttribute('aria-expanded'),'true');
@@ -201,7 +202,9 @@ for (const width of [390, 1280]) {
             assert.deepEqual((await payload()).slice(0,beforeMore.length),beforeMore);
             const beforeRemovals=await payload();
             const undo=page.getByRole('button',{name:'Undo remove',exact:true});
+            if (!await page.locator('.studio-card').first().evaluate(card=>card.open)) await page.locator('.studio-card').first().locator(':scope > summary').press('Enter');
             await page.locator('.studio-card').first().getByRole('button',{name:'Remove',exact:true}).press('Enter');
+            if (!await page.locator('.studio-card').last().evaluate(card=>card.open)) await page.locator('.studio-card').last().locator(':scope > summary').press('Enter');
             await page.locator('.studio-card').last().getByRole('button',{name:'Remove',exact:true}).press('Enter');
             await undo.press('Enter');
             assert.equal(await undo.isVisible(),true);
@@ -214,6 +217,7 @@ for (const width of [390, 1280]) {
             await search.fill('contact form');
             await page.getByRole('button',{name:/^Contact form /}).press('Enter');
             await page.locator('.studio-card').last().getByLabel('Heading',{exact:true}).fill('Ask the team');
+            if (!await page.locator('.studio-card').last().evaluate(card=>card.open)) await page.locator('.studio-card').last().locator(':scope > summary').press('Enter');
             await page.locator('.studio-card').last().getByRole('button',{name:'Remove',exact:true}).press('Enter');
             await topPicker.press('Enter');
             await search.fill('contact form');

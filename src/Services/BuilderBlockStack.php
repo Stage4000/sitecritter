@@ -13,7 +13,7 @@ final class BuilderBlockStack
     private const MAX_ITEMS = 12;
     private const MAX_FAQ_ENTRIES = 8;
     private const MAX_FACTS = 6;
-    private const TYPES = ['hero', 'content', 'features', 'gallery', 'form', 'cta', 'faq', 'facts'];
+    private const TYPES = ['hero', 'content', 'features', 'gallery', 'form', 'cta', 'faq', 'facts', 'cards', 'process', 'testimonials'];
 
     /** @param array<mixed> $schema
      * @return list<array<string, mixed>>|null */
@@ -134,6 +134,42 @@ final class BuilderBlockStack
                     ];
                 }
             }
+            if (in_array($type, ['cards', 'process', 'testimonials'], true)) {
+                $field = match ($type) { 'cards' => 'items', 'process' => 'steps', default => 'quotes' };
+                $entries = $row->{$field} ?? [];
+                if (!is_array($entries) || count($entries) > 6) {
+                    self::invalid('Use up to 6 entries in block ' . $position . '.');
+                }
+                $block[$field] = [];
+                foreach ($entries as $entry) {
+                    if (!$entry instanceof \stdClass) {
+                        self::invalid('Enter structured entries in block ' . $position . '.');
+                    }
+                    $values = $type === 'testimonials'
+                        ? ['quote' => 4000, 'name' => 160, 'role' => 240]
+                        : ['heading' => 240, 'body' => 4000];
+                    $item = [];
+                    foreach ($values as $key => $limit) {
+                        $item[$key] = self::text($entry->{$key} ?? '', $limit, $position);
+                    }
+                    if ($type !== 'process') {
+                        $item['image_url'] = self::image($entry->image_url ?? '', $owned, $platformUrl, $position);
+                        $item['image_alt'] = self::text($entry->image_alt ?? '', 400, $position);
+                    }
+                    if ($type === 'cards') {
+                        $button = $entry->button ?? new \stdClass();
+                        if (!$button instanceof \stdClass) {
+                            self::invalid('Enter a card action in block ' . $position . '.');
+                        }
+                        $url = self::text($button->url ?? '', 2048, $position);
+                        if ($url !== '' && !self::safeLink($url)) {
+                            self::invalid('Use a valid web link, page path, email address, or phone link in block ' . $position . '.');
+                        }
+                        $item['button'] = ['label' => self::text($button->label ?? '', 120, $position), 'url' => $url];
+                    }
+                    $block[$field][] = $item;
+                }
+            }
             if ($type === 'form') {
                 if ($hasForm) {
                     self::invalid('Add only one contact form to each page.');
@@ -170,6 +206,11 @@ final class BuilderBlockStack
             if (!empty($block['image_url']) || ($block['type'] === 'gallery' && !empty($block['items']))
                 || ($block['type'] === 'form' && !empty($block['enabled'])) || !empty($block['button']['url'])) {
                 return true;
+            }
+            foreach (($block['type'] === 'cards' ? ($block['items'] ?? []) : ($block['type'] === 'testimonials' ? ($block['quotes'] ?? []) : [])) as $entry) {
+                if (!empty($entry['image_url']) || !empty($entry['button']['url'])) {
+                    return true;
+                }
             }
         }
         return false;
@@ -234,6 +275,26 @@ final class BuilderBlockStack
                             'value' => is_string($fact->value ?? null) ? $fact->value : '',
                             'label' => is_string($fact->label ?? null) ? $fact->label : '',
                         ];
+                    }
+                }
+            }
+            if (in_array($row->type, ['cards', 'process', 'testimonials'], true)) {
+                $field = match ($row->type) { 'cards' => 'items', 'process' => 'steps', default => 'quotes' };
+                $block[$field] = [];
+                if (is_array($row->{$field} ?? null)) {
+                    foreach (array_slice($row->{$field}, 0, 6) as $entry) {
+                        if (!$entry instanceof \stdClass) { continue; }
+                        $keys = $row->type === 'testimonials' ? ['quote', 'name', 'role', 'image_url', 'image_alt']
+                            : ($row->type === 'cards' ? ['heading', 'body', 'image_url', 'image_alt'] : ['heading', 'body']);
+                        $item = [];
+                        foreach ($keys as $key) {
+                            $item[$key] = is_string($entry->{$key} ?? null) ? $entry->{$key} : '';
+                        }
+                        if ($row->type === 'cards') {
+                            $item['button'] = ['label' => is_string($entry->button->label ?? null) ? $entry->button->label : '',
+                                'url' => is_string($entry->button->url ?? null) ? $entry->button->url : ''];
+                        }
+                        $block[$field][] = $item;
                     }
                 }
             }

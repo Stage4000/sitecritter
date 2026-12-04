@@ -1,35 +1,36 @@
-<div class="container py-4">
+<div class="container py-4 site-builder-overview">
     <?php
         $qualitySummary = (array) ($website['quality_summary'] ?? ['errors' => 0, 'warnings' => 0, 'blocking_pages' => 0]);
         $blockingPages = (int) ($qualitySummary['blocking_pages'] ?? 0);
         $totalErrors = (int) ($qualitySummary['errors'] ?? 0);
         $totalWarnings = (int) ($qualitySummary['warnings'] ?? 0);
     ?>
-    <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center">
+    <header class="site-module-header site-builder-overview-header">
         <div>
-            <p class="text-muted small mb-1"><?= e($service['product_name']) ?></p>
-            <h1 class="h3 mb-1">Website Builder</h1>
-            <p class="text-muted mb-0" data-settings-site-name><?= e($website['name']) ?></p>
+            <p class="site-module-eyebrow"><?= e($service['product_name']) ?></p>
+            <h1>Website Builder</h1>
+            <p class="site-module-description" data-settings-site-name><?= e($website['name']) ?></p>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="#link-review">Review links</a>
-            <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/releases">Redirects and publish review</a>
-            <a class="btn btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/blog-layout">Blog layout</a>
-            <a class="btn btn-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create page</a>
-        </div>
-    </div>
+        <a class="btn btn-primary" href="/services/<?= (int) $service['id'] ?>/builder/pages/create">Create page</a>
+    </header>
+    <nav class="site-builder-overview-tools" aria-label="Builder tools">
+        <a href="#link-review">Review links</a>
+        <a href="/services/<?= (int) $service['id'] ?>/builder/releases">Redirects and publish review</a>
+        <a href="/services/<?= (int) $service['id'] ?>/builder/blog-layout">Blog layout</a>
+    </nav>
     <?php
         $canEdit = true;
         $workspaceSection = 'builder';
         require __DIR__ . '/partials/site-navigation.php';
     ?>
 
-    <div class="row g-4 mb-4">
-        <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Publish status</div><div class="<?= e(status_class($website['publish_status'])) ?> mt-2"><?= e($website['publish_status']) ?></div></div></div></div>
-        <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Pages</div><div class="display-6 fw-bold"><?= e((string) count($website['pages'])) ?></div></div></div></div>
-        <div class="col-md-4"><div class="card metric-card h-100"><div class="card-body"><div class="text-muted small">Last published</div><div class="h5 mt-2 mb-0"><?= e((string) ($website['published_at'] ?: 'Not published yet')) ?></div></div></div></div>
-    </div>
+    <dl class="site-builder-overview-status" aria-label="Saved Builder status">
+        <div><dt>Publish status</dt><dd><span class="<?= e(status_class($website['publish_status'])) ?>"><?= e($website['publish_status']) ?></span></dd></div>
+        <div><dt>Pages</dt><dd><?= count($website['pages']) ?></dd></div>
+        <div><dt>Last published</dt><dd><?= e((string) ($website['published_at'] ?: 'Not published yet')) ?></dd></div>
+    </dl>
 
+<link rel="stylesheet" href="/assets/block-studio.css?v=builder-product-1">
     <?php if ($blockingPages > 0): ?>
         <div class="alert alert-danger mb-4">
             Publishing is blocked by responsive guardrails on <?= e((string) $blockingPages) ?> page(s) with <?= e((string) $totalErrors) ?> blocking issue(s).
@@ -39,17 +40,15 @@
         <div class="alert alert-warning mb-4">
             Responsive guardrails found <?= e((string) $totalWarnings) ?> non-blocking recommendation(s). Publishing is allowed, but review warnings for better mobile/desktop quality.
         </div>
-    <?php else: ?>
-        <div class="alert alert-success mb-4">
-            Responsive guardrails report no issues across current drafts.
-        </div>
+    <?php elseif ($website['pages'] !== []): ?>
+        <p class="small text-body-secondary">No blocking content or layout issues were reported for the saved drafts. Preview your pages before publishing.</p>
     <?php endif; ?>
 
-    <div class="card table-card mb-4">
+    <section class="card table-card mb-4" id="builder-pages" aria-labelledby="builder-pages-heading">
         <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h2 class="h5 mb-0">Pages</h2>
-                <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+                <h2 class="h5 mb-0" id="builder-pages-heading">Pages</h2>
+                <?php if ($website['pages'] !== []): ?><div class="d-flex gap-2">
                     <?php if (!empty($website['checked_release_binding'])): ?>
                     <a class="btn btn-primary btn-sm" href="/services/<?= e((string) $service['id']) ?>/builder/releases">Publish reviewed release</a>
                     <?php else: ?>
@@ -58,7 +57,7 @@
                         <button class="btn btn-primary btn-sm" type="submit">Publish website</button>
                     </form>
                     <?php endif; ?>
-                </div>
+                </div><?php endif; ?>
             </div>
             <?php if (empty($website['checked_release_binding']) && ($website['publish_status'] ?? null) === 'published'): ?>
                 <details class="border rounded bg-body text-body px-3 mb-3" id="unpublish-homepage" style="scroll-margin-top:5rem">
@@ -76,6 +75,7 @@
             <?php endif; ?>
             <?php if (!$website['pages']): ?>
                 <div class="py-3" data-builder-empty-pages>
+                    <?php if (is_file(dirname(__DIR__, 2) . '/public/assets/scenes/sitecritter-builder-scene-v1-640.webp')): ?><img class="builder-welcome-scene" src="/assets/scenes/sitecritter-builder-scene-v1-640.webp" width="640" height="427" alt="" loading="lazy" decoding="async"><?php endif; ?>
                     <p class="fw-semibold mb-1">Start with a homepage</p>
                     <p class="text-muted mb-2">Create a page and save it as a draft. Saving does not change the live site. Preview the page before you publish.</p>
                     <a class="d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/create">Create your first page</a>
@@ -157,7 +157,7 @@
             </div>
             <?php endif; ?>
         </div>
-    </div>
+    </section>
 
     <section class="card table-card mb-4" id="link-review" aria-labelledby="link-review-heading" tabindex="-1">
         <div class="card-body">
@@ -234,6 +234,8 @@
         </div>
     </section>
 
+    <details class="builder-tools-panel"<?= !empty($settings_unsaved) || !empty($settings_errors) ? ' open' : '' ?>><summary id="builder-tools">Site tools: settings, media and starters</summary>
+    <p class="text-body-secondary">These tools update saved drafts or site settings. Review publication separately.</p>
     <div class="row g-4">
         <div class="col-lg-5">
             <div class="card table-card mb-4">
@@ -431,6 +433,7 @@
 
         </div>
     </div>
+    </details>
 </div>
 
 <script>
