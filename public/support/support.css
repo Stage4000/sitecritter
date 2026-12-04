@@ -13,3 +13,13 @@ header #close-embed{background:transparent;color:inherit;border-color:currentCol
 header #close-embed:focus-visible{outline-color:currentColor}
 
 #conversation-topic{font-size:1.1rem;margin:0 0 .5rem;overflow-wrap:anywhere}
+
+/* Existing-ticket recovery is isolated from the message composer and agent inbox. */
+.support-widget-main .support-enrollment{margin:1rem 0;padding:1rem;background:var(--bg);overflow-wrap:anywhere}
+.support-enrollment[hidden],.support-enrollment [hidden]{display:none!important}
+.support-enrollment h2{font-size:1.1rem;margin:0 0 .5rem}.support-enrollment button,.support-enrollment summary{min-height:44px;max-width:100%;white-space:normal;text-align:left;margin:.35rem .35rem .35rem 0}
+.support-enrollment textarea{font-size:.875rem;overflow-wrap:anywhere}.support-enrollment-confirm{display:flex;align-items:flex-start;gap:.65rem;min-height:44px;padding:.5rem 0}.support-enrollment-confirm input{margin-top:.3rem;flex:none}
+#enrollment-status[data-error=true]{color:#a32121}#enrollment-code-panel,#enrollment-retry-form{border-top:1px solid var(--line);padding-top:1rem;margin-top:1rem}
+@media(prefers-color-scheme:dark){#enrollment-status[data-error=true]{color:#ffb1b1}}
+.support-widget-main #recovery-details>summary{min-height:44px;padding:.5rem 0;cursor:pointer}
+.support-widget-main #recovery-details>summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px}

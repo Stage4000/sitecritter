@@ -20,7 +20,7 @@ try {
     echo 'Support is currently unavailable.';exit;
 }
 ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</title><link rel="stylesheet" href="/support/support.css?v=visitor-topic-1"><style nonce="<?=$nonce?>">header{background:<?=$color?>;color:<?=$ink?>}</style></head>
+<title><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</title><link rel="stylesheet" href="/support/support.css?v=recovery-enrollment-1"><style nonce="<?=$nonce?>">header{background:<?=$color?>;color:<?=$ink?>}</style></head>
 <body data-parent-origin="<?=htmlspecialchars($site['origin'],ENT_QUOTES,'UTF-8')?>" data-recovery-days="<?=(int)$site['recovery_days']?>"><a class="support-skip" href="#support-main">Skip to support</a><header><h1><?=htmlspecialchars($site['name'],ENT_QUOTES,'UTF-8')?> support</h1><button id="close-embed" type="button" hidden>Close support</button></header>
 <p id="status" role="status" aria-live="polite">Send a message. Your conversation is also saved as a support ticket.</p>
 <main id="support-main" class="support-widget-main" tabindex="-1"><section><h2 id="conversation-topic" hidden></h2><p id="visitor-ticket-state" class="support-hint" aria-live="polite" aria-atomic="true" hidden></p><div id="messages" role="log" aria-live="polite" aria-relevant="additions"></div>
@@ -33,10 +33,31 @@ try {
 <button id="prepare-kit" type="button">Prepare a recovery code before the first message</button>
 <div id="kit-panel" hidden><label for="recovery-kit">Private recovery code</label><textarea id="recovery-kit" readonly></textarea>
 <button id="save-kit" type="button">Download recovery code</button><button id="saved-kit" type="button">I saved the recovery code</button></div>
+<section id="enrollment-section" class="support-enrollment" hidden aria-labelledby="enrollment-heading">
+<h2 id="enrollment-heading">Protect this conversation</h2>
+<p>Add a recovery code while this browser can still open your ticket. The code keeps the same conversation; it does not extend its access or recovery deadline.</p>
+<p id="enrollment-status" role="status" aria-live="polite">Check the available recovery options for this ticket.</p>
+<button id="enrollment-options" type="button">Check recovery options</button>
+<button id="enrollment-prepare" type="button" hidden>Prepare recovery code for this conversation</button>
+<div id="enrollment-code-panel" hidden>
+<p><strong>Prepared only.</strong> This code is not confirmed active. Download it before activating it, and keep it private and separate from this browser.</p>
+<label for="enrollment-code">Recovery code for this conversation</label><textarea id="enrollment-code" readonly autocomplete="off"></textarea>
+<button id="enrollment-download" type="button">Download prepared recovery code</button>
+<label id="enrollment-replace-label" class="support-enrollment-confirm" hidden><input id="enrollment-replace-confirm" type="checkbox"><span>I understand that activating this replacement stops the previous recovery code from working.</span></label>
+<button id="enrollment-activate" type="button" disabled>I saved this code — activate it</button>
+<button id="enrollment-cancel-prepared" type="button">Discard prepared code</button>
+</div>
+<form id="enrollment-retry-form" hidden>
+<p>Activation has not been confirmed in this browser. It may already be saved. Paste the downloaded code to retry the exact same operation; a retry does not create a new code.</p>
+<label for="enrollment-retry-code">Saved code for unconfirmed activation</label><textarea id="enrollment-retry-code" maxlength="2048" required autocomplete="off"></textarea>
+<button type="submit">Retry same activation</button>
+</form>
+<button id="enrollment-discard" type="button" hidden>Discard unconfirmed activation</button>
+</section>
 <form id="recover-form"><label for="old-kit">Your saved recovery code</label><textarea id="old-kit" required maxlength="2048" autocomplete="off"></textarea>
 <button>Recover this conversation</button></form><button id="discard-recovery" type="button">Discard pending recovery retry</button>
 <p>Recovery replaces the old browser key and recovery code. Save the replacement code before leaving. If interrupted, re-enter your old code to retry the same recovery; the old code is not stored here.</p>
 </details>
 <?php endif ?>
 <button id="new" type="button">Start a different conversation</button></section></main>
-<script src="/support/widget.js?v=visitor-saved-times-send-ownership-1" type="module"></script></body></html>
+<script src="/support/widget.js?v=recovery-enrollment-1" type="module"></script></body></html>
