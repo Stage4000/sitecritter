@@ -17,7 +17,7 @@ let browser;
 before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});});
 after(async()=>{await browser?.close();});
 
-for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'light']]) {
+for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'light'],['completed',390,'light']]) {
     test(`backup summary: ${scenario}, ${width}px, JavaScript off`,async t=>{
         const php=spawnSync(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./backup-summary-fixture.php',import.meta.url)),scenario],{encoding:'utf8'});
         assert.equal(php.status,0,php.stderr);assert.equal(php.stderr,'');
@@ -55,6 +55,17 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
             assert.match(await page.locator('#backup-record-40').innerText(),/Service information only\. Builder content and settings, custom website files, application databases, uploaded assets and mail are not included/);
             assert.match(await page.locator('#backup-record-39').innerText(),/Coverage for this backup is not recorded/);
             assert.match(await page.locator('#backup-record-38').innerText(),/Selected Builder release, redirect rules, and its public page revisions/);
+            assert.match(await summary.innerText(),/Latest restore request\s+Failed/);
+            assert.match(await summary.innerText(),/Contact support with this request reference/);
+            assert.equal(await summary.getByRole('link',{name:'View restore request #8',exact:true}).count(),0);
+            assert.equal(await summary.getByRole('link',{name:'View restore request #6',exact:true}).count(),0);
+            const restoreLink=summary.getByRole('link',{name:'View restore request #7',exact:true});
+            assert.ok((await restoreLink.boundingBox()).height>=44);
+            await restoreLink.press('Enter');
+            await page.waitForURL(url=>url.hash==='#restore-request-7');
+            const restoreEntry=page.locator('#backup-record-41 #restore-request-7');
+            assert.equal(await restoreEntry.evaluate(el=>document.activeElement===el),true);
+            assert.match(await restoreEntry.innerText(),/Failed \(request #7\)/);
             assert.equal(await button.isEnabled(),true);
             for(const [label,reference] of [['View latest backup (#42)',42],['View last completed backup (#41)',41]]){
                 const link=summary.getByRole('link',{name:label,exact:true});
@@ -65,11 +76,17 @@ for (const [scenario,width,theme] of [['failure',320,'dark'],['pending',1280,'li
                 assert.equal(await entry.evaluate(el=>document.activeElement===el),true);
                 assert.match(await entry.innerText(),new RegExp('Backup reference #'+reference));
             }
+        }else if(scenario==='completed'){
+            assert.match(await summary.innerText(),/Latest restore request\s+Completed/);
+            assert.match(await summary.innerText(),/This is the saved restore result\. It does not verify your live website/);
+            assert.equal(await summary.getByRole('link',{name:'View restore request #7',exact:true}).isVisible(),true);
+            assert.equal(await page.getByRole('button',{name:/restore/i}).count(),0);
         }else{
             assert.match(await summary.innerText(),/Latest entry\s+Queued/);
             assert.match(await summary.innerText(),/No completed backup is recorded/);
             assert.equal(await button.isEnabled(),false);
             assert.equal(await summary.getByRole('link').count(),0);
+            assert.equal(await summary.getByText('Latest restore request',{exact:true}).count(),0);
             assert.equal(await page.locator('[id^=backup-record-]').count(),0);
         }
         const disclosure=page.locator('#backups details summary');await disclosure.press('Enter');
