@@ -5,7 +5,7 @@ declare(strict_types=1);
 session_start();
 $app = require dirname(__DIR__).'/bootstrap/app.php';
 use App\Services\AdminSupportPolicy;
-use App\SupportDesk\{Actor,Desk,DeviceSessions,Limiter,SupportError,Settings,Recovery};
+use App\SupportDesk\{Actor,Desk,DeviceSessions,Limiter,SupportError,Settings,Recovery,RecoveryEnrollment};
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, private');
@@ -53,6 +53,22 @@ try {
     $device=is_string($cookie)?$cookie:'';
     $platformId=$user===null?0:(int)$user['id'];
 
+    if (in_array($action,['visitor-recovery-status','visitor-recovery-save'],true)) {
+        if ($method!=='POST') {throw new SupportError('POST required.',405);}
+        $site=support_string($input,'site');
+        $conversation=support_int($input,'conversation');
+        $capability=support_string($input,'capability');
+        $scope=hash('sha256',json_encode([$site,$workspace,$conversation,$capability],JSON_THROW_ON_ERROR));
+        $enrollment=new RecoveryEnrollment($db);
+        if ($action==='visitor-recovery-status') {
+            $limits->take('visitor-recovery-status:'.$scope,30);
+            support_reply($enrollment->status($site,$workspace,$conversation,$capability));
+        }
+        $limits->take('visitor-recovery-save:'.$scope,6,3600);
+        support_reply($enrollment->save($site,$workspace,$conversation,$capability,
+            support_string($input,'operation_id'),support_string($input,'expected_state'),
+            support_string($input,'proof_hash')));
+    }
     if ($action==='recover') {
         if ($method!=='POST') {throw new SupportError('POST required.',405);}
         $site=support_string($input,'site');$limits->take('visitor-recovery:'.$remote.':'.$site,6,3600);

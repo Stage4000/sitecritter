@@ -14,6 +14,7 @@ final class Schema
             throw new \RuntimeException('Support requires MySQL or SQLite.');
         }
         $id = $mysql ? 'BIGINT PRIMARY KEY AUTO_INCREMENT' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+        $opaque = $mysql ? 'VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin' : 'VARCHAR(64)';
         $tables = [
             "CREATE TABLE IF NOT EXISTS support_workspaces (
                 id $id, customer_id BIGINT NULL, name VARCHAR(160) NOT NULL,
@@ -68,6 +69,11 @@ final class Schema
             "CREATE TABLE IF NOT EXISTS support_recovery_operations (
                 conversation_id BIGINT NOT NULL, operation_id VARCHAR(64) NOT NULL, request_hash VARCHAR(64) NOT NULL,
                 access_expires BIGINT NOT NULL, created_at BIGINT NOT NULL, PRIMARY KEY(conversation_id,operation_id))",
+            "CREATE TABLE IF NOT EXISTS support_recovery_enrollments (
+                conversation_id BIGINT NOT NULL,operation_id $opaque NOT NULL,request_hash $opaque NOT NULL,
+                original_creation_proof_hash $opaque NOT NULL,result_state_token $opaque NOT NULL,
+                result_action VARCHAR(8) NOT NULL,access_expires BIGINT NOT NULL,recovery_expires BIGINT NOT NULL,
+                created_at BIGINT NOT NULL,PRIMARY KEY(conversation_id,operation_id))",
             "CREATE TABLE IF NOT EXISTS support_limits (
                 scope_key VARCHAR(64) PRIMARY KEY,hits BIGINT NOT NULL,expires_at BIGINT NOT NULL)",
             "CREATE TABLE IF NOT EXISTS support_builder_widgets (
