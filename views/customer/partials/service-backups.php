@@ -11,11 +11,31 @@
                     break;
                 }
             }
+            $visibleBackupReferences = [];
+            foreach ($service['backups'] as $entry) {
+                $id = $backupReference($entry['id'] ?? null);
+                if ($id !== false) {
+                    $visibleBackupReferences[$id] = true;
+                }
+            }
+            $restoreStatusLabel = static fn (mixed $status): string => match ($status) {
+                'queued' => 'Queued', 'running' => 'Running',
+                'completed' => 'Completed', 'failed' => 'Failed',
+                default => 'Status unavailable',
+            };
             $restoresByBackup = [];
+            $latestRestore = null;
+            $latestRestoreReference = false;
             foreach (($service['backup_restores'] ?? []) as $restore) {
                 $backupId = $backupReference($restore['backup_id'] ?? null);
-                if ($backupId !== false) {
-                    $restoresByBackup[$backupId][] = $restore;
+                if ($backupId === false || !isset($visibleBackupReferences[$backupId])) {
+                    continue;
+                }
+                $restoresByBackup[$backupId][] = $restore;
+                $restoreId = $backupReference($restore['id'] ?? null);
+                if ($restoreId !== false && ($latestRestoreReference === false || $restoreId > $latestRestoreReference)) {
+                    $latestRestore = $restore;
+                    $latestRestoreReference = $restoreId;
                 }
             }
             $recentReference = $backupReference($latestBackupEntry['id'] ?? null);
@@ -63,6 +83,26 @@
                                         <?php endif; ?>
                                     </dd>
                                 </div>
+                                <?php if ($latestRestore !== null && $latestRestoreReference !== false): ?>
+                                    <div class="col-12 border-top pt-2 mt-2">
+                                        <dt>Latest restore request</dt>
+                                        <dd class="mb-0">
+                                            <span class="<?= e(status_class((string) ($latestRestore['status'] ?? ''))) ?>"><?= e($restoreStatusLabel($latestRestore['status'] ?? null)) ?></span>
+                                            <?php if (!empty($latestRestore['created_at'])): ?>
+                                                <div class="small site-backup-muted text-break">Requested <?= e((string) $latestRestore['created_at']) ?></div>
+                                            <?php endif; ?>
+                                            <div class="small site-backup-muted">
+                                                <?= e(match ($latestRestore['status'] ?? null) {
+                                                    'queued', 'running' => 'Refresh this page for the saved status. No new request is needed.',
+                                                    'failed' => 'Contact support with this request reference.',
+                                                    'completed' => 'This is the saved restore result. It does not verify your live website.',
+                                                    default => 'Contact support if you need help confirming this result.',
+                                                }) ?>
+                                            </div>
+                                            <a class="site-link site-backup-jump" href="#restore-request-<?= $latestRestoreReference ?>">View restore request #<?= $latestRestoreReference ?></a>
+                                        </dd>
+                                    </div>
+                                <?php endif; ?>
                             </dl>
                             <p class="small site-backup-muted mb-0 mt-2">A completed entry does not verify that a restore will work.</p>
                         </section>
@@ -118,13 +158,8 @@
                                         <ul class="small mb-0 ps-3">
                                             <?php foreach ($restoresByBackup[$reference] as $restore): ?>
                                                 <?php $restoreReference = $backupReference($restore['id'] ?? null); ?>
-                                                <li>
-                                                    <?php $restoreStatus = (string) ($restore['status'] ?? ''); ?>
-                                                    <?= e(match ($restoreStatus) {
-                                                        'queued' => 'Queued', 'running' => 'Running',
-                                                        'completed' => 'Completed', 'failed' => 'Failed',
-                                                        default => 'Status unavailable',
-                                                    }) ?>
+                                                <li<?= $restoreReference === false ? '' : ' class="site-backup-restore-target" id="restore-request-' . $restoreReference . '" tabindex="-1"' ?>>
+                                                    <?= e($restoreStatusLabel($restore['status'] ?? null)) ?>
                                                     <?php if ($restoreReference !== false): ?>(request #<?= $restoreReference ?>)<?php endif; ?>
                                                     <?php if (!empty($restore['completed_at'])): ?>, recorded <?= e((string) $restore['completed_at']) ?><?php elseif (!empty($restore['created_at'])): ?>, requested <?= e((string) $restore['created_at']) ?><?php endif; ?>.
                                                     <?php if (($restore['status'] ?? '') === 'failed'): ?>Contact support with the request reference.<?php endif; ?>
@@ -160,8 +195,8 @@
 .site-backup-panel .site-backup-muted { color: var(--backup-muted); }
 .site-backup-panel .site-backup-error { color: var(--backup-error); }
 .site-backup-panel .site-backup-jump { display: inline-block; min-height: 44px; max-width: 100%; padding-block: .5rem; overflow-wrap: anywhere; }
-.site-backup-panel .site-backup-record[id] { scroll-margin-top: 1rem; }
-.site-backup-panel .site-backup-record:target { outline: 2px solid var(--backup-ink); outline-offset: 2px; }
+.site-backup-panel :is(.site-backup-record[id], .site-backup-restore-target) { scroll-margin-top: 1rem; }
+.site-backup-panel :is(.site-backup-record, .site-backup-restore-target):target { outline: 2px solid var(--backup-ink); outline-offset: 2px; }
 @media (prefers-color-scheme: dark) {
 :root:not([data-bs-theme]) .site-backup-panel.card{
         --backup-panel: #192f3a;
