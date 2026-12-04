@@ -23,3 +23,24 @@ header #close-embed:focus-visible{outline-color:currentColor}
 @media(prefers-color-scheme:dark){#enrollment-status[data-error=true]{color:#ffb1b1}}
 .support-widget-main #recovery-details>summary{min-height:44px;padding:.5rem 0;cursor:pointer}
 .support-widget-main #recovery-details>summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+
+/* Visitor intake only. The agent inbox is not restyled by these rules. */
+.site-support-visitor { --visitor-solid:#17654b;--visitor-on-solid:#fff;--visitor-muted:#40594c;font-size:1rem;overflow-wrap:anywhere }
+.site-support-visitor header { padding:.85rem 1rem;min-height:3.25rem }
+.site-support-visitor header h1 { min-width:0;font-size:clamp(1.1rem,4vw,1.35rem);line-height:1.22 }
+.site-support-visitor #status { margin:1rem 1rem 0;padding:.65rem .85rem;border:1px solid var(--line);border-radius:.65rem;background:var(--panel) }
+.site-support-visitor .support-widget-main { padding:.75rem 1rem 1rem }
+.site-support-visitor .support-widget-main>section { padding:clamp(.85rem,3.4vw,1.2rem);border-radius:.85rem }
+.site-support-visitor #message-form label { font-weight:650 }
+.site-support-visitor #message-form :is(input,textarea) { border-radius:.55rem }
+.site-support-visitor #message-form input { min-height:44px }
+.site-support-visitor #message-form textarea { min-height:6rem }
+.site-support-visitor .support-widget-main button { min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere }
+.site-support-visitor #message-form button[type=submit] { color:var(--visitor-on-solid);background:var(--visitor-solid);border-color:var(--visitor-solid);font-weight:700;padding-inline:.95rem }
+.site-support-visitor #message-form button[type=submit]:hover { text-decoration:underline;text-underline-offset:.17em }
+.site-support-visitor .support-widget-note { color:var(--visitor-muted);font-size:.9rem }
+.site-support-visitor #message-form .support-widget-note { margin:.4rem 0 .8rem }
+.site-support-visitor #recovery-details { border-top:1px solid var(--line);padding-top:.25rem;margin-bottom:.65rem }
+.site-support-visitor #recovery-details>summary { color:var(--accent);font-weight:650 }
+@media(prefers-color-scheme:dark){.site-support-visitor{--visitor-solid:#8cdebb;--visitor-on-solid:#102019;--visitor-muted:#bdd4c7}}
+@media(forced-colors:active){.site-support-visitor #message-form button[type=submit]{border-color:ButtonText}}
