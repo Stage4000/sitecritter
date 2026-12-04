@@ -116,6 +116,7 @@ $app->router()->get('/admin/support', static function (App\Http\Request $request
 $app->router()->get('/admin/customers/new', [App\Controllers\AdminCustomerController::class, 'create']);
 $app->router()->post('/admin/customers', [App\Controllers\AdminCustomerController::class, 'store']);
 $app->router()->get('/admin/customers/{id}', [App\Controllers\AdminController::class, 'customerDetail']);
+$app->router()->post('/admin/customers/{id}/raw-hosting-access', [App\Controllers\AdminRawHostingAccessController::class, 'update']);
 $app->router()->post('/admin/customers/{id}/free-website-enrollment', [App\Controllers\AdminFreeWebsiteEnrollmentController::class, 'approve']);
 $app->router()->post('/admin/customers/{id}/preview', [App\Controllers\AdminCustomerPreviewController::class, 'start']);
 $app->router()->get('/admin/customer-preview', [App\Controllers\AdminCustomerPreviewController::class, 'show']);

@@ -39,3 +39,9 @@ Disabling plan entitlement preserves enrollment, metadata and files, but removes
 Billing collection sweeps record `billing.suspension_blocked` for unsupported website candidates and continue supported services. Renewal payments still settle normally for previously billing-suspended unsupported sites. Automatic reactivation records `billing.reactivation_blocked`, leaves their runtime unchanged, and continues supported builder and email services on the same invoice. Payment settlement does not mean an unsupported site was reactivated.
 
 This is a source-level ownership boundary, not a hosting runtime, complete backup, or migration-readiness claim. Current snapshots contain builder metadata/revisions, not complete PHP files, application databases, uploads or mailbox backups. Custom-site runtime suspension/reactivation, reviewed legacy adoption, and full recovery acceptance remain release prerequisites for those workflows.
+
+## Selected-customer raw hosting pilot
+
+The draft admin approval records eligibility for a customer, separate from a plan or a website's Builder enrollment. No customer is approved by default. Only direct administrator sessions may grant or revoke it; approval and its audit record are transactional. Approval does not offer a new plan, run provisioning, move files, or change a site's current lifecycle. The eventual raw-plan order/admission path must enforce this approval separately before any new service or invoice is created. Existing services must remain usable regardless of the flag.
+
+The first acceptance target is one isolated hosting server. Do not identify the site or customer using an edge IP or a future node assignment; existing service identity remains stable. No multi-server routing, migration execution, or live database change is part of this draft.

@@ -42,6 +42,20 @@
         <p class="text-muted mb-4">Open this customer's workspace for up to 10 minutes. No customer login is needed. Open sites, edit supported drafts, order services, and view invoices from the customer’s workspace.</p>
     <?php endif; ?>
 
+    <?php if (isset($rawHostingAccess) && ($rawHostingAccess || ($customer['status'] ?? null) === 'active')): ?>
+        <section class="card table-card mb-4" aria-labelledby="raw-hosting-access-heading">
+            <div class="card-body">
+                <h2 class="h5" id="raw-hosting-access-heading">Raw hosting eligibility</h2>
+                <p><strong><?= $rawHostingAccess ? 'Approved' : 'Not approved' ?></strong></p>
+                <p>Record approval for selected customers who manage their own website files without Builder. This does not provision, convert or suspend an existing site.</p>
+                <form method="post" action="/admin/customers/<?= (int) $customer['id'] ?>/raw-hosting-access">
+                    <?= csrf_input() ?>
+                    <button class="btn btn-outline-primary" type="submit" name="access" value="<?= $rawHostingAccess ? 'revoke' : 'grant' ?>"><?= $rawHostingAccess ? 'Remove raw hosting approval' : 'Approve raw hosting' ?></button>
+                </form>
+            </div>
+        </section>
+    <?php endif; ?>
+
     <div class="row g-4">
         <div class="col-lg-6">
             <div class="card table-card">
