@@ -60,11 +60,14 @@ async function environment(t, width, { blocks = false, javaScriptEnabled = true 
         if (url.pathname === '/assets/app.css') return route.fulfill({ contentType: 'text/css', body: appCss });
         if (url.pathname === '/assets/panel-product.css') return route.fulfill({ contentType: 'text/css', body: productCss });
         if (['/assets/block-studio.js','/assets/block-studio.css'].includes(url.pathname)) {
-            // Existing native-form cases cover the optional editor's fallback;
-            // enhanced routed save/navigation cases below load its actual assets.
-            if (!blocks) return route.abort();
+            // Native forms keep the product's real layout CSS while the optional
+            // editor enhancement stays unavailable outside its dedicated cases.
+            if (!blocks && url.pathname.endsWith('.js')) return route.abort();
             return route.fulfill({ contentType:url.pathname.endsWith('.js')?'text/javascript':'text/css',
                 body:readFileSync(new URL('../../public'+url.pathname,import.meta.url),'utf8') });
+        }
+        if (['/assets/scenes/sitecritter-builder-scene-v1-640.webp', '/assets/scenes/sitecritter-media-scene-v1-640.webp', '/assets/scenes/sitecritter-release-scene-v1-640.webp'].includes(url.pathname)) {
+            return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         }
         if (url.pathname === '/assets/sitecritter-guide-mascot.webp' || /^\/assets\/builder-demos\/[a-z-]+\.webp$/.test(url.pathname)) {
             return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
@@ -108,6 +111,15 @@ async function keyboard(page, target) {
             && ((css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) > 0) || css.boxShadow !== 'none');
     }), 'Large visible keyboard focus target');
     await page.keyboard.press('Enter');
+}
+async function openRedirectDraft(page) {
+    const draft = page.locator('#redirect-draft');
+    if (await draft.getAttribute('open') === null) {
+        const toggle = draft.locator(':scope > summary');
+        await keyboard(page, toggle);
+        assert.notEqual(await draft.getAttribute('open'), null);
+        assert.equal(await toggle.evaluate(el => el === document.activeElement), true);
+    }
 }
 async function fits(page) { assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
 async function openPanelMenu(page) {
@@ -272,6 +284,10 @@ for (const width of [390, 1440]) {
         ];
         for (const [path, name, value] of editors) {
             await page.goto(origin + root + path);
+            if (path === '/builder/releases') {
+                assert.equal(await page.locator('#redirect-draft').getAttribute('open'), null);
+                await openRedirectDraft(page);
+            }
             const control = page.locator(`[name="${name}"]`).first(); await control.fill(value);
             const snapshot = await page.locator('form').evaluateAll(forms => forms.map(form => [...form.elements].map(field => [field.name, field.value, field.checked])));
             const initial = responses.at(-1).state;
@@ -290,7 +306,9 @@ for (const width of [390, 1440]) {
             const leave = page.waitForEvent('dialog').then(dialog => dialog.accept());
             await Promise.all([page.waitForURL(origin + root), keyboard(page, (await menu(page)).getByRole('link', { name: 'Overview', exact: true }).filter({ visible: true })), leave]);
             assert.deepEqual(responses.at(-1).state, initial);
-            await page.goBack(); await control.waitFor();
+            await page.goBack();
+            if (path === '/builder/releases') await openRedirectDraft(page);
+            await control.waitFor();
             // Reloaded history entries need not persist an accepted discard. Restored entries must still warn if dirty.
             if (await control.inputValue() === value) {
                 const warned = page.waitForEvent('dialog').then(dialog => dialog.dismiss());
@@ -440,7 +458,7 @@ for (const width of [390, 1440]) {
         assert.equal(await theme(), 'light');
         assert.equal(await header(), 'rgb(255, 255, 255)');
         assert.equal(await page.getByRole('navigation', { name: 'Customer management', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
-        await page.waitForFunction(() => getComputedStyle(document.querySelector('a.btn-outline-secondary')).color === 'rgb(108, 117, 125)');
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('a.btn-outline-secondary')).color === 'rgb(23, 44, 58)');
         if (process.env.PANEL_APPEARANCE_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.PANEL_APPEARANCE_SCREENSHOT_DIR, `panel-light-${width}.png`) });
         await page.reload();
         assert.equal(await theme(), 'light');
@@ -501,7 +519,7 @@ test('explicit appearance overrides the device across the site panels and articl
     const panels = [
         [root, '.site-health', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
         [root, '.site-backup-panel', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
-        [root + '/media', '.media-workspace', 'rgb(20, 40, 50)', 'rgb(255, 255, 255)'],
+        [root + '/media', '.media-workspace', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
         [root + '/statistics', '.stats', 'rgb(16, 28, 44)', 'rgba(0, 0, 0, 0)'],
         ['/services/999/statistics', '#statistics-error .card', 'rgb(25, 47, 58)', 'rgb(255, 255, 255)'],
         [root + '/forms', '.site-messages .site-link[aria-current]', 'rgb(33, 63, 66)', 'rgb(234, 245, 241)'],
