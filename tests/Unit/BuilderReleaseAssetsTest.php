@@ -7,6 +7,85 @@ use Tests\Support\BlogReleaseMediaFixture;
 require_once dirname(__DIR__) . '/Support/BuilderReleaseAssetsFixture.php';
 
 return [
+    'Builder immutable photos preserve structured copy quotations alternative text and nonimage references byte for byte' => static function (): void {
+        foreach ([false, true] as $managed) {
+            $f = new BlogReleaseMediaFixture($managed);
+            try {
+                $source = 'https://platform.example.test/uploads/service-10/photo.png';
+                $copy = 'Authored image reference: ' . $source;
+                $assets = [['website_id' => 20, 'public_path' => '/uploads/service-10/photo.png']];
+                $app = new App\Application(['url' => 'https://platform.example.test', 'paths' => ['uploads' => $f->configured]]);
+                $blocks = App\Services\BuilderBlockStack::parse(json_encode([
+                    ['type' => 'cards', 'items' => [['heading' => 'Synthetic card', 'body' => $copy, 'image_url' => '/uploads/service-10/photo.png', 'image_alt' => $copy]]],
+                    ['type' => 'process', 'steps' => [['heading' => 'Synthetic process', 'body' => $copy]]],
+                    ['type' => 'testimonials', 'quotes' => [['quote' => $copy, 'name' => 'Synthetic attribution', 'image_url' => '/uploads/service-10/photo.png', 'image_alt' => $copy]]],
+                ], JSON_THROW_ON_ERROR), $assets, 'https://platform.example.test');
+                $quality = (new App\Services\BuilderQualityPolicy())->evaluatePage([], ['version' => 2, 'sections' => $blocks], $f->configured);
+                test_assert_same(false, $quality['publish_blocked']);
+                $builder = new App\Services\BuilderService($app);
+                $render = new ReflectionMethod($builder, 'renderStructuredBlock');
+                $html = '<!doctype html><html><body>';
+                foreach ($blocks as $block) { $html .= $render->invoke($builder, $block, ['id' => 20, 'assets' => $assets]); }
+                $html .= '<a href="' . $source . '" data-image="' . $source . '">Authored link</a></body></html>';
+                $base = builder_release_asset_snapshot($f);
+                $base['files'] = ['index.html' => $html];
+                $release = (new BuilderReleaseAssets($app))->snapshot($base, ['service' => ['id' => 10], 'website' => ['id' => 20, 'assets' => $assets]]);
+                BuilderReleaseAssets::verify($release);
+                $media = '/media/' . hash('sha256', BlogReleaseMediaFixture::bytes()) . '.png';
+                // Only these two exact attribute tokens may differ from saved preview.
+                $expected = str_replace('src="' . $source . '"', 'src="' . $media . '"', $html);
+                test_assert_same($expected, $release['files']['index.html']);
+                test_assert_same(5, substr_count($release['files']['index.html'], $copy));
+                test_assert_same(BlogReleaseMediaFixture::bytes(), $release['files'][ltrim($media, '/')]);
+            } finally { $f->close(); }
+        }
+    },
+    'Builder photo rewriting preserves raw markup while recognizing repeated escaped single and unquoted image attributes' => static function (): void {
+        $f = new BlogReleaseMediaFixture(true);
+        try {
+            $source = '/uploads/service-10/photo.png';
+            $foreign = 'https://foreign.example.test/uploads/not-owned.png';
+            $template = '<!doctype html><html><head><title>Authored ' . $source . '</title>'
+                . '<style>/* <img src="' . $foreign . '"> ' . $source . ' */</style></head><body>'
+                . '<!-- <img src="' . $foreign . '"> ' . $source . ' -->'
+                . '<script>const markup = \'<img src="' . $foreign . '">\'; const url = "' . $source . '";</script>'
+                . '<div data-note=\'<img src="' . $foreign . '">\'>' . $source . '</div>'
+                . '<img src="%ONE%" alt="' . $source . '" data-src="' . $source . '">'
+                . "<IMG SRC='%TWO%' title='" . $source . "'>"
+                . '<img src=%THREE% alt=authored>'
+                . '<img src="%FOUR%" src="' . $foreign . '" alt="duplicate inactive src stays unchanged">'
+                . '<img alt="no src; ' . $source . '"><p>' . $source . '</p></body></html>';
+            $html = strtr($template, ['%ONE%' => $source, '%TWO%' => '&#47;uploads&#x2F;service-10/photo.png',
+                '%THREE%' => $source, '%FOUR%' => $source . '?one=1&amp;two=2']);
+            $base = builder_release_asset_snapshot($f);
+            $base['files'] = ['index.html' => $html];
+            $release = (new BuilderReleaseAssets($f->app))->snapshot($base, ['service' => ['id' => 10],
+                'website' => ['id' => 20, 'assets' => [['website_id' => 20, 'public_path' => $source]]]]);
+            BuilderReleaseAssets::verify($release);
+            $media = '/media/' . hash('sha256', BlogReleaseMediaFixture::bytes()) . '.png';
+            test_assert_same(strtr($template, array_fill_keys(['%ONE%', '%TWO%', '%THREE%', '%FOUR%'], $media)), $release['files']['index.html']);
+            test_assert_same(['index.html', ltrim($media, '/')], array_keys($release['files']));
+        } finally { $f->close(); }
+    },
+    'Builder photo rewriting refuses ambiguous DOM token agreement or incomplete attributes before capturing bytes' => static function (): void {
+        $f = new BlogReleaseMediaFixture(true);
+        try {
+            $base = builder_release_asset_snapshot($f);
+            $context = ['service' => ['id' => 10], 'website' => ['id' => 20,
+                'assets' => [['website_id' => 20, 'public_path' => '/uploads/service-10/photo.png']]]];
+            $base['files'] = ['index.html' => '<img src="https://foreign.example.test/uploads/not-owned.png" src="/uploads/service-10/photo.png">'];
+            test_assert_throws(fn () => (new BuilderReleaseAssets($f->app))->snapshot($base, $context), RuntimeException::class, 'foreign origin');
+            // libxml treats this textarea's tag-looking content differently from
+            // HTML raw-text rules. Refuse rather than guessing which spans to edit.
+            $base['files'] = ['index.html' => '<textarea><img src="/uploads/service-10/photo.png"></textarea>'];
+            unlink($f->leaf); // An attempted image read would fail with a different error.
+            test_assert_throws(fn () => (new BuilderReleaseAssets($f->app))->snapshot($base, $context), RuntimeException::class, 'safely matched');
+            foreach (['<img src="/uploads/service-10/photo.png', '<!--><img src="/uploads/service-10/photo.png">-->', '<!---><img src="/uploads/service-10/photo.png">-->'] as $ambiguous) {
+                $base['files'] = ['index.html' => $ambiguous];
+                test_assert_throws(fn () => (new BuilderReleaseAssets($f->app))->snapshot($base, $context), RuntimeException::class, 'safely read');
+            }
+        } finally { $f->close(); }
+    },
     'Builder release photo capture accepts direct and managed roots with identical verified immutable inventories' => static function (): void {
         $previous = null;
         foreach ([false, true] as $managed) {

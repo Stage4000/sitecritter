@@ -577,10 +577,12 @@
         setStatus(names[block.type] + ' restored at position ' + (target + 1) + '.' +
             (removedBlocks.length > 0 ? ' Undo remove is still available for earlier removals.' : ''));
     });
-    document.querySelector('[data-builder-content-link]')?.setAttribute('href','#block-studio');
-    form.classList.add('is-using-stack');
-    studio.hidden = false;
-    if (form.action.endsWith('/builder/pages')) mode.value = 'blocks';
     sync(false);
     draw();
+    // Keep the server-rendered fallback until the editor is fully constructed.
+    if (form.action.endsWith('/builder/pages')) mode.value = 'blocks';
+    form.classList.add('is-using-stack');
+    studio.hidden = false;
+    document.querySelector('[data-builder-content-link]')?.setAttribute('href','#block-studio');
+    document.querySelector('[data-builder-stack-fallback]')?.setAttribute('hidden', '');
 })();

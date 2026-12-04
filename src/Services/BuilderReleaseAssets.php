@@ -23,10 +23,14 @@ final class BuilderReleaseAssets
         foreach ($context['website']['assets'] as $asset) { $assets[$asset['public_path']] = $asset; }
         foreach ($artifact['files'] as $file => $html) {
             if (!str_ends_with($file, '.html')) { continue; }
-            $document = new DOMDocument();
-            $document->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
-            foreach ($document->getElementsByTagName('img') as $image) {
-                $source = $image->getAttribute('src');
+            $replacements = [];
+            $images = self::imageSources($html);
+            $expectedSources = self::documentSources($html);
+            if (array_column($images, 'source') !== $expectedSources) {
+                throw new RuntimeException('Release image attributes could not be safely matched.');
+            }
+            foreach ($images as $index => $image) {
+                $source = $image['source'];
                 $path = parse_url($source, PHP_URL_PATH);
                 if (!is_string($path) || !str_starts_with($path, '/uploads/')) { continue; }
                 $host = parse_url($source, PHP_URL_HOST);
@@ -48,8 +52,18 @@ final class BuilderReleaseAssets
                 }
                 $relative = 'media/' . hash('sha256', $bytes) . '.' . strtolower(pathinfo($name, PATHINFO_EXTENSION));
                 $artifact['files'][$relative] = $bytes;
-                $artifact['files'][$file] = str_replace(htmlspecialchars($source, ENT_QUOTES, 'UTF-8'), '/' . $relative, $artifact['files'][$file]);
+                $replacements[] = ['offset' => $image['offset'], 'length' => $image['length'], 'value' => '/' . $relative];
+                $expectedSources[$index] = '/' . $relative;
             }
+            // Reverse offsets refer to the original HTML. Never rewrite authored
+            // prose, alternative text, links, comments or script contents.
+            foreach (array_reverse($replacements) as $replacement) {
+                $html = substr_replace($html, $replacement['value'], $replacement['offset'], $replacement['length']);
+            }
+            if (self::documentSources($html) !== $expectedSources) {
+                throw new RuntimeException('Release image attributes changed unexpectedly.');
+            }
+            $artifact['files'][$file] = $html;
         }
         $manifest = json_decode($artifact['manifestJson'], true, 512, JSON_THROW_ON_ERROR);
         ksort($artifact['files'], SORT_STRING);
@@ -63,6 +77,112 @@ final class BuilderReleaseAssets
         $artifact['manifestJson'] = json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $artifact['id'] = hash('sha256', $artifact['manifestJson']);
         return $artifact;
+    }
+
+    /** DOM parsing remains the authority; the byte tokenizer must agree with it.
+     * @return list<string> */
+    private static function documentSources(string $html): array
+    {
+        $document = new DOMDocument();
+        if (!$document->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) {
+            throw new RuntimeException('Release image attributes could not be safely read.');
+        }
+        $sources = [];
+        foreach ($document->getElementsByTagName('img') as $image) {
+            if ($image->hasAttribute('src')) { $sources[] = $image->getAttribute('src'); }
+        }
+        return $sources;
+    }
+
+    /**
+     * Locate source-value bytes without reserializing the Builder's generated HTML.
+     * Attributes are tokenized before looking for src: quoted values may themselves
+     * contain tag-looking text, and only the first duplicate attribute is active.
+     * @return list<array{source:string,offset:int,length:int}>
+     */
+    private static function imageSources(string $html): array
+    {
+        $images = [];
+        $length = strlen($html);
+        $cursor = 0;
+        $space = " \t\r\n\f";
+        while (($opening = strpos($html, '<', $cursor)) !== false) {
+            if (substr($html, $opening, 4) === '<!--') {
+                // Abrupt empty-comment endings are parsed differently by
+                // libxml and browsers; do not accept an ambiguous image tree.
+                if (substr($html, $opening, 5) === '<!-->' || substr($html, $opening, 6) === '<!--->') {
+                    throw new RuntimeException('Release HTML attributes could not be safely read.');
+                }
+                // HTML also accepts --!> as a comment terminator.
+                $normal = strpos($html, '-->', $opening + 4);
+                $bang = strpos($html, '--!>', $opening + 4);
+                $end = $normal === false ? $bang : ($bang === false ? $normal : min($normal, $bang));
+                if ($end === false) { break; }
+                $cursor = $end + (substr($html, $end, 4) === '--!>' ? 4 : 3);
+                continue;
+            }
+            if (substr($html, $opening, 2) === '<!' || substr($html, $opening, 2) === '<?') {
+                $cursor = $opening + 2;
+                $quote = '';
+                while ($cursor < $length) {
+                    $char = $html[$cursor++];
+                    if ($quote !== '') { if ($char === $quote) { $quote = ''; } }
+                    elseif ($char === '"' || $char === "'") { $quote = $char; }
+                    elseif ($char === '>') { break; }
+                }
+                continue;
+            }
+            if (preg_match('~\G<(/?)([a-z][a-z0-9:-]*)(?=[\s/>])~i', $html, $tag, 0, $opening) !== 1) {
+                $cursor = $opening + 1;
+                continue;
+            }
+            $name = strtolower($tag[2]);
+            $closing = $tag[1] === '/';
+            $cursor = $opening + strlen($tag[0]);
+            $source = null;
+            $seenSource = false;
+            while ($cursor < $length && $html[$cursor] !== '>') {
+                $cursor += strspn($html, $space . '/', $cursor);
+                if ($cursor >= $length || $html[$cursor] === '>') { break; }
+                $start = $cursor;
+                $cursor += strcspn($html, $space . '/=>', $cursor);
+                if ($cursor === $start) { throw new RuntimeException('Release HTML attributes could not be safely read.'); }
+                $attribute = strtolower(substr($html, $start, $cursor - $start));
+                $cursor += strspn($html, $space, $cursor);
+                $offset = $cursor;
+                $size = 0;
+                if ($cursor < $length && $html[$cursor] === '=') {
+                    $cursor++;
+                    $cursor += strspn($html, $space, $cursor);
+                    $quote = $cursor < $length && ($html[$cursor] === '"' || $html[$cursor] === "'") ? $html[$cursor++] : '';
+                    $offset = $cursor;
+                    if ($quote !== '') {
+                        $end = strpos($html, $quote, $cursor);
+                        if ($end === false) { throw new RuntimeException('Release HTML attributes could not be safely read.'); }
+                        $size = $end - $cursor;
+                        $cursor = $end + 1;
+                    } else {
+                        $size = strcspn($html, $space . '>', $cursor);
+                        $cursor += $size;
+                    }
+                }
+                if ($attribute === 'src' && !$seenSource) {
+                    $seenSource = true;
+                    $source = ['source' => html_entity_decode(substr($html, $offset, $size), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
+                        'offset' => $offset, 'length' => $size];
+                }
+            }
+            if ($cursor >= $length) { throw new RuntimeException('Release HTML attributes could not be safely read.'); }
+            $cursor++;
+            if ($closing) { continue; }
+            if ($name === 'img' && $source !== null) { $images[] = $source; }
+            if ($name === 'plaintext') { break; }
+            if (in_array($name, ['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes'], true)) {
+                if (preg_match('~</' . $name . '(?=[\s/>])~i', $html, $endTag, PREG_OFFSET_CAPTURE, $cursor) !== 1) { break; }
+                $cursor = $endTag[0][1];
+            }
+        }
+        return $images;
     }
 
     /** The configured root may be deployment-managed; its service directories and files must remain canonical. */
