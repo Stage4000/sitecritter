@@ -114,7 +114,7 @@ class CustomerController
             return $user;
         }
 
-        $plans = $this->app->catalog()->listPlans();
+        $plans = $this->app->catalog()->listPlans((int) $user['customer_id']);
         $freePlans = array_filter($plans, [\App\Services\FreeWebsiteSignup::class, 'eligible']);
         return $this->app->render('customer/catalog', [
             'plans' => $plans,

@@ -170,7 +170,7 @@ final class FreeWebsiteSignup
             WHERE pl.id = ? AND pl.is_active = 1 AND p.is_active = 1 FOR UPDATE');
         $offer->execute([$planId]);
         $plan = $offer->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($plan) || !self::eligible($plan)) {
+        if (!is_array($plan) || (new RawHostingPurchasePolicy($this->app))->isPilotPlan($planId) || !self::eligible($plan)) {
             throw new RuntimeException('That free website plan is no longer available.');
         }
         return $plan;

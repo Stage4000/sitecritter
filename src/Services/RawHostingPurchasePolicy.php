@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Application;
+use PDO;
+use RuntimeException;
+
+/** A dedicated paid-only pilot offer, invisible and unavailable by default. */
+final class RawHostingPurchasePolicy
+{
+    public function __construct(private readonly Application $app) {}
+
+    public function isPilotPlan(int $planId): bool
+    {
+        return $planId > 0 && PlatformSuperAdmin::id($this->app->config('billing.raw_hosting_pilot_plan_id')) === $planId;
+    }
+
+    /** @param array<mixed> $plan */
+    public function visible(array $plan, ?int $customerId): bool
+    {
+        if (!$this->isPilotPlan((int) ($plan['id'] ?? 0))) {
+            return true;
+        }
+        if ($customerId === null || !$this->offerReady($plan)) {
+            return false;
+        }
+        try {
+            return $this->approvedActiveCustomer($this->app->db()->pdo(), $customerId, '');
+        } catch (\PDOException) {
+            return false;
+        }
+    }
+
+    /**
+     * Recheck the approval and offer with the same customer lock used to revoke approval.
+     * The caller has already locked the latest plan and has not created any billing rows.
+     * @param array<mixed> $plan
+     */
+    public function assertMayOrder(PDO $pdo, array $plan, int $customerId, string $lock): void
+    {
+        try {
+            if ($pdo->inTransaction() && $this->offerReady($plan)
+                && $this->approvedActiveCustomer($pdo, $customerId, $lock)) {
+                return;
+            }
+        } catch (\PDOException) {
+            // Avoid exposing installation state and SQL diagnostics to customers.
+        }
+        throw new RuntimeException('The selected hosting plan is not available.');
+    }
+
+    /** @param array<mixed> $plan */
+    private function offerReady(array $plan): bool
+    {
+        if ($this->app->config('billing.raw_hosting_pilot_sales_enabled', false) !== true
+            || !PlatformSuperAdmin::isDirectSession()
+            || ($plan['service_type'] ?? null) !== 'website_hosting'
+            || !in_array($plan['builder_enabled'] ?? null, [0, '0', false], true)
+            || !in_array($plan['free_website_signup'] ?? null, [0, '0', false], true)
+            || !is_numeric($plan['price_monthly'] ?? null) || (float) $plan['price_monthly'] <= 0) {
+            return false;
+        }
+        $runtime = $this->app->hostingRuntime()->capabilities();
+        if (!$runtime->filesRecovery || !$runtime->databaseRecovery) {
+            return false;
+        }
+        foreach (['provision', 'suspend', 'reactivate'] as $operation) {
+            if (!$runtime->supports($operation)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private function approvedActiveCustomer(PDO $pdo, int $customerId, string $lock): bool
+    {
+        $customer = $pdo->prepare('SELECT status FROM customers WHERE id = ?' . $lock);
+        $customer->execute([$customerId]);
+        if ($customer->fetchColumn() !== 'active') {
+            return false;
+        }
+        // Use a current read under MySQL rather than a pre-lock repeatable-read snapshot.
+        $approval = $pdo->prepare('SELECT 1 FROM customer_raw_hosting_access WHERE customer_id = ?' . $lock);
+        $approval->execute([$customerId]);
+        return $approval->fetchColumn() !== false;
+    }
+}

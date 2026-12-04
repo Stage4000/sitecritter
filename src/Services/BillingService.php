@@ -29,6 +29,8 @@ class BillingService
     private function createOrder(int $customerId, int $planId, ?int $actorUserId, ?int $parentServiceId, ?int $quantity): int
     {
         $pdo = $this->app->db()->pdo();
+        $rawPilot = new RawHostingPurchasePolicy($this->app);
+        $rawOnly = $rawPilot->isPilotPlan($planId);
 
         $planStatement = $pdo->prepare(
             'SELECT pl.*, p.name AS product_name, p.service_type
@@ -63,10 +65,18 @@ class BillingService
             // Serialize final admission with product retirement. An order that has
             // not reserved the active offer cannot proceed after it leaves sale.
             $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
-            $available = $pdo->prepare('SELECT p.id FROM products p INNER JOIN plans pl ON pl.product_id = p.id
+            $available = $pdo->prepare(($rawOnly ? 'SELECT pl.*, p.service_type' : 'SELECT p.id')
+                . ' FROM products p INNER JOIN plans pl ON pl.product_id = p.id
                 WHERE pl.id = ? AND p.is_active = 1 AND pl.is_active = 1' . $lock);
             $available->execute([$planId]);
-            if ($available->fetchColumn() === false) {
+            if ($rawOnly) {
+                $lockedPlan = $available->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($lockedPlan) || $quantity !== null || $parentServiceId !== null
+                    || RecurringPrice::forOrder($lockedPlan, null) !== $price || $lockedPlan['currency'] !== $plan['currency']) {
+                    throw new RuntimeException('The selected hosting plan changed or is not available.');
+                }
+                $rawPilot->assertMayOrder($pdo, $lockedPlan, $customerId, $lock);
+            } elseif ($available->fetchColumn() === false) {
                 throw new RuntimeException('The selected plan is not available.');
             }
             $orderStatement = $pdo->prepare(
@@ -131,7 +141,7 @@ class BillingService
                 (string) $plan['currency'],
                 (string) $price['total'],
                 $this->invoiceDueAt(),
-                $this->app->config('billing.initial_invoice_waivers_enabled', false) === true ? 0 : null
+                !$rawOnly && $this->app->config('billing.initial_invoice_waivers_enabled', false) === true ? 0 : null
             );
 
             $subscriptionStatement = $pdo->prepare(

@@ -33,7 +33,7 @@ class CatalogService
     /**
      * @return array<mixed>
      */
-    public function listPlans(): array
+    public function listPlans(?int $customerId = null): array
     {
         $statement = $this->app->db()->query(
             'SELECT p.id AS product_id, p.name AS product_name, p.description AS product_description, p.service_type, p.is_active,
@@ -44,7 +44,9 @@ class CatalogService
              ORDER BY COALESCE(pl.billing_unit_amount, pl.price_monthly) ASC, pl.id ASC'
         );
 
-        return $statement->fetchAll(PDO::FETCH_ASSOC);
+        $pilot = new RawHostingPurchasePolicy($this->app);
+        return array_values(array_filter($statement->fetchAll(PDO::FETCH_ASSOC),
+            static fn (array $plan): bool => $pilot->visible($plan, $customerId)));
     }
 
 

@@ -42,6 +42,12 @@ This is a source-level ownership boundary, not a hosting runtime, complete backu
 
 ## Selected-customer raw hosting pilot
 
-The draft admin approval records eligibility for a customer, separate from a plan or a website's Builder enrollment. No customer is approved by default. Only direct administrator sessions may grant or revoke it; approval and its audit record are transactional. Approval does not offer a new plan, run provisioning, move files, or change a site's current lifecycle. The eventual raw-plan order/admission path must enforce this approval separately before any new service or invoice is created. Existing services must remain usable regardless of the flag.
+The draft admin approval records eligibility for a customer, separate from a plan or a website's Builder enrollment. No customer is approved by default. Only direct administrator sessions may grant or revoke it; approval and its audit record are transactional. Approval alone does not make an offer available, run provisioning, move files, or change a site's current lifecycle. The paid pilot order path enforces this approval separately before any new service or invoice is created. Existing services must remain usable regardless of the flag.
 
 The first acceptance target is one isolated hosting server. Do not identify the site or customer using an edge IP or a future node assignment; existing service identity remains stable. No multi-server routing, migration execution, or live database change is part of this draft.
+
+### Paid pilot offer
+
+Code supports a single explicitly designated paid raw plan. The trusted application configuration keys are `billing.raw_hosting_pilot_plan_id` and `billing.raw_hosting_pilot_sales_enabled`. No plan ID or enabled value ships by default. Designation hides the offer from public and ordinary customer catalogs. When enabled, it additionally requires a direct session, an active approved customer, a Builder-disabled paid plan, and runtime declarations for provision, suspend/reactivate and file/database recovery. Declarations are not acceptance; do not enable sales on their basis alone.
+
+The order path rechecks approval under the customer lock before creating an unpaid invoice. Raw offers cannot use the free signup, trial enrollment or initial invoice waiver route. Test payments are signed local fixtures, not provider activity. Successful payment queues hosting; it does not claim the website is deployed, restored, or available publicly. No pricing, setup or public routing is enabled by this code.
