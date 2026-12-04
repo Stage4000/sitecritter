@@ -1,8 +1,11 @@
-<div class="container py-3 text-break" style="max-width:48rem">
+<div class="container py-3 text-break site-trial-page" style="max-width:48rem">
     <?php if (isset($accepted)): ?>
-        <h1>Your recorded trial</h1>
-        <p><?= e($accepted['product_name']) ?> · <?= e($accepted['plan_name']) ?></p>
-        <dl>
+        <header class="site-trial-heading">
+            <p class="site-catalog-kicker">Your plan</p>
+            <h1>Your recorded trial</h1>
+            <p><?= e($accepted['product_name']) ?> · <?= e($accepted['plan_name']) ?></p>
+        </header>
+        <dl class="site-trial-terms-summary">
             <dt>Trial starts</dt><dd><time datetime="<?= e(str_replace(' ','T',$accepted['trial_starts_at']).'Z') ?>"><?= e($accepted['trial_starts_at']) ?> UTC</time></dd>
             <dt><?= $record['status']==='canceled' ? 'Original trial end' : 'Trial end' ?></dt><dd><time datetime="<?= e(str_replace(' ','T',$accepted['trial_ends_at']).'Z') ?>"><?= e($accepted['trial_ends_at']) ?> UTC</time></dd>
             <dt>Accepted monthly price after the trial</dt><dd>$<?= e($accepted['paid_amount']) ?> USD per month</dd>
@@ -67,11 +70,17 @@
             </section>
         <?php endif; ?>
     <?php else: ?>
-        <h1>Review your trial terms</h1>
-        <h2 class="h4"><?= e($terms['product_name']) ?> · <?= e($terms['plan_name']) ?></h2>
-        <p>Your <?= e((string)$terms['trial_days']) ?>-day trial begins when you confirm. The exact start and end dates will be recorded and shown on this page.</p>
-        <p><strong>If the trial is still active when it ends, an unpaid invoice is created automatically at $<?= e($terms['paid_amount']) ?> USD per month.</strong></p>
-        <p>You will not be charged automatically. The paid service period starts only after you pay through the invoice’s checkout.</p>
+        <header class="site-trial-heading">
+            <p class="site-catalog-kicker">Before you start</p>
+            <h1>Review your trial terms</h1>
+            <h2 class="h4"><?= e($terms['product_name']) ?> · <?= e($terms['plan_name']) ?></h2>
+        </header>
+        <section class="site-billing-note" aria-labelledby="trial-charge-heading">
+            <h2 id="trial-charge-heading">What happens at trial end</h2>
+            <p>Your <?= e((string)$terms['trial_days']) ?>-day trial begins when you confirm. The exact start and end dates will be recorded and shown on this page.</p>
+            <p><strong>If the trial is still active when it ends, an unpaid invoice is created automatically at $<?= e($terms['paid_amount']) ?> USD per month.</strong></p>
+            <p>You will not be charged automatically. The paid service period starts only after you pay through the invoice’s checkout.</p>
+        </section>
         <p>One signup trial per customer account, before its first service.</p>
         <form method="post" action="/trials/<?= e((string)$planId) ?>">
             <?= csrf_input() ?>

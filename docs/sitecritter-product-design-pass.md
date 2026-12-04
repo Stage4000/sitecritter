@@ -17,7 +17,7 @@ This is a living checklist for the draft PR. Do not mark it ready just because t
 | Customer dashboard | Clear next step, readable status on phones, direct links to service sections, useful first-time setup | First implementation |
 | Website, Domains, DNS, HTTPS, Backups, Email | One task at a time, understandable authority and status, safe empty/failed paths | Top-level website and email summary, next action and setup disclosure implemented; deeper task sections pending |
 | Builder and content workspaces | Consistent task header, deliberate save, preview, publish and recovery states, predictable mobile tools | Builder landing: create is separate from review; saved status cards and native mobile tools implemented. Editor and other modules pending |
-| Billing and onboarding | Clear terms, invoices and payment state, no misleading completion or repeated charges | Pending |
+| Billing and onboarding | Clear terms, invoices and payment state, no misleading completion or repeated charges | Plans, saved invoice records and trial review summaries implemented; broader billing operations and human review pending |
 | Staff workspace, support, monitoring | Clear role and ownership boundaries, queues and status, concise high-density layout | Staff home header, count cards and exact open-alert queue link implemented; Support, billing operations and other staff workflows pending |
 | Public onboarding, catalog, forum, and support flows | Steady brand, helpful waiting/empty/error states, independent styling for customer sites | Pending |
 | Cross-surface browser, human/device and assistive technology review | Visual review, keyboard and screen-reader review, narrow/zoom layout, permission and action regressions | Pending |

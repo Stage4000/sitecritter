@@ -27,6 +27,7 @@ async function environment(t,{mode='customer',width=390,javascript=true,path='/d
         assert.equal(url.origin,origin,'No external traffic');
         if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:css});
         if(url.pathname==='/assets/panel-product.css')return route.fulfill({contentType:'text/css',body:productCss});
+        if(url.pathname==='/assets/sitecritter-guide-mascot.webp')return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public/assets/sitecritter-guide-mascot.webp',import.meta.url))});
         if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
         assert.equal(route.request().method(),'GET','No form submissions');
         assert.equal(url.pathname,path);

@@ -168,3 +168,23 @@ for (const javascript of [true,false]) test(`business-email price guidance at 39
  assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>r.path),['/login']);
  await noOverflow(page);
 });
+
+test('plan categories go to the intended plan, with order and payment explained before any action',async t=>{
+ const {page,requests}=await environment(t,{width:320,theme:'dark',javascript:false});
+ await page.goto(origin+'/register?plan=22');await register(page);await page.waitForURL(origin+'/catalog?plan=22#plan-22');
+ const note=page.getByRole('complementary',{name:'Before you order'});
+ assert.match(await note.innerText(),/Ordering a paid plan creates an invoice\. Setup starts after payment/);
+ assert.match(await note.innerText(),/Approved free websites do not create an invoice/);
+ const categories=page.getByRole('navigation',{name:'Plan categories',exact:true});
+ for(const [name,id] of [['Website hosting',22],['Business email',24],['Domains',25]]){
+  const link=categories.getByRole('link',{name,exact:true});
+  assert.ok((await link.boundingBox()).height>=44);
+  await link.press('Enter');
+  await page.waitForURL(url=>url.hash==='#plan-'+id);
+  assert.equal(await page.locator('#plan-'+id).evaluate(el=>el===document.activeElement),true);
+ }
+ assert.match(await page.locator('#plan-25').innerText(),/\$15\.00\s*\/ year/);
+ await page.locator('html').evaluate(el=>el.style.fontSize='200%');
+ await noOverflow(page);
+ assert.ok(!requests.some(x=>x.method==='POST' && /\/orders|\/billing/.test(x.url??x.path??'')));
+});

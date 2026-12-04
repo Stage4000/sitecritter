@@ -251,7 +251,12 @@ $nextAction += [
                     </div>
 
                     <?php endif; ?>
-                    <h2 class="h5 mb-3" id="invoices" tabindex="-1">Invoices</h2>
+                    <div class="site-invoice-intro">
+                        <h2 class="h5 mb-1" id="invoices" tabindex="-1">Invoices</h2>
+                        <?php if (!$inCustomerSupport): ?>
+                            <p class="small text-muted mb-0">See what needs payment and find receipts or waived invoices in your history.</p>
+                        <?php endif; ?>
+                    </div>
                     <?php
                     $invoiceGroups = ['payment' => [], 'history' => []];
                     foreach ($invoiceFilter['rows'] as $invoice) {
@@ -301,7 +306,7 @@ $nextAction += [
                                 <div class="vstack gap-3">
                                     <?php foreach ($groupInvoices as $invoice): ?>
                                         <div class="border rounded p-3 site-dashboard-record" id="invoice-<?= (int) $invoice['id'] ?>" tabindex="-1" style="scroll-margin-top:5rem">
-                                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                            <div class="site-invoice-heading">
                                                 <div>
                                                     <div class="fw-semibold">Invoice #<?= e((string) $invoice['id']) ?></div>
                                                     <div class="small text-muted"><?= e((string) ucfirst($invoice['order_type'])) ?> charge</div>
@@ -310,9 +315,11 @@ $nextAction += [
                                                         <div class="small text-break">Service: <a href="/services/<?= (int) $invoice['billed_service_id'] ?>"><?= e((string) $invoice['billed_service_name']) ?></a></div>
                                                     <?php endif; ?>
                                                 </div>
-                                                <span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status'] === 'waived' ? 'Payment waived' : $invoice['status']) ?></span>
+                                                <div class="site-invoice-amount">
+                                                    <span class="<?= e(status_class($invoice['status'])) ?>"><?= e($invoice['status'] === 'waived' ? 'Payment waived' : $invoice['status']) ?></span>
+                                                    <div class="fw-bold"><?= format_money($invoice['total_amount']) ?></div>
+                                                </div>
                                             </div>
-                                            <div class="fw-bold mb-3"><?= format_money($invoice['total_amount']) ?></div>
                                             <?php if ($invoice['status'] === 'waived'): ?>
                                                 <p class="small mb-0">No payment was collected for this invoice. Future invoices follow your normal plan terms.</p>
                                             <?php elseif ($group === 'payment'): ?>
