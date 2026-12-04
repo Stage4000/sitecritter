@@ -304,9 +304,24 @@ try {
 
     $member=$newMember();$changes=[paid_member_native_change('page',100),paid_member_native_change('pdf',100)];$review=$service()->review(1,10,1,$member,$changes);$before=$fixture->state();
     foreach(['paid_access_member_operations','paid_access_asset_grants','paid_access_page_grants','paid_access_private_publications','paid_access_private_page_revisions','paid_access_private_page_attachments','paid_access_private_assets','paid_access_members','paid_access_member_portals','audit_logs'] as $table) {
-        $saved='fixture_saved_'.$table;$db->exec('RENAME TABLE '.$table.' TO '.$saved);$db->exec('CREATE TABLE '.$table.' LIKE '.$saved);$db->exec('ALTER TABLE '.$table.' ENGINE=MyISAM');
-        try {test_assert_throws(fn()=>$service()->confirm(1,10,1,$member,$changes,$review['fingerprint'],paid_member_native_key(),true),RuntimeException::class);}
-        finally {$db->exec('DROP TABLE '.$table);$db->exec('RENAME TABLE '.$saved.' TO '.$table);}
+        $saved='fixture_saved_'.$table;
+        $db->exec('RENAME TABLE '.$table.' TO '.$saved);
+        try {
+            $db->exec('CREATE TABLE '.$table.' LIKE '.$saved);
+            // The InnoDB stock-history index exceeds MyISAM's key limit under utf8mb4.
+            // This empty clone tests the engine guard, not the unrelated stock-history query.
+            if ($table === 'audit_logs') {
+                $db->exec('ALTER TABLE audit_logs DROP INDEX idx_audit_store_variant_history');
+            }
+            $db->exec('ALTER TABLE '.$table.' ENGINE=MyISAM');
+            $engine = $db->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=:name');
+            $engine->execute(['name'=>$table]);
+            test_assert_same('MyISAM', $engine->fetchColumn());
+            test_assert_throws(fn()=>$service()->confirm(1,10,1,$member,$changes,$review['fingerprint'],paid_member_native_key(),true),RuntimeException::class);
+        } finally {
+            $db->exec('DROP TABLE IF EXISTS '.$table);
+            $db->exec('RENAME TABLE '.$saved.' TO '.$table);
+        }
         test_assert_same($before,$fixture->state());
     }
     $pass('real nontransactional member grant publication attachment asset audit and receipt participants fail before any state changes');
