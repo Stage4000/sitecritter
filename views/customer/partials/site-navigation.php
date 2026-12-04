@@ -35,8 +35,13 @@ foreach ($siteNavigationItems as $siteNavSection => [$siteNavPath, $siteNavLabel
         && ($service['service_type'] ?? '') !== 'website_hosting') {
         continue;
     }
+    // Content modules can pass a minimal hosting context without service_type.
+    // Preserve their existing Statistics link; exclude explicitly non-hosting services.
+    if ($siteNavSection === 'statistics' && isset($service['service_type']) && $service['service_type'] !== 'website_hosting') {
+        continue;
+    }
     if (isset($workspaceHasSiteRecord) && !$workspaceHasSiteRecord
-        && !in_array($siteNavSection, ['overview', 'health', 'connect-domain', 'domains', 'dns-records', 'ssl', 'backups', 'business-email'], true)) {
+        && !in_array($siteNavSection, ['overview', 'health', 'statistics', 'connect-domain', 'domains', 'dns-records', 'ssl', 'backups', 'business-email'], true)) {
         continue;
     }
     $siteNavOwnerModule = in_array($siteNavSection, ['media', 'statistics', 'redirects', 'articles', 'forum', 'paid-access'], true);

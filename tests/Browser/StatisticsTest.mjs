@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 assert.ok(process.env.FORMS_BOOTSTRAP_CSS, 'Supply the real Bootstrap stylesheet used by the app.');
 
@@ -22,7 +22,7 @@ async function assertTextContrast(page, root, state, evidence) {
              '.stats-state h2','.stats-state p','.stats-card h2','.stats-value','.stats-card p',
              '.stats-warning','.stats-filters label > span','.stats-filters input','.stats-filters select',
              '.stats-filters button','caption','th','td','.stats-page span','.stats-page strong',
-             '.site-navigation a','.site-navigation summary','.stats-periods a','.stats-periods span'] : ['h1','p','a'];
+             '.site-navigation a','.site-navigation summary','.stats-periods a','.stats-periods span','.stats-state a'] : ['h1','p','a'];
         return selectors.flatMap(selector => [...root.querySelectorAll(selector)].filter(el => el.getClientRects().length)
             .map(el => {
                 const ancestors=[];
@@ -50,6 +50,93 @@ async function assertTextContrast(page, root, state, evidence) {
         assert.ok(sample.ratio>=4.5, `${state}: ${sample.selector} ${sample.text}: ${sample.ratio.toFixed(3)}:1`);
         if(sample.focus) assert.ok(sample.focus.style==='solid' && sample.focus.width>=3 && sample.focus.ratio>=3, `${state}: ${sample.selector} focus ring: ${JSON.stringify(sample.focus)}`);
     }
+}
+
+for (const [width,colorScheme] of [[390,'light'],[1280,'dark']]) {
+    test(`Custom hosting discovers Statistics without a Builder record at ${width}px in ${colorScheme}`, async t => {
+        const browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN || '/usr/bin/chromium'});
+        t.after(()=>browser.close());
+        const context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false,colorScheme,reducedMotion:'reduce'});
+        t.after(()=>context.close());
+        const requests=[]; const contrastEvidence=[];
+        await context.route('**/*',async route=>{
+            const url=new URL(route.request().url());
+            assert.equal(route.request().method(),'GET','The custom-site journey must never submit a hosting, connection or collection action.');
+            if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css') {
+                return route.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)});
+            }
+            assert.equal(url.origin,'https://statistics.example.test');
+            if(url.pathname==='/favicon.ico')return route.fulfill({status:204});
+            if(url.pathname.startsWith('/assets/')) {
+                assert.match(url.pathname,/^\/assets\/[a-zA-Z0-9_./-]+\.(css|js|webp|svg|png)$/);
+                const file=new URL('../../public'+url.pathname,import.meta.url);
+                return route.fulfill({body:readFileSync(file),contentType:url.pathname.endsWith('.css')?'text/css':url.pathname.endsWith('.js')?'text/javascript':url.pathname.endsWith('.svg')?'image/svg+xml':url.pathname.endsWith('.png')?'image/png':'image/webp'});
+            }
+            const result=spawnSync(process.env.PHP_BINARY || 'php',[fileURLToPath(new URL('./statistics-fixture.php',import.meta.url)),url.pathname+url.search,'custom-hosting'],{encoding:'utf8'});
+            assert.equal(result.status,0,result.stderr); assert.equal(result.stderr,'');
+            const value=JSON.parse(result.stdout);
+            assert.equal(value.noWebsiteRecord,true); assert.equal(value.writes,0); assert.equal(value.observations,0);
+            requests.push(url.pathname+url.search);
+            return route.fulfill({status:value.status,contentType:'text/html',body:value.html});
+        });
+        const page=await context.newPage();
+        const activate=async (link,target)=>{
+            assert.equal(await link.count(),1);
+            for(let i=0;i<100 && !await link.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
+            assert.equal(await link.evaluate(el=>el===document.activeElement),true,'Reach the actual link by native keyboard order');
+            assert.ok((await link.boundingBox()).height>=44);
+            await Promise.all([page.waitForURL(target),page.keyboard.press('Enter')]);
+            await page.waitForLoadState('networkidle');
+        };
+        const openWebsiteMenu=async()=>{
+            const nav=page.getByRole('navigation',{name:'Website navigation'});
+            if(width<768) {
+                const summary=nav.locator('summary');
+                if(!await summary.locator('..').evaluate(el=>el.open)) {
+                    for(let i=0;i<100 && !await summary.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
+                    assert.equal(await summary.evaluate(el=>el===document.activeElement),true);
+                    await page.keyboard.press('Enter');
+                }
+            }
+            return nav;
+        };
+        await page.goto('https://statistics.example.test/services/10');
+        assert.equal(await page.getByRole('heading',{name:'Custom PHP site',exact:true}).count(),1);
+        let nav=await openWebsiteMenu();
+        assert.equal(await nav.getByRole('link',{name:'Edit website',exact:true}).count(),0);
+        assert.equal(await nav.getByRole('link',{name:'Messages',exact:true}).count(),0);
+        await activate(nav.getByRole('link',{name:'Statistics',exact:true}).filter({visible:true}),'https://statistics.example.test/services/10/statistics');
+        assert.match(await page.locator('#statistics-custom-hosting').innerText(),/using Builder is not required/);
+        assert.match(await page.locator('#statistics-status').innerText(),/Collection not connected/);
+        assert.deepEqual(await page.locator('.stats-value').allTextContents(),['—','—']);
+        assert.equal(await page.locator('.stats-warning').count(),0,'No synthetic traffic is presented in the real unavailable path');
+        assert.equal(await page.locator('.stats-head .stats-sub').innerText(),'Custom PHP site');
+        await assertTextContrast(page,'#statistics','custom-hosting-unavailable',contrastEvidence);
+        await page.getByLabel('Period',{exact:true}).selectOption('custom');
+        await page.getByLabel('Start (custom only)').fill('2026-10-01');
+        await page.getByLabel('End (custom only)').fill('2026-10-03');
+        await page.getByLabel('Reporting timezone',{exact:true}).fill('America/New_York');
+        await activate(page.getByRole('button',{name:'Apply dates'}),url=>url.searchParams.get('start')==='2026-10-01');
+        await activate(page.getByRole('link',{name:'Previous period',exact:true}),url=>url.searchParams.get('start')==='2026-09-28');
+        assert.equal(new URL(page.url()).searchParams.get('end'),'2026-09-30');
+        assert.equal(new URL(page.url()).searchParams.get('timezone'),'America/New_York');
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+        const connection=page.locator('#statistics-custom-hosting').getByRole('link',{name:'Check website connection',exact:true});
+        await connection.focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab');
+        await assertTextContrast(page,'#statistics','custom-connection-focus',contrastEvidence);
+        if(process.env.STATISTICS_SCREENSHOT_DIR)await page.screenshot({path:resolve(process.env.STATISTICS_SCREENSHOT_DIR,`statistics-custom-hosting-${width}-${colorScheme}.png`),fullPage:true});
+        await activate(connection,'https://statistics.example.test/services/10/connection');
+        assert.equal(await page.getByRole('heading',{name:'Website connection',exact:true}).count(),1);
+        nav=await openWebsiteMenu();
+        await activate(nav.getByRole('link',{name:'Statistics',exact:true}).filter({visible:true}),'https://statistics.example.test/services/10/statistics');
+        await activate(page.locator('#statistics-custom-hosting').getByRole('link',{name:'Review hosting setup',exact:true}),'https://statistics.example.test/services/10#site-health');
+        assert.equal(await page.locator('#site-health').count(),1);
+        nav=await openWebsiteMenu();
+        await activate(nav.getByRole('link',{name:'Statistics',exact:true}).filter({visible:true}),'https://statistics.example.test/services/10/statistics');
+        await activate(page.locator('.stats-head').getByRole('link',{name:'Website overview',exact:false}),'https://statistics.example.test/services/10');
+        assert.ok(requests.includes('/services/10/connection'));
+        if(process.env.STATISTICS_CONTRAST_DIR)writeFileSync(resolve(process.env.STATISTICS_CONTRAST_DIR,`custom-${width}-${colorScheme}.json`),JSON.stringify({requests,contrastEvidence},null,2)+'\n');
+    });
 }
 
 for (const [width,colorScheme] of [[390,"light"],[1280,"light"],[390,"dark"],[1280,"dark"]]) {
