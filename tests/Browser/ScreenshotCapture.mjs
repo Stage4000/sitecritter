@@ -25,7 +25,17 @@ const previewFixture = manifest.entries.find(entry => entry.kind === 'route' && 
 if (previewFixture) {
     assert.match(previewFixture.preview_path ?? '', /^\/services\/[1-9][0-9]*\/builder\/pages\/[1-9][0-9]*\/preview$/, 'The editor preview requires a concrete local fixture path');
 }
-const inputs = ['bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php', 'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', 'tests/Browser/screenshot-store-catalog-contexts.php', 'tests/Browser/screenshot-fixture-images.mjs', 'tests/Browser/ScreenshotCapture.mjs', 'tests/Browser/screenshot-inventory.mjs', 'public/assets/app.css', 'public/assets/store-estimates.css', 'views/layouts/app.php', ...[...inventory.views, ...(inventory.partials || [])].map(v => `views/${v}.php`)]
+const sectionPreviewFixture = manifest.entries.find(entry => entry.kind === 'route' && entry.route === '/services/{id}/builder/sections/{sectionId}/preview');
+if (sectionPreviewFixture) {
+    assert.match(sectionPreviewFixture.preview_path ?? '', /^\/services\/[1-9][0-9]*\/builder\/sections\/[1-9][0-9]*\/preview\?revision=[1-9][0-9]*$/);
+    assert.match(sectionPreviewFixture.capture_preview_path ?? '', /^\/services\/[1-9][0-9]*\/builder\/sections\/capture\?/);
+    const capture = new URL(sectionPreviewFixture.capture_preview_path, fixtureOrigin);
+    assert.equal(capture.origin, fixtureOrigin);
+    assert.deepEqual([...capture.searchParams.keys()].sort(), ['format', 'page', 'position', 'source_hash', 'source_revision']);
+    assert.equal(capture.searchParams.get('format'), 'preview');
+    assert.match(capture.searchParams.get('source_hash') ?? '', /^[a-f0-9]{64}$/);
+}
+const inputs = ['bootstrap/app.php', 'src/Database/Database.php', 'src/Services/TemplateService.php', 'src/Services/BuilderService.php', 'tests/Support/BuilderSocialLinksFixture.php', 'tests/Browser/render-screenshot-fixtures.php', 'tests/Browser/screenshot-workspace-contexts.php', 'tests/Browser/screenshot-store-catalog-contexts.php', 'tests/Browser/screenshot-builder-section-contexts.php', 'tests/Browser/screenshot-fixture-images.mjs', 'tests/Browser/ScreenshotCapture.mjs', 'tests/Browser/screenshot-inventory.mjs', 'public/assets/app.css', 'public/assets/store-estimates.css', 'public/assets/builder-sections.css', 'views/layouts/app.php', ...[...inventory.views, ...(inventory.partials || [])].map(v => `views/${v}.php`)]
     .map(path => ({ path, sha256: sha256(readFileSync(resolve(root, path))) }));
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ? pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href : 'playwright-core');
 mkdirSync(output, { recursive: true });
@@ -60,15 +70,21 @@ try {
             await context.route('**/*', async route => {
                 const request = route.request(), url = new URL(request.url());
                 if (request.method() !== 'GET') { record.errors.push('Blocked non-GET request');return route.abort(); }
+                if (fixtureImages.has(url.href)) return route.fulfill(fixtureImages.get(url.href));
                 if (url.origin === fixtureOrigin && fixtureImages.has(url.pathname)) return route.fulfill(fixtureImages.get(url.pathname));
                 if (url.href === `${fixtureOrigin}/screen/${entry.id}`) return route.fulfill({ contentType: 'text/html', body: pages.get(entry.id) });
                 if (previewFixture && url.href === `${fixtureOrigin}${previewFixture.preview_path}` && request.resourceType() === 'document') {
                     return route.fulfill({ contentType: 'text/html', body: pages.get(previewFixture.id) });
                 }
+                if (sectionPreviewFixture && request.resourceType() === 'document' &&
+                    [sectionPreviewFixture.preview_path, sectionPreviewFixture.capture_preview_path].some(path => url.href === `${fixtureOrigin}${path}`)) {
+                    return route.fulfill({ contentType: 'text/html', body: pages.get(sectionPreviewFixture.id) });
+                }
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-estimates.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-estimates.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/store-catalog-publication.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/store-catalog-publication.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/site-connection.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/site-connection.css')) });
                 if (url.origin === fixtureOrigin && url.pathname === '/assets/paid-member-workspace.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/paid-member-workspace.css')) });
+                if (url.origin === fixtureOrigin && url.pathname === '/assets/builder-sections.css') return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/builder-sections.css')) });
                 if (url.origin === fixtureOrigin && ['/assets/panel-product.css', '/assets/block-studio.css', '/assets/media-library.css'].includes(url.pathname)) return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public' + url.pathname)) });
                 if (url.origin === fixtureOrigin && ['/assets/sitecritter-guide-mascot.webp', '/assets/scenes/sitecritter-builder-scene-v1-640.webp', '/assets/scenes/sitecritter-media-scene-v1-640.webp', '/assets/scenes/sitecritter-release-scene-v1-640.webp'].includes(url.pathname)) return route.fulfill({ contentType: 'image/webp', body: readFileSync(resolve(root, 'public' + url.pathname)) });
                 if (url.href === `${fixtureOrigin}/assets/app.css`) return route.fulfill({ contentType: 'text/css', body: readFileSync(resolve(root, 'public/assets/app.css')) });

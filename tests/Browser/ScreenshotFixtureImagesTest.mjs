@@ -41,3 +41,105 @@ test('A photo fixture cannot read through a symbolic link even when its expected
     rmSync(original);writeFileSync(target, bytes);symlinkSync(target, original);
     assert.throws(() => loadFixtureImages({ image_assets: [item] }, directory));
 });
+
+function builderFixture(t, extension = 'png', body = bytes) {
+    const { directory } = fixture(t);
+    const digest = createHash('sha256').update(body).digest('hex');
+    const item = { path: `/uploads/service-10/${'a'.repeat(24)}.${extension}`,
+        file: `builder-photo-${digest}.${extension}`, sha256: digest,
+        mime: { png: 'image/png', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }[extension],
+        status: 'synthetic-builder-image-fixture', origin: 'https://platform.example.test' };
+    writeFileSync(resolve(directory, item.file), body);
+    return { directory, item };
+}
+
+test('Builder upload names bind independent frozen photo hashes alongside unchanged catalog paths', t => {
+    const { directory, item } = fixture(t);
+    const builder = { path: `/uploads/service-10/${'a'.repeat(24)}.png`, file: `builder-photo-${sha}.png`,
+        sha256: sha, mime: 'image/png', status: 'synthetic-builder-image-fixture', origin: 'https://platform.example.test' };
+    writeFileSync(resolve(directory, builder.file), bytes);
+    const second = { ...builder, path: `/uploads/service-21/${'b'.repeat(24)}.png` };
+    const images = loadFixtureImages({ image_assets: [item, builder, second] }, directory);
+    assert.equal(images.size, 3);
+    assert.equal(images.has(builder.path), false, 'Absolute Builder media cannot masquerade as a capture-origin path');
+    assert.equal(images.has(item.path), true, 'Catalog keys remain canonical paths');
+    assert.deepEqual(images.get(builder.origin + builder.path), { body: bytes, contentType: 'image/png' });
+    assert.equal(images.get(second.origin + second.path).body, images.get(builder.origin + builder.path).body, 'One frozen body may serve distinct synthetic routes');
+    assert.deepEqual(images.get(item.path).body, bytes);
+});
+
+test('Builder photo MIME is checked against actual PNG JPEG GIF and WebP bytes', t => {
+    // Tiny real encoded fixtures; no image provider or native adapter is used.
+    const formats = {
+        png: bytes,
+        jpg: Buffer.from('/9j/4AAQSkZJRgABAQEAYABgAAD//gA+Q1JFQVRPUjogZ2QtanBlZyB2MS4wICh1c2luZyBJSkcgSlBFRyB2ODApLCBkZWZhdWx0IHF1YWxpdHkK/9sAQwAIBgYHBgUIBwcHCQkICgwUDQwLCwwZEhMPFB0aHx4dGhwcICQuJyAiLCMcHCg3KSwwMTQ0NB8nOT04MjwuMzQy/9sAQwEJCQkMCwwYDQ0YMiEcITIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIy/8AAEQgAAQABAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC//EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC//EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v/aAAwDAQACEQMRAD8A87ooorvPLP/Z', 'base64'),
+        gif: Buffer.from('R0lGODdhAQABAIAAABxGXAAAACwAAAAAAQABAAACAkQBADs=', 'base64'),
+        webp: Buffer.from('UklGRjIAAABXRUJQVlA4ICYAAACQAQCdASoBAAEAAUAmJYgCdLoAA5gA/vdZL4tikPQ/43m81qxAAA==', 'base64'),
+    };
+    for (const [extension, body] of Object.entries(formats)) {
+        const { directory, item } = builderFixture(t, extension, body);
+        const response = loadFixtureImages({ image_assets: [item] }, directory).get(item.origin + item.path);
+        assert.deepEqual(response.body, body); assert.equal(response.contentType, item.mime);
+    }
+});
+
+test('Builder image admission refuses path aliases foreign discriminators filenames MIME and duplicate routes', t => {
+    const { directory, item } = builderFixture(t);
+    for (const path of ['/uploads/private.png', `/uploads/service-0/${'a'.repeat(24)}.png`,
+        `/uploads/service-010/${'a'.repeat(24)}.png`, `/uploads/service-10/${'a'.repeat(23)}.png`,
+        `/uploads/service-10/${'A'.repeat(24)}.png`, `/uploads/service-10/${'a'.repeat(24)}.jpeg`,
+        `/uploads/service-10/${'a'.repeat(24)}.png?x=1`, `/uploads/service-10/../${'a'.repeat(24)}.png`,
+        `https://platform.example.test${item.path}`]) {
+        assert.throws(() => loadFixtureImages({ image_assets: [{ ...item, path }] }, directory));
+    }
+    for (const replacement of [{ file: '../outside.png' }, { file: `catalog-photo-${sha}.png` },
+        { status: 'synthetic-approved-image-fixture' }, { status: 'live-builder-image' }, { mime: 'text/html' },
+        { sha256: '0'.repeat(64) }, { sha256: sha.toUpperCase() }]) {
+        assert.throws(() => loadFixtureImages({ image_assets: [{ ...item, ...replacement }] }, directory));
+    }
+    assert.throws(() => loadFixtureImages({ image_assets: [item, item] }, directory), /Duplicate/);
+    assert.throws(() => loadFixtureImages({ image_assets: Array(101).fill(item) }, directory), /Bound/);
+    const catalog = { ...item, path: `/store/${'a'.repeat(32)}/media/${sha}.png` };
+    assert.throws(() => loadFixtureImages({ image_assets: [catalog] }, directory), /canonical synthetic Builder/);
+});
+
+test('Builder MIME cannot be forged by matching a manifest hash and suffix to nonmatching bytes', t => {
+    for (const body of [Buffer.from('<html>Not an image</html>'), Buffer.from('RIFFwrong-sizeWEBPVP8 '), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])]) {
+        const { directory, item } = builderFixture(t, 'png', body);
+        assert.throws(() => loadFixtureImages({ image_assets: [item] }, directory), /MIME/);
+    }
+    const { directory, item } = builderFixture(t, 'jpg', bytes);
+    assert.throws(() => loadFixtureImages({ image_assets: [item] }, directory), /MIME/);
+    const own = builderFixture(t);writeFileSync(resolve(own.directory, own.item.file), Buffer.from('altered'));
+    assert.throws(() => loadFixtureImages({ image_assets: [own.item] }, own.directory), /bytes drifted/);
+});
+
+test('Builder photos enforce the exact 2MiB bound and refuse empty files and symbolic links', t => {
+    const maximum = Buffer.concat([bytes, Buffer.alloc(2097152 - bytes.length)]);
+    const valid = builderFixture(t, 'png', maximum);
+    assert.equal(loadFixtureImages({ image_assets: [valid.item] }, valid.directory).get(valid.item.origin + valid.item.path).body.length, 2097152);
+    for (const body of [Buffer.alloc(0), Buffer.concat([maximum, Buffer.from([0])])]) {
+        const { directory, item } = builderFixture(t, 'png', body);
+        assert.throws(() => loadFixtureImages({ image_assets: [item] }, directory));
+    }
+    const { directory, item } = builderFixture(t), original = resolve(directory, item.file), target = resolve(directory, 'builder-target');
+    rmSync(original);writeFileSync(target, bytes);symlinkSync(target, original);
+    assert.throws(() => loadFixtureImages({ image_assets: [item] }, directory));
+});
+
+
+test('Builder image origin requires the exact synthetic HTTPS host without aliases or URL suffixes', t => {
+    const { directory, item } = builderFixture(t);
+    const missing = { ...item };delete missing.origin;
+    assert.throws(() => loadFixtureImages({ image_assets: [missing] }, directory), /exact synthetic Builder image origin/);
+    for (const origin of [null, '', 'http://platform.example.test', 'https://foreign.example.test',
+        'https://user@platform.example.test', 'https://user:password@platform.example.test',
+        'https://platform.example.test/', 'https://platform.example.test/uploads', 'https://platform.example.test:443',
+        'https://platform.example.test?x=1', 'https://platform.example.test#fragment', 'https://PLATFORM.example.test']) {
+        assert.throws(() => loadFixtureImages({ image_assets: [{ ...item, origin }] }, directory), /exact synthetic Builder image origin/);
+    }
+    const images = loadFixtureImages({ image_assets: [item] }, directory);
+    assert.deepEqual(images.get(`https://platform.example.test${item.path}`), { body: bytes, contentType: 'image/png' });
+    assert.equal(images.get(`https://foreign.example.test${item.path}`), undefined);
+    assert.equal(images.get(item.path), undefined);
+});

@@ -80,6 +80,13 @@ $app->router()->post('/services/{id}/builder/blog-layout', [App\Controllers\Blog
 $app->router()->get('/services/{id}/builder/blog-layout/preview', [App\Controllers\BlogController::class, 'previewIndex']);
 $app->router()->post('/services/{id}/builder/assets', [App\Controllers\BuilderController::class, 'uploadAsset']);
 $app->router()->post('/services/{id}/builder/imports', [App\Controllers\BuilderController::class, 'uploadImport']);
+$app->router()->get('/services/{id}/builder/sections', [App\Controllers\BuilderSectionsController::class, 'index']);
+$app->router()->get('/services/{id}/builder/sections/capture', [App\Controllers\BuilderSectionsController::class, 'capture']);
+$app->router()->post('/services/{id}/builder/sections/capture', [App\Controllers\BuilderSectionsController::class, 'capture']);
+$app->router()->get('/services/{id}/builder/sections/receipts/{operationKey}', [App\Controllers\BuilderSectionsController::class, 'receipt']);
+$app->router()->get('/services/{id}/builder/sections/{sectionId}/preview', [App\Controllers\BuilderSectionsController::class, 'preview']);
+$app->router()->get('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
+$app->router()->post('/services/{id}/builder/sections/{sectionId}', [App\Controllers\BuilderSectionsController::class, 'detail']);
 $app->router()->get('/services/{id}/builder/pages/create', [App\Controllers\BuilderController::class, 'createPage']);
 $app->router()->post('/services/{id}/builder/pages', [App\Controllers\BuilderController::class, 'storePage']);
 $app->router()->get('/services/{id}/builder/pages/{pageId}', [App\Controllers\BuilderController::class, 'editPage']);

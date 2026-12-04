@@ -1,0 +1,272 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Application;
+use App\Database\Database;
+use App\Services\BuilderBlockStack;
+use App\Services\BuilderSectionAccessChanged;
+use App\Services\BuilderSectionConflict;
+use App\Services\BuilderSectionLibrary;
+use App\Services\BuilderSectionValidationException;
+use App\Services\CustomerSupportGrants;
+use Tests\Support\BuilderSectionLibraryFixture;
+
+require_once dirname(__DIR__).'/Support/BuilderSectionLibraryFixture.php';
+
+function builder_sections_unit(callable $work):void
+{
+    $fixture=new BuilderSectionLibraryFixture();
+    try {$work($fixture,new BuilderSectionLibrary($fixture->app));}
+    finally {$fixture->close();}
+}
+function builder_sections_rows(PDO $pdo):array
+{
+    $rows=[];
+    foreach(['websites','website_pages','website_page_revisions','website_assets','website_builder_releases','website_redirect_drafts',
+        'service_events','jobs','website_builder_sections','website_builder_section_operations','audit_logs'] as $table) {
+        $rows[$table]=$pdo->query('SELECT * FROM '.$table.' ORDER BY 1')->fetchAll(PDO::FETCH_ASSOC);
+    }
+    return $rows;
+}
+function builder_sections_source(BuilderSectionLibraryFixture $fixture):array
+{
+    $rows=builder_sections_rows($fixture->pdo);
+    unset($rows['website_builder_sections'],$rows['website_builder_section_operations'],$rows['audit_logs']);
+    $rows['photo']=is_file($fixture->photo)?hash_file('sha256',$fixture->photo):null;
+    return $rows;
+}
+function builder_sections_key(string $name):string {return hash('sha256','sections-unit-'.$name);}
+function builder_sections_capture(BuilderSectionLibraryFixture $fixture,string $name,string $key,int $position=0):array
+{
+    $model=new BuilderSectionLibrary($fixture->app);$page=$fixture->source->source->homePageId;
+    $context=$model->captureContext(1,10,1,$page,$position);
+    return $model->capture(1,10,1,$page,$context['source']['currentRevisionId'],$position,$context['candidate']['hash'],$name,$key,true);
+}
+function builder_sections_input(BuilderSectionLibraryFixture $fixture,string $name,string $key,int $position=0):array
+{
+    $context=(new BuilderSectionLibrary($fixture->app))->captureContext(1,10,1,$fixture->source->source->homePageId,$position);
+    return ['_csrf'=>'section-library-token','source_page'=>(string)$context['source']['id'],
+        'source_revision'=>(string)$context['source']['currentRevisionId'],'position'=>(string)$position,
+        'source_hash'=>$context['candidate']['hash'],'name'=>$name,'operation_key'=>$key,'confirm'=>'1'];
+}
+trait BuilderSectionsUnitFaults
+{
+    public string $commitFault='';
+    public function commit():bool
+    {
+        $fault=$this->commitFault;$this->commitFault='';
+        if($fault==='before')return false;
+        $value=parent::commit();if($fault==='after')throw new RuntimeException('Synthetic commit acknowledgement loss.');return $value;
+    }
+}
+if(class_exists('Pdo\\Sqlite')) {class BuilderSectionsUnitPdo extends Pdo\Sqlite {use BuilderSectionsUnitFaults;}}
+else {class BuilderSectionsUnitPdo extends PDO {use BuilderSectionsUnitFaults;}}
+
+return [
+    'Section library routed capture management and private preview never change saved pages or approved output'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $base='/services/10/builder/sections';$before=builder_sections_rows($f->pdo);$source=builder_sections_source($f);
+            foreach([$base,$base.'/capture',$base.'/capture?page=1'] as $path) {
+                $response=$f->dispatch('GET',strtok($path,'?'),[],str_contains($path,'?')?['page'=>'1']:[]);
+                test_assert_same(200,$response['status']);test_assert_same('private, no-store, max-age=0',$response['headers']['Cache-Control']);
+            }
+            test_assert_same($before,builder_sections_rows($f->pdo));$input=builder_sections_input($f,'Authored <section>',builder_sections_key('route'));
+            $response=$f->dispatch('POST',$base.'/capture',$input);test_assert_same(303,$response['status']);
+            $receipt=$model->operation(1,10,1,$input['operation_key']);$id=$receipt['sectionId'];$saved=builder_sections_rows($f->pdo);
+            foreach([$base.'/'.$id,$base.'/receipts/'.$input['operation_key']] as $path) {
+                $response=$f->dispatch('GET',$path);test_assert_same(200,$response['status']);test_assert_true(str_contains($response['body'],'Authored &lt;section&gt;'));
+            }
+            $response=$f->dispatch('GET',$base.'/'.$id.'/preview',[],['revision'=>'1']);test_assert_same(200,$response['status']);
+            test_assert_true(str_contains($response['headers']['Content-Security-Policy'],"form-action 'none'"));
+            test_assert_true(!str_contains($response['body'],'name="_csrf"'));test_assert_same($saved,builder_sections_rows($f->pdo));test_assert_same($source,builder_sections_source($f));
+        });
+    },
+    'Section library preserves canonical all eleven saved block types and Unicode names and content'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $image=$f->photoUrl;$blocks=[
+                ['type'=>'hero','heading'=>'Hero','body'=>'Hello','image_url'=>$image,'button'=>['label'=>'Ask','url'=>'/contact']],
+                ['type'=>'content','heading'=>'Content','body'=>str_repeat('😀',4000),'image_url'=>''],
+                ['type'=>'features','heading'=>'Features','items'=>['First','Second']],
+                ['type'=>'gallery','heading'=>'Gallery','items'=>[$image]],
+                ['type'=>'form','heading'=>'Form','enabled'=>true,'collect_phone'=>false],
+                ['type'=>'cta','heading'=>'Action','body'=>'Ask us','button'=>['label'=>'Ask','url'=>'/contact']],
+                ['type'=>'faq','heading'=>'Questions','entries'=>[['question'=>'When?','answer'=>'Soon.']]],
+                ['type'=>'facts','heading'=>'Facts','facts'=>[['label'=>'Founded','value'=>'2020']]],
+                ['type'=>'cards','heading'=>'Cards','items'=>[['heading'=>'Card','body'=>'Body','image_url'=>$image,'image_alt'=>'Alt','button'=>['label'=>'Ask','url'=>'/contact']]]],
+                ['type'=>'process','heading'=>'Steps','steps'=>[['heading'=>'Listen','body'=>'Plan together.']]],
+                ['type'=>'testimonials','heading'=>'Quotes','quotes'=>[['quote'=>'Synthetic quotation','name'=>'Fixture name','role'=>'Fixture','image_url'=>$image,'image_alt'=>'Authored alt']]],
+            ];
+            $f->app->builder()->saveDraft(1,10,$f->source->source->homePageId,['title'=>'Home','slug'=>'/','is_homepage'=>1,'content_mode'=>'blocks',
+                'block_stack_json'=>json_encode($blocks,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)],1);
+            $source=builder_sections_source($f);$canonical=BuilderBlockStack::parse(json_encode($blocks,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR),[['public_path'=>$image]],'https://platform.example.test');
+            foreach($canonical as $position=>$block) {
+                $receipt=builder_sections_capture($f,$position===1?str_repeat('😀',100):'Block '.$position,builder_sections_key('type-'.$position),$position)['receipt'];
+                test_assert_same($block,$model->load(1,10,1,$receipt['sectionId'],1)['section']['block']);
+            }
+            test_assert_same(11,count($model->workspace(1,10,1)['sections']));test_assert_same($source,builder_sections_source($f));
+            test_assert_throws(fn()=>builder_sections_capture($f,str_repeat('😀',101),builder_sections_key('name-over')),BuilderSectionValidationException::class);
+            test_assert_throws(fn()=>builder_sections_capture($f,"Invalid\xff",builder_sections_key('name-bytes')),BuilderSectionValidationException::class);
+        });
+    },
+    'Section library exact operation replays survive rename deletion and source drift without adopting another actor payload'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $input=builder_sections_input($f,'Original',builder_sections_key('replay'));$capture=builder_sections_capture($f,'Original',$input['operation_key']);$id=$capture['receipt']['sectionId'];
+            $rename=$model->rename(1,10,1,$id,1,'Renamed',builder_sections_key('rename'));$model->delete(1,10,1,$id,2,builder_sections_key('delete'),true);
+            $f->pdo->exec('UPDATE website_pages SET current_revision_id=NULL WHERE id='.(int)$input['source_page']);
+            $before=builder_sections_rows($f->pdo);$retry=$model->capture(1,10,1,(int)$input['source_page'],(int)$input['source_revision'],0,$input['source_hash'],'Original',$input['operation_key'],true);
+            test_assert_same(['receipt'=>$capture['receipt'],'replayed'=>true],$retry);
+            test_assert_same(['receipt'=>$rename['receipt'],'replayed'=>true],$model->rename(1,10,1,$id,1,'Renamed',builder_sections_key('rename')));
+            test_assert_same(true,$model->delete(1,10,1,$id,2,builder_sections_key('delete'),true)['replayed']);
+            test_assert_throws(fn()=>$model->capture(1,10,1,(int)$input['source_page'],(int)$input['source_revision'],0,$input['source_hash'],'Changed',$input['operation_key'],true),BuilderSectionConflict::class);
+            $f->pdo->exec("INSERT INTO users VALUES(5,'Other editor',1,1);INSERT INTO user_roles VALUES(5,1)");
+            test_assert_throws(fn()=>$model->capture(1,10,5,(int)$input['source_page'],(int)$input['source_revision'],0,$input['source_hash'],'Original',$input['operation_key'],true),BuilderSectionConflict::class);
+            test_assert_same($before,builder_sections_rows($f->pdo));
+        });
+    },
+    'Section library source review is revision hash page and index bound with no silent saved-content replacement'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $input=builder_sections_input($f,'Retained name',builder_sections_key('stale'));
+            $before=builder_sections_rows($f->pdo);
+            test_assert_throws(fn()=>$model->capture(1,10,1,(int)$input['source_page'],(int)$input['source_revision'],0,str_repeat('0',64),'Wrong hash',builder_sections_key('hash'),true),BuilderSectionConflict::class);
+            test_assert_same($before,builder_sections_rows($f->pdo));
+            $json=$f->pdo->query('SELECT content_json FROM website_page_revisions WHERE id='.(int)$input['source_revision'])->fetchColumn();
+            $blocks=json_decode($json,true,32,JSON_THROW_ON_ERROR)['sections'];$blocks[0]['heading']='Changed saved heading';
+            $f->app->builder()->saveDraft(1,10,$f->source->source->homePageId,['title'=>'Home','slug'=>'/','is_homepage'=>1,'content_mode'=>'blocks','block_stack_json'=>json_encode($blocks,JSON_THROW_ON_ERROR)],1);
+            $before=builder_sections_rows($f->pdo);$response=$f->dispatch('POST','/services/10/builder/sections/capture',$input);
+            test_assert_same(409,$response['status']);test_assert_true(str_contains($response['body'],'Retained name'));test_assert_same($before,builder_sections_rows($f->pdo));
+            test_assert_throws(fn()=>$model->capture(1,10,1,(int)$input['source_page'],(int)$input['source_revision'],30,$input['source_hash'],'Bad index',builder_sections_key('index'),true),BuilderSectionValidationException::class);
+            test_assert_throws(fn()=>$model->captureContext(1,10,1,999,0),DomainException::class);
+        });
+    },
+    'Section library absent or foreign local images return typed validation while management cleanup remains available'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $saved=builder_sections_capture($f,'Photo block',builder_sections_key('photo'))['receipt'];$id=$saved['sectionId'];unlink($f->photo);$before=builder_sections_rows($f->pdo);
+            test_assert_throws(fn()=>$model->load(1,10,1,$id,1),BuilderSectionValidationException::class);
+            $response=$f->dispatch('GET','/services/10/builder/sections/'.$id,[],['format'=>'json','revision'=>'1']);test_assert_same(422,$response['status']);
+            test_assert_same(200,$f->dispatch('GET','/services/10/builder/sections/'.$id)['status']);test_assert_same($before,builder_sections_rows($f->pdo));
+            $model->rename(1,10,1,$id,1,'Cleanup photo',builder_sections_key('cleanup-rename'));$model->delete(1,10,1,$id,2,builder_sections_key('cleanup-delete'),true);
+            $revision=(int)$f->pdo->query('SELECT current_revision_id FROM website_pages WHERE id=1')->fetchColumn();$json=$f->pdo->query('SELECT content_json FROM website_page_revisions WHERE id='.$revision)->fetchColumn();
+            $schema=json_decode($json,true,32,JSON_THROW_ON_ERROR);$schema['sections'][0]['items'][0]['image_url']='/uploads/service-11/foreign.png';
+            $f->pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?')->execute([json_encode($schema,JSON_THROW_ON_ERROR),$revision]);$before=builder_sections_rows($f->pdo);
+            test_assert_throws(fn()=>$model->captureContext(1,10,1,1,0),BuilderSectionValidationException::class);test_assert_same($before,builder_sections_rows($f->pdo));
+        });
+    },
+    'Section capture excludes protected legacy malformed and foreign saved sources without manufacturing content'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $page=$f->source->source->homePageId;$revision=(int)$f->pdo->query('SELECT current_revision_id FROM website_pages WHERE id='.$page)->fetchColumn();
+            $json=$f->pdo->query('SELECT content_json FROM website_page_revisions WHERE id='.$revision)->fetchColumn();$schema=json_decode($json,true,32,JSON_THROW_ON_ERROR);
+            $schema['page_access']=['mode'=>'members','offer_id'=>1,'offer_revision'=>1,'visitor_copy'=>'Ask to join.'];
+            $f->pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?')->execute([json_encode($schema,JSON_THROW_ON_ERROR),$revision]);$before=builder_sections_rows($f->pdo);
+            $choices=$model->captureContext(1,10,1)['sourcePages'];$choice=array_values(array_filter($choices,static fn(array $row):bool=>(int)$row['id']===$page))[0];
+            test_assert_same(false,$choice['eligible']);test_assert_true(!array_key_exists('content_json',$choice));
+            test_assert_throws(fn()=>$model->captureContext(1,10,1,$page,0),BuilderSectionValidationException::class);
+            test_assert_same(422,$f->dispatch('GET','/services/10/builder/sections/capture',[],['page'=>(string)$page,'position'=>'0'])['status']);test_assert_same($before,builder_sections_rows($f->pdo));
+            $f->pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?')->execute(['{"hero_heading":"Legacy only"}',$revision]);
+            test_assert_throws(fn()=>$model->captureContext(1,10,1,$page,0),BuilderSectionValidationException::class);
+            $f->pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?')->execute(['{broken',$revision]);
+            test_assert_same(503,$f->dispatch('GET','/services/10/builder/sections/capture',[],['page'=>(string)$page])['status']);
+            $f->pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?')->execute([$json,$revision]);
+            $f->pdo->exec('UPDATE website_pages SET website_id=999 WHERE id='.$page);$before=builder_sections_rows($f->pdo);
+            test_assert_throws(fn()=>$model->captureContext(1,10,1,$page,0),DomainException::class);test_assert_same($before,builder_sections_rows($f->pdo));
+        });
+    },
+    'Absolute platform photo references require this website ownership and currently available source bytes'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $revision=(int)$f->pdo->query('SELECT current_revision_id FROM website_pages WHERE id=1')->fetchColumn();
+            $json=$f->pdo->query('SELECT content_json FROM website_page_revisions WHERE id='.$revision)->fetchColumn();$schema=json_decode($json,true,32,JSON_THROW_ON_ERROR);
+            $schema['sections'][0]['items'][0]['image_url']='https://platform.example.test'.$f->photoUrl;
+            $update=$f->pdo->prepare('UPDATE website_page_revisions SET content_json=? WHERE id=?');$update->execute([json_encode($schema,JSON_THROW_ON_ERROR),$revision]);
+            $saved=builder_sections_capture($f,'Absolute owned image',builder_sections_key('absolute'))['receipt'];
+            test_assert_same('https://platform.example.test'.$f->photoUrl,$model->load(1,10,1,$saved['sectionId'])['section']['block']['items'][0]['image_url']);
+            unlink($f->photo);$before=builder_sections_rows($f->pdo);
+            test_assert_throws(fn()=>$model->captureContext(1,10,1,1,0),BuilderSectionValidationException::class);
+            test_assert_throws(fn()=>$model->load(1,10,1,$saved['sectionId']),BuilderSectionValidationException::class);test_assert_same($before,builder_sections_rows($f->pdo));
+            $schema['sections'][0]['items'][0]['image_url']='https://platform.example.test/uploads/service-11/foreign.png';$update->execute([json_encode($schema,JSON_THROW_ON_ERROR),$revision]);$before=builder_sections_rows($f->pdo);
+            test_assert_throws(fn()=>$model->captureContext(1,10,1,1,0),BuilderSectionValidationException::class);
+            $response=$f->dispatch('GET','/services/10/builder/sections/capture',[],['page'=>'1','position'=>'0']);test_assert_same(422,$response['status']);test_assert_same($before,builder_sections_rows($f->pdo));
+        });
+    },
+    'Section library requires current direct customer roles session and body-only CSRF mutation fields'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $input=builder_sections_input($f,'Guarded',builder_sections_key('guard'));$base='/services/10/builder/sections';$before=builder_sections_rows($f->pdo);
+            $f->pdo->exec("INSERT INTO roles VALUES(3,'support'),(4,'support_agent')");
+            foreach([2,3,4] as $role) {
+                $f->pdo->exec('INSERT INTO user_roles VALUES(1,'.$role.')');
+                try {test_assert_throws(fn()=>$model->workspace(1,10,1),BuilderSectionAccessChanged::class);test_assert_same(403,$f->dispatch('GET',$base)['status']);}
+                finally {$f->pdo->exec('DELETE FROM user_roles WHERE user_id=1 AND role_id='.$role);}
+            }
+            $_SESSION[CustomerSupportGrants::SESSION_KEY]=null;
+            try {test_assert_same(403,$f->dispatch('GET',$base)['status']);}finally {unset($_SESSION[CustomerSupportGrants::SESSION_KEY]);}
+            $f->pdo->exec('ALTER TABLE users ADD COLUMN support_mode TEXT');$f->pdo->exec("UPDATE users SET support_mode='admin_switch' WHERE id=1");
+            try {test_assert_same(403,$f->dispatch('GET',$base)['status']);}finally {$f->pdo->exec('UPDATE users SET support_mode=NULL WHERE id=1');}
+            $f->pdo->exec('UPDATE users SET is_active=0 WHERE id=1');
+            try {test_assert_throws(fn()=>$model->workspace(1,10,1),BuilderSectionAccessChanged::class);test_assert_same(302,$f->dispatch('POST',$base.'/capture',$input)['status']);}
+            finally {$f->pdo->exec('UPDATE users SET is_active=1 WHERE id=1');}
+            $body=$input;unset($body['name']);test_assert_same(422,$f->dispatch('POST',$base.'/capture',$body,['name'=>'Query cannot fill body'])['status']);
+            $body=$input;unset($body['_csrf']);test_assert_same(403,$f->dispatch('POST',$base.'/capture',$body,['_csrf'=>'section-library-token'])['status']);
+            test_assert_throws(fn()=>$model->capture(1,10,1,(int)$input['source_page'],(int)$input['source_revision'],0,$input['source_hash'],'Guarded',$input['operation_key'],true,static function():void {throw new BuilderSectionAccessChanged('Session changed.');}),BuilderSectionAccessChanged::class);
+            test_assert_same($before,builder_sections_rows($f->pdo));
+        });
+    },
+    'Section library audit and receipt insert faults roll back the entire capture and keep source bytes untouched'=>static function():void {
+        builder_sections_unit(static function($f):void {
+            foreach(['audit_logs','website_builder_section_operations'] as $table) {
+                $before=builder_sections_rows($f->pdo);$f->pdo->exec('CREATE TRIGGER section_unit_failure BEFORE INSERT ON '.$table." BEGIN SELECT RAISE(ABORT,'Synthetic failure'); END");
+                try {test_assert_throws(fn()=>builder_sections_capture($f,'No partial capture',builder_sections_key($table)),PDOException::class);}
+                finally {$f->pdo->exec('DROP TRIGGER section_unit_failure');}
+                test_assert_same($before,builder_sections_rows($f->pdo));
+            }
+        });
+    },
+    'Section library uncertain commit is recoverable by original receipt and same request without a duplicate'=>static function():void {
+        builder_sections_unit(static function($f):void {
+            $file=$f->pdo->query('PRAGMA database_list')->fetch(PDO::FETCH_ASSOC)['file'];$pdo=new BuilderSectionsUnitPdo('sqlite:'.$file);$pdo->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
+            if($pdo instanceof Pdo\Sqlite)$pdo->createFunction('NOW',static fn():string=>'2026-12-04 00:00:00');else $pdo->sqliteCreateFunction('NOW',static fn():string=>'2026-12-04 00:00:00');
+            $app=new class($f->app->config(),$pdo) extends Application {
+                public function __construct(array $config,private readonly PDO $pdo){parent::__construct($config);}
+                public function db():Database{return new class($this->pdo) extends Database {public function __construct(private readonly PDO $pdo){parent::__construct([]);}public function pdo():PDO{return $this->pdo;}};}
+            };
+            $model=new BuilderSectionLibrary($app);
+            foreach(['before','after'] as $fault) {
+                $context=$model->captureContext(1,10,1,1,0);$key=builder_sections_key('commit-'.$fault);$before=builder_sections_rows($f->pdo);$pdo->commitFault=$fault;
+                $save=static fn()=>$model->capture(1,10,1,1,$context['source']['currentRevisionId'],0,$context['candidate']['hash'],'Commit outcome',$key,true);
+                test_assert_throws($save,RuntimeException::class);if($fault==='before')test_assert_same($before,builder_sections_rows($f->pdo));
+                $retry=$save();test_assert_same($fault==='after',$retry['replayed']);test_assert_same($retry['receipt'],$model->operation(1,10,1,$key));
+                $saved=builder_sections_rows($f->pdo);test_assert_same(true,$save()['replayed']);test_assert_same($saved,builder_sections_rows($f->pdo));
+            }
+        });
+    },
+    'Section library detects section and receipt corruption without returning authored payload or cacheable errors'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $key=builder_sections_key('integrity');$id=builder_sections_capture($f,'Private integrity fixture',$key)['receipt']['sectionId'];
+            $before=builder_sections_rows($f->pdo);$f->pdo->exec("UPDATE website_builder_sections SET block_json='{}' WHERE id=".$id);
+            foreach([['/services/10/builder/sections/'.$id,[]],['/services/10/builder/sections/'.$id,['format'=>'json','revision'=>'1']]] as [$path,$query]) {
+                $response=$f->dispatch('GET',$path,[],$query);test_assert_same(503,$response['status']);test_assert_same('private, no-store, max-age=0',$response['headers']['Cache-Control']);
+                test_assert_true(!str_contains($response['body'],'Authored planning details.'));
+            }
+            $f->pdo->prepare('UPDATE website_builder_sections SET block_json=? WHERE id=?')->execute([$before['website_builder_sections'][0]['block_json'],$id]);
+            $f->pdo->exec("UPDATE website_builder_section_operations SET result_json='{}'");test_assert_throws(fn()=>$model->operation(1,10,1,$key),RuntimeException::class);
+            $response=$f->dispatch('GET','/services/10/builder/sections/receipts/'.$key);test_assert_same(503,$response['status']);test_assert_true(!str_contains($response['body'],'Private integrity fixture'));
+        });
+    },
+    'Section library bounded literal search pagination and maximum capacity do not silently truncate captures'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $id=builder_sections_capture($f,'Literal %_! needle',builder_sections_key('capacity-seed'))['receipt']['sectionId'];
+            $copy=$f->pdo->prepare('INSERT INTO website_builder_sections(website_id,revision,name,block_json,block_sha256,source_page_id,source_revision_id,source_revision_number,source_position,source_title,created_by_user_id,created_at,updated_at) SELECT website_id,revision,?,block_json,block_sha256,source_page_id,source_revision_id,source_revision_number,source_position,source_title,created_by_user_id,created_at,updated_at FROM website_builder_sections WHERE id=?');
+            for($i=1;$i<200;$i++)$copy->execute(['Section '.$i,$id]);
+            test_assert_count(1,$model->workspace(1,10,1,'%_!')['sections']);$first=$model->workspace(1,10,1);test_assert_count(25,$first['sections']);
+            $next=$model->workspace(1,10,1,'',$first['nextBefore']);test_assert_count(25,$next['sections']);test_assert_same([],array_intersect(array_column($first['sections'],'id'),array_column($next['sections'],'id')));
+            $before=builder_sections_rows($f->pdo);test_assert_throws(fn()=>builder_sections_capture($f,'201st',builder_sections_key('capacity-over')),BuilderSectionValidationException::class);test_assert_same($before,builder_sections_rows($f->pdo));
+        });
+    },
+    'Section content follows legitimate website transfer while operation receipts stay with original customer and actor'=>static function():void {
+        builder_sections_unit(static function($f,$model):void {
+            $key=builder_sections_key('transfer');$id=builder_sections_capture($f,'Inherited authored section',$key)['receipt']['sectionId'];$section=$model->load(1,10,1,$id)['section'];
+            $f->pdo->exec('UPDATE services SET customer_id=2 WHERE id=10');$f->identity->actor=2;
+            test_assert_throws(fn()=>$model->workspace(1,10,1),DomainException::class);test_assert_same($section,$model->load(2,10,2,$id)['section']);
+            test_assert_throws(fn()=>$model->operation(2,10,2,$key),DomainException::class);test_assert_same(404,$f->dispatch('GET','/services/10/builder/sections/receipts/'.$key)['status']);
+            test_assert_same(200,$f->dispatch('GET','/services/10/builder/sections/'.$id)['status']);
+        });
+    },
+];

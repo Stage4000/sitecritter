@@ -472,6 +472,7 @@ class Application
             \App\Controllers\SignupTrialController::class => new \App\Controllers\SignupTrialController($this),
             \App\Controllers\MediaController::class => new \App\Controllers\MediaController($this),
             BuilderController::class => new BuilderController($this),
+            \App\Controllers\BuilderSectionsController::class => new \App\Controllers\BuilderSectionsController($this),
             \App\Controllers\BuilderPublicationController::class => new \App\Controllers\BuilderPublicationController($this),
             \App\Controllers\BlogReleaseController::class => new \App\Controllers\BlogReleaseController($this),
             \App\Controllers\BlogTopicsController::class => new \App\Controllers\BlogTopicsController($this),

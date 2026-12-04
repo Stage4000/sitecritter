@@ -12,6 +12,7 @@ require_once __DIR__ . '/screenshot-operator-alert-contexts.php';
 require_once __DIR__ . '/screenshot-store-catalog-contexts.php';
 require_once __DIR__ . '/screenshot-site-connection-contexts.php';
 require_once __DIR__ . '/screenshot-paid-member-contexts.php';
+require_once __DIR__ . '/screenshot-builder-section-contexts.php';
 
 set_error_handler(static function (int $severity, string $message, string $file, int $line): never {
     throw new ErrorException($message, 0, $severity, $file, $line);
@@ -166,6 +167,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     $storeCatalogScreens = screenshot_store_catalog_screens();
     $connectionScreens = screenshot_site_connection_screens();
     $paidMemberScreens = screenshot_paid_member_screens();
+    $builderSectionScreens = screenshot_builder_section_screens();
     $imageAssets = [];
     foreach ($storeCatalogScreens['images'] as $image) {
         $file = 'catalog-photo-' . $image['sha256'] . '.' . $image['extension'];
@@ -173,7 +175,13 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
         $imageAssets[] = ['path' => $image['path'], 'file' => $file, 'mime' => $image['mime'], 'sha256' => $image['sha256'],
             'status' => 'synthetic-approved-image-fixture'];
     }
-    $controllerScreens = $forumPublicationScreens['routes'] + $operatorAlertScreens['routes'] + $storeCatalogScreens['routes'] + $connectionScreens['routes'] + $paidMemberScreens['routes'];
+    foreach ($builderSectionScreens['images'] as $image) {
+        $file = 'builder-photo-' . $image['sha256'] . '.' . $image['extension'];
+        if (file_put_contents($directory . '/' . $file, $image['bytes'], LOCK_EX) === false) { throw new RuntimeException('Synthetic Builder photo write failed.'); }
+        $imageAssets[] = ['origin'=>$image['origin'], 'path'=>$image['path'], 'file'=>$file, 'mime'=>$image['mime'], 'sha256'=>$image['sha256'],
+            'status'=>'synthetic-builder-image-fixture'];
+    }
+    $controllerScreens = $forumPublicationScreens['routes'] + $operatorAlertScreens['routes'] + $storeCatalogScreens['routes'] + $connectionScreens['routes'] + $paidMemberScreens['routes'] + $builderSectionScreens['routes'];
     foreach ($controllerScreens as $controllerRoute => $controllerScreen) {
         $routes[] = [$controllerRoute, $controllerScreen['view'] ?? '', $controllerScreen['role']];
     }
@@ -184,6 +192,7 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
                 'renderer' => 'actual application controllers on disposable SQL',
                 'authentication' => 'synthetic injected identities; not live login acceptance'];
             if (isset($screen['view'])) { $metadata['view'] = $screen['view']; }
+            foreach (['preview_path','capture_preview_path'] as $previewField) { if (isset($screen[$previewField])) { $metadata[$previewField] = $screen[$previewField]; } }
             $save('page-' . str_pad((string) $i, 2, '0', STR_PAD_LEFT), $screen['html'], $metadata);
             continue;
         }
@@ -341,6 +350,11 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     foreach ($paidMemberScreens['states'] as $state => $screen) {
         $save('state-paid-member-' . $state, $screen['html'],
             ['kind' => 'state', 'role' => $screen['role'], 'view' => $screen['view']]);
+    }
+    foreach ($builderSectionScreens['states'] as $state => $screen) {
+        $save('state-' . $state, $screen['html'],
+            ['kind'=>'state', 'role'=>$screen['role'], 'view'=>$screen['view'],
+                'renderer'=>'actual routed Builder section library on disposable SQL']);
     }
     // The service page also renders a separate mailbox setup state. Include the real view
     // with saved synthetic settings so coverage observes its contextual help partial.

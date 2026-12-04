@@ -21,6 +21,10 @@ function fixture(directory) {
         if (route === '/services/{id}/builder/pages/{pageId}/preview') {
             metadata.preview_path = '/services/10/builder/pages/1/preview';
         }
+        if (route === '/services/{id}/builder/sections/{sectionId}/preview') {
+            metadata.preview_path = '/services/10/builder/sections/1/preview?revision=1';
+            metadata.capture_preview_path = '/services/10/builder/sections/capture?page=1&position=0&source_revision=1&source_hash=' + 'a'.repeat(64) + '&format=preview';
+        }
         save(metadata);
     });
     actual.views.forEach(view => save({ kind: 'error', view }));

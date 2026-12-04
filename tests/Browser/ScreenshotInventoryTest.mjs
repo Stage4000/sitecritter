@@ -15,8 +15,8 @@ const inventory = { routes: [{ method: 'GET', route: '/' }, { method: 'POST', ro
 
 test('Current actual route/view/template registry is readable and nonempty', () => {
     const actual = sourceInventory(root);
-    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 118);
-    assert.equal(actual.routes.filter(isHtmlRoute).length, 108);
+    assert.equal(actual.routes.filter(r => r.method === 'GET').length, 123);
+    assert.equal(actual.routes.filter(isHtmlRoute).length, 113);
     for (const suffix of ['', '/{memberId}', '/{memberId}/access', '/{memberId}/code', '/{memberId}/remove']) {
         assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/paid-access/members' + suffix && isHtmlRoute(r)));
     }
@@ -81,6 +81,12 @@ test('Current actual route/view/template registry is readable and nonempty', () 
     assert.ok(actual.views.includes('customer/forum-appearance-preview'));
     assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/forum/threads/{threadId}/replies/{replyId}/moderation'));
     assert.ok(actual.views.includes('customer/forum-reply-decision'));
+    for (const suffix of ['', '/capture', '/receipts/{operationKey}', '/{sectionId}', '/{sectionId}/preview']) {
+        assert.ok(actual.routes.some(r => r.method === 'GET' && r.route === '/services/{id}/builder/sections' + suffix && isHtmlRoute(r)));
+    }
+    for (const view of ['builder-sections', 'builder-section-capture', 'builder-section-detail', 'builder-section-receipt', 'builder-sections-unavailable']) {
+        assert.ok(actual.views.includes('customer/' + view));
+    }
     assert.equal(actual.templateNames.length, 10);
 });
 test('Screenshot inventory lists mutation exclusions rather than executing them', () => {

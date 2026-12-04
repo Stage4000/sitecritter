@@ -306,6 +306,7 @@ jobs:
           node --test tests/Browser/ArticleTimePreviewTest.mjs
           node --test tests/Browser/BuilderPublicationTest.mjs
           node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs
+          node --test tests/Browser/BuilderSectionLibraryTest.mjs
           node --test tests/Browser/PaidAccessOfferTest.mjs
           node --test tests/Browser/PaidMemberWorkspaceTest.mjs
           node --test tests/Browser/ContextGuideTest.mjs
@@ -538,6 +539,7 @@ jobs:
           node --test tests/Browser/StoreProductInlineTest.mjs
           node --test tests/Browser/MediaWorkspaceTest.mjs
           node --test --test-concurrency=2 tests/Browser/BuilderProductAuthoringTest.mjs tests/Browser/BuilderAuthoringReleaseTest.mjs tests/Browser/PlatformIllustrationLayoutTest.mjs
+          node --test tests/Browser/BuilderSectionLibraryTest.mjs
           node --test tests/Browser/BlogManagedPhotoReviewTest.mjs
           node --test tests/Browser/SiteConnectionWorkspaceTest.mjs
 
@@ -716,7 +718,9 @@ jobs:
           MIGRATION_TEST_DSN: 'mysql:host=127.0.0.1;port=3307;charset=utf8mb4'
           MIGRATION_TEST_USER: root
           MIGRATION_TEST_PASSWORD: migration-fixture-only
-        run: php tests/Integration/BuilderSettingsTransactionTest.php
+        run: |
+          php tests/Integration/BuilderSettingsTransactionTest.php
+          php tests/Integration/BuilderSectionLibraryTransactionTest.php
 
       - name: Run atomic MariaDB Store settings and Forum category regressions
         if: inputs.lane == 'Backend'

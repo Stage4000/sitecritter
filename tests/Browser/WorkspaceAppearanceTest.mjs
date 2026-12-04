@@ -29,6 +29,7 @@ async function open(t,entry,{width,theme,javascript=true,textScale=1,forcedColor
     await context.route('**/*',async route=>{
         const url=new URL(route.request().url());
         if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:bootstrap});
+        if(fixtureImages.has(url.href))return route.fulfill(fixtureImages.get(url.href));
         assert.equal(url.origin,'https://appearance.example.test','No live or external module requests');
         if(fixtureImages.has(url.pathname))return route.fulfill(fixtureImages.get(url.pathname));
         if(url.pathname==='/assets/app.css')return route.fulfill({contentType:'text/css',body:Buffer.concat([css,Buffer.from('\nhtml{font-size:'+textScale*100+'%;}')])});
@@ -39,6 +40,7 @@ async function open(t,entry,{width,theme,javascript=true,textScale=1,forcedColor
         if(url.pathname==='/assets/store-catalog-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-catalog-publication.css',import.meta.url))});
         if(url.pathname==='/assets/site-connection.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/site-connection.css',import.meta.url))});
         if(url.pathname==='/assets/paid-member-workspace.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/paid-member-workspace.css',import.meta.url))});
+        if(url.pathname==='/assets/builder-sections.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/builder-sections.css',import.meta.url))});
         if(['/assets/block-studio.css','/assets/media-library.css'].includes(url.pathname))return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         if(['/assets/scenes/sitecritter-builder-scene-v1-640.webp','/assets/scenes/sitecritter-media-scene-v1-640.webp','/assets/scenes/sitecritter-release-scene-v1-640.webp'].includes(url.pathname))return route.fulfill({contentType:'image/webp',body:readFileSync(new URL('../../public'+url.pathname,import.meta.url))});
         if(url.pathname==='/'+entry.file)return route.fulfill({contentType:'text/html',body:html});
