@@ -9,10 +9,10 @@ before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROM
 async function environment(t,width=390,theme='light',javaScriptEnabled=true){
  const child=spawn(process.env.PHP_BINARY||'php',[resolve(root,'tests/Browser/builder-authoring-release-fixture.php')]);const lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();let errors='',pending=Promise.resolve();child.stderr.on('data',v=>errors+=v);const complete=once(child,'exit');
  const fixture=input=>{const next=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,errors);return JSON.parse(line.value)});pending=next.catch(()=>{});return next;};
- const context=await browser.newContext({viewport:{width,height:950},colorScheme:theme,javaScriptEnabled});const posts=[],pageErrors=[];
+ const context=await browser.newContext({viewport:{width,height:950},colorScheme:theme,javaScriptEnabled});const posts=[],exports=[],pageErrors=[];
  t.after(async()=>{await context.close();await pending;child.stdin.end();assert.equal((await complete)[0],0,errors);assert.deepEqual(pageErrors,[]);});
- await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)});assert.equal(url.origin,origin,'Only local fixture and intercepted stylesheet');if(url.pathname.startsWith('/assets/')){const file=resolve(root,'public','.'+url.pathname);assert.ok(file.startsWith(resolve(root,'public/assets')+'/')&&existsSync(file),file);return route.fulfill({contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':'image/webp',body:readFileSync(file)})}if(url.pathname==='/favicon.ico')return route.fulfill({status:204});const form=Object.fromEntries(new URLSearchParams(req.postData()||''));const response=await fixture(url.pathname.startsWith('/uploads/')?{photo:true}:{method:req.method(),path:url.pathname,query:Object.fromEntries(url.searchParams),form,headers:{HTTP_ACCEPT:(await req.allHeaders()).accept||'',HTTP_X_REQUESTED_WITH:(await req.allHeaders())['x-requested-with']||''}});if(req.method()==='POST')posts.push({form,...response});if(response.headers.Location){const next=new URL(response.headers.Location,url);assert.equal(next.origin,origin);return route.fulfill({status:200,headers:{refresh:'0; url='+next.href},body:''});}return route.fulfill({status:response.status,headers:response.headers,body:Buffer.from(response.bodyBase64,'base64')});});
- const page=await context.newPage();page.setDefaultTimeout(7000);page.on('pageerror',e=>pageErrors.push(e.message));return{page,context,fixture,posts,width,theme};
+ await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.href==='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css')return route.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)});assert.equal(url.origin,origin,'Only local fixture and intercepted stylesheet');if(url.pathname.startsWith('/assets/')){const file=resolve(root,'public','.'+url.pathname);assert.ok(file.startsWith(resolve(root,'public/assets')+'/')&&existsSync(file),file);return route.fulfill({contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.png')?'image/png':'image/webp',body:readFileSync(file)})}if(url.pathname==='/favicon.ico')return route.fulfill({status:204});const form=Object.fromEntries(new URLSearchParams(req.postData()||''));const response=await fixture(url.pathname.startsWith('/uploads/')?{photo:true}:{method:req.method(),path:url.pathname,query:Object.fromEntries(url.searchParams),form,headers:{HTTP_ACCEPT:(await req.allHeaders()).accept||'',HTTP_X_REQUESTED_WITH:(await req.allHeaders())['x-requested-with']||''}});if(req.method()==='POST')posts.push({form,...response});if(url.pathname===base+'/content-export')exports.push(response);if(response.headers.Location){const next=new URL(response.headers.Location,url);assert.equal(next.origin,origin);return route.fulfill({status:200,headers:{refresh:'0; url='+next.href},body:''});}return route.fulfill({status:response.status,headers:response.headers,body:Buffer.from(response.bodyBase64,'base64')});});
+ const page=await context.newPage();page.setDefaultTimeout(7000);page.on('pageerror',e=>pageErrors.push(e.message));return{page,context,fixture,posts,exports,width,theme};
 }
 async function keyboard(page,target){await target.scrollIntoViewIfNeeded();for(let i=0;i<150&&!await target.evaluate(e=>e===document.activeElement);i++)await page.keyboard.press('Tab');assert.ok(await target.evaluate(e=>e===document.activeElement),'keyboard reaches task action');assert.ok((await target.boundingBox()).height>=44);await page.keyboard.press('Enter');}
 async function geometry(e,name){const data=await e.page.evaluate(()=>{const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return{top:r.top+scrollY,height:r.height,width:r.width}};return{width:innerWidth,scrollHeight:document.documentElement.scrollHeight,overflow:document.documentElement.scrollWidth>innerWidth,title:rect('#builder-page-title'),address:rect('#builder-page-slug'),content:rect('#block-studio'),openBlocks:document.querySelectorAll('.studio-card[open]').length};});assert.equal(data.overflow,false);assert.ok(data.title.top<data.content.top&&data.address.top<data.content.top,'required identity precedes content');if(process.env.BUILDER_PRODUCT_SCREENSHOTS){mkdirSync(process.env.BUILDER_PRODUCT_SCREENSHOTS,{recursive:true});await e.page.screenshot({path:resolve(process.env.BUILDER_PRODUCT_SCREENSHOTS,`${name}-${e.width}-${e.theme}.png`),fullPage:true});writeFileSync(resolve(process.env.BUILDER_PRODUCT_SCREENSHOTS,`${name}-${e.width}-${e.theme}.json`),JSON.stringify(data,null,2)+'\n');}return data;}
@@ -106,4 +106,55 @@ for(const failure of [
  // This original fixture page has the legacy schema, so native content remains editable.
  await page.goto(origin+base+'/pages/1');assert.equal(await page.locator('#builder-stack-fallback').count(),0);const native=page.locator('#builder-content-body');assert.equal(await native.isVisible(),true);assert.equal(await native.isEnabled(),true);assert.equal(await page.locator('[data-stack-mode]').inputValue(),'');
  await native.fill('Legacy content remains editable '+failure.name);await saveFallback(e,base+'/pages/1');assert.equal(await native.inputValue(),'Legacy content remains editable '+failure.name);assert.equal(posts.length,3);assert.equal(posts[2].selectedId,null);assert.equal(posts[2].releaseCount,0);
+});
+
+
+test('native mobile Site tools downloads current authored content after a metadata save without changing the website',{timeout:45000},async t=>{
+ const e=await environment(t,390,'light',false),{page,fixture,posts,exports}=e;
+ const created=await fixture({method:'POST',path:base+'/pages',form:{_csrf:'authoring-release-token',title:'Saved content reference',slug:'/content-reference',content_mode:'blocks',block_stack_json:JSON.stringify(fallbackStack)}});
+ assert.ok([302,303].includes(created.status));const editor=created.headers.Location;
+ await page.goto(origin+editor);const canonical=JSON.parse(await page.locator('[data-stack-input]').inputValue());
+ assert.deepEqual(canonical.map(block=>block.type),['cards','process','testimonials']);
+ await page.getByLabel('Title',{exact:true}).fill('Latest saved content reference');
+ await page.locator('.builder-secondary>summary').press('Enter');
+ await page.getByLabel('SEO title',{exact:true}).fill('Latest saved search title');
+ await page.getByLabel('Accent color',{exact:true}).fill('#3a6b42');
+ await saveFallback(e,editor);
+ assert.equal(posts.length,1);assert.ok([200,302,303].includes(posts[0].status));
+ assert.deepEqual(JSON.parse(await page.locator('[data-stack-input]').inputValue()),canonical,'metadata and appearance save retains every nested block');
+ await page.goto(origin+base);
+ const before=await fixture({path:base});
+ const tools=page.locator('.builder-tools-panel');assert.equal(await tools.evaluate(element=>element.open),false);
+ const summary=tools.locator(':scope>summary');await summary.scrollIntoViewIfNeeded();for(let i=0;i<150&&!await summary.evaluate(element=>element===document.activeElement);i++)await page.keyboard.press('Tab');assert.equal(await summary.evaluate(element=>element===document.activeElement),true,'native Tab reaches existing Site tools disclosure');await page.keyboard.press('Enter');assert.equal(await tools.evaluate(element=>element.open),true);
+ const guidance=page.locator('#builder-content-download');
+ assert.match(await guidance.innerText(),/access rules are not included/i);
+ assert.match(await guidance.innerText(),/not.{0,40}backup/i);
+ assert.match(await guidance.innerText(),/images|media|files/i);
+ const action=guidance.getByRole('link',{name:'Download saved content (JSON)',exact:true});
+ assert.equal(await action.getAttribute('href'),base+'/content-export');
+ assert.ok((await action.boundingBox()).height>=44);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ if(process.env.BUILDER_PRODUCT_SCREENSHOTS){mkdirSync(process.env.BUILDER_PRODUCT_SCREENSHOTS,{recursive:true});await guidance.screenshot({path:resolve(process.env.BUILDER_PRODUCT_SCREENSHOTS,'native-content-download-390.png')});}
+ const [download]=await Promise.all([page.waitForEvent('download'),keyboard(page,action)]);
+ assert.equal(await download.failure(),null);assert.equal(download.suggestedFilename(),'sitecritter-builder-content.json');
+ const bytes=readFileSync(await download.path()),payload=JSON.parse(bytes.toString('utf8'));
+ assert.equal(exports.length,1);const response=exports[0];assert.equal(response.status,200);
+ assert.match(response.headers['Content-Type'],/^application\/json;\s*charset=utf-8$/i);
+ assert.equal(response.headers['Cache-Control'],'private, no-store');assert.equal(response.headers['X-Content-Type-Options'],'nosniff');
+ assert.match(response.headers['Content-Disposition'],/^attachment;\s*filename="sitecritter-builder-content\.json"$/);
+ assert.deepEqual(bytes,Buffer.from(response.bodyBase64,'base64'),'native downloaded bytes are the complete actual controller response');
+ assert.equal(payload.format,'sitecritter-builder-content');assert.equal(payload.version,1);
+ assert.equal(payload.access_rules_included,false);
+ for(const forbidden of ['service','customer','account','assets','inbox','support','revisions'])assert.equal(Object.hasOwn(payload,forbidden),false);
+ const saved=payload.pages.find(item=>item.slug==='/content-reference');assert.ok(saved);
+ assert.equal(saved.title,'Latest saved content reference');assert.equal(saved.seo_title,'Latest saved search title');
+ assert.deepEqual(saved.content.sections,canonical,'export preserves authored nested images, alt, actions, quotations, process and styles');
+ assert.equal(saved.content.theme.accent,'#3a6b42');
+ assert.deepEqual(Object.keys(saved.content).sort(),['sections','theme','version']);
+ assert.deepEqual(Object.keys(saved).sort(),['content','is_homepage','seo_description','seo_title','slug','title']);
+ assert.doesNotMatch(bytes.toString(),/authoring-release-token|Private library metadata/);
+ const after=await fixture({path:base});
+ assert.equal(after.audits,before.audits);assert.equal(after.releaseCount,before.releaseCount);assert.equal(after.selectedId,before.selectedId);
+ assert.deepEqual(after.pages,before.pages,'reading an attachment never creates or updates a draft revision');
+ assert.equal(posts.length,1,'only the deliberate metadata save mutates');assert.equal(new URL(page.url()).pathname,base,'native attachment leaves the Site tools screen usable');
 });

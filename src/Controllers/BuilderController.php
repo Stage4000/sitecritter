@@ -29,6 +29,40 @@ class BuilderController
         return $this->overview($request, true);
     }
 
+    public function downloadContent(Request $request): Response
+    {
+        $headers = ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'];
+        $auth = $this->app->auth();
+        if (array_key_exists(CustomerSupportGrants::SESSION_KEY, $_SESSION ?? []) || $auth->inCustomerSupport()) {
+            return new Response('Sign in directly as the customer to download saved content.', 403,
+                $headers + ['Content-Type' => 'text/plain; charset=utf-8']);
+        }
+        $user = $auth->refreshRealUser();
+        if ($user === null) { return new Response('', 302, $headers + ['Location' => '/login']); }
+        $roles = (array) ($user['roles'] ?? []);
+        $customer = CustomerSupportGrants::id($user['customer_id'] ?? null);
+        if (!$customer || !in_array('customer', $roles, true) || in_array('admin', $roles, true)) {
+            return new Response('Sign in directly as the customer to download saved content.', 403,
+                $headers + ['Content-Type' => 'text/plain; charset=utf-8']);
+        }
+        $service = CustomerSupportGrants::id($request->route('id'));
+        if (!$service) {
+            return new Response('Saved content is unavailable.', 404, $headers + ['Content-Type' => 'text/plain; charset=utf-8']);
+        }
+        try {
+            $body = (new \App\Services\BuilderContentExport($this->app))->download($customer, $service);
+        } catch (\DomainException) {
+            return new Response('Saved content is unavailable.', 404, $headers + ['Content-Type' => 'text/plain; charset=utf-8']);
+        } catch (RuntimeException|\JsonException) {
+            return new Response('<p>Saved content could not be downloaded. A saved page may be unreadable or exceed the download limits. No partial file was returned.</p>'
+                . '<p><a href="/services/' . $service . '/builder#builder-content-download">Back to Builder</a></p>', 409,
+                $headers + ['Content-Type' => 'text/html; charset=utf-8']);
+        }
+        return new Response($body, 200, $headers + ['Content-Type' => 'application/json; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="' . \App\Services\BuilderContentExport::FILENAME . '"',
+            'Referrer-Policy' => 'no-referrer']);
+    }
+
     private function overview(Request $request, bool $reviewLinks): Response
     {
         $user = $this->requireCustomer();
