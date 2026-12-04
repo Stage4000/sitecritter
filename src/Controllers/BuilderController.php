@@ -78,6 +78,11 @@ class BuilderController
             return $this->app->redirect('/services/' . $request->route('id'));
         }
 
+        $context['builder_content_export_allowed'] = !array_key_exists(CustomerSupportGrants::SESSION_KEY, $_SESSION ?? [])
+            && !$this->app->auth()->inCustomerSupport()
+            && in_array('customer', (array) ($user['roles'] ?? []), true)
+            && !in_array('admin', (array) ($user['roles'] ?? []), true);
+
         if ($reviewLinks) {
             $csrf = $request->bodyInput('_csrf');
             if (!is_string($csrf) || !verify_csrf($csrf)) {

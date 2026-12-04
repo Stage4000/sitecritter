@@ -157,4 +157,8 @@ test('native mobile Site tools downloads current authored content after a metada
  assert.equal(after.audits,before.audits);assert.equal(after.releaseCount,before.releaseCount);assert.equal(after.selectedId,before.selectedId);
  assert.deepEqual(after.pages,before.pages,'reading an attachment never creates or updates a draft revision');
  assert.equal(posts.length,1,'only the deliberate metadata save mutates');assert.equal(new URL(page.url()).pathname,base,'native attachment leaves the Site tools screen usable');
+ await fixture({control:'revoke_role',path:base});await page.reload();
+ assert.equal(await page.locator('#builder-content-download').getByRole('link',{name:'Download saved content (JSON)',exact:true}).count(),0,'current role revocation removes the unavailable download action');
+ const denied=await fixture({path:base+'/content-export'});assert.equal(denied.status,403);assert.equal(Object.hasOwn(denied.headers,'Content-Disposition'),false,'revoked access never returns a partial attachment');
+ assert.equal(denied.headers['Cache-Control'],'private, no-store');assert.equal(denied.headers['X-Content-Type-Options'],'nosniff');
 });

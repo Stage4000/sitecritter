@@ -253,6 +253,22 @@ return [
         });
     },
 
+    'Builder content export partial renders without application context and requires explicit permission' => static function (): void {
+        foreach ([null, false, true] as $permission) {
+            $html = (static function (?bool $permission): string {
+                $service = ['id' => 10];
+                if ($permission !== null) { $builder_content_export_allowed = $permission; }
+                ob_start();
+                try {
+                    require dirname(__DIR__, 2) . '/views/customer/partials/builder-content-export.php';
+                    return (string) ob_get_contents();
+                } finally { ob_end_clean(); }
+            })($permission);
+            test_assert_same($permission === true, str_contains($html, 'href="/services/10/builder/content-export"'));
+            test_assert_true(str_contains($html, 'Access rules are not included.'));
+        }
+    },
+
     'Builder content export handles zero saved pages and refuses malformed settings and metadata' => static function (): void {
         content_export_fixture(static function ($app, $fixture, $send): void {
             $db = $app->db()->pdo();
