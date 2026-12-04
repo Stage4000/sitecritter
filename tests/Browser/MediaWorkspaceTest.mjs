@@ -222,7 +222,7 @@ for (const width of [390, 1440]) {
         await page.locator('.media-card img').evaluate(image => image.decode());
         assert.equal(await page.locator('.media-card img').evaluate(img => img.complete && img.naturalWidth > 0), true);
         await fits(page);
-        assert.equal(await page.locator('.media-workspace').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(20, 40, 50)');
+        assert.equal(await page.locator('.media-workspace').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(25, 47, 58)');
         if (process.env.MEDIA_SCREENSHOT_DIR) {
             mkdirSync(process.env.MEDIA_SCREENSHOT_DIR, {recursive: true});
             await page.screenshot({path: resolve(process.env.MEDIA_SCREENSHOT_DIR, `media-dark-${width}.png`), fullPage: true});

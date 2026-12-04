@@ -709,7 +709,7 @@ body:has(> #sitecritter-app-main > .site-auth) {
 }
 
 /* Shared private panel palette. Customer-authored published documents use separate styles. */
-body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-service-overview, .site-workspace, .site-admin)) {
+body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-service-overview, .site-workspace, .site-builder-overview, .site-admin)) {
     --dash-subtle: #e5edf3;
     --dash-success-ink: #155747;
     --dash-success-paper: #e1f3ed;
@@ -735,7 +735,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
 }
 
 @media (prefers-color-scheme: dark) {
-    :root:not([data-bs-theme]) body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-service-overview, .site-workspace, .site-admin)) {
+    :root:not([data-bs-theme]) body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-service-overview, .site-workspace, .site-builder-overview, .site-admin)) {
         --dash-subtle: #213a47;
         --dash-success-ink: #a2ead6;
         --dash-success-paper: #193e36;
@@ -761,7 +761,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
 }
 
 
-    :root[data-bs-theme="dark"] body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-service-overview, .site-workspace, .site-admin)) {
+    :root[data-bs-theme="dark"] body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-service-overview, .site-workspace, .site-builder-overview, .site-admin)) {
         --dash-subtle: #213a47;
         --dash-success-ink: #a2ead6;
         --dash-success-paper: #193e36;
@@ -786,7 +786,7 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
     }
 
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-admin)) {
+:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin)) {
     --bs-body-color: var(--dash-ink);
     --bs-body-bg: var(--dash-surface);
     --bs-emphasis-color: var(--dash-ink);
@@ -819,14 +819,14 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
     letter-spacing: .035em;
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-admin)) .card,
+:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin)) .card,
 .site-dashboard-record {
     color: var(--dash-ink);
     background: var(--dash-surface);
     border: 1px solid var(--dash-edge);
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-admin)) .card {
+:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin)) .card {
     border-radius: 1rem;
 }
 
@@ -834,23 +834,23 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
     background: var(--dash-next);
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-admin)) a:not(.btn) {
+:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin)) a:not(.btn) {
     color: var(--dash-action);
     text-underline-offset: .2em;
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-admin)) .alert a:not(.btn) {
+:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin)) .alert a:not(.btn) {
     color: inherit;
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-admin)) .btn {
+:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin)) .btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-block-size: 44px;
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-admin)) .btn-primary {
+:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin)) .btn-primary {
     color: var(--dash-on-action);
     background: var(--dash-action);
     border-color: var(--dash-action);
@@ -858,17 +858,17 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
 
 /* Switch themed action and label colors together when the appearance changes. */
 .site-header :is(.nav-link, .btn),
-:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-admin)) .btn {
+:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin)) .btn {
     transition-property: box-shadow;
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-admin)) .btn-primary:hover {
+:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin)) .btn-primary:hover {
     color: var(--dash-on-action);
     background: var(--dash-action-hover);
     border-color: var(--dash-action-hover);
 }
 
-:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-admin)) .btn-outline-primary {
+:is(.site-dashboard, .site-catalog, .site-service-overview, :where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin)) .btn-outline-primary {
     --bs-btn-color: var(--dash-action);
     --bs-btn-border-color: var(--dash-action);
     --bs-btn-hover-color: var(--dash-on-action);
@@ -906,39 +906,39 @@ body:has(#sitecritter-app-main > :is(.site-dashboard, .site-catalog, .site-servi
 /* Private controls and neutral reading surfaces share one theme. */
 :where(#sitecritter-app-main) > .site-workspace .store-quote-preview__panel { color: var(--dash-ink); background: var(--dash-surface); border-color: var(--dash-edge); border-inline-start-color: var(--store-quote-accent); border-radius: 1rem; }
 :where(#sitecritter-app-main) > .site-workspace .store-product-preview__card { border-inline-start-color: var(--accent, #0d6efd); }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) fieldset { min-inline-size: 0; }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) label > span { min-inline-size: 0; }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) label:has(> input:is([type=checkbox], [type=radio])) { min-height: 44px; }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) .form-check-label { display: inline-flex; align-items: center; min-height: 44px; }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) { scrollbar-color: var(--dash-scroll-thumb) var(--dash-surface); }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) > h1 { font-size: clamp(1.85rem, 4.5vw, 2.75rem); font-weight: 750; letter-spacing: -.035em; margin-block: .25rem 1.25rem; }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) :is(.form-control, .form-select, .article-form input, .article-form textarea, .article-form select) {
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) fieldset { min-inline-size: 0; }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) label > span { min-inline-size: 0; }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) label:has(> input:is([type=checkbox], [type=radio])) { min-height: 44px; }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) .form-check-label { display: inline-flex; align-items: center; min-height: 44px; }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) { scrollbar-color: var(--dash-scroll-thumb) var(--dash-surface); }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) > h1 { font-size: clamp(1.85rem, 4.5vw, 2.75rem); font-weight: 750; letter-spacing: -.035em; margin-block: .25rem 1.25rem; }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) :is(.form-control, .form-select, .article-form input, .article-form textarea, .article-form select) {
     color: var(--dash-ink); background-color: var(--dash-surface); border-color: var(--dash-muted); min-width: 0; max-width: 100%;
 }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) :is(.form-control:not(textarea), .form-select, .article-form input, .article-form select) { min-height: 44px; }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) :is(button, .article-form button) { min-height: 44px; }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) :is(a, button, input, select, textarea, summary):focus-visible { outline: 3px solid var(--dash-action); outline-offset: 3px; }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) :is(.text-muted, .text-secondary, .text-body-secondary) { color: var(--dash-muted) !important; }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) .text-danger { color: var(--dash-danger) !important; }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) :is(.article-form button, .btn-link) { color: var(--dash-on-action); background: var(--dash-action); border-color: var(--dash-action); }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) .btn-link { color: var(--dash-action); background: transparent; }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) .btn-outline-secondary { --bs-btn-color: var(--dash-ink); --bs-btn-disabled-color: var(--dash-ink); --bs-btn-border-color: var(--dash-muted); --bs-btn-hover-bg: var(--dash-subtle); --bs-btn-hover-color: var(--dash-ink); --bs-btn-hover-border-color: var(--dash-muted); --bs-btn-active-bg: var(--dash-subtle); --bs-btn-active-color: var(--dash-ink); }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) .btn-danger { --bs-btn-color: var(--dash-on-danger); --bs-btn-bg: var(--dash-danger); --bs-btn-border-color: var(--dash-danger); --bs-btn-hover-color: var(--dash-on-danger); --bs-btn-hover-bg: var(--dash-danger); --bs-btn-hover-border-color: var(--dash-danger); --bs-btn-active-color: var(--dash-on-danger); --bs-btn-active-bg: var(--dash-danger); }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) .btn-outline-danger { --bs-btn-color: var(--dash-danger); --bs-btn-border-color: var(--dash-danger); --bs-btn-hover-color: var(--dash-on-danger); --bs-btn-hover-bg: var(--dash-danger); --bs-btn-hover-border-color: var(--dash-danger); --bs-btn-active-color: var(--dash-on-danger); --bs-btn-active-bg: var(--dash-danger); }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) input:is([type=checkbox], [type=radio]) { appearance: auto; accent-color: var(--dash-action); background-image: none !important; min-width: 1.25rem; min-height: 1.25rem; }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) .alert-warning { --bs-alert-color: var(--dash-warning-ink); --bs-alert-bg: var(--dash-warning-paper); --bs-alert-border-color: var(--dash-warning-ink); }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) .alert-danger { --bs-alert-color: var(--dash-danger); --bs-alert-bg: var(--dash-danger-paper); --bs-alert-border-color: var(--dash-danger); }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) .alert-success { --bs-alert-color: var(--dash-success-ink); --bs-alert-bg: var(--dash-success-paper); --bs-alert-border-color: var(--dash-success-ink); }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) .alert-info { --bs-alert-color: var(--dash-info-ink); --bs-alert-bg: var(--dash-info-paper); --bs-alert-border-color: var(--dash-info-ink); }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) .article-notice { color: var(--dash-warning-ink); background: var(--dash-warning-paper); border-color: var(--dash-warning-ink); }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) .alert :is(a:not(.btn), .alert-link) { color: inherit; }
-:where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) .alert :is(a, button):focus-visible { outline-color: currentColor; }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) :is(.form-control:not(textarea), .form-select, .article-form input, .article-form select) { min-height: 44px; }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) :is(button, .article-form button) { min-height: 44px; }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) :is(a, button, input, select, textarea, summary):focus-visible { outline: 3px solid var(--dash-action); outline-offset: 3px; }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) :is(.text-muted, .text-secondary, .text-body-secondary) { color: var(--dash-muted) !important; }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) .text-danger { color: var(--dash-danger) !important; }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) :is(.article-form button, .btn-link) { color: var(--dash-on-action); background: var(--dash-action); border-color: var(--dash-action); }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) .btn-link { color: var(--dash-action); background: transparent; }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) .btn-outline-secondary { --bs-btn-color: var(--dash-ink); --bs-btn-disabled-color: var(--dash-ink); --bs-btn-border-color: var(--dash-muted); --bs-btn-hover-bg: var(--dash-subtle); --bs-btn-hover-color: var(--dash-ink); --bs-btn-hover-border-color: var(--dash-muted); --bs-btn-active-bg: var(--dash-subtle); --bs-btn-active-color: var(--dash-ink); }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) .btn-danger { --bs-btn-color: var(--dash-on-danger); --bs-btn-bg: var(--dash-danger); --bs-btn-border-color: var(--dash-danger); --bs-btn-hover-color: var(--dash-on-danger); --bs-btn-hover-bg: var(--dash-danger); --bs-btn-hover-border-color: var(--dash-danger); --bs-btn-active-color: var(--dash-on-danger); --bs-btn-active-bg: var(--dash-danger); }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) .btn-outline-danger { --bs-btn-color: var(--dash-danger); --bs-btn-border-color: var(--dash-danger); --bs-btn-hover-color: var(--dash-on-danger); --bs-btn-hover-bg: var(--dash-danger); --bs-btn-hover-border-color: var(--dash-danger); --bs-btn-active-color: var(--dash-on-danger); --bs-btn-active-bg: var(--dash-danger); }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) input:is([type=checkbox], [type=radio]) { appearance: auto; accent-color: var(--dash-action); background-image: none !important; min-width: 1.25rem; min-height: 1.25rem; }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) .alert-warning { --bs-alert-color: var(--dash-warning-ink); --bs-alert-bg: var(--dash-warning-paper); --bs-alert-border-color: var(--dash-warning-ink); }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) .alert-danger { --bs-alert-color: var(--dash-danger); --bs-alert-bg: var(--dash-danger-paper); --bs-alert-border-color: var(--dash-danger); }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) .alert-success { --bs-alert-color: var(--dash-success-ink); --bs-alert-bg: var(--dash-success-paper); --bs-alert-border-color: var(--dash-success-ink); }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) .alert-info { --bs-alert-color: var(--dash-info-ink); --bs-alert-bg: var(--dash-info-paper); --bs-alert-border-color: var(--dash-info-ink); }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) .article-notice { color: var(--dash-warning-ink); background: var(--dash-warning-paper); border-color: var(--dash-warning-ink); }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) .alert :is(a:not(.btn), .alert-link) { color: inherit; }
+:where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) .alert :is(a, button):focus-visible { outline-color: currentColor; }
 :where(#sitecritter-app-main) > .site-workspace :is(.forum-category, .forum-thread) { color: var(--dash-ink); background: var(--dash-surface); border-color: var(--dash-edge); border-inline-start-color: var(--forum-accent); border-radius: 1rem; }
 :where(#sitecritter-app-main) > .site-workspace :is(.forum-category__status, .forum-thread__status) { color: var(--dash-ink); background: var(--dash-subtle); }
 :where(#sitecritter-app-main) > .site-workspace :is(.forum-category__note, .forum-thread__note) { color: var(--dash-muted); }
 :where(#sitecritter-app-main) > .site-workspace :is(.forum-category__actions a, .forum-thread a) { color: var(--dash-action); }
 :where(#sitecritter-app-main) > .site-workspace.forum-appearance-preview section:is(:target, :focus) { outline-color: var(--dash-action); }
-@media (forced-colors: active) { :where(#sitecritter-app-main) > :is(.site-workspace, .site-admin) :is(a, button, input, select, textarea, summary):focus-visible { outline-color: Highlight; } }
+@media (forced-colors: active) { :where(#sitecritter-app-main) > :is(.site-workspace, .site-builder-overview, .site-admin) :is(a, button, input, select, textarea, summary):focus-visible { outline-color: Highlight; } }
 
 /* Staff operations use the same reading surfaces and native controls. */
 :where(#sitecritter-app-main) > .site-admin { min-width: 0; }

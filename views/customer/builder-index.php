@@ -114,9 +114,9 @@
                 </div>
             </div>
             <div class="table-responsive">
-                <table class="table align-middle mb-0">
-                    <thead><tr><th>Page</th><th>Slug</th><th>Homepage</th><th>Published</th><th>Quality</th><th>Updated</th></tr></thead>
-                    <tbody>
+                <table class="table align-middle mb-0 builder-page-table" role="table" aria-labelledby="builder-pages-heading">
+                    <thead role="rowgroup"><tr role="row"><th id="builder-page-column-title" scope="col" role="columnheader">Page</th><th id="builder-page-column-slug" scope="col" role="columnheader">Slug</th><th id="builder-page-column-homepage" scope="col" role="columnheader">Homepage</th><th id="builder-page-column-published" scope="col" role="columnheader">Published</th><th id="builder-page-column-quality" scope="col" role="columnheader">Quality</th><th id="builder-page-column-updated" scope="col" role="columnheader">Updated</th></tr></thead>
+                    <tbody role="rowgroup">
                         <?php foreach ($website['pages'] as $page): ?>
                             <?php
                                 $pageQuality = (array) ($page['quality_report'] ?? ['errors' => [], 'warnings' => []]);
@@ -124,8 +124,8 @@
                                 $pageWarningCount = count((array) ($pageQuality['warnings'] ?? []));
                                 $quality = $pageErrorCount > 0 ? 'blocked' : ($pageWarningCount > 0 ? 'warnings' : 'ready');
                             ?>
-                            <tr class="builder-page-row" data-page-quality="<?= e($quality) ?>">
-                                <th scope="row" class="fw-normal">
+                            <tr role="row" class="builder-page-row" data-page-quality="<?= e($quality) ?>">
+                                <th id="builder-page-title-<?= (int) $page['id'] ?>" scope="row" role="rowheader" class="fw-normal">
                                     <span data-page-title class="d-block fw-semibold text-break"><?= e($page['title']) ?></span>
                                     <div class="d-flex flex-wrap gap-2 mt-1">
                                         <a class="btn btn-sm btn-outline-primary d-inline-flex align-items-center" style="min-height:44px" href="/services/<?= e((string) $service['id']) ?>/builder/pages/<?= e((string) $page['id']) ?>" aria-label="Edit page <?= e($page['title']) ?>">Edit</a>
@@ -137,10 +137,10 @@
                                            aria-label="Copy saved draft: <?= e($page['title']) ?>">Copy draft</a>
                                     </div>
                                 </th>
-                                <td data-page-slug><code><?= e($page['slug']) ?></code></td>
-                                <td><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
-                                <td><?= (int) $page['is_published'] === 1 ? 'Yes' : 'No' ?></td>
-                                <td>
+                                <td data-page-slug role="cell" headers="builder-page-column-slug builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Slug</span><code><?= e($page['slug']) ?></code></td>
+                                <td role="cell" headers="builder-page-column-homepage builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Homepage</span><?= (int) $page['is_homepage'] === 1 ? 'Yes' : 'No' ?></td>
+                                <td role="cell" headers="builder-page-column-published builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Published</span><?= (int) $page['is_published'] === 1 ? 'Yes' : 'No' ?></td>
+                                <td role="cell" headers="builder-page-column-quality builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Quality</span>
                                     <?php if ($pageErrorCount > 0): ?>
                                         <span class="badge text-bg-danger">Blocked (<?= e((string) $pageErrorCount) ?>)</span>
                                     <?php elseif ($pageWarningCount > 0): ?>
@@ -149,7 +149,7 @@
                                         <span class="badge text-bg-success">Ready</span>
                                     <?php endif; ?>
                                 </td>
-                                <td><?= e((string) $page['updated_at']) ?></td>
+                                <td role="cell" headers="builder-page-column-updated builder-page-title-<?= (int) $page['id'] ?>"><span class="builder-page-field-label" aria-hidden="true">Updated</span><?= e((string) $page['updated_at']) ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
