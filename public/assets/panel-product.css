@@ -612,6 +612,6 @@
 .site-content-hub .site-content-hub-design a { color: var(--dash-action); font-weight: 600; }
 .site-content-hub a:focus-visible { outline: 3px solid var(--dash-action); outline-offset: 2px; }
 
-.site-messages .site-inbox-home { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; font-size: .9rem; }
+.site-workspace :is(.site-inbox-home, .site-workspace-home) { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; font-size: .9rem; }
 #site-content-hub-heading { scroll-margin-block-start: 1rem; }
 #site-content-hub-heading:focus { outline: 3px solid var(--dash-action); outline-offset: 4px; }

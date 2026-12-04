@@ -126,3 +126,29 @@ for(const width of [390,768,1024,1440])test(`unfiltered Blog prioritizes article
     await filters.locator('summary').press('Enter');
     assert.equal(await page.getByRole('search',{name:'Filter article drafts',exact:true}).isVisible(),true);await fits(page);
 });
+
+test('Blog draft navigation preserves scope and offers a direct return to website tools at 320px', async t=>{
+    const page=await open(t,320,'dark');
+    await page.goto(origin+list+'?q=Tip&topic=Tips%20%26%20Tools');
+    const dashboard=page.getByRole('link',{name:'Back to website tools',exact:true});
+    assert.equal(await dashboard.getAttribute('href'),'/services/10#site-content-hub-heading');
+    assert.ok((await dashboard.boundingBox()).height>=44);
+    await dashboard.focus();
+    assert.equal(await dashboard.evaluate(el=>getComputedStyle(el).outlineStyle),'solid');
+    const shortcuts=page.getByRole('navigation',{name:'Draft list shortcuts',exact:true});
+    const older=shortcuts.getByRole('link',{name:'Browse older drafts',exact:true});
+    assert.ok((await older.boundingBox()).y<(await page.locator('article.message-card').first().boundingBox()).y);
+    await older.press('Enter');
+    await page.waitForURL(url=>url.searchParams.has('before'));
+    assert.equal(new URL(page.url()).searchParams.get('topic'),'Tips & Tools');
+    assert.equal(new URL(page.url()).searchParams.get('q'),'Tip');
+    await shortcuts.getByRole('link',{name:'Back to newest drafts',exact:true}).press('Enter');
+    await page.waitForURL(url=>!url.searchParams.has('before'));
+    await page.goto(origin+list+'?q=not-a-saved-title&topic=Tips%20%26%20Tools');
+    await page.getByRole('region',{name:'Article results'}).getByRole('link',{name:'Browse this topic without a title search',exact:true}).press('Enter');
+    await page.waitForURL(url=>!url.searchParams.has('q'));
+    assert.equal(new URL(page.url()).searchParams.get('topic'),'Tips & Tools');
+    assert.equal(await page.locator('article.message-card').count(),25);
+    await page.locator('html').evaluate(el=>el.style.fontSize='200%');
+    await fits(page);
+});
