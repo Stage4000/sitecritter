@@ -1,0 +1,335 @@
+<?php
+declare(strict_types=1);
+namespace App\Services;
+
+use App\Application;
+use DateTimeImmutable;
+use DateTimeZone;
+use PDO;
+use Throwable;
+
+/** Explicit owner-only, bounded read observations. Never changes hosting or saved DNS/TLS state. */
+final class SiteConnectionService
+{
+    private readonly SiteConnectionObserver $observer;
+
+    public function __construct(private readonly Application $app, ?SiteConnectionObserver $observer = null,
+        private readonly ?DateTimeImmutable $clock = null)
+    {
+        $this->observer = $observer ?? new SiteConnectionProbe();
+    }
+
+    /** @return array<mixed> */
+    public function workspace(int $customer, int $service, int $actor, ?int $before = null): array
+    {
+        if ($before !== null && $before < 1) { throw new SiteConnectionValidation(); }
+        return $this->transaction(function (string $lock) use ($customer,$service,$actor,$before): array {
+            $scope = $this->scope($customer,$service,$actor,$lock);
+            $head = $this->head($service,$lock);
+            $now = $this->now();
+            $matching = $head !== null && (int)$head['customer_id'] === $customer && hash_equals($scope['binding'],$head['target_binding']);
+            $challenge = null;
+            if ($head !== null && (int)$head['customer_id'] === $customer) {
+                $challenge = ['id'=>$head['challenge_id'],'version'=>(int)$head['challenge_version'],
+                    'state'=>!$matching ? 'target_changed' : ($head['expires_at'] <= $now ? 'expired' : 'active'),
+                    'filename'=>self::filename($head['challenge_id']),'relativePath'=>'/'.self::filename($head['challenge_id']),
+                    'expectedUrl'=>'https://'.$head['hostname'].'/'.self::filename($head['challenge_id']),
+                    'createdAt'=>$this->utc($head['created_at']),'expiresAt'=>$this->utc($head['expires_at'])];
+            }
+            $active = null;
+            if ($matching && $head['active_check_id'] !== null) {
+                $row = $this->row('SELECT id,state,requested_at FROM site_connection_operations WHERE id=? AND customer_id=? AND operation=\'check\'',[(int)$head['active_check_id'],$customer]);
+                if ($row !== null && $row['state'] === 'checking') {
+                    $active = ['id'=>(int)$row['id'],'state'=>$row['requested_at'] < $this->offset(-20) ? 'uncertain' : 'checking','requestedAt'=>$this->utc($row['requested_at'])];
+                }
+            }
+            [$next,$limited] = $this->rate($customer,$service);
+            $blocked = $scope['blocked'];
+            if ($blocked === null && !$matching) { $blocked = $head === null ? 'challenge_required' : 'target_changed'; }
+            if ($blocked === null && $head['expires_at'] <= $now) { $blocked = 'challenge_expired'; }
+            if ($blocked === null && $active !== null && $active['state'] === 'checking') { $blocked = 'check_in_progress'; }
+            if ($blocked === null && $limited) { $blocked = 'rate_limit'; }
+            if ($blocked === null && $next !== null && $next > $now) { $blocked = 'cooldown'; }
+            $history = $this->query('SELECT * FROM site_connection_operations WHERE service_id=? AND customer_id=? AND operation=\'check\''
+                . ($before === null ? '' : ' AND id<?') . ' ORDER BY id DESC LIMIT 21', $before === null ? [$service,$customer] : [$service,$customer,$before])->fetchAll(PDO::FETCH_ASSOC);
+            $nextBefore = count($history)>20 ? (int)$history[19]['id'] : null;
+            $history = array_map(fn (array $row): array => $this->observation($row,$scope['binding'],$head),array_slice($history,0,20));
+            $latestRow = $this->row('SELECT * FROM site_connection_operations WHERE service_id=? AND customer_id=? AND operation=\'check\' AND state=\'completed\' AND observation_json IS NOT NULL AND target_binding=? AND challenge_id=? ORDER BY id DESC LIMIT 1',
+                [$service,$customer,$scope['binding'],$matching ? $head['challenge_id'] : '']);
+            return ['service'=>['id'=>$service,'name'=>$scope['service']['name'],'status'=>$scope['service']['status']],
+                'website'=>$scope['website'],'revision'=>$head === null ? 0 : (int)$head['revision'],
+                'targetBinding'=>$scope['binding'],'target'=>$scope['target'],
+                'canPrepare'=>$scope['blocked']===null,'canCheck'=>$blocked===null,'blockedReason'=>$blocked,
+                'nextCheckAt'=>$next===null ? null : $this->utc($next),'challenge'=>$challenge,'activeCheck'=>$active,
+                'latest'=>$latestRow===null ? null : $this->observation($latestRow,$scope['binding'],$head),
+                'history'=>$history,'nextBefore'=>$nextBefore];
+        });
+    }
+
+    /** @return array{id:int,revision:int,challengeId:string,replayed:bool,current:bool} */
+    public function prepare(int $customer,int $service,int $actor,int $expectedRevision,string $targetBinding,string $requestKey,
+        bool $replace=false,bool $confirmed=false): array
+    {
+        $this->inputs($expectedRevision,$targetBinding,$requestKey);
+        $operation=$replace?'reset':'prepare';
+        $fingerprint=$this->fingerprint([$operation,$customer,$service,$actor,$expectedRevision,$targetBinding,$replace,$confirmed]);
+        return $this->transaction(function(string $lock) use($customer,$service,$actor,$expectedRevision,$targetBinding,$requestKey,$operation,$fingerprint,$replace,$confirmed):array {
+            $scope=$this->scope($customer,$service,$actor,$lock); $this->actionable($scope,$targetBinding);
+            $head=$this->head($service,$lock);
+            $receipt=$this->receipt($service,$requestKey,$fingerprint,$lock);
+            if($receipt!==null) {return $this->preparedReceipt($receipt,$head,true);}
+            $this->expect($head,$expectedRevision);
+            if($head!==null && (int)$head['customer_id']===$customer && $head['expires_at']>$this->now() && (!$replace || !$confirmed)) {throw new SiteConnectionConflict();}
+            $revision=$expectedRevision+1; $this->revision($revision);
+            $version=$head===null?1:(int)$head['challenge_version']+1; $this->revision($version);
+            $id=bin2hex(random_bytes(16)); $proof=bin2hex(random_bytes(32)); $now=$this->now();
+            if($head!==null && $head['active_check_id']!==null) {$this->supersede((int)$head['active_check_id']);}
+            $values=[$customer,$revision,$targetBinding,$scope['target']['domainId'],$scope['target']['hostname'],$scope['website']['id']??null,
+                $id,$version,$proof,$now,$this->offset(3600),$now,$service];
+            if($head===null) {
+                $this->query('INSERT INTO site_connection_heads(customer_id,revision,target_binding,domain_id,hostname,website_id,challenge_id,challenge_version,challenge_proof,created_at,expires_at,updated_at,service_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',$values);
+            } else {
+                $this->query('UPDATE site_connection_heads SET customer_id=?,revision=?,target_binding=?,domain_id=?,hostname=?,website_id=?,challenge_id=?,challenge_version=?,challenge_proof=?,created_at=?,expires_at=?,updated_at=?,active_check_id=NULL WHERE service_id=?',$values);
+            }
+            $row=$this->insertOperation($scope,$customer,$service,$actor,$operation,$requestKey,$fingerprint,$expectedRevision,$revision,$id,$version,'completed');
+            $this->audit($actor,'site_connection.'.$operation,$service,['operation_id'=>$row,'revision'=>$revision]);
+            $receipt=$this->row('SELECT * FROM site_connection_operations WHERE id=?',[$row]);
+            if($receipt===null) {throw new SiteConnectionUnavailable();}
+            return $this->preparedReceipt($receipt,$this->head($service,$lock),false);
+        },$customer);
+    }
+
+    /** @return array{filename:string,bytes:string} */
+    public function download(int $customer,int $service,int $actor,string $challengeId):array
+    {
+        $this->hex($challengeId,32);
+        return $this->transaction(function(string $lock) use($customer,$service,$actor,$challengeId):array {
+            $scope=$this->scope($customer,$service,$actor,$lock); $head=$this->head($service,$lock);
+            if($head===null || (int)$head['customer_id']!==$customer) {throw new SiteConnectionNotFound();}
+            if(!hash_equals($head['challenge_id'],$challengeId)) {throw new SiteConnectionConflict();}
+            $this->actionable($scope,$head['target_binding']);
+            if($head['expires_at']<=$this->now()) {throw new SiteConnectionConflict();}
+            return ['filename'=>self::filename($challengeId),'bytes'=>$this->proofBytes($head)];
+        });
+    }
+
+    /** @return array{id:int,state:string,replayed:bool} */
+    public function check(int $customer,int $service,int $actor,int $expectedRevision,string $targetBinding,string $challengeId,string $requestKey):array
+    {
+        $this->inputs($expectedRevision,$targetBinding,$requestKey); $this->hex($challengeId,32);
+        $fingerprint=$this->fingerprint(['check',$customer,$service,$actor,$expectedRevision,$targetBinding,$challengeId]);
+        $started=$this->transaction(function(string $lock) use($customer,$service,$actor,$expectedRevision,$targetBinding,$challengeId,$requestKey,$fingerprint):array {
+            $scope=$this->scope($customer,$service,$actor,$lock); $this->actionable($scope,$targetBinding);
+            $head=$this->head($service,$lock);
+            $receipt=$this->receipt($service,$requestKey,$fingerprint,$lock);
+            if($receipt!==null) {return ['id'=>(int)$receipt['id'],'state'=>$receipt['state'],'replayed'=>true];}
+            $this->expect($head,$expectedRevision);
+            if($head===null || (int)$head['customer_id']!==$customer || !hash_equals($head['target_binding'],$targetBinding)
+                || !hash_equals($head['challenge_id'],$challengeId) || $head['expires_at']<=$this->now()) {throw new SiteConnectionConflict();}
+            if($head['active_check_id']!==null) {
+                $active=$this->row('SELECT state,requested_at FROM site_connection_operations WHERE id=?'.$lock,[(int)$head['active_check_id']]);
+                if($active!==null && $active['state']==='checking' && $active['requested_at']>=$this->offset(-20)) {throw new SiteConnectionConflict();}
+            }
+            [$next,$limited]=$this->rate($customer,$service);
+            if($limited || ($next!==null && $next>$this->now())) {throw new SiteConnectionRateLimited();}
+            if($head['active_check_id']!==null) {$this->supersede((int)$head['active_check_id']);}
+            $revision=$expectedRevision+1; $this->revision($revision);
+            $id=$this->insertOperation($scope,$customer,$service,$actor,'check',$requestKey,$fingerprint,$expectedRevision,$revision,$challengeId,(int)$head['challenge_version'],'checking');
+            $this->query('UPDATE site_connection_heads SET revision=?,active_check_id=?,last_check_started_at=?,updated_at=? WHERE service_id=?',[$revision,$id,$this->now(),$this->now(),$service]);
+            $this->audit($actor,'site_connection.started',$service,['operation_id'=>$id,'revision'=>$revision]);
+            return ['id'=>$id,'state'=>'checking','replayed'=>false];
+        },$customer);
+        if($started['replayed']) {return $started;}
+        // A second committed authority read closes the gap between durable start and transport admission.
+        $probe=$this->transaction(function(string $lock) use($customer,$service,$actor,$started,$targetBinding,$challengeId):array {
+            $scope=$this->scope($customer,$service,$actor,$lock); $this->actionable($scope,$targetBinding);
+            $head=$this->head($service,$lock); $this->active($head,$started['id'],$challengeId,$targetBinding);
+            return ['hostname'=>$scope['target']['hostname'],'bytes'=>$this->proofBytes($head)];
+        });
+        try {$observation=SiteConnectionObservation::validate($this->observer->observe($probe['hostname'],$challengeId,$probe['bytes']));}
+        catch(Throwable) {$observation=SiteConnectionObservation::unavailable();}
+        return $this->transaction(function(string $lock) use($customer,$service,$actor,$started,$targetBinding,$challengeId,$observation):array {
+            $scope=$this->scope($customer,$service,$actor,$lock); $this->actionable($scope,$targetBinding);
+            $head=$this->head($service,$lock); $this->active($head,$started['id'],$challengeId,$targetBinding);
+            $revision=(int)$head['revision']+1; $this->revision($revision);
+            $update=$this->query('UPDATE site_connection_operations SET state=\'completed\',completed_at=?,observation_json=?,result_revision=? WHERE id=? AND state=\'checking\'',
+                [$this->now(),json_encode($observation,JSON_THROW_ON_ERROR),$revision,$started['id']]);
+            if($update->rowCount()!==1) {throw new SiteConnectionConflict();}
+            $this->query('UPDATE site_connection_heads SET revision=?,active_check_id=NULL,updated_at=? WHERE service_id=?',[$revision,$this->now(),$service]);
+            $this->audit($actor,'site_connection.completed',$service,['operation_id'=>$started['id'],'revision'=>$revision,'outcome'=>$this->outcome($observation)]);
+            return ['id'=>$started['id'],'state'=>'completed','replayed'=>false];
+        },$customer);
+    }
+
+    /** @return array<mixed> */
+    private function scope(int $customer,int $service,int $actor,string $lock):array
+    {
+        if($customer<1 || $service<1 || $actor<1) {throw new SiteConnectionValidation();}
+        if(!PlatformSuperAdmin::isDirectSession() || $this->app->auth()->inCustomerSupport()) {throw new SiteConnectionAccessDenied();}
+        try {PaidAccessActor::requireCurrent($this->app->db()->pdo(),$actor,$customer,$lock);} catch(\DomainException) {throw new SiteConnectionAccessDenied();}
+        $roles=$this->query('SELECT r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=?'.($lock===''?'':' LOCK IN SHARE MODE'),[$actor])->fetchAll(PDO::FETCH_COLUMN);
+        if(array_intersect($roles,['admin','support','support_agent'])!==[]) {throw new SiteConnectionAccessDenied();}
+        if($this->row('SELECT id FROM customers WHERE id=?'.$lock,[$customer])===null) {throw new SiteConnectionNotFound();}
+        $saved=$this->row('SELECT id,name,status,service_type,parent_hold_service_id FROM services WHERE id=? AND customer_id=?'.$lock,[$service,$customer]);
+        if($saved===null || $saved['service_type']!=='website_hosting') {throw new SiteConnectionNotFound();}
+        $domains=$this->query('SELECT id,customer_id,domain_name FROM domains WHERE service_id=? AND is_primary=1 ORDER BY id'.$lock,[$service])->fetchAll(PDO::FETCH_ASSOC);
+        $sites=$this->query('SELECT id,name FROM websites WHERE service_id=? ORDER BY id'.$lock,[$service])->fetchAll(PDO::FETCH_ASSOC);
+        $website=count($sites)===1?['id'=>(int)$sites[0]['id'],'name'=>$sites[0]['name']]:null;
+        $target=null; $blocked=null;
+        if(count($domains)===0) {$blocked='missing_domain';}
+        elseif(count($domains)!==1 || count($sites)>1 || (int)$domains[0]['customer_id']!==$customer) {$blocked='ambiguous_domain';}
+        else {
+            $hostname=$domains[0]['domain_name'];
+            if(!is_string($hostname) || strlen($hostname)>253 || preg_match('/\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/D',$hostname)!==1) {$blocked='invalid_domain';}
+            else {$target=['domainId'=>(int)$domains[0]['id'],'hostname'=>$hostname,'httpsUrl'=>'https://'.$hostname.'/'];}
+        }
+        $binding=$this->fingerprint([$customer,$service,$target['domainId']??null,$target['hostname']??null,$website['id']??null]);
+        if($blocked===null && $saved['status']!=='active') {$blocked='service_inactive';}
+        if($blocked===null && $saved['parent_hold_service_id']!==null) {$blocked='service_held';}
+        return ['service'=>$saved,'website'=>$website,'target'=>$target,'binding'=>$binding,'blocked'=>$blocked];
+    }
+
+    /** @param array<mixed> $scope */
+    private function actionable(array $scope,string $binding):void
+    {
+        if($scope['blocked']!==null || $scope['target']===null || !hash_equals($scope['binding'],$binding)) {throw new SiteConnectionConflict();}
+    }
+    /** @param array<mixed>|null $head */
+    private function expect(?array $head,int $revision):void
+    {
+        if(($head===null?0:(int)$head['revision'])!==$revision) {throw new SiteConnectionConflict();}
+    }
+    /** @param array<mixed>|null $head */
+    private function active(?array $head,int $id,string $challenge,string $binding):void
+    {
+        if($head===null || (int)$head['active_check_id']!==$id || !hash_equals($head['challenge_id'],$challenge)
+            || !hash_equals($head['target_binding'],$binding) || $head['expires_at']<=$this->now()) {throw new SiteConnectionConflict();}
+        $row=$this->row('SELECT state,result_revision FROM site_connection_operations WHERE id=?',[$id]);
+        if($row===null || $row['state']!=='checking' || (int)$row['result_revision']!==(int)$head['revision']) {throw new SiteConnectionConflict();}
+    }
+    /** @return array<mixed>|null */
+    private function head(int $service,string $lock):?array
+    {
+        $head=$this->row('SELECT * FROM site_connection_heads WHERE service_id=?'.$lock,[$service]);
+        if($head===null) {return null;}
+        foreach(['service_id','customer_id','domain_id','revision','challenge_version'] as $key) {
+            if(!$this->storedPositive($head[$key]) || (in_array($key,['revision','challenge_version'],true) && (int)$head[$key]>4294967295)) {throw new SiteConnectionUnavailable();}
+        }
+        foreach(['website_id','active_check_id'] as $key) {if($head[$key]!==null && !$this->storedPositive($head[$key])) {throw new SiteConnectionUnavailable();}}
+        foreach(['challenge_id'=>32,'challenge_proof'=>64,'target_binding'=>64] as $key=>$length) {
+            if(!is_string($head[$key]) || strlen($head[$key])!==$length || preg_match('/\A[a-f0-9]+\z/D',$head[$key])!==1) {throw new SiteConnectionUnavailable();}
+        }
+        if((int)$head['service_id']!==$service || !is_string($head['hostname']) || strlen($head['hostname'])>253
+            || preg_match('/\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/D',$head['hostname'])!==1
+            || !hash_equals($head['target_binding'],$this->fingerprint([(int)$head['customer_id'],$service,(int)$head['domain_id'],$head['hostname'],$head['website_id']===null?null:(int)$head['website_id']]))) {throw new SiteConnectionUnavailable();}
+        foreach(['created_at','expires_at','updated_at'] as $key) {if(!$this->storedTime($head[$key])) {throw new SiteConnectionUnavailable();}}
+        if($head['expires_at']!==$this->add($head['created_at'],3600) || ($head['last_check_started_at']!==null && !$this->storedTime($head['last_check_started_at']))) {throw new SiteConnectionUnavailable();}
+        return $head;
+    }
+
+    /** @return array<mixed>|null */
+    private function receipt(int $service,string $key,string $fingerprint,string $lock):?array
+    {
+        $row=$this->row('SELECT * FROM site_connection_operations WHERE service_id=? AND request_key=?'.$lock,[$service,$key]);
+        if($row!==null && !hash_equals($row['request_fingerprint'],$fingerprint)) {throw new SiteConnectionConflict();}
+        return $row;
+    }
+    /** @param array<mixed> $row
+     * @param array<mixed>|null $head
+     * @return array{id:int,revision:int,challengeId:string,replayed:bool,current:bool}
+     */
+    private function preparedReceipt(array $row,?array $head,bool $replayed):array
+    {
+        return ['id'=>(int)$row['id'],'revision'=>(int)$row['result_revision'],'challengeId'=>$row['challenge_id'],'replayed'=>$replayed,
+            'current'=>$head!==null && hash_equals($head['challenge_id'],$row['challenge_id']) && $head['expires_at']>$this->now()];
+    }
+    /** @param array<mixed> $scope */
+    private function insertOperation(array $scope,int $customer,int $service,int $actor,string $operation,string $key,string $fingerprint,int $expected,int $revision,string $challenge,int $version,string $state):int
+    {
+        $this->query('INSERT INTO site_connection_operations(service_id,customer_id,actor_user_id,operation,request_key,request_fingerprint,expected_revision,result_revision,target_binding,domain_id,hostname,challenge_id,challenge_version,state,requested_at,completed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$service,$customer,$actor,$operation,$key,$fingerprint,$expected,$revision,$scope['binding'],$scope['target']['domainId'],$scope['target']['hostname'],$challenge,$version,$state,$this->now(),$state==='completed'?$this->now():null]);
+        $id=(int)$this->app->db()->pdo()->lastInsertId(); if($id<1) {throw new SiteConnectionUnavailable();} return $id;
+    }
+    private function supersede(int $id):void {$this->query('UPDATE site_connection_operations SET state=\'superseded\',completed_at=? WHERE id=? AND state=\'checking\'',[$this->now(),$id]);}
+
+    /** @return array{?string,bool} */
+    private function rate(int $customer,int $service):array
+    {
+        $latest=$this->row('SELECT requested_at FROM site_connection_operations WHERE service_id=? AND operation=\'check\' ORDER BY id DESC LIMIT 1',[$service]);
+        $next=$latest===null?null:$this->add($latest['requested_at'],60);
+        $rows=$this->query('SELECT requested_at FROM site_connection_operations WHERE customer_id=? AND operation=\'check\' AND requested_at>? ORDER BY requested_at,id',[$customer,$this->offset(-3600)])->fetchAll(PDO::FETCH_COLUMN);
+        $limited=count($rows)>=10;
+        if($limited) {$hour=$this->add($rows[count($rows)-10],3600);if($next===null || $hour>$next) {$next=$hour;}}
+        return [$next,$limited];
+    }
+    /** @param array<mixed> $row
+     * @param array<mixed>|null $head
+     * @return array<mixed>
+     */
+    private function observation(array $row,string $binding,?array $head):array
+    {
+        if(!in_array($row['state'],['checking','completed','superseded'],true) || !$this->storedTime($row['requested_at'])
+            || ($row['completed_at']!==null && !$this->storedTime($row['completed_at']))) {throw new SiteConnectionUnavailable();}
+        $completed=$row['completed_at']===null?null:$this->utc($row['completed_at']);
+        if($row['observation_json']!==null) {
+            if($row['state']!=='completed' || $completed===null) {throw new SiteConnectionUnavailable();}
+            $raw=json_decode($row['observation_json'],true,16,JSON_THROW_ON_ERROR);
+            if(!is_array($raw)) {throw new SiteConnectionUnavailable();}
+            $observation=SiteConnectionObservation::validate($raw);$state=$this->outcome($observation);
+        } else {
+            if($row['state']==='completed') {throw new SiteConnectionUnavailable();}
+            $observation=SiteConnectionObservation::unavailable();
+            $state=$row['state']==='checking' && $row['requested_at']<$this->offset(-20)?'uncertain':$row['state'];
+        }
+        foreach(['dns','tls','content'] as $part) {$observation[$part]['observedAt']=$row['observation_json']!==null && $observation[$part]['state']!=='not_checked'?$completed:null;}
+        return ['id'=>(int)$row['id'],'hostname'=>$row['hostname'],'state'=>$state,
+            'requestedAt'=>$this->utc($row['requested_at']),'completedAt'=>$completed,
+            'matchesCurrentTarget'=>hash_equals($row['target_binding'],$binding) && $head!==null && hash_equals($row['challenge_id'],$head['challenge_id']),
+            'isStale'=>$row['observation_json']!==null && $row['completed_at']<$this->offset(-900)]+$observation;
+    }
+    /** @param array<mixed> $value */
+    private function outcome(array $value):string
+    {
+        $states=[$value['dns']['state'],$value['tls']['state'],$value['content']['state']];
+        return $states===['passed','passed','passed']?'passed':(in_array('failed',$states,true)?'failed':'unavailable');
+    }
+    private function inputs(int $revision,string $binding,string $key):void {$this->revision($revision);$this->hex($binding,64);$this->hex($key,32);}
+    private function revision(int $value):void {if($value<0 || $value>4294967295) {throw new SiteConnectionValidation();}}
+    private function hex(string $value,int $length):void {if(strlen($value)!==$length || preg_match('/\A[a-f0-9]+\z/D',$value)!==1) {throw new SiteConnectionValidation();}}
+    /** @param array<mixed> $value */
+    private function fingerprint(array $value):string {return hash('sha256',json_encode($value,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES));}
+    private static function filename(string $id):string {return 'sitecritter-connection-'.$id.'.txt';}
+    /** @param array<mixed> $head */
+    private function proofBytes(array $head):string {return "SiteCritter connection check v1\n".$head['challenge_proof']."\n";}
+    private function now():string {return ($this->clock??new DateTimeImmutable('now',new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');}
+    private function offset(int $seconds):string {return $this->add($this->now(),$seconds);}
+    private function add(string $time,int $seconds):string {return (new DateTimeImmutable($time,new DateTimeZone('UTC')))->modify(($seconds<0?'':'+').$seconds.' seconds')->format('Y-m-d H:i:s');}
+    private function utc(string $time):string {return str_replace(' ','T',$time).'Z';}
+    private function storedPositive(mixed $value):bool
+    {
+        return (is_int($value) || (is_string($value) && preg_match('/\A[1-9][0-9]*\z/D',$value)===1))
+            && filter_var($value,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]])!==false;
+    }
+    private function storedTime(mixed $time):bool
+    {
+        if(!is_string($time)) {return false;}
+        $date=DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$time,new DateTimeZone('UTC'));
+        return $date!==false && $date->format('Y-m-d H:i:s')===$time;
+    }
+    /** @param array<mixed> $context */
+    private function audit(int $actor,string $action,int $service,array $context):void {$this->app->audit()->log($actor,$action,'service',$service,$context);}
+    /** @param list<mixed> $values */
+    private function query(string $sql,array $values=[]):\PDOStatement
+    {
+        $query=$this->app->db()->pdo()->prepare($sql);if($query===false || !$query->execute($values)) {throw new SiteConnectionUnavailable();}return $query;
+    }
+    /** @param list<mixed> $values
+     * @return array<mixed>|null
+     */
+    private function row(string $sql,array $values=[]):?array {$row=$this->query($sql,$values)->fetch(PDO::FETCH_ASSOC);return $row===false?null:$row;}
+    /** @template T
+     * @param callable(string):T $operation
+     * @return T
+     */
+    private function transaction(callable $operation,?int $reserve=null):mixed {return SiteConnectionTransaction::run($this->app->db()->pdo(),$operation,$reserve);}
+}

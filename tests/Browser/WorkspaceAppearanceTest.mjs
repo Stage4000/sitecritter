@@ -36,6 +36,7 @@ async function open(t,entry,{width,theme,javascript=true,textScale=1,forcedColor
         if(url.pathname==='/assets/store-estimates.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-estimates.css',import.meta.url))});
         if(url.pathname==='/assets/forum-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/forum-publication.css',import.meta.url))});
         if(url.pathname==='/assets/store-catalog-publication.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/store-catalog-publication.css',import.meta.url))});
+        if(url.pathname==='/assets/site-connection.css')return route.fulfill({contentType:'text/css',body:readFileSync(new URL('../../public/assets/site-connection.css',import.meta.url))});
         if(url.pathname==='/'+entry.file)return route.fulfill({contentType:'text/html',body:html});
         // Module scripts are deliberately unavailable in this appearance-only
         // suite. Routed interaction suites exercise the enhancements separately.

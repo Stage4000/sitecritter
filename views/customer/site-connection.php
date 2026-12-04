@@ -1,0 +1,142 @@
+<?php
+$connectionService = $connectionWorkspace['service'];
+$connectionBase = '/services/' . (int) $connectionService['id'];
+$connectionPath = $connectionBase . '/connection';
+$connectionTarget = $connectionWorkspace['target'];
+$connectionChallenge = $connectionWorkspace['challenge'];
+$connectionActive = $connectionWorkspace['activeCheck'];
+$connectionLatest = $connectionWorkspace['latest'];
+$connectionTime = static fn (string $value): string => str_replace(['T', 'Z'], [' ', ' UTC'], $value);
+$connectionReceipt = static function () use ($connectionWorkspace): void { ?>
+    <?= csrf_input() ?>
+    <input type="hidden" name="expected_revision" value="<?= (int) $connectionWorkspace['revision'] ?>">
+    <input type="hidden" name="target_binding" value="<?= e($connectionWorkspace['targetBinding']) ?>">
+    <input type="hidden" name="request_key" value="<?= e(bin2hex(random_bytes(16))) ?>">
+<?php };
+$connectionReasons = [
+    'public_addresses' => 'Public DNS addresses were found. One address was selected for this check.',
+    'no_addresses' => 'No public website address was found for this hostname.',
+    'unsafe_address' => 'The hostname includes an address this checker cannot safely contact.',
+    'too_many_addresses' => 'This hostname returned more addresses than this bounded check supports.',
+    'dns_unavailable' => 'DNS could not be checked. No current DNS result is available.',
+    'dns_timeout' => 'DNS did not answer within the check’s time limit.',
+    'dns_error' => 'DNS could not be read. This does not mean the website is offline.',
+    'verified' => 'An HTTPS connection verified this hostname and its certificate trust.',
+    'tls_verification_failed' => 'The HTTPS certificate or hostname could not be verified.',
+    'peer_mismatch' => 'The HTTPS connection did not match the address selected for this check.',
+    'https_unavailable' => 'An HTTPS observation is unavailable.',
+    'https_timeout' => 'The HTTPS request exceeded the check’s time limit.',
+    'https_failed' => 'The HTTPS request could not be completed.',
+    'matched' => 'The website returned the exact current verification file over HTTPS.',
+    'http_status' => 'The website did not return a successful response for the verification file.',
+    'challenge_mismatch' => 'The response did not match the current verification file. Check the filename and replace its contents using the latest download.',
+    'response_limit' => 'The verification response exceeded this check’s size limit.',
+    'dns_not_passed' => 'This step was not checked because public DNS was not confirmed.',
+    'tls_not_verified' => 'The verification file was not checked because HTTPS was not verified.',
+    'observer_unavailable' => 'The observation could not be completed. No passing result is inferred.',
+];
+$connectionStates = ['passed' => 'Passed', 'failed' => 'Needs attention', 'unavailable' => 'Unavailable', 'not_checked' => 'Not checked'];
+$connectionBlocked = [
+    'missing_domain' => 'Connect a primary domain before preparing a verification file.',
+    'ambiguous_domain' => 'More than one primary domain is recorded. Review the domain setup before continuing.',
+    'invalid_domain' => 'The saved primary domain cannot be used for this check. Review its setup.',
+    'service_inactive' => 'New checks are paused while this hosting service is inactive. Existing observations remain available below.',
+    'service_held' => 'New checks are paused while this hosting service is on hold. Existing observations remain available below.',
+    'challenge_required' => 'Prepare a verification file to check the content served by this website.',
+    'challenge_expired' => 'This verification file has expired. Prepare a replacement and upload it before checking again.',
+    'target_changed' => 'The saved website target has changed. Prepare a replacement verification file for the current domain.',
+    'check_in_progress' => 'A check is in progress. Refresh this page to inspect its result.',
+    'cooldown' => 'Please wait before running another check.',
+    'rate_limit' => 'This account has reached the hourly check limit. Wait and refresh before trying again.',
+];
+$connectionCanPrepare = !$connectionPaused && $connectionWorkspace['canPrepare'];
+$connectionCanCheck = !$connectionPaused && $connectionWorkspace['canCheck'];
+$connectionCurrentChallenge = $connectionChallenge !== null && $connectionChallenge['state'] === 'active';
+$connectionAttemptStates = ['passed' => 'Observation recorded', 'failed' => 'Observation needs attention', 'unavailable' => 'Observation unavailable', 'checking' => 'Checking', 'uncertain' => 'Outcome not confirmed', 'superseded' => 'Superseded'];
+$connectionShowObservation = static function (array $observation, bool $detail = true) use ($connectionReasons, $connectionStates, $connectionBase, $connectionTime, $connectionTarget): void { ?>
+    <?php $unfinished = in_array($observation['state'], ['checking', 'uncertain', 'superseded'], true); ?>
+    <?php if ($unfinished): ?><p class="connection-notice"><?= e(match ($observation['state']) { 'checking' => 'This check started, but no completed observation is recorded.', 'uncertain' => 'This attempt has no confirmed outcome. It is not automatically retried.', default => 'This attempt was superseded. It does not establish a completed observation.' }) ?></p><?php endif; ?>
+    <p class="connection-observation-context">For <strong><?= e($observation['hostname']) ?></strong> · Requested <?= e($connectionTime($observation['requestedAt'])) ?><?php if ($observation['completedAt'] !== null): ?> · Finished <?= e($connectionTime($observation['completedAt'])) ?><?php endif; ?></p>
+    <?php if (!$observation['matchesCurrentTarget']): ?><p class="connection-notice">This check belongs to an earlier target or verification file. It is not a current result.</p><?php endif; ?>
+    <?php if ($observation['isStale']): ?><p class="connection-notice">This observation is over 15 minutes old. Its original result is retained; run a fresh check when available.</p><?php endif; ?>
+    <div class="connection-results">
+        <?php foreach (['dns' => 'Public DNS', 'tls' => 'HTTPS connection', 'content' => 'Verification file'] as $kind => $title):
+            $part = $observation[$kind];
+            $partDescription = $unfinished ? 'No confirmed observation is recorded for this step.' : ($connectionReasons[$part['reason']] ?? 'No usable observation is available for this step.');
+            $httpStatus = $observation['httpStatus'];
+            if ($kind === 'content' && $part['reason'] === 'http_status' && is_int($httpStatus)) {
+                $partDescription = match (true) {
+                    $httpStatus >= 300 && $httpStatus < 400 => 'The website redirected the verification file request. Redirects are not followed. Serve the file directly at the exact saved primary-domain address, or review which domain should be primary.',
+                    in_array($httpStatus, [404, 410], true) => 'The verification file was not found. Upload the current file at the website’s top level with its exact downloaded name.',
+                    in_array($httpStatus, [401, 403], true) => 'The website denied public access to the verification file. Make this file publicly readable without exposing private website content.',
+                    $httpStatus >= 500 => 'The website returned a server error for the verification file. Review the website’s hosting setup before checking again.',
+                    default => $partDescription,
+                };
+            }
+        ?>
+            <section class="connection-result" aria-label="<?= e($title) ?>">
+                <h3><?= e($title) ?></h3>
+                <p class="connection-state connection-state-<?= e($part['state']) ?>"><?= e($unfinished ? 'No confirmed result' : ($connectionStates[$part['state']] ?? 'Unavailable')) ?></p>
+                <p><?= e($partDescription) ?></p>
+                <p class="connection-time"><?= $part['observedAt'] !== null ? 'Observed ' . e($connectionTime($part['observedAt'])) : 'No observation time recorded' ?></p>
+                <?php if ($detail): ?><a href="<?= e($kind === 'dns' ? $connectionBase . '#domains' : ($kind === 'tls' ? $connectionBase . '#ssl' : ($connectionTarget !== null ? '#connection-file-instructions' : $connectionBase . '#primary-domain'))) ?>"><?= e($kind === 'dns' ? 'Review this domain’s setup' : ($kind === 'tls' ? 'Review this website’s HTTPS details' : 'Review verification file instructions')) ?></a><?php endif; ?>
+                <?php if ($detail && $kind === 'content' && $part['reason'] === 'http_status' && is_int($httpStatus) && $httpStatus >= 300 && $httpStatus < 400): ?><a href="<?= e($connectionBase . '#domains') ?>">Review the primary domain</a><?php endif; ?>
+            </section>
+        <?php endforeach; ?>
+    </div>
+<?php };
+?>
+<link rel="stylesheet" href="/assets/site-connection.css">
+<div class="site-workspace site-connection">
+    <header class="site-module-header">
+        <div><p class="site-module-eyebrow"><?= e($connectionWorkspace['website']['name'] ?? $connectionService['name']) ?></p><h1>Website connection</h1><p class="site-module-description">Check public DNS, HTTPS and a verification file for this website. Each result describes one observation, not overall launch readiness.</p></div>
+    </header>
+    <?php (static function (array $connectionWorkspace): void {
+        $service = $connectionWorkspace['service'] + ['service_type' => 'website_hosting'];
+        $website = $connectionWorkspace['website']; $canEdit = false; $workspaceHasSiteRecord = $website !== null; $workspaceSection = 'health';
+        require __DIR__ . '/partials/site-navigation.php';
+    })($connectionWorkspace); ?>
+    <?php if ($connectionNotice !== null): ?><div class="connection-notice" role="alert"><p><?= e($connectionNotice) ?></p><a href="<?= e($connectionPath) ?>">Refresh current connection state</a></div><?php endif; ?>
+    <section class="connection-panel connection-target" aria-labelledby="connection-target-heading">
+        <h2 id="connection-target-heading">Saved primary domain</h2>
+        <?php if ($connectionTarget === null): ?><p>No single usable primary domain is available.</p><a href="<?= e($connectionBase . '#primary-domain') ?>">Review this website’s domain setup</a>
+        <?php else: ?><p class="connection-host"><?= e($connectionTarget['hostname']) ?></p><p class="connection-address"><span>Exact HTTPS address</span> <code><?= e($connectionTarget['httpsUrl']) ?></code></p><p class="connection-muted">This saved address is the target. Opening this page does not contact it.</p><?php endif; ?>
+        <?php if ($connectionWorkspace['blockedReason'] !== null && !($connectionChallenge === null && $connectionCanPrepare && $connectionWorkspace['blockedReason'] === 'challenge_required')): ?><p class="connection-notice" role="status"><?= e($connectionBlocked[$connectionWorkspace['blockedReason']] ?? 'A fresh connection state is needed before continuing.') ?></p><?php endif; ?>
+        <?php if ($connectionTarget !== null && $connectionChallenge === null): ?>
+            <p>Prepare a short-lived verification file to place on this website.</p>
+            <form method="post" action="<?= e($connectionPath) ?>"><?php $connectionReceipt(); ?><input type="hidden" name="action" value="prepare"><button class="btn btn-primary" type="submit"<?= $connectionCanPrepare ? '' : ' disabled' ?>>Prepare verification file</button></form>
+        <?php endif; ?>
+        <?php if ($connectionWorkspace['nextCheckAt'] !== null): ?><p class="connection-time">Next check available no earlier than <?= e($connectionTime($connectionWorkspace['nextCheckAt'])) ?>.</p><?php endif; ?>
+    </section>
+    <?php if ($connectionActive !== null): ?>
+        <section class="connection-panel" aria-labelledby="connection-active-heading"><h2 id="connection-active-heading"><?= $connectionActive['state'] === 'uncertain' ? 'Check outcome not confirmed' : 'Checking this connection' ?></h2><p>Check #<?= (int) $connectionActive['id'] ?> · Started <?= e($connectionTime($connectionActive['requestedAt'])) ?>.</p><p><?= $connectionActive['state'] === 'uncertain' ? 'This attempt has no confirmed outcome. It is not automatically retried. Refresh to review the current state before starting a new explicit check when allowed.' : 'The check has started, but no completed result is available. Refresh to inspect its saved outcome.' ?></p><a class="btn btn-outline-primary" href="<?= e($connectionPath) ?>">Refresh results</a></section>
+    <?php endif; ?>
+    <?php if ($connectionLatest !== null): ?><section class="connection-panel" aria-labelledby="connection-latest-heading"><h2 id="connection-latest-heading">Latest recorded check</h2><?php $connectionShowObservation($connectionLatest); ?></section>
+    <?php else: ?><p class="connection-muted">No completed observation is recorded for the current target and verification file.</p><?php endif; ?>
+    <?php if ($connectionTarget !== null): ?>
+    <section class="connection-panel" id="connection-file-instructions" tabindex="-1" aria-labelledby="connection-file-heading">
+        <h2 id="connection-file-heading"><?= $connectionCurrentChallenge ? 'Check this website' : 'Verification file instructions' ?></h2>
+        <p>The file lets this check recognize the website content you intended to verify. SiteCritter does not upload or change files on your website.</p>
+        <?php if ($connectionChallenge === null): ?>
+            <p>After preparing the file, download it here and upload it beside your website’s home page using your current deployment method. Keep its exact filename and contents. Builder is not required.</p>
+        <?php else: ?>
+            <p class="connection-time">Prepared <?= e($connectionTime($connectionChallenge['createdAt'])) ?> · Expires <?= e($connectionTime($connectionChallenge['expiresAt'])) ?>.</p>
+            <?php if ($connectionCurrentChallenge): ?>
+                <ol class="connection-steps">
+                    <li><h3>Download this file</h3><p>Keep its exact name and contents. This download expires with the verification file.</p><a class="btn btn-outline-primary" href="<?= e($connectionPath . '/challenge/' . $connectionChallenge['id']) ?>" download>Download verification file</a></li>
+                    <li><h3>Place it at the website’s top level</h3><p>Use your current website upload or deployment method. Put it beside your home page, not inside an extra folder. Builder is not required.</p><p>Filename: <code><?= e($connectionChallenge['filename']) ?></code></p><p>Expected address: <code><?= e($connectionChallenge['expectedUrl']) ?></code></p></li>
+                    <li><h3>Run a connection check</h3><p>The check can take about 10 seconds. It makes a bounded read-only request; it does not change DNS, certificates, mail, publication or backups.</p><form method="post" action="<?= e($connectionPath) ?>"><?php $connectionReceipt(); ?><input type="hidden" name="action" value="check"><input type="hidden" name="challenge_id" value="<?= e($connectionChallenge['id']) ?>"><button class="btn btn-primary" type="submit"<?= $connectionCanCheck ? '' : ' disabled' ?>>Run check</button></form></li>
+                </ol>
+            <?php endif; ?>
+            <details class="connection-disclosure"<?= $connectionCurrentChallenge ? '' : ' open' ?>><summary>Replace verification file</summary><p>This prepares a new file. The previous file will no longer be accepted by new checks. It does not remove the old file from your website.</p><form method="post" action="<?= e($connectionPath) ?>"><?php $connectionReceipt(); ?><input type="hidden" name="action" value="reset"><label class="connection-confirm"><input type="checkbox" name="confirm_reset" value="1" required><span>I will upload the replacement file before checking again.</span></label><button class="btn btn-outline-primary" type="submit"<?= $connectionCanPrepare ? '' : ' disabled' ?>>Prepare replacement file</button></form></details>
+        <?php endif; ?>
+    </section>
+    <?php endif; ?>
+    <details class="connection-panel connection-disclosure" id="connection-history"<?= !empty($connectionHistoryOpen) ? ' open' : '' ?>><summary>Previous checks<?= $connectionWorkspace['history'] !== [] ? ' (' . count($connectionWorkspace['history']) . ' shown)' : '' ?></summary>
+        <?php if ($connectionWorkspace['history'] === []): ?><p>No check history is recorded.</p><?php endif; ?>
+        <?php foreach ($connectionWorkspace['history'] as $historyEntry): ?><details class="connection-history-entry"><summary>Check #<?= (int) $historyEntry['id'] ?> · <?= e($connectionAttemptStates[$historyEntry['state']] ?? 'Outcome unavailable') ?> · <?= e($historyEntry['hostname']) ?> · <?= e($connectionTime($historyEntry['requestedAt'])) ?></summary><?php $connectionShowObservation($historyEntry); ?></details><?php endforeach; ?>
+        <nav aria-label="Connection check history pages"><a href="<?= e($connectionPath . '?history=1#connection-history') ?>">Newest checks</a><?php if ($connectionWorkspace['nextBefore'] !== null): ?><a href="<?= e($connectionPath . '?before=' . (int) $connectionWorkspace['nextBefore'] . '&history=1#connection-history') ?>">Older checks</a><?php endif; ?></nav>
+    </details>
+    <details class="connection-panel connection-disclosure"><summary>What this check can tell you</summary><p>A successful check observed this hostname on one public address at that time. It does not verify every address, page, application feature, native hosting isolation or recovery.</p><p>Saved DNS and certificate records are separate information. This page does not update them.</p><div class="connection-secondary-links"><a href="<?= e($connectionBase . '#domains') ?>">Saved domain and DNS information</a><a href="<?= e($connectionBase . '#ssl') ?>">Saved HTTPS information</a><a href="<?= e($connectionBase . '#backups') ?>">Backup coverage and recovery activity</a></div></details>
+    <p><a href="<?= e($connectionBase) ?>">Back to website overview</a></p>
+</div>

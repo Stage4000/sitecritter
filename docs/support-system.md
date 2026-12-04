@@ -264,8 +264,10 @@ most 24 hours and never beyond that recorded recovery expiry.
 Before sending the first message, a visitor can prepare and download a random
 256-bit recovery code, separately from the browser key. Creation sends/stores only
 its SHA-256 digest. The code includes the public site key and random creation ID,
-not an email-based history locator. Existing tickets without a previously issued
-code cannot be recovered by typing an email or guessing a ticket ID. Codes are
+not an email-based history locator. An existing ticket can also be protected while
+its browser key is still valid, using explicit
+[existing-ticket recovery setup](support-existing-ticket-recovery.md). Tickets without
+an activated code cannot be recovered by typing an email or guessing a ticket ID. Codes are
 conversation/site scoped; disabled workspaces/sites, expiry and explicit revocation
 all deny recovery without exposing current ticket state or internal notes.
 
@@ -286,10 +288,12 @@ envelope as private, and exclude recovery/setup request bodies from telemetry. N
 visitor browser keys remain in localStorage for their bounded lifetime; administrator
 conversation/draft contents and passwords are not persisted in those stores.
 
-Installation adds six sidecar tables through the explicit, repeatable
+The original installation adds six sidecar tables through the explicit, repeatable
 `php bin/support-install.php --install-schema` command after a database backup:
 workspace settings, site settings, admin operations/events, requester keys and recovery
-operations. There is no DDL in a web request and no automatic workspace/client enablement.
+operations. Existing-ticket setup additionally needs the `support_recovery_enrollments`
+receipt table from the same explicit installer. There is no DDL in a web request
+and no automatic workspace/client enablement.
 The standalone, full PHP, browser and real disposable-MariaDB fixture entrypoints cover
 this increment. The original November17 artifact is still unavailable; this is a new
 implementation against the published support/device source, not a byte-for-byte claim

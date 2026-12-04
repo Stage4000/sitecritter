@@ -22,6 +22,9 @@ final class Recovery
     /** Creation replays must retain the same optional recovery proof as well as the message identity. */
     public static function creationMatches(PDO $db,int $conversation,string $proof):bool
     {
+        $s=$db->prepare('SELECT original_creation_proof_hash FROM support_recovery_enrollments WHERE conversation_id=? ORDER BY created_at,operation_id LIMIT 1');
+        $s->execute([$conversation]);$original=$s->fetchColumn();
+        if($original!==false){return hash_equals((string)$original,$proof);}
         $s=$db->prepare('SELECT proof_hash FROM support_requester_keys WHERE conversation_id=?');$s->execute([$conversation]);$hash=$s->fetchColumn();
         return $hash===false?$proof==='':hash_equals((string)$hash,$proof);
     }

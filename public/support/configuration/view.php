@@ -134,11 +134,12 @@ $boot = json_encode(['model'=>$model,'csrf'=>$available?$csrf:'','public_origin'
                                 <?=$field('workspace','enabled',$workspace['enabled']?'1':'')==='1'?'checked':''?>>
                             Enable this workspace
                         </label>
-                        <label for="config-recovery-days">Recovery-code lifetime for new tickets, in days</label>
+                        <label for="config-recovery-days">Recovery-code lifetime from ticket creation, in days</label>
                         <input id="config-recovery-days" name="recovery_days" type="number" min="0" max="30" required
                             value="<?=$escape($field('workspace','recovery_days',$workspace['recovery_days']))?>">
                         <p class="config-hint">Zero disables recovery and revokes existing recovery codes.
-                            Other lifetime changes apply to new codes only. Browser conversation keys still expire within 24 hours.</p>
+                            New codes expire within this many days of the ticket's creation. Replacements keep their existing expiry.
+                            Browser conversation keys still expire within 24 hours.</p>
                         <label class="config-check">
                             <input type="checkbox" name="confirmed" value="1" required>
                             I reviewed workspace availability and the effect on recovery codes

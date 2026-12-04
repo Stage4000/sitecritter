@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use InvalidArgumentException;
+
+/** Only these structural observations may cross the transport/storage/UI boundary. */
+final class SiteConnectionObservation
+{
+    public const REASONS = [
+        'dns' => ['passed' => ['public_addresses'], 'failed' => ['no_addresses', 'unsafe_address', 'too_many_addresses'],
+            'unavailable' => ['dns_unavailable', 'dns_timeout', 'dns_error', 'observer_unavailable']],
+        'tls' => ['passed' => ['verified'], 'failed' => ['tls_verification_failed', 'peer_mismatch'],
+            'unavailable' => ['https_unavailable', 'https_timeout', 'https_failed', 'observer_unavailable'],
+            'not_checked' => ['dns_not_passed']],
+        'content' => ['passed' => ['matched'], 'failed' => ['http_status', 'challenge_mismatch', 'response_limit'],
+            'unavailable' => ['https_unavailable', 'https_timeout', 'https_failed', 'observer_unavailable'],
+            'not_checked' => ['dns_not_passed', 'tls_not_verified']],
+    ];
+
+    /** @param array<mixed> $value
+     * @return array{dns:array{state:string,reason:string},tls:array{state:string,reason:string},content:array{state:string,reason:string},addressCount:int,httpStatus:?int}
+     */
+    public static function validate(array $value): array
+    {
+        $invalid = static function (): never { throw new InvalidArgumentException('The connection observation could not be verified.'); };
+        $keys = array_keys($value); sort($keys);
+        if ($keys !== ['addressCount', 'content', 'dns', 'httpStatus', 'tls']) { $invalid(); }
+        foreach (self::REASONS as $part => $states) {
+            $item = $value[$part];
+            if (!is_array($item)) { $invalid(); }
+            $itemKeys = array_keys($item); sort($itemKeys);
+            if ($itemKeys !== ['reason', 'state'] || !is_string($item['state']) || !is_string($item['reason'])
+                || !in_array($item['reason'], $states[$item['state']] ?? [], true)) { $invalid(); }
+        }
+        if (!is_int($value['addressCount']) || $value['addressCount'] < 0 || $value['addressCount'] > 8
+            || ($value['httpStatus'] !== null && (!is_int($value['httpStatus']) || $value['httpStatus'] < 100 || $value['httpStatus'] > 599))) { $invalid(); }
+        $value = ['dns' => ['state' => $value['dns']['state'], 'reason' => $value['dns']['reason']],
+            'tls' => ['state' => $value['tls']['state'], 'reason' => $value['tls']['reason']],
+            'content' => ['state' => $value['content']['state'], 'reason' => $value['content']['reason']],
+            'addressCount' => $value['addressCount'], 'httpStatus' => $value['httpStatus']];
+        if ($value === self::unavailable()) { return $value; }
+        if ($value['dns']['state'] !== 'passed') {
+            if ($value['addressCount'] !== 0 || $value['httpStatus'] !== null
+                || $value['tls'] !== ['state' => 'not_checked', 'reason' => 'dns_not_passed']
+                || $value['content'] !== ['state' => 'not_checked', 'reason' => 'dns_not_passed']) { $invalid(); }
+        } else {
+            if ($value['addressCount'] < 1 || $value['tls']['state'] === 'not_checked'
+                || $value['tls']['reason'] === 'observer_unavailable' || $value['content']['reason'] === 'observer_unavailable') { $invalid(); }
+            if ($value['tls']['state'] === 'failed') {
+                if ($value['content'] !== ['state' => 'not_checked', 'reason' => 'tls_not_verified'] || $value['httpStatus'] !== null) { $invalid(); }
+            } elseif ($value['tls']['state'] === 'unavailable') {
+                if ($value['content'] !== $value['tls'] || $value['httpStatus'] !== null) { $invalid(); }
+            } elseif (!in_array($value['content']['state'], ['passed', 'failed'], true)
+                || ($value['content']['reason'] === 'matched' && $value['httpStatus'] !== 200)
+                || ($value['content']['reason'] === 'challenge_mismatch' && $value['httpStatus'] !== 200)
+                || ($value['content']['reason'] === 'http_status' && ($value['httpStatus'] === null || $value['httpStatus'] === 200))) { $invalid(); }
+        }
+        return ['dns' => $value['dns'], 'tls' => $value['tls'], 'content' => $value['content'],
+            'addressCount' => $value['addressCount'], 'httpStatus' => $value['httpStatus']];
+    }
+
+    /** @return array{dns:array{state:string,reason:string},tls:array{state:string,reason:string},content:array{state:string,reason:string},addressCount:int,httpStatus:null} */
+    public static function unavailable(): array
+    {
+        $part = ['state' => 'unavailable', 'reason' => 'observer_unavailable'];
+        return ['dns' => $part, 'tls' => $part, 'content' => $part, 'addressCount' => 0, 'httpStatus' => null];
+    }
+}

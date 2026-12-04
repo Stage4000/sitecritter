@@ -132,6 +132,8 @@ for (const [width, javascript, theme] of [[390, false, 'light'], [1440, true, 'd
         assert.equal(responses.at(-1).publications[0].state, 'published');
         const visitor = await context.newPage(); await visitor.goto(publicUrl);
         await publicPrivacy(visitor); await capture(visitor, 'public-index', width, theme);
+        assert.equal(await visitor.getByText('Read-only community', { exact: true }).isVisible(), true);
+        assert.equal(await visitor.locator('main form').count(), 0);
         await activate(visitor, visitor.getByRole('link', { name: 'Welcome <group>', exact: true }));
         await capture(visitor, 'public-category', width, theme);
         await activate(visitor, visitor.getByRole('link', { name: 'Welcome <thread>', exact: true }));

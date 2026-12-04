@@ -126,7 +126,7 @@ final class Desk
             Recovery::attach($this->db,$id,$recovery,(int)$site['recovery_days'],$now);
             $this->insertMessage((int)$site['workspace_id'], $id, Actor::visitor($capability), $creationId, 'public', $body, 1);
             return $this->creationSummary($this->access((int)$site['workspace_id'], $id, Actor::visitor($capability)));
-        },[...Transaction::TABLES,'support_workspace_settings','support_requester_keys']);
+        },[...Transaction::TABLES,'support_workspace_settings','support_requester_keys','support_recovery_enrollments']);
     }
 
     /** @param array<mixed> $c

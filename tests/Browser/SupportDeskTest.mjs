@@ -523,7 +523,7 @@ test('manager setup saves brand origin and team access and preserves stale input
     await agent.getByRole('heading',{name:'Synthetic client',exact:true}).waitFor();
     assert.doesNotMatch(await agent.getByLabel('Team member',{exact:true}).innerText(),/Other tenant|In-house admin/);
     await agent.getByLabel('Workspace name',{exact:true}).fill('Managed test workspace');
-    await agent.getByLabel('Recovery-code lifetime for new tickets, in days',{exact:true}).fill('7');
+    await agent.getByLabel('Recovery-code lifetime from ticket creation, in days',{exact:true}).fill('7');
     await agent.getByLabel('Confirm current password for each change',{exact:true}).fill('synthetic-device-password');
     await agent.getByRole('button',{name:'Save workspace',exact:true}).click();
     await agent.locator('#status').filter({hasText:'Saved. Current settings are shown.'}).waitFor();

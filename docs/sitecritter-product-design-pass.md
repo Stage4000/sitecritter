@@ -19,7 +19,7 @@ This is a living checklist for the draft PR. Do not mark it ready just because t
 | Builder and content workspaces | Consistent task header, deliberate save, preview, publish and recovery states, predictable mobile tools | Builder landing: create is separate from review; saved status cards and native mobile tools implemented. Editor and other modules pending |
 | Billing and onboarding | Clear terms, invoices and payment state, no misleading completion or repeated charges | Plans, saved invoice records and trial review summaries implemented; broader billing operations and human review pending |
 | Staff workspace, support, monitoring | Clear role and ownership boundaries, queues and status, concise high-density layout | Staff home header, count cards and exact open-alert queue link implemented; Support, billing operations and other staff workflows pending |
-| Public onboarding, catalog, forum, and support flows | Steady brand, helpful waiting/empty/error states, independent styling for customer sites | Public home and account entry guidance implemented; catalog, community and Support still pending |
+| Public onboarding, catalog, forum, and support flows | Steady brand, helpful waiting/empty/error states, independent styling for customer sites | Public home, account entry, Store catalog and read-only Forum implemented; Support intake and human review pending |
 | Cross-surface browser, human/device and assistive technology review | Visual review, keyboard and screen-reader review, narrow/zoom layout, permission and action regressions | Pending |
 
 Do not count fixture coverage as live customer acceptance. Do not promote or deploy merely because this draft is open.

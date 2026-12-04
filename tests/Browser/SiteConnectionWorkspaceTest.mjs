@@ -1,0 +1,88 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {createInterface} from 'node:readline';
+import {createServer} from 'node:http';
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {createHash} from 'node:crypto';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE?pathToFileURL(resolve(process.env.PLAYWRIGHT_MODULE)).href:'playwright-core');
+const reports=[],path='/services/10/connection';
+async function environment(t,width=390,theme='light'){
+    const child=spawn(process.env.PHP_BINARY||'php',[fileURLToPath(new URL('./site-connection-fixture.php',import.meta.url))]);
+    const completion=once(child,'exit'),lines=createInterface({input:child.stdout,crlfDelay:Infinity})[Symbol.asyncIterator]();
+    let pending=Promise.resolve(),errors='',browser,context,server,origin;const requests=[],serverErrors=[];
+    child.stderr.setEncoding('utf8').on('data',chunk=>errors+=chunk);
+    function call(input){const answer=pending.then(async()=>{child.stdin.write(JSON.stringify(input)+'\n');const line=await lines.next();assert.equal(line.done,false,errors);return JSON.parse(line.value).value;});pending=answer.catch(()=>{});return answer;}
+    t.after(async()=>{await context?.close();await browser?.close();if(server)await new Promise(done=>server.close(done));await pending;child.stdin.end();const [code]=await completion;assert.equal(code,0,errors);assert.deepEqual(serverErrors,[]);});
+    browser=await chromium.launch({executablePath:process.env.CHROMIUM_BIN||'/usr/bin/chromium'});
+    context=await browser.newContext({viewport:{width,height:950},javaScriptEnabled:false,colorScheme:theme,acceptDownloads:true});
+    server=createServer(async(req,res)=>{
+        try{
+            const url=new URL(origin+req.url);let data='';for await(const chunk of req)data+=chunk;
+            if(/^\/assets\/[a-zA-Z0-9._-]+\.(css|webp)$/.test(url.pathname)){
+                res.writeHead(200,{'Content-Type':url.pathname.endsWith('.css')?'text/css':'image/webp'});res.end(readFileSync(new URL('../../public'+url.pathname,import.meta.url)));return;
+            }
+            if(url.pathname==='/favicon.ico'){res.writeHead(204);res.end();return;}
+            assert.match(url.pathname,/^\/services\/10\/connection(?:\/challenge\/[a-f0-9]{32})?$/);
+            const response=await call({op:'route',method:req.method,path:url.pathname,query:Object.fromEntries(url.searchParams),form:Object.fromEntries(new URLSearchParams(data))});
+            requests.push({method:req.method,path:url.pathname,status:response.status,location:response.headers.Location??null});
+            res.writeHead(response.status,response.headers);res.end(response.body);
+        }catch(error){serverErrors.push(error.stack);res.writeHead(500,{'Content-Type':'text/plain'});res.end('Disposable fixture request failed.');}
+    });
+    server.listen(0,'127.0.0.1');await once(server,'listening');origin='http://127.0.0.1:'+server.address().port;
+    await context.route('https://cdn.jsdelivr.net/**',route=>route.fulfill({contentType:'text/css',body:readFileSync(process.env.FORMS_BOOTSTRAP_CSS)}));
+    const page=await context.newPage();page.setDefaultTimeout(8000);
+    async function capture(name){assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'No horizontal overflow: '+name);
+        const failureContrast=await page.locator('.connection-state-failed').evaluateAll(elements=>elements.filter(el=>el.getBoundingClientRect().width>0).map(el=>{
+            const rgb=value=>value.match(/[\d.]+/g).slice(0,3).map(Number),lum=rgb=>rgb.map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4;}).reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
+            const foreground=lum(rgb(getComputedStyle(el).color)),background=lum(rgb(getComputedStyle(el.closest('.connection-result')).backgroundColor));return (Math.max(foreground,background)+.05)/(Math.min(foreground,background)+.05);
+        }));assert.ok(failureContrast.every(value=>value>=4.5),'Failure status text remains readable in the selected appearance');if(process.env.SITE_CONNECTION_SCREENSHOTS){mkdirSync(process.env.SITE_CONNECTION_SCREENSHOTS,{recursive:true});await page.screenshot({path:resolve(process.env.SITE_CONNECTION_SCREENSHOTS,`${name}-${width}-${theme}.png`),fullPage:true});}}
+    return {page,call,requests,origin,capture,width,theme};
+}
+async function reach(page,control){for(let n=0;n<160&&!await control.evaluate(el=>el===document.activeElement);n++)await page.keyboard.press('Tab');assert.ok(await control.evaluate(el=>{const style=getComputedStyle(el);return el===document.activeElement&&(style.outlineStyle!=='none'||style.boxShadow!=='none');}),'Tab reaches the native control with visible focus');}
+async function activate(page,control){await reach(page,control);assert.ok((await control.boundingBox()).height>=44);await page.keyboard.press('Enter');}
+async function fields(page,action){return page.locator(`form:has(input[name=action][value=${action}])`).evaluate(form=>Object.fromEntries(new FormData(form)));}
+async function waitNotice(page,text){await page.getByRole('status').filter({hasText:text}).first().waitFor();}
+for(const [width,theme]of [[390,'light'],[1440,'dark']])test(`custom site connection workflow has native file download, separate observations and replacement recovery at ${width}px ${theme}`,{timeout:60000},async t=>{
+    const e=await environment(t,width,theme),{page,call,origin,capture,requests}=e;const main=page.getByRole('main');
+    await page.goto(origin+path);await main.getByRole('heading',{name:'Website connection',exact:true}).waitFor();
+    const prepare=main.getByRole('button',{name:'Prepare verification file',exact:true});assert.ok((await prepare.boundingBox()).y<1000,'Primary first task is reachable near the first phone screen');
+    assert.match(await main.innerText(),/example\.com/);assert.equal((await call({op:'state'})).calls,0);await capture('initial');
+    const initialForm=await fields(page,'prepare');await activate(page,prepare);await waitNotice(page,'Verification file prepared.');
+    const downloadLink=main.getByRole('link',{name:'Download verification file',exact:true}),downloadPath=await downloadLink.getAttribute('href');
+    const downloadEvent=page.waitForEvent('download');await activate(page,downloadLink);const download=await downloadEvent,bytes=readFileSync(await download.path());
+    assert.match(download.suggestedFilename(),/^sitecritter-connection-[a-f0-9]{32}\.txt$/);assert.ok(bytes.length>64);assert.equal(bytes.at(-1),10);
+    const proof=bytes.toString().match(/[a-f0-9]{64}/)?.[0];assert.ok(proof);assert.equal((await page.content()).includes(proof),false,'Secret proof is attachment-only');
+    const head=await page.request.head(origin+downloadPath);assert.equal(head.status(),200);assert.equal((await head.body()).length,0);assert.equal(Number(head.headers()['content-length']),bytes.length);
+    await capture('file-instructions');
+    await activate(page,main.getByRole('button',{name:'Run check',exact:true}));await waitNotice(page,'Connection check recorded.');
+    const latest=main.getByRole('region',{name:'Latest recorded check',exact:true});await latest.waitFor();assert.equal(await latest.getByText('Passed',{exact:true}).count(),3);
+    assert.equal((await call({op:'state'})).calls,1);assert.equal(await main.getByRole('button',{name:'Run check',exact:true}).isDisabled(),true);await capture('passed-observations');
+    await call({op:'advance',seconds:61});await call({op:'observer',mode:'redirect'});await page.goto(origin+path);await activate(page,main.getByRole('button',{name:'Run check',exact:true}));await waitNotice(page,'Connection check recorded.');await latest.getByText(/Redirects are not followed/).waitFor();assert.equal(await latest.getByRole('link',{name:'Review the primary domain',exact:true}).getAttribute('href'),'/services/10#domains');await capture('redirect-guidance');
+    await call({op:'advance',seconds:61});await call({op:'observer',mode:'mismatch'});await page.goto(origin+path);await activate(page,main.getByRole('button',{name:'Run check',exact:true}));await waitNotice(page,'Connection check recorded.');
+    assert.equal(await latest.getByText('Passed',{exact:true}).count(),2);await latest.getByText('Needs attention',{exact:true}).waitFor();await latest.getByText(/response did not match/).waitFor();
+    await call({op:'advance',seconds:901});await page.goto(origin+path);await latest.getByText(/over 15 minutes old/).waitFor();await latest.getByText('Needs attention',{exact:true}).waitFor();await capture('stale-failure');
+    const staleCheck=await fields(page,'check');await activate(page,main.getByText('Replace verification file',{exact:true}));
+    const resetBox=main.getByRole('checkbox',{name:'I will upload the replacement file before checking again.'});await reach(page,resetBox);await page.keyboard.press('Space');await activate(page,main.getByRole('button',{name:'Prepare replacement file',exact:true}));await waitNotice(page,'A new verification file is prepared.');
+    assert.equal((await page.request.get(origin+downloadPath)).status(),409,'Retired file is not downloaded');
+    let response=await page.request.post(origin+path,{form:initialForm,maxRedirects:0});assert.equal(response.status(),303);await page.goto(origin+path);await waitNotice(page,'This request was already recorded.');assert.equal(await main.getByText('A new verification file is prepared.',{exact:false}).count(),0);
+    const calls=(await call({op:'state'})).calls;await page.locator('form:has(input[name=action][value=check])').evaluate((form,values)=>{for(const [name,value]of Object.entries(values))form.elements.namedItem(name).value=value;},staleCheck);await activate(page,main.getByRole('button',{name:'Run check',exact:true}));await main.getByRole('alert').waitFor();assert.equal(requests.at(-1).status,409);assert.equal(await main.getByRole('button',{name:'Run check',exact:true}).isDisabled(),true);assert.equal((await call({op:'state'})).calls,calls);await capture('stale-receipt-recovery');
+    await activate(page,main.getByRole('link',{name:'Refresh current connection state',exact:true}));await main.getByRole('button',{name:'Run check',exact:true}).waitFor();assert.equal(await main.getByRole('button',{name:'Run check',exact:true}).isDisabled(),false);
+    await activate(page,main.locator('#connection-history > summary'));assert.ok(await main.getByText(/Check #/).count()>=2);await capture('history');await page.evaluate(()=>document.documentElement.style.setProperty('font-size','125%','important'));await capture('enlarged-text');
+    for(const [index,row]of requests.entries())if(row.status===303&&requests[index+1]?.method==='GET')assert.equal(requests[index+1].path,row.location,'Native303 resolves within the same service');
+    reports.push({width,theme,javascript:false,downloadSha256:createHash('sha256').update(bytes).digest('hex'),requests,observations:calls});
+    if(process.env.SITE_CONNECTION_REPORT)writeFileSync(resolve(process.env.SITE_CONNECTION_REPORT),JSON.stringify({scope:'Actual loopback HTTP owner routes, disposable SQL and typed synthetic observer; real DNS/TLS transport is tested separately',reports},null,2)+'\n');
+});
+test('uncertain check, expired file, changed domain and held service require explicit fresh recovery without automatic probes',{timeout:45000},async t=>{
+    const {page,call,origin,capture}=await environment(t,390,'dark'),main=page.getByRole('main');
+    await page.goto(origin+path);await activate(page,main.getByRole('button',{name:'Prepare verification file',exact:true}));await waitNotice(page,'Verification file prepared.');
+    await call({op:'fault',mode:'commit_after'});await activate(page,main.getByRole('button',{name:'Run check',exact:true}));await main.getByRole('alert').waitFor();assert.equal((await call({op:'state'})).calls,0);await capture('unknown-outcome');
+    await call({op:'advance',seconds:21});await page.goto(origin+path);await main.getByRole('heading',{name:'Check outcome not confirmed',exact:true}).waitFor();assert.equal((await call({op:'state'})).calls,0);
+    await call({op:'advance',seconds:3601});await page.goto(origin+path);await main.getByText(/verification file has expired/).waitFor();assert.equal(await main.getByRole('link',{name:'Download verification file',exact:true}).count(),0);await capture('expired-file');
+    await call({op:'target',hostname:'changed.example.com'});await page.goto(origin+path);assert.match(await main.innerText(),/changed\.example\.com/);assert.equal(await main.getByRole('link',{name:'Download verification file',exact:true}).count(),0);await capture('changed-target');
+    await call({op:'hold',enabled:true});await page.goto(origin+path);await main.getByText(/hosting service is on hold/).waitFor();assert.equal(await main.getByRole('button',{name:'Prepare replacement file',exact:true}).isDisabled(),true);await capture('held-service');
+    await call({op:'hold',enabled:false});await call({op:'remove-domain'});await page.goto(origin+path);await main.getByText('No single usable primary domain is available.',{exact:true}).waitFor();assert.equal(await main.getByRole('button').count(),0);assert.equal((await call({op:'state'})).calls,0);await capture('missing-domain');
+});

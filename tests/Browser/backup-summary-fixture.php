@@ -4,7 +4,7 @@ if (PHP_SAPI !== 'cli') { exit(1); }
 require dirname(__DIR__) . '/bootstrap.php';
 
 $scenario = $argv[1] ?? '';
-if (!in_array($scenario, ['failure', 'pending'], true)) { exit(1); }
+if (!in_array($scenario, ['failure', 'pending', 'completed'], true)) { exit(1); }
 
 $_SESSION = ['_csrf_token' => 'synthetic-backup-summary'];
 $base = ['backup_type' => 'manual', 'storage_path' => null, 'size_bytes' => null, 'last_error' => null];
@@ -19,9 +19,10 @@ $unknown = ['id' => 39, 'content_summary' => []] + $older;
 $checked = ['id' => 38, 'content_summary' => ['coverage' => ['scope' => \App\Services\CheckedBuilderReleaseBackup::SCOPE]]] + $older;
 $service = ['id' => 10, 'backups' => $manual_backup_pending ? [$queued] : [$failed, $older, $serviceOnly, $unknown, $checked],
     'backup_restores' => $manual_backup_pending ? [] : [
-        ['id' => 7, 'backup_id' => 41, 'status' => 'failed', 'created_at' => '2026-12-01 06:00:00',
+        ['id' => 7, 'backup_id' => 41, 'status' => $scenario === 'completed' ? 'completed' : 'failed', 'created_at' => '2026-12-01 06:00:00',
          'last_error' => 'SQL error: /private/fixture/site.backup', 'notes' => 'private operator notes'],
         ['id' => 8, 'backup_id' => 999, 'status' => 'completed', 'created_at' => '2026-12-01 08:00:00'],
+        ['id' => 6, 'backup_id' => 38, 'status' => 'completed', 'created_at' => '2026-11-30 08:00:00'],
     ]];
 ?>
 <!doctype html>
