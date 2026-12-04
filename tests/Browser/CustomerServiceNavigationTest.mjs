@@ -573,3 +573,18 @@ test('customer home puts the next action first and keeps all status details read
     await page.locator('html').evaluate(el=>el.style.fontSize='200%');
     await fits(page);
 });
+
+test('website and email summaries preserve readable status, focus and native setup at 320px',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    for(const [path,disclosure] of [['/services/10','Review the launch checklist'],['/services/11','Review email setup']]){
+        await page.goto(origin+path);
+        const status=page.locator('.site-service-summary');
+        assert.match(await status.innerText(),/Status[\s\S]*Billing[\s\S]*Storage allowance[\s\S]*Included mailboxes/);
+        const control=page.locator('summary').filter({hasText:disclosure});
+        assert.ok((await control.boundingBox()).height>=44);
+        await control.press('Enter');
+        assert.equal(await control.evaluate(el=>el.parentElement.open&&document.activeElement===el),true);
+        await page.locator('html').evaluate(el=>el.style.fontSize='200%');
+        await fits(page);
+    }
+});

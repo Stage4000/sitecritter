@@ -15,7 +15,7 @@ This is a living checklist for the draft PR. Do not mark it ready just because t
 | Surface | Expected design and behavior | Status in this draft |
 | --- | --- | --- |
 | Customer dashboard | Clear next step, readable status on phones, direct links to service sections, useful first-time setup | First implementation |
-| Website, Domains, DNS, HTTPS, Backups, Email | One task at a time, understandable authority and status, safe empty/failed paths | Shared heading rules only; focused passes pending |
+| Website, Domains, DNS, HTTPS, Backups, Email | One task at a time, understandable authority and status, safe empty/failed paths | Top-level website and email summary, next action and setup disclosure implemented; deeper task sections pending |
 | Builder and content workspaces | Consistent task header, deliberate save, preview, publish and recovery states, predictable mobile tools | Shared heading rules only; focused passes pending |
 | Billing and onboarding | Clear terms, invoices and payment state, no misleading completion or repeated charges | Pending |
 | Staff workspace, support, monitoring | Clear role and ownership boundaries, queues and status, concise high-density layout | Pending |

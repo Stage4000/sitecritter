@@ -121,9 +121,11 @@
     <?php if (is_array($onboarding['next_step'] ?? null)): ?>
         <?php $serviceNextStep = $onboarding['next_step']; ?>
         <aside class="site-service-next mb-4" aria-labelledby="service-next-step-heading">
-            <p class="small text-muted mb-1">Next step</p>
-            <h2 class="h5 mb-2" id="service-next-step-heading"><?= e((string) $serviceNextStep['title']) ?></h2>
-            <p class="mb-2"><?= e((string) $serviceNextStep['description']) ?></p>
+            <div class="site-service-next-copy">
+                <p class="site-dashboard-kicker">Next step</p>
+                <h2 class="h5" id="service-next-step-heading"><?= e((string) $serviceNextStep['title']) ?></h2>
+                <p><?= e((string) $serviceNextStep['description']) ?></p>
+            </div>
             <?php if (!empty($serviceNextStep['action_url']) && !empty($serviceNextStep['action_label'])): ?>
                 <a class="btn btn-primary" href="<?= e((string) $serviceNextStep['action_url']) ?>"><?= e((string) $serviceNextStep['action_label']) ?></a>
             <?php endif; ?>

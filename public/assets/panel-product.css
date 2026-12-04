@@ -262,6 +262,44 @@
 .site-product-panel .site-module-eyebrow { font-weight: 650; }
 .site-product-panel .site-module-tabs a:focus-visible { text-decoration-thickness: .15em; text-underline-offset: .2em; }
 
+/* Service overview uses the same hierarchy as the home screen. */
+.site-product-panel .site-service-overview .site-service-header { margin-block-end: 1.15rem; }
+.site-product-panel .site-service-overview .site-service-header h1 { overflow-wrap: anywhere; }
+.site-product-panel .site-service-overview .site-service-summary { gap: .6rem; padding: 0; border: 0; }
+.site-product-panel .site-service-overview .site-service-summary > div {
+    padding: .75rem .95rem;
+    border: 1px solid var(--dash-edge);
+    border-radius: .8rem;
+    background: var(--dash-surface);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+.site-product-panel .site-service-overview .site-service-summary dt { font-size: .82rem; font-weight: 600; }
+.site-product-panel .site-service-overview .site-service-summary dd { margin-block-start: .45rem; font-variant-numeric: tabular-nums; }
+.site-product-panel .site-service-next {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .75rem 1.25rem;
+    border-inline-start: 3px solid var(--dash-action);
+    border-radius: .95rem;
+    padding: clamp(1rem, 2.8vw, 1.65rem);
+}
+.site-product-panel .site-service-next-copy { flex: 1 1 16rem; min-inline-size: 0; overflow-wrap: anywhere; }
+.site-product-panel .site-service-next-copy h2 { margin-block: .25rem .4rem; font-weight: 700; }
+.site-product-panel .site-service-next-copy > p:last-child { margin: 0; max-inline-size: 58ch; color: var(--dash-muted); }
+.site-product-panel .site-service-guidance > summary::marker { color: var(--dash-action); }
+.site-product-panel .site-service-jump a { color: var(--dash-action); background: var(--dash-surface); border-color: var(--dash-edge); }
+.site-product-panel .site-service-jump a:is(:hover, :focus-visible) { border-color: var(--dash-action); background: var(--dash-next); }
+@media (max-width: 47.999rem) {
+    .site-product-panel .site-service-overview .site-service-header { flex-wrap: wrap; }
+    .site-product-panel .site-service-summary .status-pill { max-inline-size: 100%; white-space: normal; }
+}
+@media (forced-colors: active) {
+    .site-product-panel .site-service-next { border-color: CanvasText; }
+}
+
 /* Common content-workspace structure: context, one primary action, then the task. */
 .site-module-header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.35rem; }
 .site-module-header > div:first-child { min-width: 0; flex: 1 1 20rem; }
