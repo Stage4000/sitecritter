@@ -56,7 +56,7 @@ while (($line = fgets(STDIN)) !== false) {
     $uri = $input['path'];
     $path = parse_url($uri, PHP_URL_PATH);
     parse_str((string) parse_url($uri, PHP_URL_QUERY), $query);
-    if (!in_array($path, ['/dashboard', '/services/10', '/services/11', '/services/12', '/services/13', '/services/14', '/services/15', '/services/16', '/services/17', '/services/18', '/services/19', '/services/20', '/services/21', '/services/22'], true)) { throw new RuntimeException('Read-only fixture route required.'); }
+    if (!in_array($path, ['/dashboard', '/services/10', '/services/11', '/services/12', '/services/13', '/services/14', '/services/15', '/services/16', '/services/17', '/services/18', '/services/19', '/services/20', '/services/21', '/services/22', '/services/23', '/services/24'], true)) { throw new RuntimeException('Read-only fixture route required.'); }
     $_SERVER['REQUEST_URI'] = $uri;
     $authUser = $app->auth()->user();
     $data = ['app' => $app, 'authUser' => $authUser, 'flashes' => [], 'services' => $services,
@@ -97,6 +97,10 @@ while (($line = fgets(STDIN)) !== false) {
             $service = array_replace($website, ['id' => 22, 'status' => 'active', 'child_services' => [],
                 'builder_enabled' => 1, 'website' => ['id' => 52, 'builder_enrolled' => 1, 'publish_status' => 'draft',
                     'pages' => [], 'recent_submissions' => [], 'site_path' => '/synthetic/site', 'published_at' => null]]);
+        }
+        if (in_array($path, ['/services/23', '/services/24'], true)) {
+            $service = array_replace($website, ['id' => (int) basename($path), 'status' => $path === '/services/23' ? 'active' : 'awaiting_payment',
+                'billing_status' => $path === '/services/23' ? 'paid' : 'unpaid', 'domains' => [], 'certificates' => [], 'child_services' => []]);
         }
         if ($path === '/services/15') { $service = array_replace($email, ['id' => 15, 'parent_service' => array_replace($website, ['customer_id' => 2])]); }
         if (in_array($path, ['/services/16', '/services/17', '/services/18', '/services/19'], true)) {

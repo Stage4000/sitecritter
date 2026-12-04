@@ -699,3 +699,22 @@ for(const [width,theme,javascript] of [[320,'dark',false],[1440,'light',true]])t
     await page.goto(origin+'/services/11');
     assert.equal(await hub.count(),0,'Business email should not advertise website modules');
 });
+
+test('custom website operations guide new domains without Builder or false upload controls',async t=>{
+    const {page}=await environment(t,{width:320,theme:'dark',javascript:false});
+    await page.goto(origin+'/services/23#website');
+    const guide=page.getByRole('region',{name:'Your hosting service is active'});
+    assert.equal(await guide.locator('form,a[href*="/builder"]').count(),0);
+    const help=guide.locator('summary').filter({hasText:'Using an existing website'});
+    assert.equal(await help.evaluate(el=>el.parentElement.open),false);
+    await help.press('Enter');
+    assert.match(await guide.innerText(),/does not provide file uploads or a database editor/);
+    await follow(page,guide.getByRole('link',{name:'Connect your domain',exact:true}),origin+'/services/23#primary-domain');
+    assert.equal(await page.locator(':focus').getAttribute('id'),'primary-domain');
+    await follow(page,guide.getByRole('link',{name:'Review backup coverage',exact:true}),origin+'/services/23#backups');
+    assert.equal(await page.locator(':focus').getAttribute('id'),'backups');
+    await page.locator('html').evaluate(el=>el.style.fontSize='200%');await fits(page);
+    await page.goto(origin+'/services/24#website');
+    assert.equal(await guide.count(),0);
+    assert.equal(await page.locator('#website').getByRole('heading',{name:'Payment is needed',exact:true}).count(),1);
+});

@@ -359,6 +359,10 @@ $generate = static function (Tests\Support\BuilderSocialLinksFixture $fixture, s
     ]);
     $save('state-website-content-hub', $render('customer/service-detail', $siteOperations, 'customer'),
         ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
+    $customOperations = $base;
+    $customOperations['service'] = array_replace($service, ['status' => 'active', 'builder_enabled' => 0, 'website' => null]);
+    $save('state-custom-website-operations', $render('customer/service-detail', $customOperations, 'customer'),
+        ['kind' => 'error', 'view' => 'customer/service-detail', 'role' => 'customer']);
     $save('state-dormant-support-consent', $render('support/consent', ['grants'=>[],'now'=>1], 'customer'), ['kind'=>'error','view'=>'support/consent','role'=>'customer']);
     $save('state-support-code', $render('support/code', ['code'=>'synthetic-example-not-a-live-code','customerId'=>1], 'admin'), ['kind'=>'error','view'=>'support/code','role'=>'admin']);
     $save('state-support-unavailable', $render('support/unavailable', ['canEnd'=>true], 'admin'), ['kind'=>'error','view'=>'support/unavailable','role'=>'admin']);

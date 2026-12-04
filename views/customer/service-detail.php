@@ -215,6 +215,8 @@
                     <?php elseif ($isWebsiteService && in_array($service['website']['builder_enrolled'] ?? null, [1, '1', true], true)): ?>
                         <p>This website is enrolled in Builder, but Builder editing isn’t available on this plan.</p>
                         <a class="btn btn-outline-secondary d-inline-flex align-items-center" style="min-height:44px" href="#site-health">Review the saved publication status</a>
+                    <?php elseif ($isWebsiteService && empty($service['builder_enabled']) && $service['status'] === 'active'): ?>
+                        <?php require __DIR__ . '/partials/custom-website-operations.php'; ?>
                     <?php elseif ($service['website']): ?>
                         <p class="mb-3">This website is not enrolled in the builder. Existing custom or legacy website files remain under your current workflow and are not converted automatically.</p>
                         <?php if ($service['service_type'] === 'website_hosting' && !empty($service['builder_enabled'])): ?>
