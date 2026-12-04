@@ -458,6 +458,8 @@
     display:inline-flex;align-items:center;min-block-size:44px;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere;
 }
 .site-builder-editor-page .builder-action-bar { border-inline-start:3px solid var(--builder-stage-accent); }
+.site-product-panel .site-builder-inset { background:var(--dash-surface);color:var(--dash-ink); }
+.site-product-panel .site-builder-quality-ok { color:var(--dash-success-ink); }
 .site-builder-editor-page .builder-save-context { min-inline-size:0;overflow-wrap:anywhere; }
 .site-builder-editor-page #builder-save-status { max-inline-size:100%;white-space:normal;text-align:start; }
 .publication-workspace :is(.site-builder-release-summary,.site-builder-release-stage) {

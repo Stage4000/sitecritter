@@ -1,4 +1,4 @@
-<div class="container py-4 site-builder-editor-page">
+<div class="container py-4 site-workspace site-builder-editor-page">
     <header class="site-module-header site-builder-editor-header">
         <div>
             <p class="site-module-eyebrow">Builder · <?= e($website['name']) ?></p>
@@ -354,7 +354,7 @@
                             </div>
                         </div>
                         <?php if ($qualityErrors === [] && $qualityWarnings === []): ?>
-                            <p class="text-success small mb-0">No responsive risks detected in the current draft.</p>
+                            <p class="site-builder-quality-ok small mb-0">No responsive risks detected in the current draft.</p>
                         <?php endif; ?>
                         <?php if ($qualityErrors !== []): ?>
                             <div class="alert alert-danger py-2 small mb-3">
@@ -576,7 +576,7 @@
                             <?php endforeach; ?>
                         </div>
 
-                        <div class="border rounded p-3 bg-white">
+                        <div class="border rounded p-3 site-builder-inset">
                             <h3 class="h6 mb-2">Pixabay image search</h3>
                             <div class="row g-2 align-items-end mb-3">
                                 <div class="col-md-9">
@@ -591,7 +591,7 @@
 
                             <?php if (!$pixabayEnabled): ?>
                                 <div class="small text-muted mb-0">
-                                    Pixabay search is disabled. Set <code>PIXABAY_API_KEY</code> in your environment to enable third-party image discovery.
+                                    Pixabay search is disabled. You can still use images already in your website’s media library.
                                 </div>
                             <?php endif; ?>
 

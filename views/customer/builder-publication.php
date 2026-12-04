@@ -1,4 +1,4 @@
-<div class="container py-4 publication-workspace" data-workspace-unsaved="<?= ($submitted ?? null) !== null ? 'true' : 'false' ?>" data-redirect-revision="<?= e((string) $redirect_state['revision']) ?>">
+<div class="container py-4 site-workspace publication-workspace" data-workspace-unsaved="<?= ($submitted ?? null) !== null ? 'true' : 'false' ?>" data-redirect-revision="<?= e((string) $redirect_state['revision']) ?>">
     <style>
         .publication-workspace{overflow-wrap:anywhere}
         .publication-workspace :is(button,input,textarea,a,select){min-height:44px}
