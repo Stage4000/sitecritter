@@ -837,7 +837,7 @@ class BillingService
                 'Payment received',
                 $invoice['order_type'] === 'renewal'
                     ? 'We received your renewal payment and updated your subscription.'
-                    : 'We received your payment and started service provisioning.',
+                    : 'We received your payment and queued setup. Your service is not ready yet.',
                 [
                     'invoice_id' => $invoiceId,
                     'order_id' => $invoice['order_id'],

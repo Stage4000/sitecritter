@@ -34,7 +34,16 @@ final class RawHostingAccess
         }
 
         try {
-            $lock = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? ' FOR UPDATE' : '';
+            $mysql = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+            if ($mysql) {
+                $engines = $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES
+                    WHERE TABLE_SCHEMA = DATABASE() AND ENGINE = 'InnoDB'
+                    AND TABLE_NAME IN ('customers', 'customer_raw_hosting_access', 'audit_logs')");
+                if (!$engines instanceof \PDOStatement || (int) $engines->fetchColumn() !== 3) {
+                    throw new RuntimeException('Raw hosting approval requires transactional approval and audit storage.');
+                }
+            }
+            $lock = $mysql ? ' FOR UPDATE' : '';
             $customer = $pdo->prepare('SELECT status FROM customers WHERE id = ?' . $lock);
             $customer->execute([$customerId]);
             $status = $customer->fetchColumn();
@@ -59,10 +68,16 @@ final class RawHostingAccess
             }
             return true;
         } catch (\Throwable $error) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
+            self::rollbackIfOpen($pdo);
             throw $error;
+        }
+    }
+
+    private static function rollbackIfOpen(PDO $pdo): void
+    {
+        // A deadlock can already roll back the transaction before control reaches the catch.
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
         }
     }
 }

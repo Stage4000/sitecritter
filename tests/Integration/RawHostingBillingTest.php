@@ -99,6 +99,9 @@ try {
     $pay('paid', 1250);
     test_assert_same('paid', $pdo->query('SELECT status FROM invoices WHERE id=' . $invoice)->fetchColumn());
     test_assert_same('queued', $pdo->query('SELECT status FROM services WHERE plan_id=2')->fetchColumn());
+    test_assert_same('We received your payment and queued setup. Your service is not ready yet.',
+        $pdo->query("SELECT message FROM notifications WHERE customer_id=1 AND event_type='billing.invoice_paid'")->fetchColumn());
+    test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM notifications WHERE customer_id=1 AND event_type='billing.invoice_paid'")->fetchColumn());
     test_assert_same(1, (int) $pdo->query("SELECT COUNT(*) FROM jobs WHERE type='service.provision'")->fetchColumn());
     test_assert_same(1, (int) $pdo->query('SELECT COUNT(*) FROM payments')->fetchColumn());
     test_assert_same(0, (int) $pdo->query('SELECT COUNT(*) FROM websites')->fetchColumn());
